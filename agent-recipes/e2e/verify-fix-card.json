@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "name": "verify-fix-card",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "fix-reason",
+   "op": "wait_until",
+   "target": "tp-verification-fix-reason",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "fix-card",
+   "op": "assert",
+   "target": "tp-verification-status",
+   "screenshot": true,
+   "needs": [
+    "fix-reason"
+   ]
+  },
+  {
+   "id": "fix-open",
+   "op": "click",
+   "target": "tp-verification-fix",
+   "needs": [
+    "fix-card"
+   ]
+  },
+  {
+   "id": "fix-kind-proof",
+   "op": "wait_until",
+   "target": "tp-verification-fix-kind",
+   "timeout_ms": 5000,
+   "screenshot": true,
+   "needs": [
+    "fix-open"
+   ]
+  }
+ ]
+}

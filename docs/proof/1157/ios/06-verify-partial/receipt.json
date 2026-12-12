@@ -1,0 +1,110 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-phone-partial",
+  "fingerprint": "fnv1a64:0537bfd2f97aa02d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "keyboard-hide",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 639
+    },
+    {
+      "id": "tin-filled",
+      "ok": true,
+      "elapsed_ms": 126,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/002-tin-filled.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "phone-partial",
+      "ok": true,
+      "elapsed_ms": 113,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/003-phone-partial.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "phone-disabled-area",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1520
+    },
+    {
+      "id": "phone-remove-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 985
+    },
+    {
+      "id": "phone-remove-proof",
+      "ok": true,
+      "elapsed_ms": 124,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/006-phone-remove-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "phone-remove-cancel",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 908
+    },
+    {
+      "id": "phone-remove-kept",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "phone-switch-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 942
+    },
+    {
+      "id": "phone-switch-proof",
+      "ok": true,
+      "elapsed_ms": 121,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/010-phone-switch-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "phone-switch-cancel",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 937
+    },
+    {
+      "id": "phone-switch-kept",
+      "ok": true,
+      "elapsed_ms": 7
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/002-tin-filled.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/003-phone-partial.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/006-phone-remove-proof.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/06-verify-partial/010-phone-switch-proof.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6434
+}

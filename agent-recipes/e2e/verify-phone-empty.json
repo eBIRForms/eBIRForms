@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "verify-phone-empty",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "empty-proof",
+   "op": "assert",
+   "target": "verify-tin",
+   "screenshot": true
+  }
+ ]
+}

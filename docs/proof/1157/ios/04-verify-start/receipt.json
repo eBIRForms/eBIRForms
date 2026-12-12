@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-phone-empty",
+  "fingerprint": "fnv1a64:ee7b68a1de8d11cf",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "empty-proof",
+      "ok": true,
+      "elapsed_ms": 142,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/04-verify-start/001-empty-proof.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/04-verify-start/001-empty-proof.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 142
+}

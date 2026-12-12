@@ -631,6 +631,112 @@
       ]
     },
     {
+      "name": "verification.test_paper",
+      "kind": "invoke",
+      "description": "Test-only: answer the open TIN-verification tile's picker with in-memory paper bytes.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "kind",
+        "data_base64"
+      ],
+      "args": {
+        "kind": {
+          "type": "string",
+          "required": true
+        },
+        "filename": {
+          "type": "string",
+          "required": false
+        },
+        "content_type": {
+          "type": "string",
+          "required": false
+        },
+        "data_base64": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "keywords": [
+        "verification",
+        "paper",
+        "test",
+        "picker"
+      ]
+    },
+    {
+      "name": "verification.test_phone_paper",
+      "kind": "invoke",
+      "description": "Test-only: act as the phone by PUTting paper bytes to the open verification hand-off link.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "kind",
+        "data_base64"
+      ],
+      "args": {
+        "kind": {
+          "type": "string",
+          "required": true
+        },
+        "content_type": {
+          "type": "string",
+          "required": false
+        },
+        "data_base64": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "keywords": [
+        "verification",
+        "phone",
+        "handoff",
+        "test"
+      ]
+    },
+    {
+      "name": "verification.test_state",
+      "kind": "invoke",
+      "description": "Test-only: move one mock-account verification row to a review state.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "profile_id",
+        "state"
+      ],
+      "args": {
+        "profile_id": {
+          "type": "string",
+          "required": true
+        },
+        "state": {
+          "type": "string",
+          "required": true
+        },
+        "message": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "keywords": [
+        "verification",
+        "state",
+        "mock",
+        "test"
+      ]
+    },
+    {
       "name": "test.pause_submission",
       "kind": "invoke",
       "description": "Test-environment evidence fixture: pause the submission worker so queue evidence cannot race it. Refused outside the test environment.",

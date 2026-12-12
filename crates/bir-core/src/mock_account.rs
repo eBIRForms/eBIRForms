@@ -181,6 +181,17 @@ struct Grant {
     /// `app` for every sign-in the mock makes; another scope only through [`MockAccount::token_with_scope`].
     scope: String,
 }
+/// One paper metadata row of a claim. Its bytes are never kept: no endpoint
+/// returns them, so the mock only needs enough to answer the list.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct ClaimDocument {
+    kind: String,
+    filename: String,
+    content_type: String,
+    size_bytes: u64,
+    sha256: String,
+}
+
 /// One live TIN claim of an account.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Claim {
@@ -195,6 +206,23 @@ struct Claim {
     state: TinState,
     /// When it became active (seconds since the epoch), for `activated_at`.
     activated_at: Option<i64>,
+    /// The verification papers present, metadata only.
+    #[serde(default)]
+    documents: Vec<ClaimDocument>,
+    /// A paper or name changed since staff sent the row back for a fix.
+    #[serde(default)]
+    fix_changed: bool,
+}
+
+/// The latest phone hand-off of one claim. The loopback mock keeps the token
+/// so a test can act as the phone without any sign-in, while the app sees
+/// exactly the per-profile API.
+struct ClaimHandoff {
+    state: String,
+    expires_at: i64,
+    received: Vec<String>,
+    token: String,
+    kinds: Vec<String>,
 }
 /// One email sign-in request: its secret's hash, its current code and link, and when they stop working.
 struct EmailRequest {
@@ -251,11 +279,23 @@ struct State {
     registered_sessions: std::collections::HashSet<String>,
     /// Every account's live TIN claims, oldest first.
     claims: Vec<Claim>,
+    /// Synthetic sharing-invite rows a test puts on an account, by account id.
+    invite_rows: HashMap<String, Vec<Value>>,
     /// `GET` and `POST /api/tax-profiles` calls per sign-in (grant session), for their limits.
     profile_reads: HashMap<String, Vec<Instant>>,
+    /// Synthetic `GET /api/tax-profiles` failures a test still owes.
+    profile_read_failures: usize,
     profile_adds: HashMap<String, Vec<Instant>>,
     /// Every `POST /api/tax-profiles` request, answered or refused.
     profile_posts: usize,
+    /// Document writes, send-for-review tries, hand-off creations and hand-off polls per sign-in.
+    profile_writes: HashMap<String, Vec<Instant>>,
+    review_posts: HashMap<String, Vec<Instant>>,
+    handoff_posts: HashMap<String, Vec<Instant>>,
+    handoff_reads: HashMap<String, Vec<Instant>>,
+    /// The latest hand-off of each `(account, claim id)`: ids are deterministic
+    /// in the loopback mock, so the account belongs in the key.
+    handoffs: HashMap<(String, String), ClaimHandoff>,
     /// `POST /api/tickets` calls, answered or refused.
     ticket_posts: usize,
     /// `POST /api/v2/submissions` calls, answered or refused. The practice proof expects zero.
@@ -612,8 +652,23 @@ impl MockAccount {
             registered_name: "SYNTHETIC TAXPAYER".into(),
             state: state_of_tin,
             activated_at: active.then(unix_now),
+            documents: Vec::new(),
+            fix_changed: false,
         });
         id
+    }
+    /// Make the next `count` tax-profile list reads fail as a busy server.
+    pub fn fail_tax_profile_reads(&self, count: usize) {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .profile_read_failures = count;
+    }
+    /// Put one raw sharing-invite row on `email`'s account, including a malformed one a parser test needs.
+    pub fn add_invite_row(&self, email: &str, row: Value) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let account = user(&mut state, &email.to_ascii_lowercase()).id;
+        state.invite_rows.entry(account).or_default().push(row);
     }
     /// How many `POST /api/tax-profiles` requests came in, refused or not.
     pub fn tax_profile_posts(&self) -> usize {
@@ -716,7 +771,7 @@ async fn read_request(stream: &mut TcpStream) -> Result<Request, String> {
         .transpose()
         .map_err(|_| "invalid content-length")?
         .unwrap_or(0);
-    if len > 16 * 1024 {
+    if len > 11 * 1024 * 1024 {
         return Err("request body too large".into());
     }
     let mut body = bytes[end + 4..].to_vec();
@@ -881,6 +936,8 @@ fn user(state: &mut State, email: &str) -> User {
             registered_name: "TEST TIN".into(),
             state: TinState::Approved,
             activated_at: Some(unix_now()),
+            documents: Vec::new(),
+            fix_changed: false,
         });
     }
     made
@@ -912,6 +969,9 @@ fn issue(
 fn dispatch(r: &Request, state: &mut State) -> Response {
     let auto = state.options.auto_approve;
     let (path, query) = r.target.split_once('?').unwrap_or((&r.target, ""));
+    if path.starts_with("/handoff/") {
+        return phone_handoff_endpoint(r, state, path);
+    }
     let query = form(query);
     let body = String::from_utf8_lossy(&r.body);
     let fields = form(&body);
@@ -1184,7 +1244,8 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
         ("POST", "/api/devices") => register_device(r, state, &value),
         ("GET", "/api/tax-profiles") => tax_profiles(r, state, &query),
         ("POST", "/api/tax-profiles") => add_tax_profile(r, state),
-        _ => oauth(404, "not_found", "no such endpoint"),
+        ("GET", "/api/invites") => my_invites(r, state),
+        _ => tax_profile_endpoint(r, state, path, &query),
     }
 }
 
@@ -1995,6 +2056,14 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
         Ok(grant) => grant,
         Err(refused) => return refused,
     };
+    if state.profile_read_failures > 0 {
+        state.profile_read_failures -= 1;
+        return api_error(
+            503,
+            "busy",
+            "The account server is busy. Try again in a moment.",
+        );
+    }
     let limit = state.options.tax_profile_reads;
     if let Some(refused) = per_sign_in(
         &mut state.profile_reads,
@@ -2190,7 +2259,9 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
         );
     }
     let claim = Claim {
-        id: token(),
+        // Deterministic in the loopback mock only, so an end-to-end proof can
+        // name the row it just made without another test-only read seam.
+        id: format!("profile-{root}-{branch}"),
         account,
         kind: kind.to_owned(),
         root,
@@ -2198,11 +2269,711 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
         registered_name: registered_name.to_owned(),
         state: TinState::Unverified,
         activated_at: None,
+        documents: Vec::new(),
+        fix_changed: false,
     };
     let origin = account_origin(r, state);
     let profile = listed_row(&claim, true, &origin);
     state.claims.push(claim);
     json_response(201, json!({"profile": profile}))
+}
+
+/// `GET /api/invites`. This loopback mock has no sharing invitations yet;
+/// the important contract is that practice accounts are refused exactly as
+/// the server does, so the app can show that refusal as an empty list.
+fn my_invites(r: &Request, state: &mut State) -> Response {
+    let (_, account, scope) = match api_bearer(r, state) {
+        Ok(grant) => grant,
+        Err(refused) => return refused,
+    };
+    if scope != SCOPE_APP {
+        return api_error(
+            403,
+            "insufficient_scope",
+            "only the Buwiz BIR app can file returns",
+        );
+    }
+    if account_is_practice(state, &account) {
+        return api_error(
+            403,
+            "account_practice",
+            "This is a practice account: Buwiz never shares its papers.",
+        );
+    }
+    let rows = state.invite_rows.get(&account).cloned().unwrap_or_default();
+    json_response(200, json!({"invites": rows}))
+}
+
+// ---------- S1 verification papers, send-for-review and hand-off ----------
+
+fn account_is_practice(state: &State, account: &str) -> bool {
+    state
+        .users
+        .values()
+        .any(|u| u.id == account && is_practice(state, &u.email))
+}
+
+/// The caller's own live row, or the API's indistinguishable 404. `(session, account, index)`.
+fn own_profile(r: &Request, state: &State, id: &str) -> Result<(String, String, usize), Response> {
+    let (session, account, scope) = api_bearer(r, state)?;
+    if scope != SCOPE_APP {
+        return Err(api_error(
+            403,
+            "insufficient_scope",
+            "only the Buwiz BIR app can file returns",
+        ));
+    }
+    let Some(index) = state
+        .claims
+        .iter()
+        .position(|claim| claim.account == account && claim.id == id)
+    else {
+        return Err(api_error(
+            404,
+            "not_found",
+            "This tax profile was not found.",
+        ));
+    };
+    Ok((session, account, index))
+}
+
+fn fix_reason_json(code: &str, sentence: &str) -> Value {
+    let label = match code {
+        "blurry" => "Blurry photo",
+        "name_mismatch" => "Name does not match",
+        "wrong_document" => "Wrong document",
+        "tin_mismatch" => "TIN does not match",
+        "authority_missing" => "Proof of authority missing",
+        _ => "Document problem",
+    };
+    json!({"code":code,"label":label,"message":sentence})
+}
+
+fn verification_json(claim: &Claim) -> Value {
+    let required: &[&str] = if claim.kind == "personal" {
+        &["tin_id", "selfie"]
+    } else {
+        &["form_2303", "government_id"]
+    };
+    let documents: Vec<Value> = claim
+        .documents
+        .iter()
+        .map(|document| {
+            json!({
+                "kind": document.kind,
+                "filename": document.filename,
+                "content_type": document.content_type,
+                "size_bytes": document.size_bytes,
+                "sha256": document.sha256,
+            })
+        })
+        .collect();
+    let fix = match &claim.state {
+        TinState::NeedsFix { reasons, note } => json!({
+            "reasons": reasons.iter().map(|(code, sentence)| fix_reason_json(code, sentence)).collect::<Vec<_>>(),
+            "note": note,
+        }),
+        _ => Value::Null,
+    };
+    json!({
+        "required": required,
+        "required_if_company": if claim.kind == "business" { json!(["authority"]) } else { json!([]) },
+        "documents": documents,
+        "fix": fix,
+    })
+}
+
+fn profile_answer(r: &Request, state: &State, claim: &Claim) -> Value {
+    let mut row = listed_row(claim, true, &account_origin(r, state));
+    row["verification"] = verification_json(claim);
+    row
+}
+
+fn profile_is_open(claim: &Claim) -> bool {
+    matches!(
+        claim.state,
+        TinState::Unverified | TinState::Pending | TinState::NeedsFix { .. }
+    )
+}
+
+fn profile_is_test(claim: &Claim) -> bool {
+    TEST_ROOTS.contains(&claim.root.as_str())
+}
+
+fn practice_refusal(state: &State, account: &str) -> Option<Response> {
+    account_is_practice(state, account).then(|| {
+        api_error(
+            403,
+            "account_practice",
+            "This is a practice account: Buwiz never reviews its papers.",
+        )
+    })
+}
+
+fn document_kinds(kind: &str) -> &'static [&'static str] {
+    if kind == "personal" {
+        &["tin_id", "selfie", "national_id"]
+    } else {
+        &["form_2303", "government_id", "authority"]
+    }
+}
+
+fn required_kinds(kind: &str) -> &'static [&'static str] {
+    if kind == "personal" {
+        &["tin_id", "selfie"]
+    } else {
+        &["form_2303", "government_id"]
+    }
+}
+
+fn sniff_paper(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"%PDF-") {
+        return Some("application/pdf");
+    }
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        return Some("image/jpeg");
+    }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some("image/png");
+    }
+    if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        let brand = &bytes[8..12];
+        if matches!(brand, b"heic" | b"heix" | b"hevc" | b"hevx" | b"mif1") {
+            return Some("image/heic");
+        }
+    }
+    None
+}
+
+fn write_limited(state: &mut State, session: &str, which: &str) -> Option<Response> {
+    let (calls, limit, window) = match which {
+        "write" => (&mut state.profile_writes, 60, Duration::from_secs(3600)),
+        "review" => (&mut state.review_posts, 10, Duration::from_secs(3600)),
+        "handoff_post" => (&mut state.handoff_posts, 5, Duration::from_secs(3600)),
+        _ => (&mut state.handoff_reads, 300, Duration::from_secs(600)),
+    };
+    per_sign_in(calls, session, limit, window)
+}
+
+fn document_json(document: &ClaimDocument) -> Value {
+    json!({
+        "kind": document.kind,
+        "filename": document.filename,
+        "content_type": document.content_type,
+        "size_bytes": document.size_bytes,
+        "sha256": document.sha256,
+    })
+}
+
+fn get_profile(r: &Request, state: &mut State, id: &str) -> Response {
+    let (session, _, index) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let limit = state.options.tax_profile_reads;
+    if let Some(refused) = per_sign_in(
+        &mut state.profile_reads,
+        &session,
+        limit,
+        PROFILE_READS_WINDOW,
+    ) {
+        return refused;
+    }
+    let claim = state.claims[index].clone();
+    json_response(200, json!({"profile": profile_answer(r, state, &claim)}))
+}
+
+/// `DELETE /api/tax-profiles/{id}`: the owner's own row goes away with its
+/// papers and phone link. The mock has only live states, so the deletable
+/// set here is unverified, pending and needs-fix; approved or paused rows
+/// answer the server's conflict.
+fn delete_profile(r: &Request, state: &mut State, id: &str) -> Response {
+    let (_, _, index) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    if !matches!(
+        state.claims[index].state,
+        TinState::Unverified | TinState::Pending | TinState::NeedsFix { .. }
+    ) {
+        return api_error(
+            409,
+            "claim_not_deletable",
+            "This TIN cannot be removed while it is active.",
+        );
+    }
+    let handoff_key = (
+        state.claims[index].account.clone(),
+        state.claims[index].id.clone(),
+    );
+    state.claims.remove(index);
+    state.handoffs.remove(&handoff_key);
+    Response {
+        status: 204,
+        kind: "application/json",
+        body: String::new(),
+        headers: vec![],
+    }
+}
+
+fn put_document(
+    r: &Request,
+    state: &mut State,
+    id: &str,
+    kind: &str,
+    query: &HashMap<String, String>,
+) -> Response {
+    let (session, account, index) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    if let Some(refused) = practice_refusal(state, &account) {
+        return refused;
+    }
+    if profile_is_test(&state.claims[index]) {
+        return api_error(400, "test_tin", TEST_TIN_REFUSED);
+    }
+    if !profile_is_open(&state.claims[index]) {
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
+    }
+    if let Some(refused) = write_limited(state, &session, "write") {
+        return refused;
+    }
+    let claim_kind = state.claims[index].kind.clone();
+    if !document_kinds(&claim_kind).contains(&kind) {
+        return api_error(
+            400,
+            "wrong_documents",
+            "This paper does not belong to this kind of TIN.",
+        );
+    }
+    if r.body.len() > 10 * 1024 * 1024 {
+        return api_error(
+            413,
+            "file_too_big",
+            "Each photo or PDF can be 10 MB at most.",
+        );
+    }
+    let Some(content_type) = sniff_paper(&r.body) else {
+        return api_error(
+            400,
+            "file_type",
+            "Use a clear photo or a PDF of the document.",
+        );
+    };
+    if kind == "selfie" && content_type == "application/pdf" {
+        return api_error(400, "file_type", "The selfie must be a photo, not a PDF.");
+    }
+    let filename = query
+        .get("filename")
+        .map(String::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(kind)
+        .chars()
+        .take(160)
+        .collect::<String>();
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(&r.body);
+    let document = ClaimDocument {
+        kind: kind.to_owned(),
+        filename,
+        content_type: content_type.to_owned(),
+        size_bytes: r.body.len() as u64,
+        sha256: hex::encode(digest),
+    };
+    let answer = document_json(&document);
+    let claim = &mut state.claims[index];
+    claim.documents.retain(|held| held.kind != kind);
+    claim.documents.push(document);
+    claim.fix_changed = true;
+    json_response(200, json!({"document": answer}))
+}
+
+fn delete_document(r: &Request, state: &mut State, id: &str, kind: &str) -> Response {
+    let (session, account, index) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    if let Some(refused) = practice_refusal(state, &account) {
+        return refused;
+    }
+    if profile_is_test(&state.claims[index]) {
+        return api_error(400, "test_tin", TEST_TIN_REFUSED);
+    }
+    if !profile_is_open(&state.claims[index]) {
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
+    }
+    if let Some(refused) = write_limited(state, &session, "write") {
+        return refused;
+    }
+    let claim = &mut state.claims[index];
+    let claim_kind = claim.kind.clone();
+    if !document_kinds(&claim_kind).contains(&kind) {
+        return api_error(
+            400,
+            "wrong_documents",
+            "This paper does not belong to this kind of TIN.",
+        );
+    }
+    if matches!(claim.state, TinState::Pending | TinState::NeedsFix { .. })
+        && required_kinds(&claim_kind).contains(&kind)
+    {
+        return api_error(
+            409,
+            "file_required",
+            "This paper is required. Replace it instead of removing it.",
+        );
+    }
+    claim.documents.retain(|held| held.kind != kind);
+    claim.fix_changed = true;
+    json_response(200, json!({"removed":true}))
+}
+
+fn send_profile_for_review(r: &Request, state: &mut State, id: &str) -> Response {
+    let (session, account, index) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    if let Some(refused) = practice_refusal(state, &account) {
+        return refused;
+    }
+    if profile_is_test(&state.claims[index]) {
+        return api_error(400, "test_tin", TEST_TIN_REFUSED);
+    }
+    if matches!(state.claims[index].state, TinState::Pending) {
+        return api_error(
+            409,
+            "claim_already_pending",
+            "You already have a claim for this TIN waiting for review.",
+        );
+    }
+    if !matches!(
+        state.claims[index].state,
+        TinState::Unverified | TinState::NeedsFix { .. }
+    ) {
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
+    }
+    if let Some(refused) = write_limited(state, &session, "review") {
+        return refused;
+    }
+    let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+    let changed_name = body
+        .get("registered_name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && *name != state.claims[index].registered_name)
+        .map(str::to_owned);
+    {
+        let claim = &state.claims[index];
+        for required in required_kinds(&claim.kind) {
+            if !claim
+                .documents
+                .iter()
+                .any(|document| document.kind == *required)
+            {
+                let (code, sentence) = match *required {
+                    "tin_id" => ("need_tin_id", "Add a photo or PDF of the TIN ID."),
+                    "selfie" => ("need_selfie", "Add a selfie."),
+                    "form_2303" => ("need_2303", "Add a photo or PDF of Form 2303."),
+                    _ => ("need_id", "Add a photo or PDF of a government ID."),
+                };
+                return api_error(409, code, sentence);
+            }
+        }
+        if matches!(claim.state, TinState::NeedsFix { .. })
+            && !claim.fix_changed
+            && changed_name.is_none()
+        {
+            return api_error(
+                409,
+                "fix_needs_change",
+                "Change a paper or the name before sending it again.",
+            );
+        }
+    }
+    let claim = &mut state.claims[index];
+    if let Some(name) = changed_name {
+        claim.registered_name = name;
+    }
+    claim.state = TinState::Pending;
+    claim.fix_changed = false;
+    let claim = claim.clone();
+    let answer = profile_answer(r, state, &claim);
+    json_response(200, json!({"profile": answer}))
+}
+
+fn create_handoff(r: &Request, state: &mut State, id: &str) -> Response {
+    let (session, account, index) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    if let Some(refused) = practice_refusal(state, &account) {
+        return refused;
+    }
+    if profile_is_test(&state.claims[index]) {
+        return api_error(400, "test_tin", TEST_TIN_REFUSED);
+    }
+    if !profile_is_open(&state.claims[index]) {
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
+    }
+    if let Some(refused) = write_limited(state, &session, "handoff_post") {
+        return refused;
+    }
+    let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+    let claim = &state.claims[index];
+    let allowed = document_kinds(&claim.kind);
+    let mut kinds: Vec<String> = match body.get("kinds").and_then(Value::as_array) {
+        Some(items) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        None => required_kinds(&claim.kind)
+            .iter()
+            .filter(|kind| {
+                !claim
+                    .documents
+                    .iter()
+                    .any(|document| document.kind == **kind)
+            })
+            .map(|kind| (*kind).to_owned())
+            .collect(),
+    };
+    if kinds.is_empty() {
+        kinds = required_kinds(&claim.kind)
+            .iter()
+            .map(|kind| (*kind).to_owned())
+            .collect();
+    }
+    if kinds.iter().any(|kind| !allowed.contains(&kind.as_str())) {
+        return api_error(
+            400,
+            "wrong_documents",
+            "This paper does not belong to this kind of TIN.",
+        );
+    }
+    let handoff_token = format!("bwh_{}", token().replace('-', ""));
+    let handoff = ClaimHandoff {
+        state: "waiting".into(),
+        expires_at: unix_now() + 600,
+        received: Vec::new(),
+        token: handoff_token.clone(),
+        kinds,
+    };
+    state.handoffs.insert(
+        (state.claims[index].account.clone(), id.to_owned()),
+        handoff,
+    );
+    let url = format!("{}/handoff/{}", account_origin(r, state), handoff_token);
+    json_response(
+        201,
+        json!({"handoff":{"url":url,"expires_at":unix_now()+600}}),
+    )
+}
+
+fn get_handoff(r: &Request, state: &mut State, id: &str) -> Response {
+    let (session, account, _) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    if let Some(refused) = write_limited(state, &session, "handoff_read") {
+        return refused;
+    }
+    let Some(handoff) = state.handoffs.get_mut(&(account, id.to_owned())) else {
+        return api_error(404, "not_found", "This tax profile has no phone link.");
+    };
+    if handoff.expires_at <= unix_now() && handoff.state != "done" {
+        handoff.state = "expired".into();
+    }
+    json_response(
+        200,
+        json!({"handoff":{
+            "state": handoff.state,
+            "expires_at": handoff.expires_at,
+            "received": handoff.received,
+        }}),
+    )
+}
+
+/// The unauthenticated phone end of a hand-off. `GET /handoff/{token}`
+/// opens the link; `PUT /handoff/{token}/{kind}` is the test phone's raw
+/// upload of one paper. It can only add or retake the kinds the link was
+/// made for, never read or remove a stored paper.
+fn phone_handoff_endpoint(r: &Request, state: &mut State, path: &str) -> Response {
+    let parts: Vec<&str> = path.split('/').collect();
+    let (token, kind) = match parts.as_slice() {
+        ["", "handoff", token] => (*token, None),
+        ["", "handoff", token, kind] => (*token, Some(*kind)),
+        _ => return oauth(404, "not_found", "no such endpoint"),
+    };
+    let Some(((account, claim_id), handoff)) = state
+        .handoffs
+        .iter_mut()
+        .find(|(_, handoff)| handoff.token == token)
+        .map(|(key, handoff)| (key.clone(), handoff))
+    else {
+        return html(
+            "<h1>This link no longer works.</h1><p>Make a new one on your computer.</p>".into(),
+        );
+    };
+    if handoff.expires_at <= unix_now() && handoff.state != "done" {
+        handoff.state = "expired".into();
+    }
+    if handoff.state == "expired" {
+        return html(
+            "<h1>This link no longer works.</h1><p>Make a new one on your computer.</p>".into(),
+        );
+    }
+    if r.method == "GET" && kind.is_none() {
+        if handoff.state == "waiting" {
+            handoff.state = "opened".into();
+        }
+        let kinds = handoff.kinds.join(", ");
+        return html(format!(
+            "<h1>Add the papers</h1><p>Kinds for this one-time link: {}</p><p>This development page accepts no stored paper back.</p>",
+            escape(&kinds)
+        ));
+    }
+    if r.method != "PUT" || kind.is_none() {
+        return oauth(404, "not_found", "no such endpoint");
+    }
+    let kind = kind.unwrap();
+    if !handoff.kinds.iter().any(|allowed| allowed == kind) {
+        return api_error(
+            400,
+            "wrong_documents",
+            "This paper does not belong to this kind of TIN.",
+        );
+    }
+    let Some(index) = state
+        .claims
+        .iter()
+        .position(|claim| claim.account == account && claim.id == claim_id)
+    else {
+        return api_error(404, "not_found", "This tax profile was not found.");
+    };
+    if !profile_is_open(&state.claims[index]) {
+        return api_error(
+            409,
+            "files_locked",
+            "These papers are locked while the row is closed.",
+        );
+    }
+    if r.body.len() > 10 * 1024 * 1024 {
+        return api_error(
+            413,
+            "file_too_big",
+            "Each photo or PDF can be 10 MB at most.",
+        );
+    }
+    let Some(content_type) = sniff_paper(&r.body) else {
+        return api_error(
+            400,
+            "file_type",
+            "Use a clear photo or a PDF of the document.",
+        );
+    };
+    if kind == "selfie" && content_type == "application/pdf" {
+        return api_error(400, "file_type", "The selfie must be a photo, not a PDF.");
+    }
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(&r.body);
+    let document = ClaimDocument {
+        kind: kind.to_owned(),
+        filename: format!("{kind}"),
+        content_type: content_type.to_owned(),
+        size_bytes: r.body.len() as u64,
+        sha256: hex::encode(digest),
+    };
+    let claim = &mut state.claims[index];
+    claim.documents.retain(|held| held.kind != kind);
+    claim.documents.push(document);
+    claim.fix_changed = true;
+    if let Some(handoff) = state.handoffs.get_mut(&(account, claim_id)) {
+        if !handoff.received.iter().any(|received| received == kind) {
+            handoff.received.push(kind.to_owned());
+        }
+        if handoff
+            .kinds
+            .iter()
+            .all(|wanted| handoff.received.contains(wanted))
+        {
+            handoff.state = "done".into();
+        }
+    }
+    json_response(200, json!({"received":kind}))
+}
+
+fn test_profile_state(r: &Request, state: &mut State, id: &str) -> Response {
+    let (_, _, index) = match own_profile(r, state, id) {
+        Ok(found) => found,
+        Err(response) => return response,
+    };
+    let body: Value = serde_json::from_slice(&r.body).unwrap_or(Value::Null);
+    let message = body
+        .get("message")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|message| !message.is_empty())
+        .unwrap_or("The photo is too blurry to read. Retake it in daylight with the whole document inside the frame.");
+    state.claims[index].state = match body.get("state").and_then(Value::as_str) {
+        Some("needs_fix") => TinState::NeedsFix {
+            reasons: vec![("blurry".into(), message.to_owned())],
+            note: Some("Retake the paper, then send it for review again.".into()),
+        },
+        Some("pending") => TinState::Pending,
+        Some("approved") => TinState::Approved,
+        _ => TinState::Unverified,
+    };
+    state.claims[index].fix_changed = false;
+    let claim = state.claims[index].clone();
+    let answer = profile_answer(r, state, &claim);
+    json_response(200, json!({"profile": answer}))
+}
+
+/// The per-row paper endpoints, when `/api/tax-profiles/{id}` continues with
+/// nothing, `documents/{kind}`, `send-for-review` or `handoff`.
+fn tax_profile_endpoint(
+    r: &Request,
+    state: &mut State,
+    path: &str,
+    query: &HashMap<String, String>,
+) -> Response {
+    let Some(rest) = path.strip_prefix("/api/tax-profiles/") else {
+        return oauth(404, "not_found", "no such endpoint");
+    };
+    let parts: Vec<&str> = rest.split('/').collect();
+    match (r.method.as_str(), parts.as_slice()) {
+        ("GET", [id]) => get_profile(r, state, id),
+        ("DELETE", [id]) => delete_profile(r, state, id),
+        ("PUT", [id, "documents", kind]) => put_document(r, state, id, kind, query),
+        ("DELETE", [id, "documents", kind]) => delete_document(r, state, id, kind),
+        ("POST", [id, "send-for-review"]) => send_profile_for_review(r, state, id),
+        ("POST", [id, "handoff"]) => create_handoff(r, state, id),
+        ("GET", [id, "handoff"]) => get_handoff(r, state, id),
+        ("POST", [id, "test-state"]) => test_profile_state(r, state, id),
+        _ => oauth(404, "not_found", "no such endpoint"),
+    }
 }
 
 #[cfg(test)]
@@ -4006,6 +4777,120 @@ mod tests {
                 refused.to_string(),
                 "Your account has 20 TINs waiting to be verified. Verify or remove one on your account first."
             );
+        }
+
+        /// Two accounts can hold the mock's deterministic row id. A phone upload
+        /// still lands only on the account whose hand-off link was opened.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_phone_handoff_writes_the_row_of_its_own_account() {
+            let server = server(MockOptions::default()).await;
+            let other = "other@example.test";
+            let make = |email: &str| {
+                let url = format!("{}/api/tax-profiles", server.url());
+                let token = server.app_token(email);
+                async move {
+                    raw(
+                        reqwest::Method::POST,
+                        &url,
+                        &token,
+                        Some(json!({"kind":"personal","tin":"00012345500000","registered_name":"SAME ROW"})),
+                    )
+                    .await
+                }
+            };
+            let (_, _, other_created) = make(other).await;
+            let (_, _, owner_created) = make(EMAIL).await;
+            assert_eq!(
+                other_created["profile"]["id"],
+                owner_created["profile"]["id"]
+            );
+            let id = owner_created["profile"]["id"].as_str().unwrap().to_owned();
+            let owner_token = server.app_token(EMAIL);
+            let handoff_url = format!("{}/api/tax-profiles/{id}/handoff", server.url());
+            let (status, _, answer) = raw(
+                reqwest::Method::POST,
+                &handoff_url,
+                &owner_token,
+                Some(json!({"kinds":["tin_id"]})),
+            )
+            .await;
+            assert_eq!(status, 201, "{answer}");
+            let phone = answer["handoff"]["url"].as_str().unwrap().to_owned();
+            // The answer displays the account-site origin, as the real QR link
+            // does. The test phone uses the same loopback path instead.
+            let path = &phone[phone.find("/handoff/").expect("the hand-off path")..];
+            let uploaded = reqwest::Client::new()
+                .put(format!("{}{path}/tin_id", server.url()))
+                .body(b"\x89PNG\r\n\x1a\n".to_vec())
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(uploaded.status(), 200);
+
+            let owner_read = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/tax-profiles/{id}", server.url()),
+                &owner_token,
+                None,
+            )
+            .await
+            .2;
+            let other_read = raw(
+                reqwest::Method::GET,
+                &format!("{}/api/tax-profiles/{id}", server.url()),
+                &server.app_token(other),
+                None,
+            )
+            .await
+            .2;
+            assert_eq!(
+                owner_read["profile"]["verification"]["documents"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                1,
+                "{owner_read}"
+            );
+            assert_eq!(
+                other_read["profile"]["verification"]["documents"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                0,
+                "{other_read}"
+            );
+        }
+
+        /// A refused send-for-review validates first: even a valid name change
+        /// in its body is not stored when a required paper is missing.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_refused_send_for_review_does_not_store_the_new_name() {
+            let server = server(MockOptions::default()).await;
+            let token = server.app_token(EMAIL);
+            let created = raw(
+                reqwest::Method::POST,
+                &format!("{}/api/tax-profiles", server.url()),
+                &token,
+                Some(json!({"kind":"personal","tin":"00012345500000","registered_name":"ORIGINAL NAME"})),
+            )
+            .await
+            .2;
+            let id = created["profile"]["id"].as_str().unwrap();
+            let (status, _, answer) = raw(
+                reqwest::Method::POST,
+                &format!("{}/api/tax-profiles/{id}/send-for-review", server.url()),
+                &token,
+                Some(json!({"registered_name":"CHANGED NAME"})),
+            )
+            .await;
+            assert_eq!(status, 409, "{answer}");
+            assert_eq!(answer["error"]["code"], "need_tin_id");
+            let row = server
+                .tins_of(EMAIL)
+                .into_iter()
+                .find(|(_, tin, _, _)| tin == "000-123-455-00000")
+                .expect("the created row");
+            assert_eq!(row.2, "ORIGINAL NAME");
         }
 
         /// Past 10 adds a sign-in is refused `429 rate_limited` with `Retry-After`, whatever came of the tries.

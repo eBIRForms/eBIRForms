@@ -15,6 +15,7 @@ import "./theme/fonts";
 import { bir } from "./bir";
 import { createDemoTaxpayer, DEMO, installFakeTins, warmForms, type FakeActivateKind, type FakeTinsKind } from "./bir/testing";
 import { ProfileExportCard } from "./screens/taxpayer";
+import { agentVerificationPaper, agentVerificationProfileId, createVerifyDraft, setFailedVerification } from "./screens/taxpayer/verification";
 import { Shell } from "./shell/Shell";
 import { store } from "./shell/store";
 import { Text, Toaster } from "./ui";
@@ -39,7 +40,7 @@ interface Params {
   savedReturn?: { formCode: string; year: number; period: number };
   elections?: Record<number, "GraduatedUnspecified" | "EightPercent" | null>;
   /** The account's TIN list the fixture fakes: one state for the demo TIN, "multi" adds the peer, "stale" a stale list, "incomplete" a list without the not_activated rows, "error" a list that cannot be read (signed out). */
-  tins?: "activated" | "pending" | "fix" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error";
+  tins?: "activated" | "pending" | "fix" | "unverified" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error";
   /** The refusal activate_tin throws (the host's own sentence), or "ok" for the added row. */
   activate?: FakeActivateKind;
   /** After this many account_tins reads the fake throws (the good-list-then-error tests). */
@@ -48,10 +49,26 @@ interface Params {
   tinsOwnerFlipAfter?: number;
   /** The fake account_tins answer is delayed this long. */
   tinsDelayMs?: number;
+  /** The fake account_tins read never answers. */
+  tinsNeverAnswer?: boolean;
   /** After the first activate_tin call the list comes from this kind (the refusal-persistence test). */
   tinsFlipAfterActivate?: FakeTinsKind;
   /** An arbitrary refusal sentence activate_tin throws verbatim (the pass-through test). */
   refusalText?: string;
+  /** Fill the open New tax profile's two personal verification papers after the first paint (the verification navigation tests). */
+  verificationPapers?: boolean;
+  /** Mark that draft with this account-row id after the first paint. */
+  verificationProfileId?: string;
+  /** Answer create_verify_tin successfully without an account server. */
+  verifyCreateOk?: boolean;
+  /** Throw this sentence from create_verify_tin. */
+  verifyCreateError?: string;
+  /** Throw this sentence from copy_setup_from. */
+  startFromError?: string;
+  /** Answer replace_verification_profile first as needs_website, then as deleted/recreated. */
+  replaceProfileRetry?: boolean;
+  /** Put a failed verification retry for the demo head TIN in window memory after the first paint. */
+  verificationFailure?: boolean;
 }
 
 if (/form=/.test(String((host.params as Params)?.start ?? ""))) warmForms();
@@ -95,9 +112,56 @@ function fixGoogle(available: boolean) {
 function fakeTins(kind: NonNullable<Params["tins"]>, p: Params, readout: (line: string) => void): void {
   installFakeTins(bir as unknown as Record<string, unknown>, kind, p.activate, readout, {
     errorAfter: p.tinsErrorAfter,
-    ownerFlipAfter: p.tinsOwnerFlipAfter, delayMs: p.tinsDelayMs, flipToAfterActivate: p.tinsFlipAfterActivate,
+    ownerFlipAfter: p.tinsOwnerFlipAfter, delayMs: p.tinsDelayMs, neverAnswer: p.tinsNeverAnswer, flipToAfterActivate: p.tinsFlipAfterActivate,
     refusalText: p.refusalText,
   });
+}
+
+/** Verification seams inside the app's own bundle: the test file cannot reach the open screen's module state. */
+function installVerificationFixture(p: Params, bumpVerifyCreateCalls: () => void): void {
+  const fake = bir as unknown as Record<string, unknown>;
+  if (p.verifyCreateOk) {
+    fake.create_verify_tin = async () => {
+      bumpVerifyCreateCalls();
+      return {};
+    };
+  }
+  if (p.verifyCreateError) {
+    fake.create_verify_tin = async () => {
+      bumpVerifyCreateCalls();
+      throw new Error(p.verifyCreateError);
+    };
+  }
+  if (p.replaceProfileRetry) {
+    let calls = 0;
+    fake.replace_verification_profile = async () => {
+      calls += 1;
+      return calls === 1
+        ? { deleted: false, profile_id: null, needs_website: true, my_tins_url: null, error: "This TIN cannot be removed while it is active." }
+        : { deleted: true, profile_id: "row-2", needs_website: false, my_tins_url: null, error: null };
+    };
+  }
+  if (p.verificationPapers || p.verificationProfileId || p.verificationFailure) {
+    if (p.verificationFailure) {
+      setTimeout(() => {
+        const draft = createVerifyDraft();
+        draft.setPaper({ kind: "tin_id", filename: "tin.png", contentType: "image/png", size: 4, dataBase64: "AAAA" });
+        setFailedVerification({ draft, tinFull: "00012345300000", business: false });
+      }, 0);
+    }
+    let tries = 0;
+    const inject = () => {
+      tries += 1;
+      let ready = true;
+      if (p.verificationPapers) {
+        ready = agentVerificationPaper("tin_id", "tin.png", "image/png", "AAAA");
+        if (ready) agentVerificationPaper("selfie", "selfie.png", "image/png", "AAAA");
+      }
+      if (ready && p.verificationProfileId) ready = agentVerificationProfileId(p.verificationProfileId);
+      if (!ready && tries < 100) setTimeout(inject, 50);
+    };
+    if (p.verificationPapers || p.verificationProfileId) setTimeout(inject, 0);
+  }
 }
 
 function Demo() {
@@ -107,6 +171,14 @@ function Demo() {
   if (typeof p.google === "boolean") fixGoogle(p.google);
   const tinsCalls = signal<string[]>([]);
   if (p.tins) fakeTins(p.tins, p, (line) => tinsCalls.set([...tinsCalls(), line]));
+  const verifyCreateCalls = signal(0);
+  installVerificationFixture(p, () => verifyCreateCalls.set(verifyCreateCalls() + 1));
+  if (p.startFromError) {
+    const fake = bir as unknown as Record<string, unknown>;
+    fake.copy_setup_from = () => {
+      throw new Error(p.startFromError);
+    };
+  }
   const ready = signal(!p.savedReturn);
   if (p.savedReturn) {
     const target = p.savedReturn;
@@ -151,6 +223,7 @@ function Demo() {
     <View class="flex-1">
       <If when={ready()}><Shell start={p.start} polling={false} /></If>
       <View class="absolute top-0 left-0" style={{ pointerEvents: "none", opacity: 0 }}>
+        <If when={p.verifyCreateOk}><Text>{`verify-create-calls:${verifyCreateCalls()}`}</Text></If>
         <Each of={tinsCalls()}>{(t) => <Text>{`tins ${t()}`}</Text>}</Each>
         <Each of={Object.keys(p.elections ?? {})} key={(y) => y}>
           {(y) => <Text>{`Election ${y()}: ${store.yearFacts(DEMO.tin, Number(y()))?.facts.income_tax_election ?? "Not set"}`}</Text>}

@@ -1,0 +1,107 @@
+{
+ "v": 1,
+ "name": "verify-phone-partial",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "keyboard-hide",
+   "op": "system",
+   "action": "keyboard_hide"
+  },
+  {
+   "id": "tin-filled",
+   "op": "wait_until",
+   "target": "verify-tile-tin_id-thumb",
+   "timeout_ms": 5000,
+   "screenshot": true,
+   "needs": [
+    "keyboard-hide"
+   ]
+  },
+  {
+   "id": "phone-partial",
+   "op": "assert",
+   "target": "verify-missing-helper",
+   "screenshot": true,
+   "needs": [
+    "tin-filled"
+   ]
+  },
+  {
+   "id": "phone-disabled-area",
+   "op": "click",
+   "target": "new-tp-save-disabled",
+   "needs": [
+    "phone-partial"
+   ]
+  },
+  {
+   "id": "phone-remove-open",
+   "op": "click",
+   "target": "verify-tile-tin_id-remove",
+   "needs": [
+    "phone-partial"
+   ]
+  },
+  {
+   "id": "phone-remove-proof",
+   "op": "wait_until",
+   "target": "verify-remove-dialog",
+   "timeout_ms": 5000,
+   "screenshot": true,
+   "needs": [
+    "phone-remove-open"
+   ]
+  },
+  {
+   "id": "phone-remove-cancel",
+   "op": "click",
+   "target": "verify-remove-cancel",
+   "needs": [
+    "phone-remove-proof"
+   ]
+  },
+  {
+   "id": "phone-remove-kept",
+   "op": "assert",
+   "target": "verify-tile-tin_id-thumb",
+   "needs": [
+    "phone-remove-cancel"
+   ]
+  },
+  {
+   "id": "phone-switch-open",
+   "op": "click",
+   "target": "verify-kind-business",
+   "needs": [
+    "phone-remove-kept"
+   ]
+  },
+  {
+   "id": "phone-switch-proof",
+   "op": "wait_until",
+   "target": "verify-switch-dialog",
+   "timeout_ms": 5000,
+   "screenshot": true,
+   "needs": [
+    "phone-switch-open"
+   ]
+  },
+  {
+   "id": "phone-switch-cancel",
+   "op": "click",
+   "target": "verify-switch-cancel",
+   "needs": [
+    "phone-switch-proof"
+   ]
+  },
+  {
+   "id": "phone-switch-kept",
+   "op": "assert",
+   "target": "verify-tile-tin_id-thumb",
+   "needs": [
+    "phone-switch-cancel"
+   ]
+  }
+ ]
+}

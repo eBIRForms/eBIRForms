@@ -1560,7 +1560,44 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     return problems
 
 
-# --- The run log, with the token kept out ---------------------------------------------------------------------------
+# --- The run log, with the token and the machine's home kept out ----------------------------------------------------
+
+def home_path_spellings():
+    """This machine's home in the spellings a native or JSON-escaped path can use."""
+    try:
+        home = str(Path.home())
+    except (OSError, RuntimeError):
+        return []
+    if not home or home in ("/", "\\"):
+        return []
+    spellings = {home}
+    if os.name == "nt":
+        spellings.add(home.replace("\\", "/"))
+        spellings.add(home.replace("\\", "\\\\"))
+    return sorted(spellings, key=len, reverse=True)
+
+
+def portable_home_text(text):
+    """`text` with this machine's home replaced by the platform's home variable."""
+    text = str(text)
+    replacement = "%USERPROFILE%" if os.name == "nt" else "$HOME"
+    flags = re.IGNORECASE if os.name == "nt" else 0
+    for spelling in home_path_spellings():
+        text = re.sub(re.escape(spelling) + r"(?![A-Za-z0-9._-])", replacement, text, flags=flags)
+    return text
+
+
+def portable_evidence_value(value):
+    """`value` with every home path made portable, preserving the JSON shape."""
+    if isinstance(value, str):
+        return portable_home_text(value)
+    if isinstance(value, dict):
+        return {(portable_home_text(key) if isinstance(key, str) else key): portable_evidence_value(item)
+                for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [portable_evidence_value(item) for item in value]
+    return value
+
 
 class RunLog:
     """One line per action: time, verb, target, result, milliseconds. Every secret given is masked in it."""
@@ -1731,7 +1768,7 @@ def redact_file(path, log):
         text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return
-    masked = log.redact(text)
+    masked = portable_home_text(log.redact(text))
     if masked != text:
         Path(path).write_text(masked, encoding="utf-8")
 
@@ -3081,7 +3118,9 @@ def redact_evidence_value(value, log):
 
 
 def write_report(out, header, results):
-    (out / "report.json").write_text(json.dumps({**header, "recipes": results}, indent=1), encoding="utf-8")
+    portable_header = portable_evidence_value(header)
+    portable_results = portable_evidence_value(results)
+    (out / "report.json").write_text(json.dumps({**portable_header, "recipes": portable_results}, indent=1), encoding="utf-8")
     lines = [f"# e2e {header['suite']} on {header['target']}", "",
              f"App {header.get('app_commit') or '?'}, gpui-agent-cli {header.get('cli_version') or '?'}, "
              f"host {header.get('platform') or '?'} ({header.get('form_factor') or '?'}), features: "
@@ -3091,7 +3130,7 @@ def write_report(out, header, results):
         step = r.get("step") or ""
         if r.get("line"):
             step = f"{step} `{r['line']}`"
-        detail = r.get("error") or r.get("note") or ""
+        detail = portable_home_text(r.get("error") or r.get("note") or "")
         if r.get("known_gap"):
             detail = f"{detail} (known gap: {r['known_gap']})"
         if r.get("screenshot"):

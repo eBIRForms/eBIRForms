@@ -1,0 +1,50 @@
+{
+ "v": 1,
+ "name": "verify-create-review",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "all-wait",
+   "op": "wait_until",
+   "target": "verify-tile-selfie-thumb",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "create",
+   "op": "click",
+   "target": "new-tp-save",
+   "needs": [
+    "all-wait"
+   ]
+  },
+  {
+   "id": "add-year",
+   "op": "wait_until",
+   "target": "tp-add-year",
+   "timeout_ms": 15000,
+   "screenshot": true,
+   "needs": [
+    "create"
+   ]
+  },
+  {
+   "id": "profile-tab",
+   "op": "click",
+   "target": "tp-tabs-profile",
+   "needs": [
+    "add-year"
+   ]
+  },
+  {
+   "id": "review",
+   "op": "wait_until",
+   "target": "tp-header-tin-status",
+   "timeout_ms": 15000,
+   "screenshot": true,
+   "needs": [
+    "profile-tab"
+   ]
+  }
+ ]
+}

@@ -129,6 +129,12 @@
       "targets": [
         "linux"
       ]
+    },
+    "nsh-extra": {
+      "version": "^0.8.1",
+      "features": [
+        "camera"
+      ]
     }
   }
 }

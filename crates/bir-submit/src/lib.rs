@@ -29,19 +29,26 @@ pub mod pipe;
 pub mod receipt;
 pub mod seal;
 pub mod secrets;
+pub mod sharing;
 #[cfg(test)]
 pub(crate) mod test_logs;
 #[cfg(test)]
 mod testkit;
 pub mod tins;
 pub mod trust;
+pub mod verification;
 pub mod wire;
 
 pub use client::{
     CLIENT_HEADER, ClientError, DEFAULT_SERVER_URL, DEVICE_ID, DEVICE_KEY, Note, PendingSend,
     Registered, SendError, Sent, Settled, SubmitConfig, Submitter, TokenSource,
 };
+pub use sharing::{AccountInvite, AccountInvites};
 pub use tins::{
     AccountTin, AccountTins, AddTinError, Next, TinKind, TinStatus, TinsError, TinsRead,
+};
+pub use verification::{
+    AccountTaxProfile, PaperError, TaxProfileDocument, TaxProfileHandoff, TaxProfilePaper,
+    TaxProfileVerification,
 };
 pub use wire::{Blame, TinKey, TinRefusal};

@@ -1,0 +1,158 @@
+{
+ "v": 1,
+ "name": "verify-desktop-partial",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "received-proof",
+   "op": "wait_until",
+   "target": "verify-handoff-received",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "handoff-close",
+   "op": "click",
+   "target": "verify-handoff-close",
+   "needs": [
+    "received-proof"
+   ]
+  },
+  {
+   "id": "tin-filled",
+   "op": "wait_until",
+   "target": "verify-tile-tin_id-filename",
+   "timeout_ms": 5000,
+   "screenshot": true,
+   "needs": [
+    "handoff-close"
+   ]
+  },
+  {
+   "id": "desktop-partial",
+   "op": "assert",
+   "target": "verify-missing-helper",
+   "screenshot": true,
+   "needs": [
+    "tin-filled"
+   ]
+  },
+  {
+   "id": "desktop-disabled-area",
+   "op": "click",
+   "target": "new-tp-save-disabled",
+   "needs": [
+    "desktop-partial"
+   ]
+  },
+  {
+   "id": "desktop-remove-open",
+   "op": "click",
+   "target": "verify-tile-tin_id-remove",
+   "needs": [
+    "desktop-partial"
+   ]
+  },
+  {
+   "id": "desktop-remove-proof",
+   "op": "assert",
+   "target": "verify-remove-dialog",
+   "screenshot": true,
+   "needs": [
+    "desktop-remove-open"
+   ]
+  },
+  {
+   "id": "desktop-remove-cancel",
+   "op": "click",
+   "target": "verify-remove-cancel",
+   "needs": [
+    "desktop-remove-proof"
+   ]
+  },
+  {
+   "id": "desktop-remove-kept",
+   "op": "assert",
+   "target": "verify-tile-tin_id-filename",
+   "needs": [
+    "desktop-remove-cancel"
+   ]
+  },
+  {
+   "id": "desktop-switch-open",
+   "op": "click",
+   "target": "verify-kind-business",
+   "needs": [
+    "desktop-remove-kept"
+   ]
+  },
+  {
+   "id": "desktop-switch-proof",
+   "op": "assert",
+   "target": "verify-switch-dialog",
+   "screenshot": true,
+   "needs": [
+    "desktop-switch-open"
+   ]
+  },
+  {
+   "id": "desktop-switch-cancel",
+   "op": "click",
+   "target": "verify-switch-cancel",
+   "needs": [
+    "desktop-switch-proof"
+   ]
+  },
+  {
+   "id": "desktop-switch-kept",
+   "op": "assert",
+   "target": "verify-tile-tin_id-filename",
+   "needs": [
+    "desktop-switch-cancel"
+   ]
+  },
+  {
+   "id": "desktop-switch-reopen",
+   "op": "click",
+   "target": "verify-kind-business",
+   "needs": [
+    "desktop-switch-kept"
+   ]
+  },
+  {
+   "id": "desktop-switch-confirm",
+   "op": "click",
+   "target": "verify-switch-confirm",
+   "needs": [
+    "desktop-switch-reopen"
+   ]
+  },
+  {
+   "id": "desktop-switch-business",
+   "op": "wait_until",
+   "target": "verify-tile-form_2303",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "desktop-switch-confirm"
+   ]
+  },
+  {
+   "id": "desktop-switch-back",
+   "op": "click",
+   "target": "verify-kind-employee",
+   "needs": [
+    "desktop-switch-business"
+   ]
+  },
+  {
+   "id": "desktop-switch-personal",
+   "op": "wait_until",
+   "target": "verify-tile-tin_id",
+   "timeout_ms": 10000,
+   "needs": [
+    "desktop-switch-back"
+   ]
+  }
+ ]
+}
