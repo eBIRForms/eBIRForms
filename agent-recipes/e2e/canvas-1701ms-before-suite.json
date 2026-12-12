@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "BIR Form 1701MS print-preview baseline on the HTML path (before moving 1701MS to the native canvas).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos General Merchandise Trading Corporation",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1701MS"
+ },
+ "recipes": [
+  {
+   "name": "setup-1701ms",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1701ms",
+   "file": "canvas-1701ms-fill.json",
+   "required": true,
+   "needs_cli": "0.4.1",
+   "may_scroll": [
+    "set-regime",
+    "set-src"
+   ]
+  },
+  {
+   "name": "sheet-1701ms",
+   "file": "canvas-1701ms-sheet.json",
+   "required": true,
+   "macos": "canvas-1701ms-sheet-macos-web.json"
+  }
+ ]
+}
