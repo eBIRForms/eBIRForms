@@ -46,4 +46,4 @@ For every type below: collected **Yes**, purpose **App Functionality**, linked t
 1. Check the gate at the top: the build is the first with TIN verification, and the live policy at `https://ebirforms.buwiz.com/privacy` describes the photos and papers (the server deploy is out and #1222 is merged). If either is not true yet, stop here.
 2. Set the privacy policy URL to `https://ebirforms.buwiz.com/privacy` for the iOS and macOS listings.
 3. Enter and publish the answers above in App Store Connect.
-4. Re-check `assets/ios/PrivacyInfo.xcprivacy` on the exact v1.0.0 tag before publishing.
+4. Re-check `assets/ios/PrivacyInfo.xcprivacy` on the exact tag of the build being published.
