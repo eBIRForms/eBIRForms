@@ -249,6 +249,28 @@ pub fn merge_one_row(
     )
 }
 
+/// Whether the type on the taxpayer row is one the person never confirmed:
+/// the default a fresh profile starts with. An unconfirmed type is no local
+/// change at all — the device has no opinion of its own — so the merge and
+/// the write test measure the type against the base as if untouched, and the
+/// account's type can never be removed by a profile nobody chose a type for.
+fn type_unconfirmed(conn: &rusqlite::Connection, tin: &str) -> bool {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT data_json FROM profiles WHERE tin = ?1",
+            [tin],
+            |row| row.get(0),
+        )
+        .optional()
+        .ok()
+        .flatten();
+    let confirmed = raw
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|data| data.get("taxpayer_type_confirmed").and_then(Value::as_bool))
+        .unwrap_or(true);
+    !confirmed
+}
+
 /// [`merge_one_row`] with the root's agreed type and birth as the base for
 /// those two fields: they are the taxpayer's, so a branch row that is new to
 /// this device still measures change against what the root last agreed.
@@ -269,9 +291,12 @@ pub fn merge_one_row_with_type_base(
         base.taxpayer_type = base_type;
         base.birth_date = base_birth;
     }
-    let Some(local) = local_details_values(conn, tin)? else {
+    let Some(mut local) = local_details_values(conn, tin)? else {
         return Ok(false);
     };
+    if local.taxpayer_type.is_none() && type_unconfirmed(conn, tin) {
+        local.taxpayer_type = base.taxpayer_type.clone();
+    }
     let outcome = merge_three_way(&base, &local, server);
     apply_details_values(conn, tin, &outcome.values)?;
     // The base is the account's details as read — what the device and the
@@ -497,9 +522,12 @@ pub fn enqueue_details_write(conn: &rusqlite::Connection, tin: &str) -> Result<b
     if memory.row_id.as_deref().is_none_or(str::is_empty) {
         return Ok(false);
     }
-    let Some(local) = local_details_values(conn, tin)? else {
+    let Some(mut local) = local_details_values(conn, tin)? else {
         return Ok(false);
     };
+    if local.taxpayer_type.is_none() && type_unconfirmed(conn, tin) {
+        local.taxpayer_type = memory.base.taxpayer_type.clone();
+    }
     if local == memory.base {
         return Ok(false);
     }
@@ -1111,6 +1139,54 @@ mod tests {
         let queued = outbox_list(db.connection()).unwrap();
         assert_eq!(queued.len(), 1);
         assert_eq!(queued[0].1.zip_code.as_deref(), Some("1111"));
+    }
+
+    /// The account holds corporation; the device's type is the unconfirmed
+    /// default; the base is corporation. Neither the sync nor a save may
+    /// remove the account's type: an unconfirmed type is no local change.
+    #[test]
+    fn an_unconfirmed_type_never_removes_the_accounts_type() {
+        let db = open();
+        let mut details = full_details();
+        details["taxpayer_type"] = json!("corporation");
+        details["birth_date"] = serde_json::Value::Null;
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "ABC Corp",
+            details,
+            3,
+        )];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        // The device's type stands unconfirmed: the default nobody chose.
+        db.connection()
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.taxpayer_type_confirmed', 0) WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+        for _ in 0..2 {
+            crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+            assert!(
+                outbox_list(db.connection()).unwrap().is_empty(),
+                "the sync queues nothing that would empty the account's type"
+            );
+        }
+        assert!(
+            !enqueue_after_save(&db, "12345678900000").unwrap(),
+            "a save queues nothing either"
+        );
+        let memory = memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .unwrap();
+        assert_eq!(memory.base.taxpayer_type.as_deref(), Some("corporation"));
+        let (taxpayer_type, _) =
+            crate::db::taxpayers::type_birth_on(db.connection(), "123456789").unwrap();
+        assert_eq!(
+            taxpayer_type,
+            Some(crate::profile::TaxpayerType::Corporation),
+            "the device adopts the account's type"
+        );
     }
 
     /// A TIN the account does not list queues nothing.
