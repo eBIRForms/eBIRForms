@@ -229,6 +229,13 @@ fn one_address(address: &mail_parser::Addr<'_>) -> Option<String> {
     }
 }
 
+fn sanitized_confirmation_html(raw_html: &str) -> String {
+    ammonia::Builder::default()
+        .rm_tags(["img"])
+        .clean(raw_html)
+        .to_string()
+}
+
 fn address_line(address: Option<&mail_parser::Address<'_>>) -> Option<String> {
     let addresses: Vec<String> = match address? {
         mail_parser::Address::List(list) => list.iter().filter_map(one_address).collect(),
@@ -254,7 +261,7 @@ pub fn parse_account_confirmation_raw(raw: &[u8]) -> Result<AccountConfirmationE
         .unwrap_or_default();
     let body_html = parsed
         .body_html(0)
-        .map(|html| crate::receipt::sanitized_receipt_html(&html));
+        .map(|html| sanitized_confirmation_html(&html));
     if body_text.trim().is_empty()
         && let Some(html) = &body_html
     {
@@ -284,7 +291,7 @@ mod tests {
             "MIME-Version: 1.0\r\n",
             "Content-Type: text/html; charset=utf-8\r\n",
             "\r\n",
-            "<p onclick=\"bad()\">File name: x.xml</p><script>bad()</script>",
+            "<p onclick=\"bad()\">File name: x.xml</p><script>bad()</script><img src=\"https://tracker.example/pixel.png\">",
         )
         .as_bytes();
         let parts = parse_account_confirmation_raw(raw).unwrap();
@@ -301,6 +308,8 @@ mod tests {
         assert!(html.contains("File name"), "{html}");
         assert!(!html.contains("script"), "{html}");
         assert!(!html.contains("onclick"), "{html}");
+        assert!(!html.contains("<img"), "{html}");
+        assert!(!html.contains("tracker.example"), "{html}");
         assert!(parts.body_text.contains("File name"), "{}", parts.body_text);
     }
 
