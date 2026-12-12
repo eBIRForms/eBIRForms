@@ -93,7 +93,7 @@ test("desktop: an Item 17 specify click pulses just its box and puts the keyboar
 test("desktop: a range with date ends lights on a click", async () => {
   // Row 2:12 holds Tax Agent Accreditation No. beside the Date of Issue / Date of Expiry range.
   // Clicking either date end pulses the range overlay (`fp-fieldhighlight-txtDateIssue`), not the row or accreditation box.
-  const app = await openClick({ year: 2024, period: 1, previewClick: { cell: "p1c108", key: "txtDateExpiry" } });
+  const app = await openClick({ formCode: "2551Q", year: 2024, period: 1, previewClick: { cell: "p1c108", key: "txtDateExpiry" } });
   await app.waitFor("id:fp-fieldhighlight-txtDateIssue", { timeout: 15000 });
   expect(app.count("id:fp-highlight-2:12")).toBe(0);
   expect(app.count("id:fp-fieldhighlight-txtTaxAgentNo")).toBe(0);
