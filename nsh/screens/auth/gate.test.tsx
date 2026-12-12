@@ -168,12 +168,14 @@ for (const { name, size, device } of SIZES) {
   }, 60_000);
 
   test(`${name}: Continue is busy only while it sends; a refusal is said and the page stays`, async () => {
-    const app = await at({ email: "refuse" });
+    const app = await at({ email: "refuse", hold: true });
     await toEmail(app);
     await app.type("id:gate-email", "juana@example.com");
     await app.press("id:gate-continue");
     await app.waitFor("label:Continue…");
     expect(app.texts()).not.toContain("Waiting…");
+    // The mock holds its answer until the busy label was seen, so the refusal never lands first on a slow runner.
+    await app.press("id:demo-email-release");
     await app.waitFor("text:A sign-in code was already sent to this address. You can ask for a new one in 4 minutes.");
     expect(app.shows("label:Continue…")).toBe(false);
     expect(app.shows("id:gate-email-page")).toBe(true);
