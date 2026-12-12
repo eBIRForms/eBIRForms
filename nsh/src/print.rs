@@ -1198,9 +1198,9 @@ pub struct SheetText {
     pub transform: Vec<f64>,
     /// CSS `letter-spacing` in points, 0.0 when none.
     pub letter_spacing: f64,
-    /// CSS `line-height` in points.
+    /// CSS `word-spacing` in points, 0.0 when none.
+    pub word_spacing: f64,
     pub line_height: f64,
-    /// Whether CSS `white-space` wraps lines by box width.
     pub wrap: bool,
 }
 
@@ -1222,6 +1222,7 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
         origin: t.origin.to_vec(),
         transform: t.transform.to_vec(),
         letter_spacing: t.letter_spacing,
+        word_spacing: t.word_spacing,
         line_height: t.line_height,
         wrap: t.wrap,
     }
@@ -4478,17 +4479,19 @@ mod tests {
     fn only_a_form_the_canvases_draw_is_parsed_for_them() {
         let html = sheet_doc_in_cells(&["Juana Santos"]);
         // BIR Form 2551Q is drawn on canvases: its document names the form and has the sheets, the value on its page.
-        let drawn = sheet_document_for("2551Q", &html);
-        assert_eq!(drawn.form, "2551Q");
-        assert!(!drawn.sheets.is_empty());
-        let values: Vec<&str> = drawn
-            .sheets
-            .iter()
-            .flat_map(|sheet| &sheet.pages)
-            .flat_map(|page| &page.fields)
-            .map(|field| field.text.as_str())
-            .collect();
-        assert_eq!(values, ["Juana Santos"]);
+        for form in ["2551Q"] {
+            let drawn = sheet_document_for(form, &html);
+            assert_eq!(drawn.form, form);
+            assert!(!drawn.sheets.is_empty(), "{form:?} must be drawn on canvases");
+            let values: Vec<&str> = drawn
+                .sheets
+                .iter()
+                .flat_map(|sheet| &sheet.pages)
+                .flat_map(|page| &page.fields)
+                .map(|field| field.text.as_str())
+                .collect();
+            assert_eq!(values, ["Juana Santos"]);
+        }
         // No other form is: a document without sheets, so its window keeps the web view's page or
         // the pictures. The same HTML shows that it is the form that decides.
         for form in ["1701Q", "1601C", "2550Q", "2551M", ""] {
