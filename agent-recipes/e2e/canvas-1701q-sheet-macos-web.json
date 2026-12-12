@@ -1,0 +1,89 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1701q-sheet-macos-web",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "print"
+   ]
+  },
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "fit-click",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "settle-fit",
+   "op": "wait",
+   "timeout_ms": 1200,
+   "needs": [
+    "fit-click"
+   ]
+  },
+  {
+   "id": "shot-fit",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-fit"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-fit"
+   ]
+  },
+  {
+   "id": "settle-100-p1",
+   "op": "wait",
+   "timeout_ms": 1200,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "shot-100-p1",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-100-p1"
+   ]
+  }
+ ]
+}
