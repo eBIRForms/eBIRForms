@@ -989,6 +989,10 @@ fn solid_rect(x: f64, y: f64, w: f64, h: f64, fill: String) -> Rule {
         h,
         fill,
         href: String::new(),
+        path: String::new(),
+        stroke: String::new(),
+        stroke_width: 0.0,
+        fill_rule: String::new(),
         matrix: IDENTITY,
     }
 }
