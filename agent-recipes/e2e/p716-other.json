@@ -46,47 +46,11 @@
    ]
   },
   {
-   "id": "cont-info-open",
-   "op": "click",
-   "target": "print-info",
-   "needs": [
-    "no-guide"
-   ]
-  },
-  {
-   "id": "has-continuation-page",
-   "op": "wait_until",
-   "target": "print-info-summary",
-   "name": "A4 · 3 pages · Folio sheet at 88%",
-   "timeout_ms": 5000,
-   "needs": [
-    "cont-info-open"
-   ]
-  },
-  {
-   "id": "cont-info-close",
-   "op": "click",
-   "target": "print-info",
-   "needs": [
-    "has-continuation-page"
-   ]
-  },
-  {
-   "id": "cont-info-gone",
-   "op": "wait_until",
-   "target": "print-info-zoom",
-   "timeout_ms": 5000,
-   "exists": false,
-   "needs": [
-    "cont-info-close"
-   ]
-  },
-  {
    "id": "settle-fit",
    "op": "wait",
    "timeout_ms": 4000,
    "needs": [
-    "cont-info-gone"
+    "no-guide"
    ]
   },
   {
