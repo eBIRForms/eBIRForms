@@ -4,6 +4,7 @@
 import { batch, platform, signal } from "nsh";
 import { revealInFolder, type Setup } from "../../bir";
 import { errorText } from "../../lib/errors";
+import { firstOwnerTaxpayer } from "../auth/logic";
 import { app, go, store, toast } from "../../shell";
 import { afterApply, checkText, templateErrorText, type ReplaceAsk, type SectionId } from "./logic";
 
@@ -174,7 +175,7 @@ export function deleteTaxpayer(): boolean {
     fail(e);
     return false;
   }
-  const next = store.taxpayers()[0];
+  const next = firstOwnerTaxpayer(store.taxpayers());
   if (next) app.selectTaxpayer(next.tin_root, { quiet: true });
   go("home");
   toast(`${t.name} deleted.`, "trash");

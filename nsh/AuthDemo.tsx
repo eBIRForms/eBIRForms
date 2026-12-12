@@ -27,6 +27,7 @@ import { Door } from "ebirforms/native";
 import "./theme/fonts";
 import { bir } from "./bir";
 import { createDemoTaxpayer } from "./bir/testing";
+import { firstOwnerTaxpayer } from "./screens/auth/logic";
 import { lastOpenFit } from "./screens/auth/parts";
 import { signInFlow } from "./screens/auth/signInFlow";
 import { auth } from "./screens/auth/state";
@@ -39,6 +40,8 @@ import { AppButton } from "./ui";
 
 interface Params extends EmailParams {
   demo?: boolean;
+  /** Put a fabricated reserved account test TIN before the demo taxpayer in list_taxpayers, as account sync can. */
+  prependTestRoot?: boolean;
   second?: boolean;
   /** Two account rooms over one scratch file: the reads are filtered by the signed-in account's room. */
   twoRooms?: boolean;
@@ -216,6 +219,26 @@ async function seed(p: Params): Promise<void> {
   for (const [root, pin] of Object.entries(p.pins ?? {})) bir.set_taxpayer_pin(root, pin);
   for (const [root, secret] of Object.entries(p.totps ?? {})) bir.set_taxpayer_totp(root, secret, totpCode(secret));
   if (p.rooms) roomFilterLive = true;
+  if (p.prependTestRoot) {
+    const realListTaxpayers = bir.list_taxpayers;
+    const source = realListTaxpayers().find((taxpayer) => taxpayer.tin_root === "000123453");
+    if (source) {
+      const root = "111111114";
+      const testRoot = {
+        ...source,
+        tin_root: root,
+        tin_display: "111-111-114",
+        name: "TEST TIN",
+        branches: source.branches.map((branch) => ({
+          ...branch,
+          tin: `${root}${branch.code}`,
+          tin_display: `111-111-114-${branch.code}`,
+          tin_root: root,
+        })),
+      };
+      (bir as unknown as { list_taxpayers: typeof bir.list_taxpayers }).list_taxpayers = () => [testRoot, ...realListTaxpayers()];
+    }
+  }
 }
 
 /** The gate and the email sign-in as a test needs them (the dev bypass opens the real gate; a test never reaches the network). */
@@ -748,7 +771,7 @@ function Open2551QProbe() {
   let reading = false;
   const read = () => {
     if (reading) return;
-    const t = bir.list_taxpayers()[0];
+    const t = firstOwnerTaxpayer(bir.list_taxpayers());
     if (!t) return;
     reading = true;
     reads++;
@@ -830,7 +853,7 @@ function Demo() {
             label="Test: open 2551Q"
             size="sm"
             onPress={() => {
-              const t = bir.list_taxpayers()[0];
+              const t = firstOwnerTaxpayer(bir.list_taxpayers());
               if (t) app.openReturn({ tin: t.branches[0].tin, code: "2551Q", year: new Date().getFullYear(), period: 1, returnKey: null, openParts: [2] });
             }}
           />

@@ -47,6 +47,14 @@ test("desktop: a needs-fix row writes its reason only in the status card, with F
   expect(app.shows("id:tp-header-tin-status-action")).toBe(false);
 });
 
+test("desktop: a rejected row shows the rejected status card without a fix action", async () => {
+  const app = await desk({ tins: "rejected" });
+  await app.waitFor("id:tp-verification-status");
+  expect(app.texts()).toContain("Rejected");
+  expect(app.texts()).toContain("Buwiz could not verify this TIN.");
+  expect(app.shows("id:tp-verification-fix")).toBe(false);
+});
+
 test("desktop: the server's unverified, paused and rejected words are the chip labels", async () => {
   for (const [kind, label] of [["unverified", "Not verified"], ["paused", "Paused"], ["rejected", "Rejected"]] as const) {
     const app = await desk({ tins: kind });

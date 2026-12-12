@@ -2176,7 +2176,7 @@ fn account_tins(
             let list = read.map_err(|error| HostError::new(error.to_string()))?;
             let mut sync_changed = false;
             let mut sync_error: Option<String> = None;
-            if !list.stale {
+            if !list.stale && !list.from_cache {
                 match bir_core::lock_timing::lock(&sync_room) {
                     Ok(room) => {
                         #[cfg(test)]
@@ -5390,6 +5390,52 @@ mod tests {
             .unwrap();
             let second = call_verb("account_tins", vec![json!(0)]).unwrap();
             assert_eq!(second["sync_changed"], false);
+        });
+    }
+
+    /// The list memory answers a chip's cached read; only the server read that
+    /// made the list applies account-profile sync. Otherwise every chip's read
+    /// would rewrite server-owned facts over a local edit made since the pull.
+    #[test]
+    fn account_tins_answered_from_cache_does_not_sync_again() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            let first = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert_eq!(first["sync_changed"], true);
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute(
+                        "UPDATE profiles SET data_json = json_set(data_json, '$.full_name', 'Typed Locally')
+                         WHERE tin = '00022233300000'",
+                        [],
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                assert_eq!(
+                    db.get_profile("00022233300000").unwrap().unwrap().full_name,
+                    "Typed Locally"
+                );
+                Ok(())
+            })
+            .unwrap();
+
+            let second = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert_eq!(second["sync_changed"], false);
+            with_database(|db| {
+                assert_eq!(
+                    db.get_profile("00022233300000").unwrap().unwrap().full_name,
+                    "Typed Locally",
+                    "a cached account answer must not write the room again"
+                );
+                Ok(())
+            })
+            .unwrap();
         });
     }
 

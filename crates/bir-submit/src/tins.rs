@@ -343,6 +343,10 @@ pub struct AccountTins {
     pub fetched_at: i64,
     /// Answered offline from an earlier read.
     pub stale: bool,
+    /// Answered from this client's memory rather than by the server read that
+    /// made the list. Fresh network reads and offline fallbacks are false here;
+    /// `stale` carries the offline case.
+    pub from_cache: bool,
 }
 
 impl AccountTins {
@@ -363,6 +367,7 @@ impl AccountTins {
             complete,
             fetched_at,
             stale: false,
+            from_cache: false,
         }
     }
 
@@ -530,7 +535,11 @@ impl TinsCache {
         }
         match &state.last {
             Some((_, generation, _)) if *generation != state.generation => None,
-            Some((at, _, Ok(list))) if younger(*at, now, max_age) => Some(Ok(list.clone())),
+            Some((at, _, Ok(list))) if younger(*at, now, max_age) => {
+                let mut cached = list.clone();
+                cached.from_cache = true;
+                Some(Ok(cached))
+            }
             Some((at, _, Err(error))) if younger(*at, now, max_age.min(FAILURE_SECS)) => {
                 Some(state.fallback(now, error.clone()))
             }
@@ -643,7 +652,12 @@ impl Submitter {
         let login = self.login()?;
         let state = self.tins.state.lock().expect("tins cache");
         (state.login.as_deref() == Some(login.as_str()))
-            .then(|| state.good.as_ref().map(|(_, _, good)| good.clone()))
+            .then(|| {
+                state.good.as_ref().map(|(_, _, good)| AccountTins {
+                    from_cache: true,
+                    ..good.clone()
+                })
+            })
             .flatten()
     }
 
@@ -1425,6 +1439,18 @@ mod tests {
         submitter.invalidate_account_tins();
         assert!(submitter.account_tins(60).await.is_ok());
         assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn account_tins_marks_a_memory_answer_from_cache() {
+        let (url, seen) = fake_server(0, |_, _| ok(json!({"include":"all","profiles":[]})));
+        let submitter = submitter(&url, true);
+        let fresh = submitter.account_tins(60).await.unwrap();
+        assert!(!fresh.from_cache);
+        let memory = submitter.account_tins(60).await.unwrap();
+        assert!(memory.from_cache);
+        assert!(submitter.cached_account_tins().unwrap().from_cache);
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     /// A send refused while a list read is out: the list that read brings

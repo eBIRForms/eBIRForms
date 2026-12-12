@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::db::{Database, DbError};
 use crate::profile::{TaxpayerProfile, TaxpayerType};
-use crate::tax_profile::{BranchFacts, normalize_branch_code};
+use crate::tax_profile::{BranchFacts, is_head_office_code, normalize_branch_code};
 
 /// Details as S2 will carry them. `None` means the server did not say the
 /// field, so the value the user typed on this device wins. Empty strings in
@@ -222,17 +222,19 @@ fn insert_branch(
     Ok(())
 }
 
-/// Write the server row's owned facts onto the branches of this root. The
-/// registered name always wins by design. A server taxpayer type wins only
-/// when the server's value changed since the last one this device applied;
-/// otherwise a type the person chose here stays untouched. Nothing else in
-/// `data_json` is touched: local-only
-/// details, credentials, mail settings and form choices stay exactly as the
-/// user typed them.
+/// Write the server rows' owned facts onto the branches of this root. The
+/// root-level registered name belongs to the taxpayer and its head office;
+/// every other branch keeps the registered name of its own server row. A
+/// server taxpayer type wins only when the server's value changed since the
+/// last one this device applied; otherwise a type the person chose here stays
+/// untouched. Nothing else in `data_json` is touched: local-only details,
+/// credentials, mail settings and form choices stay exactly as the user typed
+/// them.
 fn write_server_owned_facts(
     conn: &rusqlite::Connection,
     root: &str,
     registered_name: &str,
+    branch_names: &BTreeMap<String, String>,
     type_decision: &ServerTypeDecision,
 ) -> Result<(usize, usize, usize), DbError> {
     let rows: Vec<(String, String)> = conn
@@ -257,8 +259,19 @@ fn write_server_owned_facts(
             continue;
         };
         let mut changed = false;
-        if object.get("full_name").and_then(Value::as_str) != Some(registered_name) {
-            object.insert("full_name".into(), Value::from(registered_name));
+        let branch_code = normalized_stored_code(&tin);
+        let server_name = if branch_code.as_deref().is_some_and(is_head_office_code) {
+            Some(registered_name)
+        } else {
+            branch_code
+                .as_deref()
+                .and_then(|code| branch_names.get(code))
+                .map(String::as_str)
+        };
+        if let Some(server_name) = server_name
+            && object.get("full_name").and_then(Value::as_str) != Some(server_name)
+        {
+            object.insert("full_name".into(), Value::from(server_name));
             renamed += 1;
             changed = true;
         }
@@ -406,8 +419,16 @@ pub fn sync_account_profiles(
         if before_taxpayers == 0 && after_taxpayers == 1 {
             report.taxpayers_created += 1;
         }
+        let branch_names: BTreeMap<String, String> = branches
+            .iter()
+            .filter_map(|(full_tin, row)| {
+                seeds
+                    .get(full_tin)
+                    .map(|seed| (row.key.branch().to_owned(), seed.registered_name.clone()))
+            })
+            .collect();
         let (renamed, _, type_confirmed) =
-            write_server_owned_facts(&tx, &root, &registered_name, &type_decision)?;
+            write_server_owned_facts(&tx, &root, &registered_name, &branch_names, &type_decision)?;
         report.branches_renamed += renamed;
         report.branches_type_confirmed += type_confirmed;
     }
@@ -485,6 +506,40 @@ mod tests {
         assert_eq!(profile.rdo_code, "039");
         assert_eq!(profile.email, "typed@example.test");
         assert_eq!(profile.taxpayer_type, TaxpayerType::Corporation);
+    }
+
+    #[test]
+    fn branches_keep_their_own_server_names_and_a_second_pull_renames_nothing() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![
+            row("123456789", "00000", "Head Office Name"),
+            row("123456789", "00001", "Branch Office Name"),
+            row("123456789", "00002", "Second Branch Name"),
+        ];
+        sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(
+            db.get_profile("12345678900000").unwrap().unwrap().full_name,
+            "Head Office Name"
+        );
+        assert_eq!(
+            db.get_profile("12345678900001").unwrap().unwrap().full_name,
+            "Branch Office Name"
+        );
+        assert_eq!(
+            db.get_profile("12345678900002").unwrap().unwrap().full_name,
+            "Second Branch Name"
+        );
+
+        let second = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(second.branches_renamed, 0);
+        assert_eq!(
+            db.get_profile("12345678900001").unwrap().unwrap().full_name,
+            "Branch Office Name"
+        );
+        assert_eq!(
+            db.get_profile("12345678900002").unwrap().unwrap().full_name,
+            "Second Branch Name"
+        );
     }
 
     #[test]

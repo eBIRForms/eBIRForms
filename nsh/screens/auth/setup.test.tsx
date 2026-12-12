@@ -74,3 +74,12 @@ test("desktop: Just me with a taxpayer already there makes it the owner at once"
   expect(app.texts()).toContain("Juana Santos");
   expect(app.texts()).toContain("Admin · this computer");
 });
+
+test("desktop: Just me skips a synced reserved test root before the owner's taxpayer", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, prependTestRoot: true, readout: true } } });
+  await app.waitFor("id:setup-card");
+  await app.press("id:setup-solo");
+  await app.waitFor("id:frame");
+  expect(app.texts()).toContain("Juana Santos");
+  expect(app.texts()).toContain("Admin · this computer");
+});

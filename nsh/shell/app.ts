@@ -18,6 +18,7 @@ import { Application, isAvailable } from "nsh/desktop";
 import { Door } from "ebirforms/native";
 import { bir, clearRecoveredDatabaseNotice, dataChangeToken, doorStatus, recoveredDatabaseNotice, revealInFolder, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
+import { firstOwnerTaxpayer } from "../screens/auth/logic";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
 import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
@@ -687,7 +688,7 @@ let clientClearRetry: ReturnType<typeof setTimeout> | null = null;
 
 const taxpayer = computed<Taxpayer | null>(() => {
   const list = store.taxpayers();
-  return list.find((t) => t.tin_root === selRoot()) ?? list[0] ?? null;
+  return list.find((t) => t.tin_root === selRoot()) ?? firstOwnerTaxpayer(list);
 });
 const branch = computed<Branch | null>(() => {
   const t = taxpayer();
@@ -1776,7 +1777,7 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
   store.bump();
   applyScope();
   if (next.kind === "taxpayer") {
-    const t = store.taxpayers()[0];
+    const t = firstOwnerTaxpayer(store.taxpayers());
     batch(() => {
       selRoot.set(next.root);
       if (!same || !t || !t.branches.some((b) => b.code === selCode())) selCode.set(t?.branches[0]?.code ?? null);
