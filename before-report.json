@@ -1,0 +1,66 @@
+{
+ "suite": "canvas-2307-before-suite",
+ "target": "linux",
+ "started": "20261212-214808",
+ "out": "$HOME/BuwizNsh/evidence/e2e/linux-20261212-214808",
+ "cli_version": "0.5.0",
+ "app_commit": "15aa7193",
+ "window_size": "1440x900",
+ "window_layout": "wide",
+ "window_sized": true,
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "modifiers",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-linux-20261212-214808-5b898ecc",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-linux-20261212-214808-5b898ecc/rooms/e64ac195dbc33358b93736141e450592/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 5915,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-2307",
+   "status": "pass",
+   "ms": 169,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-2307",
+   "status": "pass",
+   "ms": 95998,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2307-fill.json"
+  },
+  {
+   "name": "sheet-2307",
+   "status": "pass",
+   "ms": 4928,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2307-sheet-open.json"
+  }
+ ]
+}
