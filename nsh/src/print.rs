@@ -1142,19 +1142,27 @@ pub struct SheetCell {
     pub h: f64,
 }
 
-/// One `<rect>` or `<image>` of the `.rl` svg layer.
+/// One `<rect>`, `<path>`, or `<image>` of the `.rl` svg layer.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetRule {
-    /// `true` for `<image>` (draw `href`), `false` for `<rect>` (fill `fill`).
+    /// `true` for `<image>` (draw `href`), `false` for `<rect>` or `<path>`.
     pub image: bool,
     pub x: f64,
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    /// The rect's CSS color (`#000000`).
+    /// The element's CSS fill color (`#000000`).
     pub fill: String,
     /// The image's `data:` URI.
     pub href: String,
+    /// The `<path>` element's `d` attribute, empty for `<rect>`/`<image>`.
+    pub path: String,
+    /// The element's CSS stroke color, empty when absent.
+    pub stroke: String,
+    /// The element's `stroke-width` in points, `0.0` when absent.
+    pub stroke_width: f64,
+    /// The element's `fill-rule` (`"evenodd"` or empty).
+    pub fill_rule: String,
     /// The svg element's `matrix(...)`, identity `[1,0,0,1,0,0]` when absent.
     pub matrix: Vec<f64>,
 }
@@ -1190,6 +1198,8 @@ pub struct SheetText {
     pub transform: Vec<f64>,
     /// CSS `letter-spacing` in points, 0.0 when none.
     pub letter_spacing: f64,
+    /// CSS `word-spacing` in points, 0.0 when none.
+    pub word_spacing: f64,
     /// CSS `line-height` in points.
     pub line_height: f64,
     /// Whether CSS `white-space` wraps lines by box width.
@@ -1214,6 +1224,7 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
         origin: t.origin.to_vec(),
         transform: t.transform.to_vec(),
         letter_spacing: t.letter_spacing,
+        word_spacing: t.word_spacing,
         line_height: t.line_height,
         wrap: t.wrap,
     }
@@ -1284,6 +1295,10 @@ fn sheet_document_of(doc: crate::sheetdoc::SheetDoc) -> SheetDocument {
                                 h: r.h,
                                 fill: r.fill,
                                 href: r.href,
+                                path: r.path,
+                                stroke: r.stroke,
+                                stroke_width: r.stroke_width,
+                                fill_rule: r.fill_rule,
                                 matrix: r.matrix.to_vec(),
                             })
                             .collect(),
