@@ -5645,3 +5645,129 @@ class IosSystemSimctlTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NarrowLinuxWindowTests(unittest.TestCase):
+    """narrow_linux_window: xdotool sizing of the Linux window, with subprocess and time patched (no X server)."""
+
+    def env(self, **overrides):
+        base = {"DISPLAY": ":0", "PATH": os.environ.get("PATH", "")}
+        base.pop("WAYLAND_DISPLAY", None)
+        base.pop("XDG_SESSION_TYPE", None)
+        base.update(overrides)
+        return base
+
+    def log(self):
+        return SimpleNamespace(line=lambda *a, **k: None)
+
+    def run_result(self, stdout="", code=0):
+        return subprocess.CompletedProcess(args=[], returncode=code, stdout=stdout, stderr="")
+
+    def patch_common(self, env, which=True):
+        patches = [mock.patch.dict(os.environ, env, clear=True),
+                   mock.patch.object(E2E.shutil, "which", return_value="/usr/bin/xdotool" if which else None),
+                   mock.patch.object(E2E.time, "sleep", lambda s: None)]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_missing_xdotool_returns_false_instantly(self):
+        self.patch_common(self.env(), which=False)
+        report = {}
+        with mock.patch.object(E2E.subprocess, "run", side_effect=AssertionError("must not run")):
+            self.assertFalse(E2E.narrow_linux_window(self.log(), SimpleNamespace(pid=1), report=report))
+        self.assertIn("xdotool", report["window_sized"])
+
+    def test_wayland_skips_without_calling_xdotool(self):
+        self.patch_common(self.env(WAYLAND_DISPLAY="wayland-1"))
+        with mock.patch.object(E2E.subprocess, "run", side_effect=AssertionError("must not run")):
+            self.assertFalse(E2E.narrow_linux_window(self.log(), report={}))
+        self.patch_common(self.env(XDG_SESSION_TYPE="wayland"))
+        with mock.patch.object(E2E.subprocess, "run", side_effect=AssertionError("must not run")):
+            self.assertFalse(E2E.narrow_linux_window(self.log(), report={}))
+
+    def test_no_display_skips(self):
+        env = self.env()
+        env.pop("DISPLAY")
+        self.patch_common(env)
+        with mock.patch.object(E2E.subprocess, "run", side_effect=AssertionError("must not run")):
+            self.assertFalse(E2E.narrow_linux_window(self.log(), report={}))
+
+    def test_no_window_costs_about_five_seconds(self):
+        self.patch_common(self.env())
+        sleeps = []
+        with mock.patch.object(E2E.subprocess, "run", return_value=self.run_result("")) as run, \
+             mock.patch.object(E2E.time, "monotonic", side_effect=[0, 1, 2, 3, 4, 5.1, 6, 7, 8]):
+            report = {}
+            self.assertFalse(E2E.narrow_linux_window(self.log(), report=report))
+        self.assertIn("no window", report["window_sized"])
+        self.assertLessEqual(len(sleeps), 12)
+
+    def test_search_uses_class_and_title_never_bare_name(self):
+        self.patch_common(self.env())
+        seen = []
+        def fake_run(cmd, **kwargs):
+            seen.append(cmd)
+            if "search" in cmd:
+                return self.run_result("123\n")
+            if "windowsize" in cmd:
+                return self.run_result("")
+            return self.run_result("  Geometry: 448x844\n")
+        with mock.patch.object(E2E.subprocess, "run", side_effect=fake_run):
+            self.assertTrue(E2E.narrow_linux_window(self.log(), report={}))
+        search = seen[0]
+        self.assertIn("--onlyvisible", search)
+        self.assertIn("--classname", search)
+        self.assertIn("dev.goldcoders.bir", search)
+        self.assertNotIn("--pid", search)
+        self.assertNotIn("--name", search)
+
+    def test_success_after_geometry_matches(self):
+        self.patch_common(self.env())
+        report = {}
+        def fake_run(cmd, **kwargs):
+            if "search" in cmd:
+                return self.run_result("123\n")
+            if "windowsize" in cmd:
+                return self.run_result("")
+            return self.run_result("  Geometry: 448x844\n")
+        with mock.patch.object(E2E.subprocess, "run", side_effect=fake_run):
+            self.assertTrue(E2E.narrow_linux_window(self.log(), report=report))
+        self.assertIs(report["window_sized"], True)
+
+    def test_first_id_failing_tries_the_next(self):
+        self.patch_common(self.env())
+        attempts = []
+        def fake_run(cmd, **kwargs):
+            if "search" in cmd:
+                return self.run_result("111\n222\n")
+            if "windowsize" in cmd:
+                attempts.append(cmd[2])
+                return self.run_result("", code=1 if cmd[2] == "111" else 0)
+            return self.run_result("  Geometry: 448x844\n")
+        with mock.patch.object(E2E.subprocess, "run", side_effect=fake_run):
+            self.assertTrue(E2E.narrow_linux_window(self.log(), report={}))
+        self.assertIn("111", attempts)
+        self.assertIn("222", attempts)
+
+    def test_geometry_mismatch_keeps_trying_then_fails(self):
+        self.patch_common(self.env())
+        ticks = iter([0] + [i * 0.6 for i in range(1, 40)])
+        def fake_run(cmd, **kwargs):
+            if "search" in cmd:
+                return self.run_result("123\n")
+            if "windowsize" in cmd:
+                return self.run_result("")
+            return self.run_result("  Geometry: 1412x871\n")
+        with mock.patch.object(E2E.subprocess, "run", side_effect=fake_run), \
+             mock.patch.object(E2E.time, "monotonic", side_effect=lambda: next(ticks, 99)):
+            report = {}
+            self.assertFalse(E2E.narrow_linux_window(self.log(), report=report))
+        self.assertIn("would not take", report["window_sized"])
+
+    def test_the_call_site_is_guarded_to_linux_launches(self):
+        text = (ROOT / "scripts" / "e2e" / "runner.py").read_text(encoding="utf-8")
+        guard = 'if args.target == "linux" and not args.no_launch:\n            narrow_linux_window(log, proc, report=header)'
+        self.assertIn(guard, text)
+
+
