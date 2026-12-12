@@ -18,6 +18,8 @@ export interface Preview {
   script: string;
   pages: number;
   paper: string;
+  /** The paper's width in points (595.28 for A4): the width of every sheet of the page. */
+  paperWidth: number;
   sheet: string;
   zoom: number;
   /** How many times the page was loaded (a live update never reloads it, so this stays 1: the scroll position is kept). */
@@ -50,6 +52,7 @@ export const previews = {
         script: event.kind === "update" ? event.script : (now[event.key]?.script ?? ""),
         pages: event.pages,
         paper: event.paper,
+        paperWidth: event.paperWidth,
         sheet: event.sheet,
         zoom: event.zoom,
         loads: now[event.key]?.loads ?? 0,

@@ -1,0 +1,73 @@
+{
+ "v": 1,
+ "description": "Issue #716 proof: BIR Form 2551Q's print preview drawn on the NSH canvas, with the icon toolbar, the preview keys and the Form guide. Data-plane setup creates only the demo taxpayer and opens a scratch 2551Q draft; every later step drives the real windows. The HTML preview these shots are compared with comes from p718-suite run on main. The outline recipe is not required: gpui-agent 0.5.0 hovers an element's centre only, and the sheet's centre is not on a field, so it takes the pointer to a field by a drag inside the sheet. On Windows and Linux gpui-agent 0.5.0's key op cannot give the preview native focus (only a text input takes it there), so the toolbar recipe has a variant that fires the same four chords as keybinding steps, resolved from the app's live keybinding catalog once the preview window exists.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "p718-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "toolbar-and-keys",
+   "file": "p716-toolbar.json",
+   "required": true,
+   "windows": "p716-toolbar-keybindings.json",
+   "linux": "p716-toolbar-keybindings.json",
+   "resolve": {
+    "kb_zoom100": {
+     "keybinding_chords": [
+      "ctrl-0",
+      "cmd-0"
+     ],
+     "before_first_use": true
+    },
+    "kb_plus": {
+     "keybinding_chords": [
+      "ctrl-=",
+      "cmd-="
+     ],
+     "before_first_use": true
+    },
+    "kb_minus": {
+     "keybinding_chords": [
+      "ctrl--",
+      "cmd--"
+     ],
+     "before_first_use": true
+    },
+    "kb_fit": {
+     "keybinding_chords": [
+      "ctrl-shift-0",
+      "cmd-shift-0"
+     ],
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "form-guide",
+   "file": "p716-guide.json",
+   "required": true
+  },
+  {
+   "name": "outline",
+   "file": "p716-hover.json",
+   "required": false
+  },
+  {
+   "name": "info",
+   "file": "p716-info.json",
+   "required": true
+  }
+ ]
+}

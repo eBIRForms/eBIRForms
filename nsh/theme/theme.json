@@ -44,6 +44,7 @@
       "destructive-foreground": "var(--primary-foreground)",
       "scrim": "#18181b4d",
       "knob": "#ffffff",
+      "paper": "#ffffff",
       "caption-close": "#c42b1c",
       "caption-close-foreground": "#ffffff",
       "sidebar": "var(--background)",
@@ -78,6 +79,7 @@
       "danger-soft": "#ff7b7b1f",
       "scrim": "#0000008c",
       "knob": "#ffffff",
+      "paper": "#ffffff",
       "caption-close": "#c42b1c",
       "caption-close-foreground": "#ffffff"
     }

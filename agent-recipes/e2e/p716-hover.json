@@ -1,0 +1,91 @@
+{
+ "v": 1,
+ "name": "e2e-p716-hover",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "travel",
+   "op": "drag",
+   "target": "print-sheet-1",
+   "dx": 183,
+   "dy": -36,
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "outline",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 5000,
+   "needs": [
+    "travel"
+   ]
+  },
+  {
+   "id": "shot-outline",
+   "op": "screenshot",
+   "path": "guide-hover-outline.png",
+   "target": "print-window",
+   "needs": [
+    "outline"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "shot-outline"
+   ]
+  },
+  {
+   "id": "no-box-after",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "guide-off"
+   ]
+  }
+ ]
+}

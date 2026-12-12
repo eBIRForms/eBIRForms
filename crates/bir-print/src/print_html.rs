@@ -189,6 +189,11 @@ fn inputs_to_spans(html: &str) -> String {
                 out.push_str(&format!(" {a}=\"{v}\""));
             }
         }
+        if let Some(v) = attr(tag, "name") {
+            if !v.is_empty() {
+                out.push_str(&format!(" data-name=\"{v}\""));
+            }
+        }
         out.push('>');
         // Attribute-escaped text is valid element text (&amp; &quot; &lt;).
         out.push_str(attr(tag, "value").unwrap_or(""));

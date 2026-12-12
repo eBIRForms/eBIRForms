@@ -1,0 +1,171 @@
+{
+ "v": 1,
+ "name": "e2e-p718-proof",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "settle-fit",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "shot-fit-light",
+   "op": "screenshot",
+   "path": "fit-light.png",
+   "target": "print-window",
+   "needs": [
+    "settle-fit"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-fit-light"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "shot-100-light",
+   "op": "screenshot",
+   "path": "100-light.png",
+   "target": "print-window",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "zoom-fit-back",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "shot-100-light"
+   ]
+  },
+  {
+   "id": "settle-fit2",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "zoom-fit-back"
+   ]
+  },
+  {
+   "id": "theme1",
+   "op": "click",
+   "target": "tb-theme",
+   "needs": [
+    "settle-fit2"
+   ]
+  },
+  {
+   "id": "theme1w",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "theme1"
+   ]
+  },
+  {
+   "id": "theme2",
+   "op": "click",
+   "target": "tb-theme",
+   "needs": [
+    "theme1w"
+   ]
+  },
+  {
+   "id": "settle-dark",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "theme2"
+   ]
+  },
+  {
+   "id": "shot-fit-dark",
+   "op": "screenshot",
+   "path": "fit-dark.png",
+   "target": "print-window",
+   "needs": [
+    "settle-dark"
+   ]
+  },
+  {
+   "id": "zoom-100-dark",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-fit-dark"
+   ]
+  },
+  {
+   "id": "settle-100-dark",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "zoom-100-dark"
+   ]
+  },
+  {
+   "id": "shot-100-dark",
+   "op": "screenshot",
+   "path": "100-dark.png",
+   "target": "print-window",
+   "needs": [
+    "settle-100-dark"
+   ]
+  },
+  {
+   "id": "theme-back",
+   "op": "click",
+   "target": "tb-theme",
+   "needs": [
+    "shot-100-dark"
+   ]
+  }
+ ]
+}

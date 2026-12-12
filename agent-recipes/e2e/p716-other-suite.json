@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "description": "Issue #716 proof: a form other than 2551Q keeps today's print preview (the web view on macOS, the drawn pictures on Windows and Linux) under the new toolbar, and has no Form guide switch. Fit width's own zoom is what the info popover says, and Zoom in and Zoom out step 5% from it (to 115% and to 110% in the preview's 940 point window).",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1701Q"
+ },
+ "recipes": [
+  {
+   "name": "setup-other-form",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "other-form",
+   "file": "p716-other.json",
+   "required": true
+  }
+ ]
+}

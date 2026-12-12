@@ -1,0 +1,45 @@
+{
+ "suite": "p718-suite",
+ "target": "windows",
+ "started": "20261211-052422",
+ "out": "%USERPROFILE%\\proof-logs\\zip1151\\p718before-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "b02e339a",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "status": "pass",
+   "ms": 347,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p718-setup.json"
+  },
+  {
+   "name": "proof",
+   "status": "pass",
+   "ms": 6817,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p718-proof.json"
+  }
+ ]
+}

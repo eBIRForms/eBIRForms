@@ -1,0 +1,26 @@
+{
+ "v": 1,
+ "description": "PR #718 proof video: opening the 2551Q print preview on the native canvas, zooming to 100% and back. The data-plane setup opens a scratch Q2 draft so the preview is a fresh window.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 2
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q-q2",
+   "file": "p718-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "video",
+   "file": "p718-video.json",
+   "required": true
+  }
+ ]
+}
