@@ -1526,6 +1526,7 @@ async fn drain_details_outbox(
     submitter: std::sync::Arc<Submitter>,
     room: std::sync::Arc<std::sync::Mutex<Database>>,
     epoch: u64,
+    owner: Option<(String, String)>,
 ) {
     use bir_core::account_details as ad;
     use bir_core::bir_submit::DetailsError;
@@ -1549,6 +1550,16 @@ async fn drain_details_outbox(
                 }
             }
         };
+        if !ignore_epoch {
+            let now = crate::session::snapshot();
+            let now_owner = now
+                .owner
+                .as_ref()
+                .map(|owner| (owner.origin.clone(), owner.user_id.clone()));
+            if now.epoch != epoch || now_owner != owner {
+                return;
+            }
+        }
         let result = submitter
             .details_put(&step.row_id, step.base_version, &step.payload)
             .await;
@@ -1651,6 +1662,10 @@ fn kick_details_drain() {
         return;
     };
     let epoch = snap.epoch;
+    let owner_key = snap
+        .owner
+        .as_ref()
+        .map(|owner| (owner.origin.clone(), owner.user_id.clone()));
     // The send's owner and epoch scope the drain's token work exactly as they
     // scope an account_tins read (on_account_thread): without SEND_CONTEXT the
     // credential layer answers SignedOut on this fresh thread.
@@ -1668,7 +1683,7 @@ fn kick_details_drain() {
             .enable_all()
             .build()
             .map_err(|error| HostError::new(error.to_string()))?;
-        let drain = drain_details_outbox(submitter, room, epoch);
+        let drain = drain_details_outbox(submitter, room, epoch, owner_key);
         if let Some(context) = context {
             runtime.block_on(bir_core::account_session::SEND_CONTEXT.scope(context, drain));
         } else {
