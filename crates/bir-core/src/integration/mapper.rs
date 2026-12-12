@@ -355,6 +355,7 @@ mod tests {
 
     fn test_profile() -> TaxpayerProfile {
         let mut profile = TaxpayerProfile {
+            confirmation_email: None,
             id: Some(1),
             full_name: "JUAN DELA CRUZ".to_string(),
             tin: Tin {

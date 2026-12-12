@@ -969,7 +969,7 @@ impl Form2550QDraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             taxpayer_classification: profile.eopt_tier.as_ref().map(Into::into),
             is_availing_tax_relief: false,
             tax_relief_details: String::new(),

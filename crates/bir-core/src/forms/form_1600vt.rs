@@ -428,7 +428,7 @@ impl Form1600VtDraft {
             zip_code: profile.zip_code.clone().into(),
             contact_number: profile.phone.clone().into(),
             agent_category: None,
-            email: profile.email.clone().into(),
+            email: profile.confirmation_email().to_owned().into(),
             tax_relief: false,
             tax_relief_specify: String::new(),
             line_of_business: profile.line_of_business.clone(),

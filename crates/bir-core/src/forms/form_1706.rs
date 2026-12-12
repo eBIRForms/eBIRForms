@@ -482,7 +482,7 @@ impl Form1706Draft {
             total_amount_payable: 0.0,
             overpayment: Form1706Overpayment::None,
             schedule_1: Vec::new(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             lifecycle: SubmissionLifecycle::default(),
         };
         draft.recompute();

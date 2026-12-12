@@ -819,7 +819,7 @@ impl Form1601EqDraft {
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
             category: None,
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             schedule: Vec::new(),
             total_other_tax_withheld: 0.0,
             total_taxes_withheld: 0.0,

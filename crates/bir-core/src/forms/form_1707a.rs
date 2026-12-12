@@ -313,7 +313,7 @@ impl Form1707ADraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_relief: None,
             gains: Vec::new(),
             losses: Vec::new(),

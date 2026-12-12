@@ -718,7 +718,7 @@ impl Form1702RTDraft {
             zip_code: profile.zip_code.clone(),
             incorporation_date,
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             number_of_attachments: "000".to_string(),
             xml_final_flag: "1".to_string(),
             ..Self::default()

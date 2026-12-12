@@ -897,7 +897,7 @@ impl Form2200ADraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             place_of_production: Form2200APlace::default(),
             place_of_removal: Form2200APlace::default(),
             tax_relief: false,

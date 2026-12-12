@@ -58,6 +58,8 @@ struct ProfileSeed {
     birth_date: Option<NaiveDate>,
     line_of_business: Option<String>,
     facts: BranchFacts,
+    /// The row's Buwiz address exactly as the account gives it, or none.
+    confirmation_email: Option<String>,
 }
 
 fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
@@ -72,6 +74,7 @@ fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
         birth_date: details.birth_date,
         line_of_business: details.line_of_business,
         facts: details.facts,
+        confirmation_email: row.confirmation_email.clone(),
     })
 }
 
@@ -107,6 +110,7 @@ fn profile_json(
         "zip_code": seed.facts.zip_code,
         "phone": seed.facts.phone,
         "email": seed.facts.email,
+        "confirmation_email": seed.confirmation_email,
         "default_form_type": "",
         "taxpayer_type": taxpayer_type,
         "birth_date": seed.birth_date,
@@ -240,6 +244,7 @@ fn write_server_owned_facts(
     root: &str,
     registered_name: &str,
     branch_names: &BTreeMap<String, String>,
+    branch_emails: &BTreeMap<String, Option<String>>,
     type_decision: &ServerTypeDecision,
 ) -> Result<(usize, usize, usize), DbError> {
     let rows: Vec<(String, String)> = conn
@@ -288,6 +293,26 @@ fn write_server_owned_facts(
                 object.insert("taxpayer_type".into(), encoded_type.clone());
                 object.insert("taxpayer_type_confirmed".into(), confirmed);
                 type_confirmed += 1;
+                changed = true;
+            }
+        }
+        // The row's Buwiz address, set or cleared on this successful read
+        // exactly as the account gives it; rows of branches the list does not
+        // carry keep what they have.
+        if let Some(branch_code) = branch_code.as_deref()
+            && let Some(email) = branch_emails.get(branch_code)
+        {
+            let written = object
+                .get("confirmation_email")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            if written.as_deref() != email.as_deref() {
+                match email {
+                    Some(email) => {
+                        object.insert("confirmation_email".into(), Value::from(email.clone()))
+                    }
+                    None => object.remove("confirmation_email"),
+                };
                 changed = true;
             }
         }
@@ -432,8 +457,18 @@ pub fn sync_account_profiles(
                     .map(|seed| (row.key.branch().to_owned(), seed.registered_name.clone()))
             })
             .collect();
-        let (renamed, _, type_confirmed) =
-            write_server_owned_facts(&tx, &root, &registered_name, &branch_names, &type_decision)?;
+        let branch_emails: BTreeMap<String, Option<String>> = branches
+            .values()
+            .map(|row| (row.key.branch().to_owned(), row.confirmation_email.clone()))
+            .collect();
+        let (renamed, _, type_confirmed) = write_server_owned_facts(
+            &tx,
+            &root,
+            &registered_name,
+            &branch_names,
+            &branch_emails,
+            &type_decision,
+        )?;
         report.branches_renamed += renamed;
         report.branches_type_confirmed += type_confirmed;
     }
@@ -465,7 +500,77 @@ mod tests {
             details: None,
             details_version: None,
             details_updated_at: None,
+            confirmation_email: None,
         }
+    }
+
+    fn row_with_email(
+        root: &str,
+        branch: &str,
+        name: &str,
+        confirmation_email: Option<&str>,
+    ) -> AccountTin {
+        let mut row = row(root, branch, name);
+        row.confirmation_email = confirmation_email.map(str::to_owned);
+        row
+    }
+
+    #[test]
+    fn the_rows_buwiz_address_is_written_and_cleared_with_the_read() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        // A successful read that carries the address writes it onto the branch's profile.
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(
+            profile.confirmation_email.as_deref(),
+            Some("123456789@buwiz.com")
+        );
+        assert_eq!(profile.confirmation_email(), "123456789@buwiz.com");
+        // The account stopping to return it clears it; the profile's own email stays.
+        let rows = vec![row("123456789", "00000", "Juan Dela Cruz")];
+        sync_account_profiles(&db, &rows).unwrap();
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+        assert_eq!(profile.confirmation_email(), profile.email);
+    }
+
+    #[test]
+    fn a_row_the_list_does_not_carry_keeps_its_address_and_the_persons_email_is_never_touched() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![
+            row_with_email(
+                "123456789",
+                "00000",
+                "Juan Dela Cruz",
+                Some("123456789@buwiz.com"),
+            ),
+            row_with_email(
+                "223456789",
+                "00000",
+                "Maria Santos",
+                Some("223456789@buwiz.com"),
+            ),
+        ];
+        sync_account_profiles(&db, &rows).unwrap();
+        // A branch added by hand, with its own email typed, never loses either.
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        let kept = db.get_profile("22345678900000").unwrap().unwrap();
+        assert_eq!(
+            kept.confirmation_email.as_deref(),
+            Some("223456789@buwiz.com")
+        );
     }
 
     #[test]

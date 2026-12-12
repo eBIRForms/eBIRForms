@@ -383,7 +383,7 @@ impl Form2200ANDraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             place_of_production: ExcisePlace::default(),
             place_of_removal: ExcisePlace::default(),
             tax_relief: None,

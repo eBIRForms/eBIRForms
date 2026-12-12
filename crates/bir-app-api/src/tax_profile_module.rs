@@ -46,6 +46,8 @@ export interface Branch {
     code: string;
     name: string;
     is_head_office: boolean;
+    /** The TIN's Buwiz address the account gives for this branch's row: the BIR's confirmations arrive there. Read-only; null while the account carries none. */
+    confirmation_email: string | null;
     facts: BranchFacts;
     inherited: BranchFieldName[];
 }
@@ -649,6 +651,13 @@ fn branch_record(branch: &ResolvedBranch) -> HostValue {
         .field("code", branch.branch_code.as_str())
         .field("name", branch.name.as_str())
         .field("is_head_office", branch.is_head_office)
+        .field(
+            "confirmation_email",
+            branch
+                .confirmation_email
+                .clone()
+                .map_or(HostValue::Null, HostValue::Str),
+        )
         .field("facts", facts)
         .field("inherited", strings(inherited))
         .into()

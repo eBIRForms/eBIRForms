@@ -401,7 +401,7 @@ impl Form2200MDraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             place_of_production: Form2200MPlace::default(),
             place_of_removal: Form2200MPlace::default(),
