@@ -296,7 +296,7 @@ pub const FORM_CAPABILITY_REGISTRY: &[FormCapabilityRecord] = &[
         // whole story. queue_submission and xml_round_trip stay false
         // forever — not "yet" — so every filing entry point refuses it.
         form_id: "2307v2018",
-        capabilities: SCAFFOLD,
+        capabilities: FormCapabilities { ..SCAFFOLD },
         release_ready: false,
     },
     FormCapabilityRecord {

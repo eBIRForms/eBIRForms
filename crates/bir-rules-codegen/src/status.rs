@@ -1050,7 +1050,7 @@ fn check_impl_method_inventory(
 }
 
 fn check_capability_matrix(sources: &FrozenApplicationSources, violations: &mut Vec<String>) {
-    const EXPECTED: [(&str, &str, &str, u16, bool); 43] = [
+    const EXPECTED: [(&str, &str, &str, u16, bool); 44] = [
         ("2551Q", "2018", "2551Qv2018", 1023, false),
         ("1601C", "2018", "1601Cv2018", 1023, false),
         ("2553", "1999", "2553", 1023, false),
@@ -1058,6 +1058,7 @@ fn check_capability_matrix(sources: &FrozenApplicationSources, violations: &mut 
         ("1604C", "2018", "1604C", 1023, false),
         ("1604E", "2018", "1604Ev2018", 1023, false),
         ("0619E", "2018", "0619E", 1023, false),
+        ("2307", "2018", "2307v2018", 41, false),
         ("0619F", "2018", "0619F", 1023, false),
         ("0605", "1999", "0605", 1023, false),
         ("1701Q", "2018", "1701Qv2018", 1023, false),
