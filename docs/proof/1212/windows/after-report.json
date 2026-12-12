@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-2200an-suite",
+ "target": "windows",
+ "started": "20261212-173410",
+ "out": "%USERPROFILE%\\evidence\\2200an-canvas-2200an",
+ "cli_version": "0.5.0",
+ "app_commit": "e12ada74",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2200an",
+   "status": "pass",
+   "ms": 201,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-2200an",
+   "status": "pass",
+   "ms": 10608,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2200an-fill.json"
+  },
+  {
+   "name": "sheet-2200an",
+   "status": "pass",
+   "ms": 6331,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2200an-sheet.json"
+  },
+  {
+   "name": "guide-2200an",
+   "status": "pass",
+   "ms": 8215,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2200an-guide.json"
+  }
+ ]
+}
