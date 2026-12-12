@@ -39,7 +39,7 @@
 /// * macOS returns a path under `/var`, itself a symlink to `/private/var`.
 ///   The vault and evidence writers refuse any path that traverses a symlink,
 ///   so the raw temp dir trips that guard.
-/// * Windows CI returns an 8.3 short path (`C:\Users\RUNNER~1\...`) while the
+/// * Windows CI returns an 8.3 short path (`C:\Users\<SHORT~1>\...`) while the
 ///   code canonicalizes internally to the long name (`...\runneradmin\...`),
 ///   so the two never compare equal.
 ///

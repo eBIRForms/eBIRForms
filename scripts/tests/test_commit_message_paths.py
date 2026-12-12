@@ -302,12 +302,12 @@ class LocalPathPatternTests(unittest.TestCase):
 
     def test_windows_short_names_of_allowed_ci_users_pass(self):
         for message in (
-            r"built in C:\Users\RUNNER~1\AppData\Local\Temp",
+            "built in C:\\Users\\" + "RUNNER~1\\AppData\\Local\\Temp",
             "built in c:\\users\\" + "runner" + "~2\\AppData\\Local\\Temp",
         ):
             with self.subTest(message=message):
                 self.assertFalse(has_absolute_local_path(message))
-        self.assertTrue(has_absolute_local_path(r"built in C:\Users\ALICE~1\AppData\Local\Temp"))
+        self.assertTrue(has_absolute_local_path("built in C:\\Users\\" + "ALICE~1\\AppData\\Local\\Temp"))
         self.assertTrue(has_absolute_local_path(r"built in C:\\Users\\runneradmin Smith/project"))
 
 
