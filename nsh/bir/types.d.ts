@@ -347,6 +347,8 @@ export interface Taxpayer {
     tin_display: string;
     name: string;
     taxpayer_type: "Individual" | "Corporation" | "Partnership" | "Cooperative" | "Estate" | "Trust";
+    /** False for an account-synced profile whose type the server did not say. The stored `taxpayer_type` is then a placeholder until the person chooses one; forms and Activate stay closed. */
+    taxpayer_type_confirmed: boolean;
     birth_date: string | null;
     needs_grouping_review: boolean;
     /** Every branch is archived (set_taxpayer_archived). Archived taxpayers stay listed. */
@@ -601,7 +603,7 @@ export interface TinStatusRow {
     /** 5 digits. */
     branch: string;
     state: TinState;
-    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused` or a newer word); null for a local not_activated row. */
+    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused`, `rejected` or a newer word); null for a local not_activated row. */
     server_status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
@@ -621,6 +623,10 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
+    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    sync_changed: boolean;
+    /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
+    sync_error: string | null;
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;

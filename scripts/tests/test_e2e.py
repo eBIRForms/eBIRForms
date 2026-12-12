@@ -198,6 +198,22 @@ class RealSuitesTests(unittest.TestCase):
             problems = "\n".join(E2E.check_suite(suite, accounts="bypass"))
             self.assertIn("bad.json", problems)
 
+    def test_mock_seed_tins_validate_in_the_static_mode_too(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "here.wants", "wait_until frame\n")
+            path = write(folder, "s.json", json.dumps({
+                "v": 1,
+                "mock_seed_tins": [["account-a@example.com", "000-222-333-00000", "AlphaServices"]],
+                "recipes": [{"name": "a", "file": "here.wants", "accounts": "mock"}],
+            }))
+            suite = E2E.load_suite(str(path))
+            self.assertEqual(E2E.check_suite(suite), [])
+
+            bad = dict(suite)
+            bad["mock_seed_tins"] = [["account-a@example.com", "000-222-333-00000", "Alpha Services"]]
+            problems = "\n".join(E2E.check_suite(bad))
+            self.assertIn('suite "mock_seed_tins" is a list', problems)
+
 
 class VersionTests(unittest.TestCase):
     def test_versions_compare_as_numbers(self):
@@ -644,8 +660,9 @@ class SafetyTests(unittest.TestCase):
         # guard runs before the launch, after every env change the mode logic makes.
         self.assertIn("test-guard-keep-agent.txt", recipe)
         self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index("source scripts/dotenv-skip-guard.sh"))
-        self.assertIn('keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"', recipe)
-        self.assertLess(recipe.index('keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"'), recipe.index("source scripts/dotenv-skip-guard.sh"))
+        self.assertIn('keep="$keep BUWIZ_TRUST_KEYS"', recipe)
+        self.assertIn('keep="$keep BUWIZ_RELAY_SEND"', recipe)
+        self.assertLess(recipe.index('keep="$keep BUWIZ_TRUST_KEYS"'), recipe.index("source scripts/dotenv-skip-guard.sh"))
         launch = 'exec "${NSH_RUN[@]}" nsh run --target'
         self.assertIn(launch, recipe)
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index(launch))
@@ -702,8 +719,9 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
         self.assertIn("test-guard-keep-agent.txt", recipe)
         self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
-        self.assertIn("$keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS')", recipe)
-        self.assertLess(recipe.index("$keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS')"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
+        self.assertIn("$keep += @('BUWIZ_TRUST_KEYS')", recipe)
+        self.assertIn("$keep += @('BUWIZ_RELAY_SEND')", recipe)
+        self.assertLess(recipe.index("$keep += @('BUWIZ_TRUST_KEYS')"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
         self.assertLess(recipe.index(". ./scripts/test-guard-prologue.ps1"), recipe.index("nsh run --target"))
         self.assertIn("if ($env:BIR_AUTH_BYPASS)", recipe)
         names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")
@@ -899,6 +917,38 @@ class AccountsMockTests(unittest.TestCase):
                                    popen=popen, answers=answers, sleep=lambda seconds: None,
                                    state_dir="/tmp/mock-state")
         self.assertEqual(calls[0][0][-2:], ["--state", "/tmp/mock-state"])
+
+    def test_the_mock_start_appends_seeded_tins_when_given(self):
+        class FakeProcess:
+            pid = 4321
+            returncode = None
+
+            def poll(self):
+                return None
+
+        calls = []
+
+        def popen(command, **kwargs):
+            calls.append((command, kwargs))
+            return FakeProcess()
+
+        with tempfile.TemporaryDirectory() as folder:
+            answers_seen = []
+
+            def answers(addr):
+                answers_seen.append(addr)
+                if len(answers_seen) == 1:
+                    return False
+                (Path(folder) / "mock-account.log").write_text(
+                    "[mock-account] listening on http://127.0.0.1:3008 (auto-approve: true)\n",
+                    encoding="utf-8")
+                return True
+
+            log = E2E.RunLog(None, echo=False)
+            E2E.start_mock_account("just", {"PATH": "/bin"}, Path(folder), log, timeout_s=5,
+                                   popen=popen, answers=answers, sleep=lambda seconds: None,
+                                   seed_tins=[["account-a@example.com", "000-222-333-00000", "AlphaServices"]])
+        self.assertEqual(calls[0][0][-4:], ["--seed-tin", "account-a@example.com", "000-222-333-00000", "AlphaServices"])
 
     def test_a_mock_that_ends_before_listening_is_loud(self):
         class Ended:
@@ -1872,9 +1922,9 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn("BUWIZ_RELAY_SEND", skipped)
         self.assertIn("BUWIZ_TRUST_KEYS", skipped)
 
-    def test_ordinary_mock_launch_env_removes_an_inherited_trust_key(self):
+    def test_ordinary_mock_launch_env_pins_the_test_trust_key_without_enabling_sends(self):
         env = E2E.launch_env({"BUWIZ_TRUST_KEYS": "inherited"}, "tok", "127.0.0.1:1", accounts="mock")
-        self.assertNotIn("BUWIZ_TRUST_KEYS", env)
+        self.assertEqual(env["BUWIZ_TRUST_KEYS"], E2E.MOCK_TRUST_KEY)
         self.assertNotIn("BUWIZ_RELAY_SEND", env)
         self.assertIn("BUWIZ_TRUST_KEYS", E2E.dotenv_skip_keys(env[E2E.DOTENV_SKIP]))
 

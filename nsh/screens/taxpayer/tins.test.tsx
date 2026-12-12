@@ -47,6 +47,22 @@ test("desktop: a needs-fix row writes its reason only in the status card, with F
   expect(app.shows("id:tp-header-tin-status-action")).toBe(false);
 });
 
+test("desktop: a rejected row shows the rejected status card without a fix action", async () => {
+  const app = await desk({ tins: "rejected" });
+  await app.waitFor("id:tp-verification-status");
+  expect(app.shows("id:tp-verification-status-heading")).toBe(true);
+  expect(app.texts()).toContain("Buwiz could not verify this TIN.");
+  expect(app.shows("id:tp-verification-fix")).toBe(false);
+});
+
+test("desktop: the server's unverified, paused and rejected words are the chip labels", async () => {
+  for (const [kind, label] of [["unverified", "Not verified"], ["paused", "Paused"], ["rejected", "Rejected"]] as const) {
+    const app = await desk({ tins: kind });
+    await app.waitFor("id:tp-header-tin-status-state");
+    expect(app.texts()).toContain(label);
+  }
+}, 60_000);
+
 test("phone: a not-activated TIN shows the Activate button, which activates and refreshes", async () => {
   const app = await phone({ tins: "not_activated", activate: "ok" });
   await app.waitFor("id:tp-verification-activate");
@@ -146,11 +162,14 @@ test("desktop: a good list then a failed refresh keeps the list but marks it sta
 test("desktop: when the signed-in owner changes a failing read clears the old owner's chips", async () => {
   // Owner A's list was read at start; upstream 0.8 reports the startup focus as a return, so one cached lifecycle read
   // happens before the press. The owner then flips and B's read fails: nothing of A's may show for B.
-  const app = await desk({ tins: "activated", tinsErrorAfter: 1, tinsOwnerFlipAfter: 2 });
+  const app = await desk({ tins: "activated", tinsErrorAtRead: 5, tinsOwnerFlipAtRead: 5 });
   await app.waitFor("id:tp-header-tin-status-state");
   await app.waitUntil(() => tinsCalls(app).length >= 1, { timeout: 8000 });
+  // Let the startup reads finish; a cached read that only joins one in flight never reaches the owner switch.
+  await app.wait(500);
+  const beforePanel = tinsCalls(app).length;
   await app.press("id:context-pill");
-  await app.waitUntil(() => tinsCalls(app).length >= 2, { timeout: 10000 });
+  await app.waitUntil(() => tinsCalls(app).length > beforePanel, { timeout: 10000 });
   // B's read failed and A's list is not B's: no chip state anywhere.
   await app.waitUntil(() => !app.shows("id:tp-header-tin-status-state"), { timeout: 10000 });
   expect(app.shows("id:panel-tin-status-state")).toBe(false);
