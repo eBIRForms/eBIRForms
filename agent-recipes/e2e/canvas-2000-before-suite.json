@@ -29,7 +29,8 @@
   {
    "name": "sheet-2000",
    "file": "canvas-2000-sheet.json",
-   "required": true
+   "required": true,
+   "macos": "canvas-2000-sheet-macos-web.json"
   }
  ]
 }
