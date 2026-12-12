@@ -3115,6 +3115,31 @@ def wait_for(agent, proc, timeout_s, log, what, probe=None):
     return None
 
 
+def narrow_linux_window(log, width=420, height=844):
+    """Sizes the Linux window to `width` x `height` with xdotool, as a user dragging its edge would.
+
+    The app's `window.restoreBounds` keeps the size of its last run in the shared per-app storage
+    (~/.local/share/<app id>/storage.json), which no scratch profile resets, so a window once wide stays
+    wide on every later run. The Linux recipes read the narrow layout (the 420 px wide window the small
+    displays the recipes were written on produced), so each run sizes the window itself before the first
+    step that depends on layout."""
+    display = os.environ.get("DISPLAY", ":0")
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 20:
+        found = subprocess.run(["xdotool", "search", "--name", "eBIRForms"], capture_output=True, text=True,
+                               env={**os.environ, "DISPLAY": display})
+        ids = [line for line in found.stdout.split() if line.strip()]
+        if ids:
+            sized = subprocess.run(["xdotool", "windowsize", ids[-1], str(width), str(height)],
+                                   capture_output=True, text=True, env={**os.environ, "DISPLAY": display})
+            if sized.returncode == 0:
+                log.line("window", f"{width}x{height}", "resized", (time.monotonic() - t0) * 1000)
+                return True
+        time.sleep(1)
+    log.line("window", f"{width}x{height}", "no window found to resize: the narrow layout is not certain", (time.monotonic() - t0) * 1000)
+    return False
+
+
 # --- Reports ------------------------------------------------------------------------------------------------------
 
 def redact_evidence_value(value, log):
@@ -3619,6 +3644,8 @@ def run(args):
         hello = wait_for(window, proc, args.launch_timeout if proc else 30, log, "window plane")
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
+        if args.target == "linux" and not args.no_launch:
+            narrow_linux_window(log)
         if args.accounts in ("mock", "test"):
             if args.target == "android":
                 wait_for_android_device_marker(env, mock_device_dir, proc, out / "app.log", log, timeout_s=10)
