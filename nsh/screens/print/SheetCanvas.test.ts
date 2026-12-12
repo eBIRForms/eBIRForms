@@ -5,7 +5,7 @@
 import { expect, test } from "nsh/test";
 import { canvasFamily, computeHit, layoutFieldLines } from "./SheetCanvas";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
-import type { SheetPaper } from "./native";
+import type { SheetPaper, SheetText } from "./native";
 
 // The cells' form-page positions (the page's affine is identity, the sheet is its own size).
 function sheet(): SheetPaper {
@@ -202,4 +202,25 @@ test("layoutFieldLines drops lines completely outside the clipped box when a val
   // And under white-space: pre (wrap=false), an overflowing single line stays one line (clipped horizontally by the box).
   const pre = layoutFieldLines("VERY LONG UNBROKEN LINE THAT EXCEEDS BOX WIDTH", 100, 19, 109.5, 40, 10, false, measure);
   expect(pre).toEqual([{ text: "VERY LONG UNBROKEN LINE THAT EXCEEDS BOX WIDTH", y: 109.5 }]);
+});
+
+test("layoutFieldLines binary-searches wrap breaks so a 200-char line uses under 40 measure calls", () => {
+  // Type-level check pinning SheetText's generated camelCase fields from Rust's SheetText (line_height, wrap).
+  const textProps: Pick<SheetText, "lineHeight" | "wrap"> = { lineHeight: 9.36, wrap: true };
+  expect(textProps.lineHeight).toBe(9.36);
+  expect(textProps.wrap).toBe(true);
+
+  // 200-character line of 9-char words + spaces (20 words = 199 chars + "X" = 200 chars).
+  const line = `${Array.from({ length: 20 }, (_, i) => `WORD${String(i).padStart(5, "0")}`).join(" ")}X`;
+  expect(line.length).toBe(200);
+  let calls = 0;
+  const measure = (s: string) => {
+    calls += 1;
+    return s.length * 5;
+  };
+  const lines = layoutFieldLines(line, 0, 200, 100, 300, 10, true, measure);
+  expect(lines.length).toBe(4);
+  for (const l of lines) expect(l.text.length * 5).toBeLessThanOrEqual(300);
+  expect(lines.map((l) => l.text).join(" ")).toBe(line);
+  expect(calls).toBeLessThan(40);
 });

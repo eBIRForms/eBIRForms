@@ -5018,14 +5018,23 @@ mod tests {
                 "{form} is not in the frozen-sheet form set"
             );
         }
-        // Subset invariant while form ports land in parallel (no shared edited remaining-count line).
-        // The final cleanup PR flips this to `assert_eq!(CANVAS_FORMS.len(), frozen_forms.len())`.
-        let remaining = frozen_forms.len().checked_sub(CANVAS_FORMS.len());
-        assert!(
-            remaining.is_some(),
-            "CANVAS_FORMS ({}) cannot exceed frozen forms ({})",
-            CANVAS_FORMS.len(),
-            frozen_forms.len()
+        // TODO: in the final clean-up PR that deletes the HTML preview path, flip this subset
+        // check to `assert_eq!(CANVAS_FORMS.len(), frozen_forms.len())`.
+    }
+
+    include!("../canvas_forms_validate.rs");
+
+    #[test]
+    fn canvas_form_name_validation_rejects_case_collisions_and_lowercase() {
+        assert_eq!(
+            validate_canvas_form_names([".DS_Store", "2551Q", "0619F"]).unwrap(),
+            vec!["0619F", "2551Q"]
         );
+        let collision = validate_canvas_form_names(["2551Q", "2551q"]).unwrap_err();
+        assert!(collision.contains("collision"), "unexpected err: {collision}");
+        let lowercase = validate_canvas_form_names(["2551q"]).unwrap_err();
+        assert!(lowercase.contains("uppercase"), "unexpected err: {lowercase}");
+        let symbol = validate_canvas_form_names(["2551-Q"]).unwrap_err();
+        assert!(symbol.contains("uppercase"), "unexpected err: {symbol}");
     }
 }
