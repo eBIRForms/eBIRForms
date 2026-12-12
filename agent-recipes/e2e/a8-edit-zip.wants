@@ -1,5 +1,6 @@
 # A8 both changed: the device's ZIP edit to 1111, typed while the account has already moved to 1600 without this
 # device knowing. The save queues the write; the drain's PUT meets the version conflict and the merge answers it.
+scroll_until main-scroll tp-sec-address-edit --dy 500
 click tp-sec-address-edit
 wait_until tp-address-zip_code-trigger --timeout-ms 5000
 wait_until toast --absent --timeout-ms 8000

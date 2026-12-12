@@ -3,19 +3,6 @@
  "name": "a8-second-device-read",
  "steps": [
   {
-   "id": "address",
-   "op": "assert",
-   "target": "tp-read-registered_address",
-   "visible": true,
-   "screenshot": true
-  },
-  {
-   "id": "zip",
-   "op": "assert",
-   "target": "tp-read-zip_code",
-   "visible": true
-  },
-  {
    "id": "saved",
    "op": "assert",
    "target": "tp-account-sync-saved",
@@ -33,6 +20,26 @@
    "target": "tp-account-sync-saved",
    "visible": true,
    "screenshot": true
+  },
+  {
+   "id": "to-address",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-read-registered_address",
+   "dy": 500
+  },
+  {
+   "id": "address",
+   "op": "assert",
+   "target": "tp-read-registered_address",
+   "visible": true,
+   "screenshot": true
+  },
+  {
+   "id": "zip",
+   "op": "assert",
+   "target": "tp-read-zip_code",
+   "visible": true
   }
  ]
 }

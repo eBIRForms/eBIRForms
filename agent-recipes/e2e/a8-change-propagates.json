@@ -18,8 +18,10 @@
   },
   {
    "name": "setup-finish",
-   "file": "a8-setup-finish.wants",
-   "required": true
+   "required": true,
+   "desktop": "a8-setup-finish-desktop.json",
+   "linux": "a8-setup-finish-desktop.json",
+   "phone": "a8-setup-finish.wants"
   },
   {
    "name": "open-profile",

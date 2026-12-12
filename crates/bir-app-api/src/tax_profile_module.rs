@@ -1504,7 +1504,9 @@ async fn drain_details_outbox(
             };
             match drain_step_read(&room, &suppress_names) {
                 Ok(Some(step)) => step,
-                _ => return,
+                other => {
+                    return;
+                }
             }
         };
         let result = submitter
@@ -1611,6 +1613,7 @@ async fn drain_details_outbox(
 
 /// Kick the drain after a save queued a write. Best-effort beside the save
 /// itself: a failure here never fails the edit, and the next sync retries.
+
 fn kick_details_drain() {
     let Ok((snap, room)) = account_room_snapshot() else {
         return;
@@ -1619,12 +1622,29 @@ fn kick_details_drain() {
         return;
     };
     let epoch = snap.epoch;
+    // The send's owner and epoch scope the drain's token work exactly as they
+    // scope an account_tins read (on_account_thread): without SEND_CONTEXT the
+    // credential layer answers SignedOut on this fresh thread.
+    let context = snap.owner.map(|owner| {
+        bir_core::account_session::SendContext::new(
+            bir_core::account_session::OwnerKey {
+                origin: owner.origin,
+                user_id: owner.user_id,
+            },
+            epoch,
+        )
+    });
     if crate::cloud_account::spawn_account("buwiz-details-drain", move || {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .map_err(|error| HostError::new(error.to_string()))?;
-        runtime.block_on(drain_details_outbox(submitter, room, epoch));
+        let drain = drain_details_outbox(submitter, room, epoch);
+        if let Some(context) = context {
+            runtime.block_on(bir_core::account_session::SEND_CONTEXT.scope(context, drain));
+        } else {
+            runtime.block_on(drain);
+        }
         Ok(HostValue::Null)
     })
     .is_err()
@@ -5962,6 +5982,75 @@ mod tests {
     /// untouched. This uses the real AccountTokens wiring, not the fixed-token
     /// tests' epoch exemption.
     #[test]
+    /// A details edit round-trips end to end: the save enqueues, the drain's
+    /// PUT reaches the account, the outbox empties and the profile reads as
+    /// saved. The drain runs its token work inside the send's context exactly
+    /// as an account_tins read does; without it the credential layer answers
+    /// SignedOut on the drain's own thread.
+    #[test]
+    fn details_edit_drains_to_the_account() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details("12345678800000", &[("zip_code", "1100")]);
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"zip_code": "1111"}}),
+                ],
+            );
+            with_database(|db| {
+                assert_eq!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .len(),
+                    1,
+                    "the edit queues one write"
+                );
+                Ok(())
+            })
+            .unwrap();
+            let mut puts = mock.details_puts();
+            for _ in 0..100 {
+                if puts > 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert_eq!(puts, 1, "the drain writes the edit to the account");
+            with_database(|db| {
+                assert!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty(),
+                    "the answered write leaves the outbox"
+                );
+                let memory =
+                    bir_core::account_details::memory_read(db.connection(), "12345678800000")
+                        .unwrap()
+                        .unwrap();
+                assert_eq!(memory.version, 2, "the base moves to the written version");
+                assert_eq!(memory.base.zip_code.as_deref(), Some("1111"));
+                let state = profile_details_state_value(db, "12345678800000").unwrap();
+                let state = crate::bir_module::to_json(&state);
+                assert_eq!(state["pending_write"], false);
+                assert_eq!(state["on_account"], true);
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
     fn account_tins_rechecks_the_epoch_under_the_room_lock_before_sync_writes() {
         use bir_core::mock_account::{MockAccount, MockOptions, TinState};
         let _turn = crate::session::test_turn();

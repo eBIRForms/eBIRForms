@@ -309,6 +309,8 @@ struct State {
     details: HashMap<String, DetailsRow>,
     /// `PUT .../details` calls per sign-in, for the 60-an-hour limit.
     details_writes: HashMap<String, Vec<Instant>>,
+    /// Every authenticated `PUT .../details` request, answered or refused.
+    details_puts: usize,
     /// Synthetic sharing-invite rows a test puts on an account, by account id.
     invite_rows: HashMap<String, Vec<Value>>,
     /// `GET` and `POST /api/tax-profiles` calls per sign-in (grant session), for their limits.
@@ -723,6 +725,35 @@ impl MockAccount {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let account = user(&mut state, &email.to_ascii_lowercase()).id;
         state.invite_rows.entry(account).or_default().push(row);
+    }
+    /// How many authenticated `PUT .../details` requests came in, answered or refused.
+    pub fn details_puts(&self) -> usize {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .details_puts
+    }
+    /// Seed one row's details as another device wrote them, by TIN in any
+    /// dashed shape: the test knows the TIN, never the row id. The stored
+    /// version after the write.
+    pub fn seed_details(&self, tin: &str, fields: &[(&str, &str)]) -> u64 {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let wanted: String = tin.chars().filter(|c| c.is_ascii_digit()).collect();
+        let index = state
+            .claims
+            .iter()
+            .position(|claim| format!("{}{}", claim.root, claim.branch) == wanted)
+            .unwrap_or_else(|| panic!("no claim for {tin}"));
+        let row_id = state.claims[index].id.clone();
+        let mut stored = state.details.get(&row_id).cloned().unwrap_or_default();
+        for (key, value) in fields {
+            stored.fields.insert((*key).to_owned(), Value::from(*value));
+        }
+        stored.version += 1;
+        stored.updated_at = Some(unix_now());
+        let version = stored.version;
+        state.details.insert(row_id, stored);
+        version
     }
     /// How many `POST /api/tax-profiles` requests came in, refused or not.
     pub fn tax_profile_posts(&self) -> usize {
@@ -2358,6 +2389,7 @@ fn tax_profile_details_put(r: &Request, state: &mut State, id: &str) -> Response
         Ok(grant) => grant,
         Err(refused) => return refused,
     };
+    state.details_puts += 1;
     if scope != SCOPE_APP {
         return api_error(
             403,

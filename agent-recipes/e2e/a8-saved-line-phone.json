@@ -3,6 +3,13 @@
  "name": "a8-saved-line",
  "steps": [
   {
+   "id": "scroll-to-sync",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-account-sync-saved",
+   "dy": -400
+  },
+  {
    "id": "saved-wait",
    "op": "wait_until",
    "target": "tp-account-sync-saved",

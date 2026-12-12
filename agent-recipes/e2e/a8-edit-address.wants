@@ -1,5 +1,6 @@
 # A8 change propagates: the address section typed on this device — registered address, ZIP 1100 by its picker, phone
 # and email — then saved. The sign-up toast is waited out as profile-pick-press does.
+scroll_until main-scroll tp-sec-address-edit --dy 500
 click tp-sec-address-edit
 wait_until tp-address-registered_address --timeout-ms 5000
 wait_until toast --absent --timeout-ms 8000

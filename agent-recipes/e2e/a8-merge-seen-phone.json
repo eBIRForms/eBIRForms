@@ -3,6 +3,13 @@
  "name": "a8-merge-seen",
  "steps": [
   {
+   "id": "scroll-to-sync",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-account-merge-zip_code",
+   "dy": -400
+  },
+  {
    "id": "merge-wait",
    "op": "wait_until",
    "target": "tp-account-merge-zip_code",
