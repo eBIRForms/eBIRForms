@@ -1,0 +1,162 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1606-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "wait-amended",
+   "op": "wait_until",
+   "target": "fp-frm1606:j_id217:_1",
+   "timeout_ms": 6000,
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "set-amended",
+   "op": "click",
+   "target": "fp-frm1606:j_id217:_1",
+   "needs": [
+    "wait-amended"
+   ]
+  },
+  {
+   "id": "set-sheets",
+   "op": "type",
+   "target": "fp-frm1606:txtSheets",
+   "text": "2",
+   "key_delay_ms": 25,
+   "needs": [
+    "set-amended"
+   ]
+  },
+  {
+   "id": "blur-sheets",
+   "op": "key",
+   "target": "fp-frm1606:txtSheets",
+   "key": "Tab",
+   "needs": [
+    "set-sheets"
+   ]
+  },
+  {
+   "id": "nav-p5",
+   "op": "click",
+   "target": "fp-nav-5",
+   "needs": [
+    "blur-sheets"
+   ]
+  },
+  {
+   "id": "wait-gross",
+   "op": "wait_until",
+   "target": "fp-frm1606:txtGross",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p5"
+   ]
+  },
+  {
+   "id": "set-gross",
+   "op": "type",
+   "target": "fp-frm1606:txtGross",
+   "text": "5000000.00",
+   "key_delay_ms": 25,
+   "needs": [
+    "wait-gross"
+   ]
+  },
+  {
+   "id": "blur-gross",
+   "op": "key",
+   "target": "fp-frm1606:txtGross",
+   "key": "Tab",
+   "needs": [
+    "set-gross"
+   ]
+  },
+  {
+   "id": "nav-p2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "blur-gross"
+   ]
+  },
+  {
+   "id": "wait-rate",
+   "op": "wait_until",
+   "target": "fp-frm1606:txtTaxRate-trigger",
+   "timeout_ms": 6000,
+   "needs": [
+    "nav-p2"
+   ]
+  },
+  {
+   "id": "open-rate",
+   "op": "click",
+   "target": "fp-frm1606:txtTaxRate-trigger",
+   "needs": [
+    "wait-rate"
+   ]
+  },
+  {
+   "id": "wait-rate6",
+   "op": "wait_until",
+   "target": "fp-frm1606:txtTaxRate-opt-6",
+   "timeout_ms": 6000,
+   "needs": [
+    "open-rate"
+   ]
+  },
+  {
+   "id": "pick-rate6",
+   "op": "click",
+   "target": "fp-frm1606:txtTaxRate-opt-6",
+   "needs": [
+    "wait-rate6"
+   ]
+  },
+  {
+   "id": "set-less",
+   "op": "type",
+   "target": "fp-frm1606:txtLess",
+   "text": "50000.00",
+   "key_delay_ms": 25,
+   "needs": [
+    "pick-rate6"
+   ]
+  },
+  {
+   "id": "blur-less",
+   "op": "key",
+   "target": "fp-frm1606:txtLess",
+   "key": "Tab",
+   "needs": [
+    "set-less"
+   ]
+  },
+  {
+   "id": "nav-p0",
+   "op": "click",
+   "target": "fp-nav-0",
+   "needs": [
+    "blur-less"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "nav-p0"
+   ]
+  }
+ ]
+}
