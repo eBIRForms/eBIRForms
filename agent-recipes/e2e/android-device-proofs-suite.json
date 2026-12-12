@@ -1,5 +1,6 @@
 {
  "v": 1,
+ "accounts": "mock",
  "description": "Static validation suite for the Android account-lock device-proof recipes; OS events and ordering are driven by scripts/proof/android_device_proofs.py.",
  "params": {
   "account_a": "account-a@example.com",
@@ -15,14 +16,12 @@
    "name": "android-account-setup",
    "file": "android-account-setup.json",
    "required": true,
-   "accounts": "mock",
    "sign_in": true
   },
   {
    "name": "android-account-retry-setup",
    "file": "android-account-retry-setup.json",
    "required": true,
-   "accounts": "mock",
    "sign_in": true
   },
   {
@@ -34,7 +33,6 @@
   {
    "name": "android-data-visible-proof",
    "required": true,
-   "accounts": "mock",
    "android": "android-data-visible-proof.json"
   },
   {
@@ -64,7 +62,6 @@
   {
    "name": "android-client-sign-in",
    "required": true,
-   "accounts": "mock",
    "sign_in": true,
    "android": "android-client-sign-in.json"
   },

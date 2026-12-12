@@ -2014,7 +2014,7 @@ class AccountsMockTests(unittest.TestCase):
             suite = suite_of(folder, [{"name": "sign-in", "file": "sign-in.wants", "sign_in": True}])
             without = "\n".join(E2E.check_suite(suite))
             self.assertIn("$account_a", without)
-            self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params()), [])
+            self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock"), [])
 
     def test_mock_mode_allows_exact_runner_code_fixtures_only_in_the_gate_code_box(self):
         params = E2E.mock_account_params()
@@ -2209,23 +2209,72 @@ class AccountsMockTests(unittest.TestCase):
                 self.assertEqual(E2E.check(str(mock_suite), "missing-gpui-agent"), 0)
                 self.assertEqual(E2E.check(str(plain_suite), "missing-gpui-agent"), 1)
 
-    def test_suite_keys_and_entry_modes_mark_a_static_check_as_mock(self):
+    def test_only_meaningful_suite_level_values_mark_a_static_check_as_mock(self):
         base = {"v": 1, "recipes": [{"name": "one", "file": "one.wants"}]}
         self.assertFalse(E2E.suite_needs_mock_accounts(base))
-        for key, value in (("plant", "solo-fixture"), ("mock_relay", True), ("runner_mock_relay", True),
-                           ("mock_seed_tins", []), ("runner_mock_relay_failure", "none")):
+        for key, value in (("accounts", "mock"), ("plant", "solo-fixture"), ("mock_relay", True),
+                           ("runner_mock_relay", True), ("mock_counts", {"ticket_posts": 0, "submission_posts": 0}),
+                           ("mock_seed_tins", [["account-a@example.com", "123456789", "SEEDED"]]),
+                           ("mock_approve_added_tins", True), ("runner_mock_relay_failure", "none")):
             with self.subTest(key=key):
                 self.assertTrue(E2E.suite_needs_mock_accounts({**base, key: value}))
+        for key, value in (("accounts", None), ("accounts", []), ("plant", ""), ("mock_relay", False),
+                           ("mock_counts", {}), ("mock_seed_tins", []), ("runner_mock_relay_failure", "")):
+            with self.subTest(key=key, value=value):
+                self.assertFalse(E2E.suite_needs_mock_accounts({**base, key: value}))
         for key in ("accounts", "needs_accounts"):
-            with self.subTest(key=key):
+            with self.subTest(entry_key=key):
                 suite = {"v": 1, "recipes": [{"name": "one", "file": "one.wants", key: "mock"}]}
-                self.assertTrue(E2E.suite_needs_mock_accounts(suite))
+                self.assertFalse(E2E.suite_needs_mock_accounts(suite))
+                self.assertEqual(E2E.entry_check_accounts(suite, suite["recipes"][0]), "mock")
+
+    def test_one_mock_entry_does_not_relax_a_plain_entry_in_the_same_suite(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "plain-code.wants", "type gate-code-boxes $code_1\n")
+            write(folder, "mock-boundary.wants", "wait_until --timeout-ms 100 gate-code-boxes\n")
+            suite = write(folder, "mixed.json", json.dumps({"v": 1, "params": {"code_1": "246810"}, "recipes": [
+                {"name": "plain-code", "file": "plain-code.wants", "sign_in": True},
+                {"name": "mock-boundary", "file": "mock-boundary.wants", "sign_in": True, "accounts": "mock"}]}))
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent"), 1)
+            self.assertIn("plain-code", out.getvalue())
+            self.assertIn("never a password, PIN, passcode, secret, token, code box", out.getvalue())
+
+    def test_suite_level_accounts_mode_values_validate(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "one.wants", "wait_until --timeout-ms 100 gate-root\n")
+            suite = suite_of(folder, [{"name": "one", "file": "one.wants"}])
+            for value in ("mock", "test", ["bypass", "mock"]):
+                with self.subTest(value=value):
+                    self.assertEqual(E2E.check_suite({**suite, "accounts": value}), [])
+            for value in ("production", "", [], ["mock", "production"]):
+                with self.subTest(value=value):
+                    problems = "\n".join(E2E.check_suite({**suite, "accounts": value}))
+                    self.assertIn('suite "accounts" is one of bypass, mock, test', problems)
+
+    def test_a_required_entry_skipped_for_its_accounts_mode_is_a_preflight_problem(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "mock-only.wants", "wait_until --timeout-ms 100 gate-code-boxes\n")
+            suite = suite_of(folder, [{"name": "mock-only", "file": "mock-only.wants", "required": True,
+                                       "accounts": "mock", "sign_in": True}])
+            problems = "\n".join(E2E.check_suite(suite, feature_check=None, accounts="bypass"))
+            self.assertIn("required entry would be skipped: needs --accounts mock", problems)
+            self.assertEqual(E2E.check_suite(suite, feature_check=None, accounts="mock"), [])
+
+    def test_a_mock_only_suite_refuses_a_bypass_run_before_launch(self):
+        suite = ROOT / "agent-recipes" / "e2e" / "android-device-proofs-suite.json"
+        err = io.StringIO()
+        with mock.patch.object(sys, "stderr", err):
+            code = E2E.main(["macos", str(suite), "--accounts", "bypass", "--no-launch"])
+        self.assertEqual(code, 2)
+        self.assertIn("the suite cannot run in --accounts bypass: it needs --accounts mock", err.getvalue())
 
     def test_sign_in_clear_race_is_checked_in_its_mock_mode(self):
         suite = E2E.load_suite(str(ROOT / "agent-recipes" / "e2e" / "sign-in-clear-race.json"))
-        mode = E2E.check_accounts_mode(suite, "bypass")
-        self.assertEqual(mode, "mock")
-        self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts=mode), [])
+        entry = suite["recipes"][0]
+        self.assertEqual(E2E.entry_check_accounts(suite, entry), "mock")
+        self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), infer_entry_modes=True), [])
 
     def test_runner_account_params_win_over_suite_and_entry_values(self):
         context = {"params": E2E.mock_account_params()}

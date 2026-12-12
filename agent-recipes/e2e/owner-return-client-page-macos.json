@@ -1,5 +1,6 @@
 {
  "v": 1,
+ "accounts": "mock",
  "description": "macOS mock-account proof: the client hand-off is enabled, a second taxpayer signs in with its invented client PIN, and the owner returns by way of the client sign-in page: the owner locks, opens Client sign-in, the admin TIN and PIN are submitted and the page stays the client sign-in page, then Back to owner PIN and the owner PIN. After the return the owner Home shows the owner row and the client row. The owner row is also asserted before the hand-off.",
  "params": {
   "tin": "12345678800000",

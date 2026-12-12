@@ -290,6 +290,8 @@ A suite is `agent-recipes/e2e/<name>.json`:
 ```
 
 **Suite keys.**
+- `accounts`: one accounts mode (`"mock"`) or a list of them. A run in any other mode is refused before launch; use
+  it when the suite's shared state exists only in that mode. Entries can narrow this further, never widen it.
 - `linux_window`: `"wide"` is the only accepted value. A Linux run then sizes its window to the app's configured
   desktop default (1440x900 in `nsh/nsh.json`) instead of the narrow 420x844 proof size; absent keeps the narrow size.
 
@@ -378,10 +380,10 @@ state.
 - every file exists and parses;
 - every param it uses is supplied, and every placeholder a JSON recipe uses is declared in that recipe's own
   `params` (gpui-agent-cli 0.5.0 refuses it otherwise);
-- a suite that needs the loopback mock — a mock-only suite key such as `plant`, `mock_relay` or mock TIN seeds, a
-  runner step, or an entry whose `accounts` / `needs_accounts` names `mock` — is checked in that mode even when the
-  check command itself was not given `--accounts mock`; a suite without those markers keeps the stricter non-mock
-  secret-entry rule;
+- without `--accounts mock`, the runner's mock fixtures and their narrow secret-entry exceptions are applied per
+  entry, not suite-wide: they apply where a meaningful suite-level mock marker (`accounts`, `plant`, `mock_relay`,
+  mock TIN seeds or the mock relay keys) covers the suite, or where the entry's own `accounts` / `needs_accounts`
+  restricts it to mock. An unmarked entry in the same suite is still judged by the stricter non-mock rule;
 - a param resolved `after` a step is not used at or before that step;
 - in a JSON recipe, the cut after that step does not separate a step from a step it `needs`;
 - send steps are marked;

@@ -1358,46 +1358,98 @@ def account_mode_list(value):
     return value if isinstance(value, list) else [value]
 
 
-def suite_needs_mock_accounts(suite):
-    """Whether the static `check` must read this suite as its loopback-mock mode.
+def account_modes_only_mock(value):
+    """Whether an accounts mode value names mock and no non-mock mode."""
+    modes = [mode for mode in account_mode_list(value) if isinstance(mode, str)]
+    return bool(modes) and all(mode == "mock" for mode in modes)
 
-    Runtime mode still comes only from `--accounts`; this is how offline validation sees the runner-supplied mock
-    fixtures and their narrow secret-entry exceptions for a suite whose own keys or entries say it is a mock suite.
+
+def valid_account_modes(value):
+    """Whether an `accounts` value is a mode name or non-empty list made only of the known modes."""
+    modes = account_mode_list(value)
+    return bool(modes) and all(mode in ("bypass", "mock", "test") for mode in modes)
+
+
+def suite_needs_mock_accounts(suite):
+    """Whether a suite-level key makes its recipes part of the loopback-mock mode.
+
+    Only a present, meaningful value counts: null, false, an empty string/list/map, or an entry-level mode marker does
+    not relax anything for the suite's other entries.
     """
-    if suite.get("plant") is not None or suite.get("mock_relay") is True or suite.get("runner_mock_relay") is True:
-        return True
-    if any(key in suite for key in ("mock_counts", "mock_seed_tins", "mock_approve_added_tins",
-                                    "runner_mock_relay_failure")):
-        return True
-    for entry in suite.get("recipes") or []:
-        if entry.get("runner") in RUNNER_STEPS:
-            return True
-        if "mock" in account_mode_list(entry.get("accounts")) or "mock" in account_mode_list(entry.get("needs_accounts")):
-            return True
-    return False
+    return bool(account_modes_only_mock(suite.get("accounts")) or
+                suite.get("plant") or suite.get("mock_relay") is True or suite.get("runner_mock_relay") is True or
+                suite.get("mock_counts") or suite.get("mock_seed_tins") or
+                suite.get("mock_approve_added_tins") is True or suite.get("runner_mock_relay_failure"))
+
+
+def entry_check_accounts(suite, entry):
+    """The strictest accounts mode an entry can run in for offline validation.
+
+    Suite-level mock keys apply to every entry. Without them, only an entry whose `accounts` filter and
+    `needs_accounts` note leave mock as its only runnable mode may use the runner's mock fixtures and their narrow
+    secret-entry exceptions; an unmarked entry can run in a non-mock mode, so it is judged by the strict non-mock
+    rule even when another entry of the suite is mock-only.
+    """
+    if suite_needs_mock_accounts(suite) or entry.get("runner") in RUNNER_STEPS:
+        return "mock"
+    modes = set(("bypass", "mock", "test"))
+    for key in ("accounts", "needs_accounts"):
+        if entry.get(key) is not None:
+            named = {mode for mode in account_mode_list(entry.get(key)) if isinstance(mode, str)}
+            modes &= named
+    if modes == {"mock"}:
+        return "mock"
+    return "bypass"
 
 
 def check_accounts_mode(suite, accounts):
-    """The accounts mode offline `check` validates `suite` as; runtime modes are unchanged."""
+    """The accounts mode offline `check` validates suite-level keys as; runtime modes are unchanged."""
     if accounts == "bypass" and suite_needs_mock_accounts(suite):
         return "mock"
     return accounts
 
 
-def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass"):
+def entry_accounts_skip_reason(entry, accounts):
+    """The accounts-mode reason plan_entry would skip `entry`, or None. Invalid mode shapes are validated elsewhere."""
+    if not account_mode_applies(entry, accounts):
+        wanted = entry.get("accounts")
+        wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
+        return f"needs --accounts {wanted_text}"
+    needed_accounts = entry.get("needs_accounts")
+    if isinstance(needed_accounts, str):
+        modes = [needed_accounts]
+    elif isinstance(needed_accounts, list):
+        modes = [mode for mode in needed_accounts if isinstance(mode, str)]
+    else:
+        modes = []
+    if any(mode not in ("bypass", "mock", "test") for mode in modes) or \
+            (isinstance(needed_accounts, list) and not modes):
+        return None
+    if modes and accounts not in modes:
+        return "needs --accounts " + " or --accounts ".join(modes)
+    return None
+
+
+def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass",
+                infer_entry_modes=False):
     """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
 
     `feature_check` is the static pinned-plug target matrix by default, None when a run validates structure before
     launch, or a live context `{target, form_factor, features}` once the window's hello has answered.
     `indexed_entries` limits validation to `(zero-based index, entry)` pairs; a live run uses it for the entries
     plan_entry will actually run after --only. `extra_params` are supplied by the runner itself (the mock sign-in
-    fixtures), not by the suite.
+    fixtures), not by the suite. `infer_entry_modes` is the offline check command's per-entry mode judgment; a real
+    run keeps the mode its `--accounts` chose.
     """
     problems = []
+    validation_accounts = check_accounts_mode(suite, accounts) if infer_entry_modes else accounts
+    suite_accounts = suite.get("accounts")
+    if suite_accounts is not None and not valid_account_modes(suite_accounts):
+        problems.append('suite "accounts" is one of bypass, mock, test, or a non-empty list of them')
     base = suite["_dir"]
     plant = suite.get("plant")
     if plant is not None:
-        if accounts != "mock":
+        if validation_accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
         elif plant not in ("legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture",
                            "locked-recovery-fixture", "released-v020-lock"):
@@ -1408,7 +1460,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         runner_allowances = []
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
-    if suite.get("mock_relay") is True and accounts != "mock":
+    if suite.get("mock_relay") is True and validation_accounts != "mock":
         problems.append('suite "mock_relay" needs --accounts mock')
     if "runner_mock_relay" in suite and not isinstance(suite.get("runner_mock_relay"), bool):
         problems.append('suite "runner_mock_relay" is true or false')
@@ -1462,9 +1514,16 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         allowed_accounts = wanted_accounts if isinstance(wanted_accounts, list) else [wanted_accounts] if wanted_accounts else []
         if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
             problems.append(f"{where}: accounts names an unknown accounts mode")
+        if infer_entry_modes:
+            entry_accounts = accounts if accounts != "bypass" else entry_check_accounts(suite, entry)
+        else:
+            entry_accounts = accounts
+        mode_skip = None if infer_entry_modes else entry_accounts_skip_reason(entry, accounts)
+        if mode_skip and feature_check != "static" and entry.get("required"):
+            problems.append(f"{where}: required entry would be skipped: {mode_skip}")
         runner_step = entry.get("runner")
         if runner_step is not None:
-            if not account_mode_applies(entry, accounts):
+            if mode_skip:
                 continue
             if not name or name in seen:
                 problems.append(f"{where}: needs a unique name")
@@ -1473,7 +1532,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 problems.append(f"{where}: unknown runner step {runner_step!r}")
             elif runner_step not in runner_allowances:
                 problems.append(f'{where}: runner step {runner_step!r} is not in the suite\'s "runner_steps" allowance')
-            if runner_step in RUNNER_STEPS and accounts != "mock":
+            if runner_step in RUNNER_STEPS and entry_accounts != "mock":
                 problems.append(f"{where}: {runner_step} needs --accounts mock")
             if runner_step in (RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT) \
                     and not suite.get("runner_mock_relay"):
@@ -1497,12 +1556,13 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 parsed[file] = recipe_steps(path)
             except SuiteError as error:
                 problems.append(f"{where}: {error}")
-        if not account_mode_applies(entry, accounts):
+        if mode_skip:
             continue
         if not name or name in seen:
             problems.append(f"{where}: needs a unique name")
         seen.add(name)
-        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(runner_params)
+        entry_runner_params = runner_params if entry_accounts == "mock" else {}
+        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(entry_runner_params)
         for file in dict.fromkeys(files):
             if file not in parsed:
                 continue
@@ -1519,7 +1579,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                                     f"(write $${param} for a literal)")
                 for param in sorted(recipe_declared_params(path) - used_placeholders):
                     problems.append(f"{where}: {file}: param `{param}` is declared but no step uses ${param}")
-            bound = {**params, **(entry.get("set") or {}), **runner_params}
+            bound = {**params, **(entry.get("set") or {}), **entry_runner_params}
             if entry.get("observe") and entry.get("sign_in"):
                 problems.append(f"{where}: observe and sign_in are mutually exclusive")
             for step in steps:
@@ -1575,7 +1635,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                         problems.append(f"{where}: {file}: ${param} resolves after {after!r}, cutting the needs edge "
                                         f"{needed} -> {dependent}")
             problems += [f"{where}: {problem}" for problem in step_problems(steps, bound, file, entry,
-                                                                            accounts=accounts)]
+                                                                            accounts=entry_accounts)]
             if any(step.get("key_delay_ms") is not None for step in steps) and not file_needs_cli(entry, file):
                 send_variants = entry.get("send_variants")
                 send_files = [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)] \
@@ -3346,9 +3406,7 @@ def check(suite_name, cli, accounts="bypass"):
             worst = max(worst, check(str(path), cli, accounts))
         return worst
     suite = load_suite(suite_name)
-    checked_accounts = check_accounts_mode(suite, accounts)
-    problems = check_suite(suite, extra_params=mock_account_params() if checked_accounts == "mock" else None,
-                           accounts=checked_accounts)
+    problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
     cli_version = installed_cli_version(cli)
     validated = 0
     if shutil.which(cli) or Path(cli).exists():
@@ -3622,6 +3680,10 @@ def run(args):
     if not hasattr(args, "accounts"):
         args.accounts = "bypass"
     account_params = mock_account_params() if args.accounts == "mock" else {}
+    suite_mode_skip = entry_accounts_skip_reason(suite, args.accounts) \
+        if suite.get("accounts") is None or valid_account_modes(suite.get("accounts")) else None
+    if suite_mode_skip:
+        raise SuiteError(f"the suite cannot run in --accounts {args.accounts}: it {suite_mode_skip}")
     problems = check_suite(suite, feature_check=None, extra_params=account_params, accounts=args.accounts)
     if problems:
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
