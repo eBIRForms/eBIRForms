@@ -1,12 +1,15 @@
 import { expect, test } from "nsh/test";
 import {
+  canRearmStoppedReveal,
   createRevealState,
   MAX_LIST_ASKS,
   MAX_OUTER_REAIMS,
   REVEAL_BUDGET_MS,
+  REVEAL_REARM_WINDOW_MS,
   REVEAL_TICK_MS,
   stepReveal,
   type RevealStepAction,
+  type StoppedReveal,
 } from "./revealPlan";
 
 interface DriverResult {
@@ -35,7 +38,7 @@ function driveReveal(opts: {
   onTick?: (
     tick: number,
     nowMs: number,
-    env: { scrollY: number; hasRef: boolean; hasList: boolean; partTop: number | undefined },
+    env: { scrollY: number; hasRef: boolean; hasList: boolean; partTop: number | undefined; userScrolled: boolean },
   ) => void;
   onListScroll?: (
     callNum: number,
@@ -54,6 +57,7 @@ function driveReveal(opts: {
     hasList: opts.hasList,
     partInView: opts.initialHasRef,
     partTop: opts.partTop,
+    userScrolled: false,
   };
   let nowMs = 0;
   const state = createRevealState(nowMs, env.scrollY);
@@ -92,6 +96,7 @@ function driveReveal(opts: {
       listIndex: env.hasList ? opts.listIndex : -1,
       partTop: env.partTop,
       viewHeight: opts.viewHeight,
+      userScrolled: env.userScrolled,
     });
     actions.push(step);
     if (step.kind === "stop") break;
@@ -394,7 +399,28 @@ test("list no-op twice then layout shifts: re-aims outer_scroll and grants a fre
   expect(res.highlighted).toBe(true);
 });
 
-test("user scroll during the wait after reveal settles stops cleanly with user_scroll", () => {
+test("list ask, page still 3 ticks, then the list's own scroll lands -> reveal continues to the row", () => {
+  // After list_scroll, a slow platform leaves scrollY unchanged for 3 ticks (>= LIST_NOOP_GRACE_TICKS)
+  // before the list's own programmatic scroll lands. This must NOT be misread as a user scroll:
+  // reveal waits while moving and then measures/highlights the row once it mounts.
+  const res = driveReveal({
+    initialHasRef: false,
+    hasList: true,
+    listIndex: 4,
+    partTop: 1800,
+    initialScrollY: 0,
+    onListScroll: (call) => {
+      if (call === 1) return { scrollDelayTicks: 3, newScrollY: 2200, mountAfterTicks: 4 };
+      return { mountAfterTicks: null };
+    },
+    onOuterScroll: () => ({}),
+  });
+  expect(res.actions.some((a) => a.kind === "stop" && a.reason === "user_scroll")).toBe(false);
+  expect(res.rowScrolled).toBe(true);
+  expect(res.highlighted).toBe(true);
+});
+
+test("real user-scroll input during the wait stops cleanly with user_scroll", () => {
   const res = driveReveal({
     initialHasRef: false,
     hasList: false,
@@ -403,13 +429,39 @@ test("user scroll during the wait after reveal settles stops cleanly with user_s
     initialScrollY: 0,
     onOuterScroll: (_call, y) => ({ newScrollY: y }),
     onTick: (tick, _nowMs, env) => {
-      // After outer_scroll settles for >= 2 ticks, user scrolls back up.
-      if (tick === 6) env.scrollY = 400;
+      // Real user-input signal (onScrollDragStart on the form's Scroll).
+      if (tick === 6) {
+        env.userScrolled = true;
+        env.scrollY = 400;
+      }
     },
   });
   expect(res.outerScrolls).toEqual([1800]);
   expect(res.actions[res.actions.length - 1]).toEqual({ kind: "stop", reason: "user_scroll" });
   expect(res.highlighted).toBe(false);
+});
+
+test("bounded re-arm: late mount 5 s after stop -> no jump; user scroll clears pending re-arm", () => {
+  expect(REVEAL_REARM_WINDOW_MS).toBe(3000);
+  let stopped: StoppedReveal | null = {
+    seq: 7,
+    part: 3,
+    row: "3:0",
+    stoppedAtMs: 10_000,
+    rearms: 0,
+  };
+
+  // Within the 3 s re-arm window while seq is still current -> allowed.
+  expect(
+    canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_000 + REVEAL_REARM_WINDOW_MS, matchPart: 3 }),
+  ).toBe(true);
+
+  // Late mount 5 s after stop (> REVEAL_REARM_WINDOW_MS) -> no jump.
+  expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 15_000, matchPart: 3, matchRow: "3:0" })).toBe(false);
+
+  // Any real user scroll clears the pending re-arm -> no jump even within the window.
+  stopped = null;
+  expect(canRearmStoppedReveal(stopped, { currentSeq: 7, nowMs: 10_500, matchPart: 3, matchRow: "3:0" })).toBe(false);
 });
 
 test("newer reveal seq cancels an older reveal cleanly and late ref/list re-arms only while seq is current", () => {
