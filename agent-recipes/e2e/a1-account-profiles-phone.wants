@@ -1,0 +1,11 @@
+# The phone variant of a1-account-profiles.wants: on the narrow layout the two taxpayer rows render below
+# the fold (the greeting, the four tiles, the 30-day strip and the deadlines list come first), so the page
+# scrolls them into view before the visibility checks, as sign-up-phone.json and queue-phone.json do.
+assert setup-solo --visible --screenshot
+click setup-solo
+wait_until frame --timeout-ms 20000
+scroll main-scroll --dy 900
+wait_until home-tp-000222333 --timeout-ms 20000
+assert home-tp-000222333 --visible --screenshot
+wait_until home-tp-000444555 --timeout-ms 20000
+assert home-tp-000444555 --visible --screenshot
