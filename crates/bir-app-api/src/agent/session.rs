@@ -1930,6 +1930,105 @@ const INVOKES: &[Invoke] = &[
         session.form_review_in_app()
     }),
     invoke("form.send", |session, _| session.form_send()),
+    invoke("verification.test_paper", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("verification.test_paper exists only in the test environment".into());
+        }
+        let kind = args
+            .get("kind")
+            .and_then(Value::as_str)
+            .ok_or("verification.test_paper requires args.kind")?;
+        if !matches!(
+            kind,
+            "tin_id" | "selfie" | "national_id" | "form_2303" | "government_id" | "authority"
+        ) {
+            return Err("verification.test_paper kind is not a verification paper".into());
+        }
+        let data_base64 = args
+            .get("data_base64")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("verification.test_paper requires args.data_base64")?;
+        if data_base64.len() > 14 * 1024 * 1024 {
+            return Err("verification.test_paper takes at most 10 MB before base64".into());
+        }
+        let filename = args
+            .get("filename")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or("paper.jpg");
+        let content_type = args
+            .get("content_type")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or("image/jpeg");
+        session.commands.push(json!({
+            "op": "verification_paper",
+            "kind": kind,
+            "filename": filename,
+            "content_type": content_type,
+            "data_base64": data_base64,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
+    invoke("verification.test_phone_paper", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("verification.test_phone_paper exists only in the test environment".into());
+        }
+        let kind = args
+            .get("kind")
+            .and_then(Value::as_str)
+            .ok_or("verification.test_phone_paper requires args.kind")?;
+        if !matches!(
+            kind,
+            "tin_id" | "selfie" | "national_id" | "form_2303" | "government_id" | "authority"
+        ) {
+            return Err("verification.test_phone_paper kind is not a verification paper".into());
+        }
+        let data_base64 = args
+            .get("data_base64")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("verification.test_phone_paper requires args.data_base64")?;
+        if data_base64.len() > 14 * 1024 * 1024 {
+            return Err("verification.test_phone_paper takes at most 10 MB before base64".into());
+        }
+        let content_type = args
+            .get("content_type")
+            .and_then(Value::as_str)
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or("image/jpeg");
+        session.commands.push(json!({
+            "op": "verification_phone_paper",
+            "kind": kind,
+            "content_type": content_type,
+            "data_base64": data_base64,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
+    invoke("verification.test_state", |session, args| {
+        if !bir_core::db::test_environment() {
+            return Err("verification.test_state exists only in the test environment".into());
+        }
+        let profile_id = args
+            .get("profile_id")
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .ok_or("verification.test_state requires args.profile_id")?;
+        let state = args
+            .get("state")
+            .and_then(Value::as_str)
+            .filter(|text| matches!(*text, "unverified" | "pending" | "needs_fix" | "approved"))
+            .ok_or("verification.test_state requires args.state")?;
+        let message = args.get("message").and_then(Value::as_str).unwrap_or("");
+        session.commands.push(json!({
+            "op": "verification_state",
+            "profile_id": profile_id,
+            "state": state,
+            "message": message,
+        }));
+        Ok(DispatchResult::json(json!({"queued": true})))
+    }),
     invoke("test.pause_submission", |_, _| {
         if !bir_core::db::test_environment() {
             return Err("test.pause_submission exists only in the test environment".into());
@@ -2793,6 +2892,18 @@ mod tests {
         ),
         ("form.review_in_app", &[]),
         ("form.send", &[]),
+        (
+            "verification.test_paper",
+            &["kind", "filename", "content_type", "data_base64"],
+        ),
+        (
+            "verification.test_phone_paper",
+            &["kind", "content_type", "data_base64"],
+        ),
+        (
+            "verification.test_state",
+            &["profile_id", "state", "message"],
+        ),
         ("test.pause_submission", &[]),
         ("test.restore_hold", &["hold", "claimed", "started"]),
         (
