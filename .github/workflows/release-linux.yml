@@ -89,6 +89,7 @@ jobs:
         with:
           cache: buwiz-nsh-release-linux
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: "false"
       - name: Cache NSH command line
         uses: actions/cache@v4
         id: nsh-cli

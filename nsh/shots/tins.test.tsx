@@ -27,15 +27,15 @@ for (const look of TIN_LOOKS) {
 
   test(`tin chips fix and not-activated, ${look.name}`, async () => {
     const fix = await open(ENTRY, { ...size, host: { params: { start: "view=profile", tins: "fix" } } });
-    await fix.waitFor("id:tp-tin-status-action", { timeout: 15000 });
+    await fix.waitFor("id:tp-verification-fix", { timeout: 15000 });
     await fix.wait(500);
     await shoot(fix, `tins-${look.name}-fix`);
 
     const notYet = await open(ENTRY, { ...size, host: { params: { start: "view=profile", tins: "not_activated" } } });
-    await notYet.waitFor("id:tp-tin-status-activate", { timeout: 15000 });
+    await notYet.waitFor("id:tp-verification-activate", { timeout: 15000 });
     await notYet.wait(500);
     await shoot(notYet, `tins-${look.name}-not-activated`);
-    expect(notYet.shows("id:tp-tin-status-activate")).toBe(true);
+    expect(notYet.shows("id:tp-verification-activate")).toBe(true);
   }, 120_000);
 
   test(`queue sheet, ${look.name}`, async () => {
