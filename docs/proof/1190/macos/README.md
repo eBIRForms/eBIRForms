@@ -2,24 +2,28 @@ driver: gpui-agent-cli 0.5.0
 
 # #1190 — BIR Form 1603Q print preview on the native canvas — macOS proof
 
-- **System**: macOS (Apple Silicon), `nsh 0.8.1+hexuria.1` at `719b986`, gpui-agent-cli 0.5.0
-- **BEFORE commit**: `2f2e92e6521bd78163478048d2d03804d5253be9` (HTML web-view preview)
-- **AFTER commit**: `fc8f7d9483da5116f96b0e29bf6a1c7ab6e18f6d` (`feat/canvas-1603q`, native Canvas preview)
+run date (Manila): 2026-12-12
+
+- **BEFORE commit**: `91a317349fd00dead106a394676b11a7fd299ad9` (HTML web-view preview)
+- **AFTER commit**: `dd61c19095afe2f292f3df68fac0a2754d312da2` (native Canvas preview)
+- **macOS web-sheet movement**: the WKWebView's semantic `print-sheet` node is not marked scrollable, so the macOS BEFORE variant delivers the same scroll deltas as a point scroll over the sheet; no app control is scrolled for filling.
 
 ## Suite results (just e2e macos)
 
 | suite | app commit | result |
 |---|---|---|
-| `canvas-1603q-before-suite` | `2f2e92e6` | 3/3 pass (setup, fill, sheet) |
-| `canvas-1603q-suite` | `fc8f7d94` | 4/4 pass (setup, fill, sheet, guide) |
-| `p718-suite` | `fc8f7d94` | 2/2 pass |
+| `canvas-1603q-before-suite` | `91a31734` | 3/3 pass (setup-1603q/fill-1603q/sheet-1603q) |
+| `canvas-1603q-suite` | `dd61c190` | 4/4 pass (setup-1603q/fill-1603q/sheet-1603q/guide-1603q) |
+| `p718-suite` | `dd61c190` | 2/2 pass (setup-2551q/proof) |
 
+## 100% pairs
 
-## macOS notes
+- `pair-fit.png`
+- `pair-100-p1-top.png`
+- `pair-100-p1-bottom.png`
+- `pair-100-p2-top.png`
 
-- **No before bottom/page-2 web pictures on macOS**: the HTML preview is a WKWebView here and its `print-sheet` node is not scrollable through the driver; the before-suite picks the committed `canvas-1603q-sheet-macos-web.json` through the entry's `"macos"` variant key and stops at the 100% top. The AFTER canvas path scrolls fine, so the bottom/p2 pictures exist without a web counterpart.
-- The fill needed no `may_scroll` entries on macOS for this form.
-- p716-suite ran on feat/canvas-1600wp (identical parser content outside the form line and tests); see docs/proof/1189/macos/.
+run date (Manila): 2026-12-12
 
 ## What the pictures show
 
