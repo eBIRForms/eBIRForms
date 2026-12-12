@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-1604c-suite",
+ "target": "macos",
+ "started": "20261211-144200",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-144200",
+ "cli_version": "0.5.0",
+ "app_commit": "51d6bcd0",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1604c",
+   "status": "pass",
+   "ms": 219,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-1604c",
+   "status": "pass",
+   "ms": 8747,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1604c-fill.json"
+  },
+  {
+   "name": "sheet-1604c",
+   "status": "pass",
+   "ms": 3098,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1604c-sheet.json"
+  },
+  {
+   "name": "guide-1604c",
+   "status": "pass",
+   "ms": 21987,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-1604c-guide.json"
+  }
+ ]
+}
