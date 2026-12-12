@@ -283,10 +283,20 @@ pub fn merge_one_row_with_type_base(
     if !outcome.losses.is_empty() {
         add_merge_notice(conn, tin, &outcome.losses)?;
     }
-    if outcome.write_needed {
+    // The write test is the payload the account would actually get: a value
+    // the validator refuses travels as its last agreed one, so a merged
+    // object whose only changes can never go up would rewrite the same
+    // object forever — a version bump and a repeated notice a sync, for
+    // nothing. Correcting the value makes it valid, and then it goes.
+    let (payload, refusals) = crate::account_details::split_refusals(&outcome.values, server);
+    let write_needed = outcome.write_needed && payload != *server;
+    if !refusals.is_empty() {
+        add_refusal_notice(conn, tin, &refusals)?;
+    }
+    if write_needed {
         outbox_upsert(conn, tin, &outcome.values, version)?;
     }
-    Ok(outcome.write_needed)
+    Ok(write_needed)
 }
 
 /// The base object in memory keeps the row's name and state beside the
@@ -491,6 +501,17 @@ pub fn enqueue_details_write(conn: &rusqlite::Connection, tin: &str) -> Result<b
         return Ok(false);
     };
     if local == memory.base {
+        return Ok(false);
+    }
+    // A change the account would only ever carry as its last agreed value is
+    // no change the account can take: the write would bump the version for
+    // nothing and the next sync would queue it again. The refusal is marked
+    // beside the value instead, and correcting it is what queues.
+    let (payload, refusals) = crate::account_details::split_refusals(&local, &memory.base);
+    if payload == memory.base {
+        if !refusals.is_empty() {
+            add_refusal_notice(conn, tin, &refusals)?;
+        }
         return Ok(false);
     }
     outbox_upsert(conn, tin, &local, memory.version)?;
@@ -1034,6 +1055,62 @@ mod tests {
             .expect("the memory of the first read stays");
         assert_eq!(memory.version, 7, "no merge ran, the memory is unmoved");
         assert_eq!(memory.base.zip_code.as_deref(), Some("1100"));
+    }
+
+    /// A value the validator refuses can never go up: once its write carried
+    /// the last agreed value, later syncs queue nothing, the version stands,
+    /// and correcting the value is what sends it.
+    #[test]
+    fn a_refused_value_never_requeues() {
+        let db = open();
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        // The device types a ZIP the account refuses, then syncs three times.
+        crate::db::taxpayers::write_profile_keys_pub(
+            db.connection(),
+            "12345678900000",
+            &[("zip_code", serde_json::Value::from("12345"))],
+        )
+        .unwrap();
+        for round in 1..=3 {
+            crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+            assert!(
+                outbox_list(db.connection()).unwrap().is_empty(),
+                "sync {round} queues nothing for a value that stays refused"
+            );
+            let memory = memory_read(db.connection(), "12345678900000")
+                .unwrap()
+                .unwrap();
+            assert_eq!(memory.version, 7, "sync {round} leaves the version");
+        }
+        let facts = profile_facts(&db, "12345678900000");
+        assert_eq!(
+            facts["zip_code"].as_str(),
+            Some("12345"),
+            "the typed value stays on the device"
+        );
+        let memory = memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .unwrap();
+        let notice = memory.notice.expect("the refusal is marked");
+        assert_eq!(notice["zip_code"]["kind"].as_str(), Some("refused"));
+        // Correcting the value is a valid change, and valid changes go up.
+        crate::db::taxpayers::write_profile_keys_pub(
+            db.connection(),
+            "12345678900000",
+            &[("zip_code", serde_json::Value::from("1111"))],
+        )
+        .unwrap();
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        let queued = outbox_list(db.connection()).unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].1.zip_code.as_deref(), Some("1111"));
     }
 
     /// A TIN the account does not list queues nothing.
