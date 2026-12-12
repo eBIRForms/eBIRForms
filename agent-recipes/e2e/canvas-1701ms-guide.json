@@ -1,0 +1,173 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1701ms-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -1600
+  },
+  {
+   "id": "fit-first",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "fit-first"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-amended",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 416,
+    "y": 127
+   },
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "lit-amended",
+   "op": "wait_until",
+   "target": "fp-highlight-0:1",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-amended"
+   ]
+  },
+  {
+   "id": "shot-guide-amended",
+   "op": "screenshot",
+   "path": "guide-amended.png",
+   "screenshot": true,
+   "needs": [
+    "lit-amended"
+   ]
+  },
+  {
+   "id": "press-short",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 696,
+    "y": 125
+   },
+   "needs": [
+    "shot-guide-amended"
+   ]
+  },
+  {
+   "id": "lit-short",
+   "op": "wait_until",
+   "target": "fp-highlight-0:2",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-short"
+   ]
+  },
+  {
+   "id": "shot-guide-short",
+   "op": "screenshot",
+   "path": "guide-short.png",
+   "screenshot": true,
+   "needs": [
+    "lit-short"
+   ]
+  },
+  {
+   "id": "press-name",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 393,
+    "y": 230
+   },
+   "needs": [
+    "shot-guide-short"
+   ]
+  },
+  {
+   "id": "lit-name",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm1701MS:txtTaxpayerNo8a",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-name"
+   ]
+  },
+  {
+   "id": "shot-guide-name",
+   "op": "screenshot",
+   "path": "guide-name.png",
+   "screenshot": true,
+   "needs": [
+    "lit-name"
+   ]
+  },
+  {
+   "id": "press-amended-2",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 416,
+    "y": 127
+   },
+   "needs": [
+    "shot-guide-name"
+   ]
+  },
+  {
+   "id": "lit-amended-2",
+   "op": "wait_until",
+   "target": "fp-highlight-0:1",
+   "timeout_ms": 8000,
+   "needs": [
+    "press-amended-2"
+   ]
+  },
+  {
+   "id": "shot-guide-amended-2",
+   "op": "screenshot",
+   "path": "guide-amended-2.png",
+   "screenshot": true,
+   "needs": [
+    "lit-amended-2"
+   ]
+  }
+ ]
+}
