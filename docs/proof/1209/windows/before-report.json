@@ -1,0 +1,52 @@
+{
+ "suite": "canvas-1801-before-suite",
+ "target": "windows",
+ "started": "20261212-140023",
+ "out": "<home>\\proof-logs\\zip1151\\b1801-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "2f2e92e6",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1801",
+   "status": "pass",
+   "ms": 274,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-1801",
+   "status": "pass",
+   "ms": 20184,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1801-fill-windows.json"
+  },
+  {
+   "name": "sheet-1801",
+   "status": "pass",
+   "ms": 8438,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1801-sheet.json"
+  }
+ ]
+}
