@@ -2,8 +2,8 @@
  "v": 1,
  "description": "App Store iPhone 6.3-inch and iPad 13-inch screenshot set for issue #570, driven on one booted iOS Simulator with mock accounts and an invented taxpayer. Run `just e2e ios store-shots-ios --accounts mock`; no Queue, send, submit, or store upload step. The landscape home recipe expects the simulator already turned landscape.",
  "params": {
-  "tin": "11111111400000",
-  "tin_root": "111111114",
+  "tin": "12345678800000",
+  "tin_root": "123456788",
   "name": "Sampaguita Trading (Sample)",
   "address": "1 Sample Street",
   "zip": "1000",

@@ -2,14 +2,14 @@
  "v": 1,
  "description": "#531 phones, iOS: sign in with the loopback mock, open 2551Q, leave the app and return. The owner PIN page is first with no form visible; unlocking returns to the same account room at Home, then reopens the saved return through Filings. iOS background/foreground are the real simulator transitions; the runner performs them through simctl where the pinned host does not advertise system.background/system.foreground (#52).",
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "E2E SMOKE TAXPAYER",
   "address": "1 TEST ST",
   "zip": "1000",
   "rdo": "040",
   "start_option": "new-tp-start-opt-none",
   "year": "2026",
-  "tin_root": "111111114"
+  "tin_root": "123456788"
  },
  "recipes": [
   {
