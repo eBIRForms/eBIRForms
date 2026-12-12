@@ -32,7 +32,7 @@
       "ok": true,
       "elapsed_ms": 107,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/005-lit-p2-stock.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/005-lit-p2-stock.png",
         "ok": true
       }
     },
@@ -58,7 +58,7 @@
       "ok": true,
       "elapsed_ms": 253,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/009-lit-sheets.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/009-lit-sheets.png",
         "ok": true
       }
     },
@@ -73,7 +73,7 @@
       "ok": true,
       "elapsed_ms": 157,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/011-lit-name.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/011-lit-name.png",
         "ok": true
       }
     },
@@ -88,7 +88,7 @@
       "ok": true,
       "elapsed_ms": 181,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/013-lit-gains.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/013-lit-gains.png",
         "ok": true
       }
     },
@@ -101,19 +101,19 @@
   ],
   "screenshots": [
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/005-lit-p2-stock.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/005-lit-p2-stock.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/009-lit-sheets.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/009-lit-sheets.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/011-lit-name.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/011-lit-name.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/013-lit-gains.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261211-232419/04-guide-1707a/013-lit-gains.png",
       "ok": true
     }
   ],
