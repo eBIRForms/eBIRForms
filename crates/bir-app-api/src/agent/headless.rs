@@ -877,13 +877,31 @@ fn refuse_waiting_posts(mailbox: &AgentMailbox) {
 struct CronWorker {
     stop: bir_core::background_cron::CronStop,
     thread: Option<thread::JoinHandle<()>>,
+    done: std::sync::mpsc::Receiver<()>,
 }
+
+const CRON_CLOSE_JOIN_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl CronWorker {
     fn stop_and_join(&mut self) {
+        self.stop_and_join_within(CRON_CLOSE_JOIN_TIMEOUT);
+    }
+
+    fn stop_and_join_within(&mut self, timeout: Duration) {
         self.stop.stop();
         if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
+            match self.done.recv_timeout(timeout) {
+                Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    let _ = thread.join();
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    redacted_eprintln!(
+                        "headless cron worker did not stop within {} ms; closing without waiting for it",
+                        timeout.as_millis()
+                    );
+                    drop(thread);
+                }
+            }
         }
     }
 }
@@ -1120,6 +1138,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         let cron_device = bir_core::platform::capture_device_dir_override();
         let cron_stop = bir_core::background_cron::CronStop::new();
         let cron_stop_in_thread = cron_stop.clone();
+        let (cron_done, cron_done_rx) = std::sync::mpsc::channel();
         let cron_thread = thread::spawn(move || {
             cron_device.run(|| {
                 if let Ok(rt) = tokio::runtime::Runtime::new() {
@@ -1133,10 +1152,12 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                     );
                 }
             });
+            let _ = cron_done.send(());
         });
         let mut cron_worker = CronWorker {
             stop: cron_stop,
             thread: Some(cron_thread),
+            done: cron_done_rx,
         };
         if let Some((owner, _)) = expected_account.as_ref() {
             spawn_revocation_watch(
@@ -1372,6 +1393,28 @@ mod tests {
                 assert_eq!(super::test_panic_on_start_armed(), None);
             },
         );
+    }
+
+    #[test]
+    fn the_cron_worker_close_join_has_a_deadline() {
+        let stop = bir_core::background_cron::CronStop::new();
+        let (done, done_rx) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let _ = done.send(());
+        });
+        let mut worker = super::CronWorker {
+            stop,
+            thread: Some(thread),
+            done: done_rx,
+        };
+        let started = std::time::Instant::now();
+        worker.stop_and_join_within(std::time::Duration::from_millis(20));
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(400),
+            "the close waited for the stuck worker instead of reaching its deadline"
+        );
+        assert!(worker.thread.is_none());
     }
 
     static REVOCATION_WATCH_ENDS: std::sync::atomic::AtomicUsize =
