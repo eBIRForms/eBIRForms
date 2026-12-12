@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-create-review",
+  "fingerprint": "fnv1a64:bf3cdce8c550cbfc",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "all-wait",
+      "ok": true,
+      "elapsed_ms": 111,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/09-verify-create-review/001-all-wait.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "create",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 429
+    },
+    {
+      "id": "review",
+      "ok": true,
+      "elapsed_ms": 252,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/09-verify-create-review/003-review.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/09-verify-create-review/001-all-wait.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/1157/ios-final-7a93c2d5/09-verify-create-review/003-review.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 794
+}
