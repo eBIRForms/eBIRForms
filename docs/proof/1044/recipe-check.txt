@@ -1,0 +1,2 @@
+python3 scripts/e2e check 1044-server-ending-save --accounts mock
+1044-server-ending-save.json: 14 recipes, 16 files validated by gpui-agent-cli 0.5.0, 0 problem(s)

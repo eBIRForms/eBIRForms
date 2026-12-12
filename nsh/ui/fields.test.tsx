@@ -559,6 +559,34 @@ for (const size of SIZES) {
     expect(readout(app, "Comma count:")).toBe("Comma count: 1");
   });
 
+  test(`${size.name}: readRef of an untouched focused money box reports nothing`, async () => {
+    const app = await open("./masked.fixture.tsx", size.options);
+    await app.type("id:m-cb", "");
+    await app.keyboard.press("cmd+shift+f10");
+    expect(readout(app, "Cb reports:")).toBe("Cb reports: 0");
+    expect(readout(app, "Cb:")).toBe("Cb: 2000");
+    expect(readout(app, "Cb blurs:")).toBe("Cb blurs: 0");
+  });
+
+  test(`${size.name}: readRef uses the normal leave's rounding without blurring or rewriting the box`, async () => {
+    const app = await open("./masked.fixture.tsx", size.options);
+    await app.clear("id:m-cb");
+    await app.type("id:m-cb", "1.255");
+    await app.keyboard.press("cmd+shift+f10");
+    expect(readout(app, "Cb reports:")).toBe("Cb reports: 1");
+    expect(readout(app, "Cb:")).toBe("Cb: 1.26");
+    expect(app.value("id:m-cb")).toBe("1.255");
+    expect(readout(app, "Cb blurs:")).toBe("Cb blurs: 0");
+  });
+
+  test(`${size.name}: readRef does not read the stale focused text over an outside value`, async () => {
+    const app = await open("./masked.fixture.tsx", { ...size.options, clock: {} });
+    await app.press("id:m-arm-held");
+    await app.type("id:m-two", "");
+    await app.keyboard.press("cmd+shift+f11");
+    expect(readout(app, "Two:")).toBe("Two: 3000");
+  });
+
   test(`${size.name}: a held outside value is the fallback for unreadable text`, async () => {
     const app = await open("./masked.fixture.tsx", { ...size.options, clock: {} });
     await app.press("id:m-arm-held");

@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "queue-return-527",
+  "fingerprint": "fnv1a64:08e0d64de9b720c3",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1398
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 226,
+      "screenshot": {
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/07-queue-return/002-s2.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/07-queue-return/002-s2.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1625
+}

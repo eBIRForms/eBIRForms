@@ -42,6 +42,9 @@ fake.cloud_account_refresh = async () => {
   return { server_url: "", server_url_source: "", account_url: "", signed_in: true, email: null, user_id: null, offline: false, practice: false, detail: "" };
 };
 fake.cloud_account_server_ended_notice = () => serverEnded;
+fake.cloud_account_gate = () => ({ unlocked: serverEnded === 0, offline: false, server_url: "", email: null, detail: "" });
+fake.cloud_account_server_ending_notice = () => 0;
+fake.cloud_account_server_ending_save_done = () => null;
 
 test("account validation has floors, never flushes an edit, survives errors, is single-flight, and locks on every platform", async () => {
   await boot(undefined, { firstRun: false });

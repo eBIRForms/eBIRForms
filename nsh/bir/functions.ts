@@ -74,6 +74,12 @@ export const cloud_account_refresh = (...args: Parameters<typeof Host.cloud_acco
 export const cloud_account_server_ended_notice = (...args: Parameters<typeof Host.cloud_account_server_ended_notice>): ReturnType<typeof Host.cloud_account_server_ended_notice> =>
   Door.call("cloud_account_server_ended_notice", args) as ReturnType<typeof Host.cloud_account_server_ended_notice>;
 
+export const cloud_account_server_ending_notice = (...args: Parameters<typeof Host.cloud_account_server_ending_notice>): ReturnType<typeof Host.cloud_account_server_ending_notice> =>
+  Door.call("cloud_account_server_ending_notice", args) as ReturnType<typeof Host.cloud_account_server_ending_notice>;
+
+export const cloud_account_server_ending_save_done = (...args: Parameters<typeof Host.cloud_account_server_ending_save_done>): ReturnType<typeof Host.cloud_account_server_ending_save_done> =>
+  Door.call("cloud_account_server_ending_save_done", args) as ReturnType<typeof Host.cloud_account_server_ending_save_done>;
+
 export const cloud_account_session_closed = (...args: Parameters<typeof Host.cloud_account_session_closed>): ReturnType<typeof Host.cloud_account_session_closed> =>
   Door.call("cloud_account_session_closed", args) as ReturnType<typeof Host.cloud_account_session_closed>;
 
@@ -654,6 +660,8 @@ export const bir = {
   cloud_account_gate,
   cloud_account_refresh,
   cloud_account_server_ended_notice,
+  cloud_account_server_ending_notice,
+  cloud_account_server_ending_save_done,
   cloud_account_session_closed,
   cloud_account_session_opened,
   cloud_account_sign_out,
@@ -833,6 +841,8 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "cloud_account_gate", kind: "sync" },
   { name: "cloud_account_refresh", kind: "async" },
   { name: "cloud_account_server_ended_notice", kind: "sync" },
+  { name: "cloud_account_server_ending_notice", kind: "sync" },
+  { name: "cloud_account_server_ending_save_done", kind: "sync" },
   { name: "cloud_account_session_closed", kind: "sync" },
   { name: "cloud_account_session_opened", kind: "sync" },
   { name: "cloud_account_sign_out", kind: "async" },

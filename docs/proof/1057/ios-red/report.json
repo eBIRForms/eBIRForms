@@ -1,0 +1,136 @@
+{
+ "suite": "1044-server-ending-save",
+ "target": "ios",
+ "started": "20261204-011915",
+ "out": "$HOME/repos/ebirforms-1053/docs/proof/1057/ios-recorded",
+ "cli_version": "0.5.0",
+ "app_commit": "3bad433a",
+ "mock_relay_url": "http://127.0.0.1:64818",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261204-011915-75a8a667",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261204-011915-75a8a667/rooms/008efbafaf578c97ac0f65af2158ee8c/bir_data.db",
+ "mock_relay_submissions": 0,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 10916,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 619,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 25466,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 8230,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 78,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "prepare-queue",
+   "status": "pass",
+   "ms": 24171,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-phone.json"
+  },
+  {
+   "name": "queue-return",
+   "status": "pass",
+   "ms": 2005,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-return-527.wants"
+  },
+  {
+   "name": "open-fresh-2551q",
+   "status": "pass",
+   "ms": 2903,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants"
+  },
+  {
+   "name": "type-pending-amount",
+   "status": "fail",
+   "ms": 1154,
+   "note": null,
+   "file": "agent-recipes/e2e/type-pending-server-ending-1044.wants",
+   "step": "s2",
+   "error": "target_gone: fp-nav-2",
+   "error_code": "target_gone",
+   "line": "click fp-nav-2",
+   "screenshot": "$HOME/repos/ebirforms-1053/docs/proof/1057/ios-recorded/09-type-pending-amount/failure.png",
+   "tree": "$HOME/repos/ebirforms-1053/docs/proof/1057/ios-recorded/09-type-pending-amount/failure-tree.json"
+  },
+  {
+   "name": "server-ends-session",
+   "status": "not run",
+   "ms": 0,
+   "note": "type-pending-amount failed and the suite needs it"
+  },
+  {
+   "name": "gate-over-form",
+   "status": "not run",
+   "ms": 0,
+   "note": "type-pending-amount failed and the suite needs it"
+  },
+  {
+   "name": "relay-count-unchanged",
+   "status": "not run",
+   "ms": 0,
+   "note": "type-pending-amount failed and the suite needs it"
+  },
+  {
+   "name": "sign-in-again",
+   "status": "not run",
+   "ms": 0,
+   "note": "type-pending-amount failed and the suite needs it"
+  },
+  {
+   "name": "readback-saved-amount",
+   "status": "not run",
+   "ms": 0,
+   "note": "type-pending-amount failed and the suite needs it"
+  }
+ ]
+}

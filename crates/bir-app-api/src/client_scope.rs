@@ -93,6 +93,8 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_session_opened", Rule::Owner),
     ("cloud_account_session_closed", Rule::Owner),
     ("cloud_account_server_ended_notice", Rule::Always),
+    ("cloud_account_server_ending_notice", Rule::Always),
+    ("cloud_account_server_ending_save_done", Rule::Always),
     ("welcome_first_time", Rule::Owner),
     ("cloud_account_email_start", Rule::Always),
     ("cloud_account_email_verify", Rule::Always),
@@ -296,6 +298,8 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("cloud_account_session_opened", FirstPinRule::Allow),
     ("cloud_account_session_closed", FirstPinRule::Allow),
     ("cloud_account_server_ended_notice", FirstPinRule::Allow),
+    ("cloud_account_server_ending_notice", FirstPinRule::Allow),
+    ("cloud_account_server_ending_save_done", FirstPinRule::Allow),
     ("welcome_first_time", FirstPinRule::Refuse),
     ("cloud_account_email_start", FirstPinRule::Allow),
     ("cloud_account_email_verify", FirstPinRule::Allow),
@@ -649,6 +653,8 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                 "cloud_account_gate"
                     | "cloud_account_status"
                     | "cloud_account_server_ended_notice"
+                    | "cloud_account_server_ending_notice"
+                    | "cloud_account_server_ending_save_done"
                     | "migration_state"
                     | "owner_lock_state"
             ))
