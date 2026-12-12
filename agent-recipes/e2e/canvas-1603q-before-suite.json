@@ -22,7 +22,12 @@
    "name": "fill-1603q",
    "file": "canvas-1603q-fill.json",
    "required": true,
-   "needs_cli": "0.4.1"
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "windows": [
+     "set-amended"
+    ]
+   }
   },
   {
    "name": "sheet-1603q",
