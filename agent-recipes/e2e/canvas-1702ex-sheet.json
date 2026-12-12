@@ -136,6 +136,84 @@
    "needs": [
     "settle-100-p2-top"
    ]
+  },
+  {
+   "id": "scroll-p2-bottom",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 550,
+   "needs": [
+    "shot-100-p2-top"
+   ]
+  },
+  {
+   "id": "settle-100-p2-bottom",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "scroll-p2-bottom"
+   ]
+  },
+  {
+   "id": "shot-100-p2-bottom",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-100-p2-bottom"
+   ]
+  },
+  {
+   "id": "scroll-p3-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 650,
+   "needs": [
+    "shot-100-p2-bottom"
+   ]
+  },
+  {
+   "id": "settle-100-p3-top",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "scroll-p3-top"
+   ]
+  },
+  {
+   "id": "shot-100-p3-top",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-100-p3-top"
+   ]
+  },
+  {
+   "id": "scroll-p3-bottom",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 550,
+   "needs": [
+    "shot-100-p3-top"
+   ]
+  },
+  {
+   "id": "settle-100-p3-bottom",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "scroll-p3-bottom"
+   ]
+  },
+  {
+   "id": "shot-100-p3-bottom",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-100-p3-bottom"
+   ]
   }
  ]
 }

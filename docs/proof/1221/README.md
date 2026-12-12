@@ -14,10 +14,10 @@ Merged `origin/feat/canvas-field-lines` (#1202). No editable splittable plain-te
 - Signature lines (`p1c90`, `p1c91`, `44.76 pt` outer / `10.05 pt` inner): unmapped on `html-frozen/1702ex-2018/writer-cells.json`, filed blank, so they never hold a multi-line value.
 - All editable fields on `1702ex-2018` are single-row boxed slots or checkboxes.
 
-## Side-by-side pairs & 400% crops
+## Side-by-side pairs (all 3 pages) & 400% crops
 
-- `pair-fit.png`, `pair-100-p1-top.png`, `pair-100-p1-bottom.png`, `pair-100-p2-top.png`
-- `crop-1-p1-header.png`, `crop-2-p1-part1.png`, `crop-3-p1-part2.png`, `crop-4-p2-comp.png`, `crop-5-p2-osd.png` — every digit, comb tick, separator, checkbox, and caption matches HTML tick-for-tick.
+- `pair-fit.png`, `pair-100-p1-top.png`, `pair-100-p1-bottom.png`, `pair-100-p2-top.png`, `pair-100-p2-bottom.png`, `pair-100-p3-top.png`, `pair-100-p3-bottom.png`
+- `crop-1-p1-header.png`, `crop-2-p1-part1.png`, `crop-3-p1-part2.png`, `crop-4-p2-comp.png`, `crop-5-p2-osd.png`, `crop-6-p3-sched1.png` — every digit, comb tick, separator, checkbox, and caption across all 3 pages matches HTML tick-for-tick.
 
 ## Walkthrough media (`proof-media/1221`)
 
