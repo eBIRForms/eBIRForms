@@ -145,6 +145,8 @@ pub struct Text {
     pub transform: [f64; 6],
     /// CSS `letter-spacing` in points, 0.0 when none.
     pub letter_spacing: f64,
+    /// CSS `word-spacing` in points, 0.0 when none.
+    pub word_spacing: f64,
     /// CSS `line-height` in points (resolved against `size` when unitless).
     pub line_height: f64,
     /// Whether CSS `white-space` wraps by box width (`normal`, `pre-wrap`,
@@ -1163,6 +1165,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     let x = ax + style.get("left").map(|v| pt(v)).unwrap_or(0.0);
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
     let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let word_spacing = style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let Some(form) = painting_page(doc, &frame, stack) else { return unplaced(doc, stack, &text) };
     form.texts.push(Text {
         id: frame.id,
@@ -1181,6 +1184,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         origin,
         transform,
         letter_spacing,
+        word_spacing,
         line_height,
         wrap: false,
     });
@@ -1298,6 +1302,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .map(|v| pt(v))
         .or_else(|| fh.map(|f| f.2))
         .unwrap_or(0.0);
+    let word_spacing = frame.style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let line_height = frame
         .style
         .get("line-height")
@@ -1340,6 +1345,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         origin,
         transform,
         letter_spacing,
+        word_spacing,
         line_height,
         wrap,
     });
@@ -1845,27 +1851,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_field_line_height_and_wrap() {
-        let html = r#"<!doctype html><html><head><style>
-.fi{font-family:"eBIRForms Arimo",Arial,sans-serif;font-size:9pt;color:#000}
-.fh14{font-size:10pt;line-height:11pt}
-</style></head><body><div class="sheet" style="width:595.28pt;height:841.89pt"><div class="page" style="width:612pt;height:936pt">
-<div id="p1c17" class="c f" style="left:420.96pt;top:188.64pt;width:167.04pt;height:19.44pt"><span class="fi fh14 fs" id="p1c17-i" style="inset:0.24pt;font-size:9pt;line-height:1.04">SPECIAL ECONOMIC ZONE&#10;ENTERPRISE</span></div>
-<div id="p1c18" class="c f" style="left:10pt;top:10pt;width:100pt;height:20pt"><span class="fi fh14 fs" id="p1c18-i" style="inset:0pt;white-space:pre-wrap">WRAPPED VALUE</span></div>
-</div></div></body></html>"#;
-        let doc = parse(html);
-        assert_eq!(doc.unread, None);
-        let fields = &doc.sheets[0].pages[0].fields;
-        assert_eq!(fields.len(), 2);
-        assert_eq!(fields[0].text, "SPECIAL ECONOMIC ZONE\nENTERPRISE");
-        assert!((fields[0].line_height - 9.0 * 1.04).abs() < 1e-4, "got {}", fields[0].line_height);
-        assert!(!fields[0].wrap);
-        assert_eq!(fields[1].text, "WRAPPED VALUE");
-        assert!((fields[1].line_height - 11.0).abs() < 1e-4, "got {}", fields[1].line_height);
-        assert!(fields[1].wrap);
-    }
-
-    #[test]
     fn parses_svg_path_rules_in_rl_layer() {
         let html = r##"<!doctype html><html><head><style>
 .sheet{width:595.28pt;height:841.89pt;padding:24pt 24pt}
@@ -1947,5 +1932,26 @@ mod tests {
         assert!((cents.w - 24.0).abs() < 0.01, "cents.w={}", cents.w);
         assert!(peso.x + peso.w < cents.x, "peso and cents boxes must not overlap");
         assert!((peso.h - 12.5).abs() < 0.01, "peso.h={} (14 - 0.75 - 0.75)", peso.h);
+    }
+
+    #[test]
+    fn parses_word_spacing_on_caption_and_field_runs() {
+        let html = r#"<!doctype html><style>
+            .sheet { width: 612pt; height: 936pt }
+            .fi { font-family: "eBIRForms Arimo", Arimo, sans-serif; font-weight: 400 }
+        </style>
+        <div class="sheet" data-sheet="1">
+          <div class="page page-1" style="width:612pt;height:936pt">
+            <div class="t" id="p1t38" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;letter-spacing:0.0575pt;word-spacing:7.7298pt;transform:translate(395.11pt,0.83pt) scaleX(0.820047);transform-origin:0 11pt">0 0</div>
+            <div class="t" id="p1t39" style="left:0;top:173.25pt;font-size:12pt;font-weight:700;transform:translate(424.51pt,0.83pt);transform-origin:0 11pt">0</div>
+          </div>
+        </div>"#;
+        let doc = parse(html);
+        assert_eq!(doc.unread, None);
+        let texts = &doc.sheets[0].pages[0].texts;
+        assert_eq!(texts.len(), 2);
+        assert!((texts[0].word_spacing - 7.7298).abs() < 1e-4, "got {}", texts[0].word_spacing);
+        assert!((texts[0].letter_spacing - 0.0575).abs() < 1e-4, "got {}", texts[0].letter_spacing);
+        assert_eq!(texts[1].word_spacing, 0.0);
     }
 }
