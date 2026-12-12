@@ -1909,7 +1909,9 @@ fn finish_sent_queueable<F: QueueableForm>(
                     &notice_body,
                 );
                 if !skip_email_poll {
-                    if crate::confirmations::feed_path_submission_filename(&submitted_file) {
+                    if crate::confirmations::feed_path_submission_filename(&submitted_file)
+                        && !session_source.is_relay()
+                    {
                         schedule_account_confirmation_poll(&db_guard);
                     } else {
                         let (month, quarter) = match draft.filing_period() {
@@ -2510,7 +2512,9 @@ fn finish_sent_2551q(
                 );
                 if skip_email_poll {
                     info!("Cron: 2551Q dry-run PUT succeeded; skipping IMAP poll (source=dry-run)");
-                } else if crate::confirmations::feed_path_submission_filename(&filename) {
+                } else if crate::confirmations::feed_path_submission_filename(&filename)
+                    && !session_source.is_relay()
+                {
                     schedule_account_confirmation_poll(&db_guard);
                 } else {
                     schedule_email_poll(
@@ -3375,7 +3379,9 @@ fn finish_sent_1601c(
                 );
                 if skip_email_poll {
                     info!("Cron: 1601C dry-run PUT succeeded; skipping IMAP poll (source=dry-run)");
-                } else if crate::confirmations::feed_path_submission_filename(&submitted_file) {
+                } else if crate::confirmations::feed_path_submission_filename(&submitted_file)
+                    && !session_source.is_relay()
+                {
                     schedule_account_confirmation_poll(&db_guard);
                 } else {
                     schedule_email_poll(
@@ -7549,6 +7555,53 @@ mod tests {
                     .is_some_and(|command| command.starts_with("bir_poll_email "))
             }),
             "the feed-path send should not schedule the mailbox poll: {jobs:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_mock_relay_feed_path_send_schedules_no_confirmation_poll() {
+        let mut profile = test_profile();
+        profile.email_tracking_enabled = true;
+        profile.email = "123456789@buwiz.com".to_string();
+        profile.imap_email = Some("receipts@example.com".to_string());
+        let queued = queued_1601c_draft(&profile);
+        let db = Arc::new(Mutex::new(
+            Database::open_in_memory_for_tests()
+                .expect("the in-memory cron database should initialize"),
+        ));
+        let id = db
+            .lock()
+            .expect("the cron database should not be poisoned")
+            .save_queued_1601c_draft(&queued)
+            .expect("the reviewed 1601C queue snapshot should persist");
+        let summary = queued_1601c_summary(id, &queued);
+        let transport = RecordingSubmissionTransport::relay(TestTransportOutcome::Success);
+
+        process_queued_1601c_with_transport(&summary, &profile, db.clone(), &transport).await;
+
+        let db_guard = db.lock().expect("the cron database should not be poisoned");
+        let jobs = db_guard.list_jobs().expect("the job lookup should succeed");
+        assert!(
+            !jobs.iter().any(|job| {
+                job.command.as_deref() == Some(ACCOUNT_CONFIRMATION_POLL_COMMAND)
+                    && job.status == "Queued"
+            }),
+            "the local mock relay send never reaches the BIR, so it does not poll the account feed: {jobs:?}"
+        );
+        assert!(
+            !jobs.iter().any(|job| {
+                job.command
+                    .as_deref()
+                    .is_some_and(|command| command.starts_with("bir_poll_email "))
+            }),
+            "the local mock relay send does not poll the mailbox either: {jobs:?}"
+        );
+        assert!(
+            db_guard
+                .returns_awaiting_account_confirmation(Utc::now())
+                .expect("the feed scan is readable")
+                .is_empty(),
+            "the stored local relay row stays out of the feed scan"
         );
     }
 

@@ -763,5 +763,25 @@ mod tests {
             !db.has_return_past_bir_email_window("12345678900000", now)
                 .unwrap()
         );
+
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                 VALUES ('12345678900000', '1601C', 2026, 10, NULL, 'Submitted', ?1)",
+                rusqlite::params![serde_json::json!({
+                    "submission_filename": "12345678900000-1601Cv2018-102026#123456789@buwiz.com#.xml",
+                    "submitted_at": sent,
+                    "submitted_dry_run": false,
+                    "submitted_via_relay": true
+                })
+                .to_string()],
+            )
+            .unwrap();
+        let feed_waiting = db.returns_awaiting_account_confirmation(now).unwrap();
+        assert_eq!(
+            feed_waiting.len(),
+            1,
+            "the local mock relay send never reaches the BIR, so it does not poll the account feed"
+        );
     }
 }
