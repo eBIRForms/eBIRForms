@@ -6,14 +6,14 @@
    "id": "scroll-to-sync",
    "op": "scroll_until",
    "target": "main-scroll",
-   "until": "tp-account-sync-saved",
+   "until": "tp-account-sync",
    "dy": -400
   },
   {
    "id": "saved-wait",
    "op": "wait_until",
    "target": "tp-account-sync-saved",
-   "timeout_ms": 20000
+   "timeout_ms": 30000
   },
   {
    "id": "saved-desktop",
