@@ -72,3 +72,11 @@ Every digit, separator, decimal dot, and comb tick matches HTML across both Page
 
 - [Animated GIF](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c6f084b4e5ff9a7a49b32296fc32ea243aba9ab0/canvas-1603q-tour.gif)
 - [MP4 video](https://raw.githubusercontent.com/eBIRForms/eBIRForms/c6f084b4e5ff9a7a49b32296fc32ea243aba9ab0/canvas-1603q-tour.mp4)
+
+## Multi-line field check (#1202)
+
+Merged `origin/feat/canvas-field-lines` (#1202) and re-ran `canvas-1603q-suite` on Linux (4/4 pass). BIR Form 1603Q has no editable splittable plain-text box ≥ 15.55 pt (every other ≥ 15.55 pt box on the sheet is a character comb):
+
+- Tax Agent Accreditation No./ Attorney's Roll No. (`txtTaxAgentNo`, `p1c102`): `"kind": "hidden"` under `"1603Q"` in `forms/schema-overrides.json`, filed blank, so it never holds a multi-line value.
+- Date of Issue (`txtDateIssue`, `p1c104`): `"kind": "hidden"` under `"1603Q"` in `forms/schema-overrides.json`, filed blank, so it never holds a multi-line value.
+- Date of Expiry (`txtDateExpiry`, `p1c106`): `"kind": "hidden"` under `"1603Q"` in `forms/schema-overrides.json`, filed blank, so it never holds a multi-line value.
