@@ -212,7 +212,8 @@ fn confirmation_document(
         pre {{ white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0; }}
         img {{ max-width: 100%; height: auto; }}
         @media (max-width: 480px) {{ main {{ padding: 8px; }} section {{ border-radius: 0; border-left: 0; border-right: 0; padding: 14px 12px; }} .meta {{ grid-template-columns: 1fr; gap: 0 0; margin: 8px 0; }} }}
-        </style></head><body><main><section><h1>{}</h1>{}{}{}{}{}<hr><article>{}</article></section></main></body></html>",
+        @page{{size:595.28pt 841.89pt;margin:0}}
+        </style><style id=\"preview-paper\">@page{{size:595.28pt 841.89pt;margin:0}}html,body{{width:595.28pt;margin:0 auto;padding:0;background:#fff}}body>:not(.sheet){{display:none !important}}.sheet{{position:relative;width:595.28pt;height:840.89pt;box-sizing:border-box;overflow:hidden;background:#fff;padding-top:10pt;break-after:page;page-break-after:always}}.sheet-flow{{height:auto;min-height:840.89pt;overflow:visible}}.sheet>.page{{zoom:1.0000;margin:0 auto;break-after:auto;page-break-after:auto}}@media print{{.sheet-flow{{min-height:0}}}}@media screen{{html{{width:auto !important;background:#5f6368 !important}}body{{background:transparent !important;padding:24px 0 8px !important}}.sheet{{margin:0 auto 32px auto;box-shadow:0 6px 22px rgba(0,0,0,.45)}}}}</style></head><body><div class=\"sheet sheet-flow\" data-preview-label=\"Page 1 of 1\"><div class=\"page page-receipt confirmation-mail\"><main><section><h1>{}</h1>{}{}{}{}{}<hr><article>{}</article></section></main></div></div></body></html>",
         html_escape(subject),
         html_escape(subject),
         meta_row("From", parts.from.as_deref()),
@@ -400,6 +401,13 @@ mod tests {
         let html = confirmation_document(&row(), &parts);
         assert!(html.contains("width=device-width"), "{html}");
         assert!(html.contains("@media (max-width: 480px)"), "{html}");
+        assert!(html.contains(r#"<div class="sheet sheet-flow""#), "{html}");
+        assert_eq!(html.matches(r#"<div class="sheet"#).count(), 1, "{html}");
+        assert!(
+            html.contains(r#"<div class="page page-receipt confirmation-mail">"#),
+            "{html}"
+        );
+        assert!(html.contains(r#"id="preview-paper""#), "{html}");
         assert!(html.contains("File name: &lt;x.xml&gt;"), "{html}");
         assert!(!html.contains("File name: <x.xml>"), "{html}");
         assert!(
