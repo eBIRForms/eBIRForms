@@ -213,7 +213,12 @@
    "desktop": "a4-return-profile-desktop.wants",
    "phone": "a4-return-profile-phone.wants",
    "required": true,
-   "accounts": "mock"
+   "accounts": "mock",
+   "may_scroll": {
+    "desktop": [
+     "s3"
+    ]
+   }
   },
   {
    "name": "ended-control",
