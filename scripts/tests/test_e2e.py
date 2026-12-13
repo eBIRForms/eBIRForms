@@ -29,9 +29,14 @@ except ModuleNotFoundError:
     from scripts.tests.shell_util import script_bash
 
 ROOT = Path(__file__).resolve().parents[2]
+E2E_MODULE_DIR = str(ROOT / "scripts" / "e2e")
+if E2E_MODULE_DIR not in sys.path:
+    sys.path.insert(0, E2E_MODULE_DIR)
 SPEC = importlib.util.spec_from_file_location("e2e_runner", ROOT / "scripts" / "e2e" / "runner.py")
 E2E = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(E2E)
+import proof_checks  # noqa: E402
+import wait_hints  # noqa: E402
 REAL_MOCK_LAYOUT_IS_PROVEN = E2E.mock_layout_is_proven
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "e2e"
 
@@ -95,6 +100,406 @@ class WindowsPortabilityTests(unittest.TestCase):
         at = text.rindex("\n    def test_posix_stop_kills_a_process_group_that_survives_the_launcher")
         before = text[:at]
         self.assertIn('@unittest.skipUnless(os.name == "posix"', before[-200:])
+
+
+class WaitHintTests(unittest.TestCase):
+    def test_a_wait_id_named_as_a_settle_is_hinted_but_after_alone_is_not(self):
+        for step_id in ("settle", "pause-for-sheet", "fade-done"):
+            with self.subTest(id=step_id):
+                self.assertTrue(wait_hints.wait_is_settle({"op": "wait", "id": step_id}))
+        self.assertFalse(wait_hints.wait_is_settle({"op": "wait", "id": "after-print"}))
+
+    def test_a_wait_before_an_action_assertion_or_capture_is_hinted(self):
+        for op in ("press", "click", "shot", "screenshot", "type", "key", "set_value", "assert", "keybinding"):
+            with self.subTest(op=op):
+                self.assertTrue(wait_hints.wait_is_settle({"op": "wait", "id": "s1"}, {"op": op}))
+        self.assertTrue(wait_hints.wait_is_settle({"op": "wait", "id": "s1"},
+                                                  {"op": "wait_until", "screenshot": True}))
+
+    def test_a_readiness_wait_is_not_hinted(self):
+        self.assertFalse(wait_hints.wait_is_settle({"op": "wait", "id": "s1"}, {"op": "wait_until"}))
+        self.assertFalse(wait_hints.wait_is_settle({"op": "wait_until", "id": "settle"}, {"op": "type"}))
+
+    def test_wait_timeout_and_impossible_duration_fields_are_not_settle_intent(self):
+        for step in ({"op": "wait", "ms": 500}, {"op": "wait", "timeout_ms": 500},
+                     {"op": "wait", "seconds": 1},
+                     {"op": "wait", "tokens": ["--timeout-ms", "500"]}):
+            with self.subTest(step=step):
+                self.assertFalse(wait_hints.wait_is_settle(step))
+
+    def test_a_positional_wants_duration_is_settle_intent(self):
+        self.assertTrue(wait_hints.wait_is_settle({"op": "wait", "id": "s3", "tokens": ["1500"]}))
+
+    def test_a_wait_with_a_screenshot_or_needs_ordering_is_hinted(self):
+        self.assertTrue(wait_hints.wait_is_settle({"op": "wait", "id": "s1", "screenshot": True}))
+        steps = [{"op": "click", "id": "s1"}, {"op": "wait", "id": "s2", "needs": ["s1"]}]
+        self.assertTrue(wait_hints.wait_is_settle(steps[1], steps=steps))
+        steps = [{"op": "wait", "id": "s2"}, {"op": "click", "id": "s3", "needs": ["s2"]}]
+        self.assertTrue(wait_hints.wait_is_settle(steps[0], steps=steps))
+
+    def test_a_terminal_wait_can_chain_to_the_next_suite_entry(self):
+        first = [{"op": "wait", "id": "ready"}]
+        second = [{"op": "click", "id": "go"}]
+        self.assertEqual(len(wait_hints.settle_waits(first, second)), 1)
+        self.assertEqual(wait_hints.settle_waits(first, [{"op": "wait_until", "id": "ready"}]), [])
+
+    def test_cross_entry_chains_follow_the_same_host_variant_not_sibling_variants(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "p1.json", json.dumps({"v": 1, "steps": [{"id": "go", "op": "click"}]}))
+            write(folder, "d1.json", json.dumps({"v": 1, "steps": [{"id": "ready", "op": "wait"}]}))
+            write(folder, "p2.json", json.dumps({"v": 1, "steps": [{"id": "go", "op": "click"}]}))
+            write(folder, "d2.json", json.dumps({"v": 1, "steps": [{"id": "shown", "op": "wait_until"}]}))
+            suite_path = write(folder, "s.json", json.dumps({"v": 1, "recipes": [
+                {"name": "one", "phone": "p1.json", "desktop": "d1.json"},
+                {"name": "two", "phone": "p2.json", "desktop": "d2.json"}]}))
+            suite = E2E.load_suite(str(suite_path))
+            scan = wait_hints.scan_suite(suite, E2E.recipe_steps)
+            self.assertEqual(wait_hints.scan_recipes(scan, chain_entries=True), {})
+
+            d2 = Path(folder) / "d2.json"
+            d2.write_text(json.dumps({"v": 1, "steps": [{"id": "go", "op": "click"}]}), encoding="utf-8")
+            scan = wait_hints.scan_suite(suite, E2E.recipe_steps)
+            found = wait_hints.scan_recipes(scan, chain_entries=True)
+            self.assertEqual([step["id"] for step in found[str((d2.parent / "d1.json").resolve())]], ["ready"])
+
+    def test_wants_screenshot_flags_are_seen_on_the_wait_and_the_next_step(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "own.wants", "wait --screenshot\n")
+            write(folder, "next.wants", "wait\nwait_until shown --timeout-ms 100 --screenshot\n")
+            for name in ("own.wants", "next.wants"):
+                with self.subTest(file=name):
+                    suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "waits", "file": name}]}))
+                    out = io.StringIO()
+                    with mock.patch.object(sys, "stdout", out):
+                        self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", verbose=True), 0)
+                    self.assertIn(f"WARN  {name}: 1 settle-like `wait` step(s) (s1)", out.getvalue())
+
+    def test_checking_one_suite_scans_only_the_files_it_names(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "used.json", json.dumps({"v": 1, "steps": [
+                {"id": "hold", "op": "wait"}, {"id": "go", "op": "click", "target": "done"}]}))
+            write(folder, "extra.json", json.dumps({"v": 1, "steps": [{"id": "settle", "op": "wait"}]}))
+            suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "used", "file": "used.json"}]}))
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", verbose=True), 0)
+            text = out.getvalue()
+            self.assertIn("WARN  used.json: 1 settle-like `wait` step(s) (hold)", text)
+            self.assertNotIn("extra.json", text)
+
+    def test_wants_steps_are_numbered_in_verbose_wait_warnings(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "waits.wants", "wait\nclick done\n")
+            suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "waits", "file": "waits.wants"}]}))
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", verbose=True), 0)
+            self.assertIn("WARN  waits.wants: 1 settle-like `wait` step(s) (s1)", out.getvalue())
+
+    def test_the_check_command_prints_one_summary_and_verbose_file_lines(self):
+        recipe = {"v": 1, "name": "waits", "steps": [
+            {"id": "s1", "op": "wait"},
+            {"id": "s2", "op": "click", "target": "done"},
+            {"id": "settle-print", "op": "wait"},
+        ]}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "waits.json", json.dumps(recipe))
+            suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "waits", "file": "waits.json"}]}))
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent"), 0)
+            text = out.getvalue()
+            self.assertEqual(text.count("settle-like `wait` step(s) in 1 recipe file(s)"), 1)
+            self.assertIn(wait_hints.WAIT_HINT_TEXT, text)
+            self.assertNotIn("WARN  waits.json:", text)
+
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", verbose=True), 0)
+            self.assertIn("WARN  waits.json: 2 settle-like `wait` step(s) (s1, settle-print)", out.getvalue())
+
+
+class RunnerSiblingLoadTests(unittest.TestCase):
+    def test_store_window_restore_loads_the_runner_without_a_sys_path_insert(self):
+        code = textwrap.dedent(f"""
+            import importlib.util
+            from pathlib import Path
+            path = Path({str(ROOT / 'scripts' / 'store_window_restore.py')!r})
+            spec = importlib.util.spec_from_file_location('store_window_restore_isolated', path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            assert module.RUNNER.ROOT == Path({str(ROOT)!r})
+        """)
+        env = dict(os.environ)
+        env.pop("PYTHONPATH", None)
+        done = subprocess.run([sys.executable, "-c", code], cwd="/", env=env,
+                              capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+
+class ProofCaptureSizeTests(unittest.TestCase):
+    @staticmethod
+    def write_png(path, width, height):
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" +
+                         width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x06\x00\x00\x00" + b"0000")
+
+    def test_a_wrong_print_capture_warns_in_a_normal_runner_result(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    Path(args[args.index("--out") + 1]).write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+            def snapshot(self):
+                return {"tree": {"nodes": []}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png"}]}))
+            shot = root / "print-explicit.png"
+            self.write_png(shot, 1150, 750)
+            receipt = {"ok": True, "steps": [{"id": "shot-print", "ok": True, "result": {"path": str(shot)}}]}
+            folder = root / "evidence"
+            folder.mkdir()
+            log = E2E.RunLog(root / "run.log", echo=False)
+            result = E2E.finish_recipe(
+                {"name": "print"}, {"name": "print"}, recipe, 0, "", "", receipt, None, 0,
+                {"target": "macos", "form_factor": "desktop", "env": {"BIR_PRINT_PREVIEW_SIZE": "1440x900"},
+                 "out": root},
+                FakeDriver(), log, folder)
+            self.assertEqual(result["status"], "pass")
+            self.assertEqual(result["capture_warnings"][0]["step"], "shot-print")
+            self.assertIn(str(shot), result["capture_warnings"][0]["warning"])
+            self.assertIn("1150x750", result["capture_warnings"][0]["warning"])
+
+    def test_a_flagged_capture_with_the_wrong_viewport_pixel_size_is_named(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1440, "height": 900},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            shot = root / "001-shot-main.png"
+            self.write_png(shot, 1150, 750)
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {})
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0]["step"], "shot-main")
+            self.assertIn(str(shot), problems[0]["problem"])
+            self.assertIn("1150x750", problems[0]["problem"])
+            self.assertIn("1440x900", problems[0]["problem"])
+
+    def test_high_dpi_integer_and_fractional_capture_scales_pass(self):
+        for actual in ((1440, 900), (1800, 1125), (2160, 1350), (2520, 1575), (2880, 1800),
+                       (3240, 2025), (3600, 2250), (4320, 2700)):
+            with self.subTest(actual=actual):
+                self.assertTrue(proof_checks.capture_size_matches(actual, (1440, 900)))
+        self.assertFalse(proof_checks.capture_size_matches((1440, 970), (1440, 900), target="windows"))
+        self.assertFalse(proof_checks.capture_size_matches((1440, 899), (1440, 900), target="windows"))
+        self.assertFalse(proof_checks.capture_size_matches((1150, 750), (1440, 900), target="macos"))
+        self.assertFalse(proof_checks.capture_size_matches((1601, 1000), (1280, 800), target="windows"))
+
+    def test_fractional_products_round_to_pixels_but_one_point_errors_fail(self):
+        self.assertTrue(proof_checks.capture_size_matches((488, 1055), (390, 844), scale=1.25))
+        self.assertFalse(proof_checks.capture_size_matches((489, 1055), (390, 844), scale=1.25))
+        self.assertEqual(proof_checks.measured_capture_scale((488, 1055), (390, 844)), 1.25)
+        self.assertIsNone(proof_checks.measured_capture_scale((489, 1055), (390, 844)))
+        for scale in proof_checks.SCALE_CANDIDATES:
+            with self.subTest(scale=scale):
+                correct = (round(100 * scale), round(100 * scale))
+                one_point_wrong = (round(101 * scale), round(100 * scale))
+                self.assertTrue(proof_checks.capture_size_matches(correct, (100, 100), scale=scale))
+                self.assertFalse(proof_checks.capture_size_matches(one_point_wrong, (100, 100), scale=scale))
+
+    def test_a_scaled_wrong_viewport_does_not_match_the_declared_viewport(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1280, "height": 800},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            shot = root / "001-shot-main.png"
+            self.write_png(shot, 1600, 1000)
+            receipt = {"steps": [
+                {"id": "vp", "result": {"width": 1600, "height": 1000}},
+                {"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {}, target="windows")
+            self.assertEqual(len(problems), 1)
+            self.assertIn("1280x800", problems[0]["problem"])
+
+    def test_the_declared_viewport_at_its_measured_fractional_scale_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1280, "height": 800},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            shot = root / "001-shot-main.png"
+            self.write_png(shot, 1600, 1000)
+            receipt = {"steps": [
+                {"id": "vp", "result": {"width": 1280, "height": 800}},
+                {"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, target="windows"), [])
+
+    def test_viewport_results_cover_presets_floats_and_params(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": "$width", "height": "$height"},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            shot = root / "001-shot-main.png"
+            self.write_png(shot, 2880, 1800)
+            receipt = {"steps": [
+                {"id": "vp", "result": {"width": 1440.0, "height": 900.0}},
+                {"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, params={"width": 1440, "height": 900}), [])
+
+    def test_viewport_presets_floats_and_params_are_not_ignored(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cases = [
+                ({"id": "vp", "op": "viewport", "preset": "desktop"}, None, (2880, 1800), {}),
+                ({"id": "vp", "op": "viewport", "width": 1440.5, "height": 900.5}, None, (2881, 1801), {}),
+                ({"id": "vp", "op": "viewport", "width": "$width", "height": "$height"}, None, (2880, 1800),
+                 {"width": 1440, "height": 900}),
+            ]
+            for number, (viewport, result_size, pixels, params) in enumerate(cases, 1):
+                with self.subTest(viewport=viewport):
+                    recipe = write(root, f"shot{number}.json", json.dumps({"v": 1, "steps": [
+                        viewport, {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+                    shot = root / f"001-shot-main-{number}.png"
+                    self.write_png(shot, *pixels)
+                    viewport_step = {"id": "vp", "result": {"width": result_size[0], "height": result_size[1]}} \
+                        if result_size else {"id": "vp"}
+                    receipt = {"steps": [viewport_step, {"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+                    self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, params=params), [])
+
+    def test_any_print_window_capture_uses_the_print_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1200, "height": 800},
+                {"id": "flagged", "op": "wait_until", "target": "print-window", "screenshot": True}]}))
+            shot = root / "001-flagged.png"
+            self.write_png(shot, 1200, 800)
+            receipt = {"steps": [{"id": "flagged", "screenshot": {"path": str(shot)}}]}
+            env = {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}
+            problems = proof_checks.capture_problems(recipe, receipt, env)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("1440x900", problems[0]["problem"])
+
+    def test_a_non_dict_receipt_result_does_not_abort_the_capture_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png"}]}))
+            receipt = {"steps": [{"id": "shot-print", "result": "not a dict"}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"})
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0]["problem"], "capture is missing")
+
+    def test_an_empty_or_unreadable_capture_is_a_problem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1440, "height": 900},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            shot = root / "001-shot-main.png"
+            shot.write_bytes(b"")
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {})
+            self.assertEqual(len(problems), 1)
+            self.assertIn("unreadable", problems[0]["problem"])
+
+    def test_a_non_string_capture_path_is_a_problem_not_an_abort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1440, "height": 900},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": {"not": "a path"}}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {})
+            self.assertEqual(len(problems), 1)
+            self.assertIn("missing, unreadable, or not a PNG", problems[0]["problem"])
+
+    def test_android_captures_are_skipped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1440, "height": 900},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            shot = root / "001-shot-main.png"
+            shot.write_bytes(b"not a png")
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, target="android"), [])
+
+    def test_no_launch_does_not_use_launch_env_print_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png"}]}))
+            shot = root / "print.png"
+            self.write_png(shot, 1150, 750)
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(shot)}}]}
+            env = {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}
+            self.assertEqual(proof_checks.capture_problems(recipe, receipt, env, use_launch_env=False), [])
+            self.assertEqual(len(proof_checks.capture_problems(recipe, receipt, env, use_launch_env=True)), 1)
+
+    def test_an_explicit_wants_print_window_capture_is_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.wants", "screenshot print.png --target print-window\n")
+            shot = root / "print.png"
+            self.write_png(shot, 1150, 750)
+            receipt = {"steps": [{"id": "s1", "result": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"})
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0]["step"], "s1")
+
+    def test_a_print_window_capture_at_a_supported_scale_passes_the_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png"}]}))
+            shot = root / "print.png"
+            self.write_png(shot, 2880, 1800)
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(shot)}}]}
+            self.assertEqual(proof_checks.capture_problems(
+                recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}), [])
+
+    def test_a_flagged_wants_print_window_capture_uses_the_print_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.wants", "wait_until print-window 5000 --screenshot\n")
+            shot = root / "001-s1.png"
+            self.write_png(shot, 1150, 750)
+            receipt = {"steps": [{"id": "s1", "screenshot": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"})
+            self.assertEqual(len(problems), 1)
+            self.assertIn("1440x900", problems[0]["problem"])
+
+    def test_a_missing_wants_capture_warns_even_without_a_viewport_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.wants", "wait_until home --screenshot\n")
+            receipt = {"steps": [{"id": "s1", "screenshot": {"ok": False}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {})
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0]["problem"], "capture is missing")
+
+    def test_wants_lines_split_at_lf_like_the_runner(self):
+        info = proof_checks.wants_step_info("wait_until home --screenshot\vwait_until other --screenshot\n")
+        self.assertIn("s1", info)
+        self.assertNotIn("s2", info)
+
+    def test_a_print_window_without_a_declared_test_size_is_unchecked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png"}]}))
+            shot = root / "print.png"
+            self.write_png(shot, 940, 1100)
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(shot)}}]}
+            self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, target="windows"), [])
 
 
 def without_keyboard_hide(data):
@@ -2393,7 +2798,6 @@ class AccountsMockTests(unittest.TestCase):
             E2E.android_mock_reverse({"ANDROID_SERIAL": "emulator-5554"}, log)
         self.assertIn("adb reverse", str(raised.exception))
 
-
     def test_assert_and_wait_until_use_the_drivers_target_spellings(self):
         cases = (
             ("assert gate-root", "gate-root"),
@@ -2741,7 +3145,6 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn(folder + "/bir_data.db", text)
         import base64
         self.assertEqual(base64.b64decode((payload or "").encode()), b"fixture-bytes")
-
 
     def test_planting_the_legacy_fixture_uses_only_the_run_database_path(self):
         self.assertTrue(E2E.just_has_recipe("e2e"))
@@ -3145,7 +3548,6 @@ class SignInBoundaryParserTests(unittest.TestCase):
         problems = E2E.step_problems(pin_after, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock")
         self.assertIn("flag 'screenshot'", "\n".join(problems))
 
-
     def test_the_setup_ids_are_exactly_the_ids_in_the_tsx(self):
         text = (E2E.ROOT / "nsh" / "screens" / "auth" / "Setup.tsx").read_text(encoding="utf-8")
         found = set(re.findall(r'testID="([^"]+)"', text))
@@ -3413,7 +3815,6 @@ class FileTests(unittest.TestCase):
         problems = E2E.env_guard_problems(ready, ("BIR_AUTH_BYPASS",))
         self.assertIn("BIR_AUTH_BYPASS is present in the launched process", problems)
 
-
     def test_the_mock_relay_guard_keeps_only_the_runner_started_loopback_url(self):
         text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
         unix_at = text.index("[unix]\nnsh-run-agent")
@@ -3477,7 +3878,6 @@ class FileTests(unittest.TestCase):
             self.assertIsNone(error)
             error = E2E.await_mock_relay_submission_now({"count": 2, "timeout_ms": 1}, context, E2E.RunLog(None, echo=False))
             self.assertIn("fewer than the positive control's 2", error)
-
 
     def test_the_pin_reset_mail_step_reads_the_mock_log(self):
         with tempfile.TemporaryDirectory() as folder:
