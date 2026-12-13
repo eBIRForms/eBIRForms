@@ -202,7 +202,7 @@ fn parse_pieces(document: &str) -> BTreeMap<String, CellPieces> {
                 .unwrap_or_default()
                 .split_whitespace()
                 .collect();
-            let cell = if classes.iter().any(|c| *c == "c") {
+            let cell = if classes.contains(&"c") {
                 attr(tag, "id")
                     .or_else(|| attr(tag, "data-cell-id"))
                     .map(str::to_string)
@@ -213,7 +213,7 @@ fn parse_pieces(document: &str) -> BTreeMap<String, CellPieces> {
                 .iter()
                 .rev()
                 .find_map(|frame| frame.continuation_page.clone());
-            let continuation_page = if classes.iter().any(|c| *c == "page-continuation-band") {
+            let continuation_page = if classes.contains(&"page-continuation-band") {
                 attr(tag, "id").map(str::to_string).or(parent_page)
             } else {
                 parent_page
