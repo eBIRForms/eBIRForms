@@ -92,7 +92,10 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_sign_out", Rule::Owner),
     ("cloud_account_session_opened", Rule::Owner),
     ("cloud_account_session_closed", Rule::Owner),
-    ("cloud_account_server_ended_notice", Rule::Always),
+    ("cloud_account_server_ended_notice", Rule::Owner),
+    ("cloud_account_server_ending_notice", Rule::Owner),
+    ("cloud_account_server_ending_save_done", Rule::Owner),
+    ("cloud_account_server_ending_unwatch", Rule::Owner),
     ("welcome_first_time", Rule::Owner),
     ("cloud_account_email_start", Rule::Always),
     ("cloud_account_email_verify", Rule::Always),
@@ -153,6 +156,10 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("create_verify_tin", Rule::Owner),
     ("replace_verification_profile", Rule::Owner),
     ("account_invites", Rule::Owner),
+    ("ask_to_file", Rule::Owner),
+    ("account_access_requests", Rule::Owner),
+    ("answer_access_request", Rule::Owner),
+    ("test_sharing", Rule::Owner),
     ("verification_profile", Rule::Owner),
     ("test_set_verification_state", Rule::Owner),
     ("delete_verification_paper", Rule::Owner),
@@ -296,6 +303,9 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("cloud_account_session_opened", FirstPinRule::Allow),
     ("cloud_account_session_closed", FirstPinRule::Allow),
     ("cloud_account_server_ended_notice", FirstPinRule::Allow),
+    ("cloud_account_server_ending_notice", FirstPinRule::Allow),
+    ("cloud_account_server_ending_save_done", FirstPinRule::Allow),
+    ("cloud_account_server_ending_unwatch", FirstPinRule::Allow),
     ("welcome_first_time", FirstPinRule::Refuse),
     ("cloud_account_email_start", FirstPinRule::Allow),
     ("cloud_account_email_verify", FirstPinRule::Allow),
@@ -356,6 +366,10 @@ const FIRST_PIN_RULES: &[(&str, FirstPinRule)] = &[
     ("create_verify_tin", FirstPinRule::Refuse),
     ("replace_verification_profile", FirstPinRule::Refuse),
     ("account_invites", FirstPinRule::Refuse),
+    ("ask_to_file", FirstPinRule::Refuse),
+    ("account_access_requests", FirstPinRule::Refuse),
+    ("answer_access_request", FirstPinRule::Refuse),
+    ("test_sharing", FirstPinRule::Refuse),
     ("verification_profile", FirstPinRule::Refuse),
     ("test_set_verification_state", FirstPinRule::Refuse),
     ("delete_verification_paper", FirstPinRule::Refuse),
@@ -516,6 +530,16 @@ fn cloud_sign_out_verb(name: &str) -> bool {
     )
 }
 
+fn cloud_server_ending_verb(name: &str) -> bool {
+    matches!(
+        name,
+        "cloud_account_server_ended_notice"
+            | "cloud_account_server_ending_notice"
+            | "cloud_account_server_ending_save_done"
+            | "cloud_account_server_ending_unwatch"
+    )
+}
+
 fn first_pin_entry_restricted() -> bool {
     crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
         || crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room()
@@ -555,6 +579,15 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
     // The sign-out verbs close the room themselves. Once they have, no client session is open;
     // re-reading the closed room cannot answer who started the call and must not undo it.
     if cloud_sign_out_verb(name) && !crate::bir_module::room_is_open() {
+        return Ok(());
+    }
+    // The server-ending verbs carry no client data at all: a process-wide counter and the
+    // save-handshake bookkeeping live outside every room, so reading or answering them opens
+    // nothing a client is kept from. Their client refusal inside an open room is only for who
+    // may drive the shell's side of the handshake; once the end's own close has removed the
+    // room — and the ended notice posts only after the close — the reads, the acknowledgement
+    // and the unwatch must still reach that bookkeeping.
+    if cloud_server_ending_verb(name) && !crate::bir_module::room_is_open() {
         return Ok(());
     }
     let rule = RULES
@@ -649,6 +682,9 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                 "cloud_account_gate"
                     | "cloud_account_status"
                     | "cloud_account_server_ended_notice"
+                    | "cloud_account_server_ending_notice"
+                    | "cloud_account_server_ending_save_done"
+                    | "cloud_account_server_ending_unwatch"
                     | "migration_state"
                     | "owner_lock_state"
             ))
@@ -862,6 +898,10 @@ mod tests {
 
     #[test]
     fn first_sign_in_with_a_room_row_not_yet_open_reaches_first_run_setup() {
+        // The read turn, as the ephemeral-database tests hold it: a parallel test that opens a
+        // real room process-wide waits for this check, so room_is_open() can't flip true under
+        // it and make the closed-room assertions pass for the wrong reason.
+        let _turn = bir_core::db::room_path_test_read();
         let scratch = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(scratch.path().to_path_buf()));
         let layout = bir_core::rooms::Layout::at(scratch.path());
@@ -889,6 +929,15 @@ mod tests {
                 HostValue::Bool(false),
             )])),
         );
+        let ending_reads = [
+            "cloud_account_server_ended_notice",
+            "cloud_account_server_ending_notice",
+            "cloud_account_server_ending_save_done",
+            "cloud_account_server_ending_unwatch",
+        ]
+        .into_iter()
+        .map(|verb| (verb, before(verb, &HostArguments::new(vec![]))))
+        .collect::<Vec<_>>();
         bir_core::platform::set_device_dir_override(None);
         assert!(
             session_open.is_ok(),
@@ -898,6 +947,12 @@ mod tests {
             lock_state.is_ok(),
             "the first-run lock read was refused as a client before its room opened: {lock_state:?}"
         );
+        for (verb, call) in ending_reads {
+            assert!(
+                call.is_ok(),
+                "{verb} was refused with its room closed, the state a server-ended close leaves: {call:?}"
+            );
+        }
     }
 
     /// This sign-out test exercises the process-wide room session. Run its body in a child
@@ -1019,6 +1074,19 @@ mod tests {
             Some(CLIENT_WRITE_REFUSED.into()),
             "a client reached an owner verb: {owner_verb:?}"
         );
+        for verb in [
+            "cloud_account_server_ended_notice",
+            "cloud_account_server_ending_notice",
+            "cloud_account_server_ending_save_done",
+            "cloud_account_server_ending_unwatch",
+        ] {
+            let call = before(verb, &HostArguments::new(vec![]));
+            assert_eq!(
+                call.as_ref().err().map(|error| error.to_string()),
+                Some(CLIENT_WRITE_REFUSED.into()),
+                "a client reached {verb} inside its open room: {call:?}"
+            );
+        }
     }
 
     #[test]

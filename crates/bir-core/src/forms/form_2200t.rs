@@ -738,7 +738,7 @@ impl Form2200TDraft {
             registered_address: profile.registered_address.clone(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             place_of_production: Form2200TPlace::default(),
             place_of_removal: Form2200TPlace::default(),
             tax_relief: false,
@@ -1355,6 +1355,9 @@ impl QueueableForm for Form2200TDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

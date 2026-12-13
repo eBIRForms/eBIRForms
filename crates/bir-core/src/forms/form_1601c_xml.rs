@@ -828,6 +828,7 @@ mod tests {
 
     fn test_profile() -> TaxpayerProfile {
         TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Test Corp".into(),
             tin: Tin {

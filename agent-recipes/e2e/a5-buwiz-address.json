@@ -1,0 +1,70 @@
+{
+ "v": 1,
+ "description": "#1243 A5: a return carries its TIN's Buwiz address as the confirmation email. One invented approved TIN is seeded on the loopback mock account with TIN_MAIL on: the verified profile shows its Buwiz address read-only and a return prepared for it carries the address as its email; then the runner flips the mock's TIN_MAIL off, a relaunch reads the list again, the address goes, and the return drafted before it queued carries the profile's own email. Mock accounts only; the queue is a dry-run send rehearsal.",
+ "mock_seed_tins": [
+  [
+   "account-a@example.com",
+   "000-222-333-00000",
+   "AlphaServices"
+  ]
+ ],
+ "mock_tin_mail": "on",
+ "runner_steps": [
+  "mock-tin-mail"
+ ],
+ "params": {
+  "year": "2026",
+  "name": "AlphaServices"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "a1-sign-in-mock.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "profile-shows-address",
+   "file": "a5-profile-address.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "required": true,
+   "accounts": "mock",
+   "phone": "tax-year-narrow.wants",
+   "linux": "tax-year-narrow.wants"
+  },
+  {
+   "name": "profile-facts",
+   "file": "a5-profile-facts.wants",
+   "plane": "data",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "return-carries-address",
+   "file": "a5-return-carries.json",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "tin-mail-off",
+   "runner": "mock-tin-mail",
+   "setting": "off",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "after-refresh",
+   "file": "a5-after-refresh.json",
+   "required": true,
+   "accounts": "mock",
+   "send": true,
+   "precondition": "Explicit dry-run queue rehearsal. Without --allow-send the runner reports this entry skipped; with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database."
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+# A4: a seeded account needs no typed first profile; the setup choice itself finishes setup.
+click setup-solo
+wait_until frame --timeout-ms 20000
+wait_until home-dashboard --timeout-ms 10000 --screenshot

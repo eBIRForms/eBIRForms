@@ -1,5 +1,6 @@
 {
  "v": 1,
+ "accounts": "mock",
  "description": "#524 profile import and undo proof on a fresh scratch device: import the archive named by EBIR_TEST_FILE_OPEN_PATH, assert the taxpayer and draft arrived, then press Undo this import and assert the pre-import state. The native open panel itself remains unproven.",
  "params": {
   "tin": "12345678800000",

@@ -1,0 +1,2 @@
+# The synced test row has no branch facts of its own; the return's background part reads them from the profile.
+invoke profile.save tin=$tin registered_address=$address zip_code=$zip rdo_code=$rdo

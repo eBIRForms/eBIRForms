@@ -366,7 +366,7 @@ impl Form1602QDraft {
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
             category: None,
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             availing_tax_relief: None,
             tax_relief: Form1602QTaxRelief::Unspecified,
             schedule1_amount: [0.0; FORM_1602Q_SCHEDULE1_ROWS],
@@ -1090,6 +1090,9 @@ impl QueueableForm for Form1602QDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();
