@@ -2769,6 +2769,7 @@ def run_entry(index, entry, suite, context, agent, log, out):
     path = (suite["_dir"] / file).resolve()
     result["file"] = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
     folder = out / f"{index:02d}-{entry['name']}"
+    result["evidence_folder"] = folder.name
     folder.mkdir(parents=True, exist_ok=True)
     params = recipe_params(suite, entry, context)
     names = {}
