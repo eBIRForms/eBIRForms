@@ -1,0 +1,98 @@
+{
+ "suite": "account-confirmations",
+ "target": "windows",
+ "started": "20261213-171021",
+ "out": "%USERPROFILE%\\proof-media\\a6-1252\\runner-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "4a2b76ed",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261213-171021-41ae21b2",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261213-171021-41ae21b2\\rooms\\65c5a4db5ce9f6e8bd885ff413747661\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 5000,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants",
+   "video": null
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 774,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants",
+   "video": null
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 8550,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-up.wants",
+   "video": null
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 4361,
+   "note": null,
+   "file": "agent-recipes\\e2e\\tax-year.wants",
+   "video": null
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 84,
+   "note": null,
+   "file": "agent-recipes\\e2e\\profile-facts.wants",
+   "video": null
+  },
+  {
+   "name": "fill-valid-2551q",
+   "status": "pass",
+   "ms": 14819,
+   "note": null,
+   "file": "agent-recipes\\e2e\\queue-windows.wants",
+   "video": null
+  },
+  {
+   "name": "feed-stage-sync",
+   "status": "pass",
+   "ms": 393,
+   "note": null,
+   "file": "agent-recipes\\e2e\\account-confirmations-stage.json",
+   "video": null
+  },
+  {
+   "name": "feed-match-raw-proof",
+   "status": "pass",
+   "ms": 3893,
+   "note": null,
+   "file": "agent-recipes\\e2e\\account-confirmations-proof.json",
+   "video": null
+  }
+ ]
+}

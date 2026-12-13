@@ -1,0 +1,107 @@
+{
+ "v": 1,
+ "ok": true,
+ "recipe": "e2e-account-confirmations-proof",
+ "fingerprint": "fnv1a64:bf093c99eeb70624",
+ "session_reused": true,
+ "steps": [
+  {
+   "id": "phone-width",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 206,
+   "result": {
+    "height": 844.0,
+    "width": 420.0
+   }
+  },
+  {
+   "id": "confirmed-line",
+   "ok": true,
+   "elapsed_ms": 115,
+   "screenshot": {
+    "path": "%USERPROFILE%\\proof-media\\a6-1252\\runner-evidence\\08-feed-match-raw-proof\\002-confirmed-line.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "scroll-unmatched",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 879
+  },
+  {
+   "id": "unmatched-line",
+   "ok": true,
+   "elapsed_ms": 117,
+   "screenshot": {
+    "path": "%USERPROFILE%\\proof-media\\a6-1252\\runner-evidence\\08-feed-match-raw-proof\\004-unmatched-line.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "shared-line",
+   "ok": true,
+   "elapsed_ms": 133,
+   "screenshot": {
+    "path": "%USERPROFILE%\\proof-media\\a6-1252\\runner-evidence\\08-feed-match-raw-proof\\005-shared-line.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "back-top",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 933
+  },
+  {
+   "id": "desktop-width",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 210,
+   "result": {
+    "height": 900.0,
+    "width": 1440.0
+   }
+  },
+  {
+   "id": "open-raw",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 544
+  },
+  {
+   "id": "raw-window",
+   "ok": true,
+   "elapsed_ms": 302
+  },
+  {
+   "id": "raw-loaded",
+   "ok": true,
+   "elapsed_ms": 68
+  },
+  {
+   "id": "raw-shot",
+   "ok": true,
+   "elapsed_ms": 350,
+   "result": {
+    "path": "%USERPROFILE%\\proof-media\\a6-1252\\runner-evidence\\08-feed-match-raw-proof\\raw-shot-explicit.png"
+   }
+  }
+ ],
+ "screenshots": [
+  {
+   "path": "%USERPROFILE%\\proof-media\\a6-1252\\runner-evidence\\08-feed-match-raw-proof\\002-confirmed-line.png",
+   "ok": true
+  },
+  {
+   "path": "%USERPROFILE%\\proof-media\\a6-1252\\runner-evidence\\08-feed-match-raw-proof\\004-unmatched-line.png",
+   "ok": true
+  },
+  {
+   "path": "%USERPROFILE%\\proof-media\\a6-1252\\runner-evidence\\08-feed-match-raw-proof\\005-shared-line.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 3860
+}
