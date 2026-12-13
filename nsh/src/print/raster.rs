@@ -81,6 +81,7 @@ fn canvas_text_op(text: &SheetText, page_matrix: [f64; 6]) -> Result<Op, String>
             "weight": text.weight,
             "italic": text.italic,
             "x": x,
+            "box_x": text.x,
             "box_y": text.y,
             "anchor_y": if boxed { text.mid_y } else { text.y + origin_y },
             "anchor": if boxed { "middle" } else { "baseline" },
