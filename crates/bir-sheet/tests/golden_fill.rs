@@ -422,3 +422,164 @@ fn html_oracle_goldens_are_current() {
         failures.join(", ")
     );
 }
+
+fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> {
+    let mut out = BTreeMap::new();
+    for paper in &filled.papers {
+        for page in &paper.pages {
+            for cell in &page.cells {
+                let mut runs = cell.runs.clone();
+                if runs.is_empty() || runs.iter().all(|run| run.text.text.is_empty()) {
+                    continue;
+                }
+                let decimal = runs.iter().any(|run| {
+                    run.input_id
+                        .as_deref()
+                        .is_some_and(|id| id.ends_with("-peso") || id.ends_with("-cents"))
+                });
+                let split = decimal
+                    || runs.iter().any(|run| run.slot_index.is_some())
+                    || (runs.len() > 1
+                        && runs
+                            .iter()
+                            .all(|run| run.input_id.is_some() && run.slot_index.is_some()));
+                if runs.iter().any(|run| run.slot_index.is_some()) {
+                    runs.sort_by(|a, b| {
+                        (a.slot_index.unwrap_or(u32::MAX), a.text.x.to_bits())
+                            .cmp(&(b.slot_index.unwrap_or(u32::MAX), b.text.x.to_bits()))
+                    });
+                } else {
+                    runs.sort_by(|a, b| {
+                        a.text
+                            .y
+                            .partial_cmp(&b.text.y)
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                            .then(
+                                a.text
+                                    .x
+                                    .partial_cmp(&b.text.x)
+                                    .unwrap_or(std::cmp::Ordering::Equal),
+                            )
+                    });
+                }
+                let values: Vec<String> = runs.iter().map(|run| run.text.text.clone()).collect();
+                let text = if decimal && values.len() == 2 {
+                    format!("{}.{}", values[0], values[1])
+                } else if runs.iter().any(|run| run.input_id.is_none()) {
+                    values.join("\n")
+                } else {
+                    values.concat()
+                };
+                let font_size_pt = runs
+                    .iter()
+                    .find(|run| !run.text.text.is_empty())
+                    .or_else(|| runs.first())
+                    .map(|run| run.text.size);
+                out.insert(
+                    cell.cell.id.clone(),
+                    GoldenCell {
+                        text,
+                        font_size_pt,
+                        slots: split.then_some(values),
+                    },
+                );
+            }
+        }
+    }
+    out
+}
+
+fn diff_cells(
+    expected: &BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    for key in expected
+        .keys()
+        .chain(actual.keys())
+        .collect::<BTreeSet<_>>()
+    {
+        let e = expected.get(key);
+        let a = actual.get(key);
+        if e != a {
+            out.push(format!("{key}: expected {e:?}, actual {a:?}"));
+            if out.len() == 5 {
+                break;
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn sheet_fill_matches_html_oracle_goldens() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let samples = bir_sheet_test_fixtures::print_map_samples();
+    let all_forms: BTreeSet<&str> = samples.iter().map(|sample| sample.slug).collect();
+    let mut failed_forms = BTreeSet::new();
+    let mut failures = Vec::new();
+    let mut errors = Vec::new();
+    for sample in &samples {
+        let path = golden_path(&root, sample.slug, &sample.sample);
+        let expected_json = fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("missing golden {}: {error}", path.display()));
+        let expected: GoldenSample = serde_json::from_str(&expected_json).unwrap();
+        let data = match bir_sheet::embedded_sheet(sample.slug) {
+            Ok(data) => data,
+            Err(error) => {
+                errors.push(format!(
+                    "{} {}: sheet load {error}",
+                    sample.slug, sample.sample
+                ));
+                continue;
+            }
+        };
+        let filled = match bir_sheet::fill::fill(&data, &sample.fields) {
+            Ok(filled) => filled,
+            Err(error) => {
+                errors.push(format!("{} {}: fill {error}", sample.slug, sample.sample));
+                continue;
+            }
+        };
+        let actual = sheet_cells(&filled);
+        let cell_diff = diff_cells(&expected.cells, &actual);
+        let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
+            .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
+        let coverage_diff = unprinted != expected.unprinted_keys;
+        if !cell_diff.is_empty() || coverage_diff {
+            failed_forms.insert(sample.slug);
+            let mut detail = format!("{} {}", sample.slug, sample.sample);
+            if !cell_diff.is_empty() {
+                detail.push_str(&format!("; cells {}", cell_diff.join(" | ")));
+            }
+            if coverage_diff {
+                detail.push_str(&format!(
+                    "; unprinted expected {:?}, actual {:?}",
+                    expected.unprinted_keys, unprinted
+                ));
+            }
+            failures.push(detail);
+        }
+    }
+    let forms_passing = all_forms.len().saturating_sub(failed_forms.len());
+    eprintln!("forms passing: {forms_passing}/44");
+    assert!(
+        errors.is_empty(),
+        "{} fills failed: {}",
+        errors.len(),
+        errors[..errors.len().min(8)].join(
+            "
+"
+        )
+    );
+    std::fs::write("/tmp/laneb-fill-diff.txt", failures.join("\n")).unwrap();
+    assert!(
+        failures.is_empty(),
+        "{} samples differ: {}",
+        failures.len(),
+        failures[..failures.len().min(8)].join(
+            "
+"
+        )
+    );
+}

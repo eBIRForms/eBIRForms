@@ -13,7 +13,9 @@
 pub mod bands;
 pub mod derived;
 mod error;
+pub mod fill;
 mod json_validate;
+mod metrics;
 mod model;
 mod ops;
 pub mod validate;
@@ -22,6 +24,7 @@ pub mod validate;
 pub mod convert;
 
 pub use error::SheetDataError;
+pub use fill::fill as fill_sheet;
 pub use model::*;
 pub use ops::*;
 pub use validate::*;
