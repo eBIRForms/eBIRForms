@@ -1,0 +1,4 @@
+# A4 data plane: put three open asks on the owner's loopback mock row.
+invoke sharing.test_ask tin=$tin email=asker-one@example.test
+invoke sharing.test_ask tin=$tin email=asker-two@example.test
+invoke sharing.test_ask tin=$tin email=asker-three@example.test

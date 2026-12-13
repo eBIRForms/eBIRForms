@@ -7,7 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bir_core::bir_submit::tins::{AccountTin, AccountTins, Next, TinKind, TinStatus};
+use bir_core::bir_submit::tins::{
+    AccessRequestState, AccountTin, AccountTins, Next, ShareRole, TinKind, TinStatus,
+};
 use bir_core::bir_submit::verification::{
     AccountTaxProfile, TaxProfileHandoff, TaxProfilePaper, verification_paper_kind,
 };
@@ -300,7 +302,7 @@ export interface SendGrant { tin: string; form: string; granted_at: string; }
 export function list_send_grants(tin: string): SendGrant[];
 export function grant_send(tin: string, form: string): SendGrant;
 export function revoke_send(tin: string, form: string): void;
-/** Where a TIN stands for sending on the Buwiz account: "activated" sends, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. */
+/** Where a TIN stands on the Buwiz account: "activated" is lifecycle-ready, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. `can_send` says whether Queue may go now. */
 export type TinState = "activated" | "pending" | "fix" | "not_activated";
 export interface TinStatusRow {
     /** The account server's row id; null for a local not_activated row. */
@@ -318,6 +320,20 @@ export interface TinStatusRow {
     action_url: string | null;
     /** A test TIN: its sends are dry runs, never sent to the BIR. */
     test_only: boolean;
+    /** Whether the account server says this row may send now. Queue reads this answer, not the lifecycle state. */
+    can_send: boolean;
+    /** Another account holds this TIN verified, as the row says. */
+    owned_elsewhere: boolean;
+    /** The live share on this row, or null. */
+    shared: { role: string; since: number | null } | null;
+    /** The row's latest Ask-to-file request, or null. */
+    access_request: { state: string; asked_at: number | null; answered_at: number | null } | null;
+    /** The sharing state the gate and screens use. `full` is role file with can_send true; `held` is role file with can_send false. */
+    share: "none" | "can_ask" | "asked" | "declined" | "view" | "full" | "held" | "ended";
+    /** When a declined row may be asked again, in seconds since the epoch. */
+    ask_again_at: number | null;
+    /** The sharing sentence Queue uses for view, held or ended rows; null otherwise. */
+    share_note: string | null;
     /** Answered from an earlier read (offline, or the server asked to wait). */
     stale: boolean;
     /** When the list was read, in seconds since the epoch. */
@@ -420,6 +436,38 @@ export function create_verify_tin(tin_full: string, input: VerificationInput): P
 export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
 /** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. Rows that cannot be read are counted so the screen says some invites could not be read. */
 export function account_invites(): Promise<AccountInviteList>;
+export interface TinShareRequest {
+    id: string;
+    tax_profile_id: string;
+    state: string;
+    asked_at: number;
+    answered_at: number | null;
+}
+export interface AskToFileResult {
+    state_changed: boolean;
+    request: TinShareRequest | null;
+}
+export interface AccountAccessRequest {
+    id: string;
+    requester_email: string;
+    tax_profile_id: string;
+    tin_masked: string;
+    state: string;
+    asked_at: number;
+    /** The one own row whose digits match the masked TIN, or null when none or more than one matches. */
+    tin_root: string | null;
+    branch: string | null;
+    registered_name: string | null;
+}
+export interface AccountAccessRequestList { requests: AccountAccessRequest[]; }
+/** Ask the owner of this account row for filing access, then read the TIN list fresh. */
+export function ask_to_file(profile_id: string): Promise<AskToFileResult>;
+/** Open Ask-to-file requests on the signed-in account's own rows. */
+export function account_access_requests(): Promise<AccountAccessRequestList>;
+/** Answer one open Ask-to-file request. */
+export function answer_access_request(id: string, answer: "decline" | "view" | "file"): Promise<TinShareRequest>;
+/** Test-only loopback sharing control; production has no such route. */
+export function test_sharing(tin: string, act: string, value: string): Promise<null>;
 /** Read one tax profile's detailed verification state. Throws the server's sentence. */
 export function verification_profile(profile_id: string): Promise<VerificationProfile>;
 /** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */
@@ -490,6 +538,10 @@ pub fn register(module: HostModule) -> HostModule {
         .async_function("create_verify_tin", create_verify_tin)
         .async_function("replace_verification_profile", replace_verification_profile)
         .async_function("account_invites", account_invites)
+        .async_function("ask_to_file", ask_to_file)
+        .async_function("account_access_requests", account_access_requests)
+        .async_function("answer_access_request", answer_access_request)
+        .async_function("test_sharing", test_sharing)
         .async_function("verification_profile", verification_profile)
         .async_function("test_set_verification_state", test_set_verification_state)
         .async_function("delete_verification_paper", delete_verification_paper)
@@ -2082,10 +2134,104 @@ fn tin_state(next: Next) -> &'static str {
     }
 }
 
+const ASK_AGAIN_SECONDS: i64 = 7 * 86_400;
+const HELD_SHARE_MESSAGE: &str =
+    "Sending for this TIN is not available right now. Try again later.";
+
+fn access_request_state_name(state: &AccessRequestState) -> String {
+    match state {
+        AccessRequestState::Open => "open".into(),
+        AccessRequestState::Declined => "declined".into(),
+        AccessRequestState::View => "view".into(),
+        AccessRequestState::File => "file".into(),
+        AccessRequestState::Expired => "expired".into(),
+        AccessRequestState::Other(state) => state.clone(),
+    }
+}
+
+fn share_role_name(role: &ShareRole) -> String {
+    match role {
+        ShareRole::View => "view".into(),
+        ShareRole::File => "file".into(),
+        ShareRole::Other(role) => role.clone(),
+    }
+}
+
+/// The derived sharing state. A live share decides first: `file` is `full`
+/// exactly when the row itself says it can send, and `held` otherwise; an
+/// unknown future role is treated as the least share, view. Without a share,
+/// the latest request words the state; `taken_back` and unknown request
+/// states read as no open ask.
+fn tin_share_state(row: &AccountTin, now: i64) -> &'static str {
+    if let Some(shared) = &row.shared {
+        return match shared.role {
+            ShareRole::File => {
+                if row.can_send {
+                    "full"
+                } else {
+                    "held"
+                }
+            }
+            ShareRole::View | ShareRole::Other(_) => "view",
+        };
+    }
+    if let Some(request) = &row.access_request {
+        match request.state {
+            AccessRequestState::Open => return "asked",
+            AccessRequestState::Declined => {
+                if request
+                    .answered_at
+                    .is_some_and(|answered| answered + ASK_AGAIN_SECONDS > now)
+                {
+                    return "declined";
+                }
+            }
+            AccessRequestState::View | AccessRequestState::File => return "ended",
+            AccessRequestState::Expired | AccessRequestState::Other(_) => {}
+        }
+    }
+    if row.owned_elsewhere {
+        "can_ask"
+    } else {
+        "none"
+    }
+}
+
+fn tin_ask_again_at(row: &AccountTin) -> Option<i64> {
+    row.access_request
+        .as_ref()
+        .filter(|request| matches!(request.state, AccessRequestState::Declined))
+        .and_then(|request| request.answered_at)
+        .map(|answered| answered + ASK_AGAIN_SECONDS)
+}
+
+fn tin_share_note(share: &str) -> Option<&'static str> {
+    match share {
+        "view" => Some(bir_core::bir_submit::wire::VIEW_ONLY_MESSAGE),
+        "held" => Some(HELD_SHARE_MESSAGE),
+        "ended" => Some(bir_core::bir_submit::wire::SHARE_ENDED_MESSAGE),
+        _ => None,
+    }
+}
+
 /// A row reduced to what the screens show. `action_url` is the row's, which
 /// the client kept only when it is a page of the account site
 /// (`pinned_account_url`), and only for a row to fix.
 fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
+    let share = tin_share_state(row, chrono::Utc::now().timestamp());
+    let shared = row.shared.as_ref().map(|shared| {
+        serde_json::json!({
+            "role": share_role_name(&shared.role),
+            "since": shared.since,
+        })
+    });
+    let access_request = row.access_request.as_ref().map(|request| {
+        serde_json::json!({
+            "state": access_request_state_name(&request.state),
+            "asked_at": request.asked_at,
+            "answered_at": request.answered_at,
+        })
+    });
     serde_json::json!({
         "profile_id": (!row.id.is_empty()).then(|| row.id.clone()),
         "tin_root": row.key.root(),
@@ -2095,6 +2241,13 @@ fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
         "message": row.message,
         "action_url": row.action_url.as_deref().filter(|_| row.next == Next::Fix),
         "test_only": row.test_only,
+        "can_send": row.can_send,
+        "owned_elsewhere": row.owned_elsewhere,
+        "shared": shared,
+        "access_request": access_request,
+        "share": share,
+        "ask_again_at": tin_ask_again_at(row),
+        "share_note": tin_share_note(share),
         "stale": stale,
         "fetched_at": fetched_at,
     })
@@ -2133,6 +2286,13 @@ fn tin_status_list(
                     "message": null,
                     "action_url": null,
                     "test_only": false,
+                    "can_send": false,
+                    "owned_elsewhere": false,
+                    "shared": null,
+                    "access_request": null,
+                    "share": "none",
+                    "ask_again_at": null,
+                    "share_note": null,
                     "stale": list.stale,
                     "fetched_at": list.fetched_at,
                 }));
@@ -2706,6 +2866,162 @@ fn account_invites(
     )
 }
 
+fn share_request_json(request: &bir_core::bir_submit::ShareRequest) -> Value {
+    serde_json::json!({
+        "id": request.id,
+        "tax_profile_id": request.tax_profile_id,
+        "state": request.state,
+        "asked_at": request.asked_at,
+        "answered_at": request.answered_at,
+    })
+}
+
+fn ask_to_file(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let profile_id = arguments.string(0)?.to_owned();
+    if profile_id.trim().is_empty() {
+        return Err(HostError::new("The account profile id is missing."));
+    }
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-ask-to-file",
+        snap,
+        async move { submitter.ask_to_file(&profile_id).await },
+        |asked| match asked {
+            Ok(request) => Ok(crate::bir_module::json(serde_json::json!({
+                "state_changed": false,
+                "request": share_request_json(&request),
+            }))),
+            Err(error) if error.refreshes_list() => {
+                Ok(crate::bir_module::json(serde_json::json!({
+                    "state_changed": true,
+                    "request": null,
+                })))
+            }
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn masked_tin_parts(masked: &str) -> Option<(&str, &str)> {
+    let parts: Vec<&str> = masked.split('-').collect();
+    match parts.as_slice() {
+        ["***", "***", root, branch] if root.len() == 3 && branch.len() == 5 => {
+            Some((root, branch))
+        }
+        _ => None,
+    }
+}
+
+fn matching_access_row<'a>(rows: &'a [AccountTin], masked: &str) -> Option<&'a AccountTin> {
+    let (root_end, branch) = masked_tin_parts(masked)?;
+    let mut matches = rows
+        .iter()
+        .filter(|row| row.key.root().ends_with(root_end) && row.key.branch() == branch);
+    let first = matches.next()?;
+    if matches.next().is_some() {
+        return None;
+    }
+    Some(first)
+}
+
+fn account_access_request_json(
+    request: &bir_core::bir_submit::AccountAccessRequest,
+    rows: Option<&[AccountTin]>,
+) -> Value {
+    let matched = rows.and_then(|rows| matching_access_row(rows, &request.tin_masked));
+    serde_json::json!({
+        "id": request.id,
+        "requester_email": request.requester_email,
+        "tax_profile_id": request.tax_profile_id,
+        "tin_masked": request.tin_masked,
+        "state": request.state,
+        "asked_at": request.asked_at,
+        "tin_root": matched.map(|row| row.key.root()),
+        "branch": matched.map(|row| row.key.branch()),
+        "registered_name": matched.map(|row| row.registered_name.clone()),
+    })
+}
+
+fn account_access_requests(
+    _arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-access-requests",
+        snap,
+        async move {
+            let requests = submitter.access_requests().await?;
+            let tins = submitter.account_tins(60).await.ok();
+            Ok::<_, bir_core::bir_submit::ShareError>((requests, tins))
+        },
+        |read| match read {
+            Ok((requests, tins)) => Ok(crate::bir_module::json(serde_json::json!({
+                "requests": requests.iter().map(|request| {
+                    account_access_request_json(
+                        request,
+                        tins.as_ref().map(|list| list.rows.as_slice()),
+                    )
+                }).collect::<Vec<_>>(),
+            }))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn answer_access_request(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let id = arguments.string(0)?.to_owned();
+    let answer = match arguments.string(1)? {
+        "decline" => bir_core::bir_submit::ShareAnswer::Decline,
+        "view" => bir_core::bir_submit::ShareAnswer::View,
+        "file" => bir_core::bir_submit::ShareAnswer::File,
+        _ => return Err(HostError::new("Answer must be decline, view or file.")),
+    };
+    if id.trim().is_empty() {
+        return Err(HostError::new("The access request id is missing."));
+    }
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-answer-access-request",
+        snap,
+        async move { submitter.answer_access_request(&id, answer).await },
+        |answered| match answered {
+            Ok(request) => Ok(crate::bir_module::json(share_request_json(&request))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn test_sharing(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    if !bir_core::db::test_environment() {
+        return Err(HostError::new(
+            "test_sharing exists only in the test environment.",
+        ));
+    }
+    let tin = arguments.string(0)?.to_owned();
+    let act = arguments.string(1)?.to_owned();
+    let value = arguments.string(2)?.to_owned();
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-test-sharing",
+        snap,
+        async move { submitter.test_sharing(&tin, &act, &value).await },
+        |changed| match changed {
+            Ok(()) => Ok(HostValue::Null),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
 fn verification_profile(
     arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
@@ -3226,6 +3542,184 @@ mod tests {
                 .find(|(_, tin, _, _)| tin == "000-123-453-00000")
                 .expect("the edited TIN's row");
             assert_eq!(right.3, TinState::Pending);
+        });
+    }
+
+    fn sharing_account_tin(key_digits: &str) -> AccountTin {
+        AccountTin {
+            id: "row-1".into(),
+            key: bir_core::bir_submit::TinKey::parse(key_digits).unwrap(),
+            registered_name: "Example Taxpayer".into(),
+            status: bir_core::bir_submit::TinStatus::Unverified,
+            can_send: false,
+            next: Next::Wait,
+            message: None,
+            test_only: false,
+            reasons: vec![],
+            note: None,
+            action_url: None,
+            owned_elsewhere: true,
+            access_request: None,
+            shared: None,
+            details: None,
+            details_version: None,
+            details_updated_at: None,
+        }
+    }
+
+    fn access_request(
+        state: AccessRequestState,
+        answered_at: Option<i64>,
+    ) -> Option<bir_core::bir_submit::tins::AccessRequest> {
+        Some(bir_core::bir_submit::tins::AccessRequest {
+            state,
+            asked_at: Some(100),
+            answered_at,
+        })
+    }
+
+    /// The one share word the screens and Queue consume: every server state,
+    /// including expired, taken-back and unknown ones, lands in the table.
+    #[test]
+    fn the_share_word_covers_every_row_state() {
+        use bir_core::bir_submit::tins::{ShareRole, SharedAccess};
+        let now = 1_000_000;
+        let mut row = sharing_account_tin("00012345300000");
+        assert_eq!(tin_share_state(&row, now), "can_ask");
+        row.owned_elsewhere = false;
+        assert_eq!(tin_share_state(&row, now), "none");
+        row.owned_elsewhere = true;
+
+        for state in [
+            AccessRequestState::Expired,
+            AccessRequestState::Other("taken_back".into()),
+            AccessRequestState::Other("a_future_state".into()),
+        ] {
+            row.access_request = access_request(state, Some(200));
+            assert_eq!(tin_share_state(&row, now), "can_ask");
+        }
+
+        row.access_request = access_request(AccessRequestState::Open, None);
+        assert_eq!(tin_share_state(&row, now), "asked");
+        row.access_request = access_request(AccessRequestState::Declined, Some(now - 6 * 86_400));
+        assert_eq!(tin_share_state(&row, now), "declined");
+        assert_eq!(tin_ask_again_at(&row), Some(now + 86_400));
+        row.access_request = access_request(AccessRequestState::Declined, Some(now - 8 * 86_400));
+        assert_eq!(tin_share_state(&row, now), "can_ask");
+
+        for state in [AccessRequestState::View, AccessRequestState::File] {
+            row.access_request = access_request(state, Some(200));
+            assert_eq!(tin_share_state(&row, now), "ended");
+            assert_eq!(
+                tin_share_note(tin_share_state(&row, now)),
+                Some(bir_core::bir_submit::wire::SHARE_ENDED_MESSAGE)
+            );
+        }
+
+        row.shared = Some(SharedAccess {
+            role: ShareRole::View,
+            since: Some(300),
+        });
+        assert_eq!(tin_share_state(&row, now), "view");
+        assert_eq!(
+            tin_share_note("view"),
+            Some(bir_core::bir_submit::wire::VIEW_ONLY_MESSAGE)
+        );
+        row.shared = Some(SharedAccess {
+            role: ShareRole::Other("future".into()),
+            since: Some(300),
+        });
+        assert_eq!(tin_share_state(&row, now), "view");
+        row.shared = Some(SharedAccess {
+            role: ShareRole::File,
+            since: Some(300),
+        });
+        row.can_send = false;
+        assert_eq!(tin_share_state(&row, now), "held");
+        assert_eq!(tin_share_note("held"), Some(HELD_SHARE_MESSAGE));
+        row.can_send = true;
+        assert_eq!(tin_share_state(&row, now), "full");
+        assert_eq!(tin_share_note("full"), None);
+        assert_eq!(tin_status_row(&row, false, 7)["can_send"], true);
+    }
+
+    /// The request's masked TIN attaches a registered name only when exactly
+    /// one own row has those visible digits.
+    #[test]
+    fn masked_tin_matching_needs_exactly_one_own_row() {
+        let rows = vec![
+            sharing_account_tin("00012345300000"),
+            sharing_account_tin("00099945300000"),
+        ];
+        assert!(matching_access_row(&rows[..1], "***-***-453-00000").is_some());
+        assert!(matching_access_row(&rows, "***-***-453-00000").is_none());
+        assert!(matching_access_row(&rows[..1], "***-***-999-00000").is_none());
+        assert!(matching_access_row(&rows[..1], "not masked").is_none());
+    }
+
+    /// Ask-to-file and the owner's list/answer calls pass through the host,
+    /// and the one matching own row names the TIN in the request list.
+    #[test]
+    fn sharing_host_asks_to_file() {
+        use bir_core::mock_account::TinState;
+        let _turn = crate::open_room::room_test_turn();
+        setup();
+        add_juana();
+        against_the_account(|mock| {
+            let email = "filer@example.test";
+            let tin = "000-123-453-00000";
+            mock.add_tin("owner@example.test", tin, TinState::Approved);
+            let asker_row = mock.add_tin(email, tin, TinState::Unverified);
+            let listed = call_verb("account_tins", vec![json!(0)]).unwrap();
+            let row = listed["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["tin_root"] == "000123453")
+                .unwrap();
+            assert_eq!(row["share"], "can_ask");
+            assert_eq!(row["profile_id"], asker_row);
+            let asked = call_verb("ask_to_file", vec![json!(asker_row)]).unwrap();
+            assert_eq!(asked["state_changed"], false);
+            assert_eq!(asked["request"]["state"], "open");
+        });
+    }
+
+    /// The same loopback account can act as the owner: the test control adds
+    /// an asker and leaves an open request on the signed-in row.
+    #[test]
+    fn sharing_host_lists_and_answers_owner_requests() {
+        use bir_core::mock_account::TinState;
+        let _turn = crate::open_room::room_test_turn();
+        setup();
+        add_juana();
+        against_the_account(|mock| {
+            let email = "filer@example.test";
+            let tin = "000-123-453-00000";
+            mock.add_tin(email, tin, TinState::Approved);
+            call_verb(
+                "test_sharing",
+                vec![
+                    json!("00012345300000"),
+                    json!("ask"),
+                    json!("asker@example.test"),
+                ],
+            )
+            .unwrap();
+            let listed = call_verb("account_access_requests", vec![]).unwrap();
+            assert_eq!(listed["requests"].as_array().unwrap().len(), 1);
+            let request = &listed["requests"][0];
+            assert_eq!(request["requester_email"], "asker@example.test");
+            assert_eq!(request["tin_masked"], "***-***-453-00000");
+            assert_eq!(request["tin_root"], "000123453");
+            assert_eq!(request["branch"], "00000");
+            assert_eq!(request["registered_name"], "SYNTHETIC TAXPAYER");
+            let id = request["id"].as_str().unwrap().to_owned();
+            let answered =
+                call_verb("answer_access_request", vec![json!(id), json!("decline")]).unwrap();
+            assert_eq!(answered["state"], "declined");
+            let listed = call_verb("account_access_requests", vec![]).unwrap();
+            assert_eq!(listed["requests"].as_array().unwrap().len(), 0);
         });
     }
 
