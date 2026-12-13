@@ -1080,6 +1080,9 @@ pub struct SheetImage {
     pub height: f64,
 }
 
+#[cfg(all(windows, target_env = "msvc"))]
+pub(crate) mod windows;
+
 // ------------------------------------------------------------------------------------------------ the native sheet (the HTML->NSH spike)
 
 /// A preview's document parsed for native drawing: what `SheetPage` (TSX)
