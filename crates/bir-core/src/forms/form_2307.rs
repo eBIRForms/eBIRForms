@@ -183,6 +183,12 @@ pub struct Form2307Draft {
     #[serde(default)]
     pub payee_signatory: Form2307Signatory,
 
+    /// Queue-email backing store the trait asks for: the certificate has no
+    /// email box and never files, so this stays empty and is never saved.
+    /// `serde(skip)` keeps it out of every serialized draft.
+    #[serde(skip)]
+    pub submission_email: String,
+
     /// Draft status only: the certificate never leaves it. Flattened so the
     /// generic open/save machinery reads the keys it expects.
     #[serde(flatten)]
@@ -243,6 +249,7 @@ impl Form2307Draft {
             business_totals: Form2307SectionTotals::default(),
             payor_signatory: Form2307Signatory::default(),
             payee_signatory: Form2307Signatory::default(),
+            submission_email: String::new(),
             lifecycle: SubmissionLifecycle::default(),
         }
     }
@@ -276,6 +283,7 @@ impl Form2307Draft {
             business_totals: Form2307SectionTotals::default(),
             payor_signatory: Form2307Signatory::default(),
             payee_signatory: Form2307Signatory::default(),
+            submission_email: String::new(),
             lifecycle: SubmissionLifecycle::default(),
         };
         draft.recompute();
@@ -640,9 +648,15 @@ impl super::queueable::QueueableForm for Form2307Draft {
     fn parse_period_code(_code: &str) -> Option<(u16, FilingPeriod)> {
         None
     }
-    /// The certificate carries no email box; never used, since it never files.
+    /// The certificate carries no email box: the backing field stays empty
+    /// and is never used, since the certificate never files.
     fn submission_email(&self) -> &str {
-        ""
+        &self.submission_email
+    }
+    /// Same dead value, mutable only because the trait asks for it: queueing
+    /// refuses the certificate before any profile re-resolution could run.
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.submission_email
     }
     fn compute(&mut self) {
         self.recompute();
@@ -776,6 +790,33 @@ mod tests {
                 .iter()
                 .any(|(field, _)| field == "period_to")
         );
+    }
+
+    #[test]
+    fn a_certificate_is_never_queued_and_saves_no_email() {
+        let mut draft = Form2307Draft::new_from_profile(&test_profile(), 2026, 1);
+        // (a) queueing refuses the certificate, as every filing entry point must.
+        let refusal = draft
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .expect_err("a certificate can never queue");
+        assert!(
+            refusal.iter().any(|(_, msg)| msg == NEVER_FILED_REASON),
+            "the refusal carries the certificate reason"
+        );
+        // (b) the dead queue-email backing field never serializes: it is not
+        // a key of the stored JSON, however empty it is.
+        let stored = serde_json::to_value(&draft).expect("a draft serializes");
+        assert!(
+            stored.get("submission_email").is_none(),
+            "no submission_email key in the stored JSON: {stored}"
+        );
+        // A stored draft round-trips without it: reopening and re-saving
+        // keeps the key absent, and the runtime value stays empty.
+        let reopened: Form2307Draft =
+            serde_json::from_value(stored.clone()).expect("a stored draft reopens");
+        assert!(reopened.submission_email.is_empty());
+        let restored = serde_json::to_value(&reopened).expect("a reopened draft serializes");
+        assert!(restored.get("submission_email").is_none());
     }
 
     #[test]
