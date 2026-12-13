@@ -192,6 +192,8 @@ export type MaskedFieldProps = Omit<TextFieldProps, "value" | "onChange" | "keyb
   onOutsideKept?: (typed: string, shown: string) => void;
   /** Receives how to leave the box at once, in this turn, as unmount does (no write to the native box): a page that saves before quit or navigation. */
   leaveRef?: (leave: () => void) => void;
+  /** Receives how to report the focused box's current text without leaving it: no blur, no rewrite, no focus or edit-state change. */
+  readRef?: (read: () => void) => void;
 };
 
 interface MaskedProps {
@@ -430,6 +432,24 @@ function MaskedField(props: MaskedProps) {
     if (sameLiveReport(value, last)) return;
     report(value);
   };
+  // The value a leave would report for this reading, with no write, blur or edit-state change. readRef uses exactly
+  // these rules so the pre-close save cannot invent an edit the ordinary leave would not report.
+  const settledRead = (reading: string) => {
+    const refillWins = outsideAfterEmpty && reading.trim() === "";
+    const filerEdited = edited && !refillWins;
+    const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+    const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
+    const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
+    const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
+    const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
+    const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+    const value = overLimitValue ?? parsed;
+    const shouldReport = overLimitValue !== undefined
+      ? !sameReported(overLimitValue, last)
+      : !sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank));
+    return { refillWins, filerEdited, semanticShown, value, shouldReport };
+  };
+
   // Blur and unmount are the same leave. Unmount cannot write the native box away, but the value, unreadable-note
   // callback and the box's blur callback are exactly the blur ones.
   const finishLeave = (write: boolean) => {
@@ -451,32 +471,21 @@ function MaskedField(props: MaskedProps) {
           if (props.field.onLeftUnreadable) props.field.onLeftUnreadable(held, kept);
           else leftUnreadable.set(`${held} is not an amount. ${kept === "" ? "The box was left blank." : `The box kept ${kept}.`}${hint}`);
         } else {
-          const refillWins = outsideAfterEmpty && reading.trim() === "";
-          const filerEdited = edited && !refillWins;
-          if (write && !filerEdited && outsideValue !== undefined) writeText(shownUnfocused(outsideValue));
-          const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
-          const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
-          const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
-          const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
+          const settled = settledRead(reading);
+          if (write && !settled.filerEdited && outsideValue !== undefined) writeText(shownUnfocused(outsideValue));
           // Blank is what nullable amounts hold; a zero amount is its placeholder outside focus.
-          const shownText = displayShown(semanticShown);
+          const shownText = displayShown(settled.semanticShown);
           if (write && shownText !== text()) writeText(shownText);
-          const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
-          const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
-          if (overLimitValue !== undefined) {
-            if (!sameReported(overLimitValue, last)) report(overLimitValue);
-          } else if (!sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank))) {
-            report(parsed);
-          }
+          if (settled.shouldReport) report(settled.value);
           // A lone comma of the filer's read as the decimal point only now (strictly it is no amount), and the box shows that
           // reading (no outside value won): the caller may say so under the box.
           const commaRead = props.commaStates && commaState === "filer" && reading.includes(",") && readAmountWithCommas(reading, commaState, props.commaNegative, false) === null;
-          if (commaRead && (filerEdited || outsideValue === undefined)) props.field.onCommaRead?.(held, semanticShown);
+          if (commaRead && (settled.filerEdited || outsideValue === undefined)) props.field.onCommaRead?.(held, settled.semanticShown);
           // B3: the filer typed during this focus but came to the amount the box showed (a key and its Backspace, the same amount
           // typed again), so a value set from outside meanwhile wins: the number changes under the filer's keys, and the caller may
           // say what the return holds now.
-          if (!filerEdited && !refillWins && outsideValue !== undefined && typedThisFocus && !sameReported(commaValueOf(reading, true), outsideValue)) {
-            props.field.onOutsideKept?.(held, semanticShown);
+          if (!settled.filerEdited && !settled.refillWins && outsideValue !== undefined && typedThisFocus && !sameReported(commaValueOf(reading, true), outsideValue)) {
+            props.field.onOutsideKept?.(held, settled.semanticShown);
           }
         }
         outsideValue = undefined;
@@ -499,6 +508,15 @@ function MaskedField(props: MaskedProps) {
   // The same leave, asked for by the page (its flush before quit or navigation, its going) while the box has the keys.
   props.field.leaveRef?.(() => {
     if (untracked(focused)) finishLeave(false);
+  });
+  // A pre-close save reads the focused text as a value only. It is not a leave: the keys, the caret, the text and the
+  // edit session stay exactly where they are; the blur later still settles and reports whatever the box holds then.
+  props.field.readRef?.(() => {
+    if (!untracked(focused)) return;
+    const reading = untracked(text);
+    if (!commaValid(reading, true)) return;
+    const settled = settledRead(reading);
+    if (settled.shouldReport) report(settled.value);
   });
 
   return (
