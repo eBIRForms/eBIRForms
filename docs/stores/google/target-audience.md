@@ -1,10 +1,10 @@
 # Google Play target-audience answers for 1.0.0
 
-Play Console asks who the app is for and, for child-directed or mixed audiences, the Families-policy questions. eBIRForms is a business tax-filing application for adults preparing Philippine BIR returns; nothing in it is directed at children. The live form in Play Console is the authority. Where the repository cannot prove an answer the row says UNPROVEN and what would prove it; nothing here guesses a legal answer.
+Play Console asks who the app is for and, for child-directed or mixed audiences, the Families-policy questions. Buwiz Forms is a business tax-filing application for adults preparing Philippine BIR returns; nothing in it is directed at children. The live form in Play Console is the authority. Where the repository cannot prove an answer the row says UNPROVEN and what would prove it; nothing here guesses a legal answer.
 
 ## Factual answers
 
-| Question | Answer for eBIRForms | Basis |
+| Question | Answer for Buwiz Forms | Basis |
 |---|---|---|
 | Target age groups | Adults only (the highest age band the form offers, typically 18 and over) | The app prepares and files business tax returns; every screen is forms, validation, filing status, calendar and account/settings: `nsh/screens/`. Nothing is designed for children: no child-oriented artwork, characters, games or simple-user content exists anywhere in the repository. |
 | Is the app designed for children, or for children and adults (mixed)? | No | Same basis: the content is tax preparation and filing; the listing (`docs/stores/google/listing.md`) speaks only of returns, filings and deadlines. |

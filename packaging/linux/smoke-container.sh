@@ -61,7 +61,7 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' bash -euc '
     "$EXE" > "/evidence/$KIND-app.log" 2>&1 &
     pid=$!
     trap "kill $pid 2>/dev/null || true" EXIT
-    window="$(timeout 90 xdotool search --sync --onlyvisible --name eBIRForms | head -1)"
+    window="$(timeout 90 xdotool search --sync --onlyvisible --name "Buwiz Forms" | head -1)"
     kill -0 "$pid"
     import -pause 3 -window "$window" "/evidence/$KIND-app-open.png"
 '

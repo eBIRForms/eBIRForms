@@ -29,8 +29,9 @@ function Find-EbirFormsUninstallEntry {
                     try {
                         if ($null -eq $entry) { continue }
                         $displayName = [string]$entry.GetValue('DisplayName')
-                        if ($name -ieq 'eBIRForms_is1' -or
-                            ($displayName -and $displayName -ilike 'eBIRForms*')) {
+                        if ($name -ieq 'Buwiz Forms_is1' -or
+                            $name -ieq 'eBIRForms_is1' -or
+                            ($displayName -and $displayName -ilike 'Buwiz Forms*')) {
                             return "$hive/$view/$name"
                         }
                     } finally {
@@ -52,7 +53,7 @@ if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) {
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
 $existing = Find-EbirFormsUninstallEntry
 if ($existing) {
-    throw "Refusing final Setup audit because an eBIRForms uninstall entry exists at $existing"
+    throw "Refusing final Setup audit because a Buwiz Forms uninstall entry exists at $existing"
 }
 
 $installRoot = Join-Path ([IO.Path]::GetTempPath()) (

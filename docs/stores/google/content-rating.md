@@ -4,7 +4,7 @@ Google Play uses the same IARC questionnaire as the Microsoft Store; the questio
 
 ## Factual content answers
 
-| Topic | Answer for eBIRForms | Basis |
+| Topic | Answer for Buwiz Forms | Basis |
 |---|---|---|
 | App category for the first question | The closest business/finance/productivity category shown for a tax-preparation app | The app prepares, validates, prints and files BIR tax returns: `nsh/screens/form/` and the production typed forms under `crates/bir-core/src/forms/` (`mod.rs`: the form data models, ATC tables, form registry and typed form traits). |
 | Violence, weapons, horror or frightening content | None | The app contains forms, validation text, calendars and account/settings screens only. |

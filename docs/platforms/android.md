@@ -173,9 +173,6 @@ affected. `jarsigner` and `keytool` come from `$JAVA_HOME`, Homebrew's `openjdk`
 | Languages | English and Filipino |
 | Audience | Adults (18 and over) |
 
-The listing and the app say plainly that eBIRForms is independent and not affiliated with the Bureau of Internal
-Revenue, and name bir.gov.ph as the source of the forms.
-
 ## Checks before an upload
 
 - `just play-bundle` ends with `android_bundle: … backup off`.

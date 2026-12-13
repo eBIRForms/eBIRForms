@@ -91,6 +91,8 @@ class LinuxSmokeArchitectureTests(unittest.TestCase):
         source = (ROOT / "packaging/linux/smoke-container.sh").read_text()
         cases = re.findall(r"^\s+tarball\)(.*?);;", source, re.MULTILINE | re.DOTALL)
         self.assertEqual(len(cases), 2)
+        self.assertIn('--name "Buwiz Forms"', source)
+        self.assertNotIn("--name eBIRForms", source)
         self.assertIn('tar -xzf "/packages/$BASE.tar.gz"', cases[0])
         self.assertIn('rm -rf "$app"', cases[1])
         for case in cases:

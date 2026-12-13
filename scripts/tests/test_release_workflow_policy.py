@@ -415,7 +415,10 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
     def test_final_setup_audit_checks_registration_name_and_after_uninstall(
         self,
     ) -> None:
+        self.assertIn("$name -ieq 'Buwiz Forms_is1'", self.final_setup_audit)
         self.assertIn("$name -ieq 'eBIRForms_is1'", self.final_setup_audit)
+        self.assertIn("$displayName -ilike 'Buwiz Forms*'", self.final_setup_audit)
+        self.assertNotIn("$displayName -ilike 'eBIRForms*'", self.final_setup_audit)
         self.assertIn(
             "$remaining = Find-EbirFormsUninstallEntry",
             self.final_setup_audit,
