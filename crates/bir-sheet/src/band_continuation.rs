@@ -695,7 +695,7 @@ fn copy_total_strip(
         if let Some((peso_text, cents_text)) = parts {
             strip
                 .cells
-                .push(filled_cell(cloned_total, &peso_text, true));
+                .push(filled_cell(cloned_total, &peso_text, true, false));
             if let Some(cents_id) = &total.cents_html_id
                 && let Some(cents_cell) = page.cells.iter().find(|cell| cell.id == *cents_id)
             {
@@ -703,6 +703,7 @@ fn copy_total_strip(
                     clone_cell(cents_cell, format!("{}-total-{}", strip.id, cents_id), dy),
                     &cents_text,
                     true,
+                    false,
                 ));
             }
         } else {
@@ -713,9 +714,9 @@ fn copy_total_strip(
         }
     } else if total.is_peso {
         let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
-        strip.cells.push(filled_cell(cloned_total, &print, true));
+        strip.cells.push(filled_cell(cloned_total, &print, true, false));
     } else {
-        strip.cells.push(filled_cell(cloned_total, &value, false));
+        strip.cells.push(filled_cell(cloned_total, &value, false, false));
     }
 }
 
@@ -835,7 +836,43 @@ fn clone_cell(cell: &CellData, id: String, dy: f64) -> CellData {
     cloned
 }
 
-fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCell {
+fn is_quantity_typed_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let tail = lower.rsplit(':').next().unwrap_or(&lower);
+    for excluded in [
+        "rate", "percent", "pct", "taxdec", "taxpayer", "taxagent", "taxableyear", "txttin",
+        "_tin", "tin_", "tin1", "tin2", "tin3", "tin4", "zip", "rdo", "date", "month", "year",
+        "day", "name", "title", "addr", "email", "phone", "tel", "atc", "desc", "particular",
+        "location", "class", "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank",
+        "check", "ror", "drawee", "code", "kind", "type", "status", "remarks", "cert",
+    ] {
+        if tail.contains(excluded) {
+            return false;
+        }
+    }
+    [
+        "area", "share", "qty", "quantity", "volume", "metric", "liter", "gram", "kilo",
+        "weight", "installment", "txttotaln",
+    ]
+    .iter()
+    .any(|token| tail.contains(token))
+}
+
+fn numeric_figure_value(value: &str) -> bool {
+    let trimmed = value.trim();
+    !trimmed.is_empty()
+        && trimmed.bytes().any(|byte| byte.is_ascii_digit())
+        && trimmed.bytes().all(|byte| {
+            byte.is_ascii_digit() || matches!(byte, b',' | b'.' | b'-' | b'+' | b'(' | b')' | b' ')
+        })
+}
+
+fn filled_cell(
+    cell: CellData,
+    value: &str,
+    right_align_comb: bool,
+    amount_column: bool,
+) -> FilledCell {
     let mut runs = Vec::new();
     if !cell.comb_slots.is_empty() {
         let chars: Vec<String> = value.chars().map(|ch| ch.to_string()).collect();
@@ -906,10 +943,23 @@ fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCel
         let y = cell.y + input.inset[0];
         let w = (cell.w - input.inset[3] - input.inset[1]).max(0.0);
         let h = (cell.h - input.inset[0] - input.inset[2]).max(0.0);
+        let mut text = input_text_data(&cell, input, value.to_string(), x, y, w, h);
+        if amount_column && numeric_figure_value(value) {
+            text.align = TextAlign::Right;
+            let fitting_room = (w - 1.0).max(1.0);
+            let width_at_style_size =
+                crate::continuation::arimo_width_pt(value, input.style.size)
+                    + input.style.letter_spacing * value.chars().count() as f64;
+            if width_at_style_size > fitting_room && width_at_style_size > 0.0 {
+                text.size = ((input.style.size * fitting_room / width_at_style_size) * 100.0)
+                    .floor()
+                    / 100.0;
+            }
+        }
         runs.push(FilledTextRun {
             input_id: Some(input.id.clone()),
             slot_index: None,
-            text: input_text_data(&cell, input, value.to_string(), x, y, w, h),
+            text,
         });
     }
     FilledCell { cell, runs }
@@ -1288,7 +1338,7 @@ fn copy_header(
             };
             fields.get(&key).cloned().unwrap_or_default()
         };
-        let mut filled = filled_cell(cloned, &value, false);
+        let mut filled = filled_cell(cloned, &value, false, false);
         if xbox.is_some() {
             for run in &mut filled.runs {
                 run.text.align = TextAlign::Center;
@@ -1304,6 +1354,7 @@ fn emit_band_rows(
     page: &FormPageData,
     matched: &MatchedBand<'_>,
     rows: &[crate::continuation::OverflowRow],
+    columns: &[crate::continuation::OverflowColumn],
     band_top_y: f64,
     band_index: usize,
     schedule_index: usize,
@@ -1403,7 +1454,11 @@ fn emit_band_rows(
                     } else {
                         value
                     };
-                    strip.cells.push(filled_cell(cloned, &print, false));
+                    let amount_column = columns
+                        .get(*col_idx)
+                        .is_some_and(|column| column.is_amount)
+                        || is_quantity_typed_key(writer_key);
+                    strip.cells.push(filled_cell(cloned, &print, false, amount_column));
                 }
                 CellJoinKind::Peso {
                     col_idx,
@@ -1412,7 +1467,7 @@ fn emit_band_rows(
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
                     let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
-                    strip.cells.push(filled_cell(cloned, &print, true));
+                    strip.cells.push(filled_cell(cloned, &print, true, false));
                 }
                 CellJoinKind::Money {
                     col_idx,
@@ -1452,7 +1507,7 @@ fn emit_band_rows(
                     cloned.writer_key.clone_from(writer_key);
                     strip
                         .cells
-                        .push(filled_cell(cloned, &row.row_number.to_string(), false));
+                        .push(filled_cell(cloned, &row.row_number.to_string(), false, false));
                 }
             }
         }
@@ -1463,12 +1518,12 @@ fn emit_band_rows(
             };
             let parts = money_parts(&value);
             if let Some((peso_text, cents_text)) = parts {
-                strip.cells.push(filled_cell(peso_cell, &peso_text, true));
+                strip.cells.push(filled_cell(peso_cell, &peso_text, true, false));
                 if let Some(cents_cell) = cents {
-                    strip.cells.push(filled_cell(cents_cell, &cents_text, true));
+                    strip.cells.push(filled_cell(cents_cell, &cents_text, true, false));
                 }
             } else {
-                strip.cells.push(filled_cell(peso_cell, &value, true));
+                strip.cells.push(filled_cell(peso_cell, &value, true, false));
                 if let Some(cents_cell) = cents {
                     strip.cells.push(FilledCell {
                         cell: cents_cell,
@@ -1484,12 +1539,12 @@ fn emit_band_rows(
             if let Some((month_text, day_text, year_text)) = split_writer_date(&value) {
                 strip
                     .cells
-                    .push(filled_cell(month_cell, &month_text, false));
+                    .push(filled_cell(month_cell, &month_text, false, false));
                 if let (Some(day_cell), Some(day_text)) = (day, day_text) {
-                    strip.cells.push(filled_cell(day_cell, &day_text, false));
+                    strip.cells.push(filled_cell(day_cell, &day_text, false, false));
                 }
                 if let Some(year_cell) = year {
-                    strip.cells.push(filled_cell(year_cell, &year_text, false));
+                    strip.cells.push(filled_cell(year_cell, &year_text, false, false));
                 }
             } else {
                 strip.cells.push(FilledCell {
@@ -1634,6 +1689,7 @@ fn render_band_schedule_strips(
                 page,
                 matched,
                 rows,
+                &sched.columns,
                 band_top_y,
                 band_index,
                 schedule_index,

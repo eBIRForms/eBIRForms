@@ -71,6 +71,37 @@ fn sample_2000ot_15_rows() -> BTreeMap<String, String> {
     fields
 }
 
+
+#[test]
+fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
+    let data = sheet("1801-2018");
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".into(), "00012345300000".into());
+    fields.insert("frm1801v2018:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    fields.insert("frm1801v2018:sched1Area_3".into(), "120000".into());
+    let report = detect_overflow(&data, &fields).unwrap();
+    assert!(
+        !report.schedules.is_empty(),
+        "the single overflow area row must be detected"
+    );
+    let output = build_band_continuation_strips(&data, &fields, &report).unwrap();
+    let cell = output
+        .strips
+        .iter()
+        .flat_map(|strip| &strip.cells)
+        .find(|cell| cell.cell.id.contains("p2c101"))
+        .expect("schedule 1 area cell");
+    let run = cell.runs.first().expect("area text run");
+    assert_eq!(run.text.text, "120000", "the value stays whole");
+    assert_eq!(run.text.align, TextAlign::Right);
+    assert!(
+        run.text.size < cell.cell.inputs[0].style.size,
+        "fixed-size {} would clip in the content box; shrunk to {}",
+        cell.cell.inputs[0].style.size,
+        run.text.size
+    );
+}
+
 #[test]
 fn band_continuation_carries_2000ot_overflow_rows_on_the_official_grid() {
     let data = sheet("2000-ot-2018");
