@@ -1,6 +1,7 @@
 // The print sheet's typefaces, registered for the canvas preview (screens/print/SheetCanvas.tsx).
 // Arimo is the BIR forms' face: one variable file per style (wght 100-900), Tinos its metric twin in two
-// static weights — the same files html-frozen/fonts/ carries for the frozen sheets. Licensed OFL, like Inter.
+// static weights — compressed from the same sheet-font subsets crates/bir-sheet/fonts/ carries.
+// Licensed OFL, like Inter.
 // Import once for its side effect, from App.tsx beside "./theme/fonts"; do not import the .woff2 files elsewhere.
 import Arimo from "./fonts/arimo-latin-wght-normal.woff2";
 import "./fonts/arimo-latin-wght-italic.woff2";
