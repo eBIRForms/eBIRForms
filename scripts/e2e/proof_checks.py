@@ -12,6 +12,9 @@ from pathlib import Path
 
 PRINT_PREVIEW_SIZE_ENV = "BIR_PRINT_PREVIEW_SIZE"
 SCALE_CANDIDATES = (1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0)
+# Hosts rasterize a fractional logical-pixel product to the nearest whole pixel. Half a pixel still rejects a
+# one-point logical error because the smallest supported scale is 1x.
+PIXEL_ROUNDING_TOLERANCE = 0.5 + 1e-9
 VIEWPORT_PRESETS = {"phone": (390.0, 844.0), "tablet": (820.0, 1180.0),
                     "laptop": (1280.0, 800.0), "desktop": (1440.0, 900.0)}
 
@@ -40,9 +43,10 @@ def parse_size(text):
 def capture_size_matches(actual_size, expected_size, target=None, form_factor=None, scale=None):
     """Whether pixel dimensions can be the logical window size at a normal host scale.
 
-    A supplied/measured scale is matched exactly. Without one, macOS Retina captures commonly double logical points
-    and Windows DPI captures commonly use fractional scales, so accept exact products at the supported scales; never
-    use OS chrome as an excuse for extra pixels. `target` and `form_factor` do not alter scale.
+    A supplied/measured scale is matched exactly except for whole-pixel rounding of fractional products. Without one,
+    macOS Retina captures commonly double logical points and Windows DPI captures commonly use fractional scales, so
+    accept rounded products at the supported scales; never use OS chrome as an excuse for extra pixels. `target` and
+    `form_factor` do not alter scale.
     """
     try:
         width, height = actual_size
@@ -54,14 +58,14 @@ def capture_size_matches(actual_size, expected_size, target=None, form_factor=No
     scales = [scale] if isinstance(scale, (int, float)) and not isinstance(scale, bool) and math.isfinite(scale) \
         and scale > 0 else SCALE_CANDIDATES
     for candidate in scales:
-        if (abs(width - expected_width * candidate) <= 1e-9
-                and abs(height - expected_height * candidate) <= 1e-9):
+        if (abs(width - expected_width * candidate) <= PIXEL_ROUNDING_TOLERANCE
+                and abs(height - expected_height * candidate) <= PIXEL_ROUNDING_TOLERANCE):
             return True
     return False
 
 
 def measured_capture_scale(pixel_size, logical_size):
-    """The host scale implied by exact pixel/logical dimensions, when it is one of the supported scales."""
+    """The supported host scale whose logical-size products round to these pixel dimensions, when one matches."""
     try:
         width, height = pixel_size
         logical_width, logical_height = logical_size
@@ -69,11 +73,11 @@ def measured_capture_scale(pixel_size, logical_size):
         return None
     if not all(math.isfinite(value) and value > 0 for value in (logical_width, logical_height)):
         return None
-    width_scale = width / logical_width
-    height_scale = height / logical_height
-    if abs(width_scale - height_scale) > 1e-9:
-        return None
-    return width_scale if any(abs(width_scale - scale) <= 1e-9 for scale in SCALE_CANDIDATES) else None
+    for scale in SCALE_CANDIDATES:
+        if (abs(width - logical_width * scale) <= PIXEL_ROUNDING_TOLERANCE
+                and abs(height - logical_height * scale) <= PIXEL_ROUNDING_TOLERANCE):
+            return scale
+    return None
 
 
 def capture_size_problem(path, expected_size, target=None, form_factor=None, scale=None):
@@ -82,7 +86,7 @@ def capture_size_problem(path, expected_size, target=None, form_factor=None, sca
         return "capture is missing"
     try:
         width, height = png_size(path)
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return f"{path}: capture is missing, unreadable, or not a PNG"
     expected_width, expected_height = expected_size
     if capture_size_matches((width, height), expected_size, target, form_factor, scale=scale):
@@ -261,7 +265,7 @@ def capture_problems(recipe_path, receipt, env, target=None, form_factor=None, p
             continue
         try:
             pixel_size = png_size(path)
-        except (OSError, ValueError):
+        except (OSError, ValueError, TypeError):
             problems.append({"step": step_id, "path": path,
                              "problem": f"{path}: capture is missing, unreadable, or not a PNG"})
             continue

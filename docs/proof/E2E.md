@@ -515,8 +515,9 @@ cp -R ../buwiz-head/scripts/e2e/. ../buwiz-base/scripts/e2e/
 
 
 A capture whose recipe or receipt declares its window size is checked against that logical content size. PNG pixels
-must be exactly the logical size at scale 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5 or 3 (Retina and Windows DPI captures);
-OS window chrome is never part of the expectation. The receipt viewport result measures the capture scale, so a
+must be the logical size at scale 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5 or 3 (Retina and Windows DPI captures), allowing
+the host's whole-pixel rounding of a fractional product by at most half a pixel per dimension; OS window chrome is
+never part of the expectation. The receipt viewport result measures the capture scale, so a
 wrongly sized viewport cannot masquerade as the declared viewport merely because its pixels match at another scale;
 preset, fractional and `$param` viewport sizes are covered. `.wants` has no viewport spelling in gpui-agent 0.5.0, so
 its ordinary captures have no declared logical window size and are not size-checked, although a missing or unreadable

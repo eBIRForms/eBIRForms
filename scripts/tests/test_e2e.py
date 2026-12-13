@@ -300,6 +300,18 @@ class ProofCaptureSizeTests(unittest.TestCase):
         self.assertFalse(proof_checks.capture_size_matches((1150, 750), (1440, 900), target="macos"))
         self.assertFalse(proof_checks.capture_size_matches((1601, 1000), (1280, 800), target="windows"))
 
+    def test_fractional_products_round_to_pixels_but_one_point_errors_fail(self):
+        self.assertTrue(proof_checks.capture_size_matches((488, 1055), (390, 844), scale=1.25))
+        self.assertFalse(proof_checks.capture_size_matches((489, 1055), (390, 844), scale=1.25))
+        self.assertEqual(proof_checks.measured_capture_scale((488, 1055), (390, 844)), 1.25)
+        self.assertIsNone(proof_checks.measured_capture_scale((489, 1055), (390, 844)))
+        for scale in proof_checks.SCALE_CANDIDATES:
+            with self.subTest(scale=scale):
+                correct = (round(100 * scale), round(100 * scale))
+                one_point_wrong = (round(101 * scale), round(100 * scale))
+                self.assertTrue(proof_checks.capture_size_matches(correct, (100, 100), scale=scale))
+                self.assertFalse(proof_checks.capture_size_matches(one_point_wrong, (100, 100), scale=scale))
+
     def test_a_scaled_wrong_viewport_does_not_match_the_declared_viewport(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -397,6 +409,17 @@ class ProofCaptureSizeTests(unittest.TestCase):
             problems = proof_checks.capture_problems(recipe, receipt, {})
             self.assertEqual(len(problems), 1)
             self.assertIn("unreadable", problems[0]["problem"])
+
+    def test_a_non_string_capture_path_is_a_problem_not_an_abort(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1440, "height": 900},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": {"not": "a path"}}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {})
+            self.assertEqual(len(problems), 1)
+            self.assertIn("missing, unreadable, or not a PNG", problems[0]["problem"])
 
     def test_android_captures_are_skipped(self):
         with tempfile.TemporaryDirectory() as tmp:
