@@ -153,7 +153,7 @@ fn tiny_sheet_lays_out_to_known_ops() {
             colour: "#000000".to_owned(),
             align: TextAlign::Center,
             mid_y: 56.0,
-            origin: [49.0, 5.0],
+            origin: [0.0, 0.0],
             transform: IDENTITY_MATRIX,
             letter_spacing: 0.0,
             word_spacing: 0.0,

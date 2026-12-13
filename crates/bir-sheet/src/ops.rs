@@ -133,7 +133,11 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
             TextAlign::Center => text.x + text.w / 2.0,
             TextAlign::Right => text.x + text.w,
         },
-        baseline_y: text.y + text.origin[1],
+        baseline_y: if text.w > 0.0 && text.h > 0.0 {
+            text.mid_y
+        } else {
+            text.y + text.origin[1]
+        },
         w: text.w,
         h: text.h,
         align: text.align,
