@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+use crate::bands::BandTemplateData;
+use crate::derived::{DerivedJoinData, WriterRewriteData};
+
 pub const SHEET_DATA_SCHEMA_VERSION: u32 = 1;
 pub const FILLED_SHEET_SCHEMA_VERSION: u32 = 1;
 pub const IDENTITY_MATRIX: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -612,6 +615,10 @@ pub struct FormPageData {
     pub captions: Vec<TextData>,
     #[serde(default)]
     pub cells: Vec<CellData>,
+    /// Repeating-row bands on this form page, in source order. Band and row
+    /// geometry is in this page's point frame except where a nested type
+    /// documents row-relative coordinates.
+    pub bands: Vec<BandTemplateData>,
 }
 
 /// A painted print rule in form-page points. The enum keeps the operation
@@ -923,6 +930,11 @@ pub struct WriterCellsData {
     pub date_joins: Vec<DateJoin>,
     #[serde(default)]
     pub xbox_joins: Vec<XboxJoin>,
+    /// Explicit derived writer values (donor/estate line, concat, short-date
+    /// and tick semantics), the single source for those operations.
+    pub derived_joins: Vec<DerivedJoinData>,
+    /// Print-only rewrites applied before writer values are joined.
+    pub rewrites: Vec<WriterRewriteData>,
     #[serde(default)]
     pub not_joined: Vec<NotJoined>,
     #[serde(default)]

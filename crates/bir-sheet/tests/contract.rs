@@ -107,6 +107,7 @@ fn tiny_sheet() -> SheetData {
                     comb: None,
                     comb_slots: Vec::new(),
                 }],
+                bands: Vec::new(),
             }],
         }],
         writer_cells: WriterCellsData {
@@ -124,6 +125,8 @@ fn tiny_sheet() -> SheetData {
             peso_joins: Vec::new(),
             date_joins: Vec::new(),
             xbox_joins: Vec::new(),
+            derived_joins: Vec::new(),
+            rewrites: Vec::new(),
             not_joined: Vec::new(),
             not_joined_cells: Vec::new(),
         },
@@ -916,9 +919,9 @@ fn sheet_schema_matches_serde_and_committed_sheets() {
             "label": "Minimal",
             "width": 595.28,
             "height": 841.89,
-            "pages": [{"width": 100.0, "height": 100.0}]
+            "pages": [{"width": 100.0, "height": 100.0, "bands": []}]
         }],
-        "writer_cells": {}
+        "writer_cells": {"derived_joins": [], "rewrites": []}
     });
     validator
         .validate(&minimal)
