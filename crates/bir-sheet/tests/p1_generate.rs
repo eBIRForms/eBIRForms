@@ -208,6 +208,36 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
     );
     let month_amount = text_cells["p1c195"].inputs.first().expect("month amount input");
     assert_eq!(month_amount.inset[1], 2.96, "month amount columns are numeric");
+
+    let (quarterly_data, _) = converted("2550q-2024");
+    let quarterly_cells: BTreeMap<_, _> = quarterly_data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let income_payment = quarterly_cells["p2c219"]
+        .inputs
+        .first()
+        .expect("income-payment amount input");
+    assert_eq!(
+        income_payment.inset[1], 2.5,
+        "txtIncomePayment is numeric despite the txt/In boundary"
+    );
+
+    let (quarterly_data, _) = converted("1601-fq-2020");
+    let quarterly_cells: BTreeMap<_, _> = quarterly_data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let nature = quarterly_cells["p2c19"].inputs.first().expect("nature input");
+    assert_eq!(nature.inset[1], 0.48, "nature-of-payment text is not numeric");
+    let amount = quarterly_cells["p2c20"].inputs.first().expect("amount input");
+    assert_eq!(amount.inset[1], 2.48, "the paired amount column is numeric");
 }
 
 #[test]
