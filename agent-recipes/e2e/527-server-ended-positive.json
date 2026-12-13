@@ -53,6 +53,7 @@
     {
       "name": "switch-test-tin",
       "file": "switch-test-tin.wants",
+      "phone": "switch-test-tin-phone.wants",
       "required": true
     },
     {
