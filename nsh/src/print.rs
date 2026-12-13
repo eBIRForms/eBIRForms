@@ -4184,15 +4184,15 @@ async fn print_now(key: String) -> Result<(), String> {
     }
     #[cfg(target_os = "linux")]
     {
-        let job_dir = print_work_dir().join(format!("{}-job", sanitize(&key)));
         let (html, _, _, sheet_form) = snapshot(&key).ok_or("The preview is closed.")?;
+        let job_dir = print_work_dir().join(artifact_stem(&sheet_form));
         let form = sheet_form.clone();
         let pdf_form = sheet_form.clone();
         let pdf_html = html.clone();
         let pdf = blocking(move || native_pdf_for(&pdf_form, &pdf_html))
             .await
             .map_err(|error| error.to_string())??;
-        let path = write_pdf(&job_dir, &key, &pdf)
+        let path = write_pdf(&job_dir, &sheet_form, &pdf)
             .map_err(|error| format!("Could not write the PDF: {error}"))?;
         let raster_form = sheet_form.clone();
         let raster_html = html.clone();
