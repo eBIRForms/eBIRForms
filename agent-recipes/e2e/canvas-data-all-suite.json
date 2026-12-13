@@ -44,6 +44,12 @@
    }
   },
   {
+   "name": "close-0605",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-0619e",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -66,6 +72,12 @@
    "set": {
     "code": "0619E"
    }
+  },
+  {
+   "name": "close-0619e",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-0619f",
@@ -92,6 +104,12 @@
    }
   },
   {
+   "name": "close-0619f",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1600pt",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -114,6 +132,12 @@
    "set": {
     "code": "1600PT"
    }
+  },
+  {
+   "name": "close-1600pt",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1600vt",
@@ -140,6 +164,12 @@
    }
   },
   {
+   "name": "close-1600vt",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1600wp",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -162,6 +192,12 @@
    "set": {
     "code": "1600WP"
    }
+  },
+  {
+   "name": "close-1600wp",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1601c",
@@ -188,6 +224,12 @@
    }
   },
   {
+   "name": "close-1601c",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1601eq",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -210,6 +252,12 @@
    "set": {
     "code": "1601EQ"
    }
+  },
+  {
+   "name": "close-1601eq",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1601fq",
@@ -236,6 +284,12 @@
    }
   },
   {
+   "name": "close-1601fq",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1602q",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -258,6 +312,12 @@
    "set": {
     "code": "1602Q"
    }
+  },
+  {
+   "name": "close-1602q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1603q",
@@ -284,6 +344,12 @@
    }
   },
   {
+   "name": "close-1603q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1604c",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -306,6 +372,12 @@
    "set": {
     "code": "1604C"
    }
+  },
+  {
+   "name": "close-1604c",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1604e",
@@ -332,6 +404,12 @@
    }
   },
   {
+   "name": "close-1604e",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1604f",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -354,6 +432,12 @@
    "set": {
     "code": "1604F"
    }
+  },
+  {
+   "name": "close-1604f",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1606",
@@ -380,6 +464,12 @@
    }
   },
   {
+   "name": "close-1606",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1700",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -402,6 +492,12 @@
    "set": {
     "code": "1700"
    }
+  },
+  {
+   "name": "close-1700",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1701",
@@ -428,6 +524,12 @@
    }
   },
   {
+   "name": "close-1701",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1701a",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -450,6 +552,12 @@
    "set": {
     "code": "1701A"
    }
+  },
+  {
+   "name": "close-1701a",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1701ms",
@@ -476,6 +584,12 @@
    }
   },
   {
+   "name": "close-1701ms",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1701q",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -498,6 +612,12 @@
    "set": {
     "code": "1701Q"
    }
+  },
+  {
+   "name": "close-1701q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1702ex",
@@ -524,6 +644,12 @@
    }
   },
   {
+   "name": "close-1702ex",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1702mx",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -546,6 +672,12 @@
    "set": {
     "code": "1702MX"
    }
+  },
+  {
+   "name": "close-1702mx",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1702q",
@@ -572,6 +704,12 @@
    }
   },
   {
+   "name": "close-1702q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1702rt",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -594,6 +732,12 @@
    "set": {
     "code": "1702RT"
    }
+  },
+  {
+   "name": "close-1702rt",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1706",
@@ -620,6 +764,12 @@
    }
   },
   {
+   "name": "close-1706",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1707",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -642,6 +792,12 @@
    "set": {
     "code": "1707"
    }
+  },
+  {
+   "name": "close-1707",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1707a",
@@ -668,6 +824,12 @@
    }
   },
   {
+   "name": "close-1707a",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-1800",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -690,6 +852,12 @@
    "set": {
     "code": "1800"
    }
+  },
+  {
+   "name": "close-1800",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-1801",
@@ -716,6 +884,12 @@
    }
   },
   {
+   "name": "close-1801",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-2000",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -738,6 +912,12 @@
    "set": {
     "code": "2000"
    }
+  },
+  {
+   "name": "close-2000",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-2000ot",
@@ -764,6 +944,12 @@
    }
   },
   {
+   "name": "close-2000ot",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-2200a",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -786,6 +972,12 @@
    "set": {
     "code": "2200A"
    }
+  },
+  {
+   "name": "close-2200a",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-2200an",
@@ -812,6 +1004,12 @@
    }
   },
   {
+   "name": "close-2200an",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-2200c",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -834,6 +1032,12 @@
    "set": {
     "code": "2200C"
    }
+  },
+  {
+   "name": "close-2200c",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-2200m",
@@ -860,6 +1064,12 @@
    }
   },
   {
+   "name": "close-2200m",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-2200p",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -882,6 +1092,12 @@
    "set": {
     "code": "2200P"
    }
+  },
+  {
+   "name": "close-2200p",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-2200s",
@@ -908,6 +1124,12 @@
    }
   },
   {
+   "name": "close-2200s",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-2200t",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -930,6 +1152,12 @@
    "set": {
     "code": "2200T"
    }
+  },
+  {
+   "name": "close-2200t",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-2307",
@@ -956,6 +1184,12 @@
    }
   },
   {
+   "name": "close-2307",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-2550m",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -978,6 +1212,12 @@
    "set": {
     "code": "2550M"
    }
+  },
+  {
+   "name": "close-2550m",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-2550q",
@@ -1004,6 +1244,12 @@
    }
   },
   {
+   "name": "close-2550q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-2551q",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -1026,6 +1272,12 @@
    "set": {
     "code": "2551Q"
    }
+  },
+  {
+   "name": "close-2551q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "setup-2552",
@@ -1052,6 +1304,12 @@
    }
   },
   {
+   "name": "close-2552",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "setup-2553",
    "file": "p716-other-setup.json",
    "plane": "data",
@@ -1074,6 +1332,12 @@
    "set": {
     "code": "2553"
    }
+  },
+  {
+   "name": "close-2553",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
   }
  ]
 }
