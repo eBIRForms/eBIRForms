@@ -7,7 +7,7 @@
    "id": "window",
    "op": "wait_until",
    "target": "print-window",
-   "timeout_ms": 15000
+   "timeout_ms": 30000
   },
   {
    "id": "sheet",
@@ -19,17 +19,43 @@
    ]
   },
   {
-   "id": "zoom-fit",
-   "op": "click",
-   "target": "print-zoom-fit",
+   "id": "page",
+   "op": "wait_until",
+   "target": "print-sheet-1",
+   "timeout_ms": 30000,
    "needs": [
     "sheet"
    ]
   },
   {
-   "id": "settle-fit",
-   "op": "wait",
-   "timeout_ms": 600
+   "id": "fore",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 400,
+    "y": 8
+   },
+   "needs": [
+    "page"
+   ]
+  },
+  {
+   "id": "zoom-fit",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "fore"
+   ]
+  },
+  {
+   "id": "fit-sel",
+   "op": "wait_until",
+   "target": "print-zoom-fit",
+   "timeout_ms": 10000,
+   "state": "selected",
+   "needs": [
+    "zoom-fit"
+   ]
   },
   {
    "id": "shot-fit",
@@ -37,7 +63,7 @@
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "settle-fit"
+    "fit-sel"
    ]
   },
   {
@@ -49,17 +75,12 @@
    ]
   },
   {
-   "id": "settle-100-p1-top",
-   "op": "wait",
-   "timeout_ms": 600
-  },
-  {
    "id": "shot-100-p1-top",
    "op": "assert",
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "settle-100-p1-top"
+    "zoom-100"
    ]
   },
   {
@@ -72,17 +93,12 @@
    ]
   },
   {
-   "id": "settle-100-p1-bottom",
-   "op": "wait",
-   "timeout_ms": 600
-  },
-  {
    "id": "shot-100-p1-bottom",
    "op": "assert",
    "target": "print-window",
    "screenshot": true,
    "needs": [
-    "settle-100-p1-bottom"
+    "scroll-p1-bottom"
    ]
   }
  ]
