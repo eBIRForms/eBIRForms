@@ -717,8 +717,8 @@ const CASE_FOLLOWS_ANOTHER_FIELD: &[(&str, &str)] = &[
 
 /// Choice options whose probed draft value is overruled, with evidence:
 /// `(key, option value, draft path, value it sets, evidence)`. 1701MS's ATC
-/// II012 is "Business Income-Graduated IT Rates" (html-frozen/1701ms-2024/
-/// guide.html ATC table; rules/forms/1701ms-v2024/fields.json lists it among
+/// II012 is "Business Income-Graduated IT Rates" (rules/forms/1701ms-v2024/
+/// guide.md ATC table; rules/forms/1701ms-v2024/fields.json lists it among
 /// the item 18 options), but the ATC is the same code for
 /// a business taxpayer on special rates, so a seed on special rates showed
 /// the probe II012 with `tax_option = special` and it bound the code to

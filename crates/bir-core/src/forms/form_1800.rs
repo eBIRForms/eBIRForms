@@ -772,7 +772,7 @@ impl Form1800Draft {
             basic_tax_due: "Item 18", |d| d.tax_payable,
             // Maintainer decision (1800/1801 penalties run from the due date)
             // (2026-10-19): the return is due within thirty
-            // (30) days after the donation (html-frozen/1800-2018/guide.html,
+            // (30) days after the donation (rules/forms/1800-v2018/guide.md,
             // "When and Where to File and Pay"), so the penalties run from
             // that day, moved to the next business day on the app's
             // deadline calendar.
@@ -792,7 +792,7 @@ impl Form1800Draft {
 }
 
 /// Days after the donation within which the return is filed
-/// (html-frozen/1800-2018/guide.html: "within thirty (30) days after the date
+/// (rules/forms/1800-v2018/guide.md: "within thirty (30) days after the date
 /// the gift (donation) is made").
 pub const FORM_1800_DAYS_TO_FILE: u64 = 30;
 

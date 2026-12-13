@@ -580,7 +580,7 @@ pub const EVENT_DUE_RULES: &[EventDueRule] = &[
         due: DueFromTrigger::DaysAfter(20),
         rolls_to_business_day: true,
         description: "Within 20 days from the date the tax was deducted and withheld",
-        source: "html-frozen/1600wp-2010/guide.html When and Where to File and Remit/Pay",
+        source: "rules/forms/1600wp-v2010/guide.md When and Where to File and Remit/Pay",
     },
     EventDueRule {
         form_code: "0605",
@@ -588,7 +588,7 @@ pub const EVENT_DUE_RULES: &[EventDueRule] = &[
         due: DueFromTrigger::IsTheDueDate,
         rolls_to_business_day: true,
         description: "The due date of the tax type paid",
-        source: "html-frozen/0605-1999/guide.html When and Where to File and Pay",
+        source: "rules/forms/0605-v2003/guide.md When and Where to File and Pay",
     },
     // Decision P4-3 (2026-10-19): 1606 is as needed, dated by the sale, due
     // the 10th of the month after the sale, rolled to the next working day.
@@ -620,7 +620,7 @@ pub const EVENT_DUE_RULES: &[EventDueRule] = &[
         due: DueFromTrigger::DaysAfter(30),
         rolls_to_business_day: true,
         description: "Within 30 days after each sale, barter, exchange or disposition",
-        source: "html-frozen/1707-2021/guide.html When and Where to File and Pay",
+        source: "rules/forms/1707-v2021/guide.md When and Where to File and Pay",
     },
     EventDueRule {
         form_code: "2000OT",
@@ -636,7 +636,7 @@ pub const EVENT_DUE_RULES: &[EventDueRule] = &[
         due: DueFromTrigger::BankingDaysAfter(5),
         rolls_to_business_day: true,
         description: "Within five banking days from the date of collection (LSE and secondary offering)",
-        source: "html-frozen/2552-2018/guide.html When and Where to File and Pay",
+        source: "rules/forms/2552-v2018/guide.md When and Where to File and Pay",
     },
     EventDueRule {
         form_code: "1800",
@@ -644,7 +644,7 @@ pub const EVENT_DUE_RULES: &[EventDueRule] = &[
         due: DueFromTrigger::DaysAfter(30),
         rolls_to_business_day: true,
         description: "Within 30 days after the date the gift is made",
-        source: "html-frozen/1800-2018/guide.html When and Where to File and Pay",
+        source: "rules/forms/1800-v2018/guide.md When and Where to File and Pay",
     },
     EventDueRule {
         form_code: "1801",
@@ -652,7 +652,7 @@ pub const EVENT_DUE_RULES: &[EventDueRule] = &[
         due: DueFromTrigger::OneYearAfter,
         rolls_to_business_day: true,
         description: "Within one year from the decedent's death",
-        source: "html-frozen/1801-2018/guide.html When and Where to File and Pay",
+        source: "rules/forms/1801-v2018/guide.md When and Where to File and Pay",
     },
 ];
 
@@ -663,7 +663,7 @@ pub const FORM_2552_PRIMARY_OFFERING_RULE: EventDueRule = EventDueRule {
     due: DueFromTrigger::DaysAfter(30),
     rolls_to_business_day: true,
     description: "Within 30 days from the date of listing in the LSE (primary offering)",
-    source: "html-frozen/2552-2018/guide.html When and Where to File and Pay",
+    source: "rules/forms/2552-v2018/guide.md When and Where to File and Pay",
 };
 
 /// The due-date rule of an as-needed form, if its return holds a trigger date.
@@ -1029,7 +1029,7 @@ impl DeadlineResolver {
                 reporting_period: ReportingPeriod::Quarterly,
                 // BIR Form 1701Q (January 2018) guidelines, "When and Where
                 // to File": May 15, August 15 and November 15 of the taxable
-                // year (html-frozen/1701q-2018/guide.html;
+                // year (rules/forms/1701q-v2018/guide.md;
                 // rules/forms/1701q-v2018/workflow.json filing_deadlines).
                 description: "Q1: May 15, Q2: Aug 15, Q3: Nov 15",
                 generator: |year, forms, desc, name| {
@@ -1478,7 +1478,7 @@ mod tests {
     /// The 1701Q deadlines as the January 2018 guidelines print them
     /// ("1st quarter On or before May 15 ... 2nd quarter On or before August
     /// 15 ... 3rd quarter On or before November 15 of the current taxable
-    /// year", html-frozen/1701q-2018/guide.html), as the rules corpus records
+    /// year", rules/forms/1701q-v2018/guide.md), as the rules corpus records
     /// them (rules/forms/1701q-v2018/workflow.json filing_deadlines).
     #[test]
     fn form_1701q_quarters_are_due_may_15_august_15_and_november_15() {
@@ -1780,7 +1780,7 @@ mod tests {
     }
 
     /// 1600WP: within 20 days from the withholding date
-    /// (html-frozen/1600wp-2010/guide.html), on the next working day.
+    /// (rules/forms/1600wp-v2010/guide.md), on the next working day.
     #[test]
     fn form_1600wp_is_due_20_days_after_the_withholding() {
         let rule = event_due_rule("1600WP").unwrap();
