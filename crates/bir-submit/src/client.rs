@@ -1143,7 +1143,7 @@ impl Submitter {
         // spent, and nothing sealed, for a send that can't be trusted.
         let list = self.trust_list().await.map_err(not_sent)?;
         let sealing_key = self.sealing_key(&list).await.map_err(not_sent)?;
-        let confirmation_owner_only = self.feed_path_through_file_share(&name).await;
+        let confirmation_owner_only = self.feed_path_through_file_share(name).await;
 
         let ticket = match self
             .signed(
