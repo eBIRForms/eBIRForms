@@ -5,6 +5,7 @@
 //! `FlowStrip` data instead of markup.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -19,7 +20,7 @@ use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
 const MAX_ROWS_PER_PAGE: usize = 20;
 
 /// One column in an overflowing schedule table.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct OverflowColumn {
     pub heading: String,
     pub is_amount: bool,
@@ -28,7 +29,7 @@ pub struct OverflowColumn {
 
 /// One overflowing schedule row with its continuing 1-based row number and
 /// cell values in official column order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct OverflowRow {
     pub row_number: usize,
     pub values: Vec<String>,
@@ -38,7 +39,7 @@ pub struct OverflowRow {
 }
 
 /// All overflowing rows of a single schedule.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct OverflowSchedule {
     pub heading: String,
     pub printed_capacity: usize,
@@ -61,7 +62,7 @@ impl OverflowSchedule {
 
 /// One text cell whose rendered text was shortened with `"..."` at the 6.5 pt
 /// floor, carried onto the plain additional sheet with its full value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct TruncatedEntry {
     pub page_number: usize,
     pub label: String,
@@ -69,7 +70,7 @@ pub struct TruncatedEntry {
 }
 
 /// Structured overflow report for one filled return.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize)]
 pub struct OverflowReport {
     pub schedules: Vec<OverflowSchedule>,
 }
@@ -99,6 +100,63 @@ impl OverflowReport {
         } else {
             Some(self.warning_lines().join("; "))
         }
+    }
+}
+
+impl fmt::Debug for OverflowColumn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowColumn")
+            .field("heading", &self.heading)
+            .field("is_amount", &self.is_amount)
+            .field(
+                "subtotal",
+                &self
+                    .subtotal
+                    .as_deref()
+                    .map(crate::model::RedactedText)
+                    .map(|redacted| format!("{redacted:?}")),
+            )
+            .finish()
+    }
+}
+
+impl fmt::Debug for OverflowRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowRow")
+            .field("row_number", &self.row_number)
+            .field("values_len", &self.values.len())
+            .field("keys", &self.keys)
+            .finish()
+    }
+}
+
+impl fmt::Debug for OverflowSchedule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowSchedule")
+            .field("heading", &crate::model::RedactedText(&self.heading))
+            .field("printed_capacity", &self.printed_capacity)
+            .field("columns_len", &self.columns.len())
+            .field("rows_len", &self.rows.len())
+            .field("has_total", &self.has_total)
+            .finish()
+    }
+}
+
+impl fmt::Debug for TruncatedEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TruncatedEntry")
+            .field("page_number", &self.page_number)
+            .field("label", &crate::model::RedactedText(&self.label))
+            .field("full_text", &crate::model::RedactedText(&self.full_text))
+            .finish()
+    }
+}
+
+impl fmt::Debug for OverflowReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowReport")
+            .field("schedules_len", &self.schedules.len())
+            .finish()
     }
 }
 
@@ -2648,6 +2706,19 @@ pub struct HeaderMetaPub {
     pub tin: String,
     pub taxpayer_name: String,
     pub period: String,
+}
+
+impl fmt::Debug for HeaderMetaPub {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HeaderMetaPub")
+            .field("tin", &crate::model::RedactedText(&self.tin))
+            .field(
+                "taxpayer_name",
+                &crate::model::RedactedText(&self.taxpayer_name),
+            )
+            .field("period", &crate::model::RedactedText(&self.period))
+            .finish()
+    }
 }
 
 pub fn extract_header_meta_pub(slug: &str, fields: &BTreeMap<String, String>) -> HeaderMetaPub {

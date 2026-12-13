@@ -4,12 +4,14 @@
 //! main fill. They use geometric sheet data only: no markup parser and no
 //! browser text layout.
 
+use std::fmt;
+
 use crate::model::*;
 use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
 
 /// BIR's receipt confirmation, printed as one more page after the form.
 /// `body_html` must already be sanitised by the caller, as in the HTML path.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ReceiptPage {
     pub filename: String,
     pub subject: String,
@@ -23,6 +25,31 @@ pub struct ReceiptPage {
     pub authentication_line: Option<String>,
     pub body_text: String,
     pub body_html: Option<String>,
+}
+
+impl fmt::Debug for ReceiptPage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ReceiptPage")
+            .field("filename", &crate::model::RedactedText(&self.filename))
+            .field("subject", &crate::model::RedactedText(&self.subject))
+            .field("from", &crate::model::RedactedText(&self.from))
+            .field("to", &crate::model::RedactedText(&self.to))
+            .field(
+                "received_at",
+                &crate::model::RedactedText(&self.received_at),
+            )
+            .field(
+                "email_received_at",
+                &self.email_received_at.as_ref().map(|_| "<redacted>"),
+            )
+            .field(
+                "authentication_line",
+                &self.authentication_line.as_ref().map(|_| "<redacted>"),
+            )
+            .field("body_text", &crate::model::RedactedText(&self.body_text))
+            .field("body_html", &self.body_html.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

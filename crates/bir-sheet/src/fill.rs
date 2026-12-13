@@ -1,10 +1,12 @@
 //! SheetData -> FilledSheet print fill, ported from the frozen-HTML oracle.
 //!
 //! The fill consumes only committed sheet data and the writer map. Overflow
-//! continuation and band pagination stay behind the flow-strip seam; official
-//! page overflow rectangles and wrapped/truncated text are part of this fill.
+//! continuation and band rows are generated through the flow-strip seam;
+//! official page overflow rectangles and wrapped/truncated text are part of
+//! this fill.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use crate::SheetDataError;
 use crate::derived::{DerivedJoinOp, WriterRewrite};
@@ -34,8 +36,54 @@ const PRINT_FONT_FLOOR_SLUGS: [&str; 8] = [
     "2550q-2024",
 ];
 
-/// Fill one committed sheet with writer values.
+/// Fill one committed sheet with writer values, including continuation flow
+/// pages for schedule rows that do not fit on the official sheets.
 pub fn fill(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+) -> Result<FilledSheet, SheetDataError> {
+    let mut filled = fill_pages(data, fields)?;
+    append_continuation_strips(data, fields, &mut filled)?;
+    filled.validate()?;
+    Ok(filled)
+}
+
+fn append_continuation_strips(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    filled: &mut FilledSheet,
+) -> Result<(), SheetDataError> {
+    let report =
+        crate::continuation::detect_overflow(data, fields).map_err(SheetDataError::Validation)?;
+    let Some(first_page) = data.papers.first().and_then(|paper| paper.pages.first()) else {
+        return Ok(());
+    };
+    let band_output =
+        crate::band_continuation::build_band_continuation_strips(data, fields, &report)
+            .map_err(SheetDataError::Validation)?;
+    let truncated_entries = collect_truncated_entries(data, fields, filled, &band_output.strips);
+    if report.is_empty() && truncated_entries.is_empty() {
+        return Ok(());
+    }
+    let fallback_report = crate::continuation::OverflowReport {
+        schedules: band_output.fallback_schedules,
+    };
+    let mut strips = band_output.strips;
+    strips.extend(crate::continuation::plain_continuation_strips(
+        data,
+        fields,
+        &fallback_report,
+        &truncated_entries,
+        first_page.width,
+        first_page.height,
+    ));
+    if let Some(paper) = filled.papers.last_mut() {
+        paper.strips.extend(strips);
+    }
+    Ok(())
+}
+
+pub(crate) fn fill_pages(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<FilledSheet, SheetDataError> {
@@ -170,6 +218,335 @@ pub fn unprinted_keys(
         .collect())
 }
 
+fn entry_normalized(text: &str) -> String {
+    text.chars()
+        .filter(|ch| ch.is_ascii_alphanumeric())
+        .map(|ch| ch.to_ascii_uppercase())
+        .collect()
+}
+
+fn warning_value_matches(value: &str, printed_norm: &str, truncated: bool) -> bool {
+    let value_norm = entry_normalized(value);
+    if truncated {
+        value_norm.len() > printed_norm.len() && value_norm.starts_with(printed_norm)
+    } else {
+        value_norm == printed_norm
+    }
+}
+
+fn full_value_for_warning(
+    fields: &BTreeMap<String, String>,
+    preferred_keys: &[String],
+    printed: &str,
+    truncated: bool,
+) -> Option<String> {
+    let printed = if truncated {
+        printed.trim_end_matches('.').trim_end()
+    } else {
+        printed.trim()
+    };
+    let printed_norm = entry_normalized(printed);
+    if printed_norm.len() < 2 {
+        return None;
+    }
+    for key in preferred_keys {
+        if let Some(value) = fields.get(key)
+            && !value.trim().is_empty()
+            && warning_value_matches(value.trim(), &printed_norm, truncated)
+        {
+            return Some(value.clone());
+        }
+    }
+    let mut best: Option<(usize, &str)> = None;
+    for raw_value in fields.values() {
+        let value = raw_value.trim();
+        if value.len() <= printed.trim().len() && truncated {
+            continue;
+        }
+        if warning_value_matches(value, &printed_norm, truncated)
+            && best.is_none_or(|(len, _)| entry_normalized(value).len() > len)
+        {
+            best = Some((entry_normalized(value).len(), raw_value.as_str()));
+        }
+    }
+    best.map(|(_, value)| value.to_string())
+}
+
+fn add_target_key(map: &mut BTreeMap<String, Vec<String>>, target: &str, writer_key: &str) {
+    let keys = map.entry(target.to_string()).or_default();
+    if !keys.iter().any(|key| key == writer_key) {
+        keys.push(writer_key.to_string());
+    }
+}
+
+fn writer_keys_by_target(data: &SheetData) -> BTreeMap<String, Vec<String>> {
+    let mut map = BTreeMap::new();
+    for join in &data.writer_cells.joins {
+        for id in &join.html_ids {
+            add_target_key(&mut map, id, &join.writer_key);
+        }
+    }
+    for join in &data.writer_cells.peso_joins {
+        for id in &join.html_ids {
+            add_target_key(&mut map, id, &join.writer_key);
+        }
+    }
+    for join in &data.writer_cells.xbox_joins {
+        for id in &join.html_ids {
+            add_target_key(&mut map, id, &join.writer_key);
+        }
+    }
+    for join in &data.writer_cells.money_joins {
+        for cells in &join.cells {
+            add_target_key(&mut map, &cells.peso_html_id, &join.writer_key);
+            if let Some(id) = &cells.cent_html_id {
+                add_target_key(&mut map, id, &join.writer_key);
+            }
+            if let Some(id) = &cells.decimal_html_id {
+                add_target_key(&mut map, id, &join.writer_key);
+            }
+        }
+    }
+    for join in &data.writer_cells.date_joins {
+        add_target_key(&mut map, &join.mm_html_id, &join.writer_key);
+        if let Some(id) = &join.dd_html_id {
+            add_target_key(&mut map, id, &join.writer_key);
+        }
+        add_target_key(&mut map, &join.yyyy_html_id, &join.writer_key);
+    }
+    for join in &data.writer_cells.derived_joins {
+        add_target_key(&mut map, &join.html_id, &join.writer_key);
+    }
+    map
+}
+
+fn remember_printed_label(map: &mut BTreeMap<String, String>, id: &str, printed: Option<&String>) {
+    if let Some(printed) = printed.filter(|printed| !printed.trim().is_empty()) {
+        map.entry(id.to_string())
+            .or_insert_with(|| printed.trim().to_string());
+    }
+}
+
+fn printed_label_map(data: &SheetData) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    for join in &data.writer_cells.joins {
+        for id in &join.html_ids {
+            remember_printed_label(&mut map, id, join.printed.as_ref());
+        }
+    }
+    for join in &data.writer_cells.peso_joins {
+        for id in &join.html_ids {
+            remember_printed_label(&mut map, id, join.printed.as_ref());
+        }
+    }
+    for join in &data.writer_cells.xbox_joins {
+        for id in &join.html_ids {
+            remember_printed_label(&mut map, id, join.printed.as_ref());
+        }
+    }
+    for join in &data.writer_cells.money_joins {
+        for cells in &join.cells {
+            remember_printed_label(&mut map, &cells.peso_html_id, join.printed.as_ref());
+            if let Some(id) = &cells.cent_html_id {
+                remember_printed_label(&mut map, id, join.printed.as_ref());
+            }
+            if let Some(id) = &cells.decimal_html_id {
+                remember_printed_label(&mut map, id, join.printed.as_ref());
+            }
+        }
+    }
+    for join in &data.writer_cells.date_joins {
+        remember_printed_label(&mut map, &join.mm_html_id, join.printed.as_ref());
+        if let Some(id) = &join.dd_html_id {
+            remember_printed_label(&mut map, id, join.printed.as_ref());
+        }
+        remember_printed_label(&mut map, &join.yyyy_html_id, join.printed.as_ref());
+    }
+    map
+}
+
+fn format_printed_label(raw: &str) -> String {
+    let text = raw.trim();
+    if let Some(stripped) = text.strip_suffix(')')
+        && let Some(open) = stripped.rfind(" (")
+    {
+        let col = stripped[..open].trim();
+        let context = stripped[open + 2..].trim();
+        if let Some(row_pos) = context.find(" row ") {
+            let schedule = context[..row_pos].trim();
+            let row_part = context[row_pos + 1..].trim();
+            if !schedule.is_empty() && !col.is_empty() {
+                return format!("{schedule}, {row_part}, {col}");
+            }
+        }
+    }
+    if text.starts_with("Schedule ")
+        && let Some(row_pos) = text.find(" row ")
+    {
+        let schedule = text[..row_pos].trim();
+        let after_row = &text[row_pos + 5..];
+        let digits = after_row
+            .bytes()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        if digits > 0 {
+            let row = &after_row[..digits];
+            let column = after_row[digits..].trim();
+            if !column.is_empty() {
+                return format!("{schedule}, row {row}, {column}");
+            }
+        }
+    }
+    if let Some(after_part) = text.strip_prefix("Part ") {
+        let mut tokens = after_part.splitn(3, ' ');
+        if let (Some(roman), Some(item), Some(rest)) = (tokens.next(), tokens.next(), tokens.next())
+            && item
+                .bytes()
+                .next()
+                .is_some_and(|byte| byte.is_ascii_digit())
+        {
+            return format!("Part {roman}, Item {item} — {}", rest.trim());
+        }
+    }
+    if let Some((first, rest)) = text.split_once(' ')
+        && first
+            .bytes()
+            .next()
+            .is_some_and(|byte| byte.is_ascii_digit())
+        && first.len() <= 4
+        && !rest.trim().is_empty()
+    {
+        return format!("Item {first} — {}", rest.trim());
+    }
+    text.to_string()
+}
+
+fn nearest_printed_caption(captions: &[TextData], cell: &CellData) -> Option<String> {
+    let mut best: Option<(f64, &str)> = None;
+    let mut fallback: Option<(f64, &str)> = None;
+    for caption in captions {
+        let text = caption.text.trim();
+        if text.len() < 2 || !text.chars().any(|ch| ch.is_ascii_alphabetic()) {
+            continue;
+        }
+        let dx = cell.x - caption.x;
+        let dy = cell.y - caption.y;
+        let distance = dx.abs() * 0.5 + dy.abs();
+        if fallback
+            .as_ref()
+            .is_none_or(|(best_distance, _)| distance < *best_distance)
+        {
+            fallback = Some((distance, text));
+        }
+        if dy >= -4.0
+            && dx >= -12.0
+            && best
+                .as_ref()
+                .is_none_or(|(best_distance, _)| distance < *best_distance)
+        {
+            best = Some((distance, text));
+        }
+    }
+    best.or(fallback).map(|(_, text)| text.to_string())
+}
+
+fn scan_truncated_page_cells(
+    labels: &BTreeMap<String, String>,
+    target_keys: &BTreeMap<String, Vec<String>>,
+    fields: &BTreeMap<String, String>,
+    captions: &[TextData],
+    cells: &[crate::model::FilledCell],
+    page_number: usize,
+    entries: &mut Vec<crate::continuation::TruncatedEntry>,
+) {
+    for cell in cells {
+        for run in &cell.runs {
+            let printed = run.text.text.trim();
+            if printed.is_empty() {
+                continue;
+            }
+            let truncated = printed.contains("...");
+            let small = run.text.size < 5.0;
+            if !truncated && !small {
+                continue;
+            }
+            let mut preferred = target_keys.get(&cell.cell.id).cloned().unwrap_or_default();
+            for input in cell.cell.inputs.iter().chain(
+                cell.cell
+                    .comb_slots
+                    .iter()
+                    .filter_map(|slot| slot.input.as_ref()),
+            ) {
+                if let Some(keys) = target_keys.get(&input.id) {
+                    preferred.extend(keys.iter().cloned());
+                }
+                if fields.contains_key(&input.name) {
+                    preferred.push(input.name.clone());
+                }
+            }
+            let Some(full_text) = full_value_for_warning(fields, &preferred, printed, truncated)
+            else {
+                continue;
+            };
+            if full_text.trim().is_empty() {
+                continue;
+            }
+            let label = labels
+                .get(&cell.cell.id)
+                .map(|label| format_printed_label(label))
+                .or_else(|| nearest_printed_caption(captions, &cell.cell))
+                .unwrap_or_else(|| "Form entry".to_string());
+            entries.push(crate::continuation::TruncatedEntry {
+                page_number,
+                label,
+                full_text,
+            });
+            break;
+        }
+    }
+}
+
+fn collect_truncated_entries(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    filled: &FilledSheet,
+    band_strips: &[crate::model::FlowStrip],
+) -> Vec<crate::continuation::TruncatedEntry> {
+    let labels = printed_label_map(data);
+    let target_keys = writer_keys_by_target(data);
+    let rewritten = rewritten_fields(data, fields);
+    let fields = &rewritten;
+    let mut entries = Vec::new();
+    let mut page_number = 0usize;
+    for paper in &filled.papers {
+        for page in &paper.pages {
+            page_number += 1;
+            scan_truncated_page_cells(
+                &labels,
+                &target_keys,
+                fields,
+                &page.captions,
+                &page.cells,
+                page_number,
+                &mut entries,
+            );
+        }
+    }
+    for strip in band_strips {
+        page_number += 1;
+        scan_truncated_page_cells(
+            &labels,
+            &target_keys,
+            fields,
+            &strip.captions,
+            &strip.cells,
+            page_number,
+            &mut entries,
+        );
+    }
+    entries
+}
+
 fn rewritten_fields(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
@@ -243,11 +620,34 @@ struct CellWork {
     rect_value: String,
 }
 
+impl fmt::Debug for CellWork {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CellWork")
+            .field("cell_id", &self.cell.id)
+            .field("paper", &self.paper)
+            .field("page", &self.page)
+            .field("runs", &self.runs)
+            .field("converted_amount", &self.converted_amount)
+            .field("rect_value", &crate::model::RedactedText(&self.rect_value))
+            .finish()
+    }
+}
+
 struct FillPass<'a> {
     data: &'a SheetData,
     fields: BTreeMap<String, String>,
     cells: BTreeMap<String, CellWork>,
     input_cells: BTreeMap<String, String>,
+}
+
+impl fmt::Debug for FillPass<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FillPass")
+            .field("fields_len", &self.fields.len())
+            .field("cells_len", &self.cells.len())
+            .field("input_cells_len", &self.input_cells.len())
+            .finish()
+    }
 }
 
 impl<'a> FillPass<'a> {
@@ -2134,10 +2534,27 @@ impl<'a> FillPass<'a> {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) enum CellFill {
     Boxes(String, String),
     Plain(String, f64),
+}
+
+impl fmt::Debug for CellFill {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Boxes(_, line) => f
+                .debug_tuple("Boxes")
+                .field(&"<writer-key>")
+                .field(&crate::model::RedactedText(line))
+                .finish(),
+            Self::Plain(text, size) => f
+                .debug_tuple("Plain")
+                .field(&crate::model::RedactedText(text))
+                .field(size)
+                .finish(),
+        }
+    }
 }
 
 pub(crate) enum MoneyComb {
@@ -2151,11 +2568,21 @@ pub(crate) enum PesoPrint {
     Rect(String),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct PlainTextFit {
     text: String,
     font_size_pt: f64,
     two_lines: bool,
+}
+
+impl fmt::Debug for PlainTextFit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PlainTextFit")
+            .field("text", &crate::model::RedactedText(&self.text))
+            .field("font_size_pt", &self.font_size_pt)
+            .field("two_lines", &self.two_lines)
+            .finish()
+    }
 }
 
 fn raw_cell_id_key(key: &str) -> bool {
@@ -3704,4 +4131,46 @@ fn join_lines(lines: &[String], slots: &[usize]) -> String {
         previous = Some(i);
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fill_pass_debug_masks_planted_writer_values() {
+        const PLANTED: &str = "planted-taxpayer-value-123-456-789";
+        let sheet = crate::embedded_sheet("1700-2018").expect("embedded sheet");
+        let mut fields = BTreeMap::new();
+        fields.insert("frm1700:txtPg1I10Email".to_string(), PLANTED.to_string());
+        let mut pass = FillPass::new(&sheet, &fields);
+        if let Some(work) = pass.cells.values_mut().next() {
+            work.rect_value = PLANTED.to_string();
+        }
+        let debug = format!("{pass:?}");
+        assert!(
+            !debug.contains(PLANTED),
+            "FillPass exposes a value: {debug}"
+        );
+        let cell_debug = format!("{:?}", pass.cells.values().next().expect("cell"));
+        assert!(
+            !cell_debug.contains(PLANTED),
+            "CellWork exposes a value: {cell_debug}"
+        );
+
+        let fill_debug = format!(
+            "{:?} {:?} {:?}",
+            CellFill::Boxes("writer-key".to_string(), PLANTED.to_string()),
+            CellFill::Plain(PLANTED.to_string(), 8.0),
+            PlainTextFit {
+                text: PLANTED.to_string(),
+                font_size_pt: 8.0,
+                two_lines: false,
+            }
+        );
+        assert!(
+            !fill_debug.contains(PLANTED),
+            "fill plan output exposes a value: {fill_debug}"
+        );
+    }
 }

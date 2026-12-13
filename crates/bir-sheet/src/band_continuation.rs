@@ -5,6 +5,7 @@
 //! geometry directly and emits filled flow strips in one pass.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use crate::bands::{BandRectData, BandTemplateData, BandTextRole};
 use crate::continuation::{OverflowReport, OverflowSchedule, parse_schedule_row_and_column_pub};
@@ -16,10 +17,19 @@ const SECTION_GAP_PT: f64 = 10.0;
 
 /// Output of band continuation production. Schedules whose columns cannot all
 /// be matched to committed bands remain for the plain continuation renderer.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct BandContinuationOutput {
     pub strips: Vec<FlowStrip>,
     pub fallback_schedules: Vec<OverflowSchedule>,
+}
+
+impl fmt::Debug for BandContinuationOutput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BandContinuationOutput")
+            .field("strips_len", &self.strips.len())
+            .field("fallback_schedules_len", &self.fallback_schedules.len())
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

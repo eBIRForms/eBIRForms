@@ -3,7 +3,8 @@
 //! `BIR_SHEET_GOLDEN_UPDATE=1 cargo test -p bir-sheet --test golden_fill`
 //! regenerates the committed JSON. Without that variable the test only checks
 //! the captures. Empty untouched boxes are omitted; every non-empty printed
-//! piece and every effective font size is retained.
+//! piece and every effective font size is retained. The same oracle documents
+//! also pin the total output page count after continuation pagination.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -330,20 +331,28 @@ fn golden_cells(document: &str) -> BTreeMap<String, GoldenCell> {
         .collect()
 }
 
-fn oracle(sample: &bir_sheet_test_fixtures::PrintMapSample) -> Result<GoldenSample, String> {
+struct OracleCapture {
+    golden: GoldenSample,
+    page_count: usize,
+}
+
+fn oracle(sample: &bir_sheet_test_fixtures::PrintMapSample) -> Result<OracleCapture, String> {
     let document = bir_print::frozen_html::filled_document(sample.slug, &sample.fields)?;
-    Ok(GoldenSample {
-        schema_version: 1,
-        slug: sample.slug.to_string(),
-        sample: sample.sample.clone(),
-        unprinted_keys: bir_print::frozen_html::unprinted_keys(sample.slug, &sample.fields)?,
-        cells: golden_cells(&document),
+    Ok(OracleCapture {
+        golden: GoldenSample {
+            schema_version: 1,
+            slug: sample.slug.to_string(),
+            sample: sample.sample.clone(),
+            unprinted_keys: bir_print::frozen_html::unprinted_keys(sample.slug, &sample.fields)?,
+            cells: golden_cells(&document),
+        },
+        page_count: document.matches("<div class=\"page").count(),
     })
 }
 
 fn oracle_samples(
     samples: &[bir_sheet_test_fixtures::PrintMapSample],
-) -> Vec<Result<GoldenSample, String>> {
+) -> Vec<Result<OracleCapture, String>> {
     let workers = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
@@ -392,11 +401,13 @@ fn html_oracle_goldens_are_current() {
 
     let results = oracle_samples(&samples);
     let mut failures = Vec::new();
+    let mut page_count_failures = Vec::new();
     let mut paths = BTreeSet::new();
     for (sample, result) in samples.iter().zip(results) {
-        let actual = result.unwrap_or_else(|error| {
+        let capture = result.unwrap_or_else(|error| {
             panic!("{} {} oracle failed: {error}", sample.slug, sample.sample)
         });
+        let actual = capture.golden;
         let path = golden_path(&root, sample.slug, &sample.sample);
         assert!(
             paths.insert(path.clone()),
@@ -414,12 +425,33 @@ fn html_oracle_goldens_are_current() {
         if expected != json {
             failures.push(format!("{} {}", sample.slug, sample.sample));
         }
+
+        let sheet = bir_sheet::embedded_sheet(sample.slug).unwrap_or_else(|error| {
+            panic!("{} {} sheet load: {error}", sample.slug, sample.sample)
+        });
+        let filled = bir_sheet::fill_sheet(&sheet, &sample.fields)
+            .unwrap_or_else(|error| panic!("{} {} fill: {error}", sample.slug, sample.sample));
+        let native_pages = bir_sheet::layout(&filled)
+            .unwrap_or_else(|error| panic!("{} {} layout: {error}", sample.slug, sample.sample))
+            .len();
+        if native_pages != capture.page_count {
+            page_count_failures.push(format!(
+                "{} {}: native {native_pages}, oracle {}",
+                sample.slug, sample.sample, capture.page_count
+            ));
+        }
     }
     assert!(
         failures.is_empty(),
         "{} goldens differ; regenerate with BIR_SHEET_GOLDEN_UPDATE=1: {}",
         failures.len(),
         failures.join(", ")
+    );
+    assert!(
+        page_count_failures.is_empty(),
+        "{} page-count mismatches:\n{}",
+        page_count_failures.len(),
+        page_count_failures.join("\n")
     );
 }
 
