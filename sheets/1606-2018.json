@@ -58035,6 +58035,14 @@
         "writer_key": "frm1606:txtTax",
         "cells": [
           {
+            "peso_html_id": "p1c70",
+            "cent_html_id": "p1c72",
+            "decimal_html_id": null,
+            "point_slot": false,
+            "peso_catalog_id": null,
+            "cent_catalog_id": null
+          },
+          {
             "peso_html_id": "p2c131",
             "cent_html_id": "p2c133",
             "decimal_html_id": null,
