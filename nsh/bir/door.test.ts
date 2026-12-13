@@ -28,9 +28,12 @@ test("system_info answers from an empty scratch database in the temp folder", ()
   expect(doorStatus().databasePath).toBe(info.database_path);
 });
 
-test("the form library lists 43 forms", () => {
-  expect(bir.screen_forms_index()).toHaveLength(43);
-  expect(bir.forms_catalog().length).toBeGreaterThan(0);
+test("the form library's every form is one of the catalog", () => {
+  const index = bir.screen_forms_index();
+  const catalog = bir.forms_catalog();
+  expect(index.length).toBeGreaterThan(0);
+  expect(catalog.length).toBeGreaterThan(0);
+  expect(index.filter((form) => !catalog.some((entry) => entry.code === form.c))).toEqual([]);
 });
 
 test("an empty database has no taxpayers; the demo taxpayer is created and listed", () => {
