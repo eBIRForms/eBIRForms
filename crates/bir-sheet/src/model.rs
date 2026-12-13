@@ -215,10 +215,12 @@ fn validate_cell(
                     "{slot_path}: slot geometry must be finite with positive width and height"
                 ));
             }
-            if !slot.input.id.is_empty() {
-                targets.insert(slot.input.id.clone());
+            if let Some(input) = &slot.input {
+                if !input.id.is_empty() {
+                    targets.insert(input.id.clone());
+                }
+                validate_input(input, &slot_path, ids, enforce_unique_ids, errors);
             }
-            validate_input(&slot.input, &slot_path, ids, enforce_unique_ids, errors);
         }
         if cell.comb_slots.len() > 1 {
             let mut advances: Vec<f64> = cell
@@ -748,6 +750,8 @@ pub struct CombData {
 
 /// One comb slot. Its box is page-absolute, the same frame as the owning
 /// cell and every text run; consumers must not add the cell origin again.
+/// `input` is `None` for a printed or caption-covered slot the fill cannot
+/// use; the box remains because it is part of the visible comb geometry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CombSlotData {
@@ -756,7 +760,7 @@ pub struct CombSlotData {
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    pub input: InputData,
+    pub input: Option<InputData>,
 }
 
 /// The geometry-independent input data the fill needs. `inset` is the input's

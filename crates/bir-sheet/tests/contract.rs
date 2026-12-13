@@ -493,7 +493,7 @@ fn comb_cell() -> CellData {
                 y: 70.0,
                 w: 9.0,
                 h: 10.0,
-                input: input(0),
+                input: Some(input(0)),
             },
             CombSlotData {
                 index: 1,
@@ -501,7 +501,7 @@ fn comb_cell() -> CellData {
                 y: 70.0,
                 w: 9.0,
                 h: 10.0,
-                input: input(1),
+                input: Some(input(1)),
             },
             CombSlotData {
                 index: 2,
@@ -509,7 +509,7 @@ fn comb_cell() -> CellData {
                 y: 70.0,
                 w: 9.0,
                 h: 10.0,
-                input: input(2),
+                input: Some(input(2)),
             },
             CombSlotData {
                 index: 3,
@@ -517,7 +517,7 @@ fn comb_cell() -> CellData {
                 y: 70.0,
                 w: 9.0,
                 h: 10.0,
-                input: input(3),
+                input: None,
             },
         ],
     }

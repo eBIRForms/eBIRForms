@@ -157,7 +157,9 @@ fn validate_cell(
                 }
                 previous_xy = Some((x, y));
             }
-            if let Some(input) = slot_object.get("input") {
+            if let Some(input) = slot_object.get("input")
+                && !input.is_null()
+            {
                 collect_input_id(input, &slot_path, ids, targets, errors);
             }
         }

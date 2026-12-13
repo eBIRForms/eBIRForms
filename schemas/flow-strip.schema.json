@@ -497,7 +497,14 @@
           "exclusiveMinimum": 0
         },
         "input": {
-          "$ref": "#/$defs/input"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/input"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
