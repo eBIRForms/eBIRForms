@@ -2294,7 +2294,7 @@ class AccountsMockTests(unittest.TestCase):
             write(folder, "one.wants", "wait_until --timeout-ms 100 gate-root\n")
             suite = suite_of(folder, [{"name": "one", "file": "one.wants"}])
             problems = "\n".join(E2E.check_suite({**suite, "needs_accounts": "mock"}))
-            self.assertIn('suite "needs_accounts" is dropped', problems)
+            self.assertIn('suite "needs_accounts" belongs to a recipe entry', problems)
 
     def test_a_bad_accounts_list_is_the_validation_error_not_a_crash(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -2321,6 +2321,19 @@ class AccountsMockTests(unittest.TestCase):
             self.assertIn("cannot run in --accounts test", out.getvalue())
             self.assertIn("0 problem(s)", out.getvalue())
             self.assertNotIn("FAIL", out.getvalue())
+
+    def test_check_in_test_mode_still_fails_a_mock_suite_with_a_real_problem(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "one.wants", "wait_until --timeout-ms 100 gate-root\n")
+            suite = write(folder, "mock-only.json", json.dumps({"v": 1, "accounts": "mock", "recipes": [
+                {"name": "one", "file": "one.wants", "needs_accounts": ["mock", 7]}]}))
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", accounts="test"), 1)
+            self.assertIn("cannot run in --accounts test", out.getvalue())
+            self.assertIn("FAIL", out.getvalue())
+            self.assertIn("needs_accounts is one of bypass, mock, test", out.getvalue())
+            self.assertIn("1 problem(s)", out.getvalue())
 
     def test_a_run_with_every_proof_entry_skipped_fails(self):
         suite = {"recipes": [

@@ -1483,7 +1483,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     if suite_accounts is not None and not valid_account_modes(suite_accounts):
         problems.append('suite "accounts" is one of bypass, mock, test, or a non-empty list of them')
     if suite.get("needs_accounts") is not None:
-        problems.append('suite "needs_accounts" is dropped: needs_accounts belongs to a recipe entry')
+        problems.append('suite "needs_accounts" belongs to a recipe entry, not the suite')
     base = suite["_dir"]
     plant = suite.get("plant")
     if plant is not None:
@@ -1552,6 +1552,13 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         allowed_accounts = wanted_accounts if isinstance(wanted_accounts, list) else [wanted_accounts] if wanted_accounts else []
         if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
             problems.append(f"{where}: accounts names an unknown accounts mode")
+        needed_accounts = entry.get("needs_accounts")
+        valid_modes = ("bypass", "mock", "test")
+        valid = isinstance(needed_accounts, str) and needed_accounts in valid_modes
+        valid = valid or (isinstance(needed_accounts, list) and bool(needed_accounts) and
+                          all(isinstance(mode, str) and mode in valid_modes for mode in needed_accounts))
+        if needed_accounts is not None and not valid:
+            problems.append(f"{where}: needs_accounts is one of bypass, mock, test, or a non-empty list of them")
         if infer_entry_modes:
             if accounts == "bypass":
                 entry_accounts = entry_check_accounts(suite, entry)
@@ -1684,13 +1691,6 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 cli_key = "send_needs_cli" if file in send_files else "needs_cli"
                 problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"{cli_key}\": \"0.4.1\" "
                                 "with a fallback")
-        needed_accounts = entry.get("needs_accounts")
-        valid_modes = ("bypass", "mock", "test")
-        valid = isinstance(needed_accounts, str) and needed_accounts in valid_modes
-        valid = valid or (isinstance(needed_accounts, list) and bool(needed_accounts) and
-                          all(isinstance(mode, str) and mode in valid_modes for mode in needed_accounts))
-        if needed_accounts is not None and not valid:
-            problems.append(f"{where}: needs_accounts is one of bypass, mock, test, or a non-empty list of them")
         may_scroll = entry.get("may_scroll")
         lists = may_scroll.values() if isinstance(may_scroll, dict) else [may_scroll] if may_scroll is not None else []
         known_ids = set()
@@ -3467,12 +3467,14 @@ def check(suite_name, cli, accounts="bypass"):
             note_reason = f"it needs --accounts {wanted_text}"
         elif accounts != "mock" and suite_needs_mock_accounts(suite):
             note_reason = "it needs --accounts mock"
+    problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
     if note_reason:
         print(f"note  the suite cannot run in --accounts {accounts}: {note_reason}")
+        for problem in problems:
+            print("FAIL  " + problem)
         print(f"{suite['_path'].name}: {len(suite['recipes'])} recipes, 0 files validated by gpui-agent-cli "
-              f"{installed_cli_version(cli) or '?'}, 0 problem(s)")
-        return 0
-    problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
+              f"{installed_cli_version(cli) or '?'}, {len(problems)} problem(s)")
+        return 1 if problems else 0
     cli_version = installed_cli_version(cli)
     validated = 0
     if shutil.which(cli) or Path(cli).exists():
