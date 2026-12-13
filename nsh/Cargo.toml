@@ -81,7 +81,7 @@ nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev 
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Shell"] }
-windows = { version = "0.62", features = ["Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_System_WinRT", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Security_Credentials_UI", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_System_WinRT", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 # Windows Hello for "Use this computer's login" (src/os_login/windows.rs): the IAsyncOperation the interop call
 # returns lives in windows-future, which windows 0.62 uses but does not re-export.
 windows-future = "0.3"
@@ -197,6 +197,8 @@ nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows" }
 # Tests keep out of the real data folder and keychain (bir-core's test-build rule).
 bir-core = { path = "../crates/bir-core", default-features = false, features = ["test-support"] }
 futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["png"] }
 temp-env = "0.3"
 tempfile = "3"
 tracing-subscriber = "0.3"
+zip = { version = "2.6", default-features = false, features = ["deflate-flate2"] }

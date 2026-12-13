@@ -643,7 +643,7 @@ mod tests {
             "y": 40.0,
             "w": 180.0,
             "h": 3.0,
-            "fill": "#000000",
+            "fill": "#0000ff",
             "stroke": "none",
             "stroke_width": 0.0,
             "matrix": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
@@ -652,6 +652,416 @@ mod tests {
         PageOps {
             size_pt: [595.28, 841.89],
             ops: vec![rect],
+        }
+    }
+
+    fn await_operation<T: windows::core::RuntimeType>(
+        operation: windows_future::IAsyncOperation<T>,
+    ) -> Result<T, String> {
+        futures::executor::block_on(async { operation.await })
+            .map_err(|error| format!("A Windows asynchronous operation failed: {error}"))
+    }
+
+    fn await_action(action: windows_future::IAsyncAction) -> Result<(), String> {
+        futures::executor::block_on(async { action.await })
+            .map_err(|error| format!("A Windows asynchronous action failed: {error}"))
+    }
+
+    /// Rasterizes every page of a PDF through Windows' own PDF renderer. The proof uses the same renderer for the
+    /// native and driver-written PDFs, so differences in their page structure and pixels are not hidden by two
+    /// different PDF engines.
+    fn render_pdf_pages(
+        path: &std::path::Path,
+        width_px: u32,
+        height_px: u32,
+    ) -> Result<Vec<image::RgbaImage>, String> {
+        use windows::Data::Pdf::{PdfDocument, PdfPageRenderOptions};
+        use windows::Storage::StorageFile;
+        use windows::Storage::Streams::{DataReader, InMemoryRandomAccessStream};
+        use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
+
+        // SAFETY: test-thread initialization of the Windows Runtime. A repeated initialization is a harmless
+        // success status; initialization is left balanced by the process because cargo owns the test threads.
+        unsafe {
+            let _ = RoInitialize(RO_INIT_MULTITHREADED);
+        }
+        let file = await_operation(
+            StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))
+                .map_err(|error| format!("The PDF could not be opened: {error}"))?,
+        )?;
+        let document = await_operation(
+            PdfDocument::LoadFromFileAsync(&file)
+                .map_err(|error| format!("The PDF could not be read: {error}"))?,
+        )?;
+        let count = document
+            .PageCount()
+            .map_err(|error| format!("The PDF page count could not be read: {error}"))?;
+        let mut pages = Vec::new();
+        for index in 0..count {
+            let page = document
+                .GetPage(index)
+                .map_err(|error| format!("PDF page {} could not be read: {error}", index + 1))?;
+            let options = PdfPageRenderOptions::new()
+                .map_err(|error| format!("The PDF render options could not be made: {error}"))?;
+            options
+                .SetDestinationWidth(width_px)
+                .map_err(|error| format!("The PDF render width was refused: {error}"))?;
+            options
+                .SetDestinationHeight(height_px)
+                .map_err(|error| format!("The PDF render height was refused: {error}"))?;
+            let stream = InMemoryRandomAccessStream::new()
+                .map_err(|error| format!("A PDF render stream could not be made: {error}"))?;
+            await_action(
+                page.RenderWithOptionsToStreamAsync(&stream, &options)
+                    .map_err(|error| format!("PDF page {} could not be rendered: {error}", index + 1))?,
+            )?;
+            let size = stream
+                .Size()
+                .map_err(|error| format!("The rendered PDF stream size was refused: {error}"))?;
+            if size == 0 || size > u64::from(u32::MAX) {
+                return Err(format!("PDF page {} rendered to {size} bytes", index + 1));
+            }
+            let input = stream
+                .GetInputStreamAt(0)
+                .map_err(|error| format!("The rendered PDF stream could not be read: {error}"))?;
+            let reader = DataReader::CreateDataReader(&input)
+                .map_err(|error| format!("A rendered PDF reader could not be made: {error}"))?;
+            let loaded = await_operation(
+                reader
+                    .LoadAsync(size as u32)
+                    .map_err(|error| format!("The rendered PDF bytes could not load: {error}"))?,
+            )?;
+            let mut bytes = vec![0u8; loaded as usize];
+            reader
+                .ReadBytes(&mut bytes)
+                .map_err(|error| format!("The rendered PDF bytes could not be read: {error}"))?;
+            let rendered = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+                .map_err(|error| format!("The PDF render was not a PNG: {error}"))?
+                .to_rgba8();
+            if rendered.dimensions() != (width_px, height_px) {
+                return Err(format!(
+                    "PDF page {} rendered at {:?}, not {width_px}x{height_px}",
+                    index + 1,
+                    rendered.dimensions()
+                ));
+            }
+            pages.push(rendered);
+        }
+        Ok(pages)
+    }
+
+    fn rgba_stats(left: &image::RgbaImage, right: &image::RgbaImage) -> (f64, f64, u8) {
+        assert_eq!(left.dimensions(), right.dimensions());
+        let mut absolute = 0u64;
+        let mut squared = 0u64;
+        let mut maximum = 0u8;
+        let mut channels = 0u64;
+        for (a, b) in left.as_raw().chunks_exact(4).zip(right.as_raw().chunks_exact(4)) {
+            for channel in 0..3 {
+                let difference = a[channel].abs_diff(b[channel]);
+                absolute += u64::from(difference);
+                squared += u64::from(difference) * u64::from(difference);
+                maximum = maximum.max(difference);
+                channels += 1;
+            }
+        }
+        (
+            absolute as f64 / channels as f64,
+            (squared as f64 / channels as f64).sqrt(),
+            maximum,
+        )
+    }
+
+    fn raster_hash(image: &image::RgbaImage) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut hash = std::collections::hash_map::DefaultHasher::new();
+        image.as_raw().hash(&mut hash);
+        hash.finish()
+    }
+
+    /// Copies one opaque strip into another image. The proof images are tens of millions of pixels, so the per-pixel
+    /// blending iterator in `imageops::overlay` is needlessly slow in a debug test.
+    fn overlay_replace(
+        canvas: &mut image::RgbaImage,
+        strip: &image::RgbaImage,
+        x: i64,
+        y: i64,
+    ) -> Result<(), String> {
+        if x < 0
+            || y < 0
+            || x as u64 + u64::from(strip.width()) > u64::from(canvas.width())
+            || y as u64 + u64::from(strip.height()) > u64::from(canvas.height())
+        {
+            return Err("A proof raster strip lies outside its page.".to_owned());
+        }
+        let x = x as usize;
+        let y = y as usize;
+        let canvas_width = canvas.width() as usize;
+        let strip_width = strip.width() as usize;
+        let canvas_bytes: &mut [u8] = std::ops::DerefMut::deref_mut(canvas);
+        for row in 0..strip.height() as usize {
+            let source_start = row * strip_width * 4;
+            let target_start = ((y + row) * canvas_width + x) * 4;
+            let bytes = strip_width * 4;
+            canvas_bytes[target_start..target_start + bytes]
+                .copy_from_slice(&strip.as_raw()[source_start..source_start + bytes]);
+        }
+        Ok(())
+    }
+
+    fn xml_attr<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+        let key = format!("{name}=\"");
+        let start = text.find(&key)? + key.len();
+        let end = text[start..].find('"')? + start;
+        Some(&text[start..end])
+    }
+
+    fn xml_number(text: &str, name: &str) -> Result<f64, String> {
+        xml_attr(text, name)
+            .and_then(|value| value.parse::<f64>().ok())
+            .ok_or_else(|| format!("XPS XML is missing a numeric {name}"))
+    }
+
+    /// Rasterizes an XPS package's fixed pages by honouring every image brush's viewport. The XPS driver stores the
+    /// print bands as separate PNG resources, so bitmap presence alone proves nothing: placement comes from these
+    /// viewport coordinates, at XPS's 96 units per inch converted back to the printer device resolution.
+    fn xps_composited_pages(
+        path: &std::path::Path,
+        dpi: f64,
+        width_px: u32,
+        height_px: u32,
+    ) -> Result<Vec<image::RgbaImage>, String> {
+        use std::io::Read;
+        let file = std::fs::File::open(path)
+            .map_err(|error| format!("The XPS file could not be opened: {error}"))?;
+        let mut archive = zip::ZipArchive::new(file)
+            .map_err(|error| format!("The XPS file is not a package: {error}"))?;
+        let mut page_names = Vec::new();
+        for index in 0..archive.len() {
+            let name = archive
+                .by_index(index)
+                .map_err(|error| format!("XPS package part {index} could not be read: {error}"))?
+                .name()
+                .to_owned();
+            if name.to_ascii_lowercase().ends_with(".fpage") {
+                page_names.push(name);
+            }
+        }
+        page_names.sort_by_key(|name| {
+            std::path::Path::new(name)
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .and_then(|stem| stem.parse::<u32>().ok())
+                .unwrap_or(u32::MAX)
+        });
+        if page_names.is_empty() {
+            return Err("The XPS package has no fixed pages.".to_owned());
+        }
+        let scale = dpi / 96.0;
+        let mut pages = Vec::new();
+        for page_name in page_names {
+            let mut xml = String::new();
+            archive
+                .by_name(&page_name)
+                .map_err(|error| format!("XPS page {page_name} could not be read: {error}"))?
+                .read_to_string(&mut xml)
+                .map_err(|error| format!("XPS page {page_name} is not UTF-8: {error}"))?;
+            let page_width = (xml_number(&xml, "Width")? * scale).round() as u32;
+            let page_height = (xml_number(&xml, "Height")? * scale).round() as u32;
+            if page_width != width_px || page_height != height_px {
+                return Err(format!(
+                    "XPS page {page_name} is {page_width}x{page_height}, expected {width_px}x{height_px}"
+                ));
+            }
+            let mut canvas = image::RgbaImage::from_pixel(
+                width_px,
+                height_px,
+                image::Rgba([255, 255, 255, 255]),
+            );
+            let mut brushes = 0usize;
+            for start in xml.match_indices("<ImageBrush").map(|(at, _)| at) {
+                let end = xml[start..]
+                    .find("/>")
+                    .ok_or_else(|| format!("XPS page {page_name} has an unclosed image brush"))?
+                    + start;
+                let brush = &xml[start..end];
+                let source = xml_attr(brush, "ImageSource")
+                    .ok_or_else(|| format!("XPS page {page_name} has an image brush without a source"))?
+                    .trim_start_matches('/')
+                    .to_owned();
+                let viewport = xml_attr(brush, "Viewport")
+                    .ok_or_else(|| format!("XPS page {page_name} has an image brush without a viewport"))?;
+                let numbers = viewport
+                    .split(',')
+                    .map(|part| part.trim().parse::<f64>())
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|error| format!("XPS viewport {viewport} is not numeric: {error}"))?;
+                if numbers.len() != 4 {
+                    return Err(format!("XPS viewport {viewport} does not have four numbers"));
+                }
+                let x = (numbers[0] * scale).round() as i64;
+                let y = (numbers[1] * scale).round() as i64;
+                let width = (numbers[2] * scale).round() as u32;
+                let height = (numbers[3] * scale).round() as u32;
+                let mut bytes = Vec::new();
+                archive
+                    .by_name(&source)
+                    .map_err(|error| format!("XPS image {source} could not be read: {error}"))?
+                    .read_to_end(&mut bytes)
+                    .map_err(|error| format!("XPS image {source} could not be read: {error}"))?;
+                let decoded = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+                    .map_err(|error| format!("XPS image {source} could not be decoded: {error}"))?
+                    .to_rgba8();
+                if decoded.dimensions() != (width, height) {
+                    return Err(format!(
+                        "XPS image {source} is {:?}, but its viewport is {width}x{height}",
+                        decoded.dimensions()
+                    ));
+                }
+                overlay_replace(&mut canvas, &decoded, x, y)?;
+                brushes += 1;
+            }
+            if brushes == 0 {
+                return Err(format!("XPS page {page_name} has no raster image brushes"));
+            }
+            pages.push(canvas);
+        }
+        Ok(pages)
+    }
+
+    fn blank_html(form: &str) -> String {
+        let slug = bir_app_api::print_slug_for(form).expect("print slug");
+        let fields = std::collections::BTreeMap::new();
+        let html = bir_print::frozen_html::filled_document(slug, &fields).expect("filled document");
+        bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+            slug, &html, true,
+        ))
+    }
+
+    fn proof_document(form: &str) -> (String, Vec<PageOps>) {
+        let html = blank_html(form);
+        let document = crate::print::sheet_document_for(form, &html);
+        let ops = super::super::raster::page_ops_for_sheet_document(&document)
+            .unwrap_or_else(|error| panic!("{form}: {error}"));
+        (html, ops)
+    }
+
+    /// The exact bytes print_to sends: lane-C bands in the same 64-row chunks, on the driver's white A4 device page.
+    fn banded_device_raster(
+        page: &PageOps,
+        dpi: f64,
+        width_px: u32,
+        height_px: u32,
+    ) -> Result<image::RgbaImage, String> {
+        let (_, contract_height) = page_dimensions_px(page, dpi);
+        if contract_height > height_px {
+            return Err("A contract raster is larger than the printer page.".to_owned());
+        }
+        let mut canvas = image::RgbaImage::from_pixel(
+            width_px,
+            height_px,
+            image::Rgba([255, 255, 255, 255]),
+        );
+        let mut y = 0u32;
+        while y < contract_height {
+            let rows = 64u32.min(contract_height - y);
+            let band = rasterize_page_band(page, dpi, y, y + rows)
+                .map_err(|error| format!("A proof raster band could not be made: {error}"))?;
+            if band.width_px != width_px || band.height_px != rows {
+                return Err("A proof raster band had the wrong dimensions.".to_owned());
+            }
+            let band_image = image::RgbaImage::from_raw(band.width_px, band.height_px, band.rgba)
+                .ok_or_else(|| "A proof raster band was malformed.".to_owned())?;
+            overlay_replace(&mut canvas, &band_image, 0, i64::from(y))?;
+            y += rows;
+        }
+        Ok(canvas)
+    }
+
+    /// The lane proof: the four named forms go through print_to on both virtual printers. Print-to-PDF output is
+    /// checked for page count and A4 size, with its JPEG raster metrics recorded; XPS output is composited from its
+    /// band placements and held to the lossless device raster. Ignored normally because it is intentionally slow.
+    #[test]
+    #[ignore = "needs Microsoft Print to PDF and Microsoft XPS Document Writer"]
+    fn proof_forms_print_and_compare_with_native_pdfs() {
+        let folder = tempfile::tempdir().unwrap();
+        for form in ["0605", "1702RT", "2551Q", "2307"] {
+            let (html, ops) = proof_document(form);
+            let native_pdf = super::super::native_windows_pdf(form, &html)
+                .unwrap_or_else(|error| panic!("{form}: {error}"));
+            let native_path = folder.path().join(format!("{form}-native.pdf"));
+            std::fs::write(&native_path, &native_pdf).unwrap();
+            let probe = super::super::probe_pdf(&native_path).unwrap();
+            assert_eq!(probe.pages as usize, ops.len(), "{form}");
+            assert!((probe.width_pt - 595.28).abs() < 1.5, "{form}: {probe:?}");
+            assert!((probe.height_pt - 841.89).abs() < 1.5, "{form}: {probe:?}");
+
+            let mut reports = Vec::new();
+            for (printer, suffix) in [
+                ("Microsoft Print to PDF", "printed.pdf"),
+                ("Microsoft XPS Document Writer", "printed.xps"),
+            ] {
+                let output = folder.path().join(format!("{form}-{suffix}"));
+                let settings = PrintSettings {
+                    job_name: format!("lane-d-proof-{form}"),
+                    output: Some(output.clone()),
+                    ..Default::default()
+                };
+                reports.push((printer, output, print_to(printer, &settings, &ops).unwrap()));
+            }
+            for (printer, output, report) in &reports {
+                assert_eq!(report.pages as usize, ops.len(), "{form} on {printer}");
+                assert_eq!(report.dpi_x, 600, "{form} on {printer}");
+                assert_eq!(report.dpi_y, 600, "{form} on {printer}");
+                assert!(output.metadata().unwrap().len() > 1000, "{form} on {printer}");
+            }
+
+            let proof_width = 2481;
+            let proof_height = 3508;
+            let native_pages = render_pdf_pages(&native_path, proof_width, proof_height)
+                .unwrap_or_else(|error| panic!("{form} native PDF: {error}"));
+            let printed_path = &reports[0].1;
+            let printed_probe = super::super::probe_pdf(printed_path).unwrap();
+            assert_eq!(printed_probe.pages as usize, ops.len(), "{form} printed PDF");
+            assert!((printed_probe.width_pt - 595.28).abs() < 1.5, "{form}: {printed_probe:?}");
+            assert!((printed_probe.height_pt - 841.89).abs() < 1.5, "{form}: {printed_probe:?}");
+            let printed_pages = render_pdf_pages(printed_path, proof_width, proof_height)
+                .unwrap_or_else(|error| panic!("{form} printed PDF: {error}"));
+            assert_eq!(printed_pages.len(), native_pages.len(), "{form}");
+            for (index, (printed, native)) in printed_pages.iter().zip(&native_pages).enumerate() {
+                // This printer JPEG-compresses the bands, so the comparison is recorded evidence rather than a
+                // lane-D threshold. Exact raster transport is proved below through the lossless XPS package.
+                let (mae, rmse, maximum) = rgba_stats(printed, native);
+                eprintln!(
+                    "{form} PDF page {}: printed/native mae {mae}, rmse {rmse}, max {maximum}",
+                    index + 1
+                );
+            }
+
+            let xps_images = xps_composited_pages(&reports[1].1, 600.0, 4961, 7016)
+                .unwrap_or_else(|error| panic!("{form} XPS: {error}"));
+            assert_eq!(xps_images.len(), ops.len(), "{form} XPS page images");
+            for (index, (image, page)) in xps_images.iter().zip(&ops).enumerate() {
+                let raster = banded_device_raster(page, 600.0, 4961, 7016)
+                    .unwrap_or_else(|error| panic!("{form} expected raster: {error}"));
+                let (mae, rmse, maximum) = rgba_stats(&raster, image);
+                let different = raster
+                    .as_raw()
+                    .chunks_exact(4)
+                    .zip(image.as_raw().chunks_exact(4))
+                    .filter(|(a, b)| a[..3] != b[..3])
+                    .count();
+                eprintln!(
+                    "{form} XPS page {}: mae {mae}, rmse {rmse}, max {maximum}, different {different}",
+                    index + 1
+                );
+                assert_eq!(
+                    raster_hash(&raster),
+                    raster_hash(image),
+                    "{form} XPS page {} lossless raster",
+                    index + 1
+                );
+            }
         }
     }
 
@@ -741,6 +1151,11 @@ mod tests {
                 assert_eq!(probe.pages, 1);
                 assert!((probe.width_pt - 595.32).abs() < 0.2, "{probe:?}");
                 assert!((probe.height_pt - 841.92).abs() < 0.2, "{probe:?}");
+            } else {
+                let images = xps_composited_pages(&output, 600.0, 4961, 7016).unwrap();
+                assert_eq!(images.len(), 1);
+                let expected = banded_device_raster(&page, 600.0, 4961, 7016).unwrap();
+                assert_eq!(raster_hash(&expected), raster_hash(&images[0]));
             }
         }
     }
