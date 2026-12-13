@@ -248,7 +248,7 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
                                 || (static_cell.y - cell.y).abs() > 0.01
                                 || (static_cell.w - cell.w).abs() > 0.01
                                 || (static_cell.h - cell.h).abs() > 0.01;
-                            if static_cell.kind != cell.kind || geometry_differs {
+                            if geometry_differs {
                                 issues.push(issue(
                                     format!("{path}.rows[{row_at}].cells"),
                                     format!(
@@ -323,7 +323,7 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
                                 || (expected_y - row_cell.y).abs() > 0.01
                                 || (template_cell.w - row_cell.w).abs() > 0.01
                                 || (template_cell.h - row_cell.h).abs() > 0.01;
-                            if template_cell.kind != row_cell.kind || geometry_differs {
+                            if geometry_differs {
                                 issues.push(issue(
                                     format!("{path}.template.cells"),
                                     format!(
@@ -366,13 +366,15 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
                                                 };
                                             template_slot.index == static_slot.index
                                                 && template_slot.x == static_slot.x
-                                                && template_slot.y == static_slot.y
+                                                && (template_row.y + template_slot.y
+                                                    - static_slot.y)
+                                                    .abs()
+                                                    <= 0.01
                                                 && template_slot.w == static_slot.w
                                                 && template_slot.h == static_slot.h
                                                 && input_match
                                         });
-                                if template_cell.fillable != static_cell.fillable
-                                    || template_cell.field_kind != static_cell.field_kind
+                                if template_cell.field_kind != static_cell.field_kind
                                     || template_cell.comb != static_cell.comb
                                     || !inputs_match
                                     || !slots_match
