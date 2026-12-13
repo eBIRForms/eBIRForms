@@ -15,10 +15,12 @@ import java.io.IOException;
 public final class NativePdfPrintDocumentAdapter extends PrintDocumentAdapter {
     private final byte[] pdfBytes;
     private final String documentName;
+    private final int pageCount;
 
-    public NativePdfPrintDocumentAdapter(byte[] pdfBytes, String documentName) {
+    public NativePdfPrintDocumentAdapter(byte[] pdfBytes, String documentName, int pageCount) {
         this.pdfBytes = pdfBytes;
         this.documentName = documentName;
+        this.pageCount = pageCount;
     }
 
     @Override
@@ -38,7 +40,7 @@ public final class NativePdfPrintDocumentAdapter extends PrintDocumentAdapter {
         }
         PrintDocumentInfo info = new PrintDocumentInfo.Builder(documentName)
                 .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
-                .setPageCount(PrintDocumentInfo.PAGE_COUNT_UNKNOWN)
+                .setPageCount(pageCount)
                 .build();
         callback.onLayoutFinished(info, true);
     }
@@ -53,9 +55,36 @@ public final class NativePdfPrintDocumentAdapter extends PrintDocumentAdapter {
             callback.onWriteCancelled();
             return;
         }
-        try (FileOutputStream output = new FileOutputStream(destination.getFileDescriptor())) {
-            output.write(pdfBytes);
+        boolean coversEveryPage = false;
+        if (pages != null) {
+            for (PageRange range : pages) {
+                if (range != null && range.getStart() <= 0 && range.getEnd() >= pageCount - 1) {
+                    coversEveryPage = true;
+                    break;
+                }
+            }
+        }
+        if (!coversEveryPage) {
+            callback.onWriteFailed("A page range needs the PDF re-rendered for those pages.");
+            return;
+        }
+        try {
+            FileOutputStream output = new FileOutputStream(destination.getFileDescriptor());
+            int offset = 0;
+            while (offset < pdfBytes.length) {
+                if (cancellationSignal != null && cancellationSignal.isCanceled()) {
+                    callback.onWriteCancelled();
+                    return;
+                }
+                int count = Math.min(64 * 1024, pdfBytes.length - offset);
+                output.write(pdfBytes, offset, count);
+                offset += count;
+            }
             output.flush();
+            if (cancellationSignal != null && cancellationSignal.isCanceled()) {
+                callback.onWriteCancelled();
+                return;
+            }
             callback.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
         } catch (IOException error) {
             callback.onWriteFailed(error.getMessage());

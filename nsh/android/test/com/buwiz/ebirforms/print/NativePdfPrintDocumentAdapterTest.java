@@ -20,12 +20,28 @@ public final class NativePdfPrintDocumentAdapterTest {
         ParcelFileDescriptor output = ParcelFileDescriptor.open(
                 outputFile,
                 ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_CREATE);
-        NativePdfPrintDocumentAdapter adapter = new NativePdfPrintDocumentAdapter(input, "proof.pdf");
+        NativePdfPrintDocumentAdapter adapter = new NativePdfPrintDocumentAdapter(input, "proof.pdf", 1);
         LayoutResult layout = new LayoutResult();
         adapter.onLayout(null, null, null, layout, null);
         if (layout.failure != null) {
             throw new IllegalStateException("layout failed: " + layout.failure);
         }
+        if (layout.pageCount != 1) {
+            throw new IllegalStateException("layout did not report the adapter page count");
+        }
+        WriteResult subset = new WriteResult();
+        ParcelFileDescriptor subsetOutput = ParcelFileDescriptor.open(
+                outputFile,
+                ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_CREATE);
+        adapter.onWrite(new PageRange[] {new PageRange(1, 1)}, subsetOutput, null, subset);
+        subsetOutput.close();
+        if (subset.failure == null) {
+            throw new IllegalStateException("a subset page range was silently accepted");
+        }
+        outputFile.delete();
+        output = ParcelFileDescriptor.open(
+                outputFile,
+                ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_CREATE);
         WriteResult write = new WriteResult();
         adapter.onWrite(new PageRange[] {PageRange.ALL_PAGES}, output, null, write);
         output.close();

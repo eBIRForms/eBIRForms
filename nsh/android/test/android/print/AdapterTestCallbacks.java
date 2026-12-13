@@ -1,14 +1,17 @@
 package android.print;
 
-/** Test-only concrete callbacks: their framework constructors are package-private. */
+/** Test callbacks for the adapter proof. This file is never packaged with the app. */
 public final class AdapterTestCallbacks {
     private AdapterTestCallbacks() {}
 
     public static final class LayoutResult extends PrintDocumentAdapter.LayoutResultCallback {
         public String failure;
+        public int pageCount = -1;
 
         @Override
-        public void onLayoutFinished(PrintDocumentInfo info, boolean changed) {}
+        public void onLayoutFinished(PrintDocumentInfo info, boolean changed) {
+            pageCount = info.getPageCount();
+        }
 
         @Override
         public void onLayoutFailed(CharSequence error) {

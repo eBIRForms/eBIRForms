@@ -238,6 +238,9 @@ fn adapter_class<'a>(env: &mut JNIEnv<'a>, activity: &JObject<'a>) -> Result<JCl
 /// `PrintDocumentAdapter` subclass packaged in the app; it writes exactly these bytes to the spooler.
 pub(crate) async fn preview(
     pdf: Vec<u8>,
+    width_pt: f64,
+    height_pt: f64,
+    page_count: usize,
     title: String,
     generation: u64,
     request: crate::print::PreviewRequest,
@@ -259,8 +262,12 @@ pub(crate) async fn preview(
         let document = JObject::from(java(env.new_string(format!("{title}.pdf")))?);
         let adapter = java(env.new_object(
             class,
-            "([BLjava/lang/String;)V",
-            &[JValue::Object(&bytes), JValue::Object(&document)],
+            "([BLjava/lang/String;I)V",
+            &[
+                JValue::Object(&bytes),
+                JValue::Object(&document),
+                JValue::Int(page_count as i32),
+            ],
         ))?;
         let title = JObject::from(java(env.new_string(title))?);
         let service = JObject::from(java(env.new_string("print"))?);
@@ -273,18 +280,36 @@ pub(crate) async fn preview(
         .l()
         .map_err(|error| error.to_string())?;
         let builder = java(env.new_object("android/print/PrintAttributes$Builder", "()V", &[]))?;
-        let a4 = java(env.get_static_field(
-            "android/print/PrintAttributes$MediaSize",
-            "ISO_A4",
-            "Landroid/print/PrintAttributes$MediaSize;",
-        ))?
-        .l()
-        .map_err(|error| error.to_string())?;
+        let a4 = (width_pt - 595.28).abs() < 0.5 && (height_pt - 841.89).abs() < 0.5;
+        let media = if a4 {
+            java(env.get_static_field(
+                "android/print/PrintAttributes$MediaSize",
+                "ISO_A4",
+                "Landroid/print/PrintAttributes$MediaSize;",
+            ))?
+            .l()
+            .map_err(|error| error.to_string())?
+        } else {
+            let media_id = JObject::from(java(env.new_string("ebirforms_sheet"))?);
+            let media_label = JObject::from(java(env.new_string("Committed sheet"))?);
+            let width_mils = (width_pt * 1000.0 / 72.0).round() as i32;
+            let height_mils = (height_pt * 1000.0 / 72.0).round() as i32;
+            java(env.new_object(
+                "android/print/PrintAttributes$MediaSize",
+                "(Ljava/lang/String;Ljava/lang/String;II)V",
+                &[
+                    JValue::Object(&media_id),
+                    JValue::Object(&media_label),
+                    JValue::Int(width_mils),
+                    JValue::Int(height_mils),
+                ],
+            ))?
+        };
         java(env.call_method(
             &builder,
             "setMediaSize",
             "(Landroid/print/PrintAttributes$MediaSize;)Landroid/print/PrintAttributes$Builder;",
-            &[JValue::Object(&a4)],
+            &[JValue::Object(&media)],
         ))?;
         let attributes = java(env.call_method(builder, "build", "()Landroid/print/PrintAttributes;", &[]))?
             .l()
