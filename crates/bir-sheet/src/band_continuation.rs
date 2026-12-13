@@ -818,6 +818,7 @@ fn band_rect_rule(rect: &BandRectData, dy: f64) -> RuleData {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn input_text_data(
     data: &SheetData,
     _cell: &CellData,
