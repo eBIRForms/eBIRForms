@@ -880,6 +880,21 @@ impl<'a> FillPass<'a> {
         // Oracle order fills stamped/raw targets first and then lets the
         // writer joins overwrite overlapping inputs. A key named in both
         // places still fills both (for example a repeated page-header name).
+        // Money comb targets may carry writer-key metadata, but their visible
+        // value is the money join's split; do not also stamp the whole amount.
+        let money_targets: BTreeSet<&str> = self
+            .data
+            .writer_cells
+            .money_joins
+            .iter()
+            .flat_map(|join| &join.cells)
+            .flat_map(|cells| {
+                std::iter::once(cells.peso_html_id.as_str())
+                    .chain(cells.cent_html_id.as_deref())
+                    .chain(cells.decimal_html_id.as_deref())
+            })
+            .collect();
+        let money_targets = &money_targets;
         let direct: Vec<(String, String, String)> = self
             .fields
             .iter()
@@ -887,15 +902,16 @@ impl<'a> FillPass<'a> {
                 self.cells
                     .values()
                     .filter(move |work| {
-                        work.cell.writer_key == *key
-                            || work.cell.inputs.iter().any(|input| input.name == *key)
-                            || work
-                                .cell
-                                .comb_slots
-                                .iter()
-                                .filter_map(|slot| slot.input.as_ref())
-                                .any(|input| input.name == *key)
-                            || (raw_cell_id_key(key) && work.cell.id == *key)
+                        !money_targets.contains(work.cell.id.as_str())
+                            && (work.cell.writer_key == *key
+                                || work.cell.inputs.iter().any(|input| input.name == *key)
+                                || work
+                                    .cell
+                                    .comb_slots
+                                    .iter()
+                                    .filter_map(|slot| slot.input.as_ref())
+                                    .any(|input| input.name == *key)
+                                || (raw_cell_id_key(key) && work.cell.id == *key))
                     })
                     .map(move |work| (key.clone(), value.clone(), work.cell.id.clone()))
             })
