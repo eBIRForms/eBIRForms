@@ -2015,6 +2015,10 @@ fn feed_check_success(
 fn run_feed_check_now(
     db: std::sync::Arc<std::sync::Mutex<Database>>,
 ) -> Result<bir_core::confirmation_sync::AccountConfirmationSyncOutcome, HostError> {
+    #[cfg(test)]
+    if let Some(fake) = TEST_FEED_CHECK.with(|slot| slot.borrow_mut().take()) {
+        return Ok(fake());
+    }
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -2081,20 +2085,20 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
         err_msg = email_poll.2;
     }
 
-    let feed_waiting_after = {
+    let (feed_waiting_after, feed_work_remaining_after) = {
         let guard = lock_db(db)?;
         let waiting = guard
             .returns_awaiting_account_confirmation(chrono::Utc::now())
             .map(|rows| !rows.is_empty())
             .unwrap_or(false);
-        waiting
-            || guard
-                .account_confirmation_walk_in_progress()
-                .unwrap_or(false)
+        let walking = guard
+            .account_confirmation_walk_in_progress()
+            .unwrap_or(false);
+        (waiting, waiting || walking)
     };
 
     let guard = lock_db(db)?;
-    if feed_waiting_after {
+    if feed_work_remaining_after {
         bir_core::background_cron::schedule_account_confirmation_poll(&guard);
     }
     let now = chrono::Utc::now().to_rfc3339();
@@ -2139,7 +2143,7 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
             continue;
         }
         if !feed_relevant {
-            if !feed_waiting_after {
+            if !feed_work_remaining_after {
                 job.status = "Archived".to_string();
                 let _ = guard.save_job(job);
             }
@@ -2149,13 +2153,13 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
         if feed_ok {
             job.output_log = Some("Account confirmation feed check completed.".to_string());
             job.retries = 0;
-            if !feed_waiting_after {
+            if !feed_work_remaining_after {
                 job.status = "Archived".to_string();
             }
         } else {
             job.output_log = Some("Account confirmation feed check failed.".to_string());
             job.retries += 1;
-            job.status = if feed_waiting_after {
+            job.status = if feed_work_remaining_after {
                 "Queued"
             } else {
                 "Archived"
@@ -2192,6 +2196,13 @@ type TestInboxPoll = Box<
     dyn FnOnce(&str, std::sync::Arc<std::sync::Mutex<Database>>) -> (bool, bool, Option<String>),
 >;
 
+/// Fake feed outcome installed by tests. The walk's database state is what
+/// decides whether work remains; this fake exercises the outcome a capped
+/// check reports.
+#[cfg(test)]
+type TestFeedCheck =
+    Box<dyn FnOnce() -> bir_core::confirmation_sync::AccountConfirmationSyncOutcome>;
+
 /// Fake IMAP login probe installed by tests — answers like `test_connection`.
 #[cfg(test)]
 type TestInboxConnection =
@@ -2204,6 +2215,8 @@ type TestInboxOAuth = Box<dyn FnOnce() -> Result<(String, String, String), anyho
 #[cfg(test)]
 thread_local! {
     static TEST_INBOX_POLL: std::cell::RefCell<Option<TestInboxPoll>> =
+        const { std::cell::RefCell::new(None) };
+    static TEST_FEED_CHECK: std::cell::RefCell<Option<TestFeedCheck>> =
         const { std::cell::RefCell::new(None) };
     static TEST_INBOX_CONNECTION: std::cell::RefCell<Option<TestInboxConnection>> =
         const { std::cell::RefCell::new(None) };
@@ -5117,6 +5130,51 @@ mod tests {
                 "only a server refusal may turn tracking off"
             );
         }
+    }
+
+    #[test]
+    fn a_capped_feed_walk_is_not_a_pending_return_on_check_now() {
+        setup();
+        TEST_FEED_CHECK.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                bir_core::confirmation_sync::AccountConfirmationSyncOutcome::Partial {
+                    pages: 50,
+                    items: 0,
+                    skipped: 0,
+                    matches: bir_core::confirmations::ConfirmationMatchReport::default(),
+                }
+            }));
+        });
+        TEST_INBOX_POLL.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|_email, _db| (true, false, None)));
+        });
+        let db = database_handle().unwrap();
+        {
+            let guard = db.lock().expect("database");
+            let mut state = bir_core::db::AccountConfirmationFeedState::new(
+                "https://account.example",
+                "user-1",
+            );
+            state.walk_in_progress = true;
+            state.walk_cursor = Some("cursor-50".into());
+            guard
+                .save_account_confirmation_feed_state(&state)
+                .expect("save feed state");
+        }
+        let result = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
+        assert_eq!(result["still_pending"], false);
+        assert_eq!(result["feed"]["state"], "partial");
+        let guard = db.lock().expect("database");
+        assert!(
+            guard
+                .list_jobs()
+                .unwrap_or_default()
+                .iter()
+                .any(|job| job.command.as_deref()
+                    == Some(bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
+                    && job.status == "Queued"),
+            "the unfinished walk still continues on the feed job"
+        );
     }
 
     #[test]
