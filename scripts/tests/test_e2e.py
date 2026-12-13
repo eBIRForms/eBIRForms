@@ -5559,13 +5559,13 @@ class ExternalSystemTests(unittest.TestCase):
                 {"id": "return", "op": "system", "action": "foreground"},
                 {"id": "home", "op": "click", "target": "home"}
             ]}))
-            for target in ("windows", "android", "ios"):
+            for target in ("windows", "android", "ios", "macos"):
                 with self.subTest(target=target):
                     context = {"target": target, "features": []}
                     self.assertEqual(E2E.external_system_positions(path, context), [0])
                     context = {"target": target, "features": ["system.foreground"]}
                     self.assertEqual(E2E.external_system_positions(path, context), [])
-            self.assertEqual(E2E.external_system_positions(path, {"target": "macos", "features": []}), [])
+            self.assertEqual(E2E.external_system_positions(path, {"target": "linux", "features": []}), [])
 
     def test_static_check_accepts_android_foreground_because_the_runner_performs_it(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -5596,6 +5596,96 @@ class ExternalSystemTests(unittest.TestCase):
         start = next(command for command in calls if "am" in command)
         self.assertIn("com.longbridge.nsh.host/com.longbridge.nsh.DevActivity", start)
         self.assertNotIn("-S", start)
+
+    def test_static_check_accepts_macos_foreground_because_the_runner_performs_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            returning = write(folder, "return.json", json.dumps({"v": 1, "steps": [
+                {"id": "return", "op": "system", "action": "foreground"},
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            staying = write(folder, "stay.json", json.dumps({"v": 1, "steps": [
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            suite = suite_of(folder, [{"name": "return", "desktop": returning.name, "linux": staying.name}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertNotIn("system.foreground", problems)
+            linux_also_returns = suite_of(folder, [{"name": "return", "desktop": returning.name}])
+            problems = "\n".join(E2E.check_suite(linux_also_returns))
+            self.assertIn("linux", problems, "a foreground step in the file linux runs must still fail")
+
+    def test_macos_foreground_activates_the_one_host_process_by_its_unix_id(self):
+        calls = []
+        frontmost = {"value": False}
+
+        def fake_run(command, **kwargs):
+            calls.append(list(command))
+            if command[:2] == ["pgrep", "-f"]:
+                return subprocess.CompletedProcess(command, 0, "4242\n", "")
+            script = command[-1]
+            if script.startswith('tell application "System Events" to set frontmost'):
+                frontmost["value"] = True
+                return subprocess.CompletedProcess(command, 0, "", "")
+            return subprocess.CompletedProcess(command, 0, "true" if frontmost["value"] else "false", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.macos_system_foreground(FakeLog()))
+        activations = [call[-1] for call in calls if call[0] == "/usr/bin/osascript"
+                       and "set frontmost" in call[-1]]
+        self.assertTrue(activations, "System Events was never asked to foreground the process")
+        for script in activations:
+            self.assertIn("unix id is 4242", script)
+        checks = [call[-1] for call in calls if call[0] == "/usr/bin/osascript" and "get frontmost" in call[-1]]
+        self.assertTrue(checks, "the foreground was never verified")
+
+    def test_macos_foreground_without_a_host_process_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("no running eBIRForms host process", failure)
+
+    def test_macos_foreground_with_several_host_processes_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            if command[:2] == ["pgrep", "-f"]:
+                return subprocess.CompletedProcess(command, 0, "4242\n4343\n", "")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("several host processes", failure)
+
+    def test_macos_foreground_an_osascript_refusal_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            if command[:2] == ["pgrep", "-f"]:
+                return subprocess.CompletedProcess(command, 0, "4242\n", "")
+            return subprocess.CompletedProcess(command, 1, "", "not allowed assistive access")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("not allowed assistive access", failure)
+
+    def test_macos_foreground_times_out_when_the_process_stays_in_the_background(self):
+        def fake_run(command, **kwargs):
+            if command[:2] == ["pgrep", "-f"]:
+                return subprocess.CompletedProcess(command, 0, "4242\n", "")
+            return subprocess.CompletedProcess(command, 0, "false", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 0, 20, 20, 30, 30, 40]):
+            failure = E2E.macos_system_foreground(FakeLog(), timeout=10)
+        self.assertIsNotNone(failure)
+        self.assertIn("did not foreground", failure)
 
 
 class FakeLog:

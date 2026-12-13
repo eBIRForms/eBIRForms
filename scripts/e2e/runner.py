@@ -1518,7 +1518,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                         continue
                     if step.get("op") == "system" and (
                             (target == "ios" and step.get("action") in ("background", "foreground")) or
-                            (target in ("windows", "android") and step.get("action") == "foreground")):
+                            (target in ("windows", "android", "macos") and step.get("action") == "foreground")):
                         continue
                     if not fallback_only and host_need_covers(entry, feature, context):
                         continue
@@ -1920,13 +1920,13 @@ def external_system_positions(path, context):
     """The positions of a JSON recipe's system steps the runner must perform itself.
 
     The pinned iOS window-plane host does not implement background/foreground (hexuria/nsh-gpui-agent#52),
-    the Windows desktop host does not implement foreground, and an older Android host may not either. The runner
+    the desktop hosts do not implement foreground, and an older Android host may not either. The runner
     drives those real operating-system transitions itself between gpui-agent slices. Once a host advertises the
     feature the op runs through gpui-agent itself and this list is empty.
     """
     target = context.get("target")
     actions = {"background", "foreground"} if target == "ios" else (
-        {"foreground"} if target in ("windows", "android") else set())
+        {"foreground"} if target in ("windows", "android", "macos") else set())
     if not actions or not is_json_recipe(path):
         return []
     positions = []
@@ -2049,6 +2049,53 @@ def windows_system_foreground(log, timeout=10):
     return f"Windows did not foreground the eBIRForms window within {timeout}s"
 
 
+def macos_system_foreground(log, timeout=10):
+    """Activate the macOS test app process and wait for the OS to foreground it; answer an error string or None.
+
+    The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
+    operating-system focus transition this recipe is proving. The macOS host runs outside an application bundle,
+    so Launch Services cannot activate it by bundle id; System Events foregrounds the process by its unix id
+    instead, through the accessibility grant every proof machine's agent setup already makes. The process is the
+    one host binary: the runner's own machine runs one e2e app at a time (the agent port is fixed), so a second
+    match is a leftover from a crashed run and an error, not a guess.
+    """
+    if sys.platform != "darwin":
+        return "macos foreground can run only on macOS"
+    scan = run_child(["pgrep", "-f", "--", "-macos-host"], capture_output=True, text=True, timeout=10)
+    pids = [int(line) for line in scan.stdout.split() if line.strip().isdigit()]
+    if not pids:
+        return "no running eBIRForms host process is present to foreground"
+    if len(pids) > 1:
+        return (f"several host processes are running ({', '.join(str(pid) for pid in pids)}):"
+                " the runner cannot tell the test app apart")
+    pid = pids[0]
+    activate = (f'tell application "System Events" to set frontmost of '
+                f"first process whose unix id is {pid} to true")
+    check = f'tell application "System Events" to get frontmost of first process whose unix id is {pid}'
+
+    def osascript(script):
+        try:
+            return run_child(["/usr/bin/osascript", "-e", script], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as error:
+            return error
+
+    first = osascript(activate)
+    if not isinstance(first, subprocess.CompletedProcess):
+        return f"macos foreground could not run osascript: {first}"
+    if first.returncode:
+        return f"macos foreground could not activate pid {pid}: {(first.stderr or first.stdout).strip()}"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        state = osascript(check)
+        if isinstance(state, subprocess.CompletedProcess) and state.returncode == 0 and state.stdout.strip() == "true":
+            log.line("macos-system", "foreground", f"pid {pid} foregrounded", 0)
+            time.sleep(1.0)
+            return None
+        osascript(activate)
+        time.sleep(0.2)
+    return f"macOS did not foreground the eBIRForms process {pid} within {timeout}s"
+
+
 def android_system_foreground(log, timeout=10):
     """Bring the Android test host's single-task activity forward; answer an error string or None."""
     adb = android_adb(os.environ)
@@ -2082,6 +2129,8 @@ def perform_external_system(action, context, log):
                                  log, relaunch=context.get("ios_relaunch"))
     if context.get("target") == "windows" and action == "foreground":
         return windows_system_foreground(log)
+    if context.get("target") == "macos" and action == "foreground":
+        return macos_system_foreground(log)
     if context.get("target") == "android" and action == "foreground":
         return android_system_foreground(log)
     return f"the runner cannot perform system.{action} on {context.get('target')}"
