@@ -1089,6 +1089,7 @@ fn reconcile_step(
             {
                 report.confirmation_owner_only = true;
             }
+            report.confirmation_owner_only &= !report.simulated;
             Reconcile::Finish(report)
         }
         Settlement::Failed(error) => Reconcile::Release(error),
@@ -1902,7 +1903,8 @@ fn finish_sent_queueable<F: QueueableForm>(
         .lifecycle_mut()
         .transition_to_submitted(filename, session_source.is_dry_run() || report.simulated);
     draft.lifecycle_mut().submitted_via_relay = session_source.is_relay();
-    draft.lifecycle_mut().confirmation_owner_only = report.confirmation_owner_only;
+    draft.lifecycle_mut().confirmation_owner_only =
+        report.confirmation_owner_only && !report.simulated;
     draft.lifecycle_mut().relay_receipt = report.relay_receipt;
     draft.lifecycle_mut().relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
@@ -2505,7 +2507,7 @@ fn finish_sent_2551q(
         session_source.is_dry_run() || report.simulated,
     );
     draft.submitted_via_relay = session_source.is_relay();
-    draft.confirmation_owner_only = report.confirmation_owner_only;
+    draft.confirmation_owner_only = report.confirmation_owner_only && !report.simulated;
     draft.relay_receipt = report.relay_receipt;
     draft.relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
@@ -3376,7 +3378,7 @@ fn finish_sent_1601c(
     }
     draft.transition_to_submitted(filename, session_source.is_dry_run() || report.simulated);
     draft.submitted_via_relay = session_source.is_relay();
-    draft.confirmation_owner_only = report.confirmation_owner_only;
+    draft.confirmation_owner_only = report.confirmation_owner_only && !report.simulated;
     draft.relay_receipt = report.relay_receipt;
     draft.relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
@@ -6963,6 +6965,8 @@ mod tests {
         BuwizSentThroughFileShare,
         /// The Buwiz relay gave a receipt, and the server only simulated the send.
         BuwizSimulated,
+        /// A simulated feed-path send whose account row stood through a file grant.
+        BuwizSimulatedThroughFileShare,
         /// The Buwiz relay's `result` for a test TIN ([`crate::relay::DRY_RUN_RESULT_FIXTURE`]), as the client hands
         /// it over.
         BuwizDryRunResult,
@@ -7174,6 +7178,14 @@ mod tests {
                         simulated: true,
                         confirmation_owner_only: false,
                     }),
+                    TestTransportOutcome::BuwizSimulatedThroughFileShare => {
+                        Ok(crate::transport::StoreReport {
+                            relay_receipt: Some(BUWIZ_RECEIPT.into()),
+                            relay_ticket_jti: Some("ticket-file-share".into()),
+                            simulated: true,
+                            confirmation_owner_only: true,
+                        })
+                    }
                     TestTransportOutcome::BuwizDryRunResult => {
                         Ok(crate::relay::dry_run_result_fixture_report())
                     }
@@ -9144,6 +9156,7 @@ mod tests {
         next_retry_at: Option<chrono::DateTime<Utc>>,
         relay_receipt: Option<String>,
         dry_run: bool,
+        owner_only: bool,
         /// The encrypted files handed to the transport, and the plain returns beside them.
         sent: Vec<(Vec<u8>, Vec<u8>)>,
         poll_jobs: usize,
@@ -9217,6 +9230,7 @@ mod tests {
             next_retry_at: retry_time(draft.next_retry_at.as_deref()),
             relay_receipt: draft.relay_receipt.clone(),
             dry_run: draft.submitted_dry_run,
+            owner_only: draft.confirmation_owner_only,
             sent: sent_by(&transport),
             poll_jobs: jobs,
             sent_again: again.calls().len(),
@@ -9249,6 +9263,7 @@ mod tests {
             next_retry_at: retry_time(draft.next_retry_at.as_deref()),
             relay_receipt: draft.relay_receipt.clone(),
             dry_run: draft.submitted_dry_run,
+            owner_only: draft.confirmation_owner_only,
             sent: sent_by(&transport),
             poll_jobs: jobs,
             sent_again: again.calls().len(),
@@ -9290,6 +9305,7 @@ mod tests {
             next_retry_at: retry_time(draft.lifecycle.next_retry_at.as_deref()),
             relay_receipt: draft.lifecycle.relay_receipt.clone(),
             dry_run: draft.lifecycle.submitted_dry_run,
+            owner_only: draft.lifecycle.confirmation_owner_only,
             sent: sent_by(&transport),
             poll_jobs: jobs,
             sent_again: again.calls().len(),
@@ -9349,6 +9365,20 @@ mod tests {
                 "{path}"
             );
             assert_eq!(state.poll_jobs, 0, "{path}: no BIR email is coming");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_simulated_file_share_send_never_carries_the_owner_only_flag() {
+        for (path, state) in
+            buwiz_on_every_path(TestTransportOutcome::BuwizSimulatedThroughFileShare).await
+        {
+            assert_eq!(state.status, FilingStatus::Submitted, "{path}");
+            assert!(state.dry_run, "{path}: nothing reached the BIR");
+            assert!(
+                !state.owner_only,
+                "{path}: a simulated send confirms nowhere"
+            );
         }
     }
 
@@ -11674,6 +11704,14 @@ mod tests {
         assert!(matches!(
             reconcile_step(Settlement::Sent(Default::default()), &owner_only, now),
             Reconcile::Finish(report) if report.confirmation_owner_only
+        ));
+        let simulated = crate::transport::StoreReport {
+            simulated: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            reconcile_step(Settlement::Sent(simulated), &owner_only, now),
+            Reconcile::Finish(report) if !report.confirmation_owner_only
         ));
         let xml = "<xml/>".to_owned();
         assert_eq!(

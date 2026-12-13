@@ -51,6 +51,24 @@ test("a matched confirmation carries its account words; a missing BIR time carri
   expect(returnConfirmationLine(row({ confirmation_owner_only: true }))).toBe(
     "The BIR's confirmation for this return goes to the TIN owner's Buwiz account.",
   );
+  expect(
+    returnConfirmationLine(
+      row({
+        status: "Confirmed",
+        confirmation_owner_only: true,
+        account_confirmation: confirmation({ match_state: "matched" }),
+      }),
+    ),
+  ).toBe("Confirmed by the BIR through your Buwiz account.");
+  expect(
+    returnConfirmationLine(
+      row({
+        status: "Paid",
+        confirmation_owner_only: true,
+        account_confirmation: confirmation({ match_state: "matched" }),
+      }),
+    ),
+  ).toBe("Confirmed by the BIR through your Buwiz account.");
 });
 
 const sendState = (stage: SendState["stage"]): SendState => ({ stage, line: "", code: null, next_try_at: null, can_resolve: false });

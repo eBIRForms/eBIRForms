@@ -154,13 +154,16 @@ export const OWNER_CONFIRMATION_LINE = "The BIR's confirmation for this return g
 
 /** The account-confirmation line a return card carries, or "" when it carries none. */
 export function returnConfirmationLine(row: ReturnRow): string {
-  if (row.confirmation_owner_only) return OWNER_CONFIRMATION_LINE;
   const confirmation = row.account_confirmation;
-  if (!confirmation) return "";
-  if (confirmation.match_state === "missing_time") return MISSING_CONFIRMATION_TIME_LINE;
-  if (confirmation.match_state === "matched" && (row.status === "Confirmed" || row.status === "Paid")) {
+  if (
+    confirmation?.match_state === "matched" &&
+    (row.status === "Confirmed" || row.status === "Paid")
+  ) {
     return "Confirmed by the BIR through your Buwiz account.";
   }
+  if (row.confirmation_owner_only) return OWNER_CONFIRMATION_LINE;
+  if (!confirmation) return "";
+  if (confirmation.match_state === "missing_time") return MISSING_CONFIRMATION_TIME_LINE;
   return "";
 }
 
