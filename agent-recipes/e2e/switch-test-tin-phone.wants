@@ -1,11 +1,14 @@
 # Phone variant of switch-test-tin.wants: the narrow shell has no context-pill or profile panel. Its Search is the
-# tax-profile picker (nsh/shell/paletteItems.ts), and digits matching a TIN root open that profile. The click on
-# palette-input is the focus path tax-year-narrow.wants already uses on phones.
+# tax-profile picker (nsh/shell/paletteItems.ts), and digits matching a TIN root open that profile. The missing-type
+# ask replaces the Forms tab, so the recipe moves there before choosing the type. The click on palette-input is the
+# focus path tax-year-narrow.wants already uses on phones.
 click nb-search
 wait_until palette-input --timeout-ms 5000
 click palette-input
 set_value palette-input $tin_root
 key palette-input Enter
+wait_until tp-tabs-forms --timeout-ms 10000
+click tp-tabs-forms
 wait_until tp-type-needed-choose --timeout-ms 10000 --screenshot
 click tp-type-needed-choose
 wait_until tp-type-trigger --timeout-ms 5000
