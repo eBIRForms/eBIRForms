@@ -32801,7 +32801,7 @@
             },
             {
               "id": "p1c61",
-              "writer_key": "frm2550qv2024:excessInputTax",
+              "writer_key": "",
               "field_name": "p1c61",
               "field_kind": "comb",
               "x": 375.63,
@@ -33182,7 +33182,7 @@
             },
             {
               "id": "p1c63",
-              "writer_key": "frm2550qv2024:excessInputTax",
+              "writer_key": "",
               "field_name": "p1c63",
               "field_kind": "comb",
               "x": 562.05,
@@ -33287,7 +33287,7 @@
             },
             {
               "id": "p1c66",
-              "writer_key": "frm2550qv2024:creditableVat",
+              "writer_key": "",
               "field_name": "p1c66",
               "field_kind": "comb",
               "x": 375.63,
@@ -33668,7 +33668,7 @@
             },
             {
               "id": "p1c68",
-              "writer_key": "frm2550qv2024:creditableVat",
+              "writer_key": "",
               "field_name": "p1c68",
               "field_kind": "comb",
               "x": 562.05,
@@ -33759,7 +33759,7 @@
             },
             {
               "id": "p1c70",
-              "writer_key": "frm2550qv2024:advVatPayment",
+              "writer_key": "",
               "field_name": "p1c70",
               "field_kind": "comb",
               "x": 375.63,
@@ -34140,7 +34140,7 @@
             },
             {
               "id": "p1c72",
-              "writer_key": "frm2550qv2024:advVatPayment",
+              "writer_key": "",
               "field_name": "p1c72",
               "field_kind": "comb",
               "x": 562.05,
@@ -34231,7 +34231,7 @@
             },
             {
               "id": "p1c74",
-              "writer_key": "frm2550qv2024:vatPaidReturn",
+              "writer_key": "",
               "field_name": "p1c74",
               "field_kind": "comb",
               "x": 375.63,
@@ -34612,7 +34612,7 @@
             },
             {
               "id": "p1c76",
-              "writer_key": "frm2550qv2024:vatPaidReturn",
+              "writer_key": "",
               "field_name": "p1c76",
               "field_kind": "comb",
               "x": 562.05,
@@ -34731,7 +34731,7 @@
             },
             {
               "id": "p1c78",
-              "writer_key": "frm2550qv2024:otherCreditsNo19",
+              "writer_key": "",
               "field_name": "p1c78",
               "field_kind": "comb",
               "x": 375.63,
@@ -35112,7 +35112,7 @@
             },
             {
               "id": "p1c80",
-              "writer_key": "frm2550qv2024:otherCreditsNo19",
+              "writer_key": "",
               "field_name": "p1c80",
               "field_kind": "comb",
               "x": 562.05,
@@ -35217,7 +35217,7 @@
             },
             {
               "id": "p1c82",
-              "writer_key": "frm2550qv2024:totalTaxCredits",
+              "writer_key": "",
               "field_name": "p1c82",
               "field_kind": "comb",
               "x": 375.63,
@@ -35598,7 +35598,7 @@
             },
             {
               "id": "p1c84",
-              "writer_key": "frm2550qv2024:totalTaxCredits",
+              "writer_key": "",
               "field_name": "p1c84",
               "field_kind": "comb",
               "x": 562.05,
@@ -35689,7 +35689,7 @@
             },
             {
               "id": "p1c86",
-              "writer_key": "frm2550qv2024:excessCredits",
+              "writer_key": "",
               "field_name": "p1c86",
               "field_kind": "comb",
               "x": 375.63,
@@ -36070,7 +36070,7 @@
             },
             {
               "id": "p1c88",
-              "writer_key": "frm2550qv2024:excessCredits",
+              "writer_key": "",
               "field_name": "p1c88",
               "field_kind": "comb",
               "x": 562.05,
@@ -36161,7 +36161,7 @@
             },
             {
               "id": "p1c90",
-              "writer_key": "frm2550qv2024:surcharge",
+              "writer_key": "",
               "field_name": "p1c90",
               "field_kind": "comb",
               "x": 375.63,
@@ -36542,7 +36542,7 @@
             },
             {
               "id": "p1c92",
-              "writer_key": "frm2550qv2024:surcharge",
+              "writer_key": "",
               "field_name": "p1c92",
               "field_kind": "comb",
               "x": 562.05,
@@ -36633,7 +36633,7 @@
             },
             {
               "id": "p1c94",
-              "writer_key": "frm2550qv2024:interest",
+              "writer_key": "",
               "field_name": "p1c94",
               "field_kind": "comb",
               "x": 375.63,
@@ -37014,7 +37014,7 @@
             },
             {
               "id": "p1c96",
-              "writer_key": "frm2550qv2024:interest",
+              "writer_key": "",
               "field_name": "p1c96",
               "field_kind": "comb",
               "x": 562.05,
@@ -37105,7 +37105,7 @@
             },
             {
               "id": "p1c98",
-              "writer_key": "frm2550qv2024:compromise",
+              "writer_key": "",
               "field_name": "p1c98",
               "field_kind": "comb",
               "x": 375.63,
@@ -37486,7 +37486,7 @@
             },
             {
               "id": "p1c100",
-              "writer_key": "frm2550qv2024:compromise",
+              "writer_key": "",
               "field_name": "p1c100",
               "field_kind": "comb",
               "x": 562.05,
@@ -37577,7 +37577,7 @@
             },
             {
               "id": "p1c102",
-              "writer_key": "frm2550qv2024:penalties",
+              "writer_key": "",
               "field_name": "p1c102",
               "field_kind": "comb",
               "x": 375.63,
@@ -37958,7 +37958,7 @@
             },
             {
               "id": "p1c104",
-              "writer_key": "frm2550qv2024:penalties",
+              "writer_key": "",
               "field_name": "p1c104",
               "field_kind": "comb",
               "x": 562.05,
@@ -38049,7 +38049,7 @@
             },
             {
               "id": "p1c106",
-              "writer_key": "frm2550qv2024:totalPayable",
+              "writer_key": "",
               "field_name": "p1c106",
               "field_kind": "comb",
               "x": 375.63,
@@ -38430,7 +38430,7 @@
             },
             {
               "id": "p1c108",
-              "writer_key": "frm2550qv2024:totalPayable",
+              "writer_key": "",
               "field_name": "p1c108",
               "field_kind": "comb",
               "x": 562.05,
@@ -70548,7 +70548,7 @@
             },
             {
               "id": "p2c12",
-              "writer_key": "frm2550qv2024:vatableSales",
+              "writer_key": "",
               "field_name": "p2c12",
               "field_kind": "comb",
               "x": 162.48,
@@ -70929,7 +70929,7 @@
             },
             {
               "id": "p2c14",
-              "writer_key": "frm2550qv2024:vatableSales",
+              "writer_key": "",
               "field_name": "p2c14",
               "field_kind": "comb",
               "x": 347.6,
@@ -71006,7 +71006,7 @@
             },
             {
               "id": "p2c15",
-              "writer_key": "frm2550qv2024:outputVatSales",
+              "writer_key": "",
               "field_name": "p2c15",
               "field_kind": "comb",
               "x": 376.02,
@@ -71387,7 +71387,7 @@
             },
             {
               "id": "p2c17",
-              "writer_key": "frm2550qv2024:outputVatSales",
+              "writer_key": "",
               "field_name": "p2c17",
               "field_kind": "comb",
               "x": 561.45,
@@ -71478,7 +71478,7 @@
             },
             {
               "id": "p2c19",
-              "writer_key": "frm2550qv2024:zeroRatedSales",
+              "writer_key": "",
               "field_name": "p2c19",
               "field_kind": "comb",
               "x": 162.48,
@@ -71859,7 +71859,7 @@
             },
             {
               "id": "p2c21",
-              "writer_key": "frm2550qv2024:zeroRatedSales",
+              "writer_key": "",
               "field_name": "p2c21",
               "field_kind": "comb",
               "x": 347.6,
@@ -71964,7 +71964,7 @@
             },
             {
               "id": "p2c24",
-              "writer_key": "frm2550qv2024:exemptSales",
+              "writer_key": "",
               "field_name": "p2c24",
               "field_kind": "comb",
               "x": 162.48,
@@ -72345,7 +72345,7 @@
             },
             {
               "id": "p2c26",
-              "writer_key": "frm2550qv2024:exemptSales",
+              "writer_key": "",
               "field_name": "p2c26",
               "field_kind": "comb",
               "x": 347.6,
@@ -72436,7 +72436,7 @@
             },
             {
               "id": "p2c28",
-              "writer_key": "frm2550qv2024:totalSales",
+              "writer_key": "",
               "field_name": "p2c28",
               "field_kind": "comb",
               "x": 162.48,
@@ -72817,7 +72817,7 @@
             },
             {
               "id": "p2c30",
-              "writer_key": "frm2550qv2024:totalSales",
+              "writer_key": "",
               "field_name": "p2c30",
               "field_kind": "comb",
               "x": 347.6,
@@ -72894,7 +72894,7 @@
             },
             {
               "id": "p2c31",
-              "writer_key": "frm2550qv2024:outputTaxDue",
+              "writer_key": "",
               "field_name": "p2c31",
               "field_kind": "comb",
               "x": 376.02,
@@ -73275,7 +73275,7 @@
             },
             {
               "id": "p2c33",
-              "writer_key": "frm2550qv2024:outputTaxDue",
+              "writer_key": "",
               "field_name": "p2c33",
               "field_kind": "comb",
               "x": 561.45,
@@ -73366,7 +73366,7 @@
             },
             {
               "id": "p2c35",
-              "writer_key": "frm2550qv2024:lessOutputVat",
+              "writer_key": "",
               "field_name": "p2c35",
               "field_kind": "comb",
               "x": 376.02,
@@ -73747,7 +73747,7 @@
             },
             {
               "id": "p2c37",
-              "writer_key": "frm2550qv2024:lessOutputVat",
+              "writer_key": "",
               "field_name": "p2c37",
               "field_kind": "comb",
               "x": 561.45,
@@ -73838,7 +73838,7 @@
             },
             {
               "id": "p2c39",
-              "writer_key": "frm2550qv2024:addOutputVat",
+              "writer_key": "",
               "field_name": "p2c39",
               "field_kind": "comb",
               "x": 376.02,
@@ -74219,7 +74219,7 @@
             },
             {
               "id": "p2c41",
-              "writer_key": "frm2550qv2024:addOutputVat",
+              "writer_key": "",
               "field_name": "p2c41",
               "field_kind": "comb",
               "x": 561.45,
@@ -74310,7 +74310,7 @@
             },
             {
               "id": "p2c43",
-              "writer_key": "frm2550qv2024:totalAdjOutput",
+              "writer_key": "",
               "field_name": "p2c43",
               "field_kind": "comb",
               "x": 376.02,
@@ -74691,7 +74691,7 @@
             },
             {
               "id": "p2c45",
-              "writer_key": "frm2550qv2024:totalAdjOutput",
+              "writer_key": "",
               "field_name": "p2c45",
               "field_kind": "comb",
               "x": 561.45,
@@ -74810,7 +74810,7 @@
             },
             {
               "id": "p2c49",
-              "writer_key": "frm2550qv2024:inputTaxCarried",
+              "writer_key": "",
               "field_name": "p2c49",
               "field_kind": "comb",
               "x": 376.02,
@@ -75191,7 +75191,7 @@
             },
             {
               "id": "p2c51",
-              "writer_key": "frm2550qv2024:inputTaxCarried",
+              "writer_key": "",
               "field_name": "p2c51",
               "field_kind": "comb",
               "x": 561.45,
@@ -75282,7 +75282,7 @@
             },
             {
               "id": "p2c53",
-              "writer_key": "frm2550qv2024:inputTaxDeferred",
+              "writer_key": "",
               "field_name": "p2c53",
               "field_kind": "comb",
               "x": 376.02,
@@ -75663,7 +75663,7 @@
             },
             {
               "id": "p2c55",
-              "writer_key": "frm2550qv2024:inputTaxDeferred",
+              "writer_key": "",
               "field_name": "p2c55",
               "field_kind": "comb",
               "x": 561.45,
@@ -75754,7 +75754,7 @@
             },
             {
               "id": "p2c57",
-              "writer_key": "frm2550qv2024:transitionalInputTax",
+              "writer_key": "",
               "field_name": "p2c57",
               "field_kind": "comb",
               "x": 376.02,
@@ -76135,7 +76135,7 @@
             },
             {
               "id": "p2c59",
-              "writer_key": "frm2550qv2024:transitionalInputTax",
+              "writer_key": "",
               "field_name": "p2c59",
               "field_kind": "comb",
               "x": 561.45,
@@ -76226,7 +76226,7 @@
             },
             {
               "id": "p2c61",
-              "writer_key": "frm2550qv2024:presumptiveInputTax",
+              "writer_key": "",
               "field_name": "p2c61",
               "field_kind": "comb",
               "x": 376.02,
@@ -76607,7 +76607,7 @@
             },
             {
               "id": "p2c63",
-              "writer_key": "frm2550qv2024:presumptiveInputTax",
+              "writer_key": "",
               "field_name": "p2c63",
               "field_kind": "comb",
               "x": 561.45,
@@ -76726,7 +76726,7 @@
             },
             {
               "id": "p2c65",
-              "writer_key": "frm2550qv2024:otherSpecify42",
+              "writer_key": "",
               "field_name": "p2c65",
               "field_kind": "comb",
               "x": 376.02,
@@ -77107,7 +77107,7 @@
             },
             {
               "id": "p2c67",
-              "writer_key": "frm2550qv2024:otherSpecify42",
+              "writer_key": "",
               "field_name": "p2c67",
               "field_kind": "comb",
               "x": 561.45,
@@ -77212,7 +77212,7 @@
             },
             {
               "id": "p2c69",
-              "writer_key": "frm2550qv2024:total43",
+              "writer_key": "",
               "field_name": "p2c69",
               "field_kind": "comb",
               "x": 376.02,
@@ -77593,7 +77593,7 @@
             },
             {
               "id": "p2c71",
-              "writer_key": "frm2550qv2024:total43",
+              "writer_key": "",
               "field_name": "p2c71",
               "field_kind": "comb",
               "x": 561.45,
@@ -77726,7 +77726,7 @@
             },
             {
               "id": "p2c76",
-              "writer_key": "frm2550qv2024:domesticPurchase",
+              "writer_key": "",
               "field_name": "p2c76",
               "field_kind": "comb",
               "x": 162.48,
@@ -78107,7 +78107,7 @@
             },
             {
               "id": "p2c78",
-              "writer_key": "frm2550qv2024:domesticPurchase",
+              "writer_key": "",
               "field_name": "p2c78",
               "field_kind": "comb",
               "x": 347.6,
@@ -78184,7 +78184,7 @@
             },
             {
               "id": "p2c79",
-              "writer_key": "frm2550qv2024:domesticInputTax",
+              "writer_key": "",
               "field_name": "p2c79",
               "field_kind": "comb",
               "x": 376.02,
@@ -78565,7 +78565,7 @@
             },
             {
               "id": "p2c81",
-              "writer_key": "frm2550qv2024:domesticInputTax",
+              "writer_key": "",
               "field_name": "p2c81",
               "field_kind": "comb",
               "x": 561.45,
@@ -78656,7 +78656,7 @@
             },
             {
               "id": "p2c83",
-              "writer_key": "frm2550qv2024:servicesPurchase",
+              "writer_key": "",
               "field_name": "p2c83",
               "field_kind": "comb",
               "x": 162.48,
@@ -79037,7 +79037,7 @@
             },
             {
               "id": "p2c85",
-              "writer_key": "frm2550qv2024:servicesPurchase",
+              "writer_key": "",
               "field_name": "p2c85",
               "field_kind": "comb",
               "x": 347.6,
@@ -79114,7 +79114,7 @@
             },
             {
               "id": "p2c86",
-              "writer_key": "frm2550qv2024:serviceInputTax",
+              "writer_key": "",
               "field_name": "p2c86",
               "field_kind": "comb",
               "x": 376.02,
@@ -79495,7 +79495,7 @@
             },
             {
               "id": "p2c88",
-              "writer_key": "frm2550qv2024:serviceInputTax",
+              "writer_key": "",
               "field_name": "p2c88",
               "field_kind": "comb",
               "x": 561.45,
@@ -79586,7 +79586,7 @@
             },
             {
               "id": "p2c90",
-              "writer_key": "frm2550qv2024:importPurchase",
+              "writer_key": "",
               "field_name": "p2c90",
               "field_kind": "comb",
               "x": 162.48,
@@ -79967,7 +79967,7 @@
             },
             {
               "id": "p2c92",
-              "writer_key": "frm2550qv2024:importPurchase",
+              "writer_key": "",
               "field_name": "p2c92",
               "field_kind": "comb",
               "x": 347.6,
@@ -80044,7 +80044,7 @@
             },
             {
               "id": "p2c93",
-              "writer_key": "frm2550qv2024:importInputTax",
+              "writer_key": "",
               "field_name": "p2c93",
               "field_kind": "comb",
               "x": 376.02,
@@ -80425,7 +80425,7 @@
             },
             {
               "id": "p2c95",
-              "writer_key": "frm2550qv2024:importInputTax",
+              "writer_key": "",
               "field_name": "p2c95",
               "field_kind": "comb",
               "x": 561.45,
@@ -80544,7 +80544,7 @@
             },
             {
               "id": "p2c97",
-              "writer_key": "frm2550qv2024:otherSpecify47",
+              "writer_key": "",
               "field_name": "p2c97",
               "field_kind": "comb",
               "x": 162.48,
@@ -80925,7 +80925,7 @@
             },
             {
               "id": "p2c99",
-              "writer_key": "frm2550qv2024:otherSpecify47",
+              "writer_key": "",
               "field_name": "p2c99",
               "field_kind": "comb",
               "x": 347.6,
@@ -81002,7 +81002,7 @@
             },
             {
               "id": "p2c100",
-              "writer_key": "otherSpecify47B",
+              "writer_key": "",
               "field_name": "p2c100",
               "field_kind": "comb",
               "x": 376.02,
@@ -81383,7 +81383,7 @@
             },
             {
               "id": "p2c102",
-              "writer_key": "otherSpecify47B",
+              "writer_key": "",
               "field_name": "p2c102",
               "field_kind": "comb",
               "x": 561.45,
@@ -81488,7 +81488,7 @@
             },
             {
               "id": "p2c104",
-              "writer_key": "frm2550qv2024:domesticPurchaseNoTax",
+              "writer_key": "",
               "field_name": "p2c104",
               "field_kind": "comb",
               "x": 162.48,
@@ -81869,7 +81869,7 @@
             },
             {
               "id": "p2c106",
-              "writer_key": "frm2550qv2024:domesticPurchaseNoTax",
+              "writer_key": "",
               "field_name": "p2c106",
               "field_kind": "comb",
               "x": 347.6,
@@ -81974,7 +81974,7 @@
             },
             {
               "id": "p2c109",
-              "writer_key": "frm2550qv2024:vatExemptImports",
+              "writer_key": "",
               "field_name": "p2c109",
               "field_kind": "comb",
               "x": 162.48,
@@ -82355,7 +82355,7 @@
             },
             {
               "id": "p2c111",
-              "writer_key": "frm2550qv2024:vatExemptImports",
+              "writer_key": "",
               "field_name": "p2c111",
               "field_kind": "comb",
               "x": 347.6,
@@ -82446,7 +82446,7 @@
             },
             {
               "id": "p2c113",
-              "writer_key": "frm2550qv2024:totalCurPurchase",
+              "writer_key": "",
               "field_name": "p2c113",
               "field_kind": "comb",
               "x": 162.48,
@@ -82827,7 +82827,7 @@
             },
             {
               "id": "p2c115",
-              "writer_key": "frm2550qv2024:totalCurPurchase",
+              "writer_key": "",
               "field_name": "p2c115",
               "field_kind": "comb",
               "x": 347.6,
@@ -82904,7 +82904,7 @@
             },
             {
               "id": "p2c116",
-              "writer_key": "frm2550qv2024:totalCurInputTax",
+              "writer_key": "",
               "field_name": "p2c116",
               "field_kind": "comb",
               "x": 376.02,
@@ -83285,7 +83285,7 @@
             },
             {
               "id": "p2c118",
-              "writer_key": "frm2550qv2024:totalCurInputTax",
+              "writer_key": "",
               "field_name": "p2c118",
               "field_kind": "comb",
               "x": 561.45,
@@ -83376,7 +83376,7 @@
             },
             {
               "id": "p2c120",
-              "writer_key": "frm2550qv2024:totalAvailInputTax",
+              "writer_key": "",
               "field_name": "p2c120",
               "field_kind": "comb",
               "x": 376.02,
@@ -83757,7 +83757,7 @@
             },
             {
               "id": "p2c122",
-              "writer_key": "frm2550qv2024:totalAvailInputTax",
+              "writer_key": "",
               "field_name": "p2c122",
               "field_kind": "comb",
               "x": 561.45,
@@ -83876,7 +83876,7 @@
             },
             {
               "id": "p2c126",
-              "writer_key": "frm2550qv2024:importCapitalInputTax",
+              "writer_key": "",
               "field_name": "p2c126",
               "field_kind": "comb",
               "x": 376.02,
@@ -84257,7 +84257,7 @@
             },
             {
               "id": "p2c128",
-              "writer_key": "frm2550qv2024:importCapitalInputTax",
+              "writer_key": "",
               "field_name": "p2c128",
               "field_kind": "comb",
               "x": 561.45,
@@ -84348,7 +84348,7 @@
             },
             {
               "id": "p2c130",
-              "writer_key": "frm2550qv2024:inputTaxAttr",
+              "writer_key": "",
               "field_name": "p2c130",
               "field_kind": "comb",
               "x": 376.02,
@@ -84729,7 +84729,7 @@
             },
             {
               "id": "p2c132",
-              "writer_key": "frm2550qv2024:inputTaxAttr",
+              "writer_key": "",
               "field_name": "p2c132",
               "field_kind": "comb",
               "x": 561.45,
@@ -84820,7 +84820,7 @@
             },
             {
               "id": "p2c134",
-              "writer_key": "frm2550qv2024:vatRefund",
+              "writer_key": "",
               "field_name": "p2c134",
               "field_kind": "comb",
               "x": 376.02,
@@ -85201,7 +85201,7 @@
             },
             {
               "id": "p2c136",
-              "writer_key": "frm2550qv2024:vatRefund",
+              "writer_key": "",
               "field_name": "p2c136",
               "field_kind": "comb",
               "x": 561.45,
@@ -85292,7 +85292,7 @@
             },
             {
               "id": "p2c138",
-              "writer_key": "frm2550qv2024:inputVatUnpaid",
+              "writer_key": "",
               "field_name": "p2c138",
               "field_kind": "comb",
               "x": 376.02,
@@ -85673,7 +85673,7 @@
             },
             {
               "id": "p2c140",
-              "writer_key": "frm2550qv2024:inputVatUnpaid",
+              "writer_key": "",
               "field_name": "p2c140",
               "field_kind": "comb",
               "x": 561.45,
@@ -85792,7 +85792,7 @@
             },
             {
               "id": "p2c142",
-              "writer_key": "frm2550qv2024:otherSpecify56",
+              "writer_key": "",
               "field_name": "p2c142",
               "field_kind": "comb",
               "x": 376.02,
@@ -86173,7 +86173,7 @@
             },
             {
               "id": "p2c144",
-              "writer_key": "frm2550qv2024:otherSpecify56",
+              "writer_key": "",
               "field_name": "p2c144",
               "field_kind": "comb",
               "x": 561.45,
@@ -86278,7 +86278,7 @@
             },
             {
               "id": "p2c146",
-              "writer_key": "frm2550qv2024:totalDeductions",
+              "writer_key": "",
               "field_name": "p2c146",
               "field_kind": "comb",
               "x": 376.02,
@@ -86659,7 +86659,7 @@
             },
             {
               "id": "p2c148",
-              "writer_key": "frm2550qv2024:totalDeductions",
+              "writer_key": "",
               "field_name": "p2c148",
               "field_kind": "comb",
               "x": 561.45,
@@ -86750,7 +86750,7 @@
             },
             {
               "id": "p2c150",
-              "writer_key": "frm2550qv2024:addInputVat",
+              "writer_key": "",
               "field_name": "p2c150",
               "field_kind": "comb",
               "x": 376.02,
@@ -87131,7 +87131,7 @@
             },
             {
               "id": "p2c152",
-              "writer_key": "frm2550qv2024:addInputVat",
+              "writer_key": "",
               "field_name": "p2c152",
               "field_kind": "comb",
               "x": 561.45,
@@ -87222,7 +87222,7 @@
             },
             {
               "id": "p2c154",
-              "writer_key": "frm2550qv2024:adjDeductions",
+              "writer_key": "",
               "field_name": "p2c154",
               "field_kind": "comb",
               "x": 376.02,
@@ -87603,7 +87603,7 @@
             },
             {
               "id": "p2c156",
-              "writer_key": "frm2550qv2024:adjDeductions",
+              "writer_key": "",
               "field_name": "p2c156",
               "field_kind": "comb",
               "x": 561.45,
@@ -87694,7 +87694,7 @@
             },
             {
               "id": "p2c158",
-              "writer_key": "frm2550qv2024:totalAllowInputTax",
+              "writer_key": "",
               "field_name": "p2c158",
               "field_kind": "comb",
               "x": 376.02,
@@ -88075,7 +88075,7 @@
             },
             {
               "id": "p2c160",
-              "writer_key": "frm2550qv2024:totalAllowInputTax",
+              "writer_key": "",
               "field_name": "p2c160",
               "field_kind": "comb",
               "x": 561.45,
@@ -88166,7 +88166,7 @@
             },
             {
               "id": "p2c162",
-              "writer_key": "frm2550qv2024:netVatPayable",
+              "writer_key": "",
               "field_name": "p2c162",
               "field_kind": "comb",
               "x": 376.02,
@@ -88547,7 +88547,7 @@
             },
             {
               "id": "p2c164",
-              "writer_key": "frm2550qv2024:netVatPayable",
+              "writer_key": "",
               "field_name": "p2c164",
               "field_kind": "comb",
               "x": 561.45,

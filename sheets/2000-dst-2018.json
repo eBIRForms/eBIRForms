@@ -31754,7 +31754,7 @@
             },
             {
               "id": "p1c48",
-              "writer_key": "frm2000:txtTax14",
+              "writer_key": "",
               "field_name": "p1c48",
               "field_kind": "comb",
               "x": 389.05,
@@ -32172,7 +32172,7 @@
             },
             {
               "id": "p1c50",
-              "writer_key": "frm2000:txtTax15A",
+              "writer_key": "",
               "field_name": "p1c50",
               "field_kind": "comb",
               "x": 389.05,
@@ -32590,7 +32590,7 @@
             },
             {
               "id": "p1c52",
-              "writer_key": "frm2000:txtTax15B",
+              "writer_key": "",
               "field_name": "p1c52",
               "field_kind": "comb",
               "x": 389.05,
@@ -33008,7 +33008,7 @@
             },
             {
               "id": "p1c54",
-              "writer_key": "frm2000:txtTax15C",
+              "writer_key": "",
               "field_name": "p1c54",
               "field_kind": "comb",
               "x": 389.05,
@@ -33426,7 +33426,7 @@
             },
             {
               "id": "p1c56",
-              "writer_key": "frm2000:txtTax15D",
+              "writer_key": "",
               "field_name": "p1c56",
               "field_kind": "comb",
               "x": 389.05,
@@ -33844,7 +33844,7 @@
             },
             {
               "id": "p1c58",
-              "writer_key": "frm2000:txtTax16",
+              "writer_key": "",
               "field_name": "p1c58",
               "field_kind": "comb",
               "x": 389.05,
@@ -34262,7 +34262,7 @@
             },
             {
               "id": "p1c60",
-              "writer_key": "frm2000:txtTax17A",
+              "writer_key": "",
               "field_name": "p1c60",
               "field_kind": "comb",
               "x": 389.05,
@@ -34680,7 +34680,7 @@
             },
             {
               "id": "p1c62",
-              "writer_key": "frm2000:txtTax17B",
+              "writer_key": "",
               "field_name": "p1c62",
               "field_kind": "comb",
               "x": 389.05,
@@ -35098,7 +35098,7 @@
             },
             {
               "id": "p1c64",
-              "writer_key": "frm2000:txtTax17C",
+              "writer_key": "",
               "field_name": "p1c64",
               "field_kind": "comb",
               "x": 389.05,
@@ -35516,7 +35516,7 @@
             },
             {
               "id": "p1c66",
-              "writer_key": "frm2000:txtTax17D",
+              "writer_key": "",
               "field_name": "p1c66",
               "field_kind": "comb",
               "x": 389.05,
@@ -35934,7 +35934,7 @@
             },
             {
               "id": "p1c68",
-              "writer_key": "frm2000:txtTax18",
+              "writer_key": "",
               "field_name": "p1c68",
               "field_kind": "comb",
               "x": 389.05,
@@ -36366,7 +36366,7 @@
             },
             {
               "id": "p1c71",
-              "writer_key": "frm2000:txtTax19",
+              "writer_key": "",
               "field_name": "p1c71",
               "field_kind": "comb",
               "x": 389.05,
@@ -63735,7 +63735,7 @@
             },
             {
               "id": "p2c12",
-              "writer_key": "frm2000:sched1:txtTaxBase0",
+              "writer_key": "",
               "field_name": "p2c12",
               "field_kind": "comb",
               "x": 95.78,
@@ -64087,7 +64087,7 @@
             },
             {
               "id": "p2c14",
-              "writer_key": "frm2000:sched1:txtTaxBase0",
+              "writer_key": "",
               "field_name": "p2c14",
               "field_kind": "comb",
               "x": 264.41,
@@ -64201,7 +64201,7 @@
             },
             {
               "id": "p2c16",
-              "writer_key": "frm2000:sched1:txtTaxDue0",
+              "writer_key": "",
               "field_name": "p2c16",
               "field_kind": "comb",
               "x": 390.55,
@@ -64553,7 +64553,7 @@
             },
             {
               "id": "p2c18",
-              "writer_key": "frm2000:sched1:txtTaxDue0",
+              "writer_key": "",
               "field_name": "p2c18",
               "field_kind": "comb",
               "x": 559.3,
@@ -64794,7 +64794,7 @@
             },
             {
               "id": "p2c20",
-              "writer_key": "frm2000:sched1:txtTaxBase1",
+              "writer_key": "",
               "field_name": "p2c20",
               "field_kind": "comb",
               "x": 95.78,
@@ -65146,7 +65146,7 @@
             },
             {
               "id": "p2c22",
-              "writer_key": "frm2000:sched1:txtTaxBase1",
+              "writer_key": "",
               "field_name": "p2c22",
               "field_kind": "comb",
               "x": 264.41,
@@ -65260,7 +65260,7 @@
             },
             {
               "id": "p2c24",
-              "writer_key": "frm2000:sched1:txtTaxDue1",
+              "writer_key": "",
               "field_name": "p2c24",
               "field_kind": "comb",
               "x": 390.55,
@@ -65612,7 +65612,7 @@
             },
             {
               "id": "p2c26",
-              "writer_key": "frm2000:sched1:txtTaxDue1",
+              "writer_key": "",
               "field_name": "p2c26",
               "field_kind": "comb",
               "x": 559.3,
@@ -65853,7 +65853,7 @@
             },
             {
               "id": "p2c28",
-              "writer_key": "frm2000:sched1:txtTaxBase2",
+              "writer_key": "",
               "field_name": "p2c28",
               "field_kind": "comb",
               "x": 95.78,
@@ -66205,7 +66205,7 @@
             },
             {
               "id": "p2c30",
-              "writer_key": "frm2000:sched1:txtTaxBase2",
+              "writer_key": "",
               "field_name": "p2c30",
               "field_kind": "comb",
               "x": 264.41,
@@ -66319,7 +66319,7 @@
             },
             {
               "id": "p2c32",
-              "writer_key": "frm2000:sched1:txtTaxDue2",
+              "writer_key": "",
               "field_name": "p2c32",
               "field_kind": "comb",
               "x": 390.55,
@@ -66671,7 +66671,7 @@
             },
             {
               "id": "p2c34",
-              "writer_key": "frm2000:sched1:txtTaxDue2",
+              "writer_key": "",
               "field_name": "p2c34",
               "field_kind": "comb",
               "x": 559.3,
@@ -66762,7 +66762,7 @@
             },
             {
               "id": "p2c36",
-              "writer_key": "frm2000:txtTax14",
+              "writer_key": "",
               "field_name": "p2c36",
               "field_kind": "comb",
               "x": 390.55,
@@ -67114,7 +67114,7 @@
             },
             {
               "id": "p2c38",
-              "writer_key": "frm2000:txtTax14",
+              "writer_key": "",
               "field_name": "p2c38",
               "field_kind": "comb",
               "x": 559.3,
@@ -68047,7 +68047,7 @@
             },
             {
               "id": "p2c49",
-              "writer_key": "frm2000:sched2:txtAmountPaid0",
+              "writer_key": "",
               "field_name": "p2c49",
               "field_kind": "comb",
               "x": 390.55,
@@ -68399,7 +68399,7 @@
             },
             {
               "id": "p2c51",
-              "writer_key": "frm2000:sched2:txtAmountPaid0",
+              "writer_key": "",
               "field_name": "p2c51",
               "field_kind": "comb",
               "x": 559.3,
@@ -69276,7 +69276,7 @@
             },
             {
               "id": "p2c58",
-              "writer_key": "frm2000:sched2:txtAmountPaid1",
+              "writer_key": "",
               "field_name": "p2c58",
               "field_kind": "comb",
               "x": 390.55,
@@ -69628,7 +69628,7 @@
             },
             {
               "id": "p2c60",
-              "writer_key": "frm2000:sched2:txtAmountPaid1",
+              "writer_key": "",
               "field_name": "p2c60",
               "field_kind": "comb",
               "x": 559.3,
@@ -70505,7 +70505,7 @@
             },
             {
               "id": "p2c67",
-              "writer_key": "frm2000:sched2:txtAmountPaid2",
+              "writer_key": "",
               "field_name": "p2c67",
               "field_kind": "comb",
               "x": 390.55,
@@ -70857,7 +70857,7 @@
             },
             {
               "id": "p2c69",
-              "writer_key": "frm2000:sched2:txtAmountPaid2",
+              "writer_key": "",
               "field_name": "p2c69",
               "field_kind": "comb",
               "x": 559.3,
@@ -70948,7 +70948,7 @@
             },
             {
               "id": "p2c71",
-              "writer_key": "frm2000:txtTax15B",
+              "writer_key": "",
               "field_name": "p2c71",
               "field_kind": "comb",
               "x": 390.55,
@@ -71300,7 +71300,7 @@
             },
             {
               "id": "p2c73",
-              "writer_key": "frm2000:txtTax15B",
+              "writer_key": "",
               "field_name": "p2c73",
               "field_kind": "comb",
               "x": 559.3,
@@ -72233,7 +72233,7 @@
             },
             {
               "id": "p2c84",
-              "writer_key": "frm2000:sched3:txtAmountPaid0",
+              "writer_key": "",
               "field_name": "p2c84",
               "field_kind": "comb",
               "x": 390.55,
@@ -72585,7 +72585,7 @@
             },
             {
               "id": "p2c86",
-              "writer_key": "frm2000:sched3:txtAmountPaid0",
+              "writer_key": "",
               "field_name": "p2c86",
               "field_kind": "comb",
               "x": 559.3,
@@ -73462,7 +73462,7 @@
             },
             {
               "id": "p2c93",
-              "writer_key": "frm2000:sched3:txtAmountPaid1",
+              "writer_key": "",
               "field_name": "p2c93",
               "field_kind": "comb",
               "x": 390.55,
@@ -73814,7 +73814,7 @@
             },
             {
               "id": "p2c95",
-              "writer_key": "frm2000:sched3:txtAmountPaid1",
+              "writer_key": "",
               "field_name": "p2c95",
               "field_kind": "comb",
               "x": 559.3,
@@ -74691,7 +74691,7 @@
             },
             {
               "id": "p2c102",
-              "writer_key": "frm2000:sched3:txtAmountPaid2",
+              "writer_key": "",
               "field_name": "p2c102",
               "field_kind": "comb",
               "x": 390.55,
@@ -75043,7 +75043,7 @@
             },
             {
               "id": "p2c104",
-              "writer_key": "frm2000:sched3:txtAmountPaid2",
+              "writer_key": "",
               "field_name": "p2c104",
               "field_kind": "comb",
               "x": 559.3,
@@ -75134,7 +75134,7 @@
             },
             {
               "id": "p2c106",
-              "writer_key": "frm2000:txtTax15C",
+              "writer_key": "",
               "field_name": "p2c106",
               "field_kind": "comb",
               "x": 390.55,
@@ -75486,7 +75486,7 @@
             },
             {
               "id": "p2c108",
-              "writer_key": "frm2000:txtTax15C",
+              "writer_key": "",
               "field_name": "p2c108",
               "field_kind": "comb",
               "x": 559.3,
@@ -76321,7 +76321,7 @@
             },
             {
               "id": "p2c122",
-              "writer_key": "frm2000:sched4:txtAmountRemitted0",
+              "writer_key": "",
               "field_name": "p2c122",
               "field_kind": "comb",
               "x": 268.49,
@@ -76528,7 +76528,7 @@
             },
             {
               "id": "p2c124",
-              "writer_key": "frm2000:sched4:txtAmountRemitted0",
+              "writer_key": "",
               "field_name": "p2c124",
               "field_kind": "comb",
               "x": 357.31,
@@ -77753,7 +77753,7 @@
             },
             {
               "id": "p2c132",
-              "writer_key": "frm2000:sched4:txtAmountRemitted1",
+              "writer_key": "",
               "field_name": "p2c132",
               "field_kind": "comb",
               "x": 268.49,
@@ -77960,7 +77960,7 @@
             },
             {
               "id": "p2c134",
-              "writer_key": "frm2000:sched4:txtAmountRemitted1",
+              "writer_key": "",
               "field_name": "p2c134",
               "field_kind": "comb",
               "x": 357.31,
@@ -79185,7 +79185,7 @@
             },
             {
               "id": "p2c142",
-              "writer_key": "frm2000:sched4:txtAmountRemitted2",
+              "writer_key": "",
               "field_name": "p2c142",
               "field_kind": "comb",
               "x": 268.49,
@@ -79392,7 +79392,7 @@
             },
             {
               "id": "p2c144",
-              "writer_key": "frm2000:sched4:txtAmountRemitted2",
+              "writer_key": "",
               "field_name": "p2c144",
               "field_kind": "comb",
               "x": 357.31,
@@ -79985,7 +79985,7 @@
             },
             {
               "id": "p2c148",
-              "writer_key": "frm2000:txtTax19",
+              "writer_key": "",
               "field_name": "p2c148",
               "field_kind": "comb",
               "x": 268.49,
@@ -80192,7 +80192,7 @@
             },
             {
               "id": "p2c150",
-              "writer_key": "frm2000:txtTax19",
+              "writer_key": "",
               "field_name": "p2c150",
               "field_kind": "comb",
               "x": 357.31,

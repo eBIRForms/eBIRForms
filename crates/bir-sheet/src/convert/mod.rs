@@ -1154,6 +1154,10 @@ fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
 }
 
 fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
+    // Only ordinary text joins are stamped for the fill's direct pass. Money
+    // split/rectangle targets deliberately stay unstamped: their specialized
+    // joins write the peso, centavo or rectangle parts, while a direct stamp
+    // would additionally write the whole amount underneath them.
     let mut out = BTreeMap::new();
     let mut insert = |cell: Option<&str>, key: Option<&str>| {
         if let (Some(cell), Some(key)) = (cell, key)
@@ -1179,29 +1183,6 @@ fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
                 )
             {
                 insert(Some(cell), key);
-            }
-        }
-    }
-    if let Some(rows) = writers.get("money_joins").and_then(Value::as_array) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(Value::as_str);
-            for name in [
-                "peso_html_id",
-                "cent_html_id",
-                "decimal_html_id",
-                "peso_html_ids",
-                "cent_html_ids",
-                "decimal_html_ids",
-            ] {
-                match row.get(name) {
-                    Some(Value::String(cell)) => insert(Some(cell), key),
-                    Some(Value::Array(cells)) => {
-                        for cell in cells.iter().filter_map(Value::as_str) {
-                            insert(Some(cell), key);
-                        }
-                    }
-                    _ => {}
-                }
             }
         }
     }

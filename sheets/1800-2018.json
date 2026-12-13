@@ -73540,7 +73540,7 @@
             },
             {
               "id": "p1c62",
-              "writer_key": "frm1800v2018:TotalNetGifts",
+              "writer_key": "",
               "field_name": "p1c62",
               "field_kind": "comb",
               "x": 398.11,
@@ -73863,7 +73863,7 @@
             },
             {
               "id": "p1c64",
-              "writer_key": "frm1800v2018:TotalNetGifts",
+              "writer_key": "",
               "field_name": "p1c64",
               "field_kind": "comb",
               "x": 556.54,
@@ -74031,7 +74031,7 @@
             },
             {
               "id": "p1c70",
-              "writer_key": "frm1800v2018:DonorTaxDue",
+              "writer_key": "",
               "field_name": "p1c70",
               "field_kind": "comb",
               "x": 398.11,
@@ -74354,7 +74354,7 @@
             },
             {
               "id": "p1c72",
-              "writer_key": "frm1800v2018:DonorTaxDue",
+              "writer_key": "",
               "field_name": "p1c72",
               "field_kind": "comb",
               "x": 556.54,
@@ -74459,7 +74459,7 @@
             },
             {
               "id": "p1c75",
-              "writer_key": "frm1800v2018:TaxCredit17A",
+              "writer_key": "",
               "field_name": "p1c75",
               "field_kind": "comb",
               "x": 398.11,
@@ -74782,7 +74782,7 @@
             },
             {
               "id": "p1c77",
-              "writer_key": "frm1800v2018:TaxCredit17A",
+              "writer_key": "",
               "field_name": "p1c77",
               "field_kind": "comb",
               "x": 556.54,
@@ -74873,7 +74873,7 @@
             },
             {
               "id": "p1c79",
-              "writer_key": "frm1800v2018:TaxCredit17B",
+              "writer_key": "",
               "field_name": "p1c79",
               "field_kind": "comb",
               "x": 398.11,
@@ -75196,7 +75196,7 @@
             },
             {
               "id": "p1c81",
-              "writer_key": "frm1800v2018:TaxCredit17B",
+              "writer_key": "",
               "field_name": "p1c81",
               "field_kind": "comb",
               "x": 556.54,
@@ -75287,7 +75287,7 @@
             },
             {
               "id": "p1c83",
-              "writer_key": "frm1800v2018:TaxCredit17C",
+              "writer_key": "",
               "field_name": "p1c83",
               "field_kind": "comb",
               "x": 398.11,
@@ -75610,7 +75610,7 @@
             },
             {
               "id": "p1c85",
-              "writer_key": "frm1800v2018:TaxCredit17C",
+              "writer_key": "",
               "field_name": "p1c85",
               "field_kind": "comb",
               "x": 556.54,
@@ -75701,7 +75701,7 @@
             },
             {
               "id": "p1c87",
-              "writer_key": "frm1800v2018:TaxCredit17D",
+              "writer_key": "",
               "field_name": "p1c87",
               "field_kind": "comb",
               "x": 398.11,
@@ -76024,7 +76024,7 @@
             },
             {
               "id": "p1c89",
-              "writer_key": "frm1800v2018:TaxCredit17D",
+              "writer_key": "",
               "field_name": "p1c89",
               "field_kind": "comb",
               "x": 556.54,
@@ -76115,7 +76115,7 @@
             },
             {
               "id": "p1c91",
-              "writer_key": "frm1800v2018:txtTaxPayable",
+              "writer_key": "",
               "field_name": "p1c91",
               "field_kind": "comb",
               "x": 398.11,
@@ -76438,7 +76438,7 @@
             },
             {
               "id": "p1c93",
-              "writer_key": "frm1800v2018:txtTaxPayable",
+              "writer_key": "",
               "field_name": "p1c93",
               "field_kind": "comb",
               "x": 556.54,
@@ -76543,7 +76543,7 @@
             },
             {
               "id": "p1c96",
-              "writer_key": "frm1800v2018:Surcharge",
+              "writer_key": "",
               "field_name": "p1c96",
               "field_kind": "comb",
               "x": 399.89,
@@ -76866,7 +76866,7 @@
             },
             {
               "id": "p1c98",
-              "writer_key": "frm1800v2018:Surcharge",
+              "writer_key": "",
               "field_name": "p1c98",
               "field_kind": "comb",
               "x": 556.54,
@@ -76957,7 +76957,7 @@
             },
             {
               "id": "p1c100",
-              "writer_key": "frm1800v2018:Interest",
+              "writer_key": "",
               "field_name": "p1c100",
               "field_kind": "comb",
               "x": 399.89,
@@ -77280,7 +77280,7 @@
             },
             {
               "id": "p1c102",
-              "writer_key": "frm1800v2018:Interest",
+              "writer_key": "",
               "field_name": "p1c102",
               "field_kind": "comb",
               "x": 556.54,
@@ -77371,7 +77371,7 @@
             },
             {
               "id": "p1c104",
-              "writer_key": "frm1800v2018:Compromise",
+              "writer_key": "",
               "field_name": "p1c104",
               "field_kind": "comb",
               "x": 399.89,
@@ -77694,7 +77694,7 @@
             },
             {
               "id": "p1c106",
-              "writer_key": "frm1800v2018:Compromise",
+              "writer_key": "",
               "field_name": "p1c106",
               "field_kind": "comb",
               "x": 556.54,
@@ -77785,7 +77785,7 @@
             },
             {
               "id": "p1c108",
-              "writer_key": "frm1800v2018:TotalPenalties",
+              "writer_key": "",
               "field_name": "p1c108",
               "field_kind": "comb",
               "x": 399.89,
@@ -78108,7 +78108,7 @@
             },
             {
               "id": "p1c110",
-              "writer_key": "frm1800v2018:TotalPenalties",
+              "writer_key": "",
               "field_name": "p1c110",
               "field_kind": "comb",
               "x": 556.54,
@@ -78199,7 +78199,7 @@
             },
             {
               "id": "p1c112",
-              "writer_key": "frm1800v2018:TotalAmountPayable",
+              "writer_key": "",
               "field_name": "p1c112",
               "field_kind": "comb",
               "x": 399.89,
@@ -78522,7 +78522,7 @@
             },
             {
               "id": "p1c114",
-              "writer_key": "frm1800v2018:TotalAmountPayable",
+              "writer_key": "",
               "field_name": "p1c114",
               "field_kind": "comb",
               "x": 556.54,
@@ -79665,7 +79665,7 @@
             },
             {
               "id": "p1c139",
-              "writer_key": "frm1800v2018:txtAmount20",
+              "writer_key": "",
               "field_name": "p1c139",
               "field_kind": "comb",
               "x": 399.89,
@@ -79988,7 +79988,7 @@
             },
             {
               "id": "p1c141",
-              "writer_key": "frm1800v2018:txtAmount20",
+              "writer_key": "",
               "field_name": "p1c141",
               "field_kind": "comb",
               "x": 558.46,
@@ -80754,7 +80754,7 @@
             },
             {
               "id": "p1c148",
-              "writer_key": "frm1800v2018:txtAmount21",
+              "writer_key": "",
               "field_name": "p1c148",
               "field_kind": "comb",
               "x": 399.89,
@@ -81077,7 +81077,7 @@
             },
             {
               "id": "p1c150",
-              "writer_key": "frm1800v2018:txtAmount21",
+              "writer_key": "",
               "field_name": "p1c150",
               "field_kind": "comb",
               "x": 558.46,
@@ -81679,7 +81679,7 @@
             },
             {
               "id": "p1c156",
-              "writer_key": "frm1800v2018:txtAmount22",
+              "writer_key": "",
               "field_name": "p1c156",
               "field_kind": "comb",
               "x": 399.89,
@@ -82002,7 +82002,7 @@
             },
             {
               "id": "p1c158",
-              "writer_key": "frm1800v2018:txtAmount22",
+              "writer_key": "",
               "field_name": "p1c158",
               "field_kind": "comb",
               "x": 558.46,
@@ -83019,7 +83019,7 @@
             },
             {
               "id": "p1c166",
-              "writer_key": "frm1800v2018:txtAmount23",
+              "writer_key": "",
               "field_name": "p1c166",
               "field_kind": "comb",
               "x": 399.89,
@@ -83342,7 +83342,7 @@
             },
             {
               "id": "p1c168",
-              "writer_key": "frm1800v2018:txtAmount23",
+              "writer_key": "",
               "field_name": "p1c168",
               "field_kind": "comb",
               "x": 558.46,
@@ -126339,7 +126339,7 @@
             },
             {
               "id": "p2c9",
-              "writer_key": "frm1800v2018:PersonalProperties",
+              "writer_key": "",
               "field_name": "p2c9",
               "field_kind": "comb",
               "x": 401.35,
@@ -126662,7 +126662,7 @@
             },
             {
               "id": "p2c11",
-              "writer_key": "frm1800v2018:PersonalProperties",
+              "writer_key": "",
               "field_name": "p2c11",
               "field_kind": "comb",
               "x": 556.06,
@@ -126753,7 +126753,7 @@
             },
             {
               "id": "p2c13",
-              "writer_key": "frm1800v2018:RealProperties",
+              "writer_key": "",
               "field_name": "p2c13",
               "field_kind": "comb",
               "x": 401.35,
@@ -127076,7 +127076,7 @@
             },
             {
               "id": "p2c15",
-              "writer_key": "frm1800v2018:RealProperties",
+              "writer_key": "",
               "field_name": "p2c15",
               "field_kind": "comb",
               "x": 556.06,
@@ -127167,7 +127167,7 @@
             },
             {
               "id": "p2c17",
-              "writer_key": "frm1800v2018:TotalGifts",
+              "writer_key": "",
               "field_name": "p2c17",
               "field_kind": "comb",
               "x": 401.35,
@@ -127490,7 +127490,7 @@
             },
             {
               "id": "p2c19",
-              "writer_key": "frm1800v2018:TotalGifts",
+              "writer_key": "",
               "field_name": "p2c19",
               "field_kind": "comb",
               "x": 556.06,
@@ -128368,7 +128368,7 @@
             },
             {
               "id": "p2c23",
-              "writer_key": "frm1800v2018:txtDeductionAmount28",
+              "writer_key": "",
               "field_name": "p2c23",
               "field_kind": "comb",
               "x": 401.35,
@@ -128691,7 +128691,7 @@
             },
             {
               "id": "p2c25",
-              "writer_key": "frm1800v2018:txtDeductionAmount28",
+              "writer_key": "",
               "field_name": "p2c25",
               "field_kind": "comb",
               "x": 556.06,
@@ -129555,7 +129555,7 @@
             },
             {
               "id": "p2c28",
-              "writer_key": "frm1800v2018:txtDeductionAmount29",
+              "writer_key": "",
               "field_name": "p2c28",
               "field_kind": "comb",
               "x": 401.35,
@@ -129878,7 +129878,7 @@
             },
             {
               "id": "p2c30",
-              "writer_key": "frm1800v2018:txtDeductionAmount29",
+              "writer_key": "",
               "field_name": "p2c30",
               "field_kind": "comb",
               "x": 556.06,
@@ -130742,7 +130742,7 @@
             },
             {
               "id": "p2c33",
-              "writer_key": "frm1800v2018:txtDeductionAmount30",
+              "writer_key": "",
               "field_name": "p2c33",
               "field_kind": "comb",
               "x": 401.35,
@@ -131065,7 +131065,7 @@
             },
             {
               "id": "p2c35",
-              "writer_key": "frm1800v2018:txtDeductionAmount30",
+              "writer_key": "",
               "field_name": "p2c35",
               "field_kind": "comb",
               "x": 556.06,
@@ -131929,7 +131929,7 @@
             },
             {
               "id": "p2c38",
-              "writer_key": "frm1800v2018:txtDeductionAmount31",
+              "writer_key": "",
               "field_name": "p2c38",
               "field_kind": "comb",
               "x": 401.35,
@@ -132252,7 +132252,7 @@
             },
             {
               "id": "p2c40",
-              "writer_key": "frm1800v2018:txtDeductionAmount31",
+              "writer_key": "",
               "field_name": "p2c40",
               "field_kind": "comb",
               "x": 556.06,
@@ -133116,7 +133116,7 @@
             },
             {
               "id": "p2c43",
-              "writer_key": "frm1800v2018:txtDeductionAmount32",
+              "writer_key": "",
               "field_name": "p2c43",
               "field_kind": "comb",
               "x": 401.35,
@@ -133439,7 +133439,7 @@
             },
             {
               "id": "p2c45",
-              "writer_key": "frm1800v2018:txtDeductionAmount32",
+              "writer_key": "",
               "field_name": "p2c45",
               "field_kind": "comb",
               "x": 556.06,
@@ -133530,7 +133530,7 @@
             },
             {
               "id": "p2c47",
-              "writer_key": "frm1800v2018:TotalDeductionsAllowed",
+              "writer_key": "",
               "field_name": "p2c47",
               "field_kind": "comb",
               "x": 401.35,
@@ -133853,7 +133853,7 @@
             },
             {
               "id": "p2c49",
-              "writer_key": "frm1800v2018:TotalDeductionsAllowed",
+              "writer_key": "",
               "field_name": "p2c49",
               "field_kind": "comb",
               "x": 556.06,
@@ -133944,7 +133944,7 @@
             },
             {
               "id": "p2c51",
-              "writer_key": "frm1800v2018:TotalReturnNetGifts",
+              "writer_key": "",
               "field_name": "p2c51",
               "field_kind": "comb",
               "x": 401.35,
@@ -134267,7 +134267,7 @@
             },
             {
               "id": "p2c53",
-              "writer_key": "frm1800v2018:TotalReturnNetGifts",
+              "writer_key": "",
               "field_name": "p2c53",
               "field_kind": "comb",
               "x": 556.06,
@@ -134358,7 +134358,7 @@
             },
             {
               "id": "p2c55",
-              "writer_key": "frm1800v2018:TotalPriorNetGifts",
+              "writer_key": "",
               "field_name": "p2c55",
               "field_kind": "comb",
               "x": 401.35,
@@ -134681,7 +134681,7 @@
             },
             {
               "id": "p2c57",
-              "writer_key": "frm1800v2018:TotalPriorNetGifts",
+              "writer_key": "",
               "field_name": "p2c57",
               "field_kind": "comb",
               "x": 556.06,
@@ -134772,7 +134772,7 @@
             },
             {
               "id": "p2c59",
-              "writer_key": "frm1800v2018:TotalNetGifts36",
+              "writer_key": "",
               "field_name": "p2c59",
               "field_kind": "comb",
               "x": 401.35,
@@ -135095,7 +135095,7 @@
             },
             {
               "id": "p2c61",
-              "writer_key": "frm1800v2018:TotalNetGifts36",
+              "writer_key": "",
               "field_name": "p2c61",
               "field_kind": "comb",
               "x": 556.06,
@@ -135432,7 +135432,7 @@
             },
             {
               "id": "p2c67",
-              "writer_key": "frm1800v2018:TotalNetGiftsSubjectToTax",
+              "writer_key": "",
               "field_name": "p2c67",
               "field_kind": "comb",
               "x": 401.35,
@@ -135755,7 +135755,7 @@
             },
             {
               "id": "p2c69",
-              "writer_key": "frm1800v2018:TotalNetGiftsSubjectToTax",
+              "writer_key": "",
               "field_name": "p2c69",
               "field_kind": "comb",
               "x": 556.06,

@@ -56,29 +56,6 @@ fn oracle_writer_map(writers: &serde_json::Value) -> BTreeMap<String, String> {
             }
         }
     }
-    if let Some(rows) = writers.get("money_joins").and_then(|rows| rows.as_array()) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(|v| v.as_str());
-            for name in [
-                "peso_html_id",
-                "cent_html_id",
-                "decimal_html_id",
-                "peso_html_ids",
-                "cent_html_ids",
-                "decimal_html_ids",
-            ] {
-                match row.get(name) {
-                    Some(serde_json::Value::String(cell)) => insert(Some(cell), key),
-                    Some(serde_json::Value::Array(cells)) => {
-                        for cell in cells.iter().filter_map(|v| v.as_str()) {
-                            insert(Some(cell), key);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
     out
 }
 
@@ -130,7 +107,7 @@ fn generated_sheets_match_or_check() {
 }
 
 #[test]
-fn money_join_targets_carry_writer_key_metadata() {
+fn money_join_targets_stay_out_of_direct_writer_stamping() {
     let mut targets = 0usize;
     for slug in slugs() {
         let (data, _) = converted(&slug);
@@ -154,8 +131,8 @@ fn money_join_targets_carry_writer_key_metadata() {
                     targets += 1;
                     assert_eq!(
                         cells.get(id).map(|cell| cell.writer_key.as_str()),
-                        Some(join.writer_key.as_str()),
-                        "{slug}: money target {id} lost its writer key"
+                        Some(""),
+                        "{slug}: money target {id} must fill only through its specialized join"
                     );
                 }
             }
