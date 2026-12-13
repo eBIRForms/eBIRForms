@@ -1,0 +1,68 @@
+{
+ "v": 1,
+ "name": "print-mac-panel",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": ["window"]
+  },
+  {
+   "id": "page",
+   "op": "wait_until",
+   "target": "print-sheet-1",
+   "timeout_ms": 30000,
+   "needs": ["loaded"]
+  },
+  {
+   "id": "shot-before-panel",
+   "op": "screenshot",
+   "path": "print-mac-before-panel.png",
+   "screenshot": true,
+   "needs": ["page"]
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "print-print",
+   "needs": ["shot-before-panel"]
+  },
+  {
+   "id": "waiting",
+   "op": "wait_until",
+   "target": "print-stop-waiting",
+   "timeout_ms": 5000,
+   "needs": ["print"]
+  },
+  {
+   "id": "panel-up",
+   "op": "wait_until",
+   "target": "print-stop-waiting",
+   "exists": false,
+   "timeout_ms": 30000,
+   "needs": ["waiting"]
+  },
+  {
+   "id": "panel-settled",
+   "op": "wait",
+   "timeout_ms": 1000,
+   "needs": ["panel-up"]
+  },
+  {
+   "id": "shot-panel",
+   "op": "screenshot",
+   "path": "print-mac-panel.png",
+   "screenshot": true,
+   "needs": ["panel-settled"]
+  }
+ ]
+}

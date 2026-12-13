@@ -242,7 +242,10 @@ PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", 
                       "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
 # Test-only launch settings a suite may pin. This is an allow-list, not a pass-through: a recipe suite
 # can name only these keys, each with a tightly shaped value.
-SUITE_LAUNCH_ENV = {"BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")}
+SUITE_LAUNCH_ENV = {
+    "BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}"),
+    "BIR_PRINT_SAVE_PATH": re.compile(r"\$out/[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}\.pdf"),
+}
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -1144,11 +1147,17 @@ def remove_launch_key(env, name):
     env[LAUNCH_REMOVE] = ",".join(removed)
 
 
-def apply_suite_launch_env(env, suite):
-    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files."""
+def apply_suite_launch_env(env, suite, out=None):
+    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files.
+    `$out/<name>.pdf` names a file inside this run's evidence folder."""
     chosen = suite.get("launch_env") or {}
     for name, value in chosen.items():
-        env[name] = value
+        if name == "BIR_PRINT_SAVE_PATH" and value.startswith("$out/"):
+            if out is None:
+                raise SuiteError('suite "launch_env" BIR_PRINT_SAVE_PATH needs the run evidence folder')
+            env[name] = str(Path(out) / value[len("$out/"):])
+        else:
+            env[name] = value
     guard_dotenv_keys(env, chosen.keys())
     return env
 
@@ -3904,7 +3913,7 @@ def run(args):
             raise SuiteError('suite "mock_relay" makes the loopback mock answer a real relay send; pass --allow-send')
         env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
                          database_path=mock_db, test_marker=test_marker, test_run_dir=out, mock_relay=mock_relay)
-        apply_suite_launch_env(env, suite)
+        apply_suite_launch_env(env, suite, out=out)
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")

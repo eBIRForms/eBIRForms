@@ -3230,9 +3230,30 @@ fn documents() -> Option<PathBuf> {
 /// A path given for a save is only honoured in a test environment (`EBIR_TEST_ENV`: every run, test and shot
 /// recipe sets it), where it stands in for the save panel; anywhere else the person is asked.
 fn save_target(test_environment: bool, given: Option<&str>) -> Option<PathBuf> {
+    let environment = if test_environment {
+        std::env::var("BIR_PRINT_SAVE_PATH").ok()
+    } else {
+        None
+    };
+    save_target_choice(test_environment, given, environment.as_deref())
+}
+
+/// Save as PDF's test seam: the explicit fixture path first, then the e2e launch's absolute evidence path.
+fn save_target_choice(
+    test_environment: bool,
+    given: Option<&str>,
+    environment: Option<&str>,
+) -> Option<PathBuf> {
     given
         .filter(|path| test_environment && !path.is_empty())
         .map(PathBuf::from)
+        .or_else(|| {
+            environment
+                .filter(|path| {
+                    test_environment && !path.is_empty() && Path::new(path).is_absolute()
+                })
+                .map(PathBuf::from)
+        })
 }
 
 /// `path` with the `.pdf` ending a save panel may have left off.
@@ -3247,13 +3268,13 @@ fn with_pdf_extension(path: PathBuf) -> PathBuf {
     }
 }
 
-/// The PDF of the document `key` shows now, its title and its folder (the document is the one the window has: edits
-/// are applied as they come, in order).
+/// The PDF of the document `key` shows now, its title, folder, request and form code (the document is the one the
+/// window has: edits are applied as they come, in order).
 async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
     key: &str,
-    render: impl FnOnce(String) -> F,
-) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    let (html, title, dir, request) = STATE
+    render: impl FnOnce(String, String) -> F,
+) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest, String), String> {
+    let (html, title, dir, request, form) = STATE
         .with(|state| {
             let state = state.borrow();
             let open = state.previews.get(key)?;
@@ -3262,23 +3283,47 @@ async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
                 open.title.clone(),
                 open.dir.clone(),
                 open.request.clone(),
+                open.form.clone(),
             ))
         })
         .ok_or("The preview is closed.")?;
-    let pdf = render(html).await?;
+    let pdf = render(html, form.clone()).await?;
     request.check()?;
-    Ok((pdf, title, dir, request))
+    Ok((pdf, title, dir, request, form))
 }
 
-async fn pdf_of(key: &str) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    let form = key.to_owned();
+async fn pdf_bytes_of(
+    key: &str,
+) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest, String), String> {
     let print_root = print_work_dir();
-    pdf_with(key, |html| async move {
+    pdf_with(key, |html, form| async move {
         blocking(move || platform_pdf(&form, &html, print_root))
             .await
             .map_err(|error| error.to_string())?
     })
     .await
+}
+
+/// The one PDF handoff Print and Save as PDF share. Today the bytes come from the hidden web-view capture; when the
+/// native painter lands, this function is the one place that changes.
+struct PrintPdf {
+    path: PathBuf,
+    title: String,
+    form: String,
+    request: PreviewRequest,
+}
+
+/// Make the preview's current PDF and write it in its private print-artifact folder.
+async fn pdf_for(key: &str) -> Result<PrintPdf, String> {
+    let (pdf, title, dir, request, form) = pdf_bytes_of(key).await?;
+    let path = write_pdf(&dir, &form, &pdf)
+        .map_err(|error| format!("Could not write the PDF: {error}"))?;
+    Ok(PrintPdf {
+        path,
+        title,
+        form,
+        request,
+    })
 }
 
 /// The print preview's door to the desktop: what the preview window (`screens/print`) and its host call.
@@ -3507,11 +3552,8 @@ async fn print_now(key: String) -> Result<(), String> {
     }
     #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
     {
-        let (pdf, _title, dir, request) = pdf_of(&key).await?;
-        let path = write_pdf(&dir, &key, &pdf)
-            .map_err(|error| format!("Could not write the PDF: {error}"))?;
-        let form = key.clone();
-        blocking(move || platform_print(&path, &form, request))
+        let pdf = pdf_for(&key).await?;
+        blocking(move || platform_print(&pdf.path, &pdf.form, pdf.request))
             .await
             .map_err(|error| error.to_string())?
     }
@@ -3519,12 +3561,12 @@ async fn print_now(key: String) -> Result<(), String> {
 
 /// [`Print::save_pdf`]'s work.
 async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<String>, String> {
-    let (pdf, title, _, request) = pdf_of(&key).await?;
+    let pdf = pdf_for(&key).await?;
     let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
         Some(path) => path,
         None => {
             let mut dialog = SaveDialog::new()
-                .file_name(format!("{}.pdf", file_stem(&title)))
+                .file_name(format!("{}.pdf", file_stem(&pdf.title)))
                 .filter(FileFilter::new("PDF", ["pdf"]))
                 .title("Save as PDF")
                 .button_label("Save");
@@ -3547,8 +3589,10 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
             }
         }
     };
-    request.check()?;
-    std::fs::write(&target, &pdf).map_err(|error| format!("Could not save the PDF: {error}"))?;
+    pdf.request.check()?;
+    let bytes =
+        std::fs::read(&pdf.path).map_err(|error| format!("Could not read the PDF: {error}"))?;
+    std::fs::write(&target, bytes).map_err(|error| format!("Could not save the PDF: {error}"))?;
     Ok(Some(target.display().to_string()))
 }
 
@@ -4263,7 +4307,7 @@ mod tests {
             });
             futures::executor::block_on(async {
                 let (send, receive) = futures::channel::oneshot::channel();
-                let mut pending = Box::pin(pdf_with("2551Q", |html| async move {
+                let mut pending = Box::pin(pdf_with("2551Q", |html, _form| async move {
                     assert!(html.contains("old"));
                     receive.await.unwrap();
                     Ok(vec![1, 2, 3])
@@ -4291,10 +4335,11 @@ mod tests {
                     !old.is_live(),
                     "a queued main-thread presentation also refuses the old request"
                 );
-                let (pdf, title, _, current) =
-                    pdf_with("2551Q", |_| async { Ok(vec![4]) }).await.unwrap();
+                let (pdf, title, _, current, form) =
+                    pdf_with("2551Q", |_, _| async { Ok(vec![4]) }).await.unwrap();
                 assert_eq!(pdf, vec![4]);
                 assert_eq!(title, "New taxpayer");
+                assert_eq!(form, "2551Q");
                 assert!(current.is_live());
                 STATE.with(|state| state.borrow_mut().close_all());
                 assert!(
@@ -4311,7 +4356,7 @@ mod tests {
         STATE.with(|state| *state.borrow_mut() = State::new(folder.path().to_path_buf()));
         futures::executor::block_on(async {
             assert!(
-                pdf_with("2551Q", |_| async {
+                pdf_with("2551Q", |_, _| async {
                     panic!("a missing preview must not be rendered")
                 })
                 .await
@@ -4324,7 +4369,7 @@ mod tests {
                     .unwrap();
             });
             assert_eq!(
-                pdf_with("2551Q", |_| async { Err("PDF failed".into()) })
+                pdf_with("2551Q", |_, _| async { Err("PDF failed".into()) })
                     .await
                     .unwrap_err(),
                 "PDF failed"
@@ -4790,6 +4835,20 @@ mod tests {
         );
         assert_eq!(save_target(true, Some("")), None);
         assert_eq!(save_target(true, None), None);
+        assert_eq!(
+            save_target_choice(true, None, Some("/tmp/e2e-proof.pdf")),
+            Some(PathBuf::from("/tmp/e2e-proof.pdf"))
+        );
+        assert_eq!(
+            save_target_choice(true, Some("/tmp/explicit.pdf"), Some("/tmp/e2e-proof.pdf")),
+            Some(PathBuf::from("/tmp/explicit.pdf")),
+            "the fixture's explicit path wins"
+        );
+        assert_eq!(
+            save_target_choice(false, None, Some("/tmp/e2e-proof.pdf")),
+            None
+        );
+        assert_eq!(save_target_choice(true, None, Some("relative.pdf")), None);
         assert_eq!(
             with_pdf_extension(PathBuf::from("/a/b")),
             PathBuf::from("/a/b.pdf")
