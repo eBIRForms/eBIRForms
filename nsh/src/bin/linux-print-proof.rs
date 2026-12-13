@@ -10,6 +10,7 @@ fn main() {
 
 #[cfg(all(target_os = "linux", debug_assertions))]
 mod proof {
+    use sha2::Digest;
     use std::path::PathBuf;
     use std::process::ExitCode;
     use std::sync::mpsc;
@@ -146,10 +147,14 @@ mod proof {
             let mut fonts = bir_sheet::pdf::Fonts::default();
             let pdf = bir_sheet::pdf::write_pdf(&pages, &mut fonts)
                 .map_err(|error| format!("The native PDF could not be written: {error}"))?;
+            let envelope_hash = sha2::Sha256::digest(b"linux-print-proof:2307-2018:blank")
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>();
             let expectation = bir_print::html_output::PdfExpectation {
                 form_code: "2307".to_owned(),
-                revision: "print-proof".to_owned(),
-                envelope_hash: "0".repeat(64),
+                revision: "2018".to_owned(),
+                envelope_hash,
                 expected_page_count: pages.len(),
                 width_points: bir_sheet::PAPER_WIDTH_PT,
                 height_points: bir_sheet::PAPER_HEIGHT_PT,

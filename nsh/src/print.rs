@@ -4,30 +4,25 @@
 //! `print_preview_has_live`, `print_preview_live_update`: see `hooks.rs`, which only delegates here) and what the
 //! preview window (TSX, `screens/print/`) needs are answered in four parts:
 //!
-//! 1. **The document.** The filled sheet arrives as static HTML (bir-app-api's `print_sheet` + `static_html`: one A4
-//!    paper per form page, script-free). It is copied into a folder of its own, one per form code, because the
-//!    macOS web view may read a file URL's own folder and nothing above it. Edits arrive as a producer; each
-//!    answer rewrites the file (atomically) and tells the window what changed.
-//! 2. **The live update.** The window is told by a script it runs in its page: the text of every field box, by
-//!    position, when the sheet has the same shape as the one shown, else the whole body. The page is never
-//!    reloaded, so the scroll position stays. A host function is a synchronous call of the engine (no task, no
-//!    reactive runtime), so the fill runs inside it and the events are posted to the TSX listener.
-//! 3. **The PDF.** macOS: a hidden WKWebView loads the same HTML and `createPDF` captures each `.sheet` as one A4
-//!    page; bir-print normalizes the pages and merges them (the reference app's way, see `internal/DECISIONS.md`
-//!    D24). Windows: a hidden WebView2 of this crate's own loads the sheet and `PrintToPdf` prints it to a PDF by the
-//!    page rule below, one A4 page per sheet, which is checked. Save as PDF uses the host save panel.
-//! 4. **Print.** macOS: the system print panel for that PDF (PDFKit's print operation), A4, no scaling, as a sheet of
-//!    the key window, so the file has the pages the printer gets. Windows: the system print dialog (printer, copies,
-//!    pages, sides, colour), then WebView2 prints the sheet there by the same page rule as its PDF.
+//! 1. **The document.** The filled sheet arrives as static HTML (bir-app-api's `print_sheet` + `static_html`,
+//!    script-free). macOS and Windows still write it atomically into a private preview folder because their current
+//!    web/picture preview paths read it there. Linux and Android keep it only in memory: their preview, PDF, raster
+//!    and print paths read committed sheet data, with the HTML used only as the interim value oracle until lane A.
+//! 2. **The live update.** macOS and Windows receive a page patch script as before. Linux and Android receive only
+//!    a new revision: the canvas asks for freshly laid-out `PageOps`, so no values travel in an executable patch.
+//! 3. **The PDF.** Linux and Android write it with bir-sheet's native painter and validate/stamp it through
+//!    bir-print. macOS and Windows keep their WKWebView/WebView2 PDF paths until their committed-canvas lanes pass.
+//! 4. **Print.** Linux sends the native PDF directly to printers that accept PDF and otherwise paints bir-sheet's
+//!    raster pages in GTK draw-page. Android hands the native PDF bytes to `PrintDocumentAdapter`. macOS and Windows
+//!    keep today's system print paths.
 //!
-//! **What the window shows.** The committed sheet's `PageOps` on native canvases, on every system. No preview web
-//! view, Blitz layout, or screen raster is involved; the press-to-field guide uses the same committed sheet cells.
-//! Until lane A lands, today's HTML remains the interim value oracle inside `filled_sheet_for`; it is not painted.
+//! **What the window shows.** Linux and Android draw the committed sheet's `PageOps` on native canvases; the
+//! press-to-field guide uses the same committed sheet cells. macOS and Windows keep today's preview path until their
+//! own canvas runs pass. Until lane A lands, today's HTML remains the interim value oracle inside
+//! `filled_sheet_for`; on Linux and Android it is held in memory rather than written as `sheet.html`.
 //!
-//! **The page rule** (kept from the old shell): paper is always A4, 595.28 x 841.89 pt, zero margins. A sheet
-//! whose own `@page` size is another (the frozen BIR forms are Folio, 612 x 936 pt) is scaled by
-//! min((595.28 - 20) / w, (841.89 - 20) / h, 1) with 10 pt of safety above it: down to fit, never up. One printed
-//! page per form page (`.sheet`).
+//! **The page rule** comes from the committed sheet's paper. For the 44 frozen forms that is A4,
+//! 595.28 x 841.89 pt, zero margins; `PageOps::size_pt` is what the PDF, raster and print setup use.
 //!
 //! Linux: the same committed-sheet layout makes the native PDF. GTK's Unix print dialog sends that file directly to
 //! printers that accept PDF; other printers paint lane C's raster pages in draw-page. Other systems answer honestly.
@@ -53,6 +48,7 @@ use bir_print::html_output::{
 };
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
+use sha2::Digest;
 
 /// The sentence of a device that cannot open a second window.
 pub const UNAVAILABLE: &str = "Print preview is not available on this device.";
@@ -239,6 +235,14 @@ fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let at = tag.find(&needle)? + needle.len();
     let end = tag[at..].find('"')?;
     Some(&tag[at..at + end])
+}
+
+fn empty_doc() -> Doc {
+    Doc {
+        body: String::new(),
+        texts: Vec::new(),
+        shape: String::new(),
+    }
 }
 
 fn parse_doc(html: &str) -> Doc {
@@ -694,7 +698,11 @@ impl State {
         } else {
             String::new()
         };
-        let doc = parse_doc(&html);
+        let doc = if file_backed {
+            parse_doc(&html)
+        } else {
+            empty_doc()
+        };
         self.sequence += 1;
         let request = PreviewRequest {
             id: format!("{}-{}", self.generation, self.sequence),
@@ -731,7 +739,9 @@ impl State {
                 open.request.revoke();
                 open.request = request.clone();
                 open.revision += 1;
-                let script = if open.shape == doc.shape && open.texts.len() == doc.texts.len() {
+                let script = if !file_backed {
+                    String::new()
+                } else if open.shape == doc.shape && open.texts.len() == doc.texts.len() {
                     patch_script(&doc.texts, open.revision)
                 } else {
                     body_script(&doc.body, open.revision)
@@ -787,9 +797,16 @@ impl State {
             tracing::warn!(%error, "print preview: could not write the new document");
             return Vec::new();
         }
-        let doc = parse_doc(&html);
+        let file_backed = writes_preview_sheet_file();
+        let doc = if file_backed {
+            parse_doc(&html)
+        } else {
+            empty_doc()
+        };
         open.revision += 1;
-        let script = if open.shape == doc.shape && open.texts.len() == doc.texts.len() {
+        let script = if !file_backed {
+            String::new()
+        } else if open.shape == doc.shape && open.texts.len() == doc.texts.len() {
             patch_script(&doc.texts, open.revision)
         } else {
             body_script(&doc.body, open.revision)
@@ -1095,16 +1112,17 @@ fn for_capture(html: &str) -> String {
     }
 }
 
-/// The form revision and source envelope hash the frozen print document itself declares.
+/// The form revision the frozen print document declares, plus the hash of the exact print
+/// document envelope (markup and values) whose render the PDF evidence binds.
 fn print_document_metadata(html: &str) -> Result<(String, String), String> {
     let revision = crate::sheetdoc::document_attr(html, "data-revision")
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| "The printed document does not declare its form revision.".to_owned())?;
-    let envelope_hash = crate::sheetdoc::document_attr(html, "data-source-sha256")
-        .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| {
-            "The printed document does not declare its source envelope hash.".to_owned()
-        })?;
+    let digest = sha2::Sha256::digest(html.as_bytes());
+    let envelope_hash = digest
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
     Ok((revision, envelope_hash))
 }
 
@@ -4151,9 +4169,8 @@ impl Print {
             .map_err(|error| error.to_string())?
     }
 
-    /// The document of `key` as it is now: the page of a web view that starts after the preview opened. The canvases
-    /// drew the preview until a document came that they cannot draw whole (`sheet_document_for`), and the page the
-    /// preview opened with is older than that document.
+    /// The document of `key` as it is now: the page a web view starts with when the preview opened before its
+    /// newest edit. Linux and Android keep this only in memory; Windows and macOS use it for their current preview paths.
     pub fn sheet_page(key: String) -> Result<String, String> {
         snapshot(&key)
             .map(|(html, ..)| html)
@@ -4436,7 +4453,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pdf_expectation_uses_the_revision_and_the_source_envelope_hash() {
+    fn the_pdf_expectation_uses_the_revision_and_the_print_document_hash() {
         let one = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "JUANA SANTOS")]);
         let two = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "MARIA CLARA")]);
         let first = print_pdf_expectation(&one, "2307", 1, 595.28, 841.89).expect("expectation");
@@ -4444,11 +4461,15 @@ mod tests {
         assert_eq!(first.revision, "2018");
         assert_eq!(first.envelope_hash.len(), 64);
         assert_ne!(first.envelope_hash, "0".repeat(64));
-        assert_eq!(first.envelope_hash, second.envelope_hash);
-        assert_eq!(
-            first.envelope_hash,
-            crate::sheetdoc::document_attr(&one, "data-source-sha256").expect("source hash")
+        assert_ne!(
+            first.envelope_hash, second.envelope_hash,
+            "the evidence hash binds the exact filled print document"
         );
+        let expected = sha2::Sha256::digest(one.as_bytes())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        assert_eq!(first.envelope_hash, expected);
     }
 
     #[test]
@@ -4464,6 +4485,42 @@ mod tests {
             !path.exists(),
             "the taxpayer PDF's job folder must not survive the print path"
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn print_now_removes_the_job_folder_when_the_dialog_cannot_open() {
+        let folder = tempfile::tempdir().expect("temp");
+        let _recorder = host(folder.path());
+        let key = key();
+        let html = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "JUANA SANTOS")]);
+        let source = folder.path().join("source.html");
+        std::fs::write(&source, html).expect("source");
+        request(source, "BIR Form 2307".to_owned(), key.clone(), "2307");
+        let work = print_work_dir();
+        std::fs::create_dir_all(&work).expect("print work dir");
+        let mut before: Vec<_> = std::fs::read_dir(&work)
+            .expect("read print work dir")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        before.sort();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("test runtime");
+        let error = runtime
+            .block_on(print_now(key.clone()))
+            .expect_err("a test process has no preview window for GTK's dialog");
+        assert!(
+            error.contains("window") || error.contains("display") || error.contains("GTK"),
+            "unexpected print error: {error}"
+        );
+        let mut after: Vec<_> = std::fs::read_dir(&work)
+            .expect("read print work dir")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        after.sort();
+        assert_eq!(after, before, "the failed print left its job folder behind");
+        forget(&key);
     }
 
     #[test]
@@ -5244,11 +5301,18 @@ mod tests {
             vec![PrintEventKind::Open, PrintEventKind::Update]
         );
         assert_eq!((same[0].revision, same[0].title.as_str()), (2, "t2"));
-        assert!(
-            same[1].script.contains("span.fs") && same[1].script.contains("Santos"),
-            "{}",
-            same[1].script
-        );
+        if writes_preview_sheet_file() {
+            assert!(
+                same[1].script.contains("span.fs") && same[1].script.contains("Santos"),
+                "{}",
+                same[1].script
+            );
+        } else {
+            assert!(
+                same[1].script.is_empty(),
+                "the committed-canvas preview carries no executable value patch"
+            );
+        }
         let other = state
             .request(
                 "2551Q",
@@ -5257,10 +5321,14 @@ mod tests {
                 "2551Q",
             )
             .unwrap();
-        assert!(
-            other[1].script.contains("document.body.innerHTML"),
-            "a new shape replaces the body"
-        );
+        if writes_preview_sheet_file() {
+            assert!(
+                other[1].script.contains("document.body.innerHTML"),
+                "a new shape replaces the body"
+            );
+        } else {
+            assert!(other[1].script.is_empty());
+        }
         assert_eq!(other[1].revision, 3);
     }
 
@@ -5277,11 +5345,15 @@ mod tests {
             (events[0].kind, events[0].revision),
             (PrintEventKind::Update, 2)
         );
-        assert!(
-            events[0].script.contains("\"typed\""),
-            "{}",
-            events[0].script
-        );
+        if writes_preview_sheet_file() {
+            assert!(
+                events[0].script.contains("\"typed\""),
+                "{}",
+                events[0].script
+            );
+        } else {
+            assert!(events[0].script.is_empty());
+        }
         if writes_preview_sheet_file() {
             let on_disk = std::fs::read_to_string(&state.previews["2551Q"].sheet).unwrap();
             assert_eq!(
@@ -5391,7 +5463,11 @@ mod tests {
             kinds(&recorder),
             vec![PrintEventKind::Open, PrintEventKind::Update]
         );
-        assert!(recorder.events.borrow()[1].script.contains("typed"));
+        if writes_preview_sheet_file() {
+            assert!(recorder.events.borrow()[1].script.contains("typed"));
+        } else {
+            assert!(recorder.events.borrow()[1].script.is_empty());
+        }
 
         // Another form has no window: nothing to follow.
         live_update("other", Box::new(|| sheet_doc(&["x"])), Instant::now());
