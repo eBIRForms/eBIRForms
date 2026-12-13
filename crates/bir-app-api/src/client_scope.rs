@@ -573,11 +573,12 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
     if cloud_sign_out_verb(name) && !crate::bir_module::room_is_open() {
         return Ok(());
     }
-    // The server-ending verbs carry the same reasoning one step further: the end itself closes
-    // the room, and the shell's notice reads, its save acknowledgement and its unwatch must
-    // still reach the process-wide bookkeeping afterwards — the ended notice is posted only
-    // once the close has already run. With no room open there is no client session at all, so
-    // the refusal they keep inside an open client room does not apply.
+    // The server-ending verbs carry no client data at all: a process-wide counter and the
+    // save-handshake bookkeeping live outside every room, so reading or answering them opens
+    // nothing a client is kept from. Their client refusal inside an open room is only for who
+    // may drive the shell's side of the handshake; once the end's own close has removed the
+    // room — and the ended notice posts only after the close — the reads, the acknowledgement
+    // and the unwatch must still reach that bookkeeping.
     if cloud_server_ending_verb(name) && !crate::bir_module::room_is_open() {
         return Ok(());
     }
@@ -889,6 +890,10 @@ mod tests {
 
     #[test]
     fn first_sign_in_with_a_room_row_not_yet_open_reaches_first_run_setup() {
+        // The read turn, as the ephemeral-database tests hold it: a parallel test that opens a
+        // real room process-wide waits for this check, so room_is_open() can't flip true under
+        // it and make the closed-room assertions pass for the wrong reason.
+        let _turn = bir_core::db::room_path_test_read();
         let scratch = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(scratch.path().to_path_buf()));
         let layout = bir_core::rooms::Layout::at(scratch.path());
@@ -1061,6 +1066,19 @@ mod tests {
             Some(CLIENT_WRITE_REFUSED.into()),
             "a client reached an owner verb: {owner_verb:?}"
         );
+        for verb in [
+            "cloud_account_server_ended_notice",
+            "cloud_account_server_ending_notice",
+            "cloud_account_server_ending_save_done",
+            "cloud_account_server_ending_unwatch",
+        ] {
+            let call = before(verb, &HostArguments::new(vec![]));
+            assert_eq!(
+                call.as_ref().err().map(|error| error.to_string()),
+                Some(CLIENT_WRITE_REFUSED.into()),
+                "a client reached {verb} inside its open room: {call:?}"
+            );
+        }
     }
 
     #[test]

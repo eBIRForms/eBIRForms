@@ -1609,8 +1609,10 @@ export function startServerEndedNoticeWatch(tickMs = 250, capMs = SERVER_ENDING_
       first: tickMs,
       run: async () => {
         // The notice verbs refuse while the room is locked (shell-only): behind the lock there is nothing left
-        // to save or to end, so the poll skips them rather than warning every tick.
-        if (cloudLocked() || appLocked()) return;
+        // to save or to end, so the poll skips them rather than warning every tick. A taxpayer session's room
+        // refuses them too — the handshake is the owner's, and the client's shell has no side in it — so the
+        // poll sits out a client room instead of logging the refusal four times a second.
+        if (cloudLocked() || appLocked() || isClientSession()) return;
         const ending = bir.cloud_account_server_ending_notice(watcher);
         if (ending !== endingSeen) {
           endingSeen = ending;

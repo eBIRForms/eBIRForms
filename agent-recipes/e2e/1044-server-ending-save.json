@@ -54,6 +54,7 @@
       "name": "switch-test-tin",
       "file": "switch-test-tin.wants",
       "phone": "switch-test-tin-phone.wants",
+      "linux": "switch-test-tin-phone.wants",
       "required": true
     },
     {
@@ -65,7 +66,7 @@
     {
       "name": "tax-year",
       "file": "tax-year.wants",
-      "linux": "tax-year-narrow.wants",
+      "linux": "tax-year-current-phone.wants",
       "phone": "tax-year-current-phone.wants",
       "required": true
     },
