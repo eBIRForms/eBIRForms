@@ -2,11 +2,11 @@
 //! server's answers: CI catches any server change that breaks the TIN list
 //! in installs of that app.
 //!
-//! Everything under `frozen` is v1.0.1's own parse logic, copied verbatim
-//! from `git show v1.0.1:crates/bir-submit/src/tins.rs` (the row parse, and
-//! the `TinKey` of `src/wire.rs` it keys rows by), as plain functions and
-//! types with the doc comments trimmed. It is never edited except to add a
-//! newer shipped version alongside.
+//! Everything under `frozen` is v1.0.1's row-parse logic: frozen, never
+//! edited; newer shipped versions go alongside. It is copied from
+//! `git show v1.0.1:crates/bir-submit/src/tins.rs` (the row parse, and
+//! the `TinKey` of `src/wire.rs` it keys rows by) as plain functions and
+//! types, with the release build's pinned account site.
 
 use serde_json::Value;
 
@@ -15,7 +15,7 @@ mod frozen {
 
     /// v1.0.1 `crates/bir-submit/src/wire.rs`: the one key two TINs are
     /// compared by, the 9-digit root and the 5-digit branch.
-    #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+    #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
     pub struct TinKey {
         pub root: String,
         pub branch: String,
@@ -34,6 +34,12 @@ mod frozen {
                 root: digits[..9].to_owned(),
                 branch,
             })
+        }
+    }
+
+    impl std::fmt::Debug for TinKey {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "TinKey(***-***-***-{})", self.branch)
         }
     }
 
@@ -106,7 +112,7 @@ mod frozen {
     }
 
     /// v1.0.1 `AccountTin`: one TIN on the account.
-    #[derive(Clone, Debug, PartialEq, Eq)]
+    #[derive(Clone, PartialEq, Eq)]
     pub struct AccountTin {
         pub key: TinKey,
         pub registered_name: String,
@@ -151,6 +157,21 @@ mod frozen {
                 note: text(&row["note"]),
                 action_url: text(&row["action"]["url"]).and_then(|url| pinned_account_url(&url)),
             })
+        }
+    }
+
+    impl std::fmt::Debug for AccountTin {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("AccountTin")
+                .field("key", &self.key)
+                .field("status", &self.status)
+                .field("can_send", &self.can_send)
+                .field("next", &self.next)
+                .field("test_only", &self.test_only)
+                .field("reasons", &self.reasons.len())
+                .field("note", &self.note.is_some())
+                .field("action_url", &self.action_url.is_some())
+                .finish_non_exhaustive()
         }
     }
 
