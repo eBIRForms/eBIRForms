@@ -397,8 +397,9 @@ state.
 - a param resolved `after` a step is not used at or before that step;
 - in a JSON recipe, the cut after that step does not separate a step from a step it `needs`;
 - send steps are marked;
-- a `wait` used as a settle (its id says settle/after/pause/fade, or a press/shot/type step follows it directly)
-  prints a warning, never a failure: one summary line by default and per-file lines with `-v`;
+- a `wait` used as a settle (its id says settle/after/pause/fade, it carries a duration, or a press/shot/type
+  step follows it directly) prints a warning, never a failure: one summary line by default and per-file lines
+  with `-v`. Every `.json` / `.wants` recipe file under `agent-recipes` is scanned, not only files a suite names;
 - no secret box is typed into (apart from the one mock-fixture exception above);
 - `key_delay_ms` appears only on `type`, and only in entries with `needs_cli` or `send_needs_cli`;
 - a step whose op needs a `hello.features` entry is not in the variant a target would run when the pinned plug does
@@ -507,6 +508,13 @@ cp -R ../buwiz-head/scripts/e2e/. ../buwiz-base/scripts/e2e/
 (cd ../buwiz-base && just e2e macos tour --out ~/BuwizNsh/evidence/tour-before)
 (cd ../buwiz-head && just e2e macos tour --out ~/BuwizNsh/evidence/tour-after)
 ```
+
+
+
+A capture whose recipe declares its window size is checked against that logical content size in the runner. The width
+must match exactly. On Windows and Linux the height may be taller by up to 80 chrome pixels; macOS and phone
+captures are exact. This keeps a print preview capture honest without making the same logical window fail
+only because one platform's PNG includes more window chrome.
 
 Then compare the two run folders:
 

@@ -117,6 +117,23 @@ class WaitHintTests(unittest.TestCase):
         self.assertFalse(wait_hints.wait_is_settle({"op": "wait", "id": "s1"}, {"op": "wait_until"}))
         self.assertFalse(wait_hints.wait_is_settle({"op": "wait_until", "id": "after-print"}, {"op": "type"}))
 
+    def test_a_wait_with_a_duration_is_a_settle_by_intent(self):
+        for step in ({"op": "wait", "ms": 500}, {"op": "wait", "timeout_ms": 500},
+                     {"op": "wait", "seconds": 1}, {"op": "wait", "tokens": ["500"]},
+                     {"op": "wait", "tokens": ["--timeout-ms", "500"]}):
+            with self.subTest(step=step):
+                self.assertTrue(wait_hints.wait_is_settle(step))
+
+    def test_the_check_command_scans_recipe_files_a_suite_does_not_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "used.json", json.dumps({"v": 1, "steps": [{"id": "s1", "op": "click", "target": "done"}]}))
+            write(folder, "extra.json", json.dumps({"v": 1, "steps": [{"id": "hold", "op": "wait", "ms": 50}]}))
+            suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "used", "file": "used.json"}]}))
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", verbose=True), 0)
+            self.assertIn("WARN  extra.json: 1 settle-like `wait` step(s) (hold)", out.getvalue())
+
     def test_the_check_command_prints_one_summary_and_verbose_file_lines(self):
         recipe = {"v": 1, "name": "waits", "steps": [
             {"id": "s1", "op": "wait", "timeout_ms": 10},
@@ -219,6 +236,36 @@ class ProofCaptureSizeTests(unittest.TestCase):
             receipt = {"steps": [{"id": "shot-print", "result": {"path": str(shot)}}]}
             self.assertEqual(proof_checks.capture_problems(
                 recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}), [])
+
+    def test_a_print_window_without_a_declared_test_size_is_unchecked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png"}]}))
+            shot = root / "print.png"
+            self.write_png(shot, 940, 1100)
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(shot)}}]}
+            self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, target="windows"), [])
+
+    def test_windows_like_chrome_height_is_allowed_but_macos_like_height_is_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png"}]}))
+            shot = root / "print.png"
+            self.write_png(shot, 1440, 970)
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(shot)}}]}
+            env = {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}
+            self.assertEqual(proof_checks.capture_problems(recipe, receipt, env, target="windows"), [])
+            self.assertEqual(len(proof_checks.capture_problems(recipe, receipt, env, target="macos")), 1)
+
+    def test_chrome_height_never_covers_a_wrong_width_or_shorter_capture(self):
+        self.assertFalse(proof_checks.capture_size_matches((1150, 970), (1440, 900), target="windows"))
+        self.assertFalse(proof_checks.capture_size_matches((1440, 899), (1440, 900), target="windows"))
+        self.assertTrue(proof_checks.capture_size_matches((1440, 900), (1440, 900), target="ios"))
+        self.assertFalse(proof_checks.capture_size_matches((1440, 970), (1440, 900), target="ios"))
+        self.assertFalse(proof_checks.capture_size_matches((1440, 970), (1440, 900),
+                                                           target="windows", form_factor="phone"))
 
 
 def without_keyboard_hide(data):

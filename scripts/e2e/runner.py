@@ -2368,7 +2368,8 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
             log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
             return result
         capture_env = context.get("suite_launch_env") or context.get("env")
-        capture_problems = proof_checks.capture_problems(path, receipt, capture_env)
+        capture_problems = proof_checks.capture_problems(
+            path, receipt, capture_env, context.get("target"), context.get("form_factor"))
         if capture_problems:
             step, error = capture_problems[0]
             result.update(status="fail", step=step, error=error, error_code="capture_size",
@@ -3451,31 +3452,25 @@ def env_guard_problems(info, removed):
 
 # --- Commands -----------------------------------------------------------------------------------------------------
 
-def suite_wait_scan(suite):
-    """The settle-wait scan of every distinct recipe file a suite names, keyed by its suite-relative file."""
-    scan = {}
-    for entry in suite["recipes"]:
-        for file in entry_files(entry):
-            path = (suite["_dir"] / file).resolve()
-            if file in scan or not path.is_file():
-                continue
-            try:
-                scan[file] = recipe_steps(path)
-            except SuiteError:
-                scan[file] = []
-    return scan
+def wait_scan_root(suite):
+    """The recipe tree the settle-wait audit scans: every recipe file for a real suite, the test fixture's folder otherwise."""
+    suite_dir = suite["_dir"].resolve()
+    try:
+        suite_dir.relative_to(RECIPES.resolve())
+    except ValueError:
+        return suite_dir
+    return RECIPES
 
 
-def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=True, wait_scan_out=None):
+def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=True):
     """Every recipe of the suite checked without an app: the suite's own rules, then `gpui-agent recipe validate` for
     each file the installed client can read. Exit 0 when nothing is wrong. `all` checks every suite in the folder."""
     if suite_name == "all":
         worst = 0
-        combined_scan = {}
         for path in suite_files():
-            worst = max(worst, check(str(path), cli, accounts, verbose, emit_wait_hints=False,
-                                     wait_scan_out=combined_scan))
-        for line in wait_hints.hint_lines(wait_hints.scan_recipes(combined_scan), verbose):
+            worst = max(worst, check(str(path), cli, accounts, verbose, emit_wait_hints=False))
+        scan = wait_hints.scan_tree(RECIPES, recipe_steps)
+        for line in wait_hints.hint_lines(wait_hints.scan_recipes(scan), verbose):
             print(line)
         return worst
     suite = load_suite(suite_name)
@@ -3510,11 +3505,9 @@ def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=Tru
                     problems.append(f"{entry['name']}: {file}: {(done.stderr or done.stdout).strip()[-300:]}")
     else:
         print(f"no {cli}: recipe files checked by this script only")
-    wait_scan = suite_wait_scan(suite)
-    if wait_scan_out is not None:
-        wait_scan_out.update(wait_scan)
     if emit_wait_hints:
-        for line in wait_hints.hint_lines(wait_hints.scan_recipes(wait_scan), verbose):
+        scan = wait_hints.scan_tree(wait_scan_root(suite), recipe_steps)
+        for line in wait_hints.hint_lines(wait_hints.scan_recipes(scan), verbose):
             print(line)
     for problem in problems:
         print("FAIL  " + problem)

@@ -8,6 +8,9 @@ WAIT_HINT_TEXT = "`wait` is a readiness wait (hello.ready); it does not pause. S
 SETTLE_ID_WORDS = ("settle", "after", "pause", "fade")
 # Recipes use both press and click for activation; shot/screenshot are the evidence operations.
 FOLLOWING_STEP_OPS = {"press", "click", "shot", "screenshot", "type"}
+DURATION_FIELDS = {"ms", "timeout_ms", "duration_ms", "seconds"}
+DURATION_FLAGS = {"--ms", "--timeout-ms", "--timeout_ms", "--duration-ms", "--duration_ms", "--seconds"}
+DURATION_ASSIGNMENTS = ("ms=", "timeout_ms=", "duration_ms=", "seconds=")
 
 
 def wait_is_settle(step, following=None):
@@ -16,6 +19,13 @@ def wait_is_settle(step, following=None):
         return False
     step_id = str(step.get("id") or "").lower()
     if any(word in step_id for word in SETTLE_ID_WORDS):
+        return True
+    if any(step.get(field) is not None for field in DURATION_FIELDS):
+        return True
+    tokens = step.get("tokens") or []
+    if tokens and str(tokens[0]).replace(".", "", 1).isdigit():
+        return True
+    if any(token in DURATION_FLAGS or str(token).startswith(DURATION_ASSIGNMENTS) for token in tokens):
         return True
     return isinstance(following, dict) and following.get("op") in FOLLOWING_STEP_OPS
 
@@ -34,6 +44,23 @@ def scan_recipes(recipes):
         if waits:
             found[file] = waits
     return found
+
+
+def scan_tree(root, recipe_steps):
+    """Parse every recipe file under `root` and map its root-relative name to its parsed steps.
+
+    Unparseable files contribute no warnings: the recipe checker's own parse errors remain the hard failure.
+    """
+    scan = {}
+    root = root.resolve()
+    for path in sorted(root.rglob("*")):
+        if path.suffix not in (".json", ".wants") or not path.is_file():
+            continue
+        try:
+            scan[path.relative_to(root).as_posix()] = recipe_steps(path)
+        except Exception:
+            scan[path.relative_to(root).as_posix()] = []
+    return scan
 
 
 def hint_lines(found, verbose=False):

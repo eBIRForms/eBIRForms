@@ -32,14 +32,32 @@ def parse_size(text):
     return size if all(part > 0 for part in size) else None
 
 
-def capture_size_problem(path, expected_size):
+CHROME_HEIGHT_ALLOWANCE = {"macos": 0, "windows": 80, "linux": 80}
+
+
+def capture_size_matches(actual_size, expected_size, target=None, form_factor=None):
+    """Whether a capture size can be its window's declared content size on this target.
+
+    Receipts do not carry the tree's bounds at the instant of capture. Desktop window captures may include
+    non-client chrome, so the width must match exactly while the height may be taller by that target's chrome
+    allowance. Phone captures stay exact; callers invoke this only when a size is declared.
+    """
+    if actual_size == expected_size:
+        return True
+    width, height = actual_size
+    expected_width, expected_height = expected_size
+    allowance = 0 if form_factor == "phone" else CHROME_HEIGHT_ALLOWANCE.get(target or "", 0)
+    return width == expected_width and expected_height < height <= expected_height + allowance
+
+
+def capture_size_problem(path, expected_size, target=None, form_factor=None):
     """The failure sentence when a capture is not its window's expected pixel size, else None."""
     try:
         width, height = png_size(path)
     except (OSError, ValueError):
         return None
     expected_width, expected_height = expected_size
-    if (width, height) == expected_size:
+    if capture_size_matches((width, height), expected_size, target, form_factor):
         return None
     return f"{path}: capture is {width}x{height}, not its window's expected {expected_width}x{expected_height}"
 
@@ -86,7 +104,7 @@ def screenshot_expectations(recipe_path, env):
     return expected
 
 
-def capture_problems(recipe_path, receipt, env):
+def capture_problems(recipe_path, receipt, env, target=None, form_factor=None):
     """Failures for captures whose PNG is not the expected size of the window they claim to show."""
     if not isinstance(receipt, dict):
         return []
@@ -100,7 +118,7 @@ def capture_problems(recipe_path, receipt, env):
         path = result.get("path") or (step.get("screenshot") or {}).get("path")
         if not path:
             continue
-        problem = capture_size_problem(path, size)
+        problem = capture_size_problem(path, size, target, form_factor)
         if problem:
             problems.append((step.get("id"), problem))
     return problems
