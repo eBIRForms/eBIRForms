@@ -1796,7 +1796,13 @@ fn admin_credentials(
     mode: &AccessMode,
 ) -> Result<bir_core::tax_profile::TaxpayerCredentials, HostError> {
     match mode {
-        AccessMode::Solo(root) => taxpayer_credentials(db, root),
+        AccessMode::Solo(root) => match db.taxpayer_credentials(root) {
+            Ok(credentials) => Ok(credentials),
+            // A wiped or not-yet-restored solo row holds no credential: its absence is empty state,
+            // never a lock-store failure.
+            Err(bir_core::tax_profile::TaxProfileError::NotFound(_)) => Ok(Default::default()),
+            Err(error) => Err(db_error(error)),
+        },
         AccessMode::Helpdesk => Ok(bir_core::tax_profile::TaxpayerCredentials {
             pin_hash: setting(db, ADMIN_PIN_HASH)?,
             totp_secret: setting(db, ADMIN_TOTP_SECRET)?,
@@ -7986,6 +7992,28 @@ mod tests {
             s(ROOT),
             s("2222")
         ]))));
+    }
+
+    #[test]
+    fn a_missing_solo_taxpayer_has_no_legacy_lock_credential() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        module().call("setup_solo", &args(vec![s(ROOT)])).unwrap();
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute("DELETE FROM taxpayers", [])
+                .map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        let credentials =
+            with_database(|db| admin_credentials(db, &AccessMode::Solo(ROOT.into()))).unwrap();
+        assert_eq!(
+            credentials,
+            bir_core::tax_profile::TaxpayerCredentials::default()
+        );
     }
 
     #[test]
