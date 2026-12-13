@@ -20,6 +20,8 @@ fn one_page() -> PageOps {
             Op::Text(TextOp {
                 face: "Arimo".to_owned(),
                 size: 10.0,
+                weight: 400,
+                italic: false,
                 x: 30.0,
                 baseline_y: 50.0,
                 w: 200.0,
@@ -27,6 +29,8 @@ fn one_page() -> PageOps {
                 align: TextAlign::Left,
                 matrix: IDENTITY_MATRIX,
                 spacing: TextSpacing::default(),
+                line_height: 0.0,
+                wrap: false,
                 colour: "#000000".to_owned(),
                 text: "SAMPLE VALUE".to_owned(),
             }),

@@ -32,6 +32,8 @@ tracing-core = "0.1"
 open = "5.3.4"
 # Print preview (src/print.rs): the PDF is made from the same sheet as the printer gets; bir-print merges the pages.
 bir-print = { path = "../crates/bir-print", default-features = false }
+# Committed sheet geometry and the one PageOps path the preview, PDF and print paths share.
+bir-sheet = { path = "../crates/bir-sheet" }
 lopdf = "0.34"
 uuid = { version = "1.29.2", features = ["v4"] }
 # Agent remote control (feature `agent`, off by default): the gpui-agent protocol at the one version bir-app-api and bir-mcp use.
@@ -47,6 +49,9 @@ libc = "0.2"
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
+ndk-context = "0.1.1"
+# The presenting activity for the system print preview (src/print_android.rs), NSH's supported surface hook.
+nsh-platform-android = { path = "../../nsh/crates/nsh-platform-android" }
 # The window's own control plane on Android is the plug's nsh-gpui-agent-android crate, linked for the
 # constructor it self-installs with; same rev as the other platform crates.
 nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
@@ -67,11 +72,10 @@ peniko = "0.6"
 base64 = "0.22"
 png = "0.17"
 
-# Print and Save as PDF on Linux (src/print.rs): WebKitGTK's print operation on GTK's main thread, the GTK and WebKit
-# nsh's Linux backend links (the versions of nsh's workspace, so one copy of each is built).
+# Print and Save as PDF on Linux (src/print.rs): GTK's Unix print dialog/jobs on GTK's main thread,
+# the GTK nsh's Linux backend links (the version of nsh's workspace, so one copy is built).
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk4 = { version = "0.11", features = ["v4_14"] }
-webkit6 = "0.6"
 # The window's own control plane on Linux is the plug's, in nsh-gpui-agent-linux: the same surface hook as the
 # macOS crate, a development listener gated on GPUI_AGENT=1 (there is no in-process server feature on this crate).
 # Every platform dep must name the same rev or the plug's shared crates (nsh-gpui-agent, nsh-agent-actions)

@@ -610,7 +610,7 @@ function Header(props: { s: FormSession; narrow: Accessor<boolean> }) {
   return (
     <View testID="fp-header" class="mb-5 flex-row flex-wrap items-start gap-3.5">
       <View class="min-w-0 flex-1" style={{ minWidth: props.narrow() ? 0 : 420 }}>
-        <MetaLine parts={[<Code>{`BIR Form ${f.c}`}</Code>, `Revision ${f.rev}`]} />
+        <MetaLine parts={[<Code testID="fp-form-code">{`BIR Form ${f.c}`}</Code>, `Revision ${f.rev}`]} />
         <Text variant="page" class="mt-1">{f.t}</Text>
         <View class="mt-2 flex-row flex-wrap items-center gap-2">
           <Chip label={f.freq} />

@@ -1,9 +1,9 @@
-// One preview sheet drawn natively: the Rust side's `sheetdoc` parse of the static sheet HTML, painted with a
-// canvas instead of a web view (the HTML->NSH spike).
+// One preview page drawn natively from bir-sheet `PageOps`: committed sheet data laid out by Rust,
+// painted with a canvas instead of a web view or an HTML-derived raster.
 import { Canvas, effect, Path2D, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
-import type { SheetCell, SheetFormPage, SheetPaper, SheetRule, SheetText } from "./native";
+import type { SheetCell, SheetOp, SheetOpsPage } from "./native";
 
 /** Sheet points (1/72in) to canvas units (1/96in, 1pt = 4/3 units on screen at 100%). */
 export const SHEET_PT = 4 / 3;
@@ -23,30 +23,6 @@ export function canvasFamily(family: string, os: string): string {
 }
 
 const AFFINE = (m: number[]) => [m[0] ?? 0, m[1] ?? 0, m[2] ?? 0, m[3] ?? 0, m[4] ?? 0, m[5] ?? 0] as const;
-
-function drawRule(cx: CanvasRenderingContext2D, rule: SheetRule) {
-  cx.save();
-  const [a, b, c, d, e, f] = AFFINE(rule.matrix);
-  cx.transform(a, b, c, d, e, f);
-  if (rule.image) {
-    if (rule.href) cx.drawImage(rule.href, rule.x, rule.y, rule.w, rule.h);
-  } else if (rule.path) {
-    const p = new Path2D(rule.path);
-    if (rule.fill && rule.fill !== "none") {
-      cx.fillStyle = rule.fill;
-      cx.fill(p, rule.fillRule === "evenodd" ? "evenodd" : "nonzero");
-    }
-    if (rule.stroke && rule.stroke !== "none") {
-      cx.strokeStyle = rule.stroke;
-      cx.lineWidth = rule.strokeWidth || 1;
-      cx.stroke(p);
-    }
-  } else if (rule.fill && rule.fill !== "none") {
-    cx.fillStyle = rule.fill;
-    cx.fillRect(rule.x, rule.y, rule.w, rule.h);
-  }
-  cx.restore();
-}
 
 /**
  * Positions each non-empty word of a caption run with CSS `word-spacing`.
@@ -167,109 +143,103 @@ export function layoutFieldLines(
   return out;
 }
 
-function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
-  cx.save();
-  // CSS transform-origin is relative to the run's box top-left: move there, apply, come back.
-  const ox = t.x + t.origin[0];
-  const oy = t.y + t.origin[1];
-  cx.translate(ox, oy);
-  const [a, b, c, d, e, f] = AFFINE(t.transform);
-  cx.transform(a, b, c, d, e, f);
-  cx.translate(-ox, -oy);
-  // Use "px" so CanvasFont does not multiply by 4/3: the canvas's scale already scales sheet points to display units.
-  cx.font = `${t.italic ? "italic " : ""}${t.weight} ${t.size}px "${canvasFamily(t.family, platform.os)}"`;
-  cx.fillStyle = t.color;
-  if (t.w > 0 && t.h > 0) {
-    // Field value: clipped to its content box, vertically centered
-    cx.beginPath();
-    cx.rect(t.x, t.y, t.w + (t.align === 2 ? 2 : 0), t.h);
-    cx.clip();
-    cx.textAlign = t.align === 1 ? "center" : t.align === 2 ? "right" : "left";
-    cx.textBaseline = "middle";
-    const drawX = t.align === 1 ? t.x + t.w / 2 : t.align === 2 ? t.x + t.w : t.x;
-    const lh = t.lineHeight && t.lineHeight > 0 ? t.lineHeight : t.size * 1.2;
-    const lines = layoutFieldLines(t.text, t.y, t.h, t.midY, t.w, lh, Boolean(t.wrap), (s) => cx.measureText(s).width);
-    for (const line of lines) {
-      if (!line.text) continue;
-      if (t.letterSpacing && t.letterSpacing !== 0 && line.text.length > 1) {
-        const naturalWidth = cx.measureText(line.text).width;
-        if (naturalWidth > 0) {
-          cx.save();
-          const targetWidth = Math.max(0, naturalWidth + (line.text.length - 1) * t.letterSpacing);
-          const lsScale = targetWidth / naturalWidth;
-          cx.translate(drawX, 0);
-          cx.scale(lsScale, 1.0);
-          cx.translate(-drawX, 0);
-          cx.fillText(line.text, drawX, line.y);
-          cx.restore();
-          continue;
-        }
-      }
-      cx.fillText(line.text, drawX, line.y);
-    }
-  } else {
-    // Caption run: left-aligned at (t.x, baseline). The CSS transform-origin Y is the exact baseline offset.
-    cx.textAlign = "left";
-    cx.textBaseline = "alphabetic";
-    const baseY = t.y + t.origin[1];
-    const ls = t.letterSpacing || 0;
-    const runs = layoutWordSpacedRuns(t.text, t.wordSpacing || 0, ls, (s) => cx.measureText(s).width);
-    if (runs !== null) {
-      for (const run of runs) {
-        const x = t.x + run.xOffset;
-        if (ls !== 0 && run.word.length > 1) {
-          const nw = cx.measureText(run.word).width;
-          if (nw > 0) {
-            const tw = Math.max(0, nw + (run.word.length - 1) * ls);
-            cx.save();
-            cx.translate(x, 0);
-            cx.scale(tw / nw, 1.0);
-            cx.translate(-x, 0);
-            cx.fillText(run.word, x, baseY);
-            cx.restore();
-            continue;
-          }
-        }
-        cx.fillText(run.word, x, baseY);
-      }
-    } else {
-      if (t.letterSpacing && t.letterSpacing !== 0 && t.text.length > 1) {
-        const naturalWidth = cx.measureText(t.text).width;
-        if (naturalWidth > 0) {
-          const targetWidth = Math.max(0, naturalWidth + (t.text.length - 1) * t.letterSpacing);
-          const lsScale = targetWidth / naturalWidth;
-          cx.translate(t.x, 0);
-          cx.scale(lsScale, 1.0);
-          cx.translate(-t.x, 0);
-        }
-      }
-      cx.fillText(t.text, t.x, baseY);
-    }
+
+function drawRuleOp(cx: CanvasRenderingContext2D, op: SheetOp) {
+  if (op.kind === "image") {
+    if (op.href) cx.drawImage(op.href, op.x, op.y, op.w, op.h);
+    return;
   }
-  cx.restore();
+  if (op.kind === "path") {
+    const path = new Path2D(op.path);
+    if (op.fill && op.fill !== "none") {
+      cx.fillStyle = op.fill;
+      cx.fill(path, op.fillRule === "evenodd" ? "evenodd" : "nonzero");
+    }
+    if (op.stroke && op.stroke !== "none") {
+      cx.strokeStyle = op.stroke;
+      cx.lineWidth = op.strokeWidth || 1;
+      cx.stroke(path);
+    }
+    return;
+  }
+  if (op.fill && op.fill !== "none") {
+    cx.fillStyle = op.fill;
+    cx.fillRect(op.x, op.y, op.w, op.h);
+  }
+  if (op.stroke && op.stroke !== "none") {
+    cx.strokeStyle = op.stroke;
+    cx.lineWidth = op.strokeWidth || 1;
+    cx.strokeRect(op.x, op.y, op.w, op.h);
+  }
 }
 
-function drawPage(cx: CanvasRenderingContext2D, page: SheetFormPage) {
+function drawSpacedText(cx: CanvasRenderingContext2D, text: string, x: number, y: number, letterSpacing: number, wordSpacing: number) {
+  const runs = layoutWordSpacedRuns(text, wordSpacing, letterSpacing, (s) => cx.measureText(s).width);
+  const drawOne = (part: string, at: number) => {
+    if (letterSpacing !== 0 && part.length > 1) {
+      const naturalWidth = cx.measureText(part).width;
+      if (naturalWidth > 0) {
+        const targetWidth = Math.max(0, naturalWidth + (part.length - 1) * letterSpacing);
+        cx.save();
+        cx.translate(at, 0);
+        cx.scale(targetWidth / naturalWidth, 1.0);
+        cx.translate(-at, 0);
+        cx.fillText(part, at, y);
+        cx.restore();
+        return;
+      }
+    }
+    cx.fillText(part, at, y);
+  };
+  if (runs === null) {
+    drawOne(text, x);
+    return;
+  }
+  for (const run of runs) drawOne(run.word, x + run.xOffset);
+}
+
+function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
+  // Use "px" so CanvasFont does not multiply by 4/3: the canvas's scale already scales sheet points to display units.
+  cx.font = `${op.italic ? "italic " : ""}${op.weight} ${op.size}px "${canvasFamily(op.face, platform.os)}"`;
+  cx.fillStyle = op.colour;
+  cx.textAlign = op.align === 1 ? "center" : op.align === 2 ? "right" : "left";
+  if (op.w > 0 && op.h > 0) {
+    // A field run: `baselineY` is the centred field-line position in the current contract, and `x` the aligned
+    // anchor, so recover the content box's left/top only for clipping and wrapping.
+    const boxX = op.align === 1 ? op.x - op.w / 2 : op.align === 2 ? op.x - op.w : op.x;
+    const boxY = op.baselineY - op.h / 2;
+    cx.beginPath();
+    cx.rect(boxX, boxY, op.w + (op.align === 2 ? 2 : 0), op.h);
+    cx.clip();
+    cx.textBaseline = "middle";
+    const lines = layoutFieldLines(op.text, boxY, op.h, op.baselineY, op.w, op.lineHeight || op.size * 1.2, op.wrap, (s) => cx.measureText(s).width);
+    for (const line of lines) {
+      if (line.text) drawSpacedText(cx, line.text, op.x, line.y, op.letterSpacing || 0, 0);
+    }
+    return;
+  }
+  // A caption: alphabetic baseline, normally left-aligned; matrix and spacing come from PageOps unchanged.
+  cx.textBaseline = "alphabetic";
+  drawSpacedText(cx, op.text, op.x, op.baselineY, op.letterSpacing || 0, op.wordSpacing || 0);
+}
+
+function drawOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   cx.save();
-  const [a, b, c, d, e, f] = AFFINE(page.transform);
+  const [a, b, c, d, e, f] = AFFINE(op.matrix);
   cx.transform(a, b, c, d, e, f);
-  // The frozen order: rule layer, then captions, then the field values over them.
-  for (const rule of page.rules) drawRule(cx, rule);
-  for (const text of page.texts) drawText(cx, text);
-  for (const text of page.fields) drawText(cx, text);
+  if (op.kind === "text") drawTextOp(cx, op);
+  else drawRuleOp(cx, op);
   cx.restore();
 }
 
-function drawSheet(cx: CanvasRenderingContext2D, sheet: SheetPaper, size: { width: number; height: number }, paper: string) {
+function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size: { width: number; height: number }, paper: string) {
   cx.save();
-  // Scale from sheet points (1/72in) to canvas display units (window points).
-  // At 100% zoom, size.width is sheet.width * SHEET_PT (793.7 for A4), so scale = 4/3.
-  const scale = size.width / sheet.width;
+  // Scale from paper points (1/72in) to canvas display units (window points).
+  const scale = size.width / page.width;
   cx.scale(scale, scale);
-  // The paper stays white whatever the theme (the web view's page did the same): the theme's `paper`.
   cx.fillStyle = paper;
-  cx.fillRect(0, 0, sheet.width, sheet.height);
-  for (const page of sheet.pages) drawPage(cx, page);
+  cx.fillRect(0, 0, page.width, page.height);
+  for (const op of page.ops) drawOp(cx, op);
   cx.restore();
 }
 
@@ -289,12 +259,12 @@ export interface HoveredHighlight {
   rects: HoverRect[];
 }
 
-/** The cell of `page` under the form-page point, or null: the smallest box wins where cells overlap. */
-function hitCell(page: SheetFormPage, formX: number, formY: number, previewKey: string): { cell: SheetCell; target: PreviewTarget } | null {
+/** The cell of `page` under the paper point, or null: the smallest box wins where cells overlap. */
+function hitCell(page: SheetOpsPage, paperX: number, paperY: number, previewKey: string): { cell: SheetCell; target: PreviewTarget } | null {
   let best: { cell: SheetCell; target: PreviewTarget; area: number } | null = null;
   for (const cell of page.cells ?? []) {
     if (!cell.writerKey) continue;
-    if (formX < cell.x - 2 || formX > cell.x + cell.w + 2 || formY < cell.y - 2 || formY > cell.y + cell.h + 2) continue;
+    if (paperX < cell.x - 2 || paperX > cell.x + cell.w + 2 || paperY < cell.y - 2 || paperY > cell.y + cell.h + 2) continue;
     const target = resolvePreviewCell(previewKey, cell.id, cell.writerKey);
     if (!target) continue;
     const area = cell.w * cell.h;
@@ -303,85 +273,55 @@ function hitCell(page: SheetFormPage, formX: number, formY: number, previewKey: 
   return best;
 }
 
-/** What the pointer at `pos` (canvas display units) hovers on `sheet`, or null: nothing mapped, or no cell. */
+/** What the pointer at `pos` (canvas display units) hovers on `page`, or null: nothing mapped, or no cell. */
 export function computeHit(
   pos: { x: number; y: number },
-  sheet: SheetPaper,
+  page: SheetOpsPage,
   size: { width: number; height: number },
   previewKey: string,
 ): HoveredHighlight | null {
-  const scale = size.width / sheet.width;
+  const scale = size.width / page.width;
   if (!scale || scale <= 0) return null;
-  const ptX = pos.x / scale;
-  const ptY = pos.y / scale;
-
-  for (const page of sheet.pages) {
-    const sx = page.transform[0] || 1;
-    const sy = page.transform[3] || 1;
-    const tx = page.transform[4] || 0;
-    const ty = page.transform[5] || 0;
-    const formX = (ptX - tx) / sx;
-    const formY = (ptY - ty) / sy;
-
-    const hit = hitCell(page, formX, formY, previewKey);
-    if (!hit) continue;
-
-    // A cell's display rectangle: form-page points through the page's affine, then the sheet's scale.
-    const toDisplay = (c: SheetCell): HoverRect => ({
-      key: c.id,
-      x: (c.x * sx + tx) * scale,
-      y: (c.y * sy + ty) * scale,
-      w: c.w * sx * scale,
-      h: c.h * sy * scale,
-    });
-
-    const target = hit.target;
-    if (target.mode === "single") {
-      return { groupId: target.groupId, target, rects: [toDisplay(hit.cell)] };
-    }
-    // The group's cells: every cell of this page resolving to the same group.
-    const group = (page.cells ?? []).filter((cell) => {
-      const resolved = resolvePreviewCell(previewKey, cell.id, cell.writerKey);
-      return resolved?.groupId === target.groupId;
-    });
-    const cells = group.length > 0 ? group : [hit.cell];
-    if (target.mode === "multi") {
-      // The index keeps the key unique: a Rule 6 cell and its continuation band share the cell id.
-      return { groupId: target.groupId, target, rects: cells.map((c, idx) => ({ ...toDisplay(c), key: `${c.id}-${idx}` })) };
-    }
-    // "union": one bounding box around the whole group (a schedule row, a money join's peso and cents).
-    const rects = cells.map((c) => toDisplay(c));
-    const minX = Math.min(...rects.map((r) => r.x));
-    const minY = Math.min(...rects.map((r) => r.y));
-    const maxX = Math.max(...rects.map((r) => r.x + r.w));
-    const maxY = Math.max(...rects.map((r) => r.y + r.h));
-    return { groupId: target.groupId, target, rects: [{ key: `${target.groupId}-union`, x: minX, y: minY, w: maxX - minX, h: maxY - minY }] };
+  const paperX = pos.x / scale;
+  const paperY = pos.y / scale;
+  const hit = hitCell(page, paperX, paperY, previewKey);
+  if (!hit) return null;
+  const toDisplay = (c: SheetCell): HoverRect => ({ key: c.id, x: c.x * scale, y: c.y * scale, w: c.w * scale, h: c.h * scale });
+  const target = hit.target;
+  if (target.mode === "single") return { groupId: target.groupId, target, rects: [toDisplay(hit.cell)] };
+  const group = (page.cells ?? []).filter((cell) => resolvePreviewCell(previewKey, cell.id, cell.writerKey)?.groupId === target.groupId);
+  const cells = group.length > 0 ? group : [hit.cell];
+  if (target.mode === "multi") {
+    return { groupId: target.groupId, target, rects: cells.map((c, idx) => ({ ...toDisplay(c), key: `${c.id}-${idx}` })) };
   }
-  return null;
+  const rects = cells.map((c) => toDisplay(c));
+  const minX = Math.min(...rects.map((r) => r.x));
+  const minY = Math.min(...rects.map((r) => r.y));
+  const maxX = Math.max(...rects.map((r) => r.x + r.w));
+  const maxY = Math.max(...rects.map((r) => r.y + r.h));
+  return { groupId: target.groupId, target, rects: [{ key: `${target.groupId}-union`, x: minX, y: minY, w: maxX - minX, h: maxY - minY }] };
 }
 
 /**
- * A sheet of the preview as a canvas. `sheet` is the row's accessor (it re-reads when the document changes);
- * `width`/`height` are the shown size in window points, as `PreviewWindow.shown` computes for the pictures.
- * `interactive` (the desktop's Field links toggle) turns on the hover bounding boxes and the click-to-focus.
+ * A printed page of the preview as a canvas. `page` is the row's accessor (it re-reads when the document changes);
+ * `width`/`height` are the shown size in window points. `interactive` (the desktop's Field links toggle) turns on
+ * the hover bounding boxes and the click-to-focus.
  */
 export function SheetCanvas(props: {
-  sheet: () => SheetPaper;
+  page: () => SheetOpsPage;
   width: number;
   height: number;
   testID?: string;
   previewKey?: string;
   interactive?: () => boolean;
 }) {
-  /** The hover highlight; the static canvas never repaints for it (the overlay is a sibling, not the canvas). */
   const hovered = signal<HoveredHighlight | null>(null);
-  // Toggled off: the boxes go at once, wherever the pointer is.
   effect(() => {
     if (!props.interactive?.() && hovered() !== null) hovered.set(null);
   });
   const hitAt = (pos: { x: number; y: number }): HoveredHighlight | null => {
     if (!props.interactive?.() || !props.previewKey) return null;
-    return computeHit(pos, props.sheet(), { width: props.width, height: props.height }, props.previewKey);
+    return computeHit(pos, props.page(), { width: props.width, height: props.height }, props.previewKey);
   };
   const move = (e: MouseEvent) => {
     if (!props.interactive?.()) {
@@ -389,10 +329,8 @@ export function SheetCanvas(props: {
       return;
     }
     const hit = hitAt(e.position);
-    // No churn while the pointer moves inside the same field: the overlay only redraws across group borders.
     if ((hit?.groupId ?? null) !== (hovered()?.groupId ?? null)) hovered.set(hit);
   };
-  // Field links off (or a mobile preview): a press on the sheet does nothing at all.
   const press = (e: PressEvent) => {
     if (!props.interactive?.() || !props.previewKey) return;
     const hit = hitAt(e.position);
@@ -404,7 +342,7 @@ export function SheetCanvas(props: {
         testID={props.testID}
         class="bg-paper shadow-md"
         style={{ width: props.width, height: props.height }}
-        draw={(cx, size) => drawSheet(cx, props.sheet(), size, token("paper"))}
+        draw={(cx, size) => drawPage(cx, props.page(), size, token("paper"))}
         onMouseMove={move}
         onMouseLeave={() => hovered.set(null)}
         onPress={press}
@@ -416,14 +354,7 @@ export function SheetCanvas(props: {
               <View
                 testID="print-hover-box"
                 class="rounded-[3px] border-2 border-accent-blue bg-accent-blue/15"
-                style={{
-                  position: "absolute",
-                  left: r().x,
-                  top: r().y,
-                  width: r().w,
-                  height: r().h,
-                  pointerEvents: "none",
-                }}
+                style={{ position: "absolute", left: r().x, top: r().y, width: r().w, height: r().h, pointerEvents: "none" }}
               />
             )}
           </Each>

@@ -122,6 +122,10 @@ pub struct TextOp {
     pub align: TextAlign,
     pub matrix: [f64; 6],
     pub spacing: TextSpacing,
+    /// CSS line height in points, for multi-line field values.
+    pub line_height: f64,
+    /// Whether the field wraps at its content width.
+    pub wrap: bool,
     pub colour: String,
     pub text: String,
 }
@@ -150,6 +154,8 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
             letter: text.letter_spacing,
             word: text.word_spacing,
         },
+        line_height: text.line_height,
+        wrap: text.wrap,
         colour: text.colour.clone(),
         text: text.text.clone(),
     })

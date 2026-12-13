@@ -121,6 +121,9 @@ struct Measure<'a> {
     glyph_metrics: skrifa::metrics::GlyphMetrics<'a>,
     upem: f32,
     size: f32,
+    /// Distance in points from a field line's centre position to the alphabetic
+    /// baseline PDF text needs (canvas `textBaseline = "middle"` semantics).
+    middle_baseline_offset: f32,
 }
 
 impl<'a> Measure<'a> {
@@ -135,11 +138,14 @@ impl<'a> Measure<'a> {
             font_ref.axes().location(loaded.coords.iter().copied()),
         ));
         let glyph_metrics = font_ref.glyph_metrics(skrifa::instance::Size::unscaled(), location);
+        let font_metrics =
+            skrifa::metrics::Metrics::new(&font_ref, skrifa::instance::Size::new(size), location);
         Some(Measure {
             font_ref,
             glyph_metrics,
             upem: loaded.units_per_em,
             size,
+            middle_baseline_offset: (font_metrics.ascent + font_metrics.descent) / 2.0,
         })
     }
 
@@ -536,8 +542,8 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
     }
     let face = Face {
         family: op.face.clone(),
-        weight: op_weight(op),
-        italic: op_italic(op),
+        weight: op.weight,
+        italic: op.italic,
     };
     if fonts.load(&face).is_none() {
         return;
@@ -550,39 +556,42 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
     surface.push_transform(&affine(&op.matrix));
 
     let clipped = op.w > 0.0 && op.h > 0.0;
-    if clipped {
-        push_box_clip(
-            surface,
-            op.x as f32,
-            op_y(op) as f32,
-            op.w as f32,
-            op.h as f32,
-        );
-    }
-    let width = measure.width(&op.text) + letter_width(&op.text, op.spacing.letter as f32);
-    let draw_x = match op.align {
-        TextAlign::Center => op.x as f32 + (op.w as f32 - width) / 2.0,
-        TextAlign::Right => op.x as f32 + op.w as f32 - width,
+    let box_x = match op.align {
+        TextAlign::Center => op.x as f32 - op.w as f32 / 2.0,
+        TextAlign::Right => op.x as f32 - op.w as f32,
         TextAlign::Left => op.x as f32,
     };
+    let box_y = op.baseline_y as f32 - op.h as f32 / 2.0;
+    if clipped {
+        push_box_clip(surface, box_x, box_y, op.w as f32, op.h as f32);
+    }
     if let Some(fill) = fill_of(&op.colour) {
         surface.set_fill(Some(fill));
     }
-    let glyphs = lay_out(
-        &op.text,
-        &measure,
-        op.spacing.letter as f32,
-        op.spacing.word as f32,
-    );
-    if !glyphs.is_empty() {
-        surface.draw_glyphs(
-            Point::from_xy(draw_x, op.baseline_y as f32),
-            &glyphs,
-            scratch.krilla.clone(),
-            &op.text,
-            op.size as f32,
-            false,
+    for (line, baseline_y) in field_lines(op, &measure) {
+        let width = measure.width(&line) + letter_width(&line, op.spacing.letter as f32);
+        // `x` is the alignment anchor named by `align`, never the text's left edge.
+        let draw_x = match op.align {
+            TextAlign::Center => op.x as f32 - width / 2.0,
+            TextAlign::Right => op.x as f32 - width,
+            TextAlign::Left => op.x as f32,
+        };
+        let glyphs = lay_out(
+            &line,
+            &measure,
+            op.spacing.letter as f32,
+            op.spacing.word as f32,
         );
+        if !glyphs.is_empty() {
+            surface.draw_glyphs(
+                Point::from_xy(draw_x, baseline_y),
+                &glyphs,
+                scratch.krilla.clone(),
+                &line,
+                op.size as f32,
+                false,
+            );
+        }
     }
     surface.set_fill(None);
     if clipped {
@@ -591,26 +600,67 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
     surface.pop();
 }
 
-// TextOp carries weight and italic inside `face` strings of the sheet data in
-// early P0 fixtures; newer data keeps them in dedicated TextData fields which
-// layout folds into the face key. Until the P0 TextOp grows those fields, the
-// painter reads the canonical defaults: the sheets use 400/700 only, and the
-// face string names the family. These helpers are the seam.
-fn op_weight(op: &crate::TextOp) -> u16 {
-    let _ = op;
-    400
+/// The largest prefix of `text` fitting `max_width`, preferably ending at a word boundary.
+fn wrap_prefix(text: &str, max_width: f32, measure: &Measure) -> usize {
+    let mut last_fit = 0;
+    for (index, _) in text.char_indices().skip(1) {
+        if measure.width(&text[..index]) <= max_width {
+            last_fit = index;
+        } else {
+            break;
+        }
+    }
+    if measure.width(text) <= max_width {
+        return text.len();
+    }
+    let first = text
+        .char_indices()
+        .nth(1)
+        .map(|(index, _)| index)
+        .unwrap_or(text.len());
+    let fit = last_fit.max(first);
+    text[..fit]
+        .rfind(char::is_whitespace)
+        .filter(|space| *space > 0)
+        .unwrap_or(fit)
 }
 
-fn op_italic(op: &crate::TextOp) -> bool {
-    let _ = op;
-    false
-}
-
-fn op_y(op: &crate::TextOp) -> f64 {
-    // The content box's top edge: the baseline less the ascent share. The
-    // canvas boxes clip generously, and the fill chooses baselines centered in
-    // the box; clipping at the box top keeps descenders of the first line.
-    op.baseline_y - op.size
+/// One field value as its visible lines and centred baselines, matching the canvas's
+/// middle-baseline layout: explicit line breaks always split; wrapping fields wrap at
+/// their content width; the block stays centred on the first-line baseline contract.
+fn field_lines(op: &crate::TextOp, measure: &Measure) -> Vec<(String, f32)> {
+    if op.w <= 0.0 || op.h <= 0.0 {
+        return vec![(op.text.clone(), op.baseline_y as f32)];
+    }
+    // A field's contract y is the centred line position (what the canvas's middle
+    // baseline uses). PDF glyph placement wants the alphabetic baseline instead.
+    let field_baseline = op.baseline_y as f32 + measure.middle_baseline_offset;
+    let normalized = op.text.replace("\r\n", "\n").replace('\r', "\n");
+    let mut lines: Vec<String> = Vec::new();
+    for paragraph in normalized.split('\n') {
+        let mut rest = paragraph;
+        while op.wrap && measure.width(rest) > op.w as f32 && !rest.is_empty() {
+            let at = wrap_prefix(rest, op.w as f32, measure);
+            let (line, tail) = rest.split_at(at);
+            lines.push(line.trim_end().to_owned());
+            rest = tail.trim_start();
+        }
+        lines.push(rest.to_owned());
+    }
+    if lines.len() == 1 {
+        return vec![(lines.remove(0), field_baseline)];
+    }
+    let line_height = if op.line_height > 0.0 {
+        op.line_height as f32
+    } else {
+        op.size as f32 * 1.2
+    };
+    let half = (lines.len() - 1) as f32 / 2.0;
+    lines
+        .into_iter()
+        .enumerate()
+        .map(|(index, line)| (line, field_baseline + (index as f32 - half) * line_height))
+        .collect()
 }
 
 /// One page: white paper, then the operations in order.
@@ -662,4 +712,51 @@ pub fn write_pdf(pages: &[PageOps], fonts: &mut Fonts) -> Result<Vec<u8>, PdfErr
         draw_page(&mut document, fonts, page)?;
     }
     document.finish().map_err(PdfError::Krilla)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text_op(w: f64, h: f64) -> crate::TextOp {
+        crate::TextOp {
+            face: "Arimo".to_owned(),
+            size: 10.0,
+            weight: 400,
+            italic: false,
+            x: 30.0,
+            baseline_y: 50.0,
+            w,
+            h,
+            align: crate::TextAlign::Left,
+            matrix: crate::IDENTITY_MATRIX,
+            spacing: crate::TextSpacing::default(),
+            line_height: 12.0,
+            wrap: false,
+            colour: "#000000".to_owned(),
+            text: "SAMPLE VALUE".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_field_midline_becomes_an_alphabetic_baseline_but_a_caption_does_not() {
+        let mut fonts = Fonts::default();
+        let face = Face {
+            family: "Arimo".to_owned(),
+            weight: 400,
+            italic: false,
+        };
+        assert!(fonts.load(&face).is_some());
+        let loaded = fonts.faces.get(&face).unwrap();
+        let measure = Measure::new(loaded, 10.0).expect("Arimo metrics");
+        assert!(measure.middle_baseline_offset > 0.0);
+
+        let field = field_lines(&text_op(200.0, 20.0), &measure);
+        assert_eq!(field.len(), 1);
+        assert!((field[0].1 - (50.0 + measure.middle_baseline_offset)).abs() < 0.001);
+
+        let caption = field_lines(&text_op(0.0, 0.0), &measure);
+        assert_eq!(caption.len(), 1);
+        assert_eq!(caption[0].1, 50.0);
+    }
 }
