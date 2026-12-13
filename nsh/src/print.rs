@@ -4091,7 +4091,7 @@ impl Print {
             // PrintManager.print's job name is this string. It must be the
             // form number only; no window or sheet title is a print name.
             let _ = title;
-            crate::print_android::preview(pdf, print_job_name(&key), generation, request).await
+            crate::print_android::preview(pdf, print_job_name(&form), generation, request).await
         }
         #[cfg(not(target_os = "android"))]
         {
