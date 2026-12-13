@@ -1,0 +1,861 @@
+//! Conversion of the frozen HTML sheets into committed [`SheetData`].
+//!
+//! This module is compile-time optional because it is generation tooling, not
+//! part of the runtime print path. It keeps the HTML parser byte-for-byte in
+//! `sheetdoc.rs` so the committed data can be compared against the HTML oracle
+//! while that oracle still exists.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::Value;
+
+use crate::SheetDataError;
+use crate::model::*;
+
+pub mod sheetdoc;
+
+use sheetdoc::{
+    SheetDoc, attr, attrs, decls, font_weight, parse_box, parse_line_height, pt, resolve_family,
+    sheet_css, white_space_wraps,
+};
+
+/// Convert `html` (already prepared, overridden and staticized) into static
+/// sheet data. `writers` must be the merged writer-cells JSON for `slug`.
+pub fn convert(
+    slug: &str,
+    html: &str,
+    input_html: &str,
+    writers: &Value,
+) -> Result<SheetData, SheetDataError> {
+    let writer_map = cell_writer_map(writers);
+    let doc = sheetdoc::parse_with_writers(html, &writer_map);
+    let (scanned, page_sizes) = scan_inputs(input_html);
+    let css = sheet_css(html);
+    let writer_cells = writer_cells_data(writers)?;
+    let mut papers = Vec::new();
+    let mut page_sequence = 0usize;
+    for sheet in &doc.sheets {
+        let mut pages = Vec::new();
+        for page in &sheet.pages {
+            page_sequence += 1;
+            let global_page = page_sequence;
+            let hitboxes: BTreeMap<_, _> = page
+                .cells
+                .iter()
+                .map(|cell| (cell.id.as_str(), cell))
+                .collect();
+            let mut cells = Vec::new();
+            for scanned_cell in scanned.iter().filter(|cell| cell.page == global_page) {
+                let all_inputs: Vec<InputData> = scanned_cell
+                    .inputs
+                    .iter()
+                    .map(|input| input_data(input, &css))
+                    .collect();
+                let mut inputs: Vec<InputData> = scanned_cell
+                    .inputs
+                    .iter()
+                    .zip(&all_inputs)
+                    .filter(|(source, _)| source.slot_index.is_none())
+                    .map(|(_, input)| input.clone())
+                    .collect();
+                inputs.sort_by(|a, b| a.id.cmp(&b.id));
+                let hit = hitboxes.get(scanned_cell.id.as_str());
+                let (hit_box, writer_key) = match hit {
+                    Some(hit)
+                        if (hit.x - scanned_cell.x).abs() > 0.001
+                            || (hit.y - scanned_cell.y).abs() > 0.001
+                            || (hit.w - scanned_cell.w).abs() > 0.001
+                            || (hit.h - scanned_cell.h).abs() > 0.001 =>
+                    {
+                        (
+                            Some(CellHitBox {
+                                x: hit.x,
+                                y: hit.y,
+                                w: hit.w,
+                                h: hit.h,
+                            }),
+                            hit.writer_key.clone(),
+                        )
+                    }
+                    Some(hit) => (None, hit.writer_key.clone()),
+                    None => (None, String::new()),
+                };
+                cells.push(CellData {
+                    id: scanned_cell.id.clone(),
+                    writer_key,
+                    field_name: scanned_cell.field_name.clone(),
+                    kind: cell_kind(&scanned_cell.kind),
+                    fillable: scanned_cell.fillable,
+                    field_kind: scanned_cell.field_kind.as_deref().map(field_kind),
+                    x: scanned_cell.x,
+                    y: scanned_cell.y,
+                    w: scanned_cell.w,
+                    h: scanned_cell.h,
+                    hit_box,
+                    inputs,
+                    comb: comb_data(scanned_cell),
+                    comb_slots: scanned_cell
+                        .slots
+                        .iter()
+                        .map(|slot| {
+                            let input = scanned_cell
+                                .inputs
+                                .iter()
+                                .zip(&all_inputs)
+                                .find(|(source, _)| source.slot_index == Some(slot.index))
+                                .map(|(_, input)| input.clone());
+                            CombSlotData {
+                                index: slot.index as u32,
+                                x: slot.x,
+                                y: slot.y,
+                                w: slot.w,
+                                h: slot.h,
+                                input,
+                            }
+                        })
+                        .collect(),
+                });
+            }
+            pages.push(FormPageData {
+                width: page_sizes
+                    .get(global_page.saturating_sub(1))
+                    .map(|size| size.0)
+                    .filter(|w| *w > 0.0)
+                    .unwrap_or_else(|| page_width(page)),
+                height: page_sizes
+                    .get(global_page.saturating_sub(1))
+                    .map(|size| size.1)
+                    .filter(|h| *h > 0.0)
+                    .unwrap_or_else(|| page_height(page)),
+                transform: page.transform,
+                rules: page.rules.iter().map(rule_data).collect(),
+                captions: page.texts.iter().map(text_data).collect(),
+                cells,
+            });
+        }
+        papers.push(SheetPaperData {
+            label: sheet.label.clone(),
+            flow: sheet.flow,
+            width: sheet.width,
+            height: sheet.height,
+            content_bottom: sheet.content_bottom,
+            pages,
+        });
+    }
+    Ok(SheetData {
+        schema_version: SHEET_DATA_SCHEMA_VERSION,
+        slug: slug.to_string(),
+        form_id: writers
+            .get("form_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        negative_style: negative_style(slug),
+        papers,
+        writer_cells,
+    })
+}
+
+/// Re-parse committed data into the oracle [`SheetDoc`] shape for parity tests.
+/// Rules, captions and hit boxes round-trip exactly; input values are static
+/// data and therefore do not appear as fields until the fill port creates them.
+pub fn sheetdoc_from_data(data: &SheetData) -> SheetDoc {
+    let mut sheets = Vec::new();
+    for paper in &data.papers {
+        let mut pages = Vec::new();
+        for page in &paper.pages {
+            pages.push(sheetdoc::FormPage {
+                transform: page.transform,
+                rules: page.rules.iter().map(legacy_rule).collect(),
+                texts: page.captions.iter().map(legacy_text).collect(),
+                fields: Vec::new(),
+                cells: page
+                    .cells
+                    .iter()
+                    .filter_map(|cell| {
+                        if !cell.fillable {
+                            return None;
+                        }
+                        let hit = cell.hit_box.unwrap_or(CellHitBox {
+                            x: cell.x,
+                            y: cell.y,
+                            w: cell.w,
+                            h: cell.h,
+                        });
+                        (hit.w > 0.0 && hit.h > 0.0).then(|| sheetdoc::CellBox {
+                            id: cell.id.clone(),
+                            writer_key: cell.writer_key.clone(),
+                            x: hit.x,
+                            y: hit.y,
+                            w: hit.w,
+                            h: hit.h,
+                        })
+                    })
+                    .collect(),
+            });
+        }
+        sheets.push(sheetdoc::Sheet {
+            label: paper.label.clone(),
+            flow: paper.flow,
+            width: paper.width,
+            height: paper.height,
+            pages,
+            content_bottom: paper.content_bottom,
+        });
+    }
+    SheetDoc {
+        sheets,
+        unread: None,
+    }
+}
+
+fn page_width(page: &sheetdoc::FormPage) -> f64 {
+    page.rules
+        .iter()
+        .map(|r| r.x + r.w)
+        .chain(page.cells.iter().map(|c| c.x + c.w))
+        .fold(0.0, f64::max)
+}
+
+fn page_height(page: &sheetdoc::FormPage) -> f64 {
+    page.rules
+        .iter()
+        .map(|r| r.y + r.h)
+        .chain(page.cells.iter().map(|c| c.y + c.h))
+        .fold(0.0, f64::max)
+}
+
+fn rule_data(rule: &sheetdoc::Rule) -> RuleData {
+    if rule.image {
+        RuleData::Image(ImageRule {
+            href: rule.href.clone(),
+            x: rule.x,
+            y: rule.y,
+            w: rule.w,
+            h: rule.h,
+            matrix: rule.matrix,
+        })
+    } else if !rule.path.is_empty() {
+        RuleData::Path(PathRule {
+            d: rule.path.clone(),
+            fill: rule.fill.clone(),
+            stroke: rule.stroke.clone(),
+            stroke_width: rule.stroke_width,
+            fill_rule: rule.fill_rule.clone(),
+            matrix: rule.matrix,
+        })
+    } else {
+        RuleData::Rect(RectRule {
+            x: rule.x,
+            y: rule.y,
+            w: rule.w,
+            h: rule.h,
+            fill: rule.fill.clone(),
+            stroke: rule.stroke.clone(),
+            stroke_width: rule.stroke_width,
+            matrix: rule.matrix,
+        })
+    }
+}
+
+fn legacy_rule(rule: &RuleData) -> sheetdoc::Rule {
+    match rule {
+        RuleData::Rect(rule) => sheetdoc::Rule {
+            image: false,
+            x: rule.x,
+            y: rule.y,
+            w: rule.w,
+            h: rule.h,
+            fill: rule.fill.clone(),
+            href: String::new(),
+            path: String::new(),
+            stroke: rule.stroke.clone(),
+            stroke_width: rule.stroke_width,
+            fill_rule: String::new(),
+            matrix: rule.matrix,
+        },
+        RuleData::Path(rule) => sheetdoc::Rule {
+            image: false,
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+            fill: rule.fill.clone(),
+            href: String::new(),
+            path: rule.d.clone(),
+            stroke: rule.stroke.clone(),
+            stroke_width: rule.stroke_width,
+            fill_rule: rule.fill_rule.clone(),
+            matrix: rule.matrix,
+        },
+        RuleData::Image(rule) => sheetdoc::Rule {
+            image: true,
+            x: rule.x,
+            y: rule.y,
+            w: rule.w,
+            h: rule.h,
+            fill: String::new(),
+            href: rule.href.clone(),
+            path: String::new(),
+            stroke: String::new(),
+            stroke_width: 0.0,
+            fill_rule: String::new(),
+            matrix: rule.matrix,
+        },
+    }
+}
+
+fn text_data(text: &sheetdoc::Text) -> TextData {
+    TextData {
+        id: text.id.clone(),
+        text: text.text.clone(),
+        x: text.x,
+        y: text.y,
+        w: text.w,
+        h: text.h,
+        face: text.family.clone(),
+        size: text.size,
+        weight: text.weight,
+        italic: text.italic,
+        colour: text.color.clone(),
+        align: match text.align {
+            1 => TextAlign::Center,
+            2 => TextAlign::Right,
+            _ => TextAlign::Left,
+        },
+        mid_y: text.mid_y,
+        origin: text.origin,
+        transform: text.transform,
+        letter_spacing: text.letter_spacing,
+        word_spacing: text.word_spacing,
+        line_height: text.line_height,
+        wrap: text.wrap,
+    }
+}
+
+fn legacy_text(text: &TextData) -> sheetdoc::Text {
+    sheetdoc::Text {
+        id: text.id.clone(),
+        text: text.text.clone(),
+        x: text.x,
+        y: text.y,
+        w: text.w,
+        h: text.h,
+        family: text.face.clone(),
+        size: text.size,
+        weight: text.weight,
+        italic: text.italic,
+        color: text.colour.clone(),
+        align: match text.align {
+            TextAlign::Left => 0,
+            TextAlign::Center => 1,
+            TextAlign::Right => 2,
+        },
+        mid_y: text.mid_y,
+        origin: text.origin,
+        transform: text.transform,
+        letter_spacing: text.letter_spacing,
+        word_spacing: text.word_spacing,
+        line_height: text.line_height,
+        wrap: text.wrap,
+    }
+}
+
+fn negative_style(slug: &str) -> NegativeStyle {
+    match slug {
+        "1702mx-2018c" | "1702rt-2018c" | "1707a-2021" => NegativeStyle::Parentheses,
+        _ => NegativeStyle::Minus,
+    }
+}
+
+fn cell_kind(kind: &str) -> CellKind {
+    match kind {
+        "label" => CellKind::Label,
+        "mixed" => CellKind::Mixed,
+        "blank" => CellKind::Blank,
+        "shaded" => CellKind::Shaded,
+        _ => CellKind::Field,
+    }
+}
+
+fn field_kind(kind: &str) -> FieldKind {
+    if kind == "comb" {
+        FieldKind::Comb
+    } else {
+        FieldKind::Text
+    }
+}
+
+fn comb_data(cell: &ScannedCell) -> Option<CombData> {
+    cell.comb_slots.map(|slots| CombData {
+        capacity: cell.comb_capacity,
+        slots: Some(slots as u32),
+        pitch: cell.comb_pitch,
+    })
+}
+
+fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
+    let style = &input.style;
+    let fh = input
+        .classes
+        .iter()
+        .find_map(|class| class.strip_prefix("fh"))
+        .and_then(|n| n.parse::<u32>().ok())
+        .and_then(|n| css.font_classes.get(&n).copied());
+    let size = style
+        .get("font-size")
+        .map(|v| pt(v))
+        .filter(|v| *v > 0.0)
+        .or_else(|| fh.map(|f| f.0).filter(|v| *v > 0.0))
+        .or_else(|| {
+            css.field_base
+                .get("font-size")
+                .map(|v| pt(v))
+                .filter(|v| *v > 0.0)
+        })
+        .unwrap_or(8.0);
+    let line_height = style
+        .get("line-height")
+        .map(|v| parse_line_height(v, size))
+        .filter(|v| *v > 0.0)
+        .or_else(|| fh.map(|f| f.1).filter(|v| *v > 0.0))
+        .unwrap_or(size * 1.2);
+    InputData {
+        id: input.id.clone(),
+        name: input.name.clone(),
+        max_length: input.maxlength.map(|n| n as u32),
+        inset: input.inset,
+        style: InputStyle {
+            face: style
+                .get("font-family")
+                .map(|v| resolve_family(v))
+                .or_else(|| css.field_base.get("font-family").map(|v| resolve_family(v)))
+                .unwrap_or_else(|| "Arimo".to_string()),
+            size,
+            line_height,
+            letter_spacing: style
+                .get("letter-spacing")
+                .map(|v| pt(v))
+                .or_else(|| fh.map(|f| f.2))
+                .unwrap_or(0.0),
+            weight: font_weight(
+                style
+                    .get("font-weight")
+                    .map(String::as_str)
+                    .or(css.field_base.get("font-weight").map(String::as_str)),
+            ),
+            italic: style
+                .get("font-style")
+                .map(String::as_str)
+                .or(css.field_base.get("font-style").map(String::as_str))
+                .is_some_and(|v| v == "italic" || v == "oblique"),
+            colour: style
+                .get("color")
+                .cloned()
+                .or_else(|| css.field_base.get("color").cloned())
+                .unwrap_or_else(|| "#000000".to_string()),
+            align: if input.classes.iter().any(|class| class == "fc")
+                || style.get("text-align").is_some_and(|v| v == "center")
+            {
+                TextAlign::Center
+            } else if style.get("text-align").is_some_and(|v| v == "right") {
+                TextAlign::Right
+            } else {
+                TextAlign::Left
+            },
+            wrap: white_space_wraps(
+                style
+                    .get("white-space")
+                    .or_else(|| css.field_base.get("white-space"))
+                    .map(String::as_str),
+            ),
+        },
+    }
+}
+
+#[derive(Debug, Clone)]
+struct ScannedInput {
+    id: String,
+    name: String,
+    maxlength: Option<usize>,
+    inset: [f64; 4],
+    classes: Vec<String>,
+    style: BTreeMap<String, String>,
+    slot_index: Option<usize>,
+}
+
+#[derive(Debug, Clone)]
+struct ScannedSlot {
+    index: usize,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+#[derive(Debug, Clone)]
+struct ScannedCell {
+    page: usize,
+    id: String,
+    kind: String,
+    field_name: String,
+    fillable: bool,
+    field_kind: Option<String>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    comb_slots: Option<usize>,
+    comb_capacity: Option<u32>,
+    comb_pitch: Option<f64>,
+    slots: Vec<ScannedSlot>,
+    inputs: Vec<ScannedInput>,
+}
+
+#[derive(Debug)]
+struct OpenDiv {
+    role: &'static str,
+    cell: usize,
+}
+
+fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
+    let mut cells: Vec<ScannedCell> = Vec::new();
+    let mut page_sizes: Vec<(f64, f64)> = Vec::new();
+    let mut open: Vec<OpenDiv> = Vec::new();
+    let mut page = 0usize;
+    let mut rest = html;
+    let mut template_depth = 0usize;
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let end = after.find('>').map(|n| at + n + 1).unwrap_or(rest.len());
+        let tag = &rest[at..end];
+        if tag.starts_with("<template") {
+            template_depth += 1;
+            rest = &rest[end.min(rest.len())..];
+            continue;
+        }
+        if tag.starts_with("</template") {
+            template_depth = template_depth.saturating_sub(1);
+            rest = &rest[end.min(rest.len())..];
+            continue;
+        }
+        if template_depth > 0 {
+            rest = &rest[end.min(rest.len())..];
+            continue;
+        }
+        if tag.starts_with("<div") {
+            let list = attrs(tag);
+            let class = attr(&list, "class").unwrap_or_default();
+            let classes: Vec<_> = class.split_whitespace().collect();
+            let self_closing = tag.trim_end_matches('>').ends_with('/');
+            if classes.iter().any(|c| c.starts_with("page"))
+                || attr(&list, "id").is_some_and(|id| id.starts_with("page-"))
+            {
+                if let Some(id) = attr(&list, "id").and_then(|id| id.strip_prefix("page-")) {
+                    page = page.max(
+                        id.split('-')
+                            .next()
+                            .and_then(|n| n.parse().ok())
+                            .unwrap_or(page + 1),
+                    );
+                } else if page == 0 {
+                    page = 1;
+                }
+                let style = decls(attr(&list, "style").unwrap_or_default());
+                let size = (
+                    style.get("width").map(|v| pt(v)).unwrap_or(0.0),
+                    style.get("height").map(|v| pt(v)).unwrap_or(0.0),
+                );
+                if page_sizes.len() < page {
+                    page_sizes.resize(page, (0.0, 0.0));
+                }
+                if size.0 > 0.0 {
+                    page_sizes[page - 1] = size;
+                }
+                if !self_closing {
+                    open.push(OpenDiv {
+                        role: "page",
+                        cell: usize::MAX,
+                    });
+                }
+            } else if classes.contains(&"c") {
+                let id = attr(&list, "id").unwrap_or_default().to_string();
+                let style = decls(attr(&list, "style").unwrap_or_default());
+                let cell = ScannedCell {
+                    page,
+                    id,
+                    kind: attr(&list, "data-cell-kind").unwrap_or("field").to_string(),
+                    field_name: attr(&list, "data-field-name")
+                        .unwrap_or_default()
+                        .to_string(),
+                    fillable: classes.contains(&"f"),
+                    field_kind: attr(&list, "data-field-kind").map(str::to_string),
+                    x: style.get("left").map(|v| pt(v)).unwrap_or(0.0),
+                    y: style.get("top").map(|v| pt(v)).unwrap_or(0.0),
+                    w: style.get("width").map(|v| pt(v)).unwrap_or(0.0),
+                    h: style.get("height").map(|v| pt(v)).unwrap_or(0.0),
+                    comb_slots: attr(&list, "data-comb-slots").and_then(|v| v.parse().ok()),
+                    comb_capacity: attr(&list, "data-comb-capacity").and_then(|v| v.parse().ok()),
+                    comb_pitch: attr(&list, "data-comb-pitch").map(pt),
+                    slots: Vec::new(),
+                    inputs: Vec::new(),
+                };
+                cells.push(cell);
+                if !self_closing {
+                    open.push(OpenDiv {
+                        role: "cell",
+                        cell: cells.len() - 1,
+                    });
+                }
+            } else if classes.contains(&"s") {
+                if let Some(cell_at) = open.iter().rposition(|div| div.role == "cell") {
+                    let cell_index = open[cell_at].cell;
+                    let style = decls(attr(&list, "style").unwrap_or_default());
+                    let index = cells[cell_index].slots.len();
+                    cells[cell_index].slots.push(ScannedSlot {
+                        index,
+                        x: style.get("left").map(|v| pt(v)).unwrap_or(0.0),
+                        y: style.get("top").map(|v| pt(v)).unwrap_or(0.0),
+                        w: style.get("width").map(|v| pt(v)).unwrap_or(0.0),
+                        h: style.get("height").map(|v| pt(v)).unwrap_or(0.0),
+                    });
+                    if !self_closing {
+                        open.push(OpenDiv {
+                            role: "slot",
+                            cell: cell_index,
+                        });
+                    }
+                } else if !self_closing {
+                    open.push(OpenDiv {
+                        role: "other",
+                        cell: usize::MAX,
+                    });
+                }
+            } else if !self_closing {
+                open.push(OpenDiv {
+                    role: "other",
+                    cell: usize::MAX,
+                });
+            }
+        } else if tag.starts_with("<input") {
+            let list = attrs(tag);
+            let cell_index = open
+                .iter()
+                .rposition(|div| div.role == "slot" || div.role == "cell")
+                .map(|at| open[at].cell)
+                .filter(|index| *index != usize::MAX);
+            if let Some(cell_index) = cell_index {
+                let in_slot = open.iter().rposition(|div| div.role == "slot").is_some();
+                let style = decls(attr(&list, "style").unwrap_or_default());
+                let classes: Vec<String> = attr(&list, "class")
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .map(str::to_string)
+                    .collect();
+                let id = attr(&list, "id").unwrap_or_default().to_string();
+                let slot_index = if in_slot {
+                    attr(&list, "data-slot-index")
+                        .and_then(|v| v.parse().ok())
+                        .or_else(|| id.rsplit("-s").next().and_then(|n| n.parse().ok()))
+                } else {
+                    None
+                };
+                cells[cell_index].inputs.push(ScannedInput {
+                    id,
+                    name: attr(&list, "data-name")
+                        .or_else(|| attr(&list, "name"))
+                        .unwrap_or_default()
+                        .to_string(),
+                    maxlength: attr(&list, "maxlength").and_then(|v| v.parse().ok()),
+                    inset: style.get("inset").map(|v| parse_box(v)).unwrap_or([0.0; 4]),
+                    classes,
+                    style,
+                    slot_index,
+                });
+            }
+        } else if tag.starts_with("</div") {
+            open.pop();
+        }
+        rest = &rest[end.min(rest.len())..];
+    }
+    (cells, page_sizes)
+}
+
+fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    if let Some(rows) = writers.get("joins").and_then(Value::as_array) {
+        for row in rows {
+            let cell = row
+                .get("html_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let key = row
+                .get("writer_key")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if !cell.is_empty() && !key.is_empty() {
+                out.insert(cell.to_string(), key.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn string_list(row: &Value, one: &str, many: &str) -> Vec<String> {
+    let mut out: Vec<String> = row
+        .get(many)
+        .and_then(Value::as_array)
+        .map(|rows| {
+            rows.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    if out.is_empty() {
+        out = row
+            .get(one)
+            .and_then(Value::as_str)
+            .map(|v| vec![v.to_string()])
+            .unwrap_or_default();
+    }
+    out
+}
+
+fn writer_cells_data(writers: &Value) -> Result<WriterCellsData, SheetDataError> {
+    let rows = |name: &str| {
+        writers
+            .get(name)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let text = |row: &Value, name: &str| row.get(name).and_then(Value::as_str).map(str::to_string);
+    let joins = rows("joins")
+        .iter()
+        .filter_map(|row| {
+            Some(TextJoin {
+                writer_key: text(row, "writer_key")?,
+                html_ids: string_list(row, "html_id", "html_ids"),
+                catalog_id: text(row, "catalog_id"),
+                printed: text(row, "printed"),
+                reason: text(row, "reason"),
+            })
+        })
+        .collect();
+    Ok(WriterCellsData {
+        form_id: text(writers, "form_id").unwrap_or_default(),
+        html_slug: text(writers, "html_slug").unwrap_or_default(),
+        rule: text(writers, "rule").unwrap_or_default(),
+        joins,
+        money_joins: rows("money_joins")
+            .iter()
+            .filter_map(|row| {
+                let pesos = string_list(row, "peso_html_id", "peso_html_ids");
+                let cents = string_list(row, "cent_html_id", "cent_html_ids");
+                let decimals = string_list(row, "decimal_html_id", "decimal_html_ids");
+                let point_slot = row
+                    .get("point_slot")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let mut cells: Vec<MoneyCells> = pesos
+                    .into_iter()
+                    .zip(cents)
+                    .map(|(peso_html_id, cent_html_id)| MoneyCells {
+                        peso_html_id,
+                        cent_html_id: Some(cent_html_id),
+                        decimal_html_id: None,
+                        point_slot: false,
+                        peso_catalog_id: text(row, "peso_catalog_id"),
+                        cent_catalog_id: text(row, "cent_catalog_id"),
+                    })
+                    .collect();
+                cells.extend(decimals.into_iter().map(|peso_html_id| MoneyCells {
+                    peso_html_id,
+                    cent_html_id: None,
+                    decimal_html_id: None,
+                    point_slot,
+                    peso_catalog_id: text(row, "peso_catalog_id"),
+                    cent_catalog_id: None,
+                }));
+                (!cells.is_empty()).then(|| MoneyJoin {
+                    writer_key: text(row, "writer_key").unwrap_or_default(),
+                    cells,
+                    printed: text(row, "printed"),
+                    reason: text(row, "reason"),
+                })
+            })
+            .collect(),
+        peso_joins: rows("peso_joins")
+            .iter()
+            .filter_map(|row| {
+                Some(PesoJoin {
+                    writer_key: text(row, "writer_key")?,
+                    html_ids: string_list(row, "html_id", "html_ids"),
+                    printed: text(row, "printed"),
+                    reason: text(row, "reason"),
+                })
+            })
+            .collect(),
+        date_joins: rows("date_joins")
+            .iter()
+            .filter_map(|row| {
+                Some(DateJoin {
+                    writer_key: text(row, "writer_key")?,
+                    mm_html_id: text(row, "mm_html_id")?,
+                    dd_html_id: text(row, "dd_html_id"),
+                    yyyy_html_id: text(row, "yyyy_html_id")?,
+                    printed: text(row, "printed"),
+                    reason: text(row, "reason"),
+                })
+            })
+            .collect(),
+        xbox_joins: rows("xbox_joins")
+            .iter()
+            .filter_map(|row| {
+                Some(XboxJoin {
+                    writer_key: text(row, "writer_key")?,
+                    html_ids: string_list(row, "html_id", "html_ids"),
+                    catalog_id: text(row, "catalog_id"),
+                    printed: text(row, "printed"),
+                    reason: text(row, "reason"),
+                })
+            })
+            .collect(),
+        not_joined: rows("not_joined")
+            .iter()
+            .map(|row| NotJoined {
+                writer_keys: string_list(row, "writer_key", "writer_keys"),
+                reason: text(row, "reason").unwrap_or_default(),
+            })
+            .collect(),
+        not_joined_cells: rows("not_joined_cells")
+            .iter()
+            .filter_map(|row| {
+                Some(NotJoinedCell {
+                    html_id: text(row, "html_id")?,
+                    reason: text(row, "reason").unwrap_or_default(),
+                })
+            })
+            .collect(),
+    })
+}
+
+/// Sheet/cell ids and pages whose scan is knowingly approximate.
+pub fn conversion_notes(data: &SheetData) -> Vec<String> {
+    let mut notes = Vec::new();
+    let mut ids = BTreeSet::new();
+    for paper in &data.papers {
+        for page in &paper.pages {
+            for cell in &page.cells {
+                if !ids.insert(cell.id.clone()) {
+                    notes.push(format!("duplicate cell id {}", cell.id));
+                }
+            }
+            if page.width <= 0.0 || page.height <= 0.0 {
+                notes.push(format!("{} has no positive page extent", paper.label));
+            }
+        }
+    }
+    notes
+}

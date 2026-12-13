@@ -266,6 +266,7 @@ pub struct CombData {
 }
 
 /// One comb slot. Its box is relative to the owning cell, as in the sheet.
+/// `input` is `None` for a printed or caption-covered slot the fill cannot use.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CombSlotData {
     pub index: u32,
@@ -273,7 +274,7 @@ pub struct CombSlotData {
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    pub input: InputData,
+    pub input: Option<InputData>,
 }
 
 /// The geometry-independent input data the fill needs. `inset` is the input's

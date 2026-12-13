@@ -7,6 +7,9 @@
 mod model;
 mod ops;
 
+#[cfg(feature = "convert")]
+pub mod convert;
+
 pub use model::*;
 pub use ops::*;
 
