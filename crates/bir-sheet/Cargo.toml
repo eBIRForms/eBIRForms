@@ -17,3 +17,5 @@ serde_json.workspace = true
 
 [dev-dependencies]
 jsonschema = { version = "=0.26.1", default-features = false }
+bir-print = { path = "../bir-print", default-features = false }
+bir-sheet-test-fixtures = { path = "../bir-sheet-test-fixtures" }

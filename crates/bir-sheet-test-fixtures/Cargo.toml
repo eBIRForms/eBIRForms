@@ -1,0 +1,16 @@
+[package]
+name = "bir-sheet-test-fixtures"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared dummy print-map fixtures for the transitional bir-sheet golden tests."
+repository = "https://github.com/eBIRForms/eBIRForms"
+publish = false
+
+[dependencies]
+bir-core = { path = "../bir-core", default-features = false }
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex = "0.4.3"

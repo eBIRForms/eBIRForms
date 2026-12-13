@@ -1,0 +1,424 @@
+//! Golden print-fill captures from the HTML oracle.
+//!
+//! `BIR_SHEET_GOLDEN_UPDATE=1 cargo test -p bir-sheet --test golden_fill`
+//! regenerates the committed JSON. Without that variable the test only checks
+//! the captures. Empty untouched boxes are omitted; every non-empty printed
+//! piece and every effective font size is retained.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct GoldenCell {
+    text: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    font_size_pt: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    slots: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct GoldenSample {
+    schema_version: u32,
+    slug: String,
+    sample: String,
+    unprinted_keys: Vec<String>,
+    cells: BTreeMap<String, GoldenCell>,
+}
+
+#[derive(Debug, Clone)]
+struct InputPiece {
+    order: usize,
+    value: String,
+    class: String,
+    font_size_pt: Option<f64>,
+    slot: Option<usize>,
+    maxlength_one: bool,
+}
+
+#[derive(Debug, Default)]
+struct CellPieces {
+    base: Vec<InputPiece>,
+    overflow: Vec<InputPiece>,
+    decimal_peso: Vec<InputPiece>,
+    decimal_cents: Vec<InputPiece>,
+}
+
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let needle = format!(" {name}=\"");
+    let at = tag.find(&needle)? + needle.len();
+    let end = tag[at..].find('"')?;
+    Some(&tag[at..at + end])
+}
+
+fn unescape(text: &str) -> String {
+    text.replace("&#10;", "\n")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+fn inline_font_size(tag: &str) -> Option<f64> {
+    let style = attr(tag, "style")?;
+    style.split(';').find_map(|part| {
+        part.trim()
+            .strip_prefix("font-size:")?
+            .trim()
+            .strip_suffix("pt")?
+            .parse()
+            .ok()
+    })
+}
+
+fn rule_font_size(body: &str) -> Option<f64> {
+    body.split(';').find_map(|part| {
+        part.trim()
+            .strip_prefix("font-size:")?
+            .trim()
+            .strip_suffix("pt")?
+            .parse()
+            .ok()
+    })
+}
+
+fn selector_classes(selector: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for token in selector.split([',', ' ', '>']) {
+        let mut rest = token;
+        while let Some(at) = rest.find(".fh") {
+            let start = at + 1;
+            let len = rest[start..]
+                .chars()
+                .take_while(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
+                .map(char::len_utf8)
+                .sum::<usize>();
+            if len > 0 {
+                out.push(&rest[start..start + len]);
+            }
+            rest = &rest[start + len..];
+        }
+    }
+    out
+}
+
+fn css_font_sizes(document: &str) -> BTreeMap<String, f64> {
+    let mut out = BTreeMap::new();
+    let mut rest = document;
+    while let Some(start) = rest.find("<style") {
+        let after_open = &rest[start..];
+        let Some(open_end) = after_open.find('>') else {
+            break;
+        };
+        let css_start = start + open_end + 1;
+        let Some(close) = rest[css_start..].find("</style>") else {
+            break;
+        };
+        let css = &rest[css_start..css_start + close];
+        for rule in css.split('}') {
+            let Some((selector, body)) = rule.split_once('{') else {
+                continue;
+            };
+            let Some(size) = rule_font_size(body) else {
+                continue;
+            };
+            for class in selector_classes(selector) {
+                out.entry(class.to_string()).or_insert(size);
+            }
+        }
+        rest = &rest[css_start + close + "</style>".len()..];
+    }
+    out
+}
+
+fn effective_font_size(fonts: &BTreeMap<String, f64>, piece: &InputPiece) -> Option<f64> {
+    piece.font_size_pt.or_else(|| {
+        piece
+            .class
+            .split_whitespace()
+            .filter(|class| class.starts_with("fh"))
+            .find_map(|class| fonts.get(class).copied())
+    })
+}
+
+fn suffix_slot(id: &str) -> Option<usize> {
+    let (_, suffix) = id.rsplit_once("-s")?;
+    suffix.parse().ok()
+}
+
+fn strip_scripts(document: &str) -> String {
+    let mut out = String::with_capacity(document.len());
+    let mut rest = document;
+    while let Some(start) = rest.find("<script") {
+        out.push_str(&rest[..start]);
+        match rest[start..].find("</script>") {
+            Some(end) => rest = &rest[start + end + "</script>".len()..],
+            None => rest = "",
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn official_pages_only(document: &str) -> &str {
+    let band = document.find("<div class=\"page page-continuation-band\"");
+    let plain = document.find("<div class=\"page page-continuation\"");
+    let end = [band, plain].into_iter().flatten().min();
+    end.map_or(document, |at| &document[..at])
+}
+
+fn parse_pieces(document: &str) -> BTreeMap<String, CellPieces> {
+    let without_scripts = strip_scripts(document);
+    let document = official_pages_only(&without_scripts);
+    let mut out: BTreeMap<String, CellPieces> = BTreeMap::new();
+    #[derive(Clone)]
+    struct Open {
+        cell: Option<String>,
+    }
+    let mut open: Vec<Open> = Vec::new();
+    let mut template_depth = 0usize;
+    let mut rest = document;
+    let mut order = 0usize;
+
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let Some(end_rel) = after.find('>') else {
+            break;
+        };
+        let end = at + end_rel + 1;
+        let tag = &rest[at..end];
+        if tag.starts_with("<template") {
+            template_depth += 1;
+            rest = &rest[end..];
+            continue;
+        }
+        if tag.starts_with("</template") {
+            template_depth = template_depth.saturating_sub(1);
+            rest = &rest[end..];
+            continue;
+        }
+        if template_depth == 0 && tag.starts_with("<div") {
+            let cell = if attr(tag, "class")
+                .unwrap_or_default()
+                .split_whitespace()
+                .any(|c| c == "c")
+            {
+                attr(tag, "id")
+                    .or_else(|| attr(tag, "data-cell-id"))
+                    .map(str::to_string)
+            } else {
+                None
+            };
+            open.push(Open { cell });
+        } else if template_depth == 0 && tag.starts_with("</div") {
+            open.pop();
+        } else if template_depth == 0 && tag.starts_with("<input") {
+            let class = attr(tag, "class").unwrap_or_default();
+            if class.split_whitespace().any(|c| c == "fi") {
+                let id = attr(tag, "id").unwrap_or_default();
+                let nested_cell = open.iter().rev().find_map(|frame| frame.cell.clone());
+                let overflow_cell = attr(tag, "data-overflow-of").map(str::to_string);
+                let decimal_cell = attr(tag, "data-decimal-of").map(str::to_string);
+                let cell = overflow_cell
+                    .clone()
+                    .or_else(|| decimal_cell.clone())
+                    .or(nested_cell)
+                    .unwrap_or_else(|| {
+                        if let Some((base, _)) = id.rsplit_once("-s") {
+                            base.to_string()
+                        } else if let Some(base) = id.strip_suffix("-i") {
+                            base.to_string()
+                        } else if let Some((base, tail)) = id.rsplit_once("-i") {
+                            if tail.bytes().all(|b| b.is_ascii_digit()) && !tail.is_empty() {
+                                base.to_string()
+                            } else {
+                                id.to_string()
+                            }
+                        } else {
+                            id.to_string()
+                        }
+                    });
+                if !cell.is_empty() {
+                    let piece = InputPiece {
+                        order,
+                        value: unescape(attr(tag, "value").unwrap_or_default()),
+                        class: class.to_string(),
+                        font_size_pt: inline_font_size(tag),
+                        slot: attr(tag, "data-slot-index")
+                            .and_then(|v| v.parse().ok())
+                            .or_else(|| suffix_slot(id)),
+                        maxlength_one: attr(tag, "maxlength") == Some("1"),
+                    };
+                    let entry = out.entry(cell).or_default();
+                    if overflow_cell.is_some() {
+                        entry.overflow.push(piece);
+                    } else if attr(tag, "data-decimal-part") == Some("peso") {
+                        entry.decimal_peso.push(piece);
+                    } else if attr(tag, "data-decimal-part") == Some("cents") {
+                        entry.decimal_cents.push(piece);
+                    } else {
+                        entry.base.push(piece);
+                    }
+                    order += 1;
+                }
+            }
+        }
+        rest = &rest[end.min(rest.len())..];
+    }
+    out
+}
+
+fn golden_cells(document: &str) -> BTreeMap<String, GoldenCell> {
+    let fonts = css_font_sizes(document);
+    parse_pieces(document)
+        .into_iter()
+        .filter_map(|(cell, pieces)| {
+            let (mut display, decimal, overflow, split) = if !pieces.overflow.is_empty() {
+                let split = pieces.overflow.len() > 1;
+                (pieces.overflow, false, true, split)
+            } else if !pieces.decimal_peso.is_empty() || !pieces.decimal_cents.is_empty() {
+                let display = pieces
+                    .decimal_peso
+                    .into_iter()
+                    .chain(pieces.decimal_cents)
+                    .collect();
+                (display, true, false, true)
+            } else {
+                let comb = pieces.base.iter().any(|piece| piece.slot.is_some());
+                let split_boxes = pieces.base.len() > 1
+                    && pieces
+                        .base
+                        .iter()
+                        .all(|piece| piece.slot.is_none() && piece.maxlength_one);
+                (pieces.base, false, false, comb || split_boxes)
+            };
+            if display.iter().any(|piece| piece.slot.is_some()) {
+                display.sort_by_key(|piece| (piece.slot.unwrap_or(usize::MAX), piece.order));
+            } else {
+                display.sort_by_key(|piece| piece.order);
+            }
+            let values: Vec<String> = display.iter().map(|piece| piece.value.clone()).collect();
+            let text = if decimal && values.len() == 2 {
+                format!("{}.{}", values[0], values[1])
+            } else if overflow {
+                values.join("\n")
+            } else {
+                values.concat()
+            };
+            let font_size_pt = display
+                .iter()
+                .find(|piece| !piece.value.is_empty())
+                .or_else(|| display.first())
+                .and_then(|piece| effective_font_size(&fonts, piece));
+            if display.iter().all(|piece| piece.value.is_empty()) {
+                return None;
+            }
+            Some((
+                cell,
+                GoldenCell {
+                    text,
+                    font_size_pt,
+                    slots: split.then_some(values),
+                },
+            ))
+        })
+        .collect()
+}
+
+fn oracle(sample: &bir_sheet_test_fixtures::PrintMapSample) -> Result<GoldenSample, String> {
+    let document = bir_print::frozen_html::filled_document(sample.slug, &sample.fields)?;
+    Ok(GoldenSample {
+        schema_version: 1,
+        slug: sample.slug.to_string(),
+        sample: sample.sample.clone(),
+        unprinted_keys: bir_print::frozen_html::unprinted_keys(sample.slug, &sample.fields)?,
+        cells: golden_cells(&document),
+    })
+}
+
+fn oracle_samples(
+    samples: &[bir_sheet_test_fixtures::PrintMapSample],
+) -> Vec<Result<GoldenSample, String>> {
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .min(16)
+        .min(samples.len());
+    if workers <= 1 {
+        return samples.iter().map(oracle).collect();
+    }
+    let chunk_size = samples.len().div_ceil(workers);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = samples
+            .chunks(chunk_size)
+            .map(|chunk| scope.spawn(move || chunk.iter().map(oracle).collect::<Vec<_>>()))
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().expect("oracle worker panicked"))
+            .collect()
+    })
+}
+
+fn sanitize(name: &str) -> String {
+    name.chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_') {
+                ch
+            } else {
+                '-'
+            }
+        })
+        .collect()
+}
+
+fn golden_path(root: &Path, slug: &str, sample: &str) -> PathBuf {
+    root.join(slug).join(format!("{}.json", sanitize(sample)))
+}
+
+#[test]
+fn html_oracle_goldens_are_current() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden");
+    let regenerate = std::env::var("BIR_SHEET_GOLDEN_UPDATE").is_ok();
+    let samples = bir_sheet_test_fixtures::print_map_samples();
+    assert!(!samples.is_empty());
+    let slugs: BTreeSet<_> = samples.iter().map(|sample| sample.slug).collect();
+    assert_eq!(slugs.len(), 44, "golden samples cover the 44 frozen sheets");
+
+    let results = oracle_samples(&samples);
+    let mut failures = Vec::new();
+    let mut paths = BTreeSet::new();
+    for (sample, result) in samples.iter().zip(results) {
+        let actual = result.unwrap_or_else(|error| {
+            panic!("{} {} oracle failed: {error}", sample.slug, sample.sample)
+        });
+        let path = golden_path(&root, sample.slug, &sample.sample);
+        assert!(
+            paths.insert(path.clone()),
+            "golden filename collision: {}",
+            path.display()
+        );
+        let json = format!("{}\n", serde_json::to_string_pretty(&actual).unwrap());
+        if regenerate {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, json).unwrap();
+            continue;
+        }
+        let expected = fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("missing golden {}: {error}", path.display()));
+        if expected != json {
+            failures.push(format!("{} {}", sample.slug, sample.sample));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} goldens differ; regenerate with BIR_SHEET_GOLDEN_UPDATE=1: {}",
+        failures.len(),
+        failures.join(", ")
+    );
+}
