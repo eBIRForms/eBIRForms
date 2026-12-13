@@ -168,23 +168,47 @@ fn metrics(dc: HDC) -> PrinterMetrics {
     }
 }
 
-/// The page's fit on paper. The sheet raster is already laid out with the sheet's 10 pt safety inside its paper
-/// edge, so the fit scales the whole page down only when the paper itself is larger than the printable area.
+/// The page's fit on paper. Printer DC coordinates are measured from the printable origin, so the physical paper
+/// edge is normally negative by the hard-margin offset. Margins inside the sheet's 10 pt safety clip only blank
+/// paper; margins past it scale the raster until the content box fits the printable area. A scaled page stays
+/// centred on the physical sheet.
 pub(crate) fn placement_for(metrics: PrinterMetrics, page: &PrintPage) -> Placement {
     let dpi = f64::from(metrics.dpi_x.max(1)).min(f64::from(metrics.dpi_y.max(1)));
     let paper_width = f64::from(page.width) / f64::from(page.dpi) * dpi;
     let paper_height = f64::from(page.height) / f64::from(page.dpi) * dpi;
-    let scale = (f64::from(metrics.printable_width) / paper_width)
-        .min(f64::from(metrics.printable_height) / paper_height)
-        .min(1.0)
-        .max(0.01);
+    let safety = 10.0 / 72.0 * dpi;
+    let fit_axis = |paper: f64, physical: i32, printable: i32, offset: i32| {
+        let content_half = (paper / 2.0 - safety).max(1.0);
+        let physical = f64::from(physical);
+        let printable = f64::from(printable);
+        let offset = f64::from(offset);
+        let left_available = physical / 2.0 - offset;
+        let right_available = printable - physical / 2.0 + offset;
+        (left_available / content_half)
+            .min(right_available / content_half)
+            .min(1.0)
+            .max(0.01)
+    };
+    let scale = fit_axis(
+        paper_width,
+        metrics.physical_width,
+        metrics.printable_width,
+        metrics.offset_x,
+    )
+    .min(fit_axis(
+        paper_height,
+        metrics.physical_height,
+        metrics.printable_height,
+        metrics.offset_y,
+    ));
     let width = (paper_width * scale).round().max(1.0) as i32;
     let height = (paper_height * scale).round().max(1.0) as i32;
-    // Printer DC coordinates are measured from the printable origin. Centering on the physical sheet therefore
-    // subtracts the hard-margin offset; the fit above keeps the result inside the printable area on symmetric
-    // printers, and the virtual drivers used by the proof have zero offsets.
-    let x = ((metrics.physical_width - width) / 2 - metrics.offset_x).max(0);
-    let y = ((metrics.physical_height - height) / 2 - metrics.offset_y).max(0);
+    let x = (-f64::from(metrics.offset_x)
+        + (f64::from(metrics.physical_width) - paper_width * scale) / 2.0)
+        .round() as i32;
+    let y = (-f64::from(metrics.offset_y)
+        + (f64::from(metrics.physical_height) - paper_height * scale) / 2.0)
+        .round() as i32;
     Placement {
         x,
         y,
@@ -334,6 +358,21 @@ fn settings_devmode(settings: &PrintSettings, printer: &str) -> Result<Vec<u8>, 
     force_a4(base)
 }
 
+/// Where one source row band lands on the printer. `Placement` is already in printer-device pixels, so the band
+/// must use the full raster-to-device ratio (`placement.height / page.height`); the paper-fit scale alone is only
+/// correct when source and printer DPI are already equal.
+fn band_destination(
+    page: &PrintPage,
+    placement: &Placement,
+    source_y0: u32,
+    source_y1: u32,
+) -> (i32, i32, i32, i32) {
+    let scale = f64::from(placement.height) / f64::from(page.height);
+    let y0 = placement.y + (f64::from(source_y0) * scale).round() as i32;
+    let y1 = placement.y + (f64::from(source_y1) * scale).round() as i32;
+    (placement.x, y0, placement.width, (y1 - y0).max(1))
+}
+
 fn write_page(
     dc: HDC,
     page: &PrintPage,
@@ -364,10 +403,8 @@ fn write_page(
         }
         let source_y0 = y;
         let source_y1 = y + rows;
-        let scale = placement.scale;
-        let dest_y0 = placement.y + (f64::from(source_y0) * scale).round() as i32;
-        let dest_y1 = placement.y + (f64::from(source_y1) * scale).round() as i32;
-        let dest_height = (dest_y1 - dest_y0).max(1);
+        let (dest_x, dest_y0, dest_width, dest_height) =
+            band_destination(page, placement, source_y0, source_y1);
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -386,9 +423,9 @@ fn write_page(
         let written = unsafe {
             StretchDIBits(
                 dc,
-                placement.x,
+                dest_x,
                 dest_y0,
-                placement.width,
+                dest_width,
                 dest_height,
                 0,
                 0,
@@ -407,6 +444,19 @@ fn write_page(
         y += rows;
     }
     Ok(bands)
+}
+
+/// The smaller device resolution of `printer` after the A4 DEVMODE rule, capped for raster generation.
+pub fn raster_dpi_for(printer: &str, devmode: &[u8]) -> Result<u32, String> {
+    let base = if devmode.is_empty() {
+        default_devmode(printer)?
+    } else {
+        devmode.to_vec()
+    };
+    let devmode = force_a4(base)?;
+    let dc = create_dc(printer, &devmode)?;
+    let metrics = metrics(dc.0);
+    Ok(metrics.dpi_x.min(metrics.dpi_y).min(MAX_PRINT_DPI).max(1))
 }
 
 /// Prints raster `pages` on `printer`. This synchronous call is meant for a worker thread; the token in
@@ -645,27 +695,67 @@ mod tests {
 
     #[test]
     fn a4_on_a4_is_not_scaled_but_letter_height_scales_it_down() {
-        let a4 = PrintPage::blank(4960, 7015, 600);
+        let a4 = PrintPage::blank(4961, 7016, 600);
         let fit = placement_for(metrics(), &a4);
         assert_eq!(fit.scale, 1.0);
-        assert_eq!(fit.width, 4960);
+        assert_eq!(fit.width, 4961);
         let mut letter = metrics();
         letter.physical_height = 6600;
         letter.printable_height = 6600;
         let fit = placement_for(letter, &a4);
-        assert!(fit.scale < 0.95 && fit.scale > 0.94, "{fit:?}");
-        assert!(fit.height <= 6600);
+        assert!(fit.scale < 0.97 && fit.scale > 0.96, "{fit:?}");
+        let safety = 10.0 / 72.0 * 600.0;
+        assert!(
+            (7016.0 - 2.0 * safety) * fit.scale <= 6600.0 + 2.0,
+            "{fit:?}"
+        );
     }
 
     #[test]
-    fn hard_margins_move_the_physical_centre_back_into_printable_coordinates() {
-        let a4 = PrintPage::blank(4960, 7015, 600);
+    fn hard_margins_inside_the_safety_do_not_scale_but_past_it_do() {
+        let a4 = PrintPage::blank(4961, 7016, 600);
+        let mut small = metrics();
+        small.printable_width = 4880;
+        small.offset_x = 40;
+        let fit = placement_for(small, &a4);
+        assert_eq!(fit.scale, 1.0);
+        assert!(
+            fit.x < 0,
+            "the hard-margin offset must place blank paper outside the printable origin: {fit:?}"
+        );
+
         let mut marginal = metrics();
         marginal.printable_width = 4761;
         marginal.offset_x = 100;
         let fit = placement_for(marginal, &a4);
-        assert_eq!(fit.scale, 1.0);
-        assert_eq!(fit.x, 0);
+        assert!(fit.scale < 1.0, "{fit:?}");
+        let safety = 10.0 / 72.0 * 600.0;
+        let content_width = (4961.0 - 2.0 * safety) * fit.scale;
+        assert!(content_width <= 4761.0 + 2.0, "{fit:?}");
+    }
+
+    #[test]
+    fn band_destinations_use_the_raster_to_printer_dpi_ratio() {
+        let page = PrintPage::blank(1240, 1754, 150);
+        let placement = Placement {
+            x: -37,
+            y: -41,
+            width: 4961,
+            height: 7016,
+            scale: 0.88,
+        };
+        assert_eq!(
+            band_destination(&page, &placement, 0, 64),
+            (-37, -41, 4961, 256)
+        );
+        assert_eq!(
+            band_destination(&page, &placement, 64, 128),
+            (-37, 215, 4961, 256)
+        );
+        let (_, _, _, last_height) = band_destination(&page, &placement, 1690, 1754);
+        assert_eq!(last_height, 256);
+        let (_, end_y, _, _) = band_destination(&page, &placement, 1754, 1754);
+        assert_eq!(end_y, placement.y + placement.height);
     }
 
     fn patterned(width: u32, height: u32, dpi: u32) -> PrintPage {
