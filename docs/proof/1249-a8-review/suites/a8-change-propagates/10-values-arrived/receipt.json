@@ -1,0 +1,99 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a8-values-arrived",
+  "fingerprint": "fnv1a64:65b6d12dae80f288",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "saved",
+      "ok": true,
+      "elapsed_ms": 88
+    },
+    {
+      "id": "never-waiting",
+      "ok": true,
+      "elapsed_ms": 83
+    },
+    {
+      "id": "to-address",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 1021,
+      "result": {
+        "found": true,
+        "node": "tp-read-registered_address",
+        "revision": null,
+        "steps": 1
+      }
+    },
+    {
+      "id": "address",
+      "ok": true,
+      "elapsed_ms": 87
+    },
+    {
+      "id": "zip",
+      "ok": true,
+      "elapsed_ms": 86
+    },
+    {
+      "id": "phone",
+      "ok": true,
+      "elapsed_ms": 98
+    },
+    {
+      "id": "email",
+      "ok": true,
+      "elapsed_ms": 112
+    },
+    {
+      "id": "narrow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 468,
+      "result": {
+        "height": 700.0,
+        "width": 420.0
+      }
+    },
+    {
+      "id": "to-address-narrow",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 943,
+      "result": {
+        "found": true,
+        "node": "tp-read-registered_address",
+        "revision": null,
+        "steps": 1
+      }
+    },
+    {
+      "id": "values-shot",
+      "ok": true,
+      "elapsed_ms": 408,
+      "screenshot": {
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\10-values-arrived\\010-values-shot.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "wide-again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 173,
+      "result": {
+        "height": 750.0,
+        "width": 1150.0
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\10-values-arrived\\010-values-shot.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3572
+}

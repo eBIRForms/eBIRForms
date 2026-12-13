@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a8-saved-line",
+  "fingerprint": "fnv1a64:0c61356dd81d7471",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "scroll-to-sync",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 954,
+      "result": {
+        "found": true,
+        "node": "tp-account-sync",
+        "revision": null,
+        "steps": 1
+      }
+    },
+    {
+      "id": "saved-wait",
+      "ok": true,
+      "elapsed_ms": 98
+    },
+    {
+      "id": "saved-desktop",
+      "ok": true,
+      "elapsed_ms": 366,
+      "screenshot": {
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\05-saved-line\\003-saved-desktop.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "narrow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 366,
+      "result": {
+        "height": 700.0,
+        "width": 420.0
+      }
+    },
+    {
+      "id": "saved-390",
+      "ok": true,
+      "elapsed_ms": 158,
+      "screenshot": {
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\05-saved-line\\005-saved-390.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "never-waiting",
+      "ok": true,
+      "elapsed_ms": 61
+    },
+    {
+      "id": "wide-again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 187,
+      "result": {
+        "height": 750.0,
+        "width": 1150.0
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\05-saved-line\\003-saved-desktop.png",
+      "ok": true
+    },
+    {
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\05-saved-line\\005-saved-390.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2193
+}

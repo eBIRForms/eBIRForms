@@ -1,0 +1,72 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a1-sign-in-mock",
+  "fingerprint": "fnv1a64:eb4d17ae3fab77e9",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2130
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 938
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 544
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 373
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 1676
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1015
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 826
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 472
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 11
+    }
+  ],
+  "elapsed_ms": 8013
+}

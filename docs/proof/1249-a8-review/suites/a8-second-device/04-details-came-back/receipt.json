@@ -1,0 +1,85 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a8-second-device-read",
+  "fingerprint": "fnv1a64:596b1b927513178a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "saved",
+      "ok": true,
+      "elapsed_ms": 83
+    },
+    {
+      "id": "never-waiting",
+      "ok": true,
+      "elapsed_ms": 84
+    },
+    {
+      "id": "narrow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 184,
+      "result": {
+        "height": 700.0,
+        "width": 420.0
+      }
+    },
+    {
+      "id": "saved-390",
+      "ok": true,
+      "elapsed_ms": 113,
+      "screenshot": {
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-233929\\04-details-came-back\\004-saved-390.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "to-address",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 1815,
+      "result": {
+        "found": true,
+        "node": "tp-read-registered_address",
+        "revision": null,
+        "steps": 2
+      }
+    },
+    {
+      "id": "address",
+      "ok": true,
+      "elapsed_ms": 138,
+      "screenshot": {
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-233929\\04-details-came-back\\006-address.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "zip",
+      "ok": true,
+      "elapsed_ms": 68
+    },
+    {
+      "id": "wide-again",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 197,
+      "result": {
+        "height": 750.0,
+        "width": 1150.0
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-233929\\04-details-came-back\\004-saved-390.png",
+      "ok": true
+    },
+    {
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-233929\\04-details-came-back\\006-address.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2686
+}

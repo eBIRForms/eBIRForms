@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "a8-return-sign-in",
+  "fingerprint": "fnv1a64:d8f356ab4952ddea",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 406
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 724
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 460
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 16
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 394
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 1102
+    },
+    {
+      "id": "s8",
+      "ok": false,
+      "error": "target_gone: owner-lock-pin",
+      "error_code": "target_gone",
+      "delivery_status": "not_delivered",
+      "elapsed_ms": 109
+    }
+  ],
+  "elapsed_ms": 3229
+}

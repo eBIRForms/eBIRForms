@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a8-setup-finish",
+  "fingerprint": "fnv1a64:00b6ab8ac0b26819",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "pin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 166,
+      "result": {
+        "height": 750.0,
+        "width": 1150.0
+      }
+    },
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 698
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 63
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 55
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 205,
+      "screenshot": {
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-233831\\02-setup-finish\\005-s4.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-233831\\02-setup-finish\\005-s4.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1190
+}

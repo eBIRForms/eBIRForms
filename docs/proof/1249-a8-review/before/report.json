@@ -1,0 +1,108 @@
+{
+ "suite": "a8-change-propagates",
+ "target": "windows",
+ "started": "20261213-165815",
+ "out": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-165815",
+ "cli_version": "0.5.0",
+ "app_commit": "5efd373e",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261213-165815-0733f2fb",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261213-165815-0733f2fb\\rooms\\3e92c6a7ce41b76051cc2609e105cbf8\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5725,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a1-sign-in-mock.wants"
+  },
+  {
+   "name": "setup-finish",
+   "status": "pass",
+   "ms": 1476,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-setup-finish-desktop.json"
+  },
+  {
+   "name": "open-profile",
+   "status": "pass",
+   "ms": 1967,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-open-profile.wants"
+  },
+  {
+   "name": "edit-address",
+   "status": "pass",
+   "ms": 8077,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-edit-address.wants"
+  },
+  {
+   "name": "saved-line",
+   "status": "pass",
+   "ms": 3432,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-saved-line.json"
+  },
+  {
+   "name": "fresh-device",
+   "status": "pass",
+   "ms": 80,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-fresh-device.wants"
+  },
+  {
+   "name": "sign-out",
+   "status": "pass",
+   "ms": 3654,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "return-sign-in",
+   "status": "fail",
+   "ms": 3261,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-return-sign-in.wants",
+   "step": "s8",
+   "error": "target_gone: owner-lock-pin",
+   "error_code": "target_gone",
+   "line": "type owner-lock-pin $owner_pin",
+   "screenshot": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-165815\\08-return-sign-in\\failure.png",
+   "tree": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-165815\\08-return-sign-in\\failure-tree.json"
+  },
+  {
+   "name": "open-profile-again",
+   "status": "not run",
+   "ms": 0,
+   "note": "return-sign-in failed and the suite needs it"
+  },
+  {
+   "name": "values-arrived",
+   "status": "not run",
+   "ms": 0,
+   "note": "return-sign-in failed and the suite needs it"
+  }
+ ]
+}

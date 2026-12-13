@@ -1,0 +1,76 @@
+{
+ "suite": "a8-both-changed-merge",
+ "target": "windows",
+ "started": "20261213-233831",
+ "out": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-233831",
+ "cli_version": "0.5.0",
+ "app_commit": "8d71c596",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261213-233831-9cfc0b24",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261213-233831-9cfc0b24\\rooms\\c10c30b175d59e54cdc2b374d6d30021\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5286,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a1-sign-in-mock.wants"
+  },
+  {
+   "name": "setup-finish",
+   "status": "pass",
+   "ms": 1210,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-setup-finish-desktop.json"
+  },
+  {
+   "name": "open-profile",
+   "status": "pass",
+   "ms": 1452,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-open-profile.wants"
+  },
+  {
+   "name": "account-moves",
+   "status": "pass",
+   "ms": 12,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "edit-zip",
+   "status": "pass",
+   "ms": 5340,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-edit-zip.wants"
+  },
+  {
+   "name": "merge-seen",
+   "status": "pass",
+   "ms": 3678,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a8-merge-seen.json"
+  }
+ ]
+}

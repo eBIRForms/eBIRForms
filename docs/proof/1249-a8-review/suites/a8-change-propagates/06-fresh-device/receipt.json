@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a8-fresh-device",
+  "fingerprint": "fnv1a64:d909ddc09ff5de36",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 36,
+      "result": {
+        "status": "ok"
+      }
+    }
+  ],
+  "elapsed_ms": 36
+}

@@ -1,0 +1,87 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a8-edit-zip",
+  "fingerprint": "fnv1a64:2faddb6d70adf874",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 990,
+      "result": {
+        "found": true,
+        "node": "tp-sec-address-edit",
+        "revision": null,
+        "steps": 1
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 427
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 202
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 162
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 993
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 123
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1011
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 148
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 581,
+      "screenshot": {
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-233831\\05-edit-zip\\009-s9.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 561
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 99
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-233831\\05-edit-zip\\009-s9.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5302
+}
