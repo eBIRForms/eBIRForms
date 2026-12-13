@@ -178,14 +178,17 @@ pub(crate) fn page_ops_for_sheet_document(
 mod tests {
     use super::*;
 
-    fn blank_document(form: &str) -> SheetDocument {
+    fn blank_html(form: &str) -> String {
         let slug = bir_app_api::print_slug_for(form).expect("print slug");
         let fields = std::collections::BTreeMap::new();
         let html = bir_print::frozen_html::filled_document(slug, &fields).expect("filled document");
-        let html = bir_app_api::static_html::staticize(
-            &bir_app_api::print_sheet::prepare_html_for(slug, &html, true),
-        );
-        crate::print::sheet_document_for(form, &html)
+        bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+            slug, &html, true,
+        ))
+    }
+
+    fn blank_document(form: &str) -> SheetDocument {
+        crate::print::sheet_document_for(form, &blank_html(form))
     }
 
     #[test]
@@ -220,6 +223,48 @@ mod tests {
                     .count();
                 assert!(dark > 1000, "{form}: only {dark} dark pixels");
             }
+        }
+    }
+
+    #[test]
+    fn the_proof_forms_write_native_pdfs() {
+        for form in ["0605", "1702RT", "2551Q", "2307"] {
+            let html = blank_html(form);
+            let expected = crate::print::sheet_document_for(form, &html).sheets.len();
+            let pdf = crate::print::native_windows_pdf(form, &html)
+                .unwrap_or_else(|error| panic!("{form}: {error}"));
+            let document = lopdf::Document::load_mem(&pdf)
+                .unwrap_or_else(|error| panic!("{form}: not a PDF: {error}"));
+            let pages = document.get_pages();
+            assert_eq!(pages.len(), expected, "{form}");
+            let first = pages.values().next().expect("first page");
+            let media = document
+                .get_dictionary(*first)
+                .and_then(|page| page.get(b"MediaBox"))
+                .unwrap_or_else(|error| panic!("{form}: no MediaBox: {error}"));
+            let media = media.as_array().expect("MediaBox array");
+            let width = media[2].as_float().expect("MediaBox width")
+                - media[0].as_float().expect("MediaBox left");
+            let height = media[3].as_float().expect("MediaBox height")
+                - media[1].as_float().expect("MediaBox bottom");
+            assert!(
+                (590.0..=600.0).contains(&width),
+                "{form}: PDF width {width}"
+            );
+            assert!(height > 800.0, "{form}: PDF height {height}");
+            let content_bytes: usize = pages
+                .values()
+                .map(|id| {
+                    document
+                        .get_page_content(*id)
+                        .map(|content| content.len())
+                        .unwrap_or(0)
+                })
+                .sum();
+            assert!(
+                content_bytes > 1000,
+                "{form}: only {content_bytes} content bytes"
+            );
         }
     }
 }

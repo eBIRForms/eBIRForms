@@ -14,16 +14,16 @@
 //!    reactive runtime), so the fill runs inside it and the events are posted to the TSX listener.
 //! 3. **The PDF.** macOS: a hidden WKWebView loads the same HTML and `createPDF` captures each `.sheet` as one A4
 //!    page; bir-print normalizes the pages and merges them (the reference app's way, see `internal/DECISIONS.md`
-//!    D24). Windows: a hidden WebView2 of this crate's own loads the sheet and `PrintToPdf` prints it to a PDF by the
-//!    page rule below, one A4 page per sheet, which is checked. Save as PDF uses the host save panel.
+//!    D24). Windows: the canvas sheet is translated to `PageOps` and written directly by `bir-sheet`'s krilla PDF
+//!    painter, one A4 page per sheet, which is checked. Save as PDF uses the host save panel.
 //! 4. **Print.** macOS: the system print panel for that PDF (PDFKit's print operation), A4, no scaling, as a sheet of
 //!    the key window, so the file has the pages the printer gets. Windows: the system print dialog (printer, copies,
-//!    pages, sides, colour), then WebView2 prints the sheet there by the same page rule as its PDF.
+//!    pages, sides, colour), then the same `PageOps` are rasterized in bands onto the printer device context.
 //!
 //! **What the window shows.** macOS: the sheet's page in a web view, which the live update patches by script. Windows
 //! and Linux: one picture per sheet, drawn on the CPU by Blitz and vello_cpu (`sheets.rs`), asked again at every
-//! revision. No web view and no GPU are involved there: WebView2's page never reaches the screen on a computer
-//! without a GPU, and a browser process is slow to start. The PDF and the printout still come from the web engine.
+//! revision. No web view and no GPU are involved there. On Windows the PDF and the printout come from the same native
+//! sheet operations rather than a browser engine.
 //!
 //! **The page rule** (kept from the old shell): paper is always A4, 595.28 x 841.89 pt, zero margins. A sheet
 //! whose own `@page` size is another (the frozen BIR forms are Folio, 612 x 936 pt) is scaled by
@@ -352,7 +352,7 @@ fn url_for(path: &Path) -> String {
 }
 
 /// [`url_for`] for a path's text, on Windows (`windows`) or not. A Windows path's backslashes are its separators and
-/// its drive keeps the colon, so `C:\Users\x\sheet.html` is `file:///C:/Users/x/sheet.html`, the URL WebView2 loads
+/// its drive keeps the colon, so `C:\Users\x\sheet.html` is `file:///C:/Users/x/sheet.html`, the URL a browser engine loads
 /// (encoding both gave `file://C%3A%5CUsers...`, which names no file); a verbatim path (`\\?\C:\...`, what
 /// `canonicalize` gives) loses its prefix, and a share (`\\server\share\...`) puts its server in the URL's host.
 /// Elsewhere a backslash is a character of a name and is encoded with the rest.
@@ -432,6 +432,13 @@ fn print_work_dir() -> PathBuf {
 
 /// What the OS print queue may call the job: the form number only, never the
 /// window title (which may name its own user).
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "linux",
+    target_os = "macos",
+    test
+))]
 fn print_job_name(form: &str) -> String {
     sanitize(form)
 }
@@ -1351,7 +1358,7 @@ pub struct PdfProbe {
 }
 
 /// How much of a PDF's text a probe keeps. A form's field values can come after every label of its page in the text
-/// (WebView2 writes them last), and the 2551Q's labels alone pass 3000 characters.
+/// and the 2551Q's labels alone pass 3000 characters.
 const PROBE_TEXT_CHARS: usize = 20_000;
 
 fn probe_pdf(path: &Path) -> Result<PdfProbe, String> {
@@ -1398,7 +1405,7 @@ fn probe_pdf(path: &Path) -> Result<PdfProbe, String> {
 }
 
 /// The text of a PDF's pages read through each font's `ToUnicode` map: the strings its pages show, in order, a line per
-/// text object. (WebView2's PDFs draw text in Type3 fonts whose maps lopdf's own text reader does not parse.)
+/// text object. This reader also covers Type3 fonts whose maps lopdf's own text reader does not parse.
 #[cfg(not(target_os = "macos"))]
 fn pdf_text(document: &lopdf::Document) -> String {
     let mut text = String::new();
@@ -1570,9 +1577,26 @@ fn platform_pdf(_form: &str, html: &str, _root: PathBuf) -> Result<Vec<u8>, Stri
     mac::make_pdf(html)
 }
 
+/// Windows' native sheet PDF: the same `PageOps` the printer receives, written by lane C's krilla painter.
+/// WebView2 is not involved.
 #[cfg(all(windows, target_env = "msvc"))]
-fn platform_pdf(form: &str, html: &str, root: PathBuf) -> Result<Vec<u8>, String> {
-    windows_print::make_pdf(form, html, root)
+fn native_windows_pdf(form: &str, html: &str) -> Result<Vec<u8>, String> {
+    let document = sheet_document_for(form, html);
+    if document.sheets.is_empty() {
+        return Err(format!(
+            "The native PDF sheet for {form} is not available yet."
+        ));
+    }
+    let ops = raster::page_ops_for_sheet_document(&document)?;
+    let bytes = bir_sheet::pdf::write_pdf(&ops, &mut bir_sheet::pdf::Fonts::default())
+        .map_err(|error| format!("The native PDF could not be written: {error}"))?;
+    engine_print::check_a4(&bytes, ops.len() as u32)?;
+    Ok(bytes)
+}
+
+#[cfg(all(windows, target_env = "msvc"))]
+fn platform_pdf(form: &str, html: &str, _root: PathBuf) -> Result<Vec<u8>, String> {
+    native_windows_pdf(form, html)
 }
 
 #[cfg(target_os = "linux")]
@@ -1613,10 +1637,11 @@ fn platform_print(_path: &Path, _form: &str, _request: PreviewRequest) -> Result
     Err("Print and Save as PDF are available on macOS, Windows and Linux only for now.".to_owned())
 }
 
-/// What Windows and Linux share: their web engine (WebView2, WebKitGTK) prints the sheet HTML itself, by one page rule,
-/// from a job folder of its own, and the PDF it makes is checked to be one A4 page per sheet.
+/// Shared print-output helpers. Linux's browser engine uses the job-folder half; Windows uses the A4 check for its
+/// native PDF.
 #[cfg(any(all(windows, target_env = "msvc"), target_os = "linux"))]
 mod engine_print {
+    #[cfg(any(target_os = "linux", test))]
     use std::path::PathBuf;
 
     use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
@@ -1624,6 +1649,7 @@ mod engine_print {
     /// The document with the print style and the form-only document title last
     /// in its head. Browser-based print pipelines use that title as the spooler
     /// job name, so it is the form number only.
+    #[cfg(any(target_os = "linux", test))]
     pub(super) fn for_print(form: &str, html: &str) -> String {
         let html = without_html_titles(html);
         let injection = format!("<title>{}</title>", super::print_job_name(form));
@@ -1637,6 +1663,7 @@ mod engine_print {
     /// Remove any document title already in the sheet. Browsers use the first
     /// title as the spooler job name; the form-only title added for printing
     /// must not lose to a taxpayer-bearing one.
+    #[cfg(any(target_os = "linux", test))]
     fn without_html_titles(html: &str) -> String {
         let lower = html.to_ascii_lowercase();
         let mut out = String::with_capacity(html.len());
@@ -1658,6 +1685,7 @@ mod engine_print {
 
     /// A folder of this job's own in the private print workspace chosen on
     /// the engine thread, with the document written under a form-plus-random-id name.
+    #[cfg(any(target_os = "linux", test))]
     pub(super) fn job_folder_in(
         root: &std::path::Path,
         form: &str,
@@ -1956,98 +1984,34 @@ mod linux_print {
     }
 }
 
-/// The Windows half: WebView2 and the system print dialog, on a thread of its own. WebView2 wants a single-threaded COM
-/// apartment with a message loop, which any thread can be, so each job runs on a fresh one with a hidden window that
-/// hosts a hidden web view (its own profile folder inside the job's private print folder, so nsh's web views and the
-/// shared temporary folder are never touched), waits for it, and ends. Callers are worker threads, never the main
-/// thread and never the engine's.
+/// The Windows half: the native sheet print/PDF path plus the window helpers its dialogs need.
+/// Printing itself lives in `print::windows`; no WebView2 is created here.
 #[cfg(all(windows, target_env = "msvc"))]
 mod windows_print {
     use std::ffi::{OsString, c_void};
     use std::os::windows::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
-    use std::sync::{Mutex, mpsc};
 
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_PRINT_COLLATION_COLLATED, COREWEBVIEW2_PRINT_COLLATION_UNCOLLATED,
-        COREWEBVIEW2_PRINT_COLOR_MODE_COLOR, COREWEBVIEW2_PRINT_COLOR_MODE_GRAYSCALE,
-        COREWEBVIEW2_PRINT_DUPLEX_DEFAULT, COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED,
-        COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_LONG_EDGE,
-        COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_SHORT_EDGE, COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT,
-        COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE, COREWEBVIEW2_PRINT_STATUS_SUCCEEDED,
-        ICoreWebView2, ICoreWebView2_7, ICoreWebView2_16, ICoreWebView2Controller,
-        ICoreWebView2Environment, ICoreWebView2Environment6, ICoreWebView2PrintSettings,
-        ICoreWebView2PrintSettings2,
-    };
-    use webview2_com::{
-        CreateCoreWebView2ControllerCompletedHandler,
-        CreateCoreWebView2EnvironmentCompletedHandler, NavigationCompletedEventHandler,
-        PrintCompletedHandler, PrintToPdfCompletedHandler, wait_with_pump,
-    };
-    use windows::Win32::Foundation::{GlobalFree, HGLOBAL, HWND, LPARAM, LRESULT, RECT, WPARAM};
-    use windows::Win32::Graphics::Gdi::{
-        DEVMODEW, DMCOLLATE_TRUE, DMCOLOR_MONOCHROME, DMDUP_HORIZONTAL, DMDUP_SIMPLEX,
-        DMDUP_VERTICAL,
-    };
+    use windows::Win32::Foundation::{HWND, LPARAM};
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
         CoTaskMemFree, CoUninitialize,
     };
-    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
     use windows::Win32::System::Threading::GetCurrentProcessId;
-    use windows::Win32::UI::Controls::Dialogs::{
-        DEVNAMES, PD_NOCURRENTPAGE, PD_NOSELECTION, PD_PAGENUMS, PD_RESULT_PRINT,
-        PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGEXW, PRINTPAGERANGE, PrintDlgExW,
-        START_PAGE_GENERAL,
-    };
     use windows::Win32::UI::Shell::{
         Common::COMDLG_FILTERSPEC, FOS_FORCEFILESYSTEM, FileSaveDialog, IFileSaveDialog,
         IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, GW_OWNER, GetClassNameW,
-        GetForegroundWindow, GetWindow, GetWindowThreadProcessId, InternalGetWindowText,
-        IsWindowVisible, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW,
+        EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow,
+        GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible,
     };
-    use windows::core::{HRESULT, HSTRING, Interface, PCWSTR, w};
+    use windows::core::{HRESULT, HSTRING, PCWSTR};
 
+    #[cfg(test)]
     pub(super) use super::engine_print::check_a4;
-    use super::engine_print::job_folder_in;
-    use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, page_info, url_for};
 
-    // The loader is linked statically, as nsh's Windows backend does (`WebView2LoaderStatic.lib`, which
-    // webview2-com-sys ships and puts on the link path), so the app ships no `WebView2Loader.dll`.
-    #[link(name = "WebView2LoaderStatic", kind = "static")]
-    unsafe extern "system" {
-        #[link_name = "CreateCoreWebView2EnvironmentWithOptions"]
-        fn create_environment(
-            browser_folder: PCWSTR,
-            user_data_folder: PCWSTR,
-            options: *mut c_void,
-            handler: *mut c_void,
-        ) -> HRESULT;
-    }
-
-    /// One print job at a time.
-    static ONE: Mutex<()> = Mutex::new(());
-
-    fn text(error: impl std::fmt::Display) -> String {
-        error.to_string()
-    }
-
-    /// The WebView2 working profile of one print job, inside that job's private folder. Deleting the job folder
-    /// after the print removes the profile, and the launch sweep of `previews/` covers a crash before that.
-    pub(super) fn profile_folder_in(job_folder: &Path) -> PathBuf {
-        job_folder.join("webview2-profile")
-    }
-
-    /// Removes a print-job folder. WebView2's browser processes can hold its profile open briefly after the hidden
-    /// view closes, so the removal is retried before the launch sweep becomes the fallback for a crash or failure.
-    fn remove_job_folder(folder: &Path) {
-        remove_job_folder_with_retries(folder, 50, std::time::Duration::from_millis(100));
-    }
-
+    #[cfg(test)]
     fn remove_job_folder_with_retries(folder: &Path, attempts: usize, pause: std::time::Duration) {
         for _ in 0..attempts {
             if !folder.exists() || std::fs::remove_dir_all(folder).is_ok() {
@@ -2079,7 +2043,7 @@ mod windows_print {
         }
     }
 
-    /// Hold a directory open without the delete share, as WebView2's browser processes can hold its profile.
+    /// Hold a directory open without the delete share, as a worker process can hold a print-job file.
     #[cfg(all(test, windows, target_env = "msvc"))]
     pub(super) fn hold_folder_open_for_test(folder: &Path) -> HeldOpenFolder {
         use std::os::windows::ffi::OsStrExt;
@@ -2104,6 +2068,7 @@ mod windows_print {
         HeldOpenFolder(handle)
     }
 
+    #[cfg(test)]
     pub(super) fn warn_unremoved_job_folder(folder: &Path, error: &std::io::Error) {
         let file_name = folder
             .file_name()
@@ -2339,476 +2304,6 @@ mod windows_print {
             .map_err(|error| format!("The save panel could not open: {error}"))?
             .join()
             .unwrap_or_else(|_| Err("The save panel ended without an answer.".to_owned()))
-    }
-
-    /// The PDF of `html`: WebView2's `PrintToPdf` of the document, A4 with no margins, one page per sheet, checked
-    /// to be that (as the macOS capture is).
-    pub(super) fn make_pdf(form: &str, html: &str, root: PathBuf) -> Result<Vec<u8>, String> {
-        let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let expected = page_info(html).pages.max(1);
-        let (folder, sheet) = job_folder_in(&root, form, html)?;
-        let out = folder.join(format!("{}.pdf", super::artifact_stem(form)));
-        let target = out.clone();
-        let profile = profile_folder_in(&folder);
-        let made = on_print_thread(profile, move |page| {
-            page.load(&url_for(&sheet))?;
-            let settings = page.settings()?;
-            let web: ICoreWebView2_7 = page.web.cast().map_err(|_| {
-                "This WebView2 cannot make PDFs; update the WebView2 Runtime.".to_owned()
-            })?;
-            let (tx, rx) = mpsc::channel();
-            let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, ok| {
-                let _ = tx.send(result.is_ok() && ok);
-                Ok(())
-            }));
-            // SAFETY: live objects of this thread; the handler is kept until it is called (the wait below).
-            unsafe { web.PrintToPdf(&HSTRING::from(target.as_os_str()), &settings, &handler) }
-                .map_err(text)?;
-            if wait_with_pump(rx).map_err(text)? {
-                Ok(())
-            } else {
-                Err("WebView2 could not make the PDF.".to_owned())
-            }
-        });
-        let bytes = made.and_then(|()| {
-            std::fs::read(&out).map_err(|error| format!("Could not read the PDF: {error}"))
-        });
-        remove_job_folder(&folder);
-        let bytes = bytes?;
-        check_a4(&bytes, expected)?;
-        Ok(bytes)
-    }
-
-    /// Prints `html`: the system print dialog (printer, copies, pages, sides, colour), then WebView2 prints the
-    /// document there by the same page rule as the PDF. Resolves once the job is with the printer, or when the
-    /// person cancels the dialog; rejects with a sentence.
-    pub(super) fn print_document(form: &str, html: &str, root: PathBuf) -> Result<(), String> {
-        let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let pages = page_info(html).pages.max(1);
-        let (folder, sheet) = job_folder_in(&root, form, html)?;
-        // The front window owns the dialog (the preview, which asked).
-        // SAFETY: plain queries.
-        let owner = unsafe { GetForegroundWindow() };
-        let owner = owner.0 as isize;
-        let profile = profile_folder_in(&folder);
-        let printed = on_print_thread(profile, move |page| {
-            let owner = if owner == 0 {
-                page.window
-            } else {
-                HWND(owner as *mut c_void)
-            };
-            let Some(choice) = choose_printer(owner, pages)? else {
-                return Ok(());
-            };
-            page.load(&url_for(&sheet))?;
-            let settings = page.settings()?;
-            choice.apply(&settings)?;
-            let web: ICoreWebView2_16 = page.web.cast().map_err(|_| {
-                "This WebView2 cannot print; update the WebView2 Runtime.".to_owned()
-            })?;
-            let (tx, rx) = mpsc::channel();
-            let handler = PrintCompletedHandler::create(Box::new(move |result, status| {
-                let _ = tx.send(result.map(|()| status));
-                Ok(())
-            }));
-            // SAFETY: live objects of this thread; the handler is kept until it is called (the wait below).
-            unsafe { web.Print(&settings, &handler) }.map_err(text)?;
-            match wait_with_pump(rx).map_err(text)?.map_err(text)? {
-                status if status == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED => Ok(()),
-                status if status == COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE => {
-                    Err(format!("The printer {} is not available.", choice.printer))
-                }
-                _ => Err("The document could not be printed.".to_owned()),
-            }
-        });
-        remove_job_folder(&folder);
-        printed
-    }
-
-    /// What the person chose in the print dialog.
-    struct Choice {
-        printer: String,
-        copies: i32,
-        collate: bool,
-        /// `"1-2,4"`, or empty for every page.
-        ranges: String,
-        duplex: Option<i16>,
-        mono: bool,
-    }
-
-    impl Choice {
-        fn apply(&self, settings: &ICoreWebView2PrintSettings) -> Result<(), String> {
-            let settings: ICoreWebView2PrintSettings2 = settings.cast().map_err(|_| {
-                "This WebView2 cannot print; update the WebView2 Runtime.".to_owned()
-            })?;
-            // SAFETY: setters of a live settings object.
-            unsafe {
-                settings
-                    .SetPrinterName(&HSTRING::from(&self.printer))
-                    .map_err(text)?;
-                settings.SetCopies(self.copies.max(1)).map_err(text)?;
-                settings
-                    .SetCollation(if self.collate {
-                        COREWEBVIEW2_PRINT_COLLATION_COLLATED
-                    } else {
-                        COREWEBVIEW2_PRINT_COLLATION_UNCOLLATED
-                    })
-                    .map_err(text)?;
-                if !self.ranges.is_empty() {
-                    settings
-                        .SetPageRanges(&HSTRING::from(&self.ranges))
-                        .map_err(text)?;
-                }
-                let duplex = match self.duplex {
-                    Some(d) if d == DMDUP_SIMPLEX.0 => COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED,
-                    Some(d) if d == DMDUP_VERTICAL.0 => {
-                        COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_LONG_EDGE
-                    }
-                    Some(d) if d == DMDUP_HORIZONTAL.0 => {
-                        COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_SHORT_EDGE
-                    }
-                    _ => COREWEBVIEW2_PRINT_DUPLEX_DEFAULT,
-                };
-                settings.SetDuplex(duplex).map_err(text)?;
-                settings
-                    .SetColorMode(if self.mono {
-                        COREWEBVIEW2_PRINT_COLOR_MODE_GRAYSCALE
-                    } else {
-                        COREWEBVIEW2_PRINT_COLOR_MODE_COLOR
-                    })
-                    .map_err(text)?;
-            }
-            Ok(())
-        }
-    }
-
-    /// The system print dialog over `owner`, for a document of `pages` pages. `None` when the person cancels.
-    fn choose_printer(owner: HWND, pages: u32) -> Result<Option<Choice>, String> {
-        let mut ranges = [PRINTPAGERANGE {
-            nFromPage: 1,
-            nToPage: pages,
-        }; 32];
-        let mut dialog = PRINTDLGEXW {
-            lStructSize: std::mem::size_of::<PRINTDLGEXW>() as u32,
-            hwndOwner: owner,
-            Flags: PD_NOSELECTION | PD_NOCURRENTPAGE | PD_USEDEVMODECOPIESANDCOLLATE,
-            nMaxPageRanges: ranges.len() as u32,
-            lpPageRanges: ranges.as_mut_ptr(),
-            nMinPage: 1,
-            nMaxPage: pages,
-            nCopies: 1,
-            nStartPage: START_PAGE_GENERAL,
-            ..Default::default()
-        };
-        // SAFETY: `dialog` is a filled PRINTDLGEXW whose page-range buffer outlives the call; the handles it returns
-        // are read and freed below.
-        unsafe { PrintDlgExW(&mut dialog) }
-            .map_err(|error| format!("The print dialog could not open: {error}"))?;
-        let devmode = dialog.hDevMode;
-        let devnames = dialog.hDevNames;
-        let choice = if dialog.dwResultAction == PD_RESULT_PRINT {
-            // SAFETY: the handles the dialog returned, locked while read.
-            let printer = unsafe { device_name(devnames) };
-            let (copies, collate, duplex, mono) = unsafe { device_mode(devmode) };
-            let ranges = if dialog.Flags.contains(PD_PAGENUMS) {
-                ranges[..dialog.nPageRanges as usize]
-                    .iter()
-                    .map(|r| {
-                        if r.nFromPage == r.nToPage {
-                            r.nFromPage.to_string()
-                        } else {
-                            format!("{}-{}", r.nFromPage, r.nToPage)
-                        }
-                    })
-                    .collect::<Vec<_>>()
-                    .join(",")
-            } else {
-                String::new()
-            };
-            Some(Choice {
-                printer,
-                copies,
-                collate,
-                ranges,
-                duplex,
-                mono,
-            })
-        } else {
-            None
-        };
-        // SAFETY: the dialog's handles are the caller's to free, once.
-        unsafe {
-            if !devmode.is_invalid() {
-                let _ = GlobalFree(Some(devmode));
-            }
-            if !devnames.is_invalid() {
-                let _ = GlobalFree(Some(devnames));
-            }
-        }
-        Ok(choice)
-    }
-
-    /// The printer's name in a DEVNAMES block.
-    unsafe fn device_name(handle: HGLOBAL) -> String {
-        // SAFETY: a DEVNAMES block from the dialog; its offsets count UTF-16 units from its start.
-        unsafe {
-            let names = GlobalLock(handle) as *const DEVNAMES;
-            if names.is_null() {
-                return String::new();
-            }
-            let start = (names as *const u16).add((*names).wDeviceOffset as usize);
-            let name = PCWSTR(start).to_string().unwrap_or_default();
-            let _ = GlobalUnlock(handle);
-            name
-        }
-    }
-
-    /// Copies, collation, sides and colour from a DEVMODE block.
-    unsafe fn device_mode(handle: HGLOBAL) -> (i32, bool, Option<i16>, bool) {
-        // SAFETY: a DEVMODEW block from the dialog, read while locked.
-        unsafe {
-            let mode = GlobalLock(handle) as *const DEVMODEW;
-            if mode.is_null() {
-                return (1, true, None, false);
-            }
-            let mode = &*mode;
-            let printer = mode.Anonymous1.Anonymous1;
-            let read = (
-                i32::from(printer.dmCopies),
-                mode.dmCollate == DMCOLLATE_TRUE,
-                Some(mode.dmDuplex.0 as i16),
-                mode.dmColor == DMCOLOR_MONOCHROME,
-            );
-            let _ = GlobalUnlock(handle);
-            read
-        }
-    }
-
-    /// A hidden web view on a hidden window, on the print thread.
-    struct Page {
-        window: HWND,
-        environment: ICoreWebView2Environment,
-        controller: ICoreWebView2Controller,
-        web: ICoreWebView2,
-    }
-
-    impl Page {
-        fn open(profile: &Path) -> Result<Page, String> {
-            let window = hidden_window()?;
-            let opened = Self::web_view(window, profile);
-            if opened.is_err() {
-                // SAFETY: the window this thread made.
-                unsafe {
-                    let _ = DestroyWindow(window);
-                }
-            }
-            opened
-        }
-
-        fn web_view(window: HWND, profile: &Path) -> Result<Page, String> {
-            let folder = HSTRING::from(profile.as_os_str());
-            let (tx, rx) = mpsc::channel();
-            let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
-                move |result, environment| {
-                    let _ = tx.send(result.ok().and(environment));
-                    Ok(())
-                },
-            ));
-            // SAFETY: valid strings; the handler is an owned COM object kept until the loader calls it (the wait below).
-            unsafe {
-                create_environment(
-                    PCWSTR::null(),
-                    PCWSTR(folder.as_ptr()),
-                    std::ptr::null_mut(),
-                    handler.as_raw(),
-                )
-            }
-            .ok()
-            .map_err(|error| format!("WebView2 is not available on this computer: {error}"))?;
-            let environment = wait_with_pump(rx)
-                .map_err(text)?
-                .ok_or("WebView2 is not available on this computer.".to_owned())?;
-            let (tx, rx) = mpsc::channel();
-            let handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
-                move |result, controller| {
-                    let _ = tx.send(result.map(|()| controller));
-                    Ok(())
-                },
-            ));
-            // SAFETY: a live environment and this thread's window; the handler is kept until it is called.
-            unsafe { environment.CreateCoreWebView2Controller(window, &handler) }.map_err(text)?;
-            let controller = wait_with_pump(rx)
-                .map_err(text)?
-                .map_err(|error| format!("WebView2 could not open a web view: {error}"))?
-                .ok_or("WebView2 could not open a web view.".to_owned())?;
-            // SAFETY: a live controller.
-            let web = unsafe {
-                let _ = controller.SetBounds(RECT {
-                    left: 0,
-                    top: 0,
-                    right: 794,
-                    bottom: 1123,
-                });
-                controller.CoreWebView2()
-            }
-            .map_err(text)?;
-            Ok(Page {
-                window,
-                environment,
-                controller,
-                web,
-            })
-        }
-
-        /// Loads `url` and waits until it has loaded.
-        fn load(&self, url: &str) -> Result<(), String> {
-            let (tx, rx) = mpsc::channel();
-            let handler = NavigationCompletedEventHandler::create(Box::new(move |_, args| {
-                let mut ok = windows::core::BOOL(0);
-                if let Some(args) = args {
-                    // SAFETY: the event's live arguments.
-                    unsafe {
-                        let _ = args.IsSuccess(&mut ok);
-                    }
-                }
-                let _ = tx.send(ok.as_bool());
-                Ok(())
-            }));
-            let mut token = 0i64;
-            // SAFETY: a live web view of this thread; the handler is removed once it has answered.
-            unsafe {
-                self.web
-                    .add_NavigationCompleted(&handler, &mut token)
-                    .map_err(text)?;
-                self.web.Navigate(&HSTRING::from(url)).map_err(text)?;
-            }
-            let loaded = wait_with_pump(rx).map_err(text)?;
-            // SAFETY: the token of the handler added above.
-            unsafe {
-                let _ = self.web.remove_NavigationCompleted(token);
-            }
-            if loaded {
-                Ok(())
-            } else {
-                Err("The sheet did not load.".to_owned())
-            }
-        }
-
-        /// The page rule: A4 portrait, no margins, no scaling, backgrounds, no header or footer.
-        fn settings(&self) -> Result<ICoreWebView2PrintSettings, String> {
-            let environment: ICoreWebView2Environment6 = self.environment.cast().map_err(|_| {
-                "This WebView2 cannot print; update the WebView2 Runtime.".to_owned()
-            })?;
-            // SAFETY: a live environment, and setters of the settings object it made.
-            unsafe {
-                let settings = environment.CreatePrintSettings().map_err(text)?;
-                settings
-                    .SetOrientation(COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT)
-                    .map_err(text)?;
-                settings
-                    .SetPageWidth(f64::from(PAPER_WIDTH_PT) / 72.0)
-                    .map_err(text)?;
-                settings
-                    .SetPageHeight(f64::from(PAPER_HEIGHT_PT) / 72.0)
-                    .map_err(text)?;
-                settings.SetMarginTop(0.0).map_err(text)?;
-                settings.SetMarginBottom(0.0).map_err(text)?;
-                settings.SetMarginLeft(0.0).map_err(text)?;
-                settings.SetMarginRight(0.0).map_err(text)?;
-                settings.SetScaleFactor(1.0).map_err(text)?;
-                settings.SetShouldPrintBackgrounds(true).map_err(text)?;
-                settings
-                    .SetShouldPrintHeaderAndFooter(false)
-                    .map_err(text)?;
-                Ok(settings)
-            }
-        }
-
-        fn close(self) {
-            // SAFETY: the controller and window this thread made, closed once.
-            unsafe {
-                let _ = self.controller.Close();
-                let _ = DestroyWindow(self.window);
-            }
-        }
-    }
-
-    unsafe extern "system" fn window_proc(
-        window: HWND,
-        message: u32,
-        wparam: WPARAM,
-        lparam: LPARAM,
-    ) -> LRESULT {
-        // SAFETY: the default handling of a message for a window of this class.
-        unsafe { DefWindowProcW(window, message, wparam, lparam) }
-    }
-
-    /// A window that is never shown, to host the web view.
-    fn hidden_window() -> Result<HWND, String> {
-        // SAFETY: registering a class (again is harmless) and making a window of it on this thread.
-        unsafe {
-            let instance = GetModuleHandleW(None).map_err(text)?;
-            let class = w!("EbirformsPrintHost");
-            let _ = RegisterClassW(&WNDCLASSW {
-                lpfnWndProc: Some(window_proc),
-                hInstance: instance.into(),
-                lpszClassName: class,
-                ..Default::default()
-            });
-            CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                class,
-                w!("eBIRForms print"),
-                WS_OVERLAPPEDWINDOW,
-                0,
-                0,
-                794,
-                1123,
-                None,
-                None,
-                Some(instance.into()),
-                None,
-            )
-            .map_err(|error| format!("Could not make the print window: {error}"))
-        }
-    }
-
-    /// Runs `job` with a hidden web view on a thread of its own (a single-threaded apartment, as WebView2 needs) and
-    /// waits for it.
-    fn on_print_thread(
-        profile: PathBuf,
-        job: impl FnOnce(&Page) -> Result<(), String> + Send + 'static,
-    ) -> Result<(), String> {
-        std::thread::Builder::new()
-            .name("print".into())
-            .spawn(move || {
-                // SAFETY: this thread's own apartment, ended below.
-                if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_err() {
-                    return Err("Could not start printing (COM).".to_owned());
-                }
-                let result = Page::open(&profile).and_then(|page| {
-                    let done = job(&page);
-                    page.close();
-                    done
-                });
-                // SAFETY: the apartment begun above.
-                unsafe { CoUninitialize() };
-                result
-            })
-            .map_err(|error| format!("Could not start printing: {error}"))?
-            .join()
-            .map_err(|_| "Printing stopped unexpectedly.".to_owned())?
-    }
-
-    /// Whether this process runs in session 0 (a service, or a remote shell such as SSH), which has no desktop:
-    /// WebView2 cannot host a web view there (`0x80070578`, an invalid window handle). The app's own windows never
-    /// run there.
-    #[cfg(test)]
-    pub(super) fn in_session_zero() -> bool {
-        use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-        let mut session = 0u32;
-        // SAFETY: asks for this process's own session.
-        unsafe { ProcessIdToSessionId(std::process::id(), &mut session) }.is_ok() && session == 0
     }
 
     /// Whether the process `pid` is running.
@@ -3714,28 +3209,14 @@ mod tests {
 
     // The page rule ----------------------------------------------------------------------------------------------
 
-    /// Windows: WebView2 makes the PDF of a real sheet document (two Folio form pages scaled onto A4 papers): one A4
-    /// page per sheet, with drawing on them.
+    /// Windows: the native painter makes the PDF of a sheet document (two Folio form pages scaled onto A4 papers):
+    /// one A4 page per sheet, with selectable drawing on them.
     #[cfg(all(windows, target_env = "msvc"))]
     #[test]
     fn windows_makes_the_pdf_one_a4_page_per_sheet() {
-        if windows_print::in_session_zero() {
-            eprintln!("session 0 has no desktop for WebView2: run this test in a desktop session");
-            return;
-        }
-        let html = sheet_doc(&["Juana Santos", "000-123-453-00000"]);
+        let html = sheet_doc_in_cells(&["Juana Santos", "000-123-453-00000"]);
         let folder = tempfile::tempdir().expect("temp");
-        let shared_temp = tempfile::tempdir().expect("shared temp");
-        let temp = shared_temp.path().to_str().unwrap().to_owned();
-        let pdf = bir_core::test_env::with_vars_scoped(
-            [("TEMP", Some(temp.as_str())), ("TMP", Some(temp.as_str()))],
-            || platform_pdf("2551Q", &html, folder.path().join("print")),
-        )
-        .expect("the PDF");
-        assert!(
-            !shared_temp.path().join("ebirforms-print-webview2").exists(),
-            "the print browser writes no profile in the shared temporary folder"
-        );
+        let pdf = platform_pdf("2551Q", &html, folder.path().join("print")).expect("the PDF");
         let path = folder.path().join("preview.pdf");
         std::fs::write(&path, &pdf).expect("write");
         let probe = probe_pdf(&path).expect("probe");
@@ -3775,7 +3256,7 @@ mod tests {
         assert!(!process_alive(4_000_001));
     }
 
-    /// The ToUnicode maps WebView2 writes for its Type3 fonts (one-byte codes, single codes and ranges) read back.
+    /// The ToUnicode maps of Type3 fonts (one-byte codes, single codes and ranges) read back.
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_type3_fonts_unicode_map_is_read() {
@@ -3980,7 +3461,7 @@ mod tests {
     }
 
     #[test]
-    fn windows_paths_become_file_urls_webview2_loads() {
+    fn windows_paths_become_file_urls() {
         let owner = concat!("x", "");
         let short_owner = concat!("ADMINI", "~1");
         assert_eq!(
@@ -4224,20 +3705,6 @@ mod tests {
             assert_eq!(mode_of(&folder), 0o700, "the print-job folder is private");
             assert_eq!(mode_of(&sheet), 0o600, "the print-job sheet is private");
         }
-        #[cfg(all(windows, target_env = "msvc"))]
-        {
-            let profile = windows_print::profile_folder_in(&folder);
-            assert_eq!(profile.parent(), Some(folder.as_path()));
-            assert!(profile.starts_with(&root), "{profile:?}");
-            std::fs::create_dir_all(&profile).unwrap();
-            std::fs::write(profile.join("history"), "x").unwrap();
-            std::fs::remove_dir_all(&folder).unwrap();
-            assert!(
-                !profile.exists(),
-                "removing the job removes the browser profile"
-            );
-        }
-        #[cfg(not(all(windows, target_env = "msvc")))]
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -4992,7 +4459,7 @@ mod tests {
             let root = tempfile::tempdir().unwrap();
             let job = root.path().join("job-2551Q-test");
             std::fs::create_dir_all(&job).unwrap();
-            std::fs::write(job.join("webview2-profile"), "locked").unwrap();
+            std::fs::write(job.join("locked-profile"), "locked").unwrap();
             let held = windows_print::hold_folder_open_for_test(&job);
             (job, held, root)
         };
