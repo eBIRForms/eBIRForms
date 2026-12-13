@@ -1,24 +1,102 @@
 use serde::{Deserialize, Serialize};
 
-use crate::model::{FilledSheet, RuleData, TextAlign, TextData};
+use crate::SheetDataError;
+use crate::model::{FilledSheet, RuleData, TextAlign, TextAnchor, TextData};
 
+/// ISO A4 in PostScript points, rounded to the same hundredths the HTML path
+/// used. These remain the default paper constants; committed paper data may
+/// name another positive size and layout honours that size.
 pub const PAPER_WIDTH_PT: f64 = 595.28;
 pub const PAPER_HEIGHT_PT: f64 = 841.89;
 pub const SAFETY_PT: f64 = 10.0;
 
-/// The print_html folio fit: never enlarge, and keep the safety inset inside A4.
-pub fn fit_scale(native_width: f64, native_height: f64) -> f64 {
-    ((PAPER_WIDTH_PT - 2.0 * SAFETY_PT) / native_width)
-        .min((PAPER_HEIGHT_PT - 2.0 * SAFETY_PT) / native_height)
-        .min(1.0)
+fn invalid_geometry(message: impl Into<String>) -> SheetDataError {
+    SheetDataError::Validation(message.into())
 }
 
-/// The affine of a native form page placed at `(x, y)` on the paper and scaled
-/// by the page rule. Continuation layout supplies the placement; callers never
-/// rederive the scale.
-pub fn fit_transform(native_width: f64, native_height: f64, x: f64, y: f64) -> [f64; 6] {
-    let scale = fit_scale(native_width, native_height);
-    [scale, 0.0, 0.0, scale, x, y]
+fn positive_finite(value: f64) -> bool {
+    value.is_finite() && value > 0.0
+}
+
+/// The folio fit for one output paper: never enlarge, and keep the safety
+/// inset inside the paper. All sizes are y-down points. Zero, negative and
+/// non-finite sizes are data errors, never a silent scale.
+pub fn fit_scale_for_paper(
+    paper_width: f64,
+    paper_height: f64,
+    native_width: f64,
+    native_height: f64,
+) -> Result<f64, SheetDataError> {
+    if !positive_finite(paper_width)
+        || !positive_finite(paper_height)
+        || !positive_finite(native_width)
+        || !positive_finite(native_height)
+        || paper_width <= 2.0 * SAFETY_PT
+        || paper_height <= 2.0 * SAFETY_PT
+    {
+        return Err(invalid_geometry(format!(
+            "fit geometry must be positive, finite and larger than the safety inset: paper {paper_width}x{paper_height}, page {native_width}x{native_height}"
+        )));
+    }
+    Ok(((paper_width - 2.0 * SAFETY_PT) / native_width)
+        .min((paper_height - 2.0 * SAFETY_PT) / native_height)
+        .min(1.0))
+}
+
+/// The A4 form of the print_html folio fit.
+pub fn fit_scale(native_width: f64, native_height: f64) -> Result<f64, SheetDataError> {
+    fit_scale_for_paper(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, native_width, native_height)
+}
+
+/// The affine of a native form page placed at `(x, y)` on an explicitly sized
+/// paper and scaled by the page rule. Use `page_fit_transform` when the
+/// standard contract placement is intended; explicit strip placement may use
+/// this lower-level function directly.
+pub fn fit_transform_for_paper(
+    paper_width: f64,
+    paper_height: f64,
+    native_width: f64,
+    native_height: f64,
+    x: f64,
+    y: f64,
+) -> Result<[f64; 6], SheetDataError> {
+    let scale = fit_scale_for_paper(paper_width, paper_height, native_width, native_height)?;
+    if !x.is_finite() || !y.is_finite() {
+        return Err(invalid_geometry("page placement must be finite"));
+    }
+    Ok([scale, 0.0, 0.0, scale, x, y])
+}
+
+/// The A4 convenience form of `fit_transform_for_paper`.
+pub fn fit_transform(
+    native_width: f64,
+    native_height: f64,
+    x: f64,
+    y: f64,
+) -> Result<[f64; 6], SheetDataError> {
+    fit_transform_for_paper(
+        PAPER_WIDTH_PT,
+        PAPER_HEIGHT_PT,
+        native_width,
+        native_height,
+        x,
+        y,
+    )
+}
+
+/// The standard page placement from the HTML print path: horizontally centred
+/// on the paper (clamped at the left edge) and 10 points from the paper top.
+/// The returned affine maps y-down form-page coordinates into y-down paper
+/// coordinates.
+pub fn page_fit_transform(
+    paper_width: f64,
+    paper_height: f64,
+    native_width: f64,
+    native_height: f64,
+) -> Result<[f64; 6], SheetDataError> {
+    let scale = fit_scale_for_paper(paper_width, paper_height, native_width, native_height)?;
+    let left = ((paper_width - native_width * scale) / 2.0).max(0.0);
+    Ok([scale, 0.0, 0.0, scale, left, SAFETY_PT])
 }
 
 /// Matrix multiplication for `[a,b,c,d,e,f]` affine matrices: `outer * inner`.
@@ -37,18 +115,20 @@ fn translation(x: f64, y: f64) -> [f64; 6] {
     [1.0, 0.0, 0.0, 1.0, x, y]
 }
 
-/// The CSS transform of a text run: transform about its origin, in the same
-/// order the canvas applies it.
+/// The transform of a text run about its explicit pivot, in the same order the
+/// canvas applies it. `pivot` is relative to the run box's top-left and has no
+/// effect on where the text baseline or middle anchor is painted.
 pub fn text_transform(text: &TextData) -> [f64; 6] {
-    let ox = text.x + text.origin[0];
-    let oy = text.y + text.origin[1];
+    let ox = text.x + text.pivot[0];
+    let oy = text.y + text.pivot[1];
     multiply(
         multiply(translation(ox, oy), text.transform),
         translation(-ox, -oy),
     )
 }
 
-/// One output page after the paper rule. `size_pt` is the physical page size.
+/// One output page after the paper rule. `size_pt` is the physical paper size
+/// in y-down points, copied from the filled sheet's paper data.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PageOps {
     pub size_pt: [f64; 2],
@@ -56,10 +136,13 @@ pub struct PageOps {
 }
 
 /// A drawing operation. Geometry fields are in the operation's source
-/// coordinate system; `matrix` maps that system into paper coordinates. Page
-/// fit, page placement and element transforms are already folded into it.
+/// coordinate system, whose origin is the top-left of that source and whose y
+/// axis points down; `matrix` maps that system into y-down paper coordinates
+/// with the same origin direction. Page fit, page placement and element
+/// transforms are already folded into it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Op {
     Rect(RectOp),
     Path(PathOp),
@@ -68,6 +151,7 @@ pub enum Op {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RectOp {
     pub x: f64,
     pub y: f64,
@@ -80,6 +164,7 @@ pub struct RectOp {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct PathOp {
     pub d: String,
     pub fill: String,
@@ -90,6 +175,7 @@ pub struct PathOp {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ImageOp {
     pub href: String,
     pub x: f64,
@@ -101,25 +187,45 @@ pub struct ImageOp {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct TextSpacing {
+    /// Extra spacing after each glyph, in points.
     pub letter: f64,
+    /// Extra spacing after each word separator, in points.
     pub word: f64,
 }
 
-/// `x` and `baseline_y` are the run's untransformed text coordinates. Apply
-/// `matrix` to that point and to the glyph advance/scale when painting.
-/// `w`/`h` are the field content box (`0` for an unclipped caption), and
-/// `align` names the edge or centre of that box `x` anchors.
+/// `x` is the untransformed horizontal anchor `align` names: the left edge,
+/// centre, right edge or justified box. `anchor_y` is the untransformed
+/// vertical position named by `anchor` (alphabetic baseline or content-box
+/// middle), independent of `pivot`. A painter transforms those points and the
+/// glyph coordinate system by `matrix`; `size`, `line_height` and `spacing`
+/// stay in untransformed source points. `pivot` is the absolute source-frame
+/// transform pivot, recorded so consumers can audit the folded matrix.
+///
+/// Positive `w` and `h` are a clipping content box in the untransformed
+/// source frame: glyphs outside it are clipped after horizontal alignment and
+/// wrapping, then the clip is transformed with the run. Width and height are
+/// either positive together or zero together; zero means an unclipped caption.
+/// `line_height` zero means the face's natural line height. `wrap` controls
+/// whether lines wrap inside the content box before any fill-side shrinking;
+/// `Justify` justifies every wrapped line except the last to that box width.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct TextOp {
     pub face: String,
     pub size: f64,
+    pub weight: u16,
+    pub italic: bool,
     pub x: f64,
-    pub baseline_y: f64,
+    pub anchor_y: f64,
+    pub anchor: TextAnchor,
+    pub pivot: [f64; 2],
     pub w: f64,
     pub h: f64,
     pub align: TextAlign,
     pub matrix: [f64; 6],
     pub spacing: TextSpacing,
+    pub line_height: f64,
+    pub wrap: bool,
     pub colour: String,
     pub text: String,
 }
@@ -128,8 +234,16 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
     Op::Text(TextOp {
         face: text.face.clone(),
         size: text.size,
-        x: text.x,
-        baseline_y: text.y + text.origin[1],
+        weight: text.weight,
+        italic: text.italic,
+        x: match text.align {
+            TextAlign::Left | TextAlign::Justify => text.x,
+            TextAlign::Center => text.x + text.w / 2.0,
+            TextAlign::Right => text.x + text.w,
+        },
+        anchor_y: text.anchor_y,
+        anchor: text.anchor,
+        pivot: [text.x + text.pivot[0], text.y + text.pivot[1]],
         w: text.w,
         h: text.h,
         align: text.align,
@@ -138,6 +252,8 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
             letter: text.letter_spacing,
             word: text.word_spacing,
         },
+        line_height: text.line_height,
+        wrap: text.wrap,
         colour: text.colour.clone(),
         text: text.text.clone(),
     })
@@ -176,10 +292,28 @@ fn rule_op(rule: &RuleData, page_matrix: [f64; 6]) -> Op {
 
 /// The one geometry source for preview canvas, PDF and raster output. Paint
 /// order is the sheet order: rules, captions, then final field value runs.
-pub fn layout(filled: &FilledSheet) -> Vec<PageOps> {
+///
+/// The result is an error rather than a panic when committed or filled data
+/// is invalid. In particular an overlay index is checked against the owning
+/// paper's form-page list before it is added to that paper's output-page base.
+pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
+    filled.validate()?;
     let mut pages = Vec::new();
-    for paper in &filled.papers {
+    for (paper_index, paper) in filled.papers.iter().enumerate() {
+        if !positive_finite(paper.width) || !positive_finite(paper.height) {
+            return Err(invalid_geometry(format!(
+                "papers[{paper_index}] has invalid paper size {}x{}",
+                paper.width, paper.height
+            )));
+        }
+        let paper_base = pages.len();
         for page in &paper.pages {
+            if !positive_finite(page.width) || !positive_finite(page.height) {
+                return Err(invalid_geometry(format!(
+                    "papers[{paper_index}] has invalid form-page size {}x{}",
+                    page.width, page.height
+                )));
+            }
             let page_matrix = page.transform;
             let mut ops = Vec::new();
             ops.extend(page.rules.iter().map(|rule| rule_op(rule, page_matrix)));
@@ -188,12 +322,17 @@ pub fn layout(filled: &FilledSheet) -> Vec<PageOps> {
                 ops.extend(cell.runs.iter().map(|run| text_op(&run.text, page_matrix)));
             }
             pages.push(PageOps {
-                size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+                size_pt: [paper.width, paper.height],
                 ops,
             });
         }
-        let base_pages = pages.len() - paper.pages.len();
         for strip in &paper.strips {
+            if !positive_finite(strip.width) || !positive_finite(strip.height) {
+                return Err(invalid_geometry(format!(
+                    "papers[{paper_index}] strip {:?} has invalid size {}x{}",
+                    strip.id, strip.width, strip.height
+                )));
+            }
             let matrix = strip.transform;
             let mut ops = Vec::new();
             ops.extend(strip.rules.iter().map(|rule| rule_op(rule, matrix)));
@@ -203,47 +342,64 @@ pub fn layout(filled: &FilledSheet) -> Vec<PageOps> {
             }
             match strip.placement {
                 crate::FlowPlacement::Page => pages.push(PageOps {
-                    size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+                    size_pt: [paper.width, paper.height],
                     ops,
                 }),
                 crate::FlowPlacement::Overlay { page_index } => {
-                    let target = base_pages + page_index;
-                    assert!(
-                        target < pages.len(),
-                        "flow strip overlay targets missing page {page_index}"
-                    );
-                    pages[target].ops.extend(ops);
+                    if page_index >= paper.pages.len() {
+                        return Err(SheetDataError::Layout(format!(
+                            "flow strip overlay targets page {page_index}, but paper {paper_index} has {} pages",
+                            paper.pages.len()
+                        )));
+                    }
+                    let target = paper_base.checked_add(page_index).ok_or_else(|| {
+                        SheetDataError::Layout("flow strip overlay page index overflow".to_owned())
+                    })?;
+                    let Some(target_page) = pages.get_mut(target) else {
+                        return Err(SheetDataError::Layout(format!(
+                            "flow strip overlay output page {target} is missing"
+                        )));
+                    };
+                    target_page.ops.extend(ops);
                 }
             }
         }
     }
-    pages
+    Ok(pages)
 }
 
 /// A target-independent drawing sink. Implementations may be canvas, PDF or
-/// raster painters; `paint` feeds them exactly the same operation stream.
+/// raster painters; `paint` feeds them exactly the same operation stream and
+/// stops at the first error a painter reports.
 pub trait Painter {
-    fn begin_page(&mut self, _page: &PageOps) {}
-    fn rect(&mut self, op: &RectOp);
-    fn path(&mut self, op: &PathOp);
-    fn image(&mut self, op: &ImageOp);
-    fn text(&mut self, op: &TextOp);
-    fn end_page(&mut self, _page: &PageOps) {}
+    type Error;
+
+    fn begin_page(&mut self, _page: &PageOps) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn rect(&mut self, op: &RectOp) -> Result<(), Self::Error>;
+    fn path(&mut self, op: &PathOp) -> Result<(), Self::Error>;
+    fn image(&mut self, op: &ImageOp) -> Result<(), Self::Error>;
+    fn text(&mut self, op: &TextOp) -> Result<(), Self::Error>;
+    fn end_page(&mut self, _page: &PageOps) -> Result<(), Self::Error> {
+        Ok(())
+    }
 }
 
 /// Paint every page in order. Page boundaries are implicit in the order of
 /// the input slice; multi-page painters consume one `PageOps` at a time.
-pub fn paint(pages: &[PageOps], painter: &mut impl Painter) {
+pub fn paint<P: Painter + ?Sized>(pages: &[PageOps], painter: &mut P) -> Result<(), P::Error> {
     for page in pages {
-        painter.begin_page(page);
+        painter.begin_page(page)?;
         for op in &page.ops {
             match op {
-                Op::Rect(op) => painter.rect(op),
-                Op::Path(op) => painter.path(op),
-                Op::Image(op) => painter.image(op),
-                Op::Text(op) => painter.text(op),
+                Op::Rect(op) => painter.rect(op)?,
+                Op::Path(op) => painter.path(op)?,
+                Op::Image(op) => painter.image(op)?,
+                Op::Text(op) => painter.text(op)?,
             }
         }
-        painter.end_page(page);
+        painter.end_page(page)?;
     }
+    Ok(())
 }

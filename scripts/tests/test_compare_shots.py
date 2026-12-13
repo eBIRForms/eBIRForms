@@ -3,10 +3,12 @@
 Skipped whole-file when Pillow is absent: the scripts lane runs on machines without it
 (`python -m unittest discover -s scripts/tests` must still exit 0 there)."""
 
+import json
 import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "e2e"))
 
@@ -90,7 +92,8 @@ class CompareShotsTest(unittest.TestCase):
         compare_shots.compare_runs(self.a, self.b, out)
         written = os.path.join(out, "01-recipe_001-s1.png")
         self.assertTrue(os.path.isfile(written))
-        self.assertEqual(Image.open(written).size, (8 * 2 + 8, 6))
+        with Image.open(written) as image:
+            self.assertEqual(image.size, (8 * 2 + 8, 6))
         self.assertTrue(os.path.isfile(os.path.join(out, "compare.json")))
 
     def test_slice_subfolders_do_not_collide_and_failure_png_skipped(self):
@@ -114,6 +117,118 @@ class CompareShotsTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             compare_shots.main([self.a, self.b, "--out", os.path.join(self.a, "out")])
         self.assertNotEqual(raised.exception.code, 0)
+
+    def test_proof_mode_fails_a_pixel_identical_declared_pair_naming_both_files(self):
+        pair = "01-recipe/001-s1.png"
+        before = os.path.join(self.a, "01-recipe", "001-s1.png")
+        after = os.path.join(self.b, "01-recipe", "001-s1.png")
+        make_image(before)
+        make_image(after)
+        result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        problem = result["proof_problems"][0]
+        self.assertIn(before, problem)
+        self.assertIn(after, problem)
+        self.assertIn("pixel-identical", problem)
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", pair, "--allow-diff"]), 1)
+
+    def test_proof_mode_uses_pixels_not_bytes(self):
+        pair = "01-recipe/001-s1.png"
+        before = os.path.join(self.a, "01-recipe", "001-s1.png")
+        after = os.path.join(self.b, "01-recipe", "001-s1.png")
+        make_image(before)
+        make_image(after)
+        with open(after, "ab") as fh:
+            fh.write(b"different bytes, same decodable prefix")
+        result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("pixel-identical", result["proof_problems"][0])
+
+    def test_proof_mode_allows_a_visual_difference(self):
+        pair = "01-recipe/001-s1.png"
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        self.assertEqual(compare_shots.compare_runs(self.a, self.b, proof=[pair])["proof_problems"], [])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", pair]), 0)
+
+    def test_proof_mode_accepts_a_recipe_folder_as_the_declaration(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
+        self.assertEqual(result["proof_problems"], [])
+
+    def test_proof_mode_ignores_undeclared_identical_and_one_sided_shots(self):
+        pair = "01-recipe/001-s1.png"
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        for run in (self.a, self.b):
+            os.makedirs(os.path.join(run, "02-untouched"))
+            make_image(os.path.join(run, "02-untouched", "001-s1.png"))
+        make_image(os.path.join(self.a, "01-recipe", "002-only-before.png"))
+        result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(result["proof_problems"], [])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", pair]), 0)
+
+    def test_proof_mode_fails_a_declared_pair_missing_from_one_run(self):
+        pair = "01-recipe/001-s1.png"
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        os.makedirs(os.path.join(self.b, "02-other"))
+        make_image(os.path.join(self.b, "02-other", "001-s1.png"))
+        result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("missing from the after run", result["proof_problems"][0])
+
+    def test_proof_mode_fails_an_unreadable_declared_capture(self):
+        pair = "01-recipe/001-s1.png"
+        with open(os.path.join(self.a, "01-recipe", "001-s1.png"), "wb") as fh:
+            fh.write(b"")
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"))
+        result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("missing or unreadable", result["proof_problems"][0])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", pair]), 1)
+
+    def test_proof_mode_escalates_a_runner_capture_warning_for_a_declared_pair(self):
+        pair = "01-recipe/001-s1.png"
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        report = {"recipes": [{"capture_warnings": [
+            {"capture": pair, "warning": "capture is 1150x750 px, not its window's logical 1440x900"}]}]}
+        for root in (self.a, self.b):
+            with open(os.path.join(root, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump(report, fh)
+        result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(len(result["proof_problems"]), 2)
+        self.assertTrue(any("capture-size warning in the before run" in p for p in result["proof_problems"]))
+        self.assertTrue(any("capture-size warning in the after run" in p for p in result["proof_problems"]))
+
+    def test_proof_mode_fails_a_one_sided_capture_under_a_declared_folder(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        make_image(os.path.join(self.a, "01-recipe", "002-s2.png"))
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("01-recipe/002-s2.png", result["proof_problems"][0])
+        self.assertIn("missing from the after run", result["proof_problems"][0])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", "01-recipe"]), 1)
+
+    def test_proof_mode_fails_a_declared_pair_whose_pixel_sizes_differ(self):
+        pair = "01-recipe/001-s1.png"
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"), size=(8, 6))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), size=(9, 6))
+        result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("differ in pixel size", result["proof_problems"][0])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", pair]), 1)
+
+    def test_a_syntax_error_comparing_a_declared_pair_is_a_proof_failure(self):
+        pair = "01-recipe/001-s1.png"
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"))
+        with mock.patch.object(compare_shots, "compare_pair", side_effect=SyntaxError("bad PNG")):
+            result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("missing or unreadable", result["proof_problems"][0])
 
     def test_main_refuses_missing_or_empty_inputs_even_allowing_diffs(self):
         missing = os.path.join(self.tmp, "missing")

@@ -2,6 +2,10 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
+mod json_validate {
+    include!("src/json_validate.rs");
+}
+
 fn main() {
     let manifest = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
     let sheets = Path::new(&manifest).join("../../sheets");
@@ -15,7 +19,7 @@ fn main() {
                 let slug = path
                     .file_stem()
                     .and_then(|stem| stem.to_str())
-                    .expect("UTF-8 sheet file name")
+                    .unwrap_or_else(|| panic!("non-UTF-8 sheet file name {}", path.display()))
                     .to_owned();
                 entries.push((slug, path));
             }
@@ -25,6 +29,19 @@ fn main() {
 
     let mut generated = String::from("pub(crate) static EMBEDDED_SHEETS: &[(&str, &str)] = &[\n");
     for (slug, path) in entries {
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        let value: serde_json::Value = serde_json::from_str(&text)
+            .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()));
+        let found = value.get("schema_version").and_then(|value| value.as_u64());
+        if found != Some(1) {
+            panic!(
+                "{}: sheet data schema version {found:?}, expected 1",
+                path.display()
+            );
+        }
+        json_validate::validate_sheet_value(&value)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         let path = path.canonicalize().expect("canonical sheet path");
         let path = path
             .to_str()

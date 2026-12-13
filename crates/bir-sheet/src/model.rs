@@ -1,15 +1,296 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 pub const SHEET_DATA_SCHEMA_VERSION: u32 = 1;
+pub const FILLED_SHEET_SCHEMA_VERSION: u32 = 1;
 pub const IDENTITY_MATRIX: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 pub(crate) fn identity_matrix() -> [f64; 6] {
     IDENTITY_MATRIX
 }
 
+fn finite(value: f64) -> bool {
+    value.is_finite()
+}
+
+fn positive(value: f64) -> bool {
+    value.is_finite() && value > 0.0
+}
+
+fn validate_affine(matrix: [f64; 6], path: &str, errors: &mut Vec<String>) {
+    if !matrix.iter().copied().all(finite) {
+        errors.push(format!("{path}: matrix values must be finite"));
+    }
+}
+
+fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
+    match rule {
+        RuleData::Rect(rule) => {
+            if !finite(rule.x) || !finite(rule.y) || !positive(rule.w) || !positive(rule.h) {
+                errors.push(format!(
+                    "{path}: rect geometry must be finite with positive width and height"
+                ));
+            }
+            if !finite(rule.stroke_width) || rule.stroke_width < 0.0 {
+                errors.push(format!(
+                    "{path}: rect stroke_width cannot be negative or non-finite"
+                ));
+            }
+            validate_affine(rule.matrix, path, errors);
+        }
+        RuleData::Path(rule) => {
+            if !finite(rule.stroke_width) || rule.stroke_width < 0.0 {
+                errors.push(format!(
+                    "{path}: path stroke_width cannot be negative or non-finite"
+                ));
+            }
+            validate_affine(rule.matrix, path, errors);
+        }
+        RuleData::Image(rule) => {
+            if !rule.href.starts_with("data:image/") {
+                errors.push(format!(
+                    "{path}: image href must be a self-contained data:image URL"
+                ));
+            }
+            if !finite(rule.x) || !finite(rule.y) || !positive(rule.w) || !positive(rule.h) {
+                errors.push(format!(
+                    "{path}: image geometry must be finite with positive width and height"
+                ));
+            }
+            validate_affine(rule.matrix, path, errors);
+        }
+    }
+}
+
+fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>) {
+    if text.face.is_empty() {
+        errors.push(format!("{path}: text face is empty"));
+    }
+    if !positive(text.size) {
+        errors.push(format!("{path}: text size must be positive"));
+    }
+    if !(1..=1000).contains(&text.weight) {
+        errors.push(format!("{path}: weight must be in 1..=1000"));
+    }
+    if !finite(text.x)
+        || !finite(text.y)
+        || !finite(text.w)
+        || !finite(text.h)
+        || !finite(text.anchor_y)
+        || !finite(text.line_height)
+        || !finite(text.letter_spacing)
+        || !finite(text.word_spacing)
+    {
+        errors.push(format!("{path}: text geometry must be finite"));
+    }
+    if text.w < 0.0 || text.h < 0.0 {
+        errors.push(format!("{path}: text box size cannot be negative"));
+    }
+    if (text.w == 0.0) != (text.h == 0.0) {
+        errors.push(format!(
+            "{path}: text box width and height must be positive together or zero together"
+        ));
+    }
+    if text.anchor == TextAnchor::Middle && (text.w == 0.0 || text.h == 0.0) {
+        errors.push(format!(
+            "{path}: a middle text anchor requires a positive content box"
+        ));
+    }
+    if text.line_height < 0.0 {
+        errors.push(format!("{path}: line_height cannot be negative"));
+    }
+    if !finite(text.pivot[0]) || !finite(text.pivot[1]) {
+        errors.push(format!("{path}: pivot must be finite"));
+    }
+    validate_affine(text.transform, path, errors);
+}
+
+fn validate_text(text: &TextData, path: &str, ids: &mut HashSet<String>, errors: &mut Vec<String>) {
+    if !text.id.is_empty() && !ids.insert(text.id.clone()) {
+        errors.push(format!("{path}: duplicate id {:?}", text.id));
+    }
+    validate_text_geometry(text, path, errors);
+}
+
+fn validate_input(
+    input: &InputData,
+    path: &str,
+    ids: &mut HashSet<String>,
+    enforce_unique_ids: bool,
+    errors: &mut Vec<String>,
+) {
+    if enforce_unique_ids && !input.id.is_empty() && !ids.insert(input.id.clone()) {
+        errors.push(format!("{path}: duplicate id {:?}", input.id));
+    }
+    if matches!(input.max_length, Some(0)) {
+        errors.push(format!("{path}: max_length must be at least 1"));
+    }
+    if !input.inset.iter().copied().all(finite) {
+        errors.push(format!("{path}: inset values must be finite"));
+    }
+    if !positive(input.style.size) {
+        errors.push(format!("{path}: input style size must be positive"));
+    }
+    if !(1..=1000).contains(&input.style.weight) {
+        errors.push(format!("{path}: input style weight must be in 1..=1000"));
+    }
+    if !finite(input.style.line_height) || !finite(input.style.letter_spacing) {
+        errors.push(format!("{path}: input style geometry must be finite"));
+    }
+    if input.style.line_height < 0.0 {
+        errors.push(format!(
+            "{path}: input style line_height cannot be negative"
+        ));
+    }
+}
+
+fn validate_cell(
+    cell: &CellData,
+    path: &str,
+    ids: &mut HashSet<String>,
+    targets: &mut HashSet<String>,
+    enforce_unique_ids: bool,
+    errors: &mut Vec<String>,
+) {
+    if cell.id.is_empty() {
+        errors.push(format!("{path}: cell id is empty"));
+    } else {
+        if enforce_unique_ids && !ids.insert(cell.id.clone()) {
+            errors.push(format!("{path}: duplicate id {:?}", cell.id));
+        }
+        targets.insert(cell.id.clone());
+    }
+    if !finite(cell.x) || !finite(cell.y) || !positive(cell.w) || !positive(cell.h) {
+        errors.push(format!(
+            "{path}: cell geometry must be finite with positive width and height"
+        ));
+    }
+    if let Some(hit_box) = cell.hit_box
+        && (!finite(hit_box.x)
+            || !finite(hit_box.y)
+            || !positive(hit_box.w)
+            || !positive(hit_box.h))
+    {
+        errors.push(format!(
+            "{path}: hit_box must be finite with positive width and height"
+        ));
+    }
+    for (index, input) in cell.inputs.iter().enumerate() {
+        let input_path = format!("{path}.inputs[{index}]");
+        if !input.id.is_empty() {
+            targets.insert(input.id.clone());
+        }
+        validate_input(input, &input_path, ids, enforce_unique_ids, errors);
+    }
+    if let Some(comb) = &cell.comb {
+        let count = cell.comb_slots.len() as u32;
+        if comb.capacity != count {
+            errors.push(format!(
+                "{path}: comb capacity {} does not match {count} comb_slots",
+                comb.capacity
+            ));
+        }
+        if comb.slots != count {
+            errors.push(format!(
+                "{path}: comb slots {} does not match {count} comb_slots",
+                comb.slots
+            ));
+        }
+        if !positive(comb.pitch) {
+            errors.push(format!("{path}: comb pitch must be positive"));
+        }
+        if count == 0 {
+            errors.push(format!("{path}: comb has no slots"));
+        }
+        for (expected, slot) in cell.comb_slots.iter().enumerate() {
+            let slot_path = format!("{path}.comb_slots[{expected}]");
+            if slot.index != expected as u32 {
+                errors.push(format!(
+                    "{slot_path}: slot index {} is out of order",
+                    slot.index
+                ));
+            }
+            if !finite(slot.x) || !finite(slot.y) || !positive(slot.w) || !positive(slot.h) {
+                errors.push(format!(
+                    "{slot_path}: slot geometry must be finite with positive width and height"
+                ));
+            }
+            if let Some(input) = &slot.input {
+                if !input.id.is_empty() {
+                    targets.insert(input.id.clone());
+                }
+                validate_input(input, &slot_path, ids, enforce_unique_ids, errors);
+            }
+        }
+        if cell.comb_slots.len() > 1 {
+            let mut advances: Vec<f64> = cell
+                .comb_slots
+                .windows(2)
+                .filter(|pair| (pair[1].y - pair[0].y).abs() <= 0.03)
+                .map(|pair| pair[1].x - pair[0].x)
+                .filter(|delta| finite(*delta) && *delta > 0.0)
+                .collect();
+            advances.sort_by(f64::total_cmp);
+            if advances.is_empty() {
+                errors.push(format!(
+                    "{path}: comb has no positive same-row slot advance"
+                ));
+            } else {
+                let middle = advances.len() / 2;
+                let median = if advances.len() % 2 == 1 {
+                    advances[middle]
+                } else {
+                    f64::midpoint(advances[middle - 1], advances[middle])
+                };
+                if (median - comb.pitch).abs() > 0.03 {
+                    errors.push(format!(
+                        "{path}: comb pitch {} does not match median slot x advance {median}",
+                        comb.pitch
+                    ));
+                }
+            }
+        }
+    } else if !cell.comb_slots.is_empty() {
+        errors.push(format!("{path}: comb_slots require a comb geometry"));
+    }
+}
+
+fn validate_join_key(seen: &mut HashSet<String>, key: &str, errors: &mut Vec<String>) {
+    if key.is_empty() {
+        errors.push("writer join has an empty writer_key".to_owned());
+    } else if !seen.insert(key.to_owned()) {
+        errors.push(format!("writer key {key:?} is joined more than once"));
+    }
+}
+
+fn check_target(targets: &HashSet<String>, id: &str, what: &str, errors: &mut Vec<String>) {
+    if !targets.contains(id) {
+        errors.push(format!("{what} references missing cell or input id {id:?}"));
+    }
+}
+
+fn check_target_list(
+    targets: &HashSet<String>,
+    ids: &[String],
+    what: &str,
+    errors: &mut Vec<String>,
+) {
+    if ids.is_empty() {
+        errors.push(format!("{what} has no target cell or input ids"));
+    }
+    for id in ids {
+        check_target(targets, id, what, errors);
+    }
+}
+
 /// The static, committed sheet: paper geometry, print rules, captions,
 /// fillable cells and the writer joins that put values in those cells.
+///
+/// All coordinates, sizes, line heights, insets, pitches and letter/word
+/// spacing are PostScript points (1/72 inch). CSS pixels are a generator
+/// input concern and are converted before data reaches this contract.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SheetData {
     pub schema_version: u32,
     pub slug: String,
@@ -22,18 +303,166 @@ pub struct SheetData {
 
 impl SheetData {
     pub fn from_json(json: &str) -> Result<Self, crate::SheetDataError> {
-        let data: Self = serde_json::from_str(json)?;
-        if data.schema_version != SHEET_DATA_SCHEMA_VERSION {
+        let value: serde_json::Value = serde_json::from_str(json)?;
+        if let Some(found) = value.get("schema_version").and_then(|v| v.as_u64())
+            && found != u64::from(SHEET_DATA_SCHEMA_VERSION)
+        {
             return Err(crate::SheetDataError::SchemaVersion {
-                found: data.schema_version,
+                found: u32::try_from(found).unwrap_or(u32::MAX),
                 expected: SHEET_DATA_SCHEMA_VERSION,
             });
         }
+        crate::json_validate::validate_sheet_value(&value)
+            .map_err(crate::SheetDataError::Validation)?;
+        let data: Self = serde_json::from_value(value)?;
+        data.validate()?;
         Ok(data)
     }
 
     pub fn to_json(&self) -> Result<String, crate::SheetDataError> {
         Ok(serde_json::to_string(self)?)
+    }
+
+    /// Validate the semantic rules serde cannot express. Construction in Rust
+    /// is not exempt: bad committed geometry must become an error long before
+    /// layout, never a release-build abort.
+    pub fn validate(&self) -> Result<(), crate::SheetDataError> {
+        let mut errors = Vec::new();
+        if self.schema_version != SHEET_DATA_SCHEMA_VERSION {
+            errors.push(format!(
+                "schema_version {} does not match {SHEET_DATA_SCHEMA_VERSION}",
+                self.schema_version
+            ));
+        }
+        if self.slug.is_empty() {
+            errors.push("slug is empty".to_owned());
+        }
+        if self.form_id.is_empty() {
+            errors.push("form_id is empty".to_owned());
+        }
+        if self.papers.is_empty() {
+            errors.push("papers is empty".to_owned());
+        }
+        let mut ids = HashSet::new();
+        let mut targets = HashSet::new();
+        for (paper_index, paper) in self.papers.iter().enumerate() {
+            let paper_path = format!("papers[{paper_index}]");
+            if !positive(paper.width) || !positive(paper.height) {
+                errors.push(format!(
+                    "{paper_path}: paper width and height must be positive"
+                ));
+            }
+            if paper.pages.is_empty() {
+                errors.push(format!("{paper_path}: pages is empty"));
+            }
+            for (page_index, page) in paper.pages.iter().enumerate() {
+                let page_path = format!("{paper_path}.pages[{page_index}]");
+                if !positive(page.width) || !positive(page.height) {
+                    errors.push(format!(
+                        "{page_path}: page width and height must be positive"
+                    ));
+                }
+                validate_affine(page.transform, &page_path, &mut errors);
+                for (index, rule) in page.rules.iter().enumerate() {
+                    validate_rule(rule, &format!("{page_path}.rules[{index}]"), &mut errors);
+                }
+                for (index, text) in page.captions.iter().enumerate() {
+                    validate_text(
+                        text,
+                        &format!("{page_path}.captions[{index}]"),
+                        &mut ids,
+                        &mut errors,
+                    );
+                }
+                for (index, cell) in page.cells.iter().enumerate() {
+                    validate_cell(
+                        cell,
+                        &format!("{page_path}.cells[{index}]"),
+                        &mut ids,
+                        &mut targets,
+                        true,
+                        &mut errors,
+                    );
+                }
+            }
+        }
+
+        let cells = &self.writer_cells;
+        if !cells.form_id.is_empty() && cells.form_id != self.form_id {
+            errors.push(format!(
+                "writer_cells.form_id {:?} does not match form_id {:?}",
+                cells.form_id, self.form_id
+            ));
+        }
+        if !cells.html_slug.is_empty() && cells.html_slug != self.slug {
+            errors.push(format!(
+                "writer_cells.html_slug {:?} does not match slug {:?}",
+                cells.html_slug, self.slug
+            ));
+        }
+        let mut writer_keys = HashSet::new();
+        for join in &cells.joins {
+            validate_join_key(&mut writer_keys, &join.writer_key, &mut errors);
+            check_target_list(&targets, &join.html_ids, "text join", &mut errors);
+        }
+        for join in &cells.money_joins {
+            validate_join_key(&mut writer_keys, &join.writer_key, &mut errors);
+            if join.cells.is_empty() {
+                errors.push("money join has no target cells".to_owned());
+            }
+            for money in &join.cells {
+                check_target(&targets, &money.peso_html_id, "money join", &mut errors);
+                if let Some(id) = &money.cent_html_id {
+                    check_target(&targets, id, "money join", &mut errors);
+                }
+                if let Some(id) = &money.decimal_html_id {
+                    check_target(&targets, id, "money join", &mut errors);
+                }
+            }
+        }
+        for join in &cells.peso_joins {
+            validate_join_key(&mut writer_keys, &join.writer_key, &mut errors);
+            check_target_list(&targets, &join.html_ids, "peso join", &mut errors);
+        }
+        for join in &cells.date_joins {
+            validate_join_key(&mut writer_keys, &join.writer_key, &mut errors);
+            check_target(&targets, &join.mm_html_id, "date join", &mut errors);
+            if let Some(id) = &join.dd_html_id {
+                check_target(&targets, id, "date join", &mut errors);
+            }
+            check_target(&targets, &join.yyyy_html_id, "date join", &mut errors);
+        }
+        for join in &cells.xbox_joins {
+            validate_join_key(&mut writer_keys, &join.writer_key, &mut errors);
+            check_target_list(&targets, &join.html_ids, "xbox join", &mut errors);
+        }
+        for not_joined in &cells.not_joined {
+            if not_joined.writer_keys.is_empty() {
+                errors.push("not_joined has no writer keys".to_owned());
+            }
+            if not_joined.writer_keys.iter().any(|key| key.is_empty()) {
+                errors.push("not_joined contains an empty writer key".to_owned());
+            }
+            if not_joined.reason.is_empty() {
+                errors.push("not_joined has an empty reason".to_owned());
+            }
+        }
+        for not_joined_cell in &cells.not_joined_cells {
+            check_target(
+                &targets,
+                &not_joined_cell.html_id,
+                "not-joined cell",
+                &mut errors,
+            );
+            if not_joined_cell.reason.is_empty() {
+                errors.push("not_joined_cells contains an empty reason".to_owned());
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(crate::SheetDataError::Validation(errors.join("; ")))
+        }
     }
 }
 
@@ -45,11 +474,17 @@ pub enum NegativeStyle {
     Parentheses,
 }
 
-/// One printed sheet. Fixed forms usually have one; flow sheets grow over
-/// their pages and any flow strips produced by the fill.
+/// One output paper. `width` and `height` are the physical paper size in
+/// points, y-down from the paper's top-left. They are not the browser's
+/// `.sheet` content-box height. Flow sheets may produce extra output pages;
+/// every output page still has this size.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SheetPaperData {
     pub label: String,
+    /// True when content can continue onto generated flow pages. A missing
+    /// `flow` means false, and a missing `content_bottom` means zero: both are
+    /// explicit compatibility defaults, never inferred from geometry.
     #[serde(default)]
     pub flow: bool,
     pub width: f64,
@@ -60,8 +495,10 @@ pub struct SheetPaperData {
 }
 
 /// One form page. `transform` is the final form-page-to-paper affine after
-/// the paper fit and page placement; every consumer uses it unchanged.
+/// the paper fit and page placement; every consumer uses it unchanged. Missing
+/// matrices in this contract mean the identity transform by explicit default.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FormPageData {
     pub width: f64,
     pub height: f64,
@@ -78,7 +515,8 @@ pub struct FormPageData {
 /// A painted print rule in form-page points. The enum keeps the operation
 /// kind explicit while preserving the source order in `FormPageData::rules`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
 pub enum RuleData {
     Rect(RectRule),
     Path(PathRule),
@@ -86,13 +524,16 @@ pub enum RuleData {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RectRule {
     pub x: f64,
     pub y: f64,
     pub w: f64,
     pub h: f64,
+    /// SVG/CSS paint colour. Empty means no fill; it is not black.
     #[serde(default)]
     pub fill: String,
+    /// SVG/CSS paint colour. Empty means no stroke; it is not black.
     #[serde(default)]
     pub stroke: String,
     #[serde(default)]
@@ -102,21 +543,31 @@ pub struct RectRule {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PathRule {
     pub d: String,
+    /// SVG/CSS paint colour. Empty means no fill; it is not black.
     #[serde(default)]
     pub fill: String,
+    /// SVG/CSS paint colour. Empty means no stroke; it is not black.
     #[serde(default)]
     pub stroke: String,
     #[serde(default)]
     pub stroke_width: f64,
+    /// SVG fill-rule name; empty means the painter's default nonzero rule.
     #[serde(default)]
     pub fill_rule: String,
     #[serde(default = "identity_matrix")]
     pub matrix: [f64; 6],
 }
 
+/// An image exactly fills its `x/y/w/h` box after `matrix`; no aspect-ratio
+/// fitting is applied. `href` is a self-contained `data:image/...` URL, so a
+/// committed sheet remains printable after it is embedded and no external
+/// resolution or filesystem access is part of the contract. Painters report
+/// an undecodable image through their `Painter::Error`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ImageRule {
     pub href: String,
     pub x: f64,
@@ -129,17 +580,36 @@ pub struct ImageRule {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum TextAlign {
     #[default]
     Left,
     Center,
     Right,
+    Justify,
+}
+
+/// The vertical anchor a painter uses for a text run. `Baseline` is the
+/// alphabetic baseline; `Middle` is the horizontal midpoint of the content
+/// box for boxed field text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAnchor {
+    Baseline,
+    Middle,
 }
 
 /// A resolved text run in form-page points. Captions use this statically;
 /// filled values use it inside `FilledTextRun` after the fill chooses the
 /// final size and split.
+///
+/// `x`/`y` are the run box's top-left in y-down page coordinates. `anchor_y`
+/// is the absolute y in the owning page or strip coordinate frame of the vertical anchor named by `anchor`; it is
+/// required so a missing field cannot silently draw at the page top. `pivot`
+/// is the transform-origin relative to `x`/`y` (the CSS box-centre semantics
+/// are made explicit by the generator). It is independent of `anchor_y`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TextData {
     #[serde(default)]
     pub id: String,
@@ -160,18 +630,21 @@ pub struct TextData {
     pub colour: String,
     #[serde(default)]
     pub align: TextAlign,
-    #[serde(default)]
-    pub mid_y: f64,
-    #[serde(default)]
-    pub origin: [f64; 2],
+    pub anchor: TextAnchor,
+    pub anchor_y: f64,
+    pub pivot: [f64; 2],
     #[serde(default = "identity_matrix")]
     pub transform: [f64; 6],
+    /// Letter spacing in points.
     #[serde(default)]
     pub letter_spacing: f64,
+    /// Word spacing in points.
     #[serde(default)]
     pub word_spacing: f64,
+    /// Line box height in points. Zero means the face's natural line height.
     #[serde(default)]
     pub line_height: f64,
+    /// Whether long text wraps inside its content box before shrinking.
     #[serde(default)]
     pub wrap: bool,
 }
@@ -186,27 +659,17 @@ fn default_colour() -> String {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum CellKind {
-    #[default]
-    Field,
-    Label,
-    Mixed,
-    Blank,
-    Shaded,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum FieldKind {
     #[default]
     Text,
     Comb,
 }
 
-/// The effective hit box SheetDoc exposes for a cell. Label and Rule 6 cells
-/// can hit-test a smaller or derived box while keeping their raw geometry for
-/// the fill and continuation layout.
+/// The effective hit box SheetDoc exposes for a cell. Label and continuation
+/// cells can hit-test a smaller or derived box while keeping their raw
+/// geometry for the fill and continuation layout.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CellHitBox {
     pub x: f64,
     pub y: f64,
@@ -216,18 +679,16 @@ pub struct CellHitBox {
 
 /// A catalogued cell and the geometry its inputs need. `x/y/w/h` are the raw
 /// cell box in form-page points. Direct inputs fill the cell box; comb inputs
-/// fill their slot boxes. Non-fillable label/blank/shaded cells stay in the
-/// data because overflow and continuation layout use their positions.
+/// fill their slot boxes. Non-fillable cells stay in the data because overflow
+/// and continuation layout use their positions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CellData {
     pub id: String,
     #[serde(default)]
     pub writer_key: String,
     #[serde(default)]
     pub field_name: String,
-    pub kind: CellKind,
-    #[serde(default)]
-    pub fillable: bool,
     #[serde(default)]
     pub field_kind: Option<FieldKind>,
     pub x: f64,
@@ -253,32 +714,47 @@ impl CellData {
             h: self.h,
         })
     }
+
+    /// A cell is fillable exactly when the generator gave it a field kind;
+    /// `kind` stays as the source-cell classification and is not a second
+    /// fillability flag that can disagree with it.
+    pub fn fillable(&self) -> bool {
+        self.field_kind.is_some()
+    }
 }
 
+/// Comb input geometry. Capacity and slots both mean the number of slot boxes
+/// and must equal it. `pitch` is the nominal x advance between consecutive
+/// slot left edges in the same page-absolute coordinate frame as cells and
+/// runs: it is the median same-row advance, so print-rule quantization and a
+/// deliberate wide section gap do not make the exact slot boxes ambiguous.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CombData {
-    #[serde(default)]
-    pub capacity: Option<u32>,
-    #[serde(default)]
-    pub slots: Option<u32>,
-    #[serde(default)]
-    pub pitch: Option<f64>,
+    pub capacity: u32,
+    pub slots: u32,
+    pub pitch: f64,
 }
 
-/// One comb slot. Its box is relative to the owning cell, as in the sheet.
+/// One comb slot. Its box is page-absolute, the same frame as the owning
+/// cell and every text run; consumers must not add the cell origin again.
+/// `input` is `None` for a printed or caption-covered slot the fill cannot
+/// use; the box remains because it is part of the visible comb geometry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CombSlotData {
     pub index: u32,
     pub x: f64,
     pub y: f64,
     pub w: f64,
     pub h: f64,
-    pub input: InputData,
+    pub input: Option<InputData>,
 }
 
 /// The geometry-independent input data the fill needs. `inset` is the input's
-/// inset inside its cell or slot box `[top, right, bottom, left]`.
+/// inset inside its cell or slot box `[top, right, bottom, left]`, in points.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct InputData {
     #[serde(default)]
     pub id: String,
@@ -295,11 +771,14 @@ pub struct InputData {
 /// classes and input style. Values may be shrunk by the fill; the final size
 /// belongs to `FilledTextRun`, not here.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct InputStyle {
     pub face: String,
     pub size: f64,
+    /// Line box height in points; zero means the face's natural line height.
     #[serde(default)]
     pub line_height: f64,
+    /// Letter spacing in points.
     #[serde(default)]
     pub letter_spacing: f64,
     #[serde(default = "default_weight")]
@@ -315,8 +794,9 @@ pub struct InputStyle {
 }
 
 /// The writer-cell joins after every built-in and per-sheet merge. `html_id`
-/// names are kept because they are the stable frozen-sheet cell ids.
+/// names are kept because they are the stable frozen-sheet cell/input ids.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WriterCellsData {
     #[serde(default)]
     pub form_id: String,
@@ -341,6 +821,7 @@ pub struct WriterCellsData {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TextJoin {
     pub writer_key: String,
     pub html_ids: Vec<String>,
@@ -353,6 +834,7 @@ pub struct TextJoin {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MoneyCells {
     pub peso_html_id: String,
     #[serde(default)]
@@ -368,6 +850,7 @@ pub struct MoneyCells {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MoneyJoin {
     pub writer_key: String,
     pub cells: Vec<MoneyCells>,
@@ -378,6 +861,7 @@ pub struct MoneyJoin {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PesoJoin {
     pub writer_key: String,
     pub html_ids: Vec<String>,
@@ -388,6 +872,7 @@ pub struct PesoJoin {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DateJoin {
     pub writer_key: String,
     pub mm_html_id: String,
@@ -401,6 +886,7 @@ pub struct DateJoin {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct XboxJoin {
     pub writer_key: String,
     pub html_ids: Vec<String>,
@@ -413,12 +899,14 @@ pub struct XboxJoin {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NotJoined {
     pub writer_keys: Vec<String>,
     pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NotJoinedCell {
     pub html_id: String,
     pub reason: String,
@@ -427,6 +915,7 @@ pub struct NotJoinedCell {
 /// The sheet after filling: the static geometry plus every final value run.
 /// It is self-contained so layout never consults a fill map or another model.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FilledSheet {
     pub schema_version: u32,
     pub slug: String,
@@ -438,7 +927,7 @@ impl FilledSheet {
     /// The unfilled form of static sheet data, ready for a fill to attach runs.
     pub fn empty(data: &SheetData) -> Self {
         Self {
-            schema_version: data.schema_version,
+            schema_version: FILLED_SHEET_SCHEMA_VERSION,
             slug: data.slug.clone(),
             form_id: data.form_id.clone(),
             papers: data
@@ -474,9 +963,140 @@ impl FilledSheet {
                 .collect(),
         }
     }
+
+    pub fn from_json(json: &str) -> Result<Self, crate::SheetDataError> {
+        let value: serde_json::Value = serde_json::from_str(json)?;
+        if let Some(found) = value.get("schema_version").and_then(|v| v.as_u64())
+            && found != u64::from(FILLED_SHEET_SCHEMA_VERSION)
+        {
+            return Err(crate::SheetDataError::SchemaVersion {
+                found: u32::try_from(found).unwrap_or(u32::MAX),
+                expected: FILLED_SHEET_SCHEMA_VERSION,
+            });
+        }
+        let data: Self = serde_json::from_value(value)?;
+        data.validate()?;
+        Ok(data)
+    }
+
+    pub fn validate(&self) -> Result<(), crate::SheetDataError> {
+        let mut errors = Vec::new();
+        if self.schema_version != FILLED_SHEET_SCHEMA_VERSION {
+            errors.push(format!(
+                "filled schema_version {} does not match {FILLED_SHEET_SCHEMA_VERSION}",
+                self.schema_version
+            ));
+        }
+        if self.papers.is_empty() {
+            errors.push("papers is empty".to_owned());
+        }
+        for (paper_index, paper) in self.papers.iter().enumerate() {
+            let paper_path = format!("papers[{paper_index}]");
+            if !positive(paper.width) || !positive(paper.height) {
+                errors.push(format!(
+                    "{paper_path}: paper width and height must be positive"
+                ));
+            }
+            if paper.pages.is_empty() {
+                errors.push(format!("{paper_path}: pages is empty"));
+            }
+            for (page_index, page) in paper.pages.iter().enumerate() {
+                let mut ids = HashSet::new();
+                let mut targets = HashSet::new();
+                let page_path = format!("{paper_path}.pages[{page_index}]");
+                if !positive(page.width) || !positive(page.height) {
+                    errors.push(format!(
+                        "{page_path}: page width and height must be positive"
+                    ));
+                }
+                validate_affine(page.transform, &page_path, &mut errors);
+                for (index, rule) in page.rules.iter().enumerate() {
+                    validate_rule(rule, &format!("{page_path}.rules[{index}]"), &mut errors);
+                }
+                for (index, text) in page.captions.iter().enumerate() {
+                    validate_text(
+                        text,
+                        &format!("{page_path}.captions[{index}]"),
+                        &mut ids,
+                        &mut errors,
+                    );
+                }
+                for (index, cell) in page.cells.iter().enumerate() {
+                    validate_cell(
+                        &cell.cell,
+                        &format!("{page_path}.cells[{index}]"),
+                        &mut ids,
+                        &mut targets,
+                        false,
+                        &mut errors,
+                    );
+                    for (run_index, run) in cell.runs.iter().enumerate() {
+                        validate_text_geometry(
+                            &run.text,
+                            &format!("{page_path}.cells[{index}].runs[{run_index}]"),
+                            &mut errors,
+                        );
+                    }
+                }
+            }
+            for (strip_index, strip) in paper.strips.iter().enumerate() {
+                let mut ids = HashSet::new();
+                let mut targets = HashSet::new();
+                let strip_path = format!("{paper_path}.strips[{strip_index}]");
+                if !positive(strip.width) || !positive(strip.height) {
+                    errors.push(format!(
+                        "{strip_path}: strip width and height must be positive"
+                    ));
+                }
+                validate_affine(strip.transform, &strip_path, &mut errors);
+                for (index, rule) in strip.rules.iter().enumerate() {
+                    validate_rule(rule, &format!("{strip_path}.rules[{index}]"), &mut errors);
+                }
+                for (index, text) in strip.captions.iter().enumerate() {
+                    validate_text(
+                        text,
+                        &format!("{strip_path}.captions[{index}]"),
+                        &mut ids,
+                        &mut errors,
+                    );
+                }
+                for (index, cell) in strip.cells.iter().enumerate() {
+                    validate_cell(
+                        &cell.cell,
+                        &format!("{strip_path}.cells[{index}]"),
+                        &mut ids,
+                        &mut targets,
+                        false,
+                        &mut errors,
+                    );
+                    for (run_index, run) in cell.runs.iter().enumerate() {
+                        validate_text_geometry(
+                            &run.text,
+                            &format!("{strip_path}.cells[{index}].runs[{run_index}]"),
+                            &mut errors,
+                        );
+                    }
+                }
+                if let FlowPlacement::Overlay { page_index } = strip.placement
+                    && page_index >= paper.pages.len()
+                {
+                    errors.push(format!(
+                        "{strip_path}: overlay page_index {page_index} has only {} pages",
+                        paper.pages.len()
+                    ));
+                }
+            }
+        }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(crate::SheetDataError::Validation(errors.join("; ")))
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FilledPaper {
     pub label: String,
     #[serde(default)]
@@ -493,6 +1113,7 @@ pub struct FilledPaper {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FilledPage {
     pub width: f64,
     pub height: f64,
@@ -508,6 +1129,7 @@ pub struct FilledPage {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum FlowStripKind {
     Continuation,
     Band,
@@ -518,17 +1140,21 @@ pub enum FlowStripKind {
 /// Where a flow strip prints. Continuation, band and receipt strips are
 /// normally separate pages; a test-send strip overlays one existing form page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
 pub enum FlowPlacement {
     Page,
     Overlay { page_index: usize },
 }
 
-/// A self-contained flow strip. Geometry is in the strip's own points;
+/// A self-contained flow strip. Geometry is in the strip's own y-down points;
 /// `transform` maps it into paper coordinates and already includes its
-/// placement. Overlay `page_index` is an index in the owning paper's
-/// `pages`, not in the final output page list.
+/// placement. Overlay `page_index` is an index in the owning paper's `pages`,
+/// not in the final output page list. Width and height are the strip's own
+/// positive extent before `transform`; layout validates them but does not
+/// otherwise need them because every child carries explicit geometry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FlowStrip {
     pub kind: FlowStripKind,
     #[serde(default)]
@@ -547,8 +1173,8 @@ pub struct FlowStrip {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FilledCell {
-    #[serde(flatten)]
     pub cell: CellData,
     #[serde(default)]
     pub runs: Vec<FilledTextRun>,
@@ -557,11 +1183,11 @@ pub struct FilledCell {
 /// One final printed value run. `input_id` and `slot_index` preserve the
 /// fill's slot split; `text` carries the exact text printed in that run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct FilledTextRun {
     #[serde(default)]
     pub input_id: Option<String>,
     #[serde(default)]
     pub slot_index: Option<u32>,
-    #[serde(flatten)]
     pub text: TextData,
 }
