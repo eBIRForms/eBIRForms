@@ -35,7 +35,11 @@ fn main() {
     if sheets.is_dir() {
         for entry in fs::read_dir(&sheets).expect("read sheets directory") {
             let path = entry.expect("sheets directory entry").path();
-            if path.extension().is_some_and(|ext| ext == "json") {
+            let metadata_name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("._"));
+            if !metadata_name && path.extension().is_some_and(|ext| ext == "json") {
                 let slug = path
                     .file_stem()
                     .and_then(|stem| stem.to_str())
