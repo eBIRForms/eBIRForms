@@ -1,0 +1,1003 @@
+{
+  "schema_version": 1,
+  "slug": "2000-ot-2018",
+  "sample": "2000OT-06152025",
+  "unprinted_keys": [
+    "frm2000OT:txtTransactionDate"
+  ],
+  "cells": {
+    "cont_s0_p0_b0_r0_p2c14": {
+      "text": "TCT-20005",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r0_p2c15": {
+      "text": "TD-0005",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r0_p2c16": {
+      "text": "BARANGAY EXAMPLE",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c121": {
+      "text": "RESIDENTIAL",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c122": {
+      "text": "100",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c123": {
+      "text": "500,000.00",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c124": {
+      "text": "90,000.00",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c39": {
+      "text": "LOT 5",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c42": {
+      "text": "500,000.00",
+      "font_size_pt": 9.0
+    },
+    "cont_tot_s0_p2c64": {
+      "text": "3,500,000.00",
+      "font_size_pt": 9.0
+    },
+    "p1c10": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c11": {
+      "text": "X",
+      "font_size_pt": 9.0
+    },
+    "p1c15": {
+      "text": "X",
+      "font_size_pt": 9.0
+    },
+    "p1c18": {
+      "text": "12345678800000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p1c20": {
+      "text": "039",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "3",
+        "9"
+      ]
+    },
+    "p1c22": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.0,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p1c24": {
+      "text": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        " ",
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "S",
+        "T",
+        "R",
+        "E",
+        "E",
+        "T",
+        ",",
+        " ",
+        "B",
+        "A",
+        "R",
+        "A",
+        "N",
+        "G",
+        "A",
+        "Y",
+        " ",
+        "E",
+        "X",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        ","
+      ]
+    },
+    "p1c25": {
+      "text": "QUEZON CITY",
+      "font_size_pt": 9.0,
+      "slots": [
+        "Q",
+        "U",
+        "E",
+        "Z",
+        "O",
+        "N",
+        " ",
+        "C",
+        "I",
+        "T",
+        "Y",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p1c27": {
+      "text": "1100",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "1",
+        "0",
+        "0"
+      ]
+    },
+    "p1c30": {
+      "text": "09170000000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "9",
+        "1",
+        "7",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        ""
+      ]
+    },
+    "p1c31": {
+      "text": "sample.taxpayer@example.com",
+      "font_size_pt": 9.0
+    },
+    "p1c33": {
+      "text": "X",
+      "font_size_pt": 9.0
+    },
+    "p1c36": {
+      "text": "SAMPLE BUYER CORP",
+      "font_size_pt": 9.0,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "B",
+        "U",
+        "Y",
+        "E",
+        "R",
+        " ",
+        "C",
+        "O",
+        "R",
+        "P",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p1c39": {
+      "text": "987654321000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "9",
+        "8",
+        "7",
+        "6",
+        "5",
+        "4",
+        "3",
+        "2",
+        "1",
+        "0",
+        "0",
+        "0",
+        "",
+        ""
+      ]
+    },
+    "p1c45": {
+      "text": "X",
+      "font_size_pt": 9.0
+    },
+    "p1c47": {
+      "text": "LOT 1 BLOCK 2, SAMPLE SUBDIVISION, QUEZON CITY",
+      "font_size_pt": 9.0
+    },
+    "p1c50": {
+      "text": "0",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "0"
+      ]
+    },
+    "p1c52": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c54": {
+      "text": "3500000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "3",
+        "5",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p1c56": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c58": {
+      "text": "P15 / P1,000",
+      "font_size_pt": 9.0
+    },
+    "p1c61": {
+      "text": "52500",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "5",
+        "2",
+        "5",
+        "0",
+        "0"
+      ]
+    },
+    "p1c63": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c65": {
+      "text": "1000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "1",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p1c67": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c69": {
+      "text": "51500",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "5",
+        "1",
+        "5",
+        "0",
+        "0"
+      ]
+    },
+    "p1c7": {
+      "text": "06",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "6"
+      ]
+    },
+    "p1c71": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c74": {
+      "text": "25",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "2",
+        "5"
+      ]
+    },
+    "p1c76": {
+      "text": "50",
+      "font_size_pt": 9.0,
+      "slots": [
+        "5",
+        "0"
+      ]
+    },
+    "p1c78": {
+      "text": "0",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "0"
+      ]
+    },
+    "p1c8": {
+      "text": "15",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "5"
+      ]
+    },
+    "p1c80": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c82": {
+      "text": "0",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "0"
+      ]
+    },
+    "p1c84": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c86": {
+      "text": "25",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "2",
+        "5"
+      ]
+    },
+    "p1c88": {
+      "text": "50",
+      "font_size_pt": 9.0,
+      "slots": [
+        "5",
+        "0"
+      ]
+    },
+    "p1c9": {
+      "text": "2025",
+      "font_size_pt": 9.0,
+      "slots": [
+        "2",
+        "0",
+        "2",
+        "5"
+      ]
+    },
+    "p1c90": {
+      "text": "51525",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "5",
+        "1",
+        "5",
+        "2",
+        "5"
+      ]
+    },
+    "p1c92": {
+      "text": "50",
+      "font_size_pt": 9.0,
+      "slots": [
+        "5",
+        "0"
+      ]
+    },
+    "p2c101": {
+      "text": "3500000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "3",
+        "5",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p2c103": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p2c121": {
+      "text": "RESIDENTIAL",
+      "font_size_pt": 9.0
+    },
+    "p2c122": {
+      "text": "250",
+      "font_size_pt": 9.0
+    },
+    "p2c123": {
+      "text": "1,250,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c124": {
+      "text": "1,300,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c125": {
+      "text": "RESIDENTIAL",
+      "font_size_pt": 9.0
+    },
+    "p2c126": {
+      "text": "120",
+      "font_size_pt": 9.0
+    },
+    "p2c127": {
+      "text": "800,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c128": {
+      "text": "750,000.50",
+      "font_size_pt": 9.0
+    },
+    "p2c129": {
+      "text": "RESIDENTIAL",
+      "font_size_pt": 9.0
+    },
+    "p2c130": {
+      "text": "100",
+      "font_size_pt": 9.0
+    },
+    "p2c131": {
+      "text": "200,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c132": {
+      "text": "90,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c133": {
+      "text": "RESIDENTIAL",
+      "font_size_pt": 9.0
+    },
+    "p2c134": {
+      "text": "100",
+      "font_size_pt": 9.0
+    },
+    "p2c135": {
+      "text": "300,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c136": {
+      "text": "90,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c137": {
+      "text": "RESIDENTIAL",
+      "font_size_pt": 9.0
+    },
+    "p2c138": {
+      "text": "100",
+      "font_size_pt": 9.0
+    },
+    "p2c139": {
+      "text": "400,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c14": {
+      "text": "TCT-12345",
+      "font_size_pt": 9.0
+    },
+    "p2c140": {
+      "text": "90,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c15": {
+      "text": "TD-0001",
+      "font_size_pt": 9.0
+    },
+    "p2c16": {
+      "text": "BARANGAY EXAMPLE",
+      "font_size_pt": 9.0
+    },
+    "p2c18": {
+      "text": "TCT-12346",
+      "font_size_pt": 9.0
+    },
+    "p2c19": {
+      "text": "TD-0002",
+      "font_size_pt": 9.0
+    },
+    "p2c20": {
+      "text": "BARANGAY EXAMPLE",
+      "font_size_pt": 9.0
+    },
+    "p2c22": {
+      "text": "TCT-20002",
+      "font_size_pt": 9.0
+    },
+    "p2c23": {
+      "text": "TD-0002",
+      "font_size_pt": 9.0
+    },
+    "p2c24": {
+      "text": "BARANGAY EXAMPLE",
+      "font_size_pt": 9.0
+    },
+    "p2c26": {
+      "text": "TCT-20003",
+      "font_size_pt": 9.0
+    },
+    "p2c27": {
+      "text": "TD-0003",
+      "font_size_pt": 9.0
+    },
+    "p2c28": {
+      "text": "BARANGAY EXAMPLE",
+      "font_size_pt": 9.0
+    },
+    "p2c30": {
+      "text": "TCT-20004",
+      "font_size_pt": 9.0
+    },
+    "p2c31": {
+      "text": "TD-0004",
+      "font_size_pt": 9.0
+    },
+    "p2c32": {
+      "text": "BARANGAY EXAMPLE",
+      "font_size_pt": 9.0
+    },
+    "p2c39": {
+      "text": "LOT 1",
+      "font_size_pt": 9.0
+    },
+    "p2c42": {
+      "text": "1,300,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c44": {
+      "text": "IMPROVEMENT",
+      "font_size_pt": 9.0
+    },
+    "p2c47": {
+      "text": "800,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c49": {
+      "text": "LOT 2",
+      "font_size_pt": 9.0
+    },
+    "p2c5": {
+      "text": "12345678800000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p2c52": {
+      "text": "200,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c54": {
+      "text": "LOT 3",
+      "font_size_pt": 9.0
+    },
+    "p2c57": {
+      "text": "300,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c59": {
+      "text": "LOT 4",
+      "font_size_pt": 9.0
+    },
+    "p2c6": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.0,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p2c62": {
+      "text": "400,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c64": {
+      "text": "3,500,000.00",
+      "font_size_pt": 9.0
+    },
+    "p2c74": {
+      "text": "0.00",
+      "font_size_pt": 9.0
+    },
+    "p2c75": {
+      "text": "0.00",
+      "font_size_pt": 9.0
+    },
+    "p2c79": {
+      "text": "0.00",
+      "font_size_pt": 9.0
+    },
+    "p2c80": {
+      "text": "0.00",
+      "font_size_pt": 9.0
+    },
+    "p2c84": {
+      "text": "0.00",
+      "font_size_pt": 9.0
+    },
+    "p2c85": {
+      "text": "0.00",
+      "font_size_pt": 9.0
+    },
+    "p2c88": {
+      "text": "2750000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "2",
+        "7",
+        "5",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p2c90": {
+      "text": "01",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "1"
+      ]
+    },
+    "p2c92": {
+      "text": "3500000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "3",
+        "5",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p2c94": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p2c96": {
+      "text": "0",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "0"
+      ]
+    },
+    "p2c98": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "page-continuation-s0-p0-band-header-p2c5": {
+      "text": "12345678800000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "page-continuation-s0-p0-band-header-p2c6": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.0,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "slug": "2307-2018",
+  "sample": "2307-column-frm2307:txtBusTotalTax",
+  "unprinted_keys": [],
+  "cells": {
+    "p1c257": {
+      "text": "QQQ",
+      "font_size_pt": 7.584
+    }
+  }
+}

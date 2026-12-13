@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "slug": "2307-2018",
+  "sample": "2307-column-frm2307:txtPayeeTIN2",
+  "unprinted_keys": [],
+  "cells": {
+    "p1c11": {
+      "text": "QQQ",
+      "font_size_pt": 7.584,
+      "slots": [
+        "Q",
+        "Q",
+        "Q"
+      ]
+    }
+  }
+}
