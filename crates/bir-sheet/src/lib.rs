@@ -10,10 +10,12 @@
 //! it consumes `PageOps`; canvas-like targets normally use the contract's
 //! coordinates unchanged.
 
+mod error;
 mod json_validate;
 mod model;
 mod ops;
 
+pub use error::SheetDataError;
 pub use model::*;
 pub use ops::*;
 
@@ -22,23 +24,6 @@ use std::sync::{Mutex, OnceLock};
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/embedded_sheets.rs"));
-}
-
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum SheetDataError {
-    #[error("sheet data JSON: {0}")]
-    Json(#[from] serde_json::Error),
-    #[error("sheet data schema version {found}, expected {expected}")]
-    SchemaVersion { found: u32, expected: u32 },
-    #[error("invalid sheet data: {0}")]
-    Validation(String),
-    #[error("sheet layout: {0}")]
-    Layout(String),
-    #[error("no embedded sheet named {0:?}")]
-    UnknownSheet(String),
-    #[error("embedded sheet {slug:?} declares slug {found:?}")]
-    SlugMismatch { slug: String, found: String },
 }
 
 /// The slugs whose `sheets/<slug>.json` files were embedded when this crate
