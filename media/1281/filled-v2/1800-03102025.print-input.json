@@ -112,7 +112,7 @@
     "frm1800v2018:txtDoneeTIND": "",
     "frm1800v2018:txtDoneeTINE": "",
     "frm1800v2018:txtDonorName": "SAMPLE DUMMY TAXPAYER",
-    "frm1800v2018:txtEmail": "SAMPLE.TAXPAYER@EXAMPLE.COM",
+    "frm1800v2018:txtEmail": "sample.taxpayer@example.com",
     "frm1800v2018:txtLineBus": "SAMPLE CONSULTING SERVICES",
     "frm1800v2018:txtMonth": "03",
     "frm1800v2018:txtPg2BranchCode": "00000",
@@ -153,7 +153,7 @@
     "residence_address": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
     "residence_zip_code": "1100",
     "contact_number": "09170000000",
-    "email": "SAMPLE.TAXPAYER@EXAMPLE.COM",
+    "email": "sample.taxpayer@example.com",
     "line_of_business": "SAMPLE CONSULTING SERVICES",
     "donees": [
       {
@@ -299,13 +299,12 @@
     "total_penalties": 35.51,
     "total_amount_payable": 175109.58,
     "status": "Draft",
-    "created_at": "2026-12-13T21:29:04.374660+00:00",
-    "updated_at": "2026-12-13T21:29:04.374660+00:00",
+    "created_at": "2026-12-13T21:52:47.838264+00:00",
+    "updated_at": "2026-12-13T21:52:47.838264+00:00",
     "submission_attempts": 0,
     "profile_edits": [
       "frm1800v2018:txtContact",
       "frm1800v2018:txtDonorName",
-      "frm1800v2018:txtEmail",
       "frm1800v2018:txtLineBus",
       "frm1800v2018:txtPg2TaxpayerName",
       "frm1800v2018:txtRDOCode",
@@ -412,7 +411,6 @@
       "frm1800v2018:txtDoneeTIND",
       "frm1800v2018:txtDoneeTINE",
       "frm1800v2018:txtDonorName",
-      "frm1800v2018:txtEmail",
       "frm1800v2018:txtLineBus",
       "frm1800v2018:txtMonth",
       "frm1800v2018:txtPg2TaxpayerName",
@@ -443,6 +441,7 @@
       "frm1800v2018:TotalReturnNetGifts": "computed output",
       "frm1800v2018:schedA:txtTotalPayment1": "computed output",
       "frm1800v2018:schedB2:txtTotal": "computed output",
+      "frm1800v2018:txtEmail": "lossy upload-only capitalization; typed case retained",
       "frm1800v2018:txtTaxPayable": "computed output"
     },
     "refused_keys": {
