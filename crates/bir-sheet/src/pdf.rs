@@ -628,7 +628,7 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<(S
     match op.anchor {
         TextAnchor::Middle => {
             let half = (lines.len() as f64 - 1.0) / 2.0;
-            let box_top = op.anchor_y - op.h / 2.0;
+            let box_top = op.box_y;
             let box_bottom = box_top + op.h;
             lines
                 .into_iter()
@@ -654,21 +654,11 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<(S
 }
 
 pub(crate) fn horizontal_box_left(op: &crate::TextOp) -> f64 {
-    match op.align {
-        TextAlign::Left | TextAlign::Justify => op.x,
-        TextAlign::Center => op.x - op.w / 2.0,
-        TextAlign::Right => op.x - op.w,
-    }
+    op.box_x
 }
 
 pub(crate) fn vertical_box_top(op: &crate::TextOp) -> f64 {
-    match op.anchor {
-        TextAnchor::Middle => op.anchor_y - op.h / 2.0,
-        // Boxed field runs use Middle. A boxed baseline run is unusual, but
-        // clipping it at one font size above the baseline is closer to the
-        // canvas box than disabling the clip entirely.
-        TextAnchor::Baseline => op.anchor_y - op.size,
-    }
+    op.box_y
 }
 
 fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &crate::TextOp) {
@@ -694,7 +684,7 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
     // than a second transform or a text anchor.
     surface.push_transform(&affine(&op.matrix));
 
-    let clipped = op.w > 0.0 && op.h > 0.0;
+    let clipped = op.clip;
     if clipped {
         push_box_clip(
             surface,
@@ -807,4 +797,44 @@ pub fn write_pdf(pages: &[PageOps], fonts: &mut Fonts) -> Result<Vec<u8>, PdfErr
         draw_page(&mut document, fonts, page)?;
     }
     document.finish().map_err(PdfError::Krilla)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arimo_weight_selects_distinct_variable_font_instances() {
+        let mut fonts = Fonts::default();
+        for italic in [false, true] {
+            let regular = Face {
+                family: "Arimo".to_owned(),
+                weight: 400,
+                italic,
+            };
+            let bold = Face {
+                family: "Arimo".to_owned(),
+                weight: 700,
+                italic,
+            };
+            let regular = fonts.load(&regular).expect("regular Arimo").krilla.clone();
+            let bold = fonts.load(&bold).expect("bold Arimo").krilla.clone();
+            assert_ne!(
+                regular, bold,
+                "weights must select distinct variable-font instances (italic={italic})"
+            );
+        }
+    }
+
+    #[test]
+    fn italic_faces_select_the_vendored_italic_arimo() {
+        let italic = Face {
+            family: "Arimo".to_owned(),
+            weight: 400,
+            italic: true,
+        };
+        let (bytes, variable) = Fonts::bytes_for(&italic);
+        assert!(variable);
+        assert_eq!(bytes, ARIMO_ITALIC);
+    }
 }

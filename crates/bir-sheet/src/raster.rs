@@ -334,7 +334,7 @@ fn draw_text(
     };
 
     set_op_transform(context, base, &op.matrix);
-    let clipped = op.w > 0.0 && op.h > 0.0;
+    let clipped = op.clip;
     if clipped {
         let clip = Rect::new(
             horizontal_box_left(op),

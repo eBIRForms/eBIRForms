@@ -552,6 +552,7 @@ name = "bir-print"
 version = "1.0.1"
 dependencies = [
  "bir-core",
+ "bir-sheet",
  "lopdf",
  "schemars",
  "serde",
@@ -601,6 +602,7 @@ dependencies = [
  "image",
  "jsonschema",
  "krilla",
+ "lopdf",
  "serde",
  "serde_json",
  "sha2 0.10.9",
