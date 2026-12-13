@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::fmt;
 
 pub const SHEET_DATA_SCHEMA_VERSION: u32 = 1;
 pub const FILLED_SHEET_SCHEMA_VERSION: u32 = 1;
@@ -7,6 +8,14 @@ pub const IDENTITY_MATRIX: [f64; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 pub(crate) fn identity_matrix() -> [f64; 6] {
     IDENTITY_MATRIX
+}
+
+pub(crate) struct RedactedText<'a>(pub(crate) &'a str);
+
+impl fmt::Debug for RedactedText<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<redacted len={}>", self.0.chars().count())
+    }
 }
 
 fn finite(value: f64) -> bool {
@@ -739,7 +748,7 @@ pub enum TextAnchor {
 /// page top. `pivot` is the transform-origin relative to `x`/`y` (the CSS
 /// box-centre semantics are made explicit by the generator). It is independent
 /// of `anchor_y`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextData {
     #[serde(default)]
@@ -1048,7 +1057,7 @@ pub struct NotJoinedCell {
 
 /// The sheet after filling: the static geometry plus every final value run.
 /// It is self-contained so layout never consults a fill map or another model.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FilledSheet {
     pub schema_version: u32,
@@ -1257,7 +1266,7 @@ impl FilledSheet {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FilledPaper {
     pub label: String,
@@ -1274,7 +1283,7 @@ pub struct FilledPaper {
     pub strips: Vec<FlowStrip>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FilledPage {
     pub width: f64,
@@ -1315,7 +1324,7 @@ pub enum FlowPlacement {
 /// not in the final output page list. Width and height are the strip's own
 /// positive extent before `transform`; layout validates them but does not
 /// otherwise need them because every child carries explicit geometry.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlowStrip {
     pub kind: FlowStripKind,
@@ -1334,7 +1343,7 @@ pub struct FlowStrip {
     pub cells: Vec<FilledCell>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FilledCell {
     pub cell: CellData,
@@ -1344,7 +1353,7 @@ pub struct FilledCell {
 
 /// One final printed value run. `input_id` and `slot_index` preserve the
 /// fill's slot split; `text` carries the exact text printed in that run.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FilledTextRun {
     #[serde(default)]
@@ -1352,4 +1361,106 @@ pub struct FilledTextRun {
     #[serde(default)]
     pub slot_index: Option<u32>,
     pub text: TextData,
+}
+
+impl fmt::Debug for TextData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TextData")
+            .field("id", &self.id)
+            .field("text", &RedactedText(&self.text))
+            .field("x", &self.x)
+            .field("y", &self.y)
+            .field("w", &self.w)
+            .field("h", &self.h)
+            .field("face", &self.face)
+            .field("size", &self.size)
+            .field("weight", &self.weight)
+            .field("italic", &self.italic)
+            .field("colour", &self.colour)
+            .field("align", &self.align)
+            .field("anchor", &self.anchor)
+            .field("anchor_y", &self.anchor_y)
+            .field("pivot", &self.pivot)
+            .field("transform", &self.transform)
+            .field("letter_spacing", &self.letter_spacing)
+            .field("word_spacing", &self.word_spacing)
+            .field("line_height", &self.line_height)
+            .field("wrap", &self.wrap)
+            .field("clip", &self.clip)
+            .finish()
+    }
+}
+
+impl fmt::Debug for FilledSheet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FilledSheet")
+            .field("schema_version", &self.schema_version)
+            .field("slug", &self.slug)
+            .field("form_id", &self.form_id)
+            .field("papers_len", &self.papers.len())
+            .finish()
+    }
+}
+
+impl fmt::Debug for FilledPaper {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FilledPaper")
+            .field("label", &self.label)
+            .field("flow", &self.flow)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("content_bottom", &self.content_bottom)
+            .field("pages_len", &self.pages.len())
+            .field("strips_len", &self.strips.len())
+            .finish()
+    }
+}
+
+impl fmt::Debug for FilledPage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FilledPage")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("transform", &self.transform)
+            .field("rules_len", &self.rules.len())
+            .field("captions_len", &self.captions.len())
+            .field("cells_len", &self.cells.len())
+            .finish()
+    }
+}
+
+impl fmt::Debug for FlowStrip {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FlowStrip")
+            .field("kind", &self.kind)
+            .field("id", &self.id)
+            .field("placement", &self.placement)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("transform", &self.transform)
+            .field("rules_len", &self.rules.len())
+            .field("captions_len", &self.captions.len())
+            .field("cells_len", &self.cells.len())
+            .finish()
+    }
+}
+
+impl fmt::Debug for FilledCell {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FilledCell")
+            .field("cell_id", &self.cell.id)
+            .field("writer_key", &self.cell.writer_key)
+            .field("runs", &self.runs)
+            .finish()
+    }
+}
+
+impl fmt::Debug for FilledTextRun {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FilledTextRun")
+            .field("input_id", &self.input_id)
+            .field("slot_index", &self.slot_index)
+            .field("text", &self.text)
+            .finish()
+    }
 }
