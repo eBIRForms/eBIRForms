@@ -5796,8 +5796,8 @@ class ExternalSystemTests(unittest.TestCase):
 
         def fake_run(command, **kwargs):
             calls.append(list(command))
-            if command[:2] == ["pgrep", "-f"]:
-                return subprocess.CompletedProcess(command, 0, "4242\n", "")
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
             script = command[-1]
             if script.startswith('tell application "System Events" to set frontmost'):
                 frontmost["value"] = True
@@ -5828,8 +5828,10 @@ class ExternalSystemTests(unittest.TestCase):
 
     def test_macos_foreground_with_several_host_processes_is_a_clear_failure(self):
         def fake_run(command, **kwargs):
-            if command[:2] == ["pgrep", "-f"]:
-                return subprocess.CompletedProcess(command, 0, "4242\n4343\n", "")
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(
+                    command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n"
+                                "4343 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
             return subprocess.CompletedProcess(command, 0, "", "")
 
         with mock.patch.object(E2E.sys, "platform", "darwin"), \
@@ -5838,10 +5840,24 @@ class ExternalSystemTests(unittest.TestCase):
         self.assertIsNotNone(failure)
         self.assertIn("several host processes", failure)
 
+    def test_macos_host_scan_ignores_the_launch_shells_that_carry_the_path_in_their_command_text(self):
+        def fake_run(command, **kwargs):
+            lines = (
+                # the launch chain's shells carry the binary path inside their command text: not the app
+                "4100 bash -c cd /x && /Users/x/target/debug/nsh-app-y-macos-host --agent\n"
+                "4101 /bin/bash /Users/x/just-script nsh-app-y-macos-host\n"
+                # the one real host: its own argv[0] is the binary path
+                "4242 /Users/x/target/debug/nsh-app-y-macos-host\n"
+            )
+            return subprocess.CompletedProcess(command, 0, lines, "")
+
+        with mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            self.assertEqual(E2E.macos_host_pids(), [4242])
+
     def test_macos_foreground_an_osascript_refusal_is_a_clear_failure(self):
         def fake_run(command, **kwargs):
-            if command[:2] == ["pgrep", "-f"]:
-                return subprocess.CompletedProcess(command, 0, "4242\n", "")
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
             return subprocess.CompletedProcess(command, 1, "", "not allowed assistive access")
 
         with mock.patch.object(E2E.sys, "platform", "darwin"), \
@@ -5852,8 +5868,8 @@ class ExternalSystemTests(unittest.TestCase):
 
     def test_macos_foreground_times_out_when_the_process_stays_in_the_background(self):
         def fake_run(command, **kwargs):
-            if command[:2] == ["pgrep", "-f"]:
-                return subprocess.CompletedProcess(command, 0, "4242\n", "")
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
             return subprocess.CompletedProcess(command, 0, "false", "")
 
         with mock.patch.object(E2E.sys, "platform", "darwin"), \

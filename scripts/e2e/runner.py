@@ -2186,6 +2186,26 @@ def windows_system_foreground(log, timeout=10):
     return f"Windows did not foreground the eBIRForms window within {timeout}s"
 
 
+def macos_host_pids():
+    """The pids of the running eBIRForms macOS host binaries.
+
+    A full-command match (pgrep -f) cannot serve here: the launch chain's shells carry the binary's
+    path inside their own command text, so they match beside the app itself and the runner can no
+    longer tell the one real host apart. The host process is the one whose own argv[0] is the
+    binary's path; a wrapper shell's argv[0] is the shell.
+    """
+    scan = run_child(["ps", "-axo", "pid=,args="], capture_output=True, text=True, timeout=10)
+    pids = []
+    for line in scan.stdout.splitlines():
+        fields = line.split(None, 1)
+        if len(fields) != 2 or not fields[0].isdigit():
+            continue
+        argv = fields[1].split(None, 1)
+        if argv and argv[0].endswith("-macos-host"):
+            pids.append(int(fields[0]))
+    return pids
+
+
 def macos_system_foreground(log, timeout=10):
     """Activate the macOS test app process and wait for the OS to foreground it; answer an error string or None.
 
@@ -2198,8 +2218,7 @@ def macos_system_foreground(log, timeout=10):
     """
     if sys.platform != "darwin":
         return "macos foreground can run only on macOS"
-    scan = run_child(["pgrep", "-f", "--", "-macos-host"], capture_output=True, text=True, timeout=10)
-    pids = [int(line) for line in scan.stdout.split() if line.strip().isdigit()]
+    pids = macos_host_pids()
     if not pids:
         return "no running eBIRForms host process is present to foreground"
     if len(pids) > 1:
