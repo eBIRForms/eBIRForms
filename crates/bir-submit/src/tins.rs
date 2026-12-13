@@ -1112,7 +1112,21 @@ impl Submitter {
             .bearer_send_raw(reqwest::Method::PUT, &path, Some(&body))
             .await
         {
-            Ok(body) => Ok(DetailsAnswer::parse(&body)),
+            Ok(body) => {
+                let answer = DetailsAnswer::parse(&body);
+                if answer.version == 0 {
+                    // A success answer without the object (a bare 200/204,
+                    // which the contract does not rule out) parses as
+                    // version 0. That zero must never reach the memory: the
+                    // next write would then offer a version the account has
+                    // already passed, conflicting for certain. Read the row
+                    // back for its true version; a failed read fails the
+                    // write, which the drain retries whole.
+                    self.details_get(row_id).await
+                } else {
+                    Ok(answer)
+                }
+            }
             Err(crate::client::RawAnswer::Transport(error)) => Err(DetailsError::transport(error)),
             Err(crate::client::RawAnswer::Server {
                 status,
