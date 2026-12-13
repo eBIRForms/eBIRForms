@@ -113,6 +113,8 @@ pub struct TextSpacing {
 pub struct TextOp {
     pub face: String,
     pub size: f64,
+    pub weight: u16,
+    pub italic: bool,
     pub x: f64,
     pub baseline_y: f64,
     pub w: f64,
@@ -128,6 +130,8 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
     Op::Text(TextOp {
         face: text.face.clone(),
         size: text.size,
+        weight: text.weight,
+        italic: text.italic,
         x: match text.align {
             TextAlign::Left => text.x,
             TextAlign::Center => text.x + text.w / 2.0,

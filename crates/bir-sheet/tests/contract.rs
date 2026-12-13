@@ -191,6 +191,8 @@ fn tiny_sheet_lays_out_to_known_ops() {
         }
     );
     assert_eq!(caption.colour, "#112233");
+    assert_eq!(caption.weight, 700);
+    assert!(!caption.italic);
 
     let Op::Text(value) = &pages[0].ops[4] else {
         panic!("last op is the value")
