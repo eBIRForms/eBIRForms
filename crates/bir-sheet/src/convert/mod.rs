@@ -728,20 +728,84 @@ fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
 
 fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    if let Some(rows) = writers.get("joins").and_then(Value::as_array) {
-        for row in rows {
-            let cell = row
-                .get("html_id")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            let key = row
-                .get("writer_key")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if !cell.is_empty() && !key.is_empty() {
+    let mut put = |key: Option<&str>, cell: Option<&str>| {
+        if let (Some(key), Some(cell)) = (key, cell) {
+            if !key.is_empty() && !cell.is_empty() {
                 out.insert(cell.to_string(), key.to_string());
             }
         }
+    };
+    for group in ["joins", "peso_joins", "xbox_joins"] {
+        for row in writers
+            .get(group)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let key = row.get("writer_key").and_then(Value::as_str);
+            put(key, row.get("html_id").and_then(Value::as_str));
+            for cell in row
+                .get("html_ids")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                put(key, cell.as_str());
+            }
+        }
+    }
+    for row in writers
+        .get("money_joins")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let key = row.get("writer_key").and_then(Value::as_str);
+        for cell in ["peso_html_id", "cent_html_id", "decimal_html_id"] {
+            put(key, row.get(cell).and_then(Value::as_str));
+        }
+        for cells in ["peso_html_ids", "cent_html_ids", "decimal_html_ids"] {
+            for cell in row
+                .get(cells)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                put(key, cell.as_str());
+            }
+        }
+        for cell_row in row
+            .get("cells")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            for cell in ["peso_html_id", "cent_html_id", "decimal_html_id"] {
+                put(key, cell_row.get(cell).and_then(Value::as_str));
+            }
+        }
+    }
+    for row in writers
+        .get("date_joins")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let key = row.get("writer_key").and_then(Value::as_str);
+        for cell in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
+            put(key, row.get(cell).and_then(Value::as_str));
+        }
+    }
+    for row in writers
+        .get("derived_joins")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        put(
+            row.get("writer_key").and_then(Value::as_str),
+            row.get("html_id").and_then(Value::as_str),
+        );
     }
     out
 }

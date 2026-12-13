@@ -29366,7 +29366,7 @@
             },
             {
               "id": "p1c163",
-              "writer_key": "",
+              "writer_key": "frm1701A:optAmendedReturn_1",
               "field_name": "p1c163",
               "field_kind": "text",
               "x": 299.76,
@@ -29417,7 +29417,7 @@
             },
             {
               "id": "p1c9",
-              "writer_key": "",
+              "writer_key": "frm1701A:optAmendedReturn_2",
               "field_name": "p1c9",
               "field_kind": "text",
               "x": 343.44,
@@ -29482,7 +29482,7 @@
             },
             {
               "id": "p1c10",
-              "writer_key": "",
+              "writer_key": "frm1701A:optShortPeriod_1",
               "field_name": "p1c10",
               "field_kind": "text",
               "x": 493.56,
@@ -29533,7 +29533,7 @@
             },
             {
               "id": "p1c11",
-              "writer_key": "",
+              "writer_key": "frm1701A:optShortPeriod_2",
               "field_name": "p1c11",
               "field_kind": "text",
               "x": 543.36,
@@ -30263,7 +30263,7 @@
             },
             {
               "id": "p1c24",
-              "writer_key": "",
+              "writer_key": "frm1701A:optTaxType_1",
               "field_name": "p1c24",
               "field_kind": "text",
               "x": 393.24,
@@ -30328,7 +30328,7 @@
             },
             {
               "id": "p1c25",
-              "writer_key": "",
+              "writer_key": "frm1701A:optTaxType_2",
               "field_name": "p1c25",
               "field_kind": "text",
               "x": 508.56,
@@ -30463,7 +30463,7 @@
             },
             {
               "id": "p1c27",
-              "writer_key": "",
+              "writer_key": "frm1701A:optATC_1",
               "field_name": "p1c27",
               "field_kind": "text",
               "x": 159.36,
@@ -30514,7 +30514,7 @@
             },
             {
               "id": "p1c28",
-              "writer_key": "",
+              "writer_key": "frm1701A:optATC_2",
               "field_name": "p1c28",
               "field_kind": "text",
               "x": 347.88,
@@ -30621,7 +30621,7 @@
             },
             {
               "id": "p1c29",
-              "writer_key": "",
+              "writer_key": "frm1701A:optATC_4",
               "field_name": "p1c29",
               "field_kind": "text",
               "x": 347.88,
@@ -30672,7 +30672,7 @@
             },
             {
               "id": "p1c30",
-              "writer_key": "",
+              "writer_key": "frm1701A:optATC_3",
               "field_name": "p1c30",
               "field_kind": "text",
               "x": 159.36,
@@ -36490,7 +36490,7 @@
             },
             {
               "id": "p1c50",
-              "writer_key": "",
+              "writer_key": "frm1701A:optForeignTaxCredits_1",
               "field_name": "p1c50",
               "field_kind": "text",
               "x": 270.36,
@@ -36541,7 +36541,7 @@
             },
             {
               "id": "p1c195",
-              "writer_key": "",
+              "writer_key": "frm1701A:optForeignTaxCredits_2",
               "field_name": "p1c195",
               "field_kind": "text",
               "x": 312.73,
@@ -37058,7 +37058,7 @@
             },
             {
               "id": "p1c56",
-              "writer_key": "",
+              "writer_key": "frm1701A:optCivilStatus_1",
               "field_name": "p1c56",
               "field_kind": "text",
               "x": 239.64,
@@ -37109,7 +37109,7 @@
             },
             {
               "id": "p1c208",
-              "writer_key": "",
+              "writer_key": "frm1701A:optCivilStatus_2",
               "field_name": "p1c208",
               "field_kind": "text",
               "x": 312.73,
@@ -37230,7 +37230,7 @@
             },
             {
               "id": "p1c58",
-              "writer_key": "",
+              "writer_key": "frm1701A:optCivilStatus_3",
               "field_name": "p1c58",
               "field_kind": "text",
               "x": 386.88,
@@ -37267,7 +37267,7 @@
             },
             {
               "id": "p1c59",
-              "writer_key": "",
+              "writer_key": "frm1701A:optCivilStatus_4",
               "field_name": "p1c59",
               "field_kind": "text",
               "x": 501.6,
@@ -37388,7 +37388,7 @@
             },
             {
               "id": "p1c62",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseIncome_1",
               "field_name": "p1c62",
               "field_kind": "text",
               "x": 198.36,
@@ -37439,7 +37439,7 @@
             },
             {
               "id": "p1c63",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseIncome_2",
               "field_name": "p1c63",
               "field_kind": "text",
               "x": 265.92,
@@ -37504,7 +37504,7 @@
             },
             {
               "id": "p1c64",
-              "writer_key": "",
+              "writer_key": "frm1701A:optFilingStatus_1",
               "field_name": "p1c64",
               "field_kind": "text",
               "x": 432.24,
@@ -37583,7 +37583,7 @@
             },
             {
               "id": "p1c65",
-              "writer_key": "",
+              "writer_key": "frm1701A:optFilingStatus_2",
               "field_name": "p1c65",
               "field_kind": "text",
               "x": 506.28,
@@ -37718,7 +37718,7 @@
             },
             {
               "id": "p1c67",
-              "writer_key": "",
+              "writer_key": "frm1701A:optTaxRate_1",
               "field_name": "p1c67",
               "field_kind": "text",
               "x": 82.2,
@@ -37783,7 +37783,7 @@
             },
             {
               "id": "p1c68",
-              "writer_key": "",
+              "writer_key": "frm1701A:optTaxRate_2",
               "field_name": "p1c68",
               "field_kind": "text",
               "x": 269.54,
@@ -43371,7 +43371,7 @@
             },
             {
               "id": "p1c108",
-              "writer_key": "",
+              "writer_key": "frm1701A:optRefund_1",
               "field_name": "p1c108",
               "field_kind": "text",
               "x": 62.52,
@@ -43422,7 +43422,7 @@
             },
             {
               "id": "p1c109",
-              "writer_key": "",
+              "writer_key": "frm1701A:optRefund_2",
               "field_name": "p1c109",
               "field_kind": "text",
               "x": 162.96,
@@ -43473,7 +43473,7 @@
             },
             {
               "id": "p1c110",
-              "writer_key": "",
+              "writer_key": "frm1701A:optRefund_3",
               "field_name": "p1c110",
               "field_kind": "text",
               "x": 360.12,
@@ -90834,7 +90834,7 @@
             },
             {
               "id": "p2c126",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseTaxType_1",
               "field_name": "p2c126",
               "field_kind": "text",
               "x": 405.36,
@@ -90899,7 +90899,7 @@
             },
             {
               "id": "p2c127",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseTaxType_2",
               "field_name": "p2c127",
               "field_kind": "text",
               "x": 508.56,
@@ -91034,7 +91034,7 @@
             },
             {
               "id": "p2c129",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseATC_1",
               "field_name": "p2c129",
               "field_kind": "text",
               "x": 158.7,
@@ -91085,7 +91085,7 @@
             },
             {
               "id": "p2c130",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseATC_2",
               "field_name": "p2c130",
               "field_kind": "text",
               "x": 349.86,
@@ -91192,7 +91192,7 @@
             },
             {
               "id": "p2c131",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseATC_4",
               "field_name": "p2c131",
               "field_kind": "text",
               "x": 349.86,
@@ -91243,7 +91243,7 @@
             },
             {
               "id": "p2c132",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseATC_3",
               "field_name": "p2c132",
               "field_kind": "text",
               "x": 158.7,
@@ -93997,7 +93997,7 @@
             },
             {
               "id": "p2c143",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseTaxRate_1",
               "field_name": "p2c143",
               "field_kind": "text",
               "x": 82.2,
@@ -94062,7 +94062,7 @@
             },
             {
               "id": "p2c144",
-              "writer_key": "",
+              "writer_key": "frm1701A:optSpouseTaxRate_2",
               "field_name": "p2c144",
               "field_kind": "text",
               "x": 269.4,
