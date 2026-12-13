@@ -1,0 +1,9 @@
+# Smoke prerequisite after profile-facts: activate the person's own TIN once through the taxpayer page,
+# the same choice a filer makes, so queue-send is not refused with "This TIN is not activated". The mock
+# account server is explicitly configured to approve this added TIN; no TIN is seeded here.
+# The status chip's owner-facing word is Verified.
+click tp-tabs-profile
+wait_until tp-verification-activate --timeout-ms 10000
+press tp-verification-activate
+wait_until tp-verification-activate --absent --timeout-ms 20000
+wait_until tp-header-tin-status-state --name Verified --timeout-ms 20000 --screenshot

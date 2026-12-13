@@ -2,7 +2,7 @@
  "v": 1,
  "description": "The before-and-after visual tour: one screenshot per main screen, one suite on every platform. Run `just e2e macos tour` (or ios/windows/linux/android). Lessons baked in: scroll in increments of 1500 or less (big scrolls time out the host); the schedule drawer stays mounted when closed (wait on field absence, not the drawer); the floating pager covers the table add button after a row lands (scroll before re-adding); a virtualised list unmounts options after scrolling (never click one to close a sheet); toasts and the text caret make pictures differ run-to-run (they are noise, not layout \u2014 the compare tool documents them). On macOS the print preview is a separate native window the driver cannot capture: print shots show the main window. See docs/proof/E2E.md.",
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "E2E SMOKE TAXPAYER",
   "address": "1 TEST ST",
   "zip": "1000",
@@ -12,7 +12,7 @@
   "prior": "500.25",
   "amount": "1234.56",
   "amount_shown": "1,234.56",
-  "tin_root": "111111114",
+  "tin_root": "123456788",
   "year": "2026",
   "bstart": "01/01/2020"
  },

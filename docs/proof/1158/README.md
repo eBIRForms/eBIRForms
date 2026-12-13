@@ -1,0 +1,311 @@
+driver: gpui-agent-cli 0.6.0
+
+Recipes: `agent-recipes/e2e/a4-ask-to-file.json`, `agent-recipes/e2e/a4-owner-requests.json`, and `agent-recipes/e2e/a4-two-accounts.json`.
+
+App commit under test: `4b32bdd2a9a52066dbf2542bb18eae5a226e55d9` (`4b32bdd2`). NSH pin and sibling checkout: `901ad805c25074359b7b6566e8bb9232aa72794f`; nsh tool: `nsh 0.8.1+hexuria.1 (901ad80)`. iPhone runtime: iOS has no separate prebuilt runtime artifact in this development build; the final simulator host executable SHA-256 was `22579c7355b5ab699bf91fed4b86e79714ca0898c50d416c91b72500e0d1de92`.
+
+Every run used the loopback mock account server, scratch data, and the dry-run send path. Nothing used the production relay, the production account server, or the real BIR.
+
+| target | suite | run | result |
+|---|---|---|---|
+| ios | `a4-ask-to-file` | `20261212-091943` | 26/26 pass |
+| ios | `a4-owner-requests` | `20261212-092416` | 5/5 pass |
+| ios | `a4-two-accounts` | `20261212-092721` | 26/26 pass |
+| macos | `a4-ask-to-file` | `20261212-085542` | 26/26 pass |
+| macos | `a4-owner-requests` | `20261212-091120` | 5/5 pass |
+| macos | `a4-two-accounts` | `20261212-091359` | 26/26 pass |
+
+The recordings are on branch `proof-media/1254`; this folder keeps the counted reports, receipts, recipe copies, and selected run pictures. The `shots/` pictures are real-window fixture pictures for phone, tablet and desktop in light and dark; they prove rendering and layout, not an end-to-end server round trip.
+
+## Files
+
+- `e2e/ios-a4-ask-to-file/report.json` — counted machine-readable gpui-agent report; it states the run metadata and per-recipe status but is not a screen image.
+- `e2e/ios-a4-ask-to-file/report.md` — counted human-readable gpui-agent report; it states the pass count and recipe table but is not a screen image.
+- `e2e/ios-a4-ask-to-file/01-sign-in/receipt.json` — gpui-agent receipt for `01-sign-in`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/02-setup/receipt.json` — gpui-agent receipt for `02-setup`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/03-taxpayer/receipt.json` — gpui-agent receipt for `03-taxpayer`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/03-taxpayer/slice-1-receipt.json` — gpui-agent receipt for `03-taxpayer`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/03-taxpayer/slice-1.json` — copied recipe or slice metadata used by the run; it documents the driven steps and is not execution evidence by itself.
+- `e2e/ios-a4-ask-to-file/03-taxpayer/slice-2-receipt.json` — gpui-agent receipt for `03-taxpayer`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/03-taxpayer/slice-2.json` — copied recipe or slice metadata used by the run; it documents the driven steps and is not execution evidence by itself.
+- `e2e/ios-a4-ask-to-file/04-tax-year/receipt.json` — gpui-agent receipt for `04-tax-year`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/05-facts/receipt.json` — gpui-agent receipt for `05-facts`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/06-ask/004-s4.png` — real iPhone simulator screenshot during `06-ask`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/06-ask/008-s8.png` — real iPhone simulator screenshot during `06-ask`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/06-ask/009-s9.png` — real iPhone simulator screenshot during `06-ask`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/06-ask/receipt.json` — gpui-agent receipt for `06-ask`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/07-declined-control/receipt.json` — gpui-agent receipt for `07-declined-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/08-declined-shown/receipt.json` — gpui-agent receipt for `08-declined-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/09-view-control/receipt.json` — gpui-agent receipt for `09-view-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/10-view-shown/receipt.json` — gpui-agent receipt for `10-view-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/11-view-blocks/011-text.png` — real iPhone simulator screenshot during `11-view-blocks`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/11-view-blocks/receipt.json` — gpui-agent receipt for `11-view-blocks`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/12-held-control/receipt.json` — gpui-agent receipt for `12-held-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/13-return-before-held/receipt.json` — gpui-agent receipt for `13-return-before-held`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/14-held-shown/receipt.json` — gpui-agent receipt for `14-held-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/15-held-open/receipt.json` — gpui-agent receipt for `15-held-open`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/16-held-blocks/003-text.png` — real iPhone simulator screenshot during `16-held-blocks`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/16-held-blocks/receipt.json` — gpui-agent receipt for `16-held-blocks`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/17-full-control/receipt.json` — gpui-agent receipt for `17-full-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/18-return-before-full/receipt.json` — gpui-agent receipt for `18-return-before-full`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/19-full-shown/receipt.json` — gpui-agent receipt for `19-full-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/20-full-open/receipt.json` — gpui-agent receipt for `20-full-open`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/21-full-goes/028-s33.png` — real iPhone simulator screenshot during `21-full-goes`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/21-full-goes/receipt.json` — gpui-agent receipt for `21-full-goes`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/22-home-profile/receipt.json` — gpui-agent receipt for `22-home-profile`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/23-ended-control/receipt.json` — gpui-agent receipt for `23-ended-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/24-ended-shown/receipt.json` — gpui-agent receipt for `24-ended-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/25-limited-control/receipt.json` — gpui-agent receipt for `25-limited-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/26-limited/003-s3.png` — real iPhone simulator screenshot during `26-limited`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-ask-to-file/26-limited/receipt.json` — gpui-agent receipt for `26-limited`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-owner-requests/report.json` — counted machine-readable gpui-agent report; it states the run metadata and per-recipe status but is not a screen image.
+- `e2e/ios-a4-owner-requests/report.md` — counted human-readable gpui-agent report; it states the pass count and recipe table but is not a screen image.
+- `e2e/ios-a4-owner-requests/01-sign-in/receipt.json` — gpui-agent receipt for `01-sign-in`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-owner-requests/02-seeded-profiles/receipt.json` — gpui-agent receipt for `02-seeded-profiles`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-owner-requests/03-requests-seed/receipt.json` — gpui-agent receipt for `03-requests-seed`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-owner-requests/04-requests-appear/004-s4.png` — real iPhone simulator screenshot during `04-requests-appear`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-owner-requests/04-requests-appear/receipt.json` — gpui-agent receipt for `04-requests-appear`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-owner-requests/05-answers/002-s2.png` — real iPhone simulator screenshot during `05-answers`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-owner-requests/05-answers/004-s4.png` — real iPhone simulator screenshot during `05-answers`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-owner-requests/05-answers/006-s6.png` — real iPhone simulator screenshot during `05-answers`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-owner-requests/05-answers/009-s9.png` — real iPhone simulator screenshot during `05-answers`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-owner-requests/05-answers/receipt.json` — gpui-agent receipt for `05-answers`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/report.json` — counted machine-readable gpui-agent report; it states the run metadata and per-recipe status but is not a screen image.
+- `e2e/ios-a4-two-accounts/report.md` — counted human-readable gpui-agent report; it states the pass count and recipe table but is not a screen image.
+- `e2e/ios-a4-two-accounts/01-sign-in-a/receipt.json` — gpui-agent receipt for `01-sign-in-a`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/02-setup-a/receipt.json` — gpui-agent receipt for `02-setup-a`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/03-taxpayer-one/receipt.json` — gpui-agent receipt for `03-taxpayer-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/03-taxpayer-one/slice-1-receipt.json` — gpui-agent receipt for `03-taxpayer-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/03-taxpayer-one/slice-1.json` — copied recipe or slice metadata used by the run; it documents the driven steps and is not execution evidence by itself.
+- `e2e/ios-a4-two-accounts/03-taxpayer-one/slice-2-receipt.json` — gpui-agent receipt for `03-taxpayer-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/03-taxpayer-one/slice-2.json` — copied recipe or slice metadata used by the run; it documents the driven steps and is not execution evidence by itself.
+- `e2e/ios-a4-two-accounts/04-tax-year-one/receipt.json` — gpui-agent receipt for `04-tax-year-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/05-facts-one/receipt.json` — gpui-agent receipt for `05-facts-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/06-ask-one/receipt.json` — gpui-agent receipt for `06-ask-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/07-seed-two/receipt.json` — gpui-agent receipt for `07-seed-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/08-tax-year-two/receipt.json` — gpui-agent receipt for `08-tax-year-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/09-facts-two/receipt.json` — gpui-agent receipt for `09-facts-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/10-ask-two/receipt.json` — gpui-agent receipt for `10-ask-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/11-sign-out-a/receipt.json` — gpui-agent receipt for `11-sign-out-a`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/12-sign-in-b/receipt.json` — gpui-agent receipt for `12-sign-in-b`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/13-setup-b/receipt.json` — gpui-agent receipt for `13-setup-b`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/14-allow-view-one/001-s1.png` — real iPhone simulator screenshot during `14-allow-view-one`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-two-accounts/14-allow-view-one/receipt.json` — gpui-agent receipt for `14-allow-view-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/15-sign-out-b/receipt.json` — gpui-agent receipt for `15-sign-out-b`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/16-return-a/receipt.json` — gpui-agent receipt for `16-return-a`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/17-select-one/receipt.json` — gpui-agent receipt for `17-select-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/18-view-blocks/011-text.png` — real iPhone simulator screenshot during `18-view-blocks`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-two-accounts/18-view-blocks/receipt.json` — gpui-agent receipt for `18-view-blocks`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/19-sign-out-a-again/receipt.json` — gpui-agent receipt for `19-sign-out-a-again`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/20-return-b/receipt.json` — gpui-agent receipt for `20-return-b`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/21-allow-file-two/001-s1.png` — real iPhone simulator screenshot during `21-allow-file-two`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-two-accounts/21-allow-file-two/003-s3.png` — real iPhone simulator screenshot during `21-allow-file-two`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-two-accounts/21-allow-file-two/receipt.json` — gpui-agent receipt for `21-allow-file-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/22-sign-out-b-again/receipt.json` — gpui-agent receipt for `22-sign-out-b-again`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/23-return-a-again/receipt.json` — gpui-agent receipt for `23-return-a-again`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/24-select-two/receipt.json` — gpui-agent receipt for `24-select-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/25-open-second-return/receipt.json` — gpui-agent receipt for `25-open-second-return`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/ios-a4-two-accounts/26-full-goes/028-s33.png` — real iPhone simulator screenshot during `26-full-goes`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/ios-a4-two-accounts/26-full-goes/receipt.json` — gpui-agent receipt for `26-full-goes`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/report.json` — counted machine-readable gpui-agent report; it states the run metadata and per-recipe status but is not a screen image.
+- `e2e/macos-a4-ask-to-file/report.md` — counted human-readable gpui-agent report; it states the pass count and recipe table but is not a screen image.
+- `e2e/macos-a4-ask-to-file/01-sign-in/receipt.json` — gpui-agent receipt for `01-sign-in`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/02-setup/receipt.json` — gpui-agent receipt for `02-setup`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/03-taxpayer/receipt.json` — gpui-agent receipt for `03-taxpayer`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/03-taxpayer/slice-1-receipt.json` — gpui-agent receipt for `03-taxpayer`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/03-taxpayer/slice-1.wants` — copied recipe slice used by the run; it documents the driven steps and is not execution evidence by itself.
+- `e2e/macos-a4-ask-to-file/03-taxpayer/slice-2-receipt.json` — gpui-agent receipt for `03-taxpayer`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/03-taxpayer/slice-2.wants` — copied recipe slice used by the run; it documents the driven steps and is not execution evidence by itself.
+- `e2e/macos-a4-ask-to-file/04-tax-year/receipt.json` — gpui-agent receipt for `04-tax-year`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/05-facts/receipt.json` — gpui-agent receipt for `05-facts`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/06-ask/004-s4.png` — real macOS desktop screenshot during `06-ask`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/06-ask/008-s8.png` — real macOS desktop screenshot during `06-ask`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/06-ask/009-s9.png` — real macOS desktop screenshot during `06-ask`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/06-ask/receipt.json` — gpui-agent receipt for `06-ask`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/07-declined-control/receipt.json` — gpui-agent receipt for `07-declined-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/08-declined-shown/receipt.json` — gpui-agent receipt for `08-declined-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/09-view-control/receipt.json` — gpui-agent receipt for `09-view-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/10-view-shown/receipt.json` — gpui-agent receipt for `10-view-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/11-view-blocks/011-text.png` — real macOS desktop screenshot during `11-view-blocks`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/11-view-blocks/receipt.json` — gpui-agent receipt for `11-view-blocks`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/12-held-control/receipt.json` — gpui-agent receipt for `12-held-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/13-return-before-held/receipt.json` — gpui-agent receipt for `13-return-before-held`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/14-held-shown/receipt.json` — gpui-agent receipt for `14-held-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/15-held-open/receipt.json` — gpui-agent receipt for `15-held-open`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/16-held-blocks/003-text.png` — real macOS desktop screenshot during `16-held-blocks`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/16-held-blocks/receipt.json` — gpui-agent receipt for `16-held-blocks`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/17-full-control/receipt.json` — gpui-agent receipt for `17-full-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/18-return-before-full/receipt.json` — gpui-agent receipt for `18-return-before-full`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/19-full-shown/receipt.json` — gpui-agent receipt for `19-full-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/20-full-open/receipt.json` — gpui-agent receipt for `20-full-open`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/21-full-goes/021-s33.png` — real macOS desktop screenshot during `21-full-goes`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/21-full-goes/receipt.json` — gpui-agent receipt for `21-full-goes`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/22-home-profile/receipt.json` — gpui-agent receipt for `22-home-profile`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/23-ended-control/receipt.json` — gpui-agent receipt for `23-ended-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/24-ended-shown/receipt.json` — gpui-agent receipt for `24-ended-shown`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/25-limited-control/receipt.json` — gpui-agent receipt for `25-limited-control`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/26-limited/003-s3.png` — real macOS desktop screenshot during `26-limited`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-ask-to-file/26-limited/receipt.json` — gpui-agent receipt for `26-limited`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-owner-requests/report.json` — counted machine-readable gpui-agent report; it states the run metadata and per-recipe status but is not a screen image.
+- `e2e/macos-a4-owner-requests/report.md` — counted human-readable gpui-agent report; it states the pass count and recipe table but is not a screen image.
+- `e2e/macos-a4-owner-requests/01-sign-in/receipt.json` — gpui-agent receipt for `01-sign-in`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-owner-requests/02-seeded-profiles/receipt.json` — gpui-agent receipt for `02-seeded-profiles`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-owner-requests/03-requests-seed/receipt.json` — gpui-agent receipt for `03-requests-seed`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-owner-requests/04-requests-appear/004-s4.png` — real macOS desktop screenshot during `04-requests-appear`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-owner-requests/04-requests-appear/receipt.json` — gpui-agent receipt for `04-requests-appear`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-owner-requests/05-answers/002-s2.png` — real macOS desktop screenshot during `05-answers`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-owner-requests/05-answers/004-s4.png` — real macOS desktop screenshot during `05-answers`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-owner-requests/05-answers/006-s6.png` — real macOS desktop screenshot during `05-answers`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-owner-requests/05-answers/009-s9.png` — real macOS desktop screenshot during `05-answers`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-owner-requests/05-answers/receipt.json` — gpui-agent receipt for `05-answers`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/report.json` — counted machine-readable gpui-agent report; it states the run metadata and per-recipe status but is not a screen image.
+- `e2e/macos-a4-two-accounts/report.md` — counted human-readable gpui-agent report; it states the pass count and recipe table but is not a screen image.
+- `e2e/macos-a4-two-accounts/01-sign-in-a/receipt.json` — gpui-agent receipt for `01-sign-in-a`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/02-setup-a/receipt.json` — gpui-agent receipt for `02-setup-a`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/03-taxpayer-one/receipt.json` — gpui-agent receipt for `03-taxpayer-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/03-taxpayer-one/slice-1-receipt.json` — gpui-agent receipt for `03-taxpayer-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/03-taxpayer-one/slice-1.wants` — copied recipe slice used by the run; it documents the driven steps and is not execution evidence by itself.
+- `e2e/macos-a4-two-accounts/03-taxpayer-one/slice-2-receipt.json` — gpui-agent receipt for `03-taxpayer-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/03-taxpayer-one/slice-2.wants` — copied recipe slice used by the run; it documents the driven steps and is not execution evidence by itself.
+- `e2e/macos-a4-two-accounts/04-tax-year-one/receipt.json` — gpui-agent receipt for `04-tax-year-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/05-facts-one/receipt.json` — gpui-agent receipt for `05-facts-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/06-ask-one/receipt.json` — gpui-agent receipt for `06-ask-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/07-seed-two/receipt.json` — gpui-agent receipt for `07-seed-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/08-tax-year-two/receipt.json` — gpui-agent receipt for `08-tax-year-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/09-facts-two/receipt.json` — gpui-agent receipt for `09-facts-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/10-ask-two/receipt.json` — gpui-agent receipt for `10-ask-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/11-sign-out-a/receipt.json` — gpui-agent receipt for `11-sign-out-a`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/12-sign-in-b/receipt.json` — gpui-agent receipt for `12-sign-in-b`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/13-setup-b/receipt.json` — gpui-agent receipt for `13-setup-b`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/14-allow-view-one/001-s1.png` — real macOS desktop screenshot during `14-allow-view-one`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-two-accounts/14-allow-view-one/receipt.json` — gpui-agent receipt for `14-allow-view-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/15-sign-out-b/receipt.json` — gpui-agent receipt for `15-sign-out-b`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/16-return-a/receipt.json` — gpui-agent receipt for `16-return-a`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/17-select-one/receipt.json` — gpui-agent receipt for `17-select-one`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/18-view-blocks/011-text.png` — real macOS desktop screenshot during `18-view-blocks`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-two-accounts/18-view-blocks/receipt.json` — gpui-agent receipt for `18-view-blocks`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/19-sign-out-a-again/receipt.json` — gpui-agent receipt for `19-sign-out-a-again`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/20-return-b/receipt.json` — gpui-agent receipt for `20-return-b`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/21-allow-file-two/001-s1.png` — real macOS desktop screenshot during `21-allow-file-two`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-two-accounts/21-allow-file-two/003-s3.png` — real macOS desktop screenshot during `21-allow-file-two`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-two-accounts/21-allow-file-two/receipt.json` — gpui-agent receipt for `21-allow-file-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/22-sign-out-b-again/receipt.json` — gpui-agent receipt for `22-sign-out-b-again`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/23-return-a-again/receipt.json` — gpui-agent receipt for `23-return-a-again`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/24-select-two/receipt.json` — gpui-agent receipt for `24-select-two`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/25-open-second-return/receipt.json` — gpui-agent receipt for `25-open-second-return`; it records the driven steps and assertions, not independent server-side state.
+- `e2e/macos-a4-two-accounts/26-full-goes/021-s33.png` — real macOS desktop screenshot during `26-full-goes`; it shows the captured screen at that recipe step, not independent server-side state.
+- `e2e/macos-a4-two-accounts/26-full-goes/receipt.json` — gpui-agent receipt for `26-full-goes`; it records the driven steps and assertions, not independent server-side state.
+- `shots/tins-desktop-dark-ask-limited.png` — real-window fixture screenshot `tins-desktop-dark-ask-limited`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-ask-offline.png` — real-window fixture screenshot `tins-desktop-dark-ask-offline`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-draft-refusal.png` — real-window fixture screenshot `tins-desktop-dark-draft-refusal`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-fix.png` — real-window fixture screenshot `tins-desktop-dark-fix`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-home-share_asked.png` — real-window fixture screenshot `tins-desktop-dark-home-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-home-share_full.png` — real-window fixture screenshot `tins-desktop-dark-home-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-home-share_held.png` — real-window fixture screenshot `tins-desktop-dark-home-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-home-share_view.png` — real-window fixture screenshot `tins-desktop-dark-home-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-not-activated.png` — real-window fixture screenshot `tins-desktop-dark-not-activated`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-owner-confirm.png` — real-window fixture screenshot `tins-desktop-dark-owner-confirm`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-owner-requests.png` — real-window fixture screenshot `tins-desktop-dark-owner-requests`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-queue-sheet.png` — real-window fixture screenshot `tins-desktop-dark-queue-sheet`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-share-share_asked.png` — real-window fixture screenshot `tins-desktop-dark-share-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-share-share_can_ask.png` — real-window fixture screenshot `tins-desktop-dark-share-share_can_ask`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-share-share_declined.png` — real-window fixture screenshot `tins-desktop-dark-share-share_declined`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-share-share_ended.png` — real-window fixture screenshot `tins-desktop-dark-share-share_ended`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-share-share_full.png` — real-window fixture screenshot `tins-desktop-dark-share-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-share-share_held.png` — real-window fixture screenshot `tins-desktop-dark-share-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-dark-share-share_view.png` — real-window fixture screenshot `tins-desktop-dark-share-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-ask-limited.png` — real-window fixture screenshot `tins-desktop-light-ask-limited`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-ask-offline.png` — real-window fixture screenshot `tins-desktop-light-ask-offline`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-draft-refusal.png` — real-window fixture screenshot `tins-desktop-light-draft-refusal`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-fix.png` — real-window fixture screenshot `tins-desktop-light-fix`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-home-share_asked.png` — real-window fixture screenshot `tins-desktop-light-home-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-home-share_full.png` — real-window fixture screenshot `tins-desktop-light-home-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-home-share_held.png` — real-window fixture screenshot `tins-desktop-light-home-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-home-share_view.png` — real-window fixture screenshot `tins-desktop-light-home-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-not-activated.png` — real-window fixture screenshot `tins-desktop-light-not-activated`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-owner-confirm.png` — real-window fixture screenshot `tins-desktop-light-owner-confirm`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-owner-requests.png` — real-window fixture screenshot `tins-desktop-light-owner-requests`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-queue-sheet.png` — real-window fixture screenshot `tins-desktop-light-queue-sheet`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-share-share_asked.png` — real-window fixture screenshot `tins-desktop-light-share-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-share-share_can_ask.png` — real-window fixture screenshot `tins-desktop-light-share-share_can_ask`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-share-share_declined.png` — real-window fixture screenshot `tins-desktop-light-share-share_declined`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-share-share_ended.png` — real-window fixture screenshot `tins-desktop-light-share-share_ended`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-share-share_full.png` — real-window fixture screenshot `tins-desktop-light-share-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-share-share_held.png` — real-window fixture screenshot `tins-desktop-light-share-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-desktop-light-share-share_view.png` — real-window fixture screenshot `tins-desktop-light-share-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-ask-limited.png` — real-window fixture screenshot `tins-phone-dark-ask-limited`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-ask-offline.png` — real-window fixture screenshot `tins-phone-dark-ask-offline`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-draft-refusal.png` — real-window fixture screenshot `tins-phone-dark-draft-refusal`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-fix.png` — real-window fixture screenshot `tins-phone-dark-fix`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-home-share_asked.png` — real-window fixture screenshot `tins-phone-dark-home-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-home-share_full.png` — real-window fixture screenshot `tins-phone-dark-home-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-home-share_held.png` — real-window fixture screenshot `tins-phone-dark-home-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-home-share_view.png` — real-window fixture screenshot `tins-phone-dark-home-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-not-activated.png` — real-window fixture screenshot `tins-phone-dark-not-activated`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-owner-confirm.png` — real-window fixture screenshot `tins-phone-dark-owner-confirm`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-owner-requests.png` — real-window fixture screenshot `tins-phone-dark-owner-requests`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-queue-sheet.png` — real-window fixture screenshot `tins-phone-dark-queue-sheet`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-share-share_asked.png` — real-window fixture screenshot `tins-phone-dark-share-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-share-share_can_ask.png` — real-window fixture screenshot `tins-phone-dark-share-share_can_ask`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-share-share_declined.png` — real-window fixture screenshot `tins-phone-dark-share-share_declined`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-share-share_ended.png` — real-window fixture screenshot `tins-phone-dark-share-share_ended`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-share-share_full.png` — real-window fixture screenshot `tins-phone-dark-share-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-share-share_held.png` — real-window fixture screenshot `tins-phone-dark-share-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-dark-share-share_view.png` — real-window fixture screenshot `tins-phone-dark-share-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-ask-limited.png` — real-window fixture screenshot `tins-phone-light-ask-limited`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-ask-offline.png` — real-window fixture screenshot `tins-phone-light-ask-offline`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-draft-refusal.png` — real-window fixture screenshot `tins-phone-light-draft-refusal`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-fix.png` — real-window fixture screenshot `tins-phone-light-fix`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-home-share_asked.png` — real-window fixture screenshot `tins-phone-light-home-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-home-share_full.png` — real-window fixture screenshot `tins-phone-light-home-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-home-share_held.png` — real-window fixture screenshot `tins-phone-light-home-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-home-share_view.png` — real-window fixture screenshot `tins-phone-light-home-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-not-activated.png` — real-window fixture screenshot `tins-phone-light-not-activated`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-owner-confirm.png` — real-window fixture screenshot `tins-phone-light-owner-confirm`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-owner-requests.png` — real-window fixture screenshot `tins-phone-light-owner-requests`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-queue-sheet.png` — real-window fixture screenshot `tins-phone-light-queue-sheet`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-share-share_asked.png` — real-window fixture screenshot `tins-phone-light-share-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-share-share_can_ask.png` — real-window fixture screenshot `tins-phone-light-share-share_can_ask`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-share-share_declined.png` — real-window fixture screenshot `tins-phone-light-share-share_declined`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-share-share_ended.png` — real-window fixture screenshot `tins-phone-light-share-share_ended`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-share-share_full.png` — real-window fixture screenshot `tins-phone-light-share-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-share-share_held.png` — real-window fixture screenshot `tins-phone-light-share-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-phone-light-share-share_view.png` — real-window fixture screenshot `tins-phone-light-share-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-ask-limited.png` — real-window fixture screenshot `tins-tablet-dark-ask-limited`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-ask-offline.png` — real-window fixture screenshot `tins-tablet-dark-ask-offline`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-draft-refusal.png` — real-window fixture screenshot `tins-tablet-dark-draft-refusal`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-fix.png` — real-window fixture screenshot `tins-tablet-dark-fix`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-home-share_asked.png` — real-window fixture screenshot `tins-tablet-dark-home-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-home-share_full.png` — real-window fixture screenshot `tins-tablet-dark-home-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-home-share_held.png` — real-window fixture screenshot `tins-tablet-dark-home-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-home-share_view.png` — real-window fixture screenshot `tins-tablet-dark-home-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-not-activated.png` — real-window fixture screenshot `tins-tablet-dark-not-activated`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-owner-confirm.png` — real-window fixture screenshot `tins-tablet-dark-owner-confirm`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-owner-requests.png` — real-window fixture screenshot `tins-tablet-dark-owner-requests`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-queue-sheet.png` — real-window fixture screenshot `tins-tablet-dark-queue-sheet`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-share-share_asked.png` — real-window fixture screenshot `tins-tablet-dark-share-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-share-share_can_ask.png` — real-window fixture screenshot `tins-tablet-dark-share-share_can_ask`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-share-share_declined.png` — real-window fixture screenshot `tins-tablet-dark-share-share_declined`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-share-share_ended.png` — real-window fixture screenshot `tins-tablet-dark-share-share_ended`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-share-share_full.png` — real-window fixture screenshot `tins-tablet-dark-share-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-share-share_held.png` — real-window fixture screenshot `tins-tablet-dark-share-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-dark-share-share_view.png` — real-window fixture screenshot `tins-tablet-dark-share-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-ask-limited.png` — real-window fixture screenshot `tins-tablet-light-ask-limited`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-ask-offline.png` — real-window fixture screenshot `tins-tablet-light-ask-offline`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-draft-refusal.png` — real-window fixture screenshot `tins-tablet-light-draft-refusal`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-fix.png` — real-window fixture screenshot `tins-tablet-light-fix`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-home-share_asked.png` — real-window fixture screenshot `tins-tablet-light-home-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-home-share_full.png` — real-window fixture screenshot `tins-tablet-light-home-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-home-share_held.png` — real-window fixture screenshot `tins-tablet-light-home-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-home-share_view.png` — real-window fixture screenshot `tins-tablet-light-home-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-not-activated.png` — real-window fixture screenshot `tins-tablet-light-not-activated`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-owner-confirm.png` — real-window fixture screenshot `tins-tablet-light-owner-confirm`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-owner-requests.png` — real-window fixture screenshot `tins-tablet-light-owner-requests`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-queue-sheet.png` — real-window fixture screenshot `tins-tablet-light-queue-sheet`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-share-share_asked.png` — real-window fixture screenshot `tins-tablet-light-share-share_asked`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-share-share_can_ask.png` — real-window fixture screenshot `tins-tablet-light-share-share_can_ask`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-share-share_declined.png` — real-window fixture screenshot `tins-tablet-light-share-share_declined`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-share-share_ended.png` — real-window fixture screenshot `tins-tablet-light-share-share_ended`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-share-share_full.png` — real-window fixture screenshot `tins-tablet-light-share-share_full`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-share-share_held.png` — real-window fixture screenshot `tins-tablet-light-share-share_held`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.
+- `shots/tins-tablet-light-share-share_view.png` — real-window fixture screenshot `tins-tablet-light-share-share_view`; it proves the rendered layout/state in its size and theme, not an end-to-end server round trip.

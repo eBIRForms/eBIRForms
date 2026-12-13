@@ -5,7 +5,7 @@
   "BIR_PRINT_PREVIEW_SIZE": "1440x900"
  },
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "Sampaguita Trading (Sample)",
   "address": "1 Sample Street",
   "zip": "1000",
@@ -14,7 +14,7 @@
   "period": 1,
   "prior": "100.00",
   "amount": "1234.56",
-  "tin_root": "111111114",
+  "tin_root": "123456788",
   "start_option": "new-tp-start-opt-none",
   "birth": "01/15/1990",
   "amount_shown": "1,234.56",

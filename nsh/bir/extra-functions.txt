@@ -89,3 +89,9 @@ account_invites
 profile_details_state
 profile_details_notice_seen
 profile_details_merge_apply
+
+# A4: shared TIN rows, Ask to file, and the owner's open requests.
+ask_to_file
+account_access_requests
+answer_access_request
+test_sharing

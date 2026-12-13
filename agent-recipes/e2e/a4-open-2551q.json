@@ -1,0 +1,71 @@
+{
+ "v": 1,
+ "name": "a4-open-2551q",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s0a",
+   "op": "click",
+   "target": "tp-new-return"
+  },
+  {
+   "id": "s0b",
+   "op": "wait_until",
+   "target": "new-return-2551Q",
+   "timeout_ms": 8000,
+   "needs": [
+    "s0a"
+   ]
+  },
+  {
+   "id": "s0c",
+   "op": "click",
+   "target": "new-return-2551Q",
+   "needs": [
+    "s0b"
+   ]
+  },
+  {
+   "id": "s0d",
+   "op": "click",
+   "target": "new-return-period-trigger",
+   "needs": [
+    "s0c"
+   ]
+  },
+  {
+   "id": "s0e",
+   "op": "wait_until",
+   "target": "new-return-period-opt-3",
+   "timeout_ms": 8000,
+   "needs": [
+    "s0d"
+   ]
+  },
+  {
+   "id": "s0f",
+   "op": "click",
+   "target": "new-return-period-opt-3",
+   "needs": [
+    "s0e"
+   ]
+  },
+  {
+   "id": "s0g",
+   "op": "click",
+   "target": "new-return-open",
+   "needs": [
+    "s0f"
+   ]
+  },
+  {
+   "id": "s0h",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 10000,
+   "needs": [
+    "s0g"
+   ]
+  }
+ ]
+}

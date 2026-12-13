@@ -1,6 +1,6 @@
 # #927 control, Linux's narrow window: A's room lists A's taxpayer on Home and never B's.
 wait_until frame --timeout-ms 20000
 click tab-home
-wait_until home-tp-111111114 --timeout-ms 5000
-assert home-tp-111111114 --screenshot
+wait_until home-tp-123456788 --timeout-ms 5000
+assert home-tp-123456788 --screenshot
 wait_until home-tp-000111225 --absent --timeout-ms 5000 --screenshot

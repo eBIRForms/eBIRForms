@@ -3,6 +3,7 @@
 assert setup-solo --visible --screenshot
 click setup-solo
 wait_until frame --timeout-ms 20000
+scroll_until main-scroll home-tp-000222333 --dy 1200 --max-steps 4
 wait_until home-tp-000222333 --timeout-ms 20000
 assert home-tp-000222333 --visible --screenshot
 wait_until home-tp-000444555 --timeout-ms 20000

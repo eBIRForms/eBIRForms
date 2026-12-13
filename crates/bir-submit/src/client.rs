@@ -2591,6 +2591,8 @@ mod tests {
             "tin_needs_fix",
             "account_banned",
             "account_practice",
+            "tin_view_only",
+            "tin_share_ended",
             "return_mismatch",
         ] {
             let body = json!({"error": {"code": code, "class": "ours", "message": "x"}});
