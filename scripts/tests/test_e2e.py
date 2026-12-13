@@ -2213,13 +2213,16 @@ class AccountsMockTests(unittest.TestCase):
         base = {"v": 1, "recipes": [{"name": "one", "file": "one.wants"}]}
         self.assertFalse(E2E.suite_needs_mock_accounts(base))
         for key, value in (("accounts", "mock"), ("plant", "solo-fixture"), ("mock_relay", True),
-                           ("runner_mock_relay", True), ("mock_counts", {"ticket_posts": 0, "submission_posts": 0}),
-                           ("mock_seed_tins", [["account-a@example.com", "123456789", "SEEDED"]]),
-                           ("mock_approve_added_tins", True), ("runner_mock_relay_failure", "none")):
+                           ("runner_mock_relay", True), ("mock_counts", {"ticket_posts": 0, "submission_posts": 0})):
             with self.subTest(key=key):
                 self.assertTrue(E2E.suite_needs_mock_accounts({**base, key: value}))
-        for key, value in (("accounts", None), ("accounts", []), ("plant", ""), ("mock_relay", False),
-                           ("mock_counts", {}), ("mock_seed_tins", []), ("runner_mock_relay_failure", "")):
+        for key, value in (("mock_seed_tins", [["account-a@example.com", "123456789", "SEEDED"]]),
+                           ("mock_approve_added_tins", True), ("runner_mock_relay_failure", "none")):
+            with self.subTest(key=key, value=value):
+                self.assertFalse(E2E.suite_needs_mock_accounts({**base, key: value}))
+        for key, value in (("accounts", None), ("accounts", []), ("plant", None), ("plant", ""),
+                           ("mock_relay", None), ("mock_relay", False), ("runner_mock_relay", None),
+                           ("runner_mock_relay", False), ("mock_counts", None), ("mock_counts", {})):
             with self.subTest(key=key, value=value):
                 self.assertFalse(E2E.suite_needs_mock_accounts({**base, key: value}))
         for key in ("accounts", "needs_accounts"):
@@ -2241,6 +2244,41 @@ class AccountsMockTests(unittest.TestCase):
             self.assertIn("plain-code", out.getvalue())
             self.assertIn("never a password, PIN, passcode, secret, token, code box", out.getvalue())
 
+    def test_an_owner_pin_typed_in_smoke_sign_up_fails_check(self):
+        source = ROOT / "agent-recipes" / "e2e"
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(source, Path(folder) / "e2e")
+            copied = Path(folder) / "e2e"
+            sign_up = copied / "sign-up.wants"
+            sign_up.write_text(sign_up.read_text(encoding="utf-8") + "type set-pin-first $owner_pin\n",
+                               encoding="utf-8")
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(copied / "smoke.json"), "missing-gpui-agent"), 1)
+            self.assertIn("sign-up", out.getvalue())
+            self.assertIn("never a password, PIN, passcode, secret, token, code box", out.getvalue())
+
+    def test_check_smoke_in_test_mode_skips_mock_only_entries(self):
+        suite = ROOT / "agent-recipes" / "e2e" / "smoke.json"
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdout", out):
+            self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", accounts="test"), 0)
+        self.assertIn("0 problem(s)", out.getvalue())
+
+    def test_entries_restricted_to_test_are_judged_with_the_gate_email_rule(self):
+        suite = {"v": 1, "recipes": [{"name": "one", "file": "one.wants"}]}
+        for modes in ("test", ["mock", "test"]):
+            with self.subTest(modes=modes):
+                entry = {"name": "one", "file": "one.wants", "accounts": modes}
+                self.assertEqual(E2E.entry_check_accounts(suite, entry), "test")
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "sign-in.wants", "type gate-email other@example.com\n")
+            suite_path = write(folder, "test-mode.json", json.dumps({"v": 1, "recipes": [
+                {"name": "sign-in", "file": "sign-in.wants", "sign_in": True, "accounts": ["mock", "test"]}]}))
+            loaded = E2E.load_suite(str(suite_path))
+            problems = "\n".join(E2E.check_suite(loaded, infer_entry_modes=True))
+            self.assertIn("--accounts test signs in only as jane@buwiz.com", problems)
+
     def test_suite_level_accounts_mode_values_validate(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "one.wants", "wait_until --timeout-ms 100 gate-root\n")
@@ -2253,14 +2291,28 @@ class AccountsMockTests(unittest.TestCase):
                     problems = "\n".join(E2E.check_suite({**suite, "accounts": value}))
                     self.assertIn('suite "accounts" is one of bypass, mock, test', problems)
 
-    def test_a_required_entry_skipped_for_its_accounts_mode_is_a_preflight_problem(self):
+    def test_smoke_real_prelaunch_check_passes_in_bypass(self):
+        suite = E2E.load_suite("smoke")
+        self.assertEqual(E2E.check_suite(suite, feature_check=None, extra_params={}, accounts="bypass"), [])
+
+    def test_bypass_refuses_when_every_entry_selected_after_only_is_mock_only(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "mock-only.wants", "wait_until --timeout-ms 100 gate-code-boxes\n")
-            suite = suite_of(folder, [{"name": "mock-only", "file": "mock-only.wants", "required": True,
-                                       "accounts": "mock", "sign_in": True}])
-            problems = "\n".join(E2E.check_suite(suite, feature_check=None, accounts="bypass"))
-            self.assertIn("required entry would be skipped: needs --accounts mock", problems)
-            self.assertEqual(E2E.check_suite(suite, feature_check=None, accounts="mock"), [])
+            write(folder, "plain.wants", "wait_until --timeout-ms 100 frame\n")
+            suite = write(folder, "selected.json", json.dumps({"v": 1, "recipes": [
+                {"name": "mock-a", "file": "mock-only.wants", "accounts": "mock", "sign_in": True},
+                {"name": "mock-b", "file": "mock-only.wants", "accounts": "mock", "sign_in": True},
+                {"name": "plain", "file": "plain.wants"}]}))
+            loaded = E2E.load_suite(str(suite))
+            self.assertEqual(E2E.selected_accounts_skips(loaded, "bypass"), [])
+            self.assertEqual(len(E2E.selected_accounts_skips(loaded, "bypass", only=["mock-a", "mock-b"])), 2)
+            err = io.StringIO()
+            with mock.patch.object(sys, "stderr", err):
+                code = E2E.main(["macos", str(suite), "--accounts", "bypass", "--no-launch",
+                                 "--only", "mock-a", "--only", "mock-b"])
+            self.assertEqual(code, 2)
+            self.assertIn("every selected entry would be skipped in --accounts bypass", err.getvalue())
+            self.assertIn("mock-a: needs --accounts mock", err.getvalue())
 
     def test_a_mock_only_suite_refuses_a_bypass_run_before_launch(self):
         suite = ROOT / "agent-recipes" / "e2e" / "android-device-proofs-suite.json"

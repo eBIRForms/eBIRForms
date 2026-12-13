@@ -1371,15 +1371,15 @@ def valid_account_modes(value):
 
 
 def suite_needs_mock_accounts(suite):
-    """Whether a suite-level key makes its recipes part of the loopback-mock mode.
+    """Whether a suite-level key forces the loopback-mock mode for its recipes.
 
-    Only a present, meaningful value counts: null, false, an empty string/list/map, or an entry-level mode marker does
-    not relax anything for the suite's other entries.
+    Only keys that make the runtime use mock state count: seeds, auto-approval and the relay failure shape are ignored
+    outside a mock run, so they cannot relax the secret-entry rule for the suite's plain entries. Null, false and
+    empty values are not markers.
     """
     return bool(account_modes_only_mock(suite.get("accounts")) or
                 suite.get("plant") or suite.get("mock_relay") is True or suite.get("runner_mock_relay") is True or
-                suite.get("mock_counts") or suite.get("mock_seed_tins") or
-                suite.get("mock_approve_added_tins") is True or suite.get("runner_mock_relay_failure"))
+                suite.get("mock_counts"))
 
 
 def entry_check_accounts(suite, entry):
@@ -1387,8 +1387,9 @@ def entry_check_accounts(suite, entry):
 
     Suite-level mock keys apply to every entry. Without them, only an entry whose `accounts` filter and
     `needs_accounts` note leave mock as its only runnable mode may use the runner's mock fixtures and their narrow
-    secret-entry exceptions; an unmarked entry can run in a non-mock mode, so it is judged by the strict non-mock
-    rule even when another entry of the suite is mock-only.
+    secret-entry exceptions; an entry restricted to test (or test plus mock) is judged by the production-account
+    gate-email rule, and an unmarked entry can run in bypass, so it is judged by the strict bypass rule even when
+    another entry of the suite is mock-only.
     """
     if suite_needs_mock_accounts(suite) or entry.get("runner") in RUNNER_STEPS:
         return "mock"
@@ -1399,6 +1400,8 @@ def entry_check_accounts(suite, entry):
             modes &= named
     if modes == {"mock"}:
         return "mock"
+    if "test" in modes and "bypass" not in modes:
+        return "test"
     return "bypass"
 
 
@@ -1409,12 +1412,20 @@ def check_accounts_mode(suite, accounts):
     return accounts
 
 
+def accounts_filter_skip_reason(entry, accounts):
+    """The skip reason an `accounts` mode filter gives, or None."""
+    if account_mode_applies(entry, accounts):
+        return None
+    wanted = entry.get("accounts")
+    wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
+    return f"needs --accounts {wanted_text}"
+
+
 def entry_accounts_skip_reason(entry, accounts):
     """The accounts-mode reason plan_entry would skip `entry`, or None. Invalid mode shapes are validated elsewhere."""
-    if not account_mode_applies(entry, accounts):
-        wanted = entry.get("accounts")
-        wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
-        return f"needs --accounts {wanted_text}"
+    filtered = accounts_filter_skip_reason(entry, accounts)
+    if filtered:
+        return filtered
     needed_accounts = entry.get("needs_accounts")
     if isinstance(needed_accounts, str):
         modes = [needed_accounts]
@@ -1428,6 +1439,30 @@ def entry_accounts_skip_reason(entry, accounts):
     if modes and accounts not in modes:
         return "needs --accounts " + " or --accounts ".join(modes)
     return None
+
+
+def runtime_accounts_skip_reason(entry, accounts):
+    """The accounts-mode reason the runtime skips `entry`, including the runner steps' mock-only boundary."""
+    if entry.get("runner") and accounts != "mock":
+        return f"runner step {entry['runner']}: needs --accounts mock"
+    return entry_accounts_skip_reason(entry, accounts)
+
+
+def selected_accounts_skips(suite, accounts, only=()):
+    """The selected entries the accounts mode skips, when every entry selected after `--only` is one of them."""
+    selected = []
+    skipped = []
+    for index, entry in enumerate(suite.get("recipes", []), 1):
+        name = entry.get("name") or f"recipe {index}"
+        if only and entry.get("name") not in only:
+            continue
+        selected.append(name)
+        reason = runtime_accounts_skip_reason(entry, accounts)
+        if reason:
+            skipped.append(f"{name}: {reason}")
+    if selected and len(skipped) == len(selected):
+        return skipped
+    return []
 
 
 def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass",
@@ -1515,12 +1550,15 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
             problems.append(f"{where}: accounts names an unknown accounts mode")
         if infer_entry_modes:
-            entry_accounts = accounts if accounts != "bypass" else entry_check_accounts(suite, entry)
+            if accounts == "bypass":
+                entry_accounts = entry_check_accounts(suite, entry)
+                mode_skip = None
+            else:
+                entry_accounts = accounts
+                mode_skip = entry_accounts_skip_reason(entry, accounts)
         else:
             entry_accounts = accounts
-        mode_skip = None if infer_entry_modes else entry_accounts_skip_reason(entry, accounts)
-        if mode_skip and feature_check != "static" and entry.get("required"):
-            problems.append(f"{where}: required entry would be skipped: {mode_skip}")
+            mode_skip = entry_accounts_skip_reason(entry, accounts)
         runner_step = entry.get("runner")
         if runner_step is not None:
             if mode_skip:
@@ -3680,10 +3718,14 @@ def run(args):
     if not hasattr(args, "accounts"):
         args.accounts = "bypass"
     account_params = mock_account_params() if args.accounts == "mock" else {}
-    suite_mode_skip = entry_accounts_skip_reason(suite, args.accounts) \
+    suite_mode_skip = accounts_filter_skip_reason(suite, args.accounts) \
         if suite.get("accounts") is None or valid_account_modes(suite.get("accounts")) else None
     if suite_mode_skip:
         raise SuiteError(f"the suite cannot run in --accounts {args.accounts}: it {suite_mode_skip}")
+    mode_skips = selected_accounts_skips(suite, args.accounts, only=args.only)
+    if mode_skips:
+        raise SuiteError(f"every selected entry would be skipped in --accounts {args.accounts}: " +
+                         "; ".join(mode_skips))
     problems = check_suite(suite, feature_check=None, extra_params=account_params, accounts=args.accounts)
     if problems:
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
