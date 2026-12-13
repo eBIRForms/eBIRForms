@@ -737,21 +737,20 @@ fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
 
 fn string_list(row: &Value, one: &str, many: &str) -> Vec<String> {
     let mut out: Vec<String> = row
+        .get(one)
+        .and_then(Value::as_str)
+        .map(|value| vec![value.to_string()])
+        .unwrap_or_default();
+    for value in row
         .get(many)
         .and_then(Value::as_array)
-        .map(|rows| {
-            rows.iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
-    if out.is_empty() {
-        out = row
-            .get(one)
-            .and_then(Value::as_str)
-            .map(|v| vec![v.to_string()])
-            .unwrap_or_default();
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if !out.iter().any(|seen| seen == value) {
+            out.push(value.to_string());
+        }
     }
     out
 }
