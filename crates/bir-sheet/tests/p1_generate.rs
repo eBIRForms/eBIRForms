@@ -27,6 +27,61 @@ fn slugs() -> Vec<String> {
     out
 }
 
+fn oracle_writer_map(writers: &serde_json::Value) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut insert = |cell: Option<&str>, key: Option<&str>| {
+        if let (Some(cell), Some(key)) = (cell, key)
+            && !cell.is_empty()
+            && !key.is_empty()
+        {
+            out.insert(cell.to_string(), key.to_string());
+        }
+    };
+    if let Some(rows) = writers.get("joins").and_then(|rows| rows.as_array()) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(|v| v.as_str());
+            for cell in row
+                .get("html_id")
+                .and_then(|v| v.as_str())
+                .into_iter()
+                .chain(
+                    row.get("html_ids")
+                        .and_then(|v| v.as_array())
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|v| v.as_str()),
+                )
+            {
+                insert(Some(cell), key);
+            }
+        }
+    }
+    if let Some(rows) = writers.get("money_joins").and_then(|rows| rows.as_array()) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(|v| v.as_str());
+            for name in [
+                "peso_html_id",
+                "cent_html_id",
+                "decimal_html_id",
+                "peso_html_ids",
+                "cent_html_ids",
+                "decimal_html_ids",
+            ] {
+                match row.get(name) {
+                    Some(serde_json::Value::String(cell)) => insert(Some(cell), key),
+                    Some(serde_json::Value::Array(cells)) => {
+                        for cell in cells.iter().filter_map(|v| v.as_str()) {
+                            insert(Some(cell), key);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
+}
+
 fn converted(slug: &str) -> (SheetData, sheetdoc::SheetDoc) {
     let empty = BTreeMap::new();
     let html = filled_document(slug, &empty).unwrap();
@@ -38,20 +93,7 @@ fn converted(slug: &str) -> (SheetData, sheetdoc::SheetDoc) {
     };
     let static_html = staticize(&html);
     let writers = merged_writer_cells_json(slug).expect("merged writer-cells");
-    let mut writer_map = BTreeMap::new();
-    for row in writers
-        .get("joins")
-        .and_then(|rows| rows.as_array())
-        .into_iter()
-        .flatten()
-    {
-        if let (Some(key), Some(cell)) = (
-            row.get("writer_key").and_then(|v| v.as_str()),
-            row.get("html_id").and_then(|v| v.as_str()),
-        ) {
-            writer_map.insert(cell.to_string(), key.to_string());
-        }
-    }
+    let writer_map = oracle_writer_map(&writers);
     let input_html =
         fs::read_to_string(root().join("html-frozen").join(slug).join("index.html")).unwrap();
     let data = convert(slug, &static_html, &input_html, &writers).unwrap();
@@ -85,6 +127,41 @@ fn generated_sheets_match_or_check() {
     if regenerate {
         eprintln!("generated {} sheets", changed.len());
     }
+}
+
+#[test]
+fn money_join_targets_carry_writer_key_metadata() {
+    let mut targets = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        let cells: BTreeMap<_, _> = data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells)
+            .map(|cell| (cell.id.as_str(), cell))
+            .collect();
+        for join in &data.writer_cells.money_joins {
+            for money_cells in &join.cells {
+                for id in [
+                    Some(money_cells.peso_html_id.as_str()),
+                    money_cells.cent_html_id.as_deref(),
+                    money_cells.decimal_html_id.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    targets += 1;
+                    assert_eq!(
+                        cells.get(id).map(|cell| cell.writer_key.as_str()),
+                        Some(join.writer_key.as_str()),
+                        "{slug}: money target {id} lost its writer key"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(targets, 1144, "money join target inventory");
 }
 
 #[test]

@@ -356,8 +356,27 @@ fn page_rule_scale_and_placement_match_print_html_numbers() {
     assert_eq!(transform[1], 0.0);
     assert_eq!(transform[2], 0.0);
     assert!((transform[3] - 0.8780876068376068).abs() < 1e-12);
-    assert!((transform[4] - 28.94519230769231).abs() < 1e-12);
-    assert_eq!(transform[5], 10.0);
+    assert!((transform[4] - 29.25).abs() < 1e-12);
+    assert_eq!(transform[5], 9.75);
+}
+
+#[test]
+fn page_fit_offsets_land_on_the_css_pixel_grid() {
+    for (paper, page) in [
+        ((595.28, 841.89), (612.0, 936.0)),
+        ((595.28, 841.89), (595.28, 841.89)),
+    ] {
+        let transform = page_fit_transform(paper.0, paper.1, page.0, page.1).expect("page fit");
+        for offset in [transform[4], transform[5]] {
+            let units = offset / 0.75;
+            assert!(
+                (units - units.round()).abs() < 1e-9,
+                "offset {offset} is not on the 0.75 pt grid"
+            );
+        }
+    }
+    let folio = page_fit_transform(595.28, 841.89, 612.0, 936.0).expect("folio fit");
+    assert_eq!([folio[4], folio[5]], [29.25, 9.75]);
 }
 
 #[test]
