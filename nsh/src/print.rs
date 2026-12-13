@@ -1551,6 +1551,12 @@ fn filled_sheet_for(form: &str, html: &str) -> Result<bir_sheet::FilledSheet, St
         .map_err(|error| format!("The committed sheet {slug} could not be read: {error}"))?;
     let mut filled = bir_sheet::FilledSheet::empty(&data);
     let parsed = crate::sheetdoc::parse_with_writers(html, &Default::default());
+    if parsed.unread.is_some() {
+        return Err(
+            "The printed document has continuation, receipt, or warning content that the committed sheet does not carry yet."
+                .to_owned(),
+        );
+    }
     attach_html_values(&mut filled, parsed);
     Ok(filled)
 }
@@ -4390,6 +4396,17 @@ mod tests {
                 && cell.x + cell.w <= page.width + 0.01
                 && cell.y + cell.h <= page.height + 0.01
         }));
+    }
+
+    #[test]
+    fn committed_sheet_ops_refuse_running_html_the_data_does_not_carry() {
+        let html = oracle_sheet("2307-2018", &[]).replacen(
+            "<div class=\"page",
+            "<div class=\"test-send-warning\">Test send: not filed.</div><div class=\"page",
+            1,
+        );
+        let error = sheet_ops_document_for("2307", &html).expect_err("running HTML refuses");
+        assert!(error.contains("does not carry yet"), "{error}");
     }
 
     #[test]
