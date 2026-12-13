@@ -401,14 +401,15 @@ fn add_merge_notice(
         .and_then(|value| value.as_object().cloned())
         .unwrap_or_default();
     for loss in losses {
-        notice.insert(
-            loss.field.clone(),
+        // A dropped value still waiting to be seen keeps its place: merging
+        // over it unseen would hide what the device gave up first.
+        notice.entry(loss.field.clone()).or_insert_with(|| {
             serde_json::json!({
                 "kind": "merge",
                 "dropped": loss.dropped,
                 "kept": loss.kept,
-            }),
-        );
+            })
+        });
     }
     crate::account_details::memory_notice_write(conn, tin, Some(&Value::Object(notice)))
 }
@@ -471,6 +472,20 @@ pub fn merge_rows_for_root(
         }
     }
     for row in rows {
+        // Details live on the account's own rows. A row another account owns
+        // approved, or one carrying a live share, is never written and never
+        // merged from: its details are not the signed-in account's to keep.
+        // Any memory and queued write it earned while it was still the
+        // account's own goes with the row's change of state, so nothing the
+        // device typed there is sent where it no longer belongs.
+        if row.owned_elsewhere || row.shared.is_some() {
+            let branch = crate::tax_profile::normalize_branch_code(row.key.branch())
+                .unwrap_or_else(|_| row.key.branch().to_owned());
+            let tin = format!("{}{}", row.key.root(), branch);
+            crate::account_details::memory_drop(conn, &tin)?;
+            crate::account_details::outbox_drop(conn, &tin)?;
+            continue;
+        }
         let branch = match crate::tax_profile::normalize_branch_code(row.key.branch()) {
             Ok(code) => code,
             Err(_) => continue,
@@ -533,6 +548,10 @@ pub fn enqueue_details_write(conn: &rusqlite::Connection, tin: &str) -> Result<b
         local.taxpayer_type = memory.base.taxpayer_type.clone();
     }
     if local == memory.base {
+        // A value typed and then changed back while its write still waited
+        // leaves the row holding the middle value: the write would send what
+        // the profile no longer says. The drop matches merge_one_row's.
+        crate::account_details::outbox_drop(conn, tin)?;
         return Ok(false);
     }
     // A change the account would only ever carry as its last agreed value is
@@ -544,6 +563,7 @@ pub fn enqueue_details_write(conn: &rusqlite::Connection, tin: &str) -> Result<b
         if !refusals.is_empty() {
             add_refusal_notice(conn, tin, &refusals)?;
         }
+        crate::account_details::outbox_drop(conn, tin)?;
         return Ok(false);
     }
     outbox_upsert(conn, tin, &local, memory.version)?;
@@ -1257,6 +1277,155 @@ mod tests {
         let queued = outbox_list(db.connection()).unwrap();
         assert_eq!(queued.len(), 1, "the re-applied value queues a fresh write");
         assert_eq!(queued[0].1.zip_code.as_deref(), Some("1111"));
+    }
+
+    /// A change typed and then changed back while its write still waited
+    /// sends nothing: offline 1100 -> 1111 -> 1100 leaves the outbox empty.
+    #[test]
+    fn a_shared_or_owned_elsewhere_row_queues_nothing() {
+        let db = open();
+        // The row starts as the account's own: memory exists and a typed
+        // address queues.
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Shared Co",
+            full_details(),
+            7,
+        )];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        crate::db::taxpayers::write_profile_keys_pub(
+            db.connection(),
+            "12345678900000",
+            &[(
+                "registered_address",
+                serde_json::Value::from("45 Shared Lane"),
+            )],
+        )
+        .unwrap();
+        assert!(enqueue_after_save(&db, "12345678900000").unwrap());
+        assert_eq!(outbox_list(db.connection()).unwrap().len(), 1);
+
+        // The list then reports a live share on the row: memory and the
+        // queued write go with it, and nothing typed there queues again.
+        let mut row = row_with_details("123456789", "00000", "Shared Co", full_details(), 8);
+        row.shared = Some(bir_submit::tins::SharedAccess {
+            role: bir_submit::tins::ShareRole::File,
+            since: None,
+        });
+        merge_rows_for_root(db.connection(), &[&row]).unwrap();
+        assert!(memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .is_none());
+        assert!(outbox_list(db.connection()).unwrap().is_empty());
+        assert!(!enqueue_after_save(&db, "12345678900000").unwrap());
+
+        // A row another account owns approved behaves the same.
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Shared Co",
+            full_details(),
+            7,
+        )];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .is_some());
+        let mut row = row_with_details("123456789", "00000", "Shared Co", full_details(), 8);
+        row.owned_elsewhere = true;
+        merge_rows_for_root(db.connection(), &[&row]).unwrap();
+        assert!(memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .is_none());
+        assert!(!enqueue_after_save(&db, "12345678900000").unwrap());
+    }
+
+    #[test]
+    fn a_value_changed_back_before_the_write_queues_nothing() {
+        let db = open();
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(
+            memory_read(db.connection(), "12345678900000")
+                .unwrap()
+                .unwrap()
+                .base
+                .zip_code
+                .as_deref(),
+            Some("1100")
+        );
+        // Offline: type 1111, queue the write.
+        crate::db::taxpayers::write_profile_keys_pub(
+            db.connection(),
+            "12345678900000",
+            &[("zip_code", serde_json::Value::from("1111"))],
+        )
+        .unwrap();
+        assert!(enqueue_after_save(&db, "12345678900000").unwrap());
+        assert_eq!(outbox_list(db.connection()).unwrap().len(), 1);
+        // Still offline: change it back to what the account already has.
+        crate::db::taxpayers::write_profile_keys_pub(
+            db.connection(),
+            "12345678900000",
+            &[("zip_code", serde_json::Value::from("1100"))],
+        )
+        .unwrap();
+        assert!(
+            !enqueue_after_save(&db, "12345678900000").unwrap(),
+            "no change against the base queues no write"
+        );
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "the middle value's queued write is gone: the drain sends nothing"
+        );
+    }
+
+    /// A second both-changed merge of one field must not overwrite the first
+    /// dropped value before it is seen.
+    #[test]
+    fn an_unseen_dropped_value_survives_a_second_merge() {
+        let db = open();
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            full_details(),
+            7,
+        )];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        // The device changes ZIP to 1111; the account moves to 1600.
+        crate::db::taxpayers::write_profile_keys_pub(
+            db.connection(),
+            "12345678900000",
+            &[("zip_code", serde_json::Value::from("1111"))],
+        )
+        .unwrap();
+        let mut moved = full_details();
+        moved["zip_code"] = json!("1600");
+        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", moved, 8)];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        // Before the person acts, the account moves again; the device's value
+        // is still the unwritten 1111 and the merge fires a second time.
+        let mut moved = full_details();
+        moved["zip_code"] = json!("1200");
+        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", moved, 9)];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        let memory = memory_read(db.connection(), "12345678900000")
+            .unwrap()
+            .unwrap();
+        let notice = memory.notice.expect("a merge notice waits");
+        assert_eq!(
+            notice["zip_code"]["dropped"].as_str(),
+            Some("1111"),
+            "the first dropped value is kept until seen, not overwritten"
+        );
     }
 
     /// A value that never parses as a type answers false and writes nothing.
