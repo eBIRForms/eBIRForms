@@ -8,7 +8,7 @@ fn main() {
     std::process::exit(2);
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", debug_assertions))]
 mod proof {
     use std::path::PathBuf;
     use std::process::ExitCode;
@@ -82,7 +82,9 @@ mod proof {
             .iter()
             .map(|page| {
                 bir_sheet::raster::rasterize_page(page, RASTER_PRINT_DPI)
-                    .map_err(|error| format!("The native raster page could not be painted: {error}"))
+                    .map_err(|error| {
+                        format!("The native raster page could not be painted: {error}")
+                    })
                     .and_then(nsh_app_ebirforms::raster_sheet_image_for_test)
             })
             .collect()
@@ -254,7 +256,15 @@ mod proof {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", debug_assertions))]
 fn main() -> std::process::ExitCode {
     proof::run()
+}
+
+#[cfg(all(target_os = "linux", not(debug_assertions)))]
+fn main() {
+    eprintln!(
+        "linux-print-proof is a development proof binary and is unavailable in release builds"
+    );
+    std::process::exit(2);
 }

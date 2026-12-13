@@ -88,7 +88,7 @@ test("the zoom buttons step by 5%, and 100% and Fit width reset", async () => {
 });
 
 test("Fit width says the canvas percent that shows, and the steps start from it", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  const app = await open(DEMO, { width: 940, height: 900, platform: "linux" });
   await app.waitFor("id:print-sheet-1");
   /** Opens the info popover, reads the line, and closes it again with its trigger. */
   const showing = async (line: string) => {
@@ -107,7 +107,7 @@ test("Fit width says the canvas percent that shows, and the steps start from it"
 });
 
 test("the PageOps canvas mounts the sheet, asks for the data at each revision, and counts one load", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  const app = await open(DEMO, { width: 940, height: 900, platform: "linux" });
   await app.waitFor("id:print-sheet-1");
   expect(app.shows("id:print-form-guide")).toBe(true);
   expect(app.texts()).toContain("asked: ops");
@@ -119,7 +119,7 @@ test("the PageOps canvas mounts the sheet, asks for the data at each revision, a
 });
 
 test("a PageOps failure says why; there is no web-view or raster fallback", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "no-doc" } } });
+  const app = await open(DEMO, { width: 940, height: 900, platform: "linux", host: { params: { mode: "no-doc" } } });
   await app.waitFor("id:print-window");
   await app.waitFor("text:/The sheet did not load: The preview is closed/");
   expect(app.shows("id:print-sheet-1")).toBe(false);
@@ -127,7 +127,7 @@ test("a PageOps failure says why; there is no web-view or raster fallback", asyn
 });
 
 test("a failed revision clears the sheet it replaces instead of showing stale values", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "fail-revision" } } });
+  const app = await open(DEMO, { width: 940, height: 900, platform: "linux", host: { params: { mode: "fail-revision" } } });
   await app.waitFor("id:print-sheet-1");
   await app.press("id:pd-revise");
   await app.waitFor("text:/The sheet did not load: The preview is closed/");
@@ -136,7 +136,7 @@ test("a failed revision clears the sheet it replaces instead of showing stale va
 });
 
 test("desktop: the Form guide switch is there, off by default, and presses on", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  const app = await open(DEMO, { width: 940, height: 900, platform: "linux" });
   await app.waitFor("id:print-window");
   expect(app.shows("id:print-form-guide")).toBe(true);
   await app.press("id:print-form-guide");
@@ -152,7 +152,7 @@ test("phone: no Form guide switch (the preview's click-to-focus is a desktop thi
 test("desktop: with the form guide OFF a canvas press focuses nothing; toggled ON, a press on a mapped cell focuses it", async () => {
   // The demo fixture registers its own bridge inside the app's engine (a test file's module state never
   // crosses into it) and logs every focus with the button calls, as `focus 0:0` for the demo cell's row.
-  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  const app = await open(DEMO, { width: 940, height: 900, platform: "linux" });
   await app.waitFor("id:print-sheet-1");
   // OFF by default: pressing the sheet does nothing at all.
   await app.press("id:print-sheet-1");
