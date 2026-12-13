@@ -153,11 +153,19 @@ pub(crate) fn placement_for(metrics: PrinterMetrics, page: &PageOps, dpi: f64) -
     let scale_pt = dpi / 72.0;
     let content_width = ((page.size_pt[0] - 2.0 * SAFETY_PT).max(1.0) * scale_pt).max(1.0);
     let content_height = ((page.size_pt[1] - 2.0 * SAFETY_PT).max(1.0) * scale_pt).max(1.0);
-    let scale = (f64::from(metrics.printable_width) / content_width)
-        .min(f64::from(metrics.printable_height) / content_height)
-        .min(1.0);
-    let width = (page.size_pt[0] * scale_pt * scale).ceil().max(1.0) as i32;
-    let height = (page.size_pt[1] * scale_pt * scale).ceil().max(1.0) as i32;
+    let page_width = (page.size_pt[0] * scale_pt).max(1.0);
+    let page_height = (page.size_pt[1] * scale_pt).max(1.0);
+    let content_fits = f64::from(metrics.printable_width) >= content_width
+        && f64::from(metrics.printable_height) >= content_height;
+    let scale = if content_fits {
+        1.0
+    } else {
+        (f64::from(metrics.printable_width) / page_width)
+            .min(f64::from(metrics.printable_height) / page_height)
+            .min(1.0)
+    };
+    let width = (page_width * scale).ceil().max(1.0) as i32;
+    let height = (page_height * scale).ceil().max(1.0) as i32;
     let (x, y) = if scale < 1.0 {
         (
             ((metrics.physical_width - width) as f64 / 2.0).floor() as i32 - metrics.offset_x,
@@ -677,9 +685,9 @@ mod tests {
         hard_margin.offset_x = 300;
         hard_margin.offset_y = 300;
         let fit = placement_for(hard_margin, &a4_page(), 600.0);
-        assert!((fit.scale - 0.9096787651230706).abs() < 0.0000000001);
-        assert_eq!((fit.width, fit.height), (4513, 6383));
-        assert_eq!((fit.x, fit.y), (-76, 16));
+        assert!((fit.scale - 0.879115710253998).abs() < 0.0000000001);
+        assert_eq!((fit.width, fit.height), (4361, 6168));
+        assert_eq!((fit.x, fit.y), (0, 124));
         assert_eq!(
             page_dimensions_px(&a4_page(), 600.0 * fit.scale),
             (fit.width as u32, fit.height as u32)
