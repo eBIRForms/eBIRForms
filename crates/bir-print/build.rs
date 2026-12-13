@@ -48,6 +48,7 @@ const SLUGS: &[&str] = &[
     "2200p-2020",
     "2200a-2020",
     "2200t-2020",
+    "2307-2018",
 ];
 
 fn asset_names(html: &str) -> Vec<String> {

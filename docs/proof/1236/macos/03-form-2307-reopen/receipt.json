@@ -1,0 +1,266 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:9bf29fb8cffa0b63",
+ "session_reused": true,
+ "elapsed_ms": 10403,
+ "screenshots": [
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/03-form-2307-reopen/slice-2-shots/009-payee-4.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/03-form-2307-reopen/slice-2-shots/022-exp-5.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/03-form-2307-reopen/slice-2-shots/040-sig-5.png",
+   "ok": true
+  }
+ ],
+ "recipe": "form-2307-reopen.json",
+ "steps": [
+  {
+   "id": "frame",
+   "ok": true,
+   "elapsed_ms": 58
+  },
+  {
+   "id": "filings",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 485
+  },
+  {
+   "id": "search",
+   "ok": true,
+   "elapsed_ms": 21
+  },
+  {
+   "id": "row",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 414
+  },
+  {
+   "id": "form",
+   "ok": true,
+   "elapsed_ms": 34
+  },
+  {
+   "id": "open-payee",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 404
+  },
+  {
+   "id": "wait-tin",
+   "ok": true,
+   "elapsed_ms": 53
+  },
+  {
+   "id": "payee-0",
+   "ok": true,
+   "elapsed_ms": 53
+  },
+  {
+   "id": "payee-1",
+   "ok": true,
+   "elapsed_ms": 54
+  },
+  {
+   "id": "payee-2",
+   "ok": true,
+   "elapsed_ms": 54
+  },
+  {
+   "id": "payee-3",
+   "ok": true,
+   "elapsed_ms": 49
+  },
+  {
+   "id": "payee-4",
+   "ok": true,
+   "elapsed_ms": 131,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/03-form-2307-reopen/slice-2-shots/009-payee-4.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "payee-5",
+   "ok": true,
+   "elapsed_ms": 53
+  },
+  {
+   "id": "payee-6",
+   "ok": true,
+   "elapsed_ms": 52
+  },
+  {
+   "id": "payee-7",
+   "ok": true,
+   "elapsed_ms": 53
+  },
+  {
+   "id": "open-exp",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1352
+  },
+  {
+   "id": "wait-exp-row",
+   "ok": true,
+   "elapsed_ms": 65
+  },
+  {
+   "id": "exp-row",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 772
+  },
+  {
+   "id": "exp-drawer",
+   "ok": true,
+   "elapsed_ms": 70
+  },
+  {
+   "id": "exp-0",
+   "ok": true,
+   "elapsed_ms": 70
+  },
+  {
+   "id": "exp-1",
+   "ok": true,
+   "elapsed_ms": 70
+  },
+  {
+   "id": "exp-2",
+   "ok": true,
+   "elapsed_ms": 70
+  },
+  {
+   "id": "exp-3",
+   "ok": true,
+   "elapsed_ms": 70
+  },
+  {
+   "id": "exp-4",
+   "ok": true,
+   "elapsed_ms": 70
+  },
+  {
+   "id": "exp-5",
+   "ok": true,
+   "elapsed_ms": 156,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/03-form-2307-reopen/slice-2-shots/022-exp-5.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "exp-done",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 587
+  },
+  {
+   "id": "open-bus",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 885
+  },
+  {
+   "id": "wait-bus-row",
+   "ok": true,
+   "elapsed_ms": 82
+  },
+  {
+   "id": "bus-row",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1268
+  },
+  {
+   "id": "bus-drawer",
+   "ok": true,
+   "elapsed_ms": 95
+  },
+  {
+   "id": "bus-0",
+   "ok": true,
+   "elapsed_ms": 88
+  },
+  {
+   "id": "bus-1",
+   "ok": true,
+   "elapsed_ms": 88
+  },
+  {
+   "id": "bus-2",
+   "ok": true,
+   "elapsed_ms": 74
+  },
+  {
+   "id": "bus-3",
+   "ok": true,
+   "elapsed_ms": 73
+  },
+  {
+   "id": "bus-done",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 606
+  },
+  {
+   "id": "open-sig",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1266
+  },
+  {
+   "id": "wait-sig",
+   "ok": true,
+   "elapsed_ms": 68
+  },
+  {
+   "id": "sig-0",
+   "ok": true,
+   "elapsed_ms": 65
+  },
+  {
+   "id": "sig-1",
+   "ok": true,
+   "elapsed_ms": 66
+  },
+  {
+   "id": "sig-2",
+   "ok": true,
+   "elapsed_ms": 65
+  },
+  {
+   "id": "sig-3",
+   "ok": true,
+   "elapsed_ms": 66
+  },
+  {
+   "id": "sig-4",
+   "ok": true,
+   "elapsed_ms": 65
+  },
+  {
+   "id": "sig-5",
+   "ok": true,
+   "elapsed_ms": 143,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-060458/03-form-2307-reopen/slice-2-shots/040-sig-5.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:0e99724f99c05c00",
+  "fnv1a64:9bf29fb8cffa0b63"
+ ],
+ "split": true,
+ "ok": true
+}

@@ -1,0 +1,145 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1701q-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "press-p2-other-credits",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 254,
+    "y": 742
+   },
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "lit-p2-other-credits",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm1701q:txt61Desc",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-p2-other-credits"
+   ]
+  },
+  {
+   "id": "shot-guide-other-credits",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-p2-other-credits"
+   ]
+  },
+  {
+   "id": "press-p2-item36a",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 542,
+    "y": 214
+   },
+   "needs": [
+    "shot-guide-other-credits"
+   ]
+  },
+  {
+   "id": "lit-p2-item36a",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-frm1701q:txt36A",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-p2-item36a"
+   ]
+  },
+  {
+   "id": "shot-guide-item36a",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-p2-item36a"
+   ]
+  },
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -1200,
+   "needs": [
+    "shot-guide-item36a"
+   ]
+  },
+  {
+   "id": "settle-top",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "press-p1-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 720,
+    "y": 137
+   },
+   "needs": [
+    "settle-top"
+   ]
+  },
+  {
+   "id": "lit-p1-sheets",
+   "op": "wait_until",
+   "target": "fp-highlight-0:3",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-p1-sheets"
+   ]
+  },
+  {
+   "id": "shot-guide-sheets",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-p1-sheets"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "shot-guide-sheets"
+   ]
+  }
+ ]
+}
