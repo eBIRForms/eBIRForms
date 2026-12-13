@@ -5155,6 +5155,7 @@ class RunEntryTests(unittest.TestCase):
                        "allow_send": False, "env": {}}
             result = E2E.run_entry(1, entry, suite, context, None, log, out)
             self.assertEqual(result["status"], "refused")
+            self.assertEqual(result["evidence_folder"], "01-m")
             self.assertIn("plain.wants", result["error"])
 
     def test_a_failed_recipe_reports_its_step_screenshot_and_tree(self):
