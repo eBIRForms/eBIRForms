@@ -18,8 +18,8 @@ use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 pub mod sheetdoc;
 
 use sheetdoc::{
-    SheetDoc, attr, attrs, decls, font_weight, parse_box, parse_line_height, pt, resolve_family,
-    sheet_css, white_space_wraps,
+    SheetDoc, attr, attrs, decls, font_weight, padding_box, parse_box, parse_line_height, pt,
+    resolve_family, sheet_css, white_space_wraps,
 };
 
 /// Convert `html` (already prepared, overridden and staticized) into static
@@ -323,6 +323,21 @@ fn legacy_rule(rule: &RuleData) -> sheetdoc::Rule {
     }
 }
 
+/// The alphabetic baseline of a caption line box from the frozen fonts' hhea
+/// metrics, reproducing the print engine's integer CSS-pixel rounding.
+fn caption_baseline_y(face: &str, size: f64, line_height: f64, line_box_top: f64) -> f64 {
+    let (ascent, descent, units) = match face {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    };
+    let size_px = size * 4.0 / 3.0;
+    let line_px = line_height * 4.0 / 3.0;
+    let ascent_px = (ascent / units * size_px).round();
+    let descent_px = (descent / units * size_px).round();
+    let baseline_px = ((line_px - (ascent_px + descent_px)) / 2.0 + ascent_px).floor();
+    line_box_top + baseline_px * 0.75
+}
+
 fn text_data(text: &sheetdoc::Text) -> TextData {
     TextData {
         id: text.id.clone(),
@@ -342,7 +357,7 @@ fn text_data(text: &sheetdoc::Text) -> TextData {
             _ => TextAlign::Left,
         },
         anchor: TextAnchor::Baseline,
-        anchor_y: crate::model::baseline_y_for_middle(&text.family, text.size, text.mid_y),
+        anchor_y: caption_baseline_y(&text.family, text.size, text.line_height, text.y),
         pivot: text.origin,
         transform: text.transform,
         letter_spacing: text.letter_spacing,
@@ -456,7 +471,15 @@ fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
         id: input.id.clone(),
         name: input.name.clone(),
         max_length: input.maxlength.map(|n| n as u32),
-        inset: input.inset,
+        inset: {
+            let [pad_t, pad_r, pad_b, pad_l] = padding_box(&input.style);
+            [
+                input.inset[0] + pad_t,
+                input.inset[1] + pad_r,
+                input.inset[2] + pad_b,
+                input.inset[3] + pad_l,
+            ]
+        },
         style: InputStyle {
             face: style
                 .get("font-family")
@@ -717,18 +740,53 @@ fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
 
 fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
+    let mut insert = |cell: Option<&str>, key: Option<&str>| {
+        if let (Some(cell), Some(key)) = (cell, key)
+            && !cell.is_empty()
+            && !key.is_empty()
+        {
+            out.insert(cell.to_string(), key.to_string());
+        }
+    };
     if let Some(rows) = writers.get("joins").and_then(Value::as_array) {
         for row in rows {
-            let cell = row
+            let key = row.get("writer_key").and_then(Value::as_str);
+            for cell in row
                 .get("html_id")
                 .and_then(Value::as_str)
-                .unwrap_or_default();
-            let key = row
-                .get("writer_key")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            if !cell.is_empty() && !key.is_empty() {
-                out.insert(cell.to_string(), key.to_string());
+                .into_iter()
+                .chain(
+                    row.get("html_ids")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str),
+                )
+            {
+                insert(Some(cell), key);
+            }
+        }
+    }
+    if let Some(rows) = writers.get("money_joins").and_then(Value::as_array) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(Value::as_str);
+            for name in [
+                "peso_html_id",
+                "cent_html_id",
+                "decimal_html_id",
+                "peso_html_ids",
+                "cent_html_ids",
+                "decimal_html_ids",
+            ] {
+                match row.get(name) {
+                    Some(Value::String(cell)) => insert(Some(cell), key),
+                    Some(Value::Array(cells)) => {
+                        for cell in cells.iter().filter_map(Value::as_str) {
+                            insert(Some(cell), key);
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -1299,4 +1357,70 @@ pub fn conversion_notes(data: &SheetData) -> Vec<String> {
         }
     }
     notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_close(actual: f64, expected: f64) {
+        assert!(
+            (actual - expected).abs() < 1e-9,
+            "actual {actual}, expected {expected}"
+        );
+    }
+
+    #[test]
+    fn caption_baseline_uses_hhea_metrics_and_css_pixel_rounding() {
+        for (face, size, line_height, offset) in [
+            ("Arimo", 10.0, 12.0, 9.0),
+            ("Arimo", 7.9, 9.48, 7.5),
+            ("Arimo", 8.0, 9.6, 7.5),
+            ("Tinos", 7.9, 9.48, 6.75),
+            ("Tinos", 12.0, 14.4, 11.25),
+        ] {
+            assert_close(
+                caption_baseline_y(face, size, line_height, 20.0),
+                20.0 + offset,
+            );
+        }
+    }
+
+    #[test]
+    fn sheetdoc_padded_right_aligned_overflow_field_uses_the_content_box() {
+        let html = r#"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841pt;padding-top:10pt}
+.sheet>.page{transform:scale(1);transform-origin:0 0;margin:0 0 0 0}
+.fi{font-family:Arimo;font-size:8pt;line-height:9.6pt}
+</style></head><body>
+<div class="sheet"><div class="page" style="width:612pt;height:936pt">
+<div class="c f" id="p1c1" style="left:10pt;top:20pt;width:100pt;height:20pt">
+<span class="fi fs" id="p1c1-i" data-name="tiny:amount" data-overflow-of="p1c1" style="inset:1pt 2pt 3pt 4pt;width:94pt;text-align:right;padding-right:2pt;padding-left:4pt;padding-top:1pt;padding-bottom:3pt">123</span>
+</div></div></div></body></html>"#;
+        let doc = sheetdoc::parse(html);
+        let field = &doc.sheets[0].pages[0].fields[0];
+        assert_eq!(field.align, 2);
+        assert_close(field.x, 18.0);
+        assert_close(field.y, 22.0);
+        assert_close(field.w, 88.0);
+        assert_close(field.h, 12.0);
+    }
+
+    #[test]
+    fn input_data_folds_padding_into_the_effective_content_inset() {
+        let style =
+            decls("inset:1pt 2pt 3pt 4pt;text-align:right;padding-right:2pt;padding-left:1pt");
+        let input = ScannedInput {
+            id: "p1c1-i".to_string(),
+            name: "p1c1".to_string(),
+            maxlength: None,
+            inset: parse_box("1pt 2pt 3pt 4pt"),
+            classes: Vec::new(),
+            style,
+            slot_index: None,
+        };
+        let converted = input_data(&input, &sheetdoc::SheetCss::default());
+        assert_eq!(converted.inset, [1.0, 4.0, 3.0, 5.0]);
+        assert_eq!(converted.style.align, TextAlign::Right);
+    }
 }
