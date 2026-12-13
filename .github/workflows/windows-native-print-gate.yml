@@ -68,9 +68,15 @@ jobs:
           $version = Read-PrebuiltPin 'JUST_VERSION'
           if (-not (Install-PinnedPrebuiltTool 'just' $version)) { exit 1 }
 
+      - name: Install Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
       - name: Install Python image dependencies
         shell: pwsh
-        run: python -m pip install --user pillow numpy
+        working-directory: buwiz-forms
+        run: python -m pip install --user --require-hashes -r scripts/windows_gate/requirements.txt
 
       - name: Install pdfium
         shell: pwsh
@@ -80,6 +86,9 @@ jobs:
           New-Item -ItemType Directory -Force target/pdfium | Out-Null
           $archive = 'target/pdfium-win-x64.tgz'
           Invoke-WebRequest -Uri 'https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8206/pdfium-win-x64.tgz' -OutFile $archive -UseBasicParsing
+          $expected = '6b24b1d1247e2471ef90042546ec8500bffc3d6948b03c367bc148e87dd45489'
+          $actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "pdfium archive SHA-256 mismatch: got $actual" }
           tar -xzf $archive -C target/pdfium
           $dll = (Resolve-Path 'target/pdfium/bin/pdfium.dll').Path
           "PDFIUM_DLL=$dll" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
