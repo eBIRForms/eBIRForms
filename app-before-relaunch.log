@@ -1,0 +1,5 @@
+build: app 9fe85625, nsh 901ad805 beside it, tool nsh 0.8.1+hexuria.1 (901ad80), cargo 1.99.0 (5f94df478 2026-08-27), folder <home>/target-1253
+✓ built 3 Rust crates (6.3s, 2 warnings: -v shows them)
+✓ built App.tsx (1.8 MB js, 1.4 MB bytecode, 1.0s)
+✓ built the development host for Windows (2.9s, 2 warnings: -v shows them)
+• Windows (DEVINBOX) connected, build 1

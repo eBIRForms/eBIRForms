@@ -1,0 +1,26 @@
+cargo run --locked -p bir-core --features mock-account --bin mock_account -- --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --tin-mail on
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.97s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running `%USERPROFILE%/target-1253\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --tin-mail on`
+[mock-account] listening on http://127.0.0.1:3008 (auto-approve: true, email sign-in: on, code: •••••••• and up, one per request, code life: 300s, resend after: 300s)
+[mock-account] each email sign-in code is printed below as it is sent ("sign-in code for <email>: <code>")
+[mock-account] DEVELOPMENT ONLY: no passwords; all state disappears on exit
+[mock-account] POST /auth/email/start
+[mock-account] sign-in code for account-a@example.com: ••••••••
+[mock-account] POST /auth/email/verify
+[mock-account] GET /me
+[mock-account] GET /api/tax-profiles
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles/ff71b545-a3b8-4aab-ab76-7540657e746d
+[mock-account] GET /me
+[mock-account] POST /mock-settings
+[mock-account] TIN_MAIL now off
+[mock-account] GET /me
+[mock-account] GET /api/tax-profiles
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles/ff71b545-a3b8-4aab-ab76-7540657e746d
+[mock-account] GET /me
+[mock-account] GET /api/tax-profiles
+error: process didn't exit successfully: `%USERPROFILE%/target-1253\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --tin-mail on` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)

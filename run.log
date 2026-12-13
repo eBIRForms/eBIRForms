@@ -1,0 +1,22 @@
+2026-12-13T01:11:39.721Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --tin-mail on	started	0ms
+2026-12-13T01:11:42.746Z	mock-account	127.0.0.1:3008	listening	3025ms
+2026-12-13T01:11:42.748Z	launch	nsh-run-agent windows <home>\BuwizNsh\agents\e2e-windows-20261213-091138-29628138\bir_data.db	started	0ms
+2026-12-13T01:12:00.877Z	wait	window plane	ready	18126ms
+2026-12-13T01:12:00.880Z	device-marker	<home>\BuwizNsh\agents\e2e-windows-20261213-091138-29628138\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-13T01:12:06.059Z	recipe	sign-in-mock	pass	5089ms
+2026-12-13T01:12:06.114Z	app.info	info	answered	54ms
+2026-12-13T01:12:11.424Z	recipe	profile-shows-address	pass	5300ms
+2026-12-13T01:12:16.869Z	recipe	tax-year	pass	5445ms
+2026-12-13T01:12:16.961Z	recipe	profile-facts	pass	92ms
+2026-12-13T01:12:26.414Z	recipe	return-carries-address	pass	9452ms
+2026-12-13T01:12:26.454Z	runner	mock-tin-mail	mock TIN_MAIL now off	0ms
+2026-12-13T01:12:26.455Z	recipe	tin-mail-off	pass	41ms
+2026-12-13T01:12:26.814Z	stop	app	stopped	187ms
+2026-12-13T01:12:28.833Z	launch	nsh-run-agent windows <home>\BuwizNsh\agents\e2e-windows-20261213-091138-29628138\bir_data.db	started	0ms
+2026-12-13T01:12:45.936Z	wait	window plane after relaunch	ready	17100ms
+2026-12-13T01:12:45.937Z	relaunch	<home>\BuwizNsh\agents\e2e-windows-20261213-091138-29628138	same scratch device and data	0ms
+2026-12-13T01:12:58.745Z	app.info	info	answered	61ms
+2026-12-13T01:12:58.748Z	recipe	after-refresh	pass	32293ms
+2026-12-13T01:12:58.867Z	stop	app	stopped	118ms
+2026-12-13T01:12:59.014Z	stop	mock-account	stopped	146ms
+2026-12-13T01:12:59.022Z	clean	<home>\BuwizNsh\agents\e2e-windows-20261213-091138-29628138	mock device store and scratch database removed	0ms

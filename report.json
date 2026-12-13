@@ -1,0 +1,89 @@
+{
+ "suite": "a5-buwiz-address",
+ "target": "windows",
+ "started": "20261213-091138",
+ "out": "%USERPROFILE%\\proof-logs\\zip1151\\a5rec3-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "9fe85625",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261213-091138-29628138",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261213-091138-29628138\\rooms\\0095fd5c2e38ea119367f5b4089f49e1\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5089,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a1-sign-in-mock.wants",
+   "video": null
+  },
+  {
+   "name": "profile-shows-address",
+   "status": "pass",
+   "ms": 5300,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a5-profile-address.wants",
+   "video": null
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 5445,
+   "note": null,
+   "file": "agent-recipes\\e2e\\tax-year.wants",
+   "video": null
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 92,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a5-profile-facts.wants",
+   "video": null
+  },
+  {
+   "name": "return-carries-address",
+   "status": "pass",
+   "ms": 9452,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a5-return-carries.json",
+   "video": null
+  },
+  {
+   "name": "tin-mail-off",
+   "status": "pass",
+   "ms": 41,
+   "note": null,
+   "file": null
+  },
+  {
+   "name": "after-refresh",
+   "status": "pass",
+   "ms": 32293,
+   "note": null,
+   "file": "agent-recipes\\e2e\\a5-after-refresh.json",
+   "video": null
+  }
+ ]
+}

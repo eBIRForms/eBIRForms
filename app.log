@@ -1,0 +1,11 @@
+build: app 9fe85625, nsh 901ad805 beside it, tool nsh 0.8.1+hexuria.1 (901ad80), cargo 1.99.0 (5f94df478 2026-08-27), folder %USERPROFILE%/target-1253
+✓ built 3 Rust crates (6.5s, 2 warnings: -v shows them)
+✓ built App.tsx (1.8 MB js, 1.4 MB bytecode, 924ms)
+✓ built the development host for Windows (2.6s, 2 warnings: -v shows them)
+• Windows (DEVINBOX) connected, build 1
+Entering debug mode. Use h or ? for help. 
+
+At %USERPROFILE%\AppData\Local\Temp\just-IJ8Mlv\nsh-run-agent.ps1:2050 char:5
++     $code = $LASTEXITCODE
++     ~~~~~~~~~~~~~~~~~~~~~
+[DBG]: PS %USERPROFILE%\repos\wt-1253\nsh>> 
