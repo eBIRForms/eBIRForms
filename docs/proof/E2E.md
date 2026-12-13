@@ -257,7 +257,8 @@ Every machine needs the setup script for its platform. That script installs `jus
 version `Cargo.lock` pins. Each machine then runs one script from `scripts/e2e/machines/`. Each script checks the
 tools, runs `just e2e check smoke`, then the smoke suite with `--allow-send` in the dry-run environment. That smoke
 run is the default bypass mode: mock-only entries are reported `skipped` while the plain entries still run. A run is
-refused before launch only when every entry selected after any `--only` would be skipped for its accounts mode.
+refused before launch when the suite's own `accounts` excludes the mode, or when every entry selected after any
+`--only` would be skipped for its accounts mode; a run that does launch fails when every proof entry was skipped.
 
 | Machine | Script | Needs | Screenshots / recording |
 | --- | --- | --- | --- |
@@ -391,7 +392,9 @@ state.
   `accounts` / `needs_accounts` leaves mock as its only mode. `mock_seed_tins`, `mock_approve_added_tins` and
   `runner_mock_relay_failure` do not force mock and never relax a plain entry. An entry restricted to test, or to
   mock plus test, is judged by the production-account gate-email rule; an unmarked entry is judged by the stricter
-  bypass rule. In an explicit `--accounts mock` or `--accounts test` check, entries that mode would skip are skipped
+  test rule. In an explicit `--accounts mock` or `--accounts test` check, a valid suite-level `accounts` that
+  excludes the mode is one note line instead of per-entry failures (the mode cannot run the suite, so there is
+  nothing to prove; the default bypass check stays the audit), and entries that mode would skip are skipped
   after their files parse; the default bypass check remains a cross-mode audit so mock-only boundaries are still
   validated;
 - a param resolved `after` a step is not used at or before that step;

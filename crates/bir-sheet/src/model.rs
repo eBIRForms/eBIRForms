@@ -26,6 +26,45 @@ fn validate_affine(matrix: [f64; 6], path: &str, errors: &mut Vec<String>) {
     }
 }
 
+fn validate_transformed_page_bounds(
+    page_width: f64,
+    page_height: f64,
+    transform: [f64; 6],
+    paper_width: f64,
+    paper_height: f64,
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    if !(positive(page_width)
+        && positive(page_height)
+        && positive(paper_width)
+        && positive(paper_height))
+        || !transform.iter().copied().all(finite)
+    {
+        return;
+    }
+    let tolerance = 0.25;
+    for (x, y) in [
+        (0.0, 0.0),
+        (page_width, 0.0),
+        (0.0, page_height),
+        (page_width, page_height),
+    ] {
+        let paper_x = transform[0] * x + transform[2] * y + transform[4];
+        let paper_y = transform[1] * x + transform[3] * y + transform[5];
+        if paper_x < -tolerance
+            || paper_y < -tolerance
+            || paper_x > paper_width + tolerance
+            || paper_y > paper_height + tolerance
+        {
+            errors.push(format!(
+                "{path}: transformed page bounds fall outside the paper at corner ({x}, {y}) -> ({paper_x}, {paper_y})"
+            ));
+            return;
+        }
+    }
+}
+
 fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
     match rule {
         RuleData::Rect(rule) => {
@@ -94,18 +133,23 @@ fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>)
             "{path}: text box width and height must be positive together or zero together"
         ));
     }
+    if text.clip && (text.w == 0.0 || text.h == 0.0) {
+        errors.push(format!(
+            "{path}: clipped text requires a positive layout box"
+        ));
+    }
     if text.anchor == TextAnchor::Middle {
         if text.w == 0.0 || text.h == 0.0 {
             errors.push(format!(
                 "{path}: a middle text anchor requires a positive content box"
             ));
+        } else if (text.anchor_y - (text.y + text.h / 2.0)).abs() > 0.01 {
+            errors.push(format!(
+                "{path}: middle anchor_y {} is not the box vertical midpoint {}",
+                text.anchor_y,
+                text.y + text.h / 2.0
+            ));
         }
-        if (text.anchor_y - (text.y + text.h / 2.0)).abs() > 0.01 {
-            errors.push(format!("{path}: a middle text anchor_y must equal y + h/2"));
-        }
-    }
-    if text.clip && (text.w == 0.0 || text.h == 0.0) {
-        errors.push(format!("{path}: clipping requires a positive content box"));
     }
     if text.line_height < 0.0 {
         errors.push(format!("{path}: line_height cannot be negative"));
@@ -186,34 +230,42 @@ fn validate_cell(
             "{path}: hit_box must be finite with positive width and height"
         ));
     }
-    match cell.field_kind {
-        Some(FieldKind::Text)
-            if cell.comb.is_some() || !cell.comb_slots.is_empty() || cell.inputs.is_empty() =>
-        {
-            errors.push(format!(
-                "{path}: text field_kind requires direct inputs and no comb geometry"
-            ));
-        }
-        Some(FieldKind::Comb)
-            if cell.comb.is_none() || cell.comb_slots.is_empty() || !cell.inputs.is_empty() =>
-        {
-            errors.push(format!(
-                "{path}: comb field_kind requires comb slots and no direct inputs"
-            ));
-        }
-        None if cell.comb.is_some() || !cell.comb_slots.is_empty() || !cell.inputs.is_empty() => {
-            errors.push(format!(
-                "{path}: a cell without field_kind must have no inputs or comb geometry"
-            ));
-        }
-        _ => {}
-    }
     for (index, input) in cell.inputs.iter().enumerate() {
         let input_path = format!("{path}.inputs[{index}]");
         if !input.id.is_empty() {
             targets.insert(input.id.clone());
         }
         validate_input(input, &input_path, ids, enforce_unique_ids, errors);
+    }
+    if !cell.inputs.is_empty() && cell.field_kind.is_none() {
+        errors.push(format!(
+            "{path}: a cell with inputs must have a fillable field_kind"
+        ));
+    }
+    match cell.field_kind {
+        Some(FieldKind::Comb) => {
+            if cell.comb.is_none() {
+                errors.push(format!("{path}: comb field_kind requires comb geometry"));
+            }
+            if cell.comb_slots.is_empty() {
+                errors.push(format!("{path}: comb field_kind requires comb_slots"));
+            }
+        }
+        Some(FieldKind::Text) => {
+            if cell.comb.is_some() || !cell.comb_slots.is_empty() {
+                errors.push(format!(
+                    "{path}: text field_kind cannot have comb geometry or comb_slots"
+                ));
+            }
+        }
+        None => {
+            if cell.comb.is_some() {
+                errors.push(format!("{path}: comb geometry requires comb field_kind"));
+            }
+            if cell.comb_slots.iter().any(|slot| slot.input.is_some()) {
+                errors.push(format!("{path}: comb slot inputs require comb field_kind"));
+            }
+        }
     }
     if let Some(comb) = &cell.comb {
         let count = cell.comb_slots.len() as u32;
@@ -385,11 +437,14 @@ impl SheetData {
                     "{paper_path}: paper width and height must be positive"
                 ));
             }
-            if paper.flow
-                && !(positive(paper.content_bottom) && paper.content_bottom <= paper.height)
-            {
+            if !finite(paper.content_bottom) || paper.content_bottom < 0.0 {
                 errors.push(format!(
-                    "{paper_path}: flow content_bottom must be positive and no greater than the paper height"
+                    "{paper_path}: content_bottom must be finite and non-negative"
+                ));
+            }
+            if paper.flow && (paper.content_bottom <= 0.0 || paper.content_bottom > paper.height) {
+                errors.push(format!(
+                    "{paper_path}: flow requires 0 < content_bottom <= paper height"
                 ));
             }
             if paper.pages.is_empty() {
@@ -403,31 +458,15 @@ impl SheetData {
                     ));
                 }
                 validate_affine(page.transform, &page_path, &mut errors);
-                let mut corners_x = Vec::new();
-                let mut corners_y = Vec::new();
-                for x in [0.0, page.width] {
-                    for y in [0.0, page.height] {
-                        corners_x.push(
-                            page.transform[0] * x + page.transform[2] * y + page.transform[4],
-                        );
-                        corners_y.push(
-                            page.transform[1] * x + page.transform[3] * y + page.transform[5],
-                        );
-                    }
-                }
-                let min_x = corners_x.iter().copied().fold(f64::INFINITY, f64::min);
-                let max_x = corners_x.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                let min_y = corners_y.iter().copied().fold(f64::INFINITY, f64::min);
-                let max_y = corners_y.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                if min_x < -0.25
-                    || min_y < -0.25
-                    || max_x > paper.width + 0.25
-                    || max_y > paper.height + 0.25
-                {
-                    errors.push(format!(
-                        "{page_path}: transformed page bounds do not fit the paper"
-                    ));
-                }
+                validate_transformed_page_bounds(
+                    page.width,
+                    page.height,
+                    page.transform,
+                    paper.width,
+                    paper.height,
+                    &page_path,
+                    &mut errors,
+                );
                 for (index, rule) in page.rules.iter().enumerate() {
                     validate_rule(rule, &format!("{page_path}.rules[{index}]"), &mut errors);
                 }
@@ -533,6 +572,7 @@ impl SheetData {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum NegativeStyle {
     #[default]
     Minus,
@@ -659,10 +699,11 @@ pub enum TextAlign {
 }
 
 /// The vertical anchor a painter uses for a text run. `Baseline` is the
-/// alphabetic baseline; `Middle` is the horizontal midpoint of the content
+/// alphabetic baseline; `Middle` is the vertical midpoint of the content
 /// box for boxed field text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum TextAnchor {
     Baseline,
     Middle,
@@ -672,7 +713,10 @@ pub enum TextAnchor {
 /// filled values use it inside `FilledTextRun` after the fill chooses the
 /// final size and split.
 ///
-/// `x`/`y` are the run box's top-left in y-down page coordinates. `anchor_y`
+/// `x`/`y` are the run box's top-left in y-down page coordinates. Positive
+/// `w`/`h` are the alignment and layout box; `clip` decides whether glyphs are
+/// clipped to that box, so centred or right-aligned unclipped text still keeps
+/// its positive layout width. `anchor_y`
 /// is the absolute y in the owning page or strip coordinate frame of the vertical anchor named by `anchor`; it is
 /// required so a missing field cannot silently draw at the page top. `pivot`
 /// is the transform-origin relative to `x`/`y` (the CSS box-centre semantics
@@ -716,8 +760,9 @@ pub struct TextData {
     /// Whether long text wraps inside its content box before shrinking.
     #[serde(default)]
     pub wrap: bool,
-    /// Whether glyphs are clipped to the positive `w`/`h` content box. The
-    /// box can still align centred or right text when this is false.
+    /// Whether painters clip glyphs to the positive `w`/`h` layout box.
+    /// Required explicitly: unclipped runs must say `false`, even when the
+    /// box dimensions are zero.
     pub clip: bool,
 }
 
@@ -731,6 +776,7 @@ fn default_colour() -> String {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum FieldKind {
     #[default]
     Text,
@@ -787,9 +833,7 @@ impl CellData {
         })
     }
 
-    /// A cell is fillable exactly when the generator gave it a field kind;
-    /// `kind` stays as the source-cell classification and is not a second
-    /// fillability flag that can disagree with it.
+    /// A cell is fillable exactly when the generator gave it a field kind.
     pub fn fillable(&self) -> bool {
         self.field_kind.is_some()
     }
@@ -1074,6 +1118,16 @@ impl FilledSheet {
                     "{paper_path}: paper width and height must be positive"
                 ));
             }
+            if !finite(paper.content_bottom) || paper.content_bottom < 0.0 {
+                errors.push(format!(
+                    "{paper_path}: content_bottom must be finite and non-negative"
+                ));
+            }
+            if paper.flow && (paper.content_bottom <= 0.0 || paper.content_bottom > paper.height) {
+                errors.push(format!(
+                    "{paper_path}: flow requires 0 < content_bottom <= paper height"
+                ));
+            }
             if paper.pages.is_empty() {
                 errors.push(format!("{paper_path}: pages is empty"));
             }
@@ -1087,6 +1141,15 @@ impl FilledSheet {
                     ));
                 }
                 validate_affine(page.transform, &page_path, &mut errors);
+                validate_transformed_page_bounds(
+                    page.width,
+                    page.height,
+                    page.transform,
+                    paper.width,
+                    paper.height,
+                    &page_path,
+                    &mut errors,
+                );
                 for (index, rule) in page.rules.iter().enumerate() {
                     validate_rule(rule, &format!("{page_path}.rules[{index}]"), &mut errors);
                 }
@@ -1183,8 +1246,8 @@ pub struct FilledPaper {
     #[serde(default)]
     pub content_bottom: f64,
     pub pages: Vec<FilledPage>,
-    /// Continuation, band, receipt and test-send strips. Lane A owns their
-    /// production; the type is the stable seam the fill and layout share.
+    /// Continuation, band, receipt and test-send strips. Lane B owns the
+    /// fill/layout seam; continuation and band producers write through it.
     #[serde(default)]
     pub strips: Vec<FlowStrip>,
 }
