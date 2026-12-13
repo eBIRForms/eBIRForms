@@ -1,0 +1,349 @@
+//! Flow-paper production for continuation, receipt and test-send output.
+//!
+//! The functions in this module produce the `FlowStrip` seam consumed by the
+//! main fill. They use geometric sheet data only: no markup parser and no
+//! browser text layout.
+
+use std::fmt;
+
+use crate::model::*;
+use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
+
+/// BIR's receipt confirmation, printed as one more page after the form.
+/// `body_html` must already be sanitised by the caller, as in the HTML path.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct ReceiptPage {
+    pub filename: String,
+    pub subject: String,
+    pub from: String,
+    pub to: String,
+    pub received_at: String,
+    /// When the email arrived, already formatted for display; falls back to
+    /// `received_at` when the row predates the column.
+    pub email_received_at: Option<String>,
+    /// Sender-authentication verdict in person-readable words.
+    pub authentication_line: Option<String>,
+    pub body_text: String,
+    pub body_html: Option<String>,
+}
+
+impl fmt::Debug for ReceiptPage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ReceiptPage")
+            .field("filename", &crate::model::RedactedText(&self.filename))
+            .field("subject", &crate::model::RedactedText(&self.subject))
+            .field("from", &crate::model::RedactedText(&self.from))
+            .field("to", &crate::model::RedactedText(&self.to))
+            .field(
+                "received_at",
+                &crate::model::RedactedText(&self.received_at),
+            )
+            .field(
+                "email_received_at",
+                &self.email_received_at.as_ref().map(|_| "<redacted>"),
+            )
+            .field(
+                "authentication_line",
+                &self.authentication_line.as_ref().map(|_| "<redacted>"),
+            )
+            .field("body_text", &crate::model::RedactedText(&self.body_text))
+            .field("body_html", &self.body_html.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn text(
+    id: impl Into<String>,
+    value: impl Into<String>,
+    x: f64,
+    y: f64,
+    w: f64,
+    size: f64,
+    weight: u16,
+    colour: &str,
+    align: TextAlign,
+) -> TextData {
+    TextData {
+        id: id.into(),
+        text: value.into(),
+        x,
+        y,
+        w,
+        h: size * 1.35,
+        face: "Arimo".to_string(),
+        size,
+        weight,
+        italic: false,
+        colour: colour.to_string(),
+        align,
+        anchor: TextAnchor::Baseline,
+        anchor_y: crate::model::baseline_y_for_middle("Arimo", size, y + size * 1.05),
+        pivot: [w / 2.0, size * 0.675],
+        transform: IDENTITY_MATRIX,
+        letter_spacing: 0.0,
+        word_spacing: 0.0,
+        line_height: size * 1.35,
+        wrap: true,
+        clip: false,
+    }
+}
+
+fn strip_transform(width: f64, height: f64) -> [f64; 6] {
+    let scale = fit_scale(width, height).expect("positive flow strip geometry");
+    let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
+    fit_transform(width, height, left, 10.0).expect("positive flow strip geometry")
+}
+
+fn decode_entities(input: &str) -> String {
+    input
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
+/// A plain-text rendering of the sanitised receipt body markup. This keeps
+/// paragraph and list item boundaries without depending on an HTML engine.
+fn receipt_html_text(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find('>') else {
+            break;
+        };
+        let tag = rest[start + 1..start + end].trim();
+        let name = tag
+            .trim_start_matches('/')
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if matches!(
+            name.as_str(),
+            "p" | "div" | "br" | "li" | "tr" | "h1" | "h2" | "h3" | "ul" | "ol"
+        ) && !out.ends_with('\n')
+            && !out.is_empty()
+        {
+            out.push('\n');
+        }
+        rest = &rest[start + end + 1..];
+    }
+    out.push_str(rest);
+    decode_entities(&out)
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn horizontal_rule(x: f64, y: f64, width: f64, colour: &str) -> RuleData {
+    RuleData::Path(PathRule {
+        d: format!("M {x} {y} L {} {y}", x + width),
+        fill: String::new(),
+        stroke: colour.to_string(),
+        stroke_width: 1.0,
+        fill_rule: String::new(),
+        matrix: IDENTITY_MATRIX,
+    })
+}
+
+/// Produce the receipt confirmation page. Geometry is in the same native
+/// folio frame as the HTML receipt page; the transform applies the common A4
+/// fit and placement rule.
+pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStrip {
+    let mut captions = Vec::new();
+    let mut rules = Vec::new();
+    let left = 36.0;
+    let right = width - 36.0;
+    let content_w = width - 72.0;
+    let mut y = 28.0;
+    captions.push(text(
+        "receipt-recipient-top",
+        receipt.to.clone(),
+        left,
+        y,
+        content_w,
+        10.0,
+        700,
+        "#666666",
+        TextAlign::Right,
+    ));
+    y += 16.0;
+    rules.push(horizontal_rule(left, y, content_w, "#999999"));
+    y += 10.0;
+    captions.push(text(
+        "receipt-subject",
+        receipt.subject.clone(),
+        left,
+        y,
+        content_w,
+        17.0,
+        700,
+        "#000000",
+        TextAlign::Left,
+    ));
+    y += 28.0;
+    rules.push(horizontal_rule(left, y, content_w, "#999999"));
+    y += 8.0;
+    let arrived = receipt
+        .email_received_at
+        .as_deref()
+        .unwrap_or(receipt.received_at.as_str());
+    captions.push(text(
+        "receipt-from",
+        format!("{} <{}>", receipt.from, receipt.from),
+        left,
+        y,
+        content_w * 0.68,
+        10.5,
+        700,
+        "#000000",
+        TextAlign::Left,
+    ));
+    captions.push(text(
+        "receipt-date",
+        arrived.to_string(),
+        right - content_w * 0.30,
+        y,
+        content_w * 0.30,
+        10.5,
+        400,
+        "#000000",
+        TextAlign::Right,
+    ));
+    y += 18.0;
+    captions.push(text(
+        "receipt-to",
+        format!("To: {}", receipt.to),
+        left,
+        y,
+        content_w,
+        10.5,
+        400,
+        "#000000",
+        TextAlign::Left,
+    ));
+    y += 20.0;
+    if let Some(authentication) = &receipt.authentication_line {
+        rules.push(RuleData::Rect(RectRule {
+            x: left,
+            y: y - 2.0,
+            w: content_w,
+            h: 22.0,
+            fill: "#fffbeb".to_string(),
+            stroke: "#a16207".to_string(),
+            stroke_width: 1.0,
+            matrix: IDENTITY_MATRIX,
+        }));
+        captions.push(text(
+            "receipt-authentication",
+            authentication.clone(),
+            left + 9.0,
+            y + 4.0,
+            content_w - 18.0,
+            10.5,
+            700,
+            "#713f12",
+            TextAlign::Left,
+        ));
+        y += 30.0;
+    }
+    let body = receipt
+        .body_html
+        .as_deref()
+        .map(receipt_html_text)
+        .filter(|body| !body.is_empty())
+        .unwrap_or_else(|| receipt.body_text.clone());
+    for (index, line) in body.lines().enumerate() {
+        captions.push(text(
+            format!("receipt-body-{index}"),
+            line.to_string(),
+            left + 12.0,
+            y,
+            content_w - 12.0,
+            10.5,
+            400,
+            "#000000",
+            TextAlign::Left,
+        ));
+        y += 15.0;
+    }
+    FlowStrip {
+        kind: FlowStripKind::Receipt,
+        id: "page-receipt".to_string(),
+        placement: FlowPlacement::Page,
+        width,
+        height,
+        transform: strip_transform(width, height),
+        rules,
+        captions,
+        cells: Vec::new(),
+    }
+}
+
+fn test_send_rule(width: f64) -> RuleData {
+    RuleData::Rect(RectRule {
+        x: 0.0,
+        y: 0.0,
+        w: width,
+        h: 9.0,
+        fill: "#ffffff".to_string(),
+        stroke: String::new(),
+        stroke_width: 0.0,
+        matrix: IDENTITY_MATRIX,
+    })
+}
+
+fn test_send_caption(id: String, width: f64) -> TextData {
+    text(
+        id,
+        "Test send: not filed. Nothing reached the BIR.",
+        0.0,
+        0.0,
+        width,
+        7.0,
+        700,
+        "#9f1239",
+        TextAlign::Center,
+    )
+}
+
+/// Add the relay dry-run warning as an overlay strip on every base form page.
+/// A test send is never confirmed, so the caller must not add a receipt strip.
+pub fn apply_test_send_strips(filled: &mut FilledSheet) {
+    for paper in &mut filled.papers {
+        for strip in &mut paper.strips {
+            if strip.kind == FlowStripKind::TestSend || strip.placement != FlowPlacement::Page {
+                continue;
+            }
+            strip.rules.insert(0, test_send_rule(strip.width));
+            strip.captions.insert(
+                0,
+                test_send_caption(format!("test-send-warning-{}", strip.id), strip.width),
+            );
+        }
+        let mut strips = Vec::new();
+        for (page_index, page) in paper.pages.iter().enumerate() {
+            strips.push(FlowStrip {
+                kind: FlowStripKind::TestSend,
+                id: format!("test-send-p{page_index}"),
+                placement: FlowPlacement::Overlay { page_index },
+                width: page.width,
+                height: 9.0,
+                transform: page.transform,
+                rules: vec![test_send_rule(page.width)],
+                captions: vec![test_send_caption(
+                    format!("test-send-warning-p{page_index}"),
+                    page.width,
+                )],
+                cells: Vec::new(),
+            });
+        }
+        paper.strips.extend(strips);
+    }
+}

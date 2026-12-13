@@ -1,0 +1,498 @@
+#![cfg(feature = "convert")]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use bir_print::frozen_html::{filled_document, merged_writer_cells_json};
+use bir_print::print_html::{inject_override, prepare_html, staticize};
+use bir_sheet::SheetData;
+use bir_sheet::convert::{convert, sheetdoc, sheetdoc_from_data};
+use sha2::{Digest, Sha256};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn slugs() -> Vec<String> {
+    let mut out: Vec<String> = fs::read_dir(root().join("html-frozen"))
+        .unwrap()
+        .filter_map(|entry| {
+            let path = entry.ok()?.path();
+            (path.is_dir() && path.join("index.html").exists())
+                .then(|| path.file_name().unwrap().to_string_lossy().into_owned())
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+fn converted(slug: &str) -> (SheetData, sheetdoc::SheetDoc) {
+    let empty = BTreeMap::new();
+    let html = filled_document(slug, &empty).unwrap();
+    let html = prepare_html(&html);
+    let override_path = root().join("print-overrides").join(format!("{slug}.css"));
+    let html = match fs::read_to_string(override_path) {
+        Ok(css) => inject_override(slug, &html, &css),
+        Err(_) => html,
+    };
+    let static_html = staticize(&html);
+    let writers = merged_writer_cells_json(slug).expect("merged writer-cells");
+    let mut writer_map = BTreeMap::new();
+    for row in writers
+        .get("joins")
+        .and_then(|rows| rows.as_array())
+        .into_iter()
+        .flatten()
+    {
+        if let (Some(key), Some(cell)) = (
+            row.get("writer_key").and_then(|v| v.as_str()),
+            row.get("html_id").and_then(|v| v.as_str()),
+        ) {
+            writer_map.insert(cell.to_string(), key.to_string());
+        }
+    }
+    let input_html =
+        fs::read_to_string(root().join("html-frozen").join(slug).join("index.html")).unwrap();
+    let data = convert(slug, &static_html, &input_html, &writers).unwrap();
+    let oracle = sheetdoc::parse_with_writers(&static_html, &writer_map);
+    (data, oracle)
+}
+
+#[test]
+fn generated_sheets_match_or_check() {
+    let regenerate = std::env::var_os("BIR_SHEET_GENERATE").is_some();
+    let out_dir = root().join("sheets");
+    fs::create_dir_all(&out_dir).unwrap();
+    let mut changed = Vec::new();
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        let json = serde_json::to_string_pretty(&data).unwrap() + "\n";
+        let path = out_dir.join(format!("{slug}.json"));
+        let existing = fs::read_to_string(&path).unwrap_or_default();
+        if regenerate {
+            if existing != json {
+                fs::write(&path, json).unwrap();
+                changed.push(slug);
+            }
+        } else {
+            assert_eq!(
+                existing, json,
+                "{slug}: sheet data is stale; regenerate with BIR_SHEET_GENERATE=1"
+            );
+        }
+    }
+    if regenerate {
+        eprintln!("generated {} sheets", changed.len());
+    }
+}
+
+#[test]
+fn repeated_money_targets_keep_the_first_and_repeat_boxes() {
+    for (slug, writer_key, first, repeat) in [
+        (
+            "1606-2018",
+            "frm1606:txtTax",
+            ("p1c70", "p1c72"),
+            ("p2c131", "p2c133"),
+        ),
+        (
+            "1706-2018",
+            "frm1706:txtTax",
+            ("p1c84", "p1c86"),
+            ("p2c152", "p2c154"),
+        ),
+    ] {
+        let (data, _) = converted(slug);
+        let join = data
+            .writer_cells
+            .money_joins
+            .iter()
+            .find(|join| join.writer_key == writer_key)
+            .expect("repeated money join");
+        let pairs: Vec<(&str, &str)> = join
+            .cells
+            .iter()
+            .filter_map(|cell| {
+                cell.cent_html_id
+                    .as_deref()
+                    .map(|cent| (cell.peso_html_id.as_str(), cent))
+            })
+            .collect();
+        assert_eq!(pairs, vec![first, repeat], "{slug} repeated targets");
+    }
+}
+
+fn repeated_writer_targets(data: &SheetData) -> BTreeMap<String, BTreeSet<Vec<String>>> {
+    let mut targets: BTreeMap<String, BTreeSet<Vec<String>>> = BTreeMap::new();
+    let mut add = |writer_key: &str, target: Vec<String>| {
+        targets
+            .entry(writer_key.to_string())
+            .or_default()
+            .insert(target);
+    };
+    for join in &data.writer_cells.joins {
+        for html_id in &join.html_ids {
+            add(&join.writer_key, vec![html_id.clone()]);
+        }
+    }
+    for join in &data.writer_cells.peso_joins {
+        for html_id in &join.html_ids {
+            add(&join.writer_key, vec![html_id.clone()]);
+        }
+    }
+    for join in &data.writer_cells.xbox_joins {
+        for html_id in &join.html_ids {
+            add(&join.writer_key, vec![html_id.clone()]);
+        }
+    }
+    for join in &data.writer_cells.money_joins {
+        for cell in &join.cells {
+            add(
+                &join.writer_key,
+                [
+                    cell.peso_html_id.clone(),
+                    cell.cent_html_id.clone().unwrap_or_default(),
+                    cell.decimal_html_id.clone().unwrap_or_default(),
+                ]
+                .into_iter()
+                .filter(|id| !id.is_empty())
+                .collect(),
+            );
+        }
+    }
+    for join in &data.writer_cells.date_joins {
+        add(
+            &join.writer_key,
+            [
+                join.mm_html_id.clone(),
+                join.dd_html_id.clone().unwrap_or_default(),
+                join.yyyy_html_id.clone(),
+            ]
+            .into_iter()
+            .filter(|id| !id.is_empty())
+            .collect(),
+        );
+    }
+    targets
+        .into_iter()
+        .filter(|(_, targets)| targets.len() > 1)
+        .collect()
+}
+
+#[test]
+fn repeated_writer_target_inventory_is_committed() {
+    let mut forms = 0usize;
+    let mut keys = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        let repeated = repeated_writer_targets(&data);
+        forms += usize::from(!repeated.is_empty());
+        keys += repeated.len();
+    }
+    assert_eq!(forms, 10, "forms with repeated writer targets");
+    assert_eq!(keys, 14, "writer keys with repeated targets");
+}
+
+#[test]
+fn embedded_form_layouts_to_physical_a4() {
+    let data = bir_sheet::embedded_sheet("1707-2021").expect("embedded sheet");
+    let filled = bir_sheet::FilledSheet::empty(&data);
+    let pages = bir_sheet::layout(&filled).expect("layout");
+    assert_eq!(
+        pages[0].size_pt,
+        [bir_sheet::PAPER_WIDTH_PT, bir_sheet::PAPER_HEIGHT_PT]
+    );
+}
+
+#[test]
+fn sheet_digest_inventory_matches() {
+    let regenerate = std::env::var_os("BIR_SHEET_GENERATE").is_some();
+    let mut lines = String::new();
+    for slug in slugs() {
+        let json = fs::read_to_string(root().join("sheets").join(format!("{slug}.json"))).unwrap();
+        lines.push_str(&format!(
+            "{}  {:x}
+",
+            slug,
+            Sha256::digest(json.as_bytes())
+        ));
+    }
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/sheet-digests.txt");
+    if regenerate {
+        fs::write(&path, lines).unwrap();
+    } else {
+        assert_eq!(
+            fs::read_to_string(&path).unwrap_or_default(),
+            lines,
+            "sheet digest inventory is stale"
+        );
+    }
+}
+
+#[test]
+fn band_and_derived_inventory_is_committed() {
+    let mut forms_with_bands = 0usize;
+    let mut bands = 0usize;
+    let mut templates = 0usize;
+    let mut derived_joins = 0usize;
+    let mut rewrites = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        let form_bands: Vec<_> = data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.bands)
+            .collect();
+        forms_with_bands += usize::from(!form_bands.is_empty());
+        bands += form_bands.len();
+        templates += form_bands
+            .iter()
+            .filter(|band| band.template.is_some())
+            .count();
+        derived_joins += data.writer_cells.derived_joins.len();
+        rewrites += data.writer_cells.rewrites.len();
+    }
+    assert_eq!(forms_with_bands, 28, "forms carrying band data");
+    assert_eq!(bands, 76, "committed repeating-row bands");
+    assert_eq!(templates, 61, "committed row templates");
+    assert_eq!(derived_joins, 13, "committed donor/estate derived joins");
+    assert_eq!(rewrites, 5, "committed donor/estate print rewrites");
+}
+
+#[test]
+fn generated_sheet_data_validates() {
+    let mut failures = Vec::new();
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        if let Err(error) = bir_sheet::validate_sheet(&data) {
+            failures.push(format!("{slug}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn one_form_structurally_matches_the_html_oracle() {
+    let (data, oracle) = converted("0619e-2018");
+    let rebuilt = sheetdoc_from_data(&data);
+    assert_eq!(
+        oracle.unread, None,
+        "0619e oracle has unread words: {:?}",
+        oracle.unread
+    );
+    assert_eq!(rebuilt.sheets.len(), oracle.sheets.len());
+    for (left, right) in rebuilt.sheets.iter().zip(&oracle.sheets) {
+        assert_eq!(left.label, right.label);
+        assert_eq!(left.flow, right.flow);
+        assert_eq!(left.width, right.width);
+        assert_eq!(left.height, right.height);
+        assert_eq!(left.pages.len(), right.pages.len());
+        for (left_page, right_page) in left.pages.iter().zip(&right.pages) {
+            assert_eq!(left_page.transform, right_page.transform);
+            assert_eq!(left_page.rules, right_page.rules);
+            assert_eq!(left_page.texts, right_page.texts);
+            assert_eq!(left_page.cells, right_page.cells);
+        }
+    }
+}
+
+#[test]
+fn every_form_structurally_matches_the_html_oracle() {
+    let mut failures = Vec::new();
+    for slug in slugs() {
+        let (data, oracle) = converted(&slug);
+        let rebuilt = sheetdoc_from_data(&data);
+        if oracle.unread.is_some() {
+            failures.push(format!("{slug}: unread {:?}", oracle.unread));
+            continue;
+        }
+        if rebuilt.sheets.len() != oracle.sheets.len() {
+            failures.push(format!(
+                "{slug}: sheets {}/{}",
+                rebuilt.sheets.len(),
+                oracle.sheets.len()
+            ));
+            continue;
+        }
+        for (sheet_index, (left, right)) in rebuilt.sheets.iter().zip(&oracle.sheets).enumerate() {
+            if left.label != right.label
+                || left.flow != right.flow
+                || left.width != right.width
+                || left.height != right.height
+            {
+                failures.push(format!("{slug}: paper {sheet_index}"));
+                break;
+            }
+            if left.pages.len() != right.pages.len() {
+                failures.push(format!(
+                    "{slug}: sheet {sheet_index} pages {}/{}",
+                    left.pages.len(),
+                    right.pages.len()
+                ));
+                break;
+            }
+            for (page_index, (left_page, right_page)) in
+                left.pages.iter().zip(&right.pages).enumerate()
+            {
+                if left_page.transform != right_page.transform {
+                    failures.push(format!(
+                        "{slug}: sheet {sheet_index} page {page_index} transform"
+                    ));
+                    break;
+                }
+                if left_page.texts != right_page.texts {
+                    failures.push(format!(
+                        "{slug}: sheet {sheet_index} page {page_index} captions {}/{}",
+                        left_page.texts.len(),
+                        right_page.texts.len()
+                    ));
+                    break;
+                }
+                if left_page.cells != right_page.cells {
+                    let left_ids: std::collections::BTreeSet<_> = left_page
+                        .cells
+                        .iter()
+                        .map(|cell| cell.id.as_str())
+                        .collect();
+                    let right_ids: std::collections::BTreeSet<_> = right_page
+                        .cells
+                        .iter()
+                        .map(|cell| cell.id.as_str())
+                        .collect();
+                    let extra: Vec<_> = left_ids.difference(&right_ids).copied().collect();
+                    failures.push(format!(
+                        "{slug}: sheet {sheet_index} page {page_index} cells {}/{} extra {:?}",
+                        left_page.cells.len(),
+                        right_page.cells.len(),
+                        extra
+                    ));
+                    break;
+                }
+                if left_page.rules.len() != right_page.rules.len() {
+                    failures.push(format!(
+                        "{slug}: sheet {sheet_index} page {page_index} rules {}/{}",
+                        left_page.rules.len(),
+                        right_page.rules.len()
+                    ));
+                    break;
+                }
+                for (rule_index, (left_rule, right_rule)) in
+                    left_page.rules.iter().zip(&right_page.rules).enumerate()
+                {
+                    let same_kind = left_rule.image == right_rule.image
+                        && left_rule.path.is_empty() == right_rule.path.is_empty();
+                    let same_paint = left_rule.x == right_rule.x
+                        && left_rule.y == right_rule.y
+                        && left_rule.w == right_rule.w
+                        && left_rule.h == right_rule.h
+                        && left_rule.fill == right_rule.fill
+                        && left_rule.href == right_rule.href
+                        && left_rule.path == right_rule.path
+                        && left_rule.stroke == right_rule.stroke
+                        && left_rule.stroke_width == right_rule.stroke_width
+                        && left_rule.fill_rule == right_rule.fill_rule
+                        && left_rule.matrix == right_rule.matrix;
+                    // A path's x/y/w/h are SVG element attributes, not paint geometry; the data model keeps the painted path itself.
+                    let same_path = !left_rule.path.is_empty()
+                        && left_rule.path == right_rule.path
+                        && left_rule.fill == right_rule.fill
+                        && left_rule.stroke == right_rule.stroke
+                        && left_rule.stroke_width == right_rule.stroke_width
+                        && left_rule.fill_rule == right_rule.fill_rule
+                        && left_rule.matrix == right_rule.matrix;
+                    if !same_kind || (!same_paint && !same_path) {
+                        failures.push(format!(
+                            "{slug}: sheet {sheet_index} page {page_index} rule {rule_index}"
+                        ));
+                        break;
+                    }
+                }
+                if failures.last().is_some_and(|failure| {
+                    failure.starts_with(&format!("{slug}: sheet {sheet_index} page {page_index}"))
+                }) {
+                    break;
+                }
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{}",
+        failures.join(
+            "
+"
+        )
+    );
+}
+
+fn quoted_attr(tag: &str, name: &str) -> Option<String> {
+    let needle = format!("{name}=\"");
+    let at = tag.find(&needle)? + needle.len();
+    let end = tag[at..].find('"')? + at;
+    Some(tag[at..end].to_string())
+}
+
+fn raw_input_ids(slug: &str) -> std::collections::BTreeSet<String> {
+    let html =
+        fs::read_to_string(root().join("html-frozen").join(slug).join("index.html")).unwrap();
+    let mut out = std::collections::BTreeSet::new();
+    let mut rest = html.as_str();
+    let mut template_depth = 0usize;
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=end];
+        if tag.starts_with("<template") {
+            template_depth += 1;
+        } else if tag.starts_with("</template") {
+            template_depth = template_depth.saturating_sub(1);
+        } else if template_depth == 0
+            && tag.starts_with("<input")
+            && let Some(id) = quoted_attr(tag, "id")
+        {
+            out.insert(id);
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+fn data_input_ids(data: &SheetData) -> std::collections::BTreeSet<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for paper in &data.papers {
+        for page in &paper.pages {
+            for cell in &page.cells {
+                out.extend(
+                    cell.inputs
+                        .iter()
+                        .filter(|input| !input.id.is_empty())
+                        .map(|input| input.id.clone()),
+                );
+                out.extend(
+                    cell.comb_slots
+                        .iter()
+                        .filter_map(|slot| slot.input.as_ref())
+                        .filter(|input| !input.id.is_empty())
+                        .map(|input| input.id.clone()),
+                );
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn every_non_template_input_is_committed_exactly_once() {
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        assert_eq!(
+            data_input_ids(&data),
+            raw_input_ids(&slug),
+            "{slug}: input inventory differs"
+        );
+    }
+}

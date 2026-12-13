@@ -118,7 +118,8 @@
       "additionalProperties": false,
       "required": [
         "width",
-        "height"
+        "height",
+        "bands"
       ],
       "properties": {
         "width": {
@@ -160,6 +161,12 @@
             "$ref": "#/$defs/cell"
           },
           "default": []
+        },
+        "bands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/bandTemplate"
+          }
         }
       }
     },
@@ -928,8 +935,24 @@
             "$ref": "#/$defs/notJoinedCell"
           },
           "default": []
+        },
+        "derived_joins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/derivedJoin"
+          }
+        },
+        "rewrites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/writerRewriteRow"
+          }
         }
-      }
+      },
+      "required": [
+        "derived_joins",
+        "rewrites"
+      ]
     },
     "textJoin": {
       "type": "object",
@@ -1217,6 +1240,538 @@
         },
         "reason": {
           "type": "string"
+        }
+      }
+    },
+    "bandCellRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "row",
+        "col",
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "col": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number"
+        },
+        "h": {
+          "type": "number"
+        }
+      }
+    },
+    "bandRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "fill"
+      ],
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number"
+        },
+        "h": {
+          "type": "number"
+        },
+        "fill": {
+          "type": "string"
+        }
+      }
+    },
+    "bandRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "y",
+        "rules",
+        "cells",
+        "texts"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "y": {
+          "type": "number"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/bandRect"
+          }
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/bandCellRef"
+          }
+        },
+        "texts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/bandText"
+          }
+        }
+      }
+    },
+    "bandSpanning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rect",
+        "d_top",
+        "d_bottom"
+      ],
+      "properties": {
+        "rect": {
+          "$ref": "#/$defs/bandRect"
+        },
+        "d_top": {
+          "type": "number"
+        },
+        "d_bottom": {
+          "type": "number"
+        }
+      }
+    },
+    "bandTemplate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "capacity",
+        "rendered_rows",
+        "row_pitch",
+        "row_y",
+        "template_row",
+        "template_boundary",
+        "ordinal_column",
+        "boundaries",
+        "spanning",
+        "rows",
+        "template"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "repeating_rows"
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rendered_rows": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "row_pitch": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "row_y": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "template_row": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "template_boundary": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ordinal_column": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "boundaries": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/bandRect"
+            }
+          }
+        },
+        "spanning": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/bandSpanning"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/bandRow"
+          }
+        },
+        "template": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/rowTemplate"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "bandText": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "row",
+        "role",
+        "text",
+        "x",
+        "baseline_y",
+        "style",
+        "baseline_offset_pt",
+        "scale_x"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "role": {
+          "enum": [
+            "enumerated",
+            null
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "baseline_y": {
+          "type": "number"
+        },
+        "style": {
+          "type": "string"
+        },
+        "baseline_offset_pt": {
+          "type": "number"
+        },
+        "scale_x": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "derivedJoin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "writer_key",
+        "html_id",
+        "op",
+        "printed",
+        "reason"
+      ],
+      "properties": {
+        "writer_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "html_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "op": {
+          "$ref": "#/$defs/derivedJoinOp"
+        },
+        "printed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "derivedJoinOp": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "source"
+          ],
+          "properties": {
+            "type": {
+              "const": "key"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "source"
+          ],
+          "properties": {
+            "type": {
+              "const": "line"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "sources"
+          ],
+          "properties": {
+            "type": {
+              "const": "concat"
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 2
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "month",
+            "day",
+            "year"
+          ],
+          "properties": {
+            "type": {
+              "const": "short_date"
+            },
+            "month": {
+              "type": "string",
+              "minLength": 1
+            },
+            "day": {
+              "type": "string",
+              "minLength": 1
+            },
+            "year": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "source"
+          ],
+          "properties": {
+            "type": {
+              "const": "tick"
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "joinEvidence": {
+      "type": "object",
+      "properties": {
+        "catalog_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "printed": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "rowTemplate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cells"
+      ],
+      "properties": {
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cell"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "writerRewrite": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "zero_blank"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "two_digit_year"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "trim"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "width"
+          ],
+          "properties": {
+            "type": {
+              "const": "zero_pad"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      ]
+    },
+    "writerRewriteRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "writer_key",
+        "rewrite"
+      ],
+      "properties": {
+        "writer_key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rewrite": {
+          "$ref": "#/$defs/writerRewrite"
         }
       }
     },

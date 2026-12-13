@@ -24,5 +24,13 @@ thiserror.workspace = true
 skrifa = "0.42"
 
 [dev-dependencies]
+bir-core = { path = "../bir-core", default-features = false }
+bir-print = { path = "../bir-print", default-features = false }
 jsonschema = { version = "=0.26.1", default-features = false }
 lopdf = "0.34"
+bir-sheet-test-fixtures = { path = "../bir-sheet-test-fixtures" }
+sha2.workspace = true
+
+[features]
+default = []
+convert = []
