@@ -291,12 +291,42 @@ class ProofCaptureSizeTests(unittest.TestCase):
             self.assertIn("1440x900", problems[0]["problem"])
 
     def test_high_dpi_integer_and_fractional_capture_scales_pass(self):
-        for actual in ((1440, 900), (1800, 1125), (2160, 1350), (2880, 1800)):
+        for actual in ((1440, 900), (1800, 1125), (2160, 1350), (2520, 1575), (2880, 1800),
+                       (3240, 2025), (3600, 2250), (4320, 2700)):
             with self.subTest(actual=actual):
                 self.assertTrue(proof_checks.capture_size_matches(actual, (1440, 900)))
         self.assertFalse(proof_checks.capture_size_matches((1440, 970), (1440, 900), target="windows"))
         self.assertFalse(proof_checks.capture_size_matches((1440, 899), (1440, 900), target="windows"))
         self.assertFalse(proof_checks.capture_size_matches((1150, 750), (1440, 900), target="macos"))
+        self.assertFalse(proof_checks.capture_size_matches((1601, 1000), (1280, 800), target="windows"))
+
+    def test_a_scaled_wrong_viewport_does_not_match_the_declared_viewport(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1280, "height": 800},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            shot = root / "001-shot-main.png"
+            self.write_png(shot, 1600, 1000)
+            receipt = {"steps": [
+                {"id": "vp", "result": {"width": 1600, "height": 1000}},
+                {"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {}, target="windows")
+            self.assertEqual(len(problems), 1)
+            self.assertIn("1280x800", problems[0]["problem"])
+
+    def test_the_declared_viewport_at_its_measured_fractional_scale_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1280, "height": 800},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            shot = root / "001-shot-main.png"
+            self.write_png(shot, 1600, 1000)
+            receipt = {"steps": [
+                {"id": "vp", "result": {"width": 1280, "height": 800}},
+                {"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, target="windows"), [])
 
     def test_viewport_results_cover_presets_floats_and_params(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -309,7 +339,7 @@ class ProofCaptureSizeTests(unittest.TestCase):
             receipt = {"steps": [
                 {"id": "vp", "result": {"width": 1440.0, "height": 900.0}},
                 {"id": "shot-main", "screenshot": {"path": str(shot)}}]}
-            self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, params={"width": 100, "height": 100}), [])
+            self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, params={"width": 1440, "height": 900}), [])
 
     def test_viewport_presets_floats_and_params_are_not_ignored(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -331,7 +361,7 @@ class ProofCaptureSizeTests(unittest.TestCase):
                     receipt = {"steps": [viewport_step, {"id": "shot-main", "screenshot": {"path": str(shot)}}]}
                     self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, params=params), [])
 
-    def test_the_print_size_applies_only_to_an_explicit_print_window_screenshot(self):
+    def test_any_print_window_capture_uses_the_print_size(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
@@ -341,7 +371,9 @@ class ProofCaptureSizeTests(unittest.TestCase):
             self.write_png(shot, 1200, 800)
             receipt = {"steps": [{"id": "flagged", "screenshot": {"path": str(shot)}}]}
             env = {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}
-            self.assertEqual(proof_checks.capture_problems(recipe, receipt, env), [])
+            problems = proof_checks.capture_problems(recipe, receipt, env)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("1440x900", problems[0]["problem"])
 
     def test_a_non_dict_receipt_result_does_not_abort_the_capture_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -410,6 +442,31 @@ class ProofCaptureSizeTests(unittest.TestCase):
             receipt = {"steps": [{"id": "shot-print", "result": {"path": str(shot)}}]}
             self.assertEqual(proof_checks.capture_problems(
                 recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}), [])
+
+    def test_a_flagged_wants_print_window_capture_uses_the_print_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.wants", "wait_until print-window 5000 --screenshot\n")
+            shot = root / "001-s1.png"
+            self.write_png(shot, 1150, 750)
+            receipt = {"steps": [{"id": "s1", "screenshot": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"})
+            self.assertEqual(len(problems), 1)
+            self.assertIn("1440x900", problems[0]["problem"])
+
+    def test_a_missing_wants_capture_warns_even_without_a_viewport_size(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.wants", "wait_until home --screenshot\n")
+            receipt = {"steps": [{"id": "s1", "screenshot": {"ok": False}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {})
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0]["problem"], "capture is missing")
+
+    def test_wants_lines_split_at_lf_like_the_runner(self):
+        info = proof_checks.wants_step_info("wait_until home --screenshot\vwait_until other --screenshot\n")
+        self.assertIn("s1", info)
+        self.assertNotIn("s2", info)
 
     def test_a_print_window_without_a_declared_test_size_is_unchecked(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2718,7 +2775,6 @@ class AccountsMockTests(unittest.TestCase):
             E2E.android_mock_reverse({"ANDROID_SERIAL": "emulator-5554"}, log)
         self.assertIn("adb reverse", str(raised.exception))
 
-
     def test_assert_and_wait_until_use_the_drivers_target_spellings(self):
         cases = (
             ("assert gate-root", "gate-root"),
@@ -3066,7 +3122,6 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn(folder + "/bir_data.db", text)
         import base64
         self.assertEqual(base64.b64decode((payload or "").encode()), b"fixture-bytes")
-
 
     def test_planting_the_legacy_fixture_uses_only_the_run_database_path(self):
         self.assertTrue(E2E.just_has_recipe("e2e"))
@@ -3470,7 +3525,6 @@ class SignInBoundaryParserTests(unittest.TestCase):
         problems = E2E.step_problems(pin_after, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock")
         self.assertIn("flag 'screenshot'", "\n".join(problems))
 
-
     def test_the_setup_ids_are_exactly_the_ids_in_the_tsx(self):
         text = (E2E.ROOT / "nsh" / "screens" / "auth" / "Setup.tsx").read_text(encoding="utf-8")
         found = set(re.findall(r'testID="([^"]+)"', text))
@@ -3738,7 +3792,6 @@ class FileTests(unittest.TestCase):
         problems = E2E.env_guard_problems(ready, ("BIR_AUTH_BYPASS",))
         self.assertIn("BIR_AUTH_BYPASS is present in the launched process", problems)
 
-
     def test_the_mock_relay_guard_keeps_only_the_runner_started_loopback_url(self):
         text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
         unix_at = text.index("[unix]\nnsh-run-agent")
@@ -3802,7 +3855,6 @@ class FileTests(unittest.TestCase):
             self.assertIsNone(error)
             error = E2E.await_mock_relay_submission_now({"count": 2, "timeout_ms": 1}, context, E2E.RunLog(None, echo=False))
             self.assertIn("fewer than the positive control's 2", error)
-
 
     def test_the_pin_reset_mail_step_reads_the_mock_log(self):
         with tempfile.TemporaryDirectory() as folder:

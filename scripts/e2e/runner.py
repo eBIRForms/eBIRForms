@@ -3473,16 +3473,6 @@ def env_guard_problems(info, removed):
 
 # --- Commands -----------------------------------------------------------------------------------------------------
 
-def wait_scan_root(suite):
-    """The recipe tree the settle-wait audit scans: every recipe file for a real suite, the test fixture's folder otherwise."""
-    suite_dir = suite["_dir"].resolve()
-    try:
-        suite_dir.relative_to(RECIPES.resolve())
-    except ValueError:
-        return suite_dir
-    return RECIPES
-
-
 def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=True):
     """Every recipe of the suite checked without an app: the suite's own rules, then `gpui-agent recipe validate` for
     each file the installed client can read. Exit 0 when nothing is wrong. `all` checks every suite in the folder."""

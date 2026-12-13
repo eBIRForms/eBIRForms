@@ -515,16 +515,17 @@ cp -R ../buwiz-head/scripts/e2e/. ../buwiz-base/scripts/e2e/
 
 
 A capture whose recipe or receipt declares its window size is checked against that logical content size. PNG pixels
-may be the logical size at scale 1, 1.25, 1.5, 2 or 3 (Retina and Windows DPI captures); OS window chrome is never
-part of the expectation. The receipt's own viewport result is authoritative, so preset, fractional and `$param`
-viewport sizes are covered. `.wants` has no viewport spelling in gpui-agent 0.5.0, so its ordinary captures have no
-declared logical window size and are not size-checked; an explicit `.wants` `screenshot --target print-window` is still
-checked against print size. An explicit `screenshot` of `print-window` uses the suite's declared test print-preview
-size, but a merely flagged `wait_until` targeting `print-window` uses the main viewport. `--no-launch` never trusts a
-suite launch environment's print size. Android captures are skipped:
-their device pixels include device chrome/scale outside this logical-window contract. A mismatch, missing capture or
-unreadable PNG is a runner warning recorded in `report.json`; it becomes a hard failure only when compare proof mode
-declares that pair.
+must be exactly the logical size at scale 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5 or 3 (Retina and Windows DPI captures);
+OS window chrome is never part of the expectation. The receipt viewport result measures the capture scale, so a
+wrongly sized viewport cannot masquerade as the declared viewport merely because its pixels match at another scale;
+preset, fractional and `$param` viewport sizes are covered. `.wants` has no viewport spelling in gpui-agent 0.5.0, so
+its ordinary captures have no declared logical window size and are not size-checked, although a missing or unreadable
+capture still warns; a `.wants` capture whose target is `print-window` is still checked against print size. Any capture
+whose target is `print-window`, whether an explicit `screenshot` or a flagged `wait_until`, uses the suite's declared
+test print-preview size. `--no-launch` never trusts a suite launch environment's print size. Android captures are
+skipped: their device pixels include device chrome/scale outside this logical-window contract. A mismatch, missing
+capture or unreadable PNG is a runner warning recorded in `report.json`; it becomes a hard failure only when compare
+proof mode declares that pair.
 
 Then compare the two run folders:
 
@@ -536,7 +537,7 @@ The table has one line per pair the two runs share: the screen, `identical` or `
 number of differing pixels and the bounding box of the difference; `SIZE-DIFF` means the window or
 scale changed between the runs and the pair says nothing. Differing pairs get a side-by-side
 picture in the out folder (before left, after right, red divider) plus a `compare.json`.
-`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder. With `--proof PAIR...`, visual differences are allowed as proof of the change, but only the declared run-relative pairs are audited: a pixel-identical before/after pair fails and both files are named, as does a missing or unreadable declared capture or a runner capture-size warning on that pair. Pictures outside the declaration, including pictures present in only one run, do not fail proof mode.
+`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder. With `--proof PAIR...`, visual differences are allowed as proof of the change, but only the declared run-relative pair files or recipe folders are audited: a pixel-identical before/after pair fails and both files are named, as does a declared capture missing from either run, an unreadable declared capture, a declared pair whose pixel sizes differ, or a runner capture-size warning on that pair. Pictures outside the declaration, including pictures present in only one run, do not fail proof mode.
 
 **Noise, not layout**: toasts fading in or out, the text caret blinking, and paced typing caught
 mid-flight differ between two runs of the *same* state — before blaming the change, compare two

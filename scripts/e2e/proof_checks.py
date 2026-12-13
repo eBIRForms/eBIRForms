@@ -11,7 +11,7 @@ import struct
 from pathlib import Path
 
 PRINT_PREVIEW_SIZE_ENV = "BIR_PRINT_PREVIEW_SIZE"
-SCALE_CANDIDATES = (1.0, 1.25, 1.5, 2.0, 3.0)
+SCALE_CANDIDATES = (1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0)
 VIEWPORT_PRESETS = {"phone": (390.0, 844.0), "tablet": (820.0, 1180.0),
                     "laptop": (1280.0, 800.0), "desktop": (1440.0, 900.0)}
 
@@ -37,12 +37,12 @@ def parse_size(text):
     return size if all(math.isfinite(part) and part > 0 for part in size) else None
 
 
-def capture_size_matches(actual_size, expected_size, target=None, form_factor=None):
+def capture_size_matches(actual_size, expected_size, target=None, form_factor=None, scale=None):
     """Whether pixel dimensions can be the logical window size at a normal host scale.
 
-    Receipts do not carry a display scale. macOS Retina captures commonly double logical points and Windows DPI
-    captures commonly use 1.25x or 1.5x, so accept integer and those fractional scales; never use OS chrome as an
-    excuse for extra pixels. `target` and `form_factor` remain in the signature for callers but do not alter scale.
+    A supplied/measured scale is matched exactly. Without one, macOS Retina captures commonly double logical points
+    and Windows DPI captures commonly use fractional scales, so accept exact products at the supported scales; never
+    use OS chrome as an excuse for extra pixels. `target` and `form_factor` do not alter scale.
     """
     try:
         width, height = actual_size
@@ -51,13 +51,32 @@ def capture_size_matches(actual_size, expected_size, target=None, form_factor=No
         return False
     if not all(math.isfinite(value) and value > 0 for value in (expected_width, expected_height)):
         return False
-    for scale in SCALE_CANDIDATES:
-        if abs(width / scale - expected_width) <= 0.51 and abs(height / scale - expected_height) <= 0.51:
+    scales = [scale] if isinstance(scale, (int, float)) and not isinstance(scale, bool) and math.isfinite(scale) \
+        and scale > 0 else SCALE_CANDIDATES
+    for candidate in scales:
+        if (abs(width - expected_width * candidate) <= 1e-9
+                and abs(height - expected_height * candidate) <= 1e-9):
             return True
     return False
 
 
-def capture_size_problem(path, expected_size, target=None, form_factor=None):
+def measured_capture_scale(pixel_size, logical_size):
+    """The host scale implied by exact pixel/logical dimensions, when it is one of the supported scales."""
+    try:
+        width, height = pixel_size
+        logical_width, logical_height = logical_size
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(value) and value > 0 for value in (logical_width, logical_height)):
+        return None
+    width_scale = width / logical_width
+    height_scale = height / logical_height
+    if abs(width_scale - height_scale) > 1e-9:
+        return None
+    return width_scale if any(abs(width_scale - scale) <= 1e-9 for scale in SCALE_CANDIDATES) else None
+
+
+def capture_size_problem(path, expected_size, target=None, form_factor=None, scale=None):
     """The failure sentence when a capture is not its window's expected logical size, else None."""
     if not path:
         return "capture is missing"
@@ -66,7 +85,7 @@ def capture_size_problem(path, expected_size, target=None, form_factor=None):
     except (OSError, ValueError):
         return f"{path}: capture is missing, unreadable, or not a PNG"
     expected_width, expected_height = expected_size
-    if capture_size_matches((width, height), expected_size, target, form_factor):
+    if capture_size_matches((width, height), expected_size, target, form_factor, scale=scale):
         return None
     return (f"{path}: capture is {width}x{height} px, not its window's logical "
             f"{expected_width:g}x{expected_height:g} at a supported scale")
@@ -102,8 +121,9 @@ def json_step_info(data, params=None):
             continue
         step_id = str(step.get("id") or f"s{index}")
         op = step.get("op")
-        item = {"op": op, "capture": op == "screenshot" or step.get("screenshot") is True,
-                "explicit_print": op == "screenshot" and step.get("target") == "print-window",
+        capture = op == "screenshot" or step.get("screenshot") is True
+        item = {"op": op, "capture": capture,
+                "explicit_print": capture and step.get("target") == "print-window",
                 "viewport": None}
         if op == "viewport":
             preset = VIEWPORT_PRESETS.get(str(param_value(step.get("preset"), params) or ""))
@@ -125,7 +145,9 @@ def wants_step_info(text, params=None):
     info = {}
     viewport = None
     step_number = 0
-    for line in text.splitlines():
+    for line in text.split("\n"):
+        if line.endswith("\r"):
+            line = line[:-1]
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         try:
@@ -146,7 +168,9 @@ def wants_step_info(text, params=None):
                     item["explicit_print"] = True
                 elif token.startswith("target=") and token.split("=", 1)[1] == "print-window":
                     item["explicit_print"] = True
-        elif op == "viewport":
+        elif item["capture"] and rest and rest[0] == "print-window":
+            item["explicit_print"] = True
+        if op == "viewport":
             positional = [token for token in rest if not token.startswith("--")]
             width = height = None
             if len(positional) >= 2:
@@ -199,16 +223,17 @@ def capture_path(step):
 def capture_problems(recipe_path, receipt, env, target=None, form_factor=None, params=None, use_launch_env=True):
     """Capture-size problems as structured dicts: step, path and problem.
 
-    The receipt's own viewport result is authoritative because it is the logical size the host actually applied;
-    recipe declarations are the fallback for older receipts. `.wants` has no viewport spelling in pinned gpui-agent,
-    so only its explicit print-window captures can be sized. Android captures are skipped because their device pixels
-    are outside this logical-window contract.
+    The receipt viewport result measures the capture scale while the recipe declaration remains the intended logical
+    size, so a wrongly sized viewport cannot impersonate the declaration at another scale. `.wants` has no viewport
+    spelling in pinned gpui-agent, so only its print-window captures can be sized. Android captures are skipped because
+    their device pixels are outside this logical-window contract.
     """
     if target == "android" or not isinstance(receipt, dict):
         return []
     info = recipe_step_info(recipe_path, params)
     print_size = parse_size((env or {}).get(PRINT_PREVIEW_SIZE_ENV, "")) if use_launch_env else None
-    viewport = None
+    declared_viewport = None
+    actual_viewport = None
     problems = []
     for step in receipt.get("steps") or []:
         if not isinstance(step, dict):
@@ -216,7 +241,12 @@ def capture_problems(recipe_path, receipt, env, target=None, form_factor=None, p
         step_id = str(step.get("id") or "")
         step_info = info.get(step_id, {})
         if step_info.get("op") == "viewport":
-            viewport = receipt_size(step.get("result")) or step_info.get("viewport") or viewport
+            result_size = receipt_size(step.get("result"))
+            if step_info.get("viewport"):
+                declared_viewport = step_info["viewport"]
+            elif result_size:
+                declared_viewport = None
+            actual_viewport = result_size or step_info.get("viewport") or actual_viewport
             continue
         path = capture_path(step)
         capture = bool(step_info.get("capture"))
@@ -225,10 +255,29 @@ def capture_problems(recipe_path, receipt, env, target=None, form_factor=None, p
         if step_info.get("explicit_print"):
             size = print_size
         else:
-            size = viewport or step_info.get("declared_viewport")
+            size = declared_viewport or actual_viewport or step_info.get("declared_viewport")
+        if not path:
+            problems.append({"step": step_id, "path": path, "problem": "capture is missing"})
+            continue
+        try:
+            pixel_size = png_size(path)
+        except (OSError, ValueError):
+            problems.append({"step": step_id, "path": path,
+                             "problem": f"{path}: capture is missing, unreadable, or not a PNG"})
+            continue
         if not size:
             continue
-        problem = capture_size_problem(path, size, target, form_factor)
+        logical_size = actual_viewport or step_info.get("declared_viewport")
+        if step_info.get("explicit_print") and logical_size and size and logical_size != size:
+            logical_size = None
+        capture_scale = measured_capture_scale(pixel_size, logical_size)
+        if capture_scale is None and logical_size:
+            width, height = pixel_size
+            expected_width, expected_height = size
+            problem = (f"{path}: capture is {width}x{height} px, not its window's logical "
+                       f"{expected_width:g}x{expected_height:g} at the measured viewport scale")
+        else:
+            problem = capture_size_problem(path, size, target, form_factor, scale=capture_scale)
         if problem:
             problems.append({"step": step_id, "path": path, "problem": problem})
     return problems

@@ -13,7 +13,8 @@ Noise: the status bar strip at the top carries the clock, the bottom strip carri
 Toasts and the text caret still differ run to run: read small counts in their area as noise,
 not layout. `--proof PAIR...` audits only the declared proof pairs or recipe folders rather than regressing
 the run: visual differences are allowed, but a before capture pixel-identical to its after partner fails and both
-files are named. Pictures outside the declaration, including pictures present in only one run, do not fail proof mode.
+files are named; a declared pair missing from either run, unreadable, or differing in pixel size also fails. Pictures
+outside the declaration, including pictures present in only one run, do not fail proof mode.
 """
 
 import argparse
@@ -140,21 +141,23 @@ def compare_runs(before_root, after_root, out_dir=None, mask_top=0, mask_bottom=
                 if stale.startswith(out_real + os.sep) and os.path.isfile(stale):
                     os.remove(stale)
     shared = set(before) & set(after)
-    if proof is True:
-        raise ValueError("proof mode needs the declared pair paths or recipe folders")
     declared = {str(pair).replace("\\", "/") for pair in (proof or [])}
     rows = []
     proof_problems = []
     for key in sorted(shared):
         try:
             comparison = compare_pair(before[key], after[key], mask_top, mask_bottom)
-        except (OSError, ValueError, Image.UnidentifiedImageError) as error:
+        except (OSError, ValueError, SyntaxError, Image.UnidentifiedImageError) as error:
             comparison = {"same_size": False, "unreadable": True, "error": str(error)}
         row = {"pair": key, **comparison}
         rows.append(row)
         if declared and any(declaration_matches(key, item) for item in declared):
             if row.get("unreadable"):
                 problem = f"{before[key]} or {after[key]}: declared proof capture is missing or unreadable"
+                row["proof_problem"] = problem
+                proof_problems.append(problem)
+            elif not row.get("same_size"):
+                problem = f"{before[key]} or {after[key]}: declared proof captures differ in pixel size"
                 row["proof_problem"] = problem
                 proof_problems.append(problem)
             elif row.get("identical"):
@@ -166,10 +169,17 @@ def compare_runs(before_root, after_root, out_dir=None, mask_top=0, mask_bottom=
             side_by_side(before[key], after[key], os.path.join(out_dir, name))
             generated.append(name)
     if declared:
+        all_keys = set(before) | set(after)
         for item in sorted(declared):
-            if not any(declaration_matches(key, item) for key in shared):
+            matching = sorted(key for key in all_keys if declaration_matches(key, item))
+            if not matching:
                 proof_problems.append(
                     f"{item}: declared proof pair is missing from the before run, the after run, or both")
+                continue
+            for key in matching:
+                if key not in shared:
+                    side = "after" if key in before else "before"
+                    proof_problems.append(f"{key}: declared proof pair is missing from the {side} run")
         proof_problems.extend(capture_warning_problems(before_root, after_root, declared))
     result = {"rows": rows,
               "only_before": sorted(set(before) - set(after)),

@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "e2e"))
 
@@ -175,7 +176,7 @@ class CompareShotsTest(unittest.TestCase):
         make_image(os.path.join(self.b, "02-other", "001-s1.png"))
         result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
         self.assertEqual(len(result["proof_problems"]), 1)
-        self.assertIn("missing from the before run, the after run, or both", result["proof_problems"][0])
+        self.assertIn("missing from the after run", result["proof_problems"][0])
 
     def test_proof_mode_fails_an_unreadable_declared_capture(self):
         pair = "01-recipe/001-s1.png"
@@ -200,6 +201,34 @@ class CompareShotsTest(unittest.TestCase):
         self.assertEqual(len(result["proof_problems"]), 2)
         self.assertTrue(any("capture-size warning in the before run" in p for p in result["proof_problems"]))
         self.assertTrue(any("capture-size warning in the after run" in p for p in result["proof_problems"]))
+
+    def test_proof_mode_fails_a_one_sided_capture_under_a_declared_folder(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        make_image(os.path.join(self.a, "01-recipe", "002-s2.png"))
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("01-recipe/002-s2.png", result["proof_problems"][0])
+        self.assertIn("missing from the after run", result["proof_problems"][0])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", "01-recipe"]), 1)
+
+    def test_proof_mode_fails_a_declared_pair_whose_pixel_sizes_differ(self):
+        pair = "01-recipe/001-s1.png"
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"), size=(8, 6))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), size=(9, 6))
+        result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("differ in pixel size", result["proof_problems"][0])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", pair]), 1)
+
+    def test_a_syntax_error_comparing_a_declared_pair_is_a_proof_failure(self):
+        pair = "01-recipe/001-s1.png"
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"))
+        with mock.patch.object(compare_shots, "compare_pair", side_effect=SyntaxError("bad PNG")):
+            result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("missing or unreadable", result["proof_problems"][0])
 
     def test_main_refuses_missing_or_empty_inputs_even_allowing_diffs(self):
         missing = os.path.join(self.tmp, "missing")
