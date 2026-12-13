@@ -65,7 +65,7 @@
     {
       "name": "tax-year",
       "file": "tax-year.wants",
-      "phone": "tax-year-narrow.wants",
+      "phone": "tax-year-current-phone.wants",
       "linux": "tax-year-narrow.wants",
       "required": true
     },
