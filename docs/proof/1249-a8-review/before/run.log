@@ -1,0 +1,17 @@
+2026-12-13T16:58:17.553Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
+2026-12-13T17:11:55.449Z	mock-account	127.0.0.1:3008	listening	817897ms
+2026-12-13T17:11:55.450Z	launch	nsh-run-agent windows %USERPROFILE%\BuwizNsh\agents\e2e-windows-20261213-165815-0733f2fb\bir_data.db	started	0ms
+2026-12-13T17:37:19.495Z	wait	window plane	ready	1524043ms
+2026-12-13T17:37:19.498Z	device-marker	%USERPROFILE%\BuwizNsh\agents\e2e-windows-20261213-165815-0733f2fb\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-13T17:37:25.345Z	recipe	sign-in-mock	pass	5725ms
+2026-12-13T17:37:25.409Z	app.info	info	answered	64ms
+2026-12-13T17:37:27.220Z	recipe	setup-finish	pass	1476ms
+2026-12-13T17:37:29.188Z	recipe	open-profile	pass	1967ms
+2026-12-13T17:37:37.266Z	recipe	edit-address	pass	8077ms
+2026-12-13T17:37:40.697Z	recipe	saved-line	pass	3432ms
+2026-12-13T17:37:40.778Z	recipe	fresh-device	pass	80ms
+2026-12-13T17:37:44.432Z	recipe	sign-out	pass	3654ms
+2026-12-13T17:37:47.886Z	recipe	return-sign-in	fail at s8: target_gone: owner-lock-pin	3261ms
+2026-12-13T17:37:48.059Z	stop	app	stopped	172ms
+2026-12-13T17:37:48.157Z	stop	mock-account	stopped	96ms
+2026-12-13T17:37:48.166Z	clean	%USERPROFILE%\BuwizNsh\agents\e2e-windows-20261213-165815-0733f2fb	mock device store and scratch database removed	0ms

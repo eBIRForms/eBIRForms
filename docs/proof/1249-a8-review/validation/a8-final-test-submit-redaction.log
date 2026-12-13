@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized] target(s) in 0.36s
+     Running unittests src\lib.rs (%USERPROFILE%\BuwizNsh\target-a8-review-fix\debug\deps\bir_submit-6a5f626acf59ef38.exe)
+
+running 1 test
+test tins::tests::details_debug_output_is_redacted ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; finished in 0.00s
+

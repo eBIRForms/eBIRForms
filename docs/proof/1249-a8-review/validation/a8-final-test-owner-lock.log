@@ -1,0 +1,60 @@
+   Compiling bir-core v1.0.1 (%USERPROFILE%\repos\buwiz-forms\crates\bir-core)
+warning: field `0` is never read
+   --> crates\bir-core\src\db\mod.rs:742:29
+    |
+742 | pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+    |            ---------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |            |
+    |            field in this struct
+    |
+    = help: consider removing this field
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling bir-print v1.0.1 (%USERPROFILE%\repos\buwiz-forms\crates\bir-print)
+warning: `bir-core` (lib) generated 1 warning
+   Compiling bir-app-api v1.0.1 (%USERPROFILE%\repos\buwiz-forms\crates\bir-app-api)
+warning: unused doc comment
+    --> crates\bir-app-api\src\bir_module.rs:1260:1
+     |
+1260 | / /// Tests install a fresh ephemeral database in this thread's slot, so each
+1261 | | /// test (one thread each) runs against its own scratch data and never opens
+1262 | | /// the live database through `BIR_DATABASE_PATH`.
+     | |_-------------------------------------------------^
+     |   |
+     |   rustdoc does not generate documentation for macro invocations
+     |
+     = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+     = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: methods `selected_for_test` and `selected_tin_for_test` are never used
+   --> crates\bir-app-api\src\agent\session.rs:168:19
+    |
+137 | impl Session {
+    | ------------ methods in this implementation
+...
+168 |     pub(crate) fn selected_for_test(&mut self, tin: &str) {
+    |                   ^^^^^^^^^^^^^^^^^
+...
+173 |     pub(crate) fn selected_tin_for_test(&self) -> Option<&str> {
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `delete_claim_record` is never used
+    --> crates\bir-app-api\src\room_session.rs:1148:8
+     |
+1148 |     fn delete_claim_record(scratch: &OfferScratch) {
+     |        ^^^^^^^^^^^^^^^^^^^
+
+warning: `bir-app-api` (lib test) generated 3 warnings
+    Finished `test` profile [unoptimized] target(s) in 1m 13s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src\lib.rs (%USERPROFILE%\BuwizNsh\target-a8-review-fix\debug\deps\bir_app_api-7b150818316dd5f4.exe)
+
+running 2 tests
+test owner_lock_module::tests::a_missing_solo_row_without_an_owner_pin_is_a_lock_not_no_lock ... ok
+test owner_lock_module::tests::a_missing_solo_row_with_an_owner_pin_stays_locked_and_reads_the_owner_pin ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1551 filtered out; finished in 0.81s
+

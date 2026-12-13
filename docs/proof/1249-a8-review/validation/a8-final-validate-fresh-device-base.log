@@ -1,0 +1,7 @@
+{
+  "error": "unknown invoke `device.fresh` (not in schema registry; fail closed)",
+  "error_code": "recipe_unknown_invoke",
+  "ok": false,
+  "step": "s1"
+error: unknown invoke `device.fresh` (not in schema registry; fail closed)
+}

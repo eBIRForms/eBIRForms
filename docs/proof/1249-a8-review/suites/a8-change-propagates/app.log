@@ -1,0 +1,11 @@
+build: app 8d71c596, nsh 901ad805 beside it, tool nsh 0.8.1+hexuria.1 (901ad80), cargo 1.99.0 (5f94df478 2026-08-27), folder %USERPROFILE%\BuwizNsh\target-a8-review-fix
+✓ built 3 Rust crates (25m 17s, 2 warnings: -v shows them)
+✓ built App.tsx (1.9 MB js, 1.4 MB bytecode, 6.1s)
+✓ built the development host for Windows (35.7s, 2 warnings: -v shows them)
+• Windows (windows-host) connected, build 1
+Entering debug mode. Use h or ? for help. 
+
+At %USERPROFILE%\AppData\Local\Temp\just-dEyBUl\nsh-run-agent.ps1:2050 char:5
++     $code = $LASTEXITCODE
++     ~~~~~~~~~~~~~~~~~~~~~
+[DBG]: PS %USERPROFILE%\repos\buwiz-forms\nsh>> 
