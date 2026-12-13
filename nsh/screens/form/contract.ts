@@ -192,6 +192,8 @@ export interface FieldControlProps {
   blurRef?(blur: (() => void) | null): void;
   /** Register how an amount box leaves at once, in this turn, without writing to its native box (quit and the page going leave it first); null when the box goes away. */
   leaveRef?(leave: (() => void) | null): void;
+  /** Register how an amount box reports its focused text without leaving it (a server-ending pre-close save); null when the box goes away. */
+  readRef?(read: (() => void) | null): void;
   /** Whether a zero amount in this box is stored content (a schedule row that exists), rather than a host zero shown for a row nothing stores yet. */
   amountStored?(): boolean;
   /** The control's focused edit state changed: true when its unreported text differs from the value this focus began with. */

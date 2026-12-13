@@ -132,11 +132,26 @@ function ActivityRead(props: { s: PageState }) {
 function AddressRead() {
   const b = () => app.branch();
   return (
-    <FieldGrid>
-      <Each of={ADDRESS_FIELDS} key={(f) => f[0]}>
-        {(f) => <ReadCell full={f()[2]} label={f()[1]} value={b()?.facts[f()[0]]} inherited={inherits(f()[0])} />}
-      </Each>
-    </FieldGrid>
+    <View class="w-full">
+      <FieldGrid>
+        <Each of={ADDRESS_FIELDS} key={(f) => f[0]}>
+          {(f) => <ReadCell full={f()[2]} label={f()[1]} value={b()?.facts[f()[0]]} inherited={inherits(f()[0])} />}
+        </Each>
+        <If when={b()?.confirmation_email}>
+          <FieldCell full>
+            <View class="min-w-0">
+              <View class="mb-1 min-h-5 flex-row items-center gap-2">
+                <Text variant="meta" tone="fg2" class="flex-1">Buwiz address</Text>
+              </View>
+              <Text tone="fg" testID="tp-confirmation-email">{b()?.confirmation_email}</Text>
+            </View>
+          </FieldCell>
+        </If>
+      </FieldGrid>
+      <If when={b()?.confirmation_email}>
+        <Text variant="meta" tone="fg3" testID="tp-confirmation-email-note" class="mt-2">The BIR&apos;s confirmations for this TIN&apos;s returns arrive at this address.</Text>
+      </If>
+    </View>
   );
 }
 

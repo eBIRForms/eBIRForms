@@ -48,9 +48,16 @@ test("a navigation still waiting for its leave hooks when sign-out comes goes no
 test("after the server ends the session the next sign-in starts at Home with empty history", async () => {
   app.go("filings");
   expect(app.route().view).toBe("filings");
-  const door = bir as unknown as { cloud_account_server_ended_notice: () => number };
+  const door = bir as unknown as {
+    cloud_account_server_ended_notice: () => number;
+    cloud_account_gate: () => { unlocked: boolean; offline: boolean; server_url: string; email: null; detail: string };
+  };
   const realNotice = door.cloud_account_server_ended_notice;
+  const realGate = door.cloud_account_gate;
   door.cloud_account_server_ended_notice = () => 7;
+  // The watch asks the host's gate whether the end still names the current sign-in; here it does, as the
+  // server really ended this session, so the gate answers locked.
+  door.cloud_account_gate = () => ({ unlocked: false, offline: false, server_url: "", email: null, detail: "" });
   const stop = startServerEndedNoticeWatch(5);
   try {
     // The real notice path: the poll reads the changed generation and closes the account itself.
@@ -62,6 +69,7 @@ test("after the server ends the session the next sign-in starts at Home with emp
   } finally {
     stop();
     door.cloud_account_server_ended_notice = realNotice;
+    door.cloud_account_gate = realGate;
     app.setCloudLocked(false);
   }
 });

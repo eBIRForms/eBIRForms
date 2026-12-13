@@ -266,7 +266,7 @@ impl Form1604cDraft {
             agent_category: Form1604cAgentCategory::Unspecified,
             top_withholding_agent: false,
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             refunds_released: false,
             refund_date: String::new(),
             overremittance: 0.0,
@@ -741,6 +741,9 @@ impl QueueableForm for Form1604cDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();
