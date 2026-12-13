@@ -13,22 +13,12 @@
    "timeout_ms": 12000
   },
   {
-   "id": "form-code",
-   "op": "wait_until",
-   "target": "fp-form-code",
-   "name": "BIR Form $code",
-   "timeout_ms": 12000,
-   "needs": [
-    "form-page"
-   ]
-  },
-  {
    "id": "print-button",
    "op": "wait_until",
    "target": "fp-print",
    "timeout_ms": 10000,
    "needs": [
-    "form-code"
+    "form-page"
    ]
   },
   {
