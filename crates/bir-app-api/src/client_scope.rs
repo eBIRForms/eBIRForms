@@ -522,6 +522,16 @@ fn cloud_sign_out_verb(name: &str) -> bool {
     )
 }
 
+fn cloud_server_ending_verb(name: &str) -> bool {
+    matches!(
+        name,
+        "cloud_account_server_ended_notice"
+            | "cloud_account_server_ending_notice"
+            | "cloud_account_server_ending_save_done"
+            | "cloud_account_server_ending_unwatch"
+    )
+}
+
 fn first_pin_entry_restricted() -> bool {
     crate::owner_lock_module::first_pin_proof_required_for_open_room().is_some()
         || crate::owner_lock_module::owner_pin_reset_proof_waiting_for_open_room()
@@ -561,6 +571,14 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
     // The sign-out verbs close the room themselves. Once they have, no client session is open;
     // re-reading the closed room cannot answer who started the call and must not undo it.
     if cloud_sign_out_verb(name) && !crate::bir_module::room_is_open() {
+        return Ok(());
+    }
+    // The server-ending verbs carry the same reasoning one step further: the end itself closes
+    // the room, and the shell's notice reads, its save acknowledgement and its unwatch must
+    // still reach the process-wide bookkeeping afterwards — the ended notice is posted only
+    // once the close has already run. With no room open there is no client session at all, so
+    // the refusal they keep inside an open client room does not apply.
+    if cloud_server_ending_verb(name) && !crate::bir_module::room_is_open() {
         return Ok(());
     }
     let rule = RULES
@@ -898,6 +916,15 @@ mod tests {
                 HostValue::Bool(false),
             )])),
         );
+        let ending_reads = [
+            "cloud_account_server_ended_notice",
+            "cloud_account_server_ending_notice",
+            "cloud_account_server_ending_save_done",
+            "cloud_account_server_ending_unwatch",
+        ]
+        .into_iter()
+        .map(|verb| (verb, before(verb, &HostArguments::new(vec![]))))
+        .collect::<Vec<_>>();
         bir_core::platform::set_device_dir_override(None);
         assert!(
             session_open.is_ok(),
@@ -907,6 +934,12 @@ mod tests {
             lock_state.is_ok(),
             "the first-run lock read was refused as a client before its room opened: {lock_state:?}"
         );
+        for (verb, call) in ending_reads {
+            assert!(
+                call.is_ok(),
+                "{verb} was refused with its room closed, the state a server-ended close leaves: {call:?}"
+            );
+        }
     }
 
     /// This sign-out test exercises the process-wide room session. Run its body in a child
