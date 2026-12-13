@@ -74,4 +74,11 @@ fn test_send_warns_every_base_and_flow_page() {
         assert!(strip.captions.iter().any(|line| line.text == warning));
     }
     filled.validate().expect("flow strips validate");
+    let pages = layout(&filled).expect("flow layout");
+    assert!(pages.len() > sheet.papers[0].pages.len());
+    assert!(
+        pages
+            .iter()
+            .all(|page| { page.size_pt == [PAPER_WIDTH_PT, PAPER_HEIGHT_PT] })
+    );
 }
