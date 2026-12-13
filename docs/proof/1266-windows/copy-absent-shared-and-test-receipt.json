@@ -1,0 +1,110 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:7c93a5a786ebb2ef",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
+   "ok": true
+  },
+  {
+   "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 4865,
+ "recipe": "a7-copy-absent-windows.json",
+ "steps": [
+  {
+   "id": "shared-home",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 525
+  },
+  {
+   "id": "shared-tile-visible",
+   "ok": true,
+   "elapsed_ms": 85
+  },
+  {
+   "id": "shared-open",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 550
+  },
+  {
+   "id": "shared-profile",
+   "ok": true,
+   "elapsed_ms": 111
+  },
+  {
+   "id": "shared-bottom",
+   "ok": true,
+   "delivery_status": "delivered_verified",
+   "elapsed_ms": 1129,
+   "result": {
+    "found": true,
+    "node": "tp-sec-inbox",
+    "revision": null,
+    "steps": 1
+   }
+  },
+  {
+   "id": "shared-no-copy",
+   "ok": true,
+   "elapsed_ms": 427,
+   "screenshot": {
+    "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "test-home",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 780
+  },
+  {
+   "id": "test-tile-visible",
+   "ok": true,
+   "elapsed_ms": 81
+  },
+  {
+   "id": "test-open",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 524
+  },
+  {
+   "id": "test-profile",
+   "ok": true,
+   "elapsed_ms": 111
+  },
+  {
+   "id": "test-bottom",
+   "ok": true,
+   "delivery_status": "delivered_verified",
+   "elapsed_ms": 118,
+   "result": {
+    "found": true,
+    "node": "tp-sec-inbox",
+    "revision": null,
+    "steps": 0
+   }
+  },
+  {
+   "id": "test-no-copy",
+   "ok": true,
+   "elapsed_ms": 420,
+   "screenshot": {
+    "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:7c93a5a786ebb2ef"
+ ],
+ "split": true,
+ "ok": true
+}
