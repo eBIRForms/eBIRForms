@@ -25,6 +25,7 @@ pub struct ReceiptPage {
     pub body_html: Option<String>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn text(
     id: impl Into<String>,
     value: impl Into<String>,
@@ -116,21 +117,84 @@ fn receipt_html_text(html: &str) -> String {
 /// fit and placement rule.
 pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStrip {
     let mut captions = Vec::new();
-    let mut y = 28.0;
+    let mut rules = Vec::new();
     let left = 36.0;
+    let right = width - 36.0;
     let content_w = width - 72.0;
+    let mut y = 28.0;
     captions.push(text(
-        "receipt-file",
-        format!("File: {}", receipt.filename),
+        "receipt-recipient-top",
+        receipt.to.clone(),
         left,
         y,
         content_w,
+        10.0,
+        700,
+        "#666666",
+        TextAlign::Right,
+    ));
+    y += 16.0;
+    rules.push(RuleData::Rect(RectRule {
+        x: left,
+        y,
+        w: content_w,
+        h: 0.0,
+        fill: String::new(),
+        stroke: "#999999".to_string(),
+        stroke_width: 1.0,
+        matrix: IDENTITY_MATRIX,
+    }));
+    y += 10.0;
+    captions.push(text(
+        "receipt-subject",
+        receipt.subject.clone(),
+        left,
+        y,
+        content_w,
+        17.0,
+        700,
+        "#000000",
+        TextAlign::Left,
+    ));
+    y += 28.0;
+    rules.push(RuleData::Rect(RectRule {
+        x: left,
+        y,
+        w: content_w,
+        h: 0.0,
+        fill: String::new(),
+        stroke: "#999999".to_string(),
+        stroke_width: 1.0,
+        matrix: IDENTITY_MATRIX,
+    }));
+    y += 8.0;
+    let arrived = receipt
+        .email_received_at
+        .as_deref()
+        .unwrap_or(receipt.received_at.as_str());
+    captions.push(text(
+        "receipt-from",
+        format!("{} <{}>", receipt.from, receipt.from),
+        left,
+        y,
+        content_w * 0.68,
         10.5,
         700,
         "#000000",
         TextAlign::Left,
     ));
-    y += 17.0;
+    captions.push(text(
+        "receipt-date",
+        arrived.to_string(),
+        right - content_w * 0.30,
+        y,
+        content_w * 0.30,
+        10.5,
+        400,
+        "#000000",
+        TextAlign::Right,
+    ));
+    y += 18.0;
     captions.push(text(
         "receipt-to",
         format!("To: {}", receipt.to),
@@ -142,73 +206,31 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
         "#000000",
         TextAlign::Left,
     ));
-    y += 17.0;
-    captions.push(text(
-        "receipt-subject",
-        format!("Subject: {}", receipt.subject),
-        left,
-        y,
-        content_w,
-        10.5,
-        400,
-        "#000000",
-        TextAlign::Left,
-    ));
-    y += 17.0;
-    let arrived = receipt
-        .email_received_at
-        .as_deref()
-        .unwrap_or(receipt.received_at.as_str());
-    captions.push(text(
-        "receipt-date",
-        format!("Date: {arrived}"),
-        left,
-        y,
-        content_w,
-        10.5,
-        400,
-        "#000000",
-        TextAlign::Left,
-    ));
-    y += 17.0;
-    captions.push(text(
-        "receipt-from",
-        format!("From: {}", receipt.from),
-        left,
-        y,
-        content_w,
-        10.5,
-        400,
-        "#000000",
-        TextAlign::Left,
-    ));
-    y += 17.0;
-    captions.push(text(
-        "receipt-to-copy",
-        format!("To: {}", receipt.to),
-        left,
-        y,
-        content_w,
-        10.5,
-        400,
-        "#000000",
-        TextAlign::Left,
-    ));
+    y += 20.0;
     if let Some(authentication) = &receipt.authentication_line {
-        y += 17.0;
+        rules.push(RuleData::Rect(RectRule {
+            x: left,
+            y: y - 2.0,
+            w: content_w,
+            h: 22.0,
+            fill: "#fffbeb".to_string(),
+            stroke: "#a16207".to_string(),
+            stroke_width: 1.0,
+            matrix: IDENTITY_MATRIX,
+        }));
         captions.push(text(
             "receipt-authentication",
             authentication.clone(),
-            left,
-            y,
-            content_w,
+            left + 9.0,
+            y + 4.0,
+            content_w - 18.0,
             10.5,
-            400,
-            "#000000",
+            700,
+            "#713f12",
             TextAlign::Left,
         ));
+        y += 30.0;
     }
-    y += 26.0;
     let body = receipt
         .body_html
         .as_deref()
@@ -231,12 +253,12 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
     }
     FlowStrip {
         kind: FlowStripKind::Receipt,
-        id: "receipt".to_string(),
+        id: "page-receipt".to_string(),
         placement: FlowPlacement::Page,
         width,
         height,
         transform: strip_transform(width, height),
-        rules: Vec::new(),
+        rules,
         captions,
         cells: Vec::new(),
     }

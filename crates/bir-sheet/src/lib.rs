@@ -4,6 +4,7 @@
 //! generated data, filling produces `FilledSheet`, and `layout` is the only
 //! geometry source consumed by canvas, PDF and raster painters.
 
+pub mod band_continuation;
 pub mod bands;
 pub mod continuation;
 pub mod derived;
@@ -12,9 +13,13 @@ mod model;
 mod ops;
 pub mod validate;
 
+#[cfg(test)]
+mod p2b_safety_tests;
+
 #[cfg(feature = "convert")]
 pub mod convert;
 
+pub use band_continuation::*;
 pub use continuation::*;
 pub use flow::*;
 pub use model::*;

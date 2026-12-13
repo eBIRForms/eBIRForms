@@ -118,14 +118,10 @@ pub(crate) struct ScheduleSpec {
     pub(crate) has_total: bool,
 }
 
-/// Detect schedule rows in `fields` whose values no cell on `slug`'s frozen
-/// sheet prints.
-///
-/// Builds on `frozen_html::unprinted_keys` and also inspects `not_joined` keys
-/// whose writer-key stem belongs to a repeating schedule past its printed row
-/// capacity (such as 2000-OT Schedule 1.A rows 6–15 or 1600WP Schedule 1.1
-/// rows 7–10, which `writer-cells.json` records as `not_joined` overflow rows).
-
+// Detection builds on the writer-key inventory and also inspects `not_joined`
+// keys whose writer-key stem belongs to a repeating schedule past its printed
+// row capacity (such as 2000-OT Schedule 1.A rows 6–15 or 1600WP Schedule 1.1
+// rows 7–10, which `writer-cells.json` records as `not_joined` overflow rows).
 fn joined_writer_keys(data: &SheetData) -> BTreeSet<&str> {
     data.writer_cells
         .joins
@@ -258,10 +254,10 @@ pub fn detect_overflow(
         let mut overflow_indices: BTreeSet<usize> = BTreeSet::new();
         for col in &spec.columns {
             for key in &unprinted {
-                if let Some(idx) = match_stem_index(key, &col.stem) {
-                    if idx > col.end_idx {
-                        overflow_indices.insert(idx);
-                    }
+                if let Some(idx) = match_stem_index(key, &col.stem)
+                    && idx > col.end_idx
+                {
+                    overflow_indices.insert(idx);
                 }
             }
         }
@@ -301,11 +297,11 @@ pub fn detect_overflow(
                 continue;
             }
             for (ci, (col, val)) in spec.columns.iter().zip(values.iter()).enumerate() {
-                if col.is_amount {
-                    if let Some(num) = parse_amount(val) {
-                        col_sums[ci] += num;
-                        col_has_numeric[ci] = true;
-                    }
+                if col.is_amount
+                    && let Some(num) = parse_amount(val)
+                {
+                    col_sums[ci] += num;
+                    col_has_numeric[ci] = true;
                 }
             }
             let row_number = idx.saturating_sub(base_idx) + 1;
@@ -370,8 +366,7 @@ pub fn detect_overflow(
     Ok(OverflowReport { schedules })
 }
 
-/// Render one or more plain `.page-continuation` sheets to append after the
-
+/// One planned plain continuation page in a coherent additional-sheet sequence.
 struct PlainPagePlan<'a> {
     schedule_chunks: Vec<ScheduleChunk<'a>>,
     truncated_entries: Vec<&'a TruncatedEntry>,
@@ -455,10 +450,10 @@ fn wide_column_numeric_floor(sched: &OverflowSchedule, index: usize) -> f64 {
     }
     let mut numeric_widest = 0.0f64;
     for row in &sched.rows {
-        if let Some(value) = row.values.get(index) {
-            if numeric_valued_text(value) {
-                numeric_widest = numeric_widest.max(arimo_width_pt(value, WIDE_TABLE_FONT_PT));
-            }
+        if let Some(value) = row.values.get(index)
+            && numeric_valued_text(value)
+        {
+            numeric_widest = numeric_widest.max(arimo_width_pt(value, WIDE_TABLE_FONT_PT));
         }
     }
     if numeric_widest > 0.0 {
@@ -609,10 +604,7 @@ fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f
     }
 }
 
-/// Emit one plain continuation table for `sched`. `widths` gives each
-/// column's explicit width in points (wide tables); `None` keeps the roomier
-/// automatic layout of narrower tables.
-
+/// Estimate the wrapped line count of one table cell at the continuation font.
 fn estimated_wrapped_lines(
     text: &str,
     width: f64,
@@ -1177,13 +1169,13 @@ fn parse_schedule_row_and_column(printed: &str) -> Option<(String, usize, String
     let trimmed = printed.trim();
 
     // Shape 1: "<column> (Schedule <X> [continuation] row <N>)"
-    if let Some(open) = trimmed.rfind('(') {
-        if trimmed.ends_with(')') {
-            let inside = trimmed[open + 1..trimmed.len() - 1].trim();
-            if let Some((sched, row_num, _)) = extract_schedule_row_and_after(inside) {
-                let col = trimmed[..open].trim().to_string();
-                return Some((sched, row_num, col));
-            }
+    if let Some(open) = trimmed.rfind('(')
+        && trimmed.ends_with(')')
+    {
+        let inside = trimmed[open + 1..trimmed.len() - 1].trim();
+        if let Some((sched, row_num, _)) = extract_schedule_row_and_after(inside) {
+            let col = trimmed[..open].trim().to_string();
+            return Some((sched, row_num, col));
         }
     }
 
@@ -1859,6 +1851,7 @@ fn strip_transform(width: f64, height: f64) -> [f64; 6] {
     fit_transform(width, height, left, 10.0)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn continuation_text(
     id: impl Into<String>,
     value: impl Into<String>,
@@ -1893,6 +1886,7 @@ fn continuation_text(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn continuation_value(
     id: impl Into<String>,
     value: impl Into<String>,
@@ -2485,11 +2479,11 @@ fn detect_popup_overflow(
                 continue;
             }
             for (ci, (col, val)) in def.columns.iter().zip(values.iter()).enumerate() {
-                if col.is_amount {
-                    if let Some(num) = parse_amount(val) {
-                        col_sums[ci] += num;
-                        col_has_numeric[ci] = true;
-                    }
+                if col.is_amount
+                    && let Some(num) = parse_amount(val)
+                {
+                    col_sums[ci] += num;
+                    col_has_numeric[ci] = true;
                 }
             }
             rows.push(OverflowRow {
@@ -2605,7 +2599,7 @@ fn is_meaningful_cell(val: &str) -> bool {
     true
 }
 
-fn parse_amount(val: &str) -> Option<f64> {
+pub(crate) fn parse_amount(val: &str) -> Option<f64> {
     let cleaned: String = val
         .trim()
         .chars()
@@ -2620,7 +2614,7 @@ fn parse_amount(val: &str) -> Option<f64> {
 /// A column total, grouped, with a negative in the form's official
 /// [`frozen_html::NegativeStyle`] (brackets on 1702MX, 1702RT and 1707A,
 /// a minus elsewhere).
-fn format_amount(value: f64, slug: &str) -> String {
+pub(crate) fn format_amount(value: f64, slug: &str) -> String {
     let negative = value < -0.005;
     let abs = value.abs();
     let formatted = format!("{abs:.2}");

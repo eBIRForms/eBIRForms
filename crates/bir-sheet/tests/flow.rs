@@ -22,9 +22,9 @@ fn receipt_strip_is_a_page_and_carries_the_receipt_text() {
         .map(|line| line.text.as_str())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(text.contains("File: receipt.eml"));
-    assert!(text.contains("Subject: EBS eMail Receipt"));
-    assert!(text.contains("Date: 02 Jan 2026 03:04"));
+    assert!(!text.contains("File: receipt.eml"));
+    assert!(text.contains("EBS eMail Receipt"));
+    assert!(text.contains("02 Jan 2026 03:04"));
     assert!(text.contains("Sender authentication passed"));
     assert!(text.contains("This confirms receipt."));
     assert!(text.contains("Second paragraph."));

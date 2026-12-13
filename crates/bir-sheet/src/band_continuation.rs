@@ -1,0 +1,1565 @@
+//! Official-grid band continuation pages produced from committed sheet data.
+//!
+//! The HTML engine cloned DOM nodes and then filled them through a second HTML
+//! pass. This port uses the committed page, band, cell, caption and writer
+//! geometry directly and emits filled flow strips in one pass.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::bands::{BandRectData, BandTemplateData, BandTextRole};
+use crate::continuation::{OverflowReport, OverflowSchedule, parse_schedule_row_and_column_pub};
+use crate::model::*;
+use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
+
+const PAGE_BOTTOM_MARGIN_PT: f64 = 36.0;
+const SECTION_GAP_PT: f64 = 10.0;
+
+/// Output of band continuation production. Schedules whose columns cannot all
+/// be matched to committed bands remain for the plain continuation renderer.
+#[derive(Debug, Clone)]
+pub struct BandContinuationOutput {
+    pub strips: Vec<FlowStrip>,
+    pub fallback_schedules: Vec<OverflowSchedule>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DatePart {
+    Month,
+    Day,
+    Year,
+}
+
+#[derive(Debug, Clone)]
+enum CellJoinKind {
+    Text {
+        col_idx: usize,
+        writer_key: String,
+    },
+    Money {
+        col_idx: usize,
+        writer_key: String,
+        is_peso: bool,
+    },
+    Peso {
+        col_idx: usize,
+        writer_key: String,
+    },
+    Date {
+        col_idx: usize,
+        writer_key: String,
+        part: DatePart,
+    },
+    Ordinal {
+        writer_key: String,
+    },
+}
+
+type MoneyPartsByCol = BTreeMap<usize, (Option<(CellData, String)>, Option<CellData>)>;
+type DatePartsByCol = BTreeMap<
+    usize,
+    (
+        Option<(CellData, String)>,
+        Option<CellData>,
+        Option<CellData>,
+    ),
+>;
+
+#[derive(Debug, Clone)]
+struct MatchedBand<'a> {
+    page_index: usize,
+    band: &'a BandTemplateData,
+    cell_map: BTreeMap<String, CellJoinKind>,
+    first_printed_row_cell_ids: Vec<String>,
+}
+
+struct ScheduleBandPlan<'a> {
+    page_index: usize,
+    bands: Vec<MatchedBand<'a>>,
+}
+
+#[derive(Debug, Clone)]
+struct TotalJoinInfo {
+    writer_key: String,
+    html_id: String,
+    cents_html_id: Option<String>,
+    is_money: bool,
+    is_peso: bool,
+}
+
+fn heading_matches(column_heading: &str, printed_heading: &str) -> bool {
+    let column = column_heading.to_ascii_lowercase();
+    let printed = printed_heading.to_ascii_lowercase();
+    column == printed || column.starts_with(&printed) || printed.starts_with(&column)
+}
+
+fn parse_non_schedule_band_caption(
+    printed: &str,
+    writer_key: &str,
+) -> Option<(String, usize, String)> {
+    let trimmed = printed.trim();
+    if writer_key.starts_with("frm1701A:txt41")
+        || writer_key.starts_with("frm1701A:txt42")
+        || writer_key.starts_with("derived:amount_41")
+        || writer_key.starts_with("derived:amount_42")
+    {
+        let row_num = if writer_key.contains("41") { 1 } else { 2 };
+        let col = trimmed
+            .strip_prefix("41 ")
+            .or_else(|| trimmed.strip_prefix("42 "))
+            .unwrap_or(trimmed);
+        let col = col
+            .strip_prefix("Other Non-Operating Income ")
+            .unwrap_or(col)
+            .trim();
+        let col = if col == "(specify)" {
+            "Other Non-Operating Income (specify)"
+        } else {
+            col
+        };
+        return Some((
+            "Part IV-A Other Non-Operating Income".to_string(),
+            row_num,
+            col.to_string(),
+        ));
+    }
+    if writer_key.starts_with("frm1701A:txt50")
+        || writer_key.starts_with("frm1701A:txt51")
+        || writer_key.starts_with("derived:amount_50")
+        || writer_key.starts_with("derived:amount_51")
+    {
+        let row_num = if writer_key.contains("50") { 1 } else { 2 };
+        let col = trimmed
+            .strip_prefix("50 ")
+            .or_else(|| trimmed.strip_prefix("51 "))
+            .unwrap_or(trimmed);
+        let col = col
+            .strip_prefix("Other Non-Operating Income ")
+            .unwrap_or(col)
+            .trim();
+        let col = if col == "(specify)" {
+            "Other Non-Operating Income (specify)"
+        } else {
+            col
+        };
+        return Some((
+            "Part IV-B Other Non-Operating Income".to_string(),
+            row_num,
+            col.to_string(),
+        ));
+    }
+    None
+}
+
+fn schedule_column_index(sched: &OverflowSchedule, col_heading: &str) -> Option<usize> {
+    sched
+        .columns
+        .iter()
+        .position(|column| heading_matches(&column.heading, col_heading))
+}
+
+fn digit_tokens(key: &str) -> Vec<(bool, String)> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut digit = None;
+    for ch in key.chars() {
+        let is_digit = ch.is_ascii_digit();
+        if digit == Some(is_digit) {
+            current.push(ch);
+        } else {
+            if !current.is_empty() {
+                out.push((digit.unwrap_or(false), current));
+            }
+            current = ch.to_string();
+            digit = Some(is_digit);
+        }
+    }
+    if !current.is_empty() {
+        out.push((digit.unwrap_or(false), current));
+    }
+    out
+}
+
+/// Whether two writer keys are the same repeating-row key shape with exactly
+/// one varying decimal row index (fixed digits such as a column number stay
+/// identical). Used as a fallback when a repeating row has no printed caption.
+fn row_key_shape_match(template_key: &str, overflow_key: &str) -> bool {
+    let template = digit_tokens(template_key);
+    let overflow = digit_tokens(overflow_key);
+    if template.len() != overflow.len() {
+        return false;
+    }
+    let mut differing = 0usize;
+    for ((t_digit, t), (o_digit, o)) in template.iter().zip(&overflow) {
+        if t_digit != o_digit {
+            return false;
+        }
+        if t == o {
+            continue;
+        }
+        if *t_digit && *o_digit {
+            differing += 1;
+        } else {
+            return false;
+        }
+    }
+    differing == 1
+}
+
+fn caption_joins(
+    data: &SheetData,
+    sched: &OverflowSchedule,
+) -> (
+    BTreeMap<String, CellJoinKind>,
+    Vec<Vec<String>>,
+    Vec<String>,
+) {
+    let mut html_to_col: BTreeMap<String, CellJoinKind> = BTreeMap::new();
+    let mut col_row1_ids: Vec<Vec<String>> = vec![Vec::new(); sched.columns.len()];
+    let mut ord_row1_ids = Vec::new();
+
+    for join in &data.writer_cells.joins {
+        let Some(printed) = join.printed.as_deref() else {
+            continue;
+        };
+        let parsed = parse_schedule_row_and_column_pub(printed)
+            .or_else(|| parse_non_schedule_band_caption(printed, &join.writer_key));
+        let Some((sched_name, row_num, col_heading)) = parsed else {
+            continue;
+        };
+        if !sched_name.eq_ignore_ascii_case(&sched.heading) {
+            continue;
+        }
+        if join.writer_key.starts_with("derived:")
+            && (join.writer_key.to_ascii_lowercase().contains("seq")
+                || col_heading.to_ascii_lowercase().contains("seq"))
+        {
+            for html_id in &join.html_ids {
+                html_to_col.insert(
+                    html_id.clone(),
+                    CellJoinKind::Ordinal {
+                        writer_key: join.writer_key.clone(),
+                    },
+                );
+                if row_num == 1 {
+                    ord_row1_ids.push(html_id.clone());
+                }
+            }
+            continue;
+        }
+        let Some(col_idx) = schedule_column_index(sched, &col_heading) else {
+            continue;
+        };
+        for html_id in &join.html_ids {
+            html_to_col.insert(
+                html_id.clone(),
+                CellJoinKind::Text {
+                    col_idx,
+                    writer_key: join.writer_key.clone(),
+                },
+            );
+            if row_num == 1 {
+                col_row1_ids[col_idx].push(html_id.clone());
+            }
+        }
+    }
+
+    for join in &data.writer_cells.money_joins {
+        let Some(printed) = join.printed.as_deref() else {
+            continue;
+        };
+        let parsed = parse_schedule_row_and_column_pub(printed)
+            .or_else(|| parse_non_schedule_band_caption(printed, &join.writer_key));
+        let Some((sched_name, row_num, col_heading)) = parsed else {
+            continue;
+        };
+        if !sched_name.eq_ignore_ascii_case(&sched.heading) {
+            continue;
+        }
+        let Some(col_idx) = schedule_column_index(sched, &col_heading) else {
+            continue;
+        };
+        for cells in &join.cells {
+            html_to_col.insert(
+                cells.peso_html_id.clone(),
+                CellJoinKind::Money {
+                    col_idx,
+                    writer_key: join.writer_key.clone(),
+                    is_peso: true,
+                },
+            );
+            if row_num == 1 {
+                col_row1_ids[col_idx].push(cells.peso_html_id.clone());
+            }
+            if let Some(cent_html_id) = &cells.cent_html_id {
+                html_to_col.insert(
+                    cent_html_id.clone(),
+                    CellJoinKind::Money {
+                        col_idx,
+                        writer_key: join.writer_key.clone(),
+                        is_peso: false,
+                    },
+                );
+            }
+        }
+    }
+
+    for join in &data.writer_cells.peso_joins {
+        let Some(printed) = join.printed.as_deref() else {
+            continue;
+        };
+        let parsed = parse_schedule_row_and_column_pub(printed)
+            .or_else(|| parse_non_schedule_band_caption(printed, &join.writer_key));
+        let Some((sched_name, row_num, col_heading)) = parsed else {
+            continue;
+        };
+        if !sched_name.eq_ignore_ascii_case(&sched.heading) {
+            continue;
+        }
+        let Some(col_idx) = schedule_column_index(sched, &col_heading) else {
+            continue;
+        };
+        for html_id in &join.html_ids {
+            html_to_col.insert(
+                html_id.clone(),
+                CellJoinKind::Peso {
+                    col_idx,
+                    writer_key: join.writer_key.clone(),
+                },
+            );
+            if row_num == 1 {
+                col_row1_ids[col_idx].push(html_id.clone());
+            }
+        }
+    }
+
+    for join in &data.writer_cells.date_joins {
+        let Some(printed) = join.printed.as_deref() else {
+            continue;
+        };
+        let Some((sched_name, row_num, col_heading)) = parse_schedule_row_and_column_pub(printed)
+        else {
+            continue;
+        };
+        if !sched_name.eq_ignore_ascii_case(&sched.heading) {
+            continue;
+        }
+        let Some(col_idx) = schedule_column_index(sched, &col_heading) else {
+            continue;
+        };
+        for (html_id, part) in [
+            (&join.mm_html_id, DatePart::Month),
+            (&join.yyyy_html_id, DatePart::Year),
+        ] {
+            html_to_col.insert(
+                html_id.clone(),
+                CellJoinKind::Date {
+                    col_idx,
+                    writer_key: join.writer_key.clone(),
+                    part,
+                },
+            );
+            if row_num == 1 {
+                col_row1_ids[col_idx].push(html_id.clone());
+            }
+        }
+        if let Some(html_id) = &join.dd_html_id {
+            html_to_col.insert(
+                html_id.clone(),
+                CellJoinKind::Date {
+                    col_idx,
+                    writer_key: join.writer_key.clone(),
+                    part: DatePart::Day,
+                },
+            );
+            if row_num == 1 {
+                col_row1_ids[col_idx].push(html_id.clone());
+            }
+        }
+    }
+
+    (html_to_col, col_row1_ids, ord_row1_ids)
+}
+
+fn form_pages(data: &SheetData) -> Vec<(usize, &FormPageData)> {
+    let mut pages = Vec::new();
+    let mut index = 0usize;
+    for paper in &data.papers {
+        for page in &paper.pages {
+            pages.push((index, page));
+            index += 1;
+        }
+    }
+    pages
+}
+
+fn cell_writer_key(data: &SheetData, html_id: &str) -> Option<String> {
+    for join in &data.writer_cells.joins {
+        if join.html_ids.iter().any(|id| id == html_id) {
+            return Some(join.writer_key.clone());
+        }
+    }
+    for join in &data.writer_cells.peso_joins {
+        if join.html_ids.iter().any(|id| id == html_id) {
+            return Some(join.writer_key.clone());
+        }
+    }
+    for join in &data.writer_cells.money_joins {
+        for cells in &join.cells {
+            if cells.peso_html_id == html_id || cells.cent_html_id.as_deref() == Some(html_id) {
+                return Some(join.writer_key.clone());
+            }
+        }
+    }
+    for join in &data.writer_cells.date_joins {
+        if join.mm_html_id == html_id
+            || join.dd_html_id.as_deref() == Some(html_id)
+            || join.yyyy_html_id == html_id
+        {
+            return Some(join.writer_key.clone());
+        }
+    }
+    None
+}
+
+fn match_schedule_to_bands<'a>(
+    data: &'a SheetData,
+    sched: &OverflowSchedule,
+) -> Option<ScheduleBandPlan<'a>> {
+    let (html_to_col, col_row1_ids, ord_row1_ids) = caption_joins(data, sched);
+    if html_to_col.is_empty() {
+        return None;
+    }
+
+    let first_row = sched.rows.first()?;
+    let mut matched_bands = Vec::new();
+    let mut covered_cols = BTreeSet::new();
+    for (page_index, page) in form_pages(data) {
+        for band in &page.bands {
+            let Some(template_row) = band.rows.get(band.template_row as usize) else {
+                continue;
+            };
+            let mut cell_map = BTreeMap::new();
+            let mut row1_ids = Vec::new();
+            let mut has_data_col = false;
+            for cell in &template_row.cells {
+                if let Some(kind) = html_to_col.get(&cell.id) {
+                    match kind {
+                        CellJoinKind::Text { col_idx, .. }
+                        | CellJoinKind::Money { col_idx, .. }
+                        | CellJoinKind::Peso { col_idx, .. }
+                        | CellJoinKind::Date { col_idx, .. } => {
+                            has_data_col = true;
+                            covered_cols.insert(*col_idx);
+                            row1_ids.extend(col_row1_ids[*col_idx].iter().cloned());
+                        }
+                        CellJoinKind::Ordinal { .. } => {
+                            row1_ids.extend(ord_row1_ids.iter().cloned());
+                        }
+                    }
+                    cell_map.insert(cell.id.clone(), kind.clone());
+                    continue;
+                }
+
+                // Captionless rows (notably generated popup rows) can still be
+                // matched by the repeating writer-key shape committed in the cell.
+                let Some(template_key) = cell_writer_key(data, &cell.id).or_else(|| {
+                    page.cells
+                        .iter()
+                        .find(|candidate| candidate.id == cell.id)
+                        .map(|candidate| candidate.writer_key.clone())
+                        .filter(|key| !key.is_empty())
+                }) else {
+                    continue;
+                };
+                if let Some((col_idx, _)) = first_row
+                    .keys
+                    .iter()
+                    .enumerate()
+                    .find(|(_, overflow_key)| row_key_shape_match(&template_key, overflow_key))
+                {
+                    has_data_col = true;
+                    covered_cols.insert(col_idx);
+                    row1_ids.extend(col_row1_ids[col_idx].iter().cloned());
+                    cell_map.insert(
+                        cell.id.clone(),
+                        CellJoinKind::Text {
+                            col_idx,
+                            writer_key: template_key,
+                        },
+                    );
+                } else if template_key.starts_with("derived:")
+                    && template_key.to_ascii_lowercase().contains("seq")
+                {
+                    cell_map.insert(
+                        cell.id.clone(),
+                        CellJoinKind::Ordinal {
+                            writer_key: template_key,
+                        },
+                    );
+                }
+            }
+            if has_data_col && !cell_map.is_empty() {
+                row1_ids.sort();
+                row1_ids.dedup();
+                matched_bands.push(MatchedBand {
+                    page_index,
+                    band,
+                    cell_map,
+                    first_printed_row_cell_ids: row1_ids,
+                });
+            }
+        }
+    }
+
+    if matched_bands.is_empty() || covered_cols.len() < sched.columns.len() {
+        return None;
+    }
+    let page_index = matched_bands[0].page_index;
+    matched_bands.retain(|band| band.page_index == page_index);
+    matched_bands.sort_by(|a, b| {
+        a.band
+            .row_y
+            .first()
+            .unwrap_or(&0.0)
+            .partial_cmp(b.band.row_y.first().unwrap_or(&0.0))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    Some(ScheduleBandPlan {
+        page_index,
+        bands: matched_bands,
+    })
+}
+
+fn key_namespace(key: &str) -> Option<&str> {
+    let first = key.find(':')?;
+    let second = key[first + 1..].find(':').map(|at| first + 1 + at)?;
+    Some(&key[..=second])
+}
+
+fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Option<TotalJoinInfo> {
+    let namespaces: BTreeSet<&str> = sched
+        .rows
+        .iter()
+        .flat_map(|row| row.keys.iter())
+        .filter_map(|key| key_namespace(key))
+        .collect();
+    let sched_lower = sched.heading.to_ascii_lowercase();
+    let mut best_same_ns = None;
+    let mut best_mentions = None;
+
+    let mut consider = |writer_key: &str,
+                        printed: Option<&str>,
+                        html_id: Option<&str>,
+                        cents_html_id: Option<&str>,
+                        is_money: bool,
+                        is_peso: bool| {
+        let printed = printed.unwrap_or("");
+        let key_lower = writer_key.to_ascii_lowercase();
+        let printed_lower = printed.to_ascii_lowercase();
+        let is_total = (key_lower.contains("total") || key_lower.contains("tot"))
+            && !key_lower.contains("subtot")
+            && printed_lower.contains("total")
+            && !printed_lower.contains("sub-total");
+        if !is_total {
+            return;
+        }
+        let same_ns = namespaces
+            .iter()
+            .any(|namespace| writer_key.starts_with(namespace));
+        let mentions_sched = printed_lower.contains(&sched_lower);
+        if !same_ns && !mentions_sched {
+            return;
+        }
+        let Some(html_id) = html_id else {
+            return;
+        };
+        let info = TotalJoinInfo {
+            writer_key: writer_key.to_string(),
+            html_id: html_id.to_string(),
+            cents_html_id: cents_html_id.map(str::to_string),
+            is_money,
+            is_peso,
+        };
+        if same_ns && (mentions_sched || best_same_ns.is_none()) {
+            best_same_ns = Some(info);
+        } else if mentions_sched && best_mentions.is_none() {
+            best_mentions = Some(info);
+        }
+    };
+
+    for join in &data.writer_cells.joins {
+        consider(
+            &join.writer_key,
+            join.printed.as_deref(),
+            join.html_ids.first().map(String::as_str),
+            None,
+            false,
+            false,
+        );
+    }
+    for join in &data.writer_cells.money_joins {
+        if let Some(cells) = join.cells.first() {
+            consider(
+                &join.writer_key,
+                join.printed.as_deref(),
+                Some(cells.peso_html_id.as_str()),
+                cells.cent_html_id.as_deref(),
+                true,
+                false,
+            );
+        }
+    }
+    for join in &data.writer_cells.peso_joins {
+        consider(
+            &join.writer_key,
+            join.printed.as_deref(),
+            join.html_ids.first().map(String::as_str),
+            None,
+            false,
+            true,
+        );
+    }
+    best_same_ns.or(best_mentions)
+}
+
+fn copy_total_strip(
+    strip: &mut FlowStrip,
+    page: &FormPageData,
+    fields: &BTreeMap<String, String>,
+    total: &TotalJoinInfo,
+    cursor_y: f64,
+    official_page_number: usize,
+) {
+    let Some(total_cell) = page.cells.iter().find(|cell| cell.id == total.html_id) else {
+        return;
+    };
+    let top = total_cell.y - 1.0;
+    let bottom = total_cell.y + total_cell.h + 1.0;
+    let total_y = cursor_y - SECTION_GAP_PT;
+    let dy = total_y - top;
+    for rule in &page.rules {
+        match rule {
+            RuleData::Rect(rect) => {
+                if let Some(clipped) = clip_rect(rect, top, bottom, dy) {
+                    strip.rules.push(clipped);
+                }
+            }
+            _ => {
+                let (_, y, _, h) = rule_bounds(rule);
+                if y + h > top && y < bottom {
+                    strip.rules.push(shift_rule(rule, dy));
+                }
+            }
+        }
+    }
+    let mut texts: Vec<&TextData> = page
+        .captions
+        .iter()
+        .filter(|text| text.y >= top - 0.5 && text.y < bottom - 2.0)
+        .collect();
+    texts.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+    let last_index = texts.len().saturating_sub(1);
+    for (index, text) in texts.into_iter().enumerate() {
+        let mut copied = shift_text(text, dy);
+        if index == last_index && !text.text.is_empty() {
+            copied.text = format!("{} (as on page {official_page_number})", text.text);
+        }
+        strip.captions.push(copied);
+    }
+
+    let value = fields.get(&total.writer_key).cloned().unwrap_or_default();
+    let cloned_total = clone_cell(
+        total_cell,
+        format!("{}-total-{}", strip.id, total.html_id),
+        dy,
+    );
+    if total.is_money {
+        let parts = money_parts(&value);
+        if let Some((peso_text, cents_text)) = parts {
+            strip
+                .cells
+                .push(filled_cell(cloned_total, &peso_text, true));
+            if let Some(cents_id) = &total.cents_html_id
+                && let Some(cents_cell) = page.cells.iter().find(|cell| cell.id == *cents_id)
+            {
+                strip.cells.push(filled_cell(
+                    clone_cell(cents_cell, format!("{}-total-{}", strip.id, cents_id), dy),
+                    &cents_text,
+                    true,
+                ));
+            }
+        } else {
+            strip.cells.push(FilledCell {
+                cell: cloned_total,
+                runs: Vec::new(),
+            });
+        }
+    } else if total.is_peso {
+        let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
+        strip.cells.push(filled_cell(cloned_total, &print, true));
+    } else {
+        strip.cells.push(filled_cell(cloned_total, &value, false));
+    }
+}
+
+fn strip_transform(width: f64, height: f64) -> [f64; 6] {
+    let scale = fit_scale(width, height);
+    let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
+    fit_transform(width, height, left, 10.0)
+}
+
+fn rule_bounds(rule: &RuleData) -> (f64, f64, f64, f64) {
+    match rule {
+        RuleData::Rect(rect) => (rect.x, rect.y, rect.w, rect.h),
+        RuleData::Image(image) => (image.x, image.y, image.w, image.h),
+        RuleData::Path(_) => (0.0, 0.0, f64::INFINITY, f64::INFINITY),
+    }
+}
+
+fn shift_rule(rule: &RuleData, dy: f64) -> RuleData {
+    let mut shifted = rule.clone();
+    match &mut shifted {
+        RuleData::Rect(rect) => rect.y += dy,
+        RuleData::Image(image) => image.y += dy,
+        RuleData::Path(path) => path.matrix[5] += dy,
+    }
+    shifted
+}
+
+fn clip_rect(rect: &RectRule, top: f64, bottom: f64, dy: f64) -> Option<RuleData> {
+    let rect_bottom = rect.y + rect.h;
+    if rect_bottom <= top + 0.2 || rect.y >= bottom - 0.2 {
+        return None;
+    }
+    let y0 = rect.y.max(top);
+    let y1 = rect_bottom.min(bottom);
+    if y1 - y0 <= 0.05 {
+        return None;
+    }
+    let mut clipped = rect.clone();
+    clipped.y = y0 + dy;
+    clipped.h = y1 - y0;
+    Some(RuleData::Rect(clipped))
+}
+
+fn shift_text(text: &TextData, dy: f64) -> TextData {
+    let mut shifted = text.clone();
+    shifted.y += dy;
+    shifted.mid_y += dy;
+    shifted
+}
+
+fn band_rect_rule(rect: &BandRectData, dy: f64) -> RuleData {
+    RuleData::Rect(RectRule {
+        x: rect.x,
+        y: rect.y + dy,
+        w: rect.w,
+        h: rect.h,
+        fill: rect.fill.clone(),
+        stroke: String::new(),
+        stroke_width: 0.0,
+        matrix: IDENTITY_MATRIX,
+    })
+}
+
+fn input_text_data(
+    _cell: &CellData,
+    input: &InputData,
+    value: impl Into<String>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) -> TextData {
+    let style = &input.style;
+    TextData {
+        id: format!("{}-run", input.id),
+        text: value.into(),
+        x,
+        y,
+        w,
+        h,
+        face: style.face.clone(),
+        size: style.size,
+        weight: style.weight,
+        italic: style.italic,
+        colour: style.colour.clone(),
+        align: style.align,
+        mid_y: y + style.size,
+        origin: [0.0, style.size],
+        transform: IDENTITY_MATRIX,
+        letter_spacing: style.letter_spacing,
+        word_spacing: 0.0,
+        line_height: style.line_height,
+        wrap: style.wrap,
+    }
+}
+
+fn clone_cell(cell: &CellData, id: String, dy: f64) -> CellData {
+    let mut cloned = cell.clone();
+    cloned.id = id;
+    cloned.y += dy;
+    if let Some(hit_box) = &mut cloned.hit_box {
+        hit_box.y += dy;
+    }
+    for (index, input) in cloned.inputs.iter_mut().enumerate() {
+        input.id = format!("{}-i{index}", cloned.id);
+        input.name = cloned.id.clone();
+    }
+    cloned
+}
+
+fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCell {
+    let mut runs = Vec::new();
+    if !cell.comb_slots.is_empty() {
+        let chars: Vec<String> = value.chars().map(|ch| ch.to_string()).collect();
+        let slots = cell.comb_slots.len();
+        if chars.len() > slots {
+            // The HTML engine moves an over-capacity value out of the comb and
+            // prints it whole on the continuation white band. Keep the full
+            // value as one run rather than silently losing its edge digits.
+            if let (Some(slot), Some(input)) = (
+                cell.comb_slots.first(),
+                cell.comb_slots
+                    .first()
+                    .and_then(|slot| slot.input.as_ref())
+                    .or_else(|| cell.inputs.first()),
+            ) {
+                let x = cell.x + slot.x;
+                let y = cell.y + slot.y;
+                runs.push(FilledTextRun {
+                    input_id: Some(input.id.clone()),
+                    slot_index: Some(slot.index),
+                    text: input_text_data(&cell, input, value.to_string(), x, y, slot.w, slot.h),
+                });
+            }
+        } else {
+            let start = if right_align_comb {
+                slots.saturating_sub(chars.len())
+            } else {
+                0
+            };
+            for (offset, ch) in chars.iter().enumerate() {
+                let slot_index = start + offset;
+                if slot_index >= slots {
+                    break;
+                }
+                let slot = &cell.comb_slots[slot_index];
+                let input = slot.input.as_ref().or_else(|| cell.inputs.first());
+                let Some(input) = input else {
+                    continue;
+                };
+                let x = cell.x + slot.x;
+                let y = cell.y + slot.y;
+                runs.push(FilledTextRun {
+                    input_id: Some(input.id.clone()),
+                    slot_index: Some(slot.index),
+                    text: input_text_data(&cell, input, ch.clone(), x, y, slot.w, slot.h),
+                });
+            }
+        }
+    } else if !value.is_empty()
+        && let Some(input) = cell.inputs.first()
+    {
+        let x = cell.x + input.inset[0];
+        let y = cell.y + input.inset[1];
+        let w = (cell.w - input.inset[0] - input.inset[2]).max(0.0);
+        let h = (cell.h - input.inset[1] - input.inset[3]).max(0.0);
+        runs.push(FilledTextRun {
+            input_id: Some(input.id.clone()),
+            slot_index: None,
+            text: input_text_data(&cell, input, value.to_string(), x, y, w, h),
+        });
+    }
+    FilledCell { cell, runs }
+}
+
+fn split_writer_date(value: &str) -> Option<(String, Option<String>, String)> {
+    let value = value.trim();
+    let parts: Vec<&str> = if value.contains('-') {
+        let iso: Vec<&str> = value.split('-').collect();
+        match iso.as_slice() {
+            [year, month, day] if year.len() == 4 => vec![month, day, year],
+            _ => return None,
+        }
+    } else {
+        value.split('/').collect()
+    };
+    if parts
+        .iter()
+        .any(|part| part.is_empty() || !part.chars().all(|ch| ch.is_ascii_digit()))
+    {
+        return None;
+    }
+    let two = |part: &str| (part.len() <= 2).then(|| format!("{part:0>2}"));
+    match parts.as_slice() {
+        [month, day, year] if year.len() == 4 => {
+            Some((two(month)?, Some(two(day)?), year.to_string()))
+        }
+        [month, year] if year.len() == 4 => Some((two(month)?, None, year.to_string())),
+        _ => None,
+    }
+}
+
+fn is_whole_peso_comb_key(key: &str) -> bool {
+    key.starts_with("derived:p2_")
+        || key.starts_with("derived:p3_")
+        || key.starts_with("derived:tp_p")
+        || key.starts_with("derived:sp_p")
+        || key.starts_with("derived:amount_")
+}
+
+fn is_numeric_zero(value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let bare: String = trimmed
+        .chars()
+        .filter(|ch| *ch != ',' && *ch != '(' && *ch != ')')
+        .collect();
+    bare.parse::<f64>().is_ok_and(|amount| amount == 0.0)
+}
+
+fn continuation_writer_key(
+    row: &crate::continuation::OverflowRow,
+    col_idx: usize,
+    fallback: &str,
+) -> String {
+    row.keys
+        .get(col_idx)
+        .cloned()
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+fn money_parts(value: &str) -> Option<(String, String)> {
+    let cleaned: String = value
+        .chars()
+        .filter(|ch| *ch != ',' && !ch.is_whitespace())
+        .collect();
+    let (negative, cleaned) = if let Some(rest) = cleaned.strip_prefix('-') {
+        (true, rest)
+    } else if let Some(inner) = cleaned
+        .strip_prefix('(')
+        .and_then(|inner| inner.strip_suffix(')'))
+    {
+        (true, inner)
+    } else {
+        (false, cleaned.as_str())
+    };
+    if cleaned.is_empty() {
+        return None;
+    }
+    let (peso, cents) = match cleaned.split_once('.') {
+        Some((peso, cents)) => (peso, cents),
+        None => (cleaned, "00"),
+    };
+    if peso.is_empty()
+        || peso.chars().any(|ch| !ch.is_ascii_digit())
+        || cents.is_empty()
+        || cents.len() > 2
+        || cents.chars().any(|ch| !ch.is_ascii_digit())
+    {
+        return None;
+    }
+    let zero = peso.chars().chain(cents.chars()).all(|ch| ch == '0');
+    let peso = if negative && !zero {
+        format!("-{peso}")
+    } else {
+        peso.to_string()
+    };
+    Some((peso, format!("{cents:0<2}")))
+}
+
+fn ordinal_text_data(template: &TextData, row_number: usize, dy: f64) -> TextData {
+    let mut text = shift_text(template, dy);
+    let is_letter = template.text.len() == 1 && template.text.as_bytes()[0].is_ascii_uppercase();
+    text.text = if is_letter && (1..=26).contains(&row_number) {
+        ((b'A' + row_number as u8 - 1) as char).to_string()
+    } else {
+        row_number.to_string()
+    };
+    text
+}
+
+fn detect_page_header_bottom(page: &FormPageData, first_band_y: f64) -> f64 {
+    let first_section_y = page
+        .captions
+        .iter()
+        .filter(|text| {
+            let low = text.text.trim().to_ascii_lowercase();
+            text.y > 70.0
+                && (low.starts_with("part ")
+                    || low.starts_with("schedule ")
+                    || low.starts_with("1.a"))
+        })
+        .map(|text| text.y)
+        .fold(first_band_y, f64::min);
+    let has_header_tin = page.captions.iter().any(|text| {
+        text.y < first_section_y
+            && (text.text.trim().eq_ignore_ascii_case("TIN")
+                || text.text.contains("Taxpayer")
+                || text.text.contains("Donor")
+                || text.text.contains("Decedent"))
+    });
+    if has_header_tin {
+        let max_cell_bottom = page
+            .cells
+            .iter()
+            .filter(|cell| cell.kind == CellKind::Field && cell.y < first_section_y - 2.0)
+            .map(|cell| cell.y + cell.h)
+            .filter(|bottom| *bottom <= first_section_y + 1.0)
+            .fold(0.0_f64, f64::max);
+        if max_cell_bottom > 40.0 {
+            return max_cell_bottom + 0.5;
+        }
+    }
+    let title_box_bottom = page
+        .rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) if rect.w > 400.0 && rect.h >= 0.5 && rect.y > 60.0 => {
+                (rect.y + rect.h <= first_section_y + 0.5).then_some(rect.y + rect.h)
+            }
+            _ => None,
+        })
+        .fold(0.0_f64, f64::max);
+    if title_box_bottom > 60.0 {
+        return title_box_bottom + 0.5;
+    }
+    (first_section_y - 1.5).max(85.0)
+}
+
+fn find_band_header_top(
+    page: &FormPageData,
+    prev_bottom: f64,
+    table_top_y: f64,
+    band: &BandTemplateData,
+) -> f64 {
+    let min_top = prev_bottom.max(table_top_y - 48.0);
+    let heavy_rule_above = page
+        .rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect)
+                if rect.w > 400.0
+                    && rect.h >= 0.9
+                    && rect.y >= min_top - 2.0
+                    && rect.y <= table_top_y - 10.0 =>
+            {
+                Some(rect.y)
+            }
+            _ => None,
+        })
+        .fold(None::<f64>, |acc, y| {
+            Some(acc.map_or(y, |prev| prev.max(y)))
+        });
+    if let Some(hr_y) = heavy_rule_above {
+        let band_y0 = band.row_y.first().copied().unwrap_or(table_top_y);
+        let mut top = hr_y;
+        for spanning in &band.spanning {
+            let sp_top = band_y0 + spanning.d_top;
+            if sp_top >= min_top - 2.0 && sp_top < top && top - sp_top <= 36.0 {
+                top = sp_top;
+            }
+        }
+        for text in &page.captions {
+            if text.y >= min_top && text.y < top && top - text.y <= 16.0 {
+                let low = text.text.to_ascii_lowercase();
+                if low.starts_with("schedule ") || low.starts_with("part ") {
+                    top = text.y - 1.5;
+                }
+            }
+        }
+        return top.max(min_top);
+    }
+    min_top
+}
+
+fn header_ranges(
+    page: &FormPageData,
+    header_bottom_y: f64,
+    bands: &[MatchedBand<'_>],
+) -> Vec<(f64, f64)> {
+    let mut ranges = Vec::with_capacity(bands.len());
+    let mut prev_bottom = header_bottom_y;
+    for matched in bands {
+        let band_y0 = matched.band.row_y.first().copied().unwrap_or(0.0);
+        let row1_min_y = matched
+            .first_printed_row_cell_ids
+            .iter()
+            .filter_map(|id| {
+                page.cells
+                    .iter()
+                    .find(|cell| cell.id == *id)
+                    .map(|cell| cell.y)
+            })
+            .fold(band_y0, f64::min);
+        let table_top_y = row1_min_y.min(band_y0);
+        let header_top = find_band_header_top(page, prev_bottom, table_top_y, matched.band);
+        ranges.push((header_top, table_top_y));
+        prev_bottom = matched.band.row_y.last().copied().unwrap_or(band_y0) + 0.5;
+    }
+    ranges
+}
+
+fn copy_header(
+    strip: &mut FlowStrip,
+    data: &SheetData,
+    page: &FormPageData,
+    fields: &BTreeMap<String, String>,
+    header_bottom_y: f64,
+) {
+    for rule in &page.rules {
+        let (_, y, _, h) = rule_bounds(rule);
+        if y < header_bottom_y && y + h <= header_bottom_y + 2.0 {
+            strip.rules.push(rule.clone());
+        }
+    }
+    for text in &page.captions {
+        if text.y < header_bottom_y - 1.0 {
+            let mut copied = text.clone();
+            if copied.text.starts_with("Page ") {
+                copied.text = "Add'l Sheet".to_string();
+            }
+            strip.captions.push(copied);
+        }
+    }
+    for cell in &page.cells {
+        if cell.y >= header_bottom_y - 1.0 {
+            continue;
+        }
+        let cloned = clone_cell(cell, format!("{}-band-header-{}", strip.id, cell.id), 0.0);
+        let key = if cell.writer_key.is_empty() {
+            cell_writer_key(data, &cell.id).unwrap_or_default()
+        } else {
+            cell.writer_key.clone()
+        };
+        let value = fields.get(&key).cloned().unwrap_or_default();
+        strip.cells.push(filled_cell(cloned, &value, false));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_band_rows(
+    strip: &mut FlowStrip,
+    page: &FormPageData,
+    matched: &MatchedBand<'_>,
+    rows: &[crate::continuation::OverflowRow],
+    band_top_y: f64,
+    band_index: usize,
+    schedule_index: usize,
+    continuation_page_index: usize,
+) {
+    let band = matched.band;
+    let template_row = &band.rows[band.template_row as usize];
+    let template_y = band.row_y[band.template_row as usize];
+    let pitch = band.row_pitch;
+    let row_count = rows.len();
+    let band_bottom_y = band_top_y + row_count as f64 * pitch;
+
+    let template_boundary = band
+        .boundaries
+        .get(band.template_boundary as usize)
+        .cloned()
+        .unwrap_or_default();
+    let boundary_base_y = band
+        .row_y
+        .get(band.template_boundary as usize)
+        .copied()
+        .unwrap_or(template_y);
+    for index in 0..=row_count {
+        let dy = (band_top_y + index as f64 * pitch) - boundary_base_y;
+        for rect in &template_boundary {
+            strip.rules.push(band_rect_rule(rect, dy));
+        }
+    }
+    for spanning in &band.spanning {
+        strip.rules.push(RuleData::Rect(RectRule {
+            x: spanning.rect.x,
+            y: band_top_y - 0.24,
+            w: spanning.rect.w,
+            h: (band_bottom_y - band_top_y) + 0.48,
+            fill: spanning.rect.fill.clone(),
+            stroke: String::new(),
+            stroke_width: 0.0,
+            matrix: IDENTITY_MATRIX,
+        }));
+    }
+
+    for (row_index, row) in rows.iter().enumerate() {
+        let row_y = band_top_y + row_index as f64 * pitch;
+        let dy = row_y - template_y;
+        for rect in &template_row.rules {
+            strip.rules.push(band_rect_rule(rect, dy));
+        }
+        for text in &template_row.texts {
+            if text.role == Some(BandTextRole::Enumerated) {
+                if let Some(caption) = page.captions.iter().find(|caption| caption.id == text.id) {
+                    strip
+                        .captions
+                        .push(ordinal_text_data(caption, row.row_number, dy));
+                }
+            } else if let Some(caption) = page.captions.iter().find(|caption| caption.id == text.id)
+            {
+                strip.captions.push(shift_text(caption, dy));
+            }
+        }
+
+        let mut money_parts_by_col: MoneyPartsByCol = BTreeMap::new();
+        let mut date_parts_by_col: DatePartsByCol = BTreeMap::new();
+
+        for cell_ref in &template_row.cells {
+            let Some(source_cell) = page.cells.iter().find(|cell| cell.id == cell_ref.id) else {
+                continue;
+            };
+            let synthetic_id = format!(
+                "cont_s{schedule_index}_p{continuation_page_index}_b{band_index}_r{row_index}_{}",
+                cell_ref.id
+            );
+            let mut cloned = clone_cell(source_cell, synthetic_id, dy);
+            let Some(join) = matched.cell_map.get(&cell_ref.id) else {
+                strip.cells.push(FilledCell {
+                    cell: cloned,
+                    runs: Vec::new(),
+                });
+                continue;
+            };
+            match join {
+                CellJoinKind::Text {
+                    col_idx,
+                    writer_key,
+                } => {
+                    cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
+                    let value = row.values.get(*col_idx).cloned().unwrap_or_default();
+                    let whole_peso_comb =
+                        !cloned.comb_slots.is_empty() && is_whole_peso_comb_key(writer_key);
+                    let print = if whole_peso_comb && is_numeric_zero(&value) {
+                        String::new()
+                    } else if whole_peso_comb {
+                        money_parts(&value).map(|(peso, _)| peso).unwrap_or(value)
+                    } else {
+                        value
+                    };
+                    strip.cells.push(filled_cell(cloned, &print, false));
+                }
+                CellJoinKind::Peso {
+                    col_idx,
+                    writer_key,
+                } => {
+                    cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
+                    let value = row.values.get(*col_idx).cloned().unwrap_or_default();
+                    let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
+                    strip.cells.push(filled_cell(cloned, &print, true));
+                }
+                CellJoinKind::Money {
+                    col_idx,
+                    writer_key,
+                    is_peso,
+                } => {
+                    cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
+                    let entry = money_parts_by_col.entry(*col_idx).or_default();
+                    if *is_peso {
+                        entry.0 = Some((
+                            cloned,
+                            row.values.get(*col_idx).cloned().unwrap_or_default(),
+                        ));
+                    } else {
+                        entry.1 = Some(cloned);
+                    }
+                }
+                CellJoinKind::Date {
+                    col_idx,
+                    writer_key,
+                    part,
+                } => {
+                    cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
+                    let entry = date_parts_by_col.entry(*col_idx).or_default();
+                    match part {
+                        DatePart::Month => {
+                            entry.0 = Some((
+                                cloned,
+                                row.values.get(*col_idx).cloned().unwrap_or_default(),
+                            ))
+                        }
+                        DatePart::Day => entry.1 = Some(cloned),
+                        DatePart::Year => entry.2 = Some(cloned),
+                    }
+                }
+                CellJoinKind::Ordinal { writer_key } => {
+                    cloned.writer_key.clone_from(writer_key);
+                    strip
+                        .cells
+                        .push(filled_cell(cloned, &row.row_number.to_string(), false));
+                }
+            }
+        }
+
+        for (_, (peso, cents)) in money_parts_by_col {
+            let Some((peso_cell, value)) = peso else {
+                continue;
+            };
+            let parts = money_parts(&value);
+            if let Some((peso_text, cents_text)) = parts {
+                strip.cells.push(filled_cell(peso_cell, &peso_text, true));
+                if let Some(cents_cell) = cents {
+                    strip.cells.push(filled_cell(cents_cell, &cents_text, true));
+                }
+            } else {
+                strip.cells.push(filled_cell(peso_cell, &value, true));
+                if let Some(cents_cell) = cents {
+                    strip.cells.push(FilledCell {
+                        cell: cents_cell,
+                        runs: Vec::new(),
+                    });
+                }
+            }
+        }
+        for (_, (month, day, year)) in date_parts_by_col {
+            let Some((month_cell, value)) = month else {
+                continue;
+            };
+            if let Some((month_text, day_text, year_text)) = split_writer_date(&value) {
+                strip
+                    .cells
+                    .push(filled_cell(month_cell, &month_text, false));
+                if let (Some(day_cell), Some(day_text)) = (day, day_text) {
+                    strip.cells.push(filled_cell(day_cell, &day_text, false));
+                }
+                if let Some(year_cell) = year {
+                    strip.cells.push(filled_cell(year_cell, &year_text, false));
+                }
+            } else {
+                strip.cells.push(FilledCell {
+                    cell: month_cell,
+                    runs: Vec::new(),
+                });
+            }
+        }
+    }
+}
+
+fn render_band_schedule_strips(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    sched: &OverflowSchedule,
+    schedule_index: usize,
+    plan: &ScheduleBandPlan<'_>,
+) -> Result<Vec<FlowStrip>, String> {
+    let Some((_, page)) = form_pages(data)
+        .into_iter()
+        .find(|(index, _)| *index == plan.page_index)
+    else {
+        return Err(format!(
+            "band continuation page {} missing for {}",
+            plan.page_index + 1,
+            data.slug
+        ));
+    };
+    let first_band_y = plan.bands[0].band.row_y.first().copied().unwrap_or(160.0);
+    let header_bottom_y = detect_page_header_bottom(page, first_band_y);
+    let ranges = header_ranges(page, header_bottom_y, &plan.bands);
+    let usable_height = page.height - PAGE_BOTTOM_MARGIN_PT - (header_bottom_y + 6.0);
+    let fixed_headers_height: f64 = ranges
+        .iter()
+        .map(|(top, bottom)| (bottom - top).max(0.0) + SECTION_GAP_PT)
+        .sum();
+    let total_join = find_schedule_total_join(data, sched);
+    let total_height = total_join
+        .as_ref()
+        .and_then(|total| {
+            page.cells
+                .iter()
+                .find(|cell| cell.id == total.html_id)
+                .map(|cell| cell.h + 6.0)
+        })
+        .unwrap_or(0.0);
+    let per_row_height: f64 = plan.bands.iter().map(|band| band.band.row_pitch).sum();
+    let max_rows_per_page = if per_row_height > 0.1 {
+        ((usable_height - fixed_headers_height - total_height) / per_row_height)
+            .floor()
+            .max(1.0) as usize
+    } else {
+        15
+    };
+
+    let mut strips = Vec::new();
+    let mut row_offset = 0usize;
+    let mut continuation_page_index = 0usize;
+    while row_offset < sched.rows.len() {
+        let row_end = (row_offset + max_rows_per_page).min(sched.rows.len());
+        let is_last_page = row_end == sched.rows.len();
+        let rows = &sched.rows[row_offset..row_end];
+        let mut strip = FlowStrip {
+            kind: FlowStripKind::Band,
+            id: format!("page-continuation-s{schedule_index}-p{continuation_page_index}"),
+            placement: FlowPlacement::Page,
+            width: page.width,
+            height: page.height,
+            transform: strip_transform(page.width, page.height),
+            rules: Vec::new(),
+            captions: Vec::new(),
+            cells: Vec::new(),
+        };
+        copy_header(&mut strip, data, page, fields, header_bottom_y);
+        let mut cursor_y = header_bottom_y + 6.0;
+        for (band_index, (matched, (header_top, header_bottom))) in
+            plan.bands.iter().zip(&ranges).enumerate()
+        {
+            let header_height = (header_bottom - header_top).max(0.0);
+            let dy_header = cursor_y - header_top;
+            for rule in &page.rules {
+                match rule {
+                    RuleData::Rect(rect) => {
+                        if let Some(clipped) =
+                            clip_rect(rect, *header_top, *header_bottom, dy_header)
+                        {
+                            strip.rules.push(clipped);
+                        }
+                    }
+                    _ => {
+                        let (_, y, _, h) = rule_bounds(rule);
+                        if y + h > *header_top && y < *header_bottom {
+                            strip.rules.push(shift_rule(rule, dy_header));
+                        }
+                    }
+                }
+            }
+            let header_texts: Vec<&TextData> = page
+                .captions
+                .iter()
+                .filter(|text| text.y >= *header_top - 0.5 && text.y < *header_bottom - 0.5)
+                .collect();
+            let already_continued = header_texts.iter().any(|text| {
+                let lower = text.text.to_ascii_lowercase();
+                lower.contains("continuation") || lower.contains("continued")
+            });
+            let has_attach_note = header_texts
+                .iter()
+                .any(|text| text.text.to_ascii_lowercase().contains("attach additional"));
+            let sched_lower = sched.heading.to_ascii_lowercase();
+            let mut marked_continued = already_continued;
+            for text in header_texts {
+                let mut copied = shift_text(text, dy_header);
+                if !marked_continued
+                    && has_attach_note
+                    && text.text.to_ascii_lowercase().contains("attach additional")
+                {
+                    copied.text = "(continued)".to_string();
+                    marked_continued = true;
+                } else if !marked_continued
+                    && !has_attach_note
+                    && !text.text.is_empty()
+                    && (text.text.to_ascii_lowercase().contains(&sched_lower)
+                        || (band_index == 0
+                            && (text.text.starts_with("1.A") || text.text.starts_with("Schedule"))))
+                {
+                    copied.text = format!("{} (continued)", text.text);
+                    marked_continued = true;
+                }
+                strip.captions.push(copied);
+            }
+
+            let band_top_y = cursor_y + header_height;
+            emit_band_rows(
+                &mut strip,
+                page,
+                matched,
+                rows,
+                band_top_y,
+                band_index,
+                schedule_index,
+                continuation_page_index,
+            );
+            cursor_y = band_top_y + rows.len() as f64 * matched.band.row_pitch + SECTION_GAP_PT;
+        }
+        if is_last_page && let Some(total) = &total_join {
+            copy_total_strip(
+                &mut strip,
+                page,
+                fields,
+                total,
+                cursor_y,
+                plan.page_index + 1,
+            );
+        }
+        strips.push(strip);
+        row_offset = row_end;
+        continuation_page_index += 1;
+    }
+    Ok(strips)
+}
+
+/// Produce the complete continuation flow for one draft: cloned official-grid
+/// band pages first, then one coherent set of plain pages for fallback
+/// schedules and truncated entries, matching the HTML engine's ordering.
+pub fn continuation_flow_strips(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    truncated_entries: &[crate::continuation::TruncatedEntry],
+    width: f64,
+    height: f64,
+) -> Result<Vec<FlowStrip>, String> {
+    let report = crate::continuation::detect_overflow(data, fields)?;
+    continuation_flow_strips_for_report(data, fields, &report, truncated_entries, width, height)
+}
+
+/// Produce continuation flow pages for an overflow report the main fill has
+/// already computed, so detection and preview warnings share one row decision.
+pub fn continuation_flow_strips_for_report(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    report: &OverflowReport,
+    truncated_entries: &[crate::continuation::TruncatedEntry],
+    width: f64,
+    height: f64,
+) -> Result<Vec<FlowStrip>, String> {
+    let band_output = build_band_continuation_strips(data, fields, report)?;
+    let fallback_report = OverflowReport {
+        schedules: band_output.fallback_schedules,
+    };
+    let mut strips = band_output.strips;
+    strips.extend(crate::continuation::plain_continuation_strips(
+        data,
+        fields,
+        &fallback_report,
+        truncated_entries,
+        width,
+        height,
+    ));
+    Ok(strips)
+}
+
+/// Build official-grid continuation strips for every schedule whose columns
+/// are covered by committed band metadata.
+pub fn build_band_continuation_strips(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    report: &OverflowReport,
+) -> Result<BandContinuationOutput, String> {
+    let mut strips = Vec::new();
+    let mut fallback_schedules = Vec::new();
+    if report.is_empty() {
+        return Ok(BandContinuationOutput {
+            strips,
+            fallback_schedules,
+        });
+    }
+    for (schedule_index, sched) in report.schedules.iter().enumerate() {
+        if let Some(plan) = match_schedule_to_bands(data, sched) {
+            strips.extend(render_band_schedule_strips(
+                data,
+                fields,
+                sched,
+                schedule_index,
+                &plan,
+            )?);
+        } else {
+            fallback_schedules.push(sched.clone());
+        }
+    }
+    Ok(BandContinuationOutput {
+        strips,
+        fallback_schedules,
+    })
+}

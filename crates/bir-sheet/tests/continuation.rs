@@ -304,3 +304,229 @@ fn continuation_strip_carries_header_columns_rows_and_subtotal() {
         assert!(text.contains(expected), "missing {expected:?}\n{text}");
     }
 }
+
+#[test]
+fn drafts_at_limit_one_over_and_several_pages_over_keep_the_html_row_decisions() {
+    let data = sheet("2000-ot-2018");
+    let mut one_over = BTreeMap::new();
+    one_over.insert("derived:tin".into(), "00012345300000".into());
+    one_over.insert("frm2000OT:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    for i in 0..=5 {
+        one_over.insert(format!("frm2000OT:sched1A:txtOCTNo{i}"), format!("TCT-{i}"));
+        one_over.insert(
+            format!("frm2000OT:sched1A:txtFMVSubTot{i}"),
+            "1000000.00".into(),
+        );
+    }
+    let report = detect_overflow(&data, &one_over).unwrap();
+    assert_eq!(report.schedules.len(), 1);
+    assert_eq!(report.schedules[0].rows.len(), 1);
+    assert_eq!(report.schedules[0].rows[0].row_number, 6);
+
+    let mut several = sample_2000ot_15_rows();
+    for i in 15..30 {
+        let n = i + 1;
+        several.insert(
+            format!("frm2000OT:sched1A:txtOCTNo{i}"),
+            format!("TCT-2026-{n:03}"),
+        );
+        several.insert(
+            format!("frm2000OT:sched1A:txtFMVSubTot{i}"),
+            "1000000.00".into(),
+        );
+    }
+    let report = detect_overflow(&data, &several).unwrap();
+    assert_eq!(report.schedules[0].rows.len(), 25);
+    let strips = plain_continuation_strips(&data, &several, &report, &[], 612.0, 936.0);
+    assert!(
+        strips.len() >= 2,
+        "25 overflow rows must span several plain pages"
+    );
+    let row_numbers = strips
+        .iter()
+        .flat_map(|strip| strip.cells.iter())
+        .filter(|cell| cell.cell.id.ends_with("-number"))
+        .filter_map(|cell| cell.runs.first())
+        .filter_map(|run| run.text.text.parse::<usize>().ok())
+        .collect::<Vec<_>>();
+    assert_eq!(row_numbers.first(), Some(&6));
+    assert_eq!(row_numbers.last(), Some(&30));
+    assert_eq!(row_numbers.len(), 25);
+}
+
+fn one_column_schedule(
+    heading: &str,
+    rows: usize,
+    values: impl Fn(usize) -> String,
+    subtotal: Option<String>,
+) -> OverflowSchedule {
+    let has_total = subtotal.is_some();
+    OverflowSchedule {
+        heading: heading.into(),
+        printed_capacity: 5,
+        columns: vec![OverflowColumn {
+            heading: "Description".into(),
+            is_amount: false,
+            subtotal,
+        }],
+        rows: (1..=rows)
+            .map(|row_number| OverflowRow {
+                row_number,
+                values: vec![values(row_number)],
+                keys: Vec::new(),
+            })
+            .collect(),
+        has_total,
+    }
+}
+
+#[test]
+fn a_last_rows_subtotal_counts_against_the_remaining_page_height() {
+    let short_schedule = one_column_schedule("Schedule A", 13, |row| format!("SHORT {row}"), None);
+    let tall_text = "x".repeat(4550);
+    let total_schedule = OverflowSchedule {
+        heading: "Schedule B".into(),
+        printed_capacity: 5,
+        columns: vec![OverflowColumn {
+            heading: "Amount".into(),
+            is_amount: false,
+            subtotal: Some("1,000.00".into()),
+        }],
+        rows: vec![OverflowRow {
+            row_number: 6,
+            values: vec![tall_text.clone()],
+            keys: Vec::new(),
+        }],
+        has_total: true,
+    };
+    let report = OverflowReport {
+        schedules: vec![short_schedule, total_schedule],
+    };
+    let data = sheet("2000-ot-2018");
+    let strips = plain_continuation_strips(&data, &BTreeMap::new(), &report, &[], 612.0, 936.0);
+    assert_eq!(strips.len(), 2);
+    let first = strips[0]
+        .cells
+        .iter()
+        .flat_map(|cell| cell.runs.iter())
+        .map(|run| run.text.text.as_str())
+        .collect::<String>();
+    let second = strips[1]
+        .cells
+        .iter()
+        .flat_map(|cell| cell.runs.iter())
+        .map(|run| run.text.text.as_str())
+        .collect::<String>();
+    assert!(first.contains("SHORT 13"), "first page text: {first}");
+    assert!(!first.contains(&tall_text));
+    assert!(second.contains(&tall_text));
+    assert!(second.contains("1,000.00"));
+}
+
+#[test]
+fn wide_tables_keep_their_rows_inside_the_continuation_content_width() {
+    let mut columns = vec![
+        OverflowColumn {
+            heading: "Description".into(),
+            is_amount: false,
+            subtotal: None,
+        },
+        OverflowColumn {
+            heading: "Place of Removal".into(),
+            is_amount: false,
+            subtotal: None,
+        },
+        OverflowColumn {
+            heading: "Taxable Volume".into(),
+            is_amount: false,
+            subtotal: None,
+        },
+    ];
+    for index in 0..5 {
+        columns.push(OverflowColumn {
+            heading: format!("Amount {index}"),
+            is_amount: true,
+            subtotal: None,
+        });
+    }
+    for index in 0..5 {
+        columns.push(OverflowColumn {
+            heading: format!("Rate {index}"),
+            is_amount: false,
+            subtotal: None,
+        });
+    }
+    let mut values = vec!["X".repeat(20), "X".repeat(20), "999,999,999,999.99".into()];
+    values.extend((0..5).map(|_| "1,000.00".to_string()));
+    values.extend((0..5).map(|_| "4%".to_string()));
+    let report = OverflowReport {
+        schedules: vec![OverflowSchedule {
+            heading: "Schedule 1".into(),
+            printed_capacity: 10,
+            columns,
+            rows: vec![OverflowRow {
+                row_number: 11,
+                values,
+                keys: Vec::new(),
+            }],
+            has_total: false,
+        }],
+    };
+    let data = sheet("2200m-2018");
+    let strips = plain_continuation_strips(&data, &BTreeMap::new(), &report, &[], 612.0, 936.0);
+    assert_eq!(strips.len(), 1);
+    let native_width = strips[0].width;
+    for caption in &strips[0].captions {
+        assert!(
+            caption.x + caption.w <= native_width + 0.5,
+            "caption {:?} escapes {}pt: x={} w={}",
+            caption.text,
+            native_width,
+            caption.x,
+            caption.w
+        );
+    }
+    for cell in &strips[0].cells {
+        assert!(
+            cell.cell.x + cell.cell.w <= native_width + 0.5,
+            "cell {} escapes {}pt",
+            cell.cell.id,
+            native_width
+        );
+    }
+}
+
+#[test]
+fn truncated_entries_produce_plain_pages_even_without_row_overflow() {
+    let data = sheet("1702mx-2018c");
+    let truncated = vec![TruncatedEntry {
+        page_number: 1,
+        label: "Registered Name".into(),
+        full_text: "VERY LONG REGISTERED NAME FOR TEST".into(),
+    }];
+    let strips = plain_continuation_strips(
+        &data,
+        &BTreeMap::new(),
+        &OverflowReport::default(),
+        &truncated,
+        612.0,
+        936.0,
+    );
+    assert_eq!(strips.len(), 1);
+    let text = strips[0]
+        .captions
+        .iter()
+        .map(|caption| caption.text.as_str())
+        .chain(
+            strips[0]
+                .cells
+                .iter()
+                .flat_map(|cell| cell.runs.iter())
+                .map(|run| run.text.text.as_str()),
+        )
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(text.contains("Entries continued from the form"), "{text}");
+    assert!(text.contains("Registered Name"));
+    assert!(text.contains("VERY LONG REGISTERED NAME FOR TEST"));
+}
