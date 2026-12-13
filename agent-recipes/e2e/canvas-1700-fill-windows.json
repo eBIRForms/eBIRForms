@@ -1,0 +1,428 @@
+{
+  "v": 1,
+  "name": "e2e-canvas-1700-fill",
+  "app": "bir-shell",
+  "steps": [
+    {
+      "id": "ready",
+      "op": "wait_until",
+      "target": "form-page",
+      "timeout_ms": 12000
+    },
+    {
+      "id": "wait-amended",
+      "op": "wait_until",
+      "target": "fp-frm1700:rdoPg1I2AmendedYes",
+      "timeout_ms": 6000,
+      "needs": [
+        "ready"
+      ]
+    },
+    {
+      "id": "set-amended",
+      "op": "click",
+      "target": "fp-frm1700:rdoPg1I2AmendedYes",
+      "needs": [
+        "wait-amended"
+      ]
+    },
+    {
+      "id": "nav-p1",
+      "op": "click",
+      "target": "fp-nav-1",
+      "needs": [
+        "set-amended"
+      ]
+    },
+    {
+      "id": "wait-type",
+      "op": "wait_until",
+      "target": "fp-frm1700:rdoPg1I6TaxpayerTypeE",
+      "timeout_ms": 6000,
+      "needs": [
+        "nav-p1"
+      ]
+    },
+    {
+      "id": "set-type",
+      "op": "click",
+      "target": "fp-frm1700:rdoPg1I6TaxpayerTypeE",
+      "needs": [
+        "wait-type"
+      ]
+    },
+    {
+      "id": "set-cit",
+      "op": "type",
+      "target": "fp-frm1700:txtPg1I11Citizenship",
+      "text": "FILIPINO",
+      "key_delay_ms": 25,
+      "needs": [
+        "set-type"
+      ]
+    },
+    {
+      "id": "blur-cit",
+      "op": "key",
+      "target": "fp-frm1700:txtPg1I11Citizenship",
+      "key": "Tab",
+      "needs": [
+        "set-cit"
+      ]
+    },
+    {
+      "id": "set-ftc-no",
+      "op": "click",
+      "target": "fp-frm1700:rdoPg1I12ForeignTaxCreditsNo",
+      "needs": [
+        "blur-cit"
+      ]
+    },
+    {
+      "id": "set-single",
+      "op": "click",
+      "target": "fp-frm1700:rdoPg1I15CivilStatusS",
+      "needs": [
+        "set-ftc-no"
+      ]
+    },
+    {
+      "id": "nav-p3",
+      "op": "click",
+      "target": "fp-nav-3",
+      "needs": [
+        "set-single"
+      ]
+    },
+    {
+      "id": "set-att",
+      "op": "type",
+      "target": "fp-frm1700:txtPg1I37NumberOfAttachments",
+      "text": "2",
+      "key_delay_ms": 25,
+      "needs": [
+        "nav-p3"
+      ]
+    },
+    {
+      "id": "blur-att",
+      "op": "key",
+      "target": "fp-frm1700:txtPg1I37NumberOfAttachments",
+      "key": "Tab",
+      "needs": [
+        "set-att"
+      ]
+    },
+    {
+      "id": "nav-p4",
+      "op": "click",
+      "target": "fp-nav-4",
+      "needs": [
+        "blur-att"
+      ]
+    },
+    {
+      "id": "wait-i43",
+      "op": "wait_until",
+      "target": "fp-frm1700:txtPg2I43A",
+      "timeout_ms": 6000,
+      "needs": [
+        "nav-p4"
+      ]
+    },
+    {
+      "id": "set-i43",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I43A",
+      "text": "90000",
+      "key_delay_ms": 25,
+      "needs": [
+        "wait-i43"
+      ]
+    },
+    {
+      "id": "blur-i43",
+      "op": "key",
+      "target": "fp-frm1700:txtPg2I43A",
+      "key": "Tab",
+      "needs": [
+        "set-i43"
+      ]
+    },
+    {
+      "id": "nav-p5",
+      "op": "click",
+      "target": "fp-nav-5",
+      "needs": [
+        "blur-i43"
+      ]
+    },
+    {
+      "id": "wait-s1-add",
+      "op": "wait_until",
+      "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-add",
+      "timeout_ms": 6000,
+      "needs": [
+        "nav-p5"
+      ]
+    },
+    {
+      "id": "add-s1-1",
+      "op": "click",
+      "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-add",
+      "needs": [
+        "wait-s1-add"
+      ]
+    },
+    {
+      "id": "wait-s1-1-t",
+      "op": "wait_until",
+      "target": "fp-frm1700:rdoPg2I1PartVIEmployeeT",
+      "timeout_ms": 6000,
+      "needs": [
+        "add-s1-1"
+      ]
+    },
+    {
+      "id": "set-s1-1-t",
+      "op": "click",
+      "target": "fp-frm1700:rdoPg2I1PartVIEmployeeT",
+      "needs": [
+        "wait-s1-1-t"
+      ]
+    },
+    {
+      "id": "set-s1-1-name",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I1PartVIEmployerName1",
+      "text": "ALPHA MANUFACTURING CORP",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-1-t"
+      ]
+    },
+    {
+      "id": "set-s1-1-tin1",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I1PartVIEmployerTIN1",
+      "text": "123",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-1-name"
+      ]
+    },
+    {
+      "id": "set-s1-1-tin2",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I1PartVIEmployerTIN2",
+      "text": "456",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-1-tin1"
+      ]
+    },
+    {
+      "id": "set-s1-1-tin3",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I1PartVIEmployerTIN3",
+      "text": "789",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-1-tin2"
+      ]
+    },
+    {
+      "id": "set-s1-1-br",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I1PartVIEmployerBranchCode",
+      "text": "00000",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-1-tin3"
+      ]
+    },
+    {
+      "id": "set-s1-1-reg",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2ISched1c_1REG",
+      "text": "1250000",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-1-br"
+      ]
+    },
+    {
+      "id": "blur-s1-1-reg",
+      "op": "key",
+      "target": "fp-frm1700:txtPg2ISched1c_1REG",
+      "key": "Tab",
+      "needs": [
+        "set-s1-1-reg"
+      ]
+    },
+    {
+      "id": "set-s1-1-tw",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2ISched1e_1TW",
+      "text": "120000",
+      "key_delay_ms": 20,
+      "needs": [
+        "blur-s1-1-reg"
+      ]
+    },
+    {
+      "id": "blur-s1-1-tw",
+      "op": "key",
+      "target": "fp-frm1700:txtPg2ISched1e_1TW",
+      "key": "Tab",
+      "needs": [
+        "set-s1-1-tw"
+      ]
+    },
+    {
+      "id": "done-s1-1",
+      "op": "click",
+      "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-done",
+      "needs": [
+        "blur-s1-1-tw"
+      ]
+    },
+    {
+      "id": "add-s1-2",
+      "op": "click",
+      "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-add",
+      "needs": [
+        "done-s1-1"
+      ]
+    },
+    {
+      "id": "wait-s1-2-t",
+      "op": "wait_until",
+      "target": "fp-frm1700:rdoPg2I2PartVIEmployeeT",
+      "timeout_ms": 6000,
+      "needs": [
+        "add-s1-2"
+      ]
+    },
+    {
+      "id": "set-s1-2-t",
+      "op": "click",
+      "target": "fp-frm1700:rdoPg2I2PartVIEmployeeT",
+      "needs": [
+        "wait-s1-2-t"
+      ]
+    },
+    {
+      "id": "set-s1-2-name",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I2PartVIEmployerName1",
+      "text": "BETA LOGISTICS INC",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-2-t"
+      ]
+    },
+    {
+      "id": "set-s1-2-tin1",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I2PartVIEmployerTIN1",
+      "text": "987",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-2-name"
+      ]
+    },
+    {
+      "id": "set-s1-2-tin2",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I2PartVIEmployerTIN2",
+      "text": "654",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-2-tin1"
+      ]
+    },
+    {
+      "id": "set-s1-2-tin3",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I2PartVIEmployerTIN3",
+      "text": "321",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-2-tin2"
+      ]
+    },
+    {
+      "id": "set-s1-2-br",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2I2PartVIEmployerBranchCode",
+      "text": "00000",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-2-tin3"
+      ]
+    },
+    {
+      "id": "set-s1-2-reg",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2ISched1c_2REG",
+      "text": "450000",
+      "key_delay_ms": 20,
+      "needs": [
+        "set-s1-2-br"
+      ]
+    },
+    {
+      "id": "blur-s1-2-reg",
+      "op": "key",
+      "target": "fp-frm1700:txtPg2ISched1c_2REG",
+      "key": "Tab",
+      "needs": [
+        "set-s1-2-reg"
+      ]
+    },
+    {
+      "id": "set-s1-2-tw",
+      "op": "type",
+      "target": "fp-frm1700:txtPg2ISched1e_2TW",
+      "text": "45000",
+      "key_delay_ms": 20,
+      "needs": [
+        "blur-s1-2-reg"
+      ]
+    },
+    {
+      "id": "blur-s1-2-tw",
+      "op": "key",
+      "target": "fp-frm1700:txtPg2ISched1e_2TW",
+      "key": "Tab",
+      "needs": [
+        "set-s1-2-tw"
+      ]
+    },
+    {
+      "id": "done-s1-2",
+      "op": "click",
+      "target": "fp-table-frm1700:rdoPg2I1PartVIEmployeeT-done",
+      "needs": [
+        "blur-s1-2-tw"
+      ]
+    },
+    {
+      "id": "nav-p0",
+      "op": "click",
+      "target": "fp-nav-0",
+      "needs": [
+        "done-s1-2"
+      ]
+    },
+    {
+      "id": "settle",
+      "op": "wait",
+      "timeout_ms": 1500,
+      "needs": [
+        "nav-p0"
+      ]
+    }
+  ]
+}

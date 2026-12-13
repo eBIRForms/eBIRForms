@@ -1,0 +1,54 @@
+{
+ "v": 1,
+ "name": "e2e-p716-other-setup",
+ "app": "bir-shell",
+ "params": [
+  "tin",
+  "name",
+  "rdo",
+  "address",
+  "zip",
+  "year",
+  "period",
+  "code"
+ ],
+ "steps": [
+  {
+   "id": "profile",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "name": "$name",
+    "rdo_code": "$rdo",
+    "registered_address": "$address",
+    "zip_code": "$zip"
+   }
+  },
+  {
+   "id": "select",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "$tin"
+   },
+   "needs": [
+    "profile"
+   ]
+  },
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "$code",
+    "year": "$year",
+    "period": "$period",
+    "tin": "$tin"
+   },
+   "needs": [
+    "select"
+   ]
+  }
+ ]
+}

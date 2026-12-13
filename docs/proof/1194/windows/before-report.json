@@ -1,0 +1,52 @@
+{
+ "suite": "canvas-1600pt-before-suite",
+ "target": "windows",
+ "started": "20261211-235409",
+ "out": "<home>\\proof-logs\\zip1151\\b1600pt-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "2f2e92e6",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1600pt",
+   "status": "pass",
+   "ms": 259,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-1600pt",
+   "status": "pass",
+   "ms": 12995,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1600pt-fill.json"
+  },
+  {
+   "name": "sheet-1600pt",
+   "status": "pass",
+   "ms": 6737,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1600pt-sheet.json"
+  }
+ ]
+}

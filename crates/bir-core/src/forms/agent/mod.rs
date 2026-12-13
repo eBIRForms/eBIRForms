@@ -48,7 +48,7 @@ pub enum AgentFormKind {
 }
 
 impl AgentFormKind {
-    /// All 43 forms.
+    /// All 44 forms.
     pub fn all() -> Vec<Self> {
         [Self::Form1601C, Self::Form2551Q]
             .into_iter()
@@ -170,6 +170,7 @@ pub const PACKAGES: &[(&str, &str)] = packages![
     "2200p-v2020",
     "2200s-v2018",
     "2200t-v2020",
+    "2307-v2018",
     "2550m-v2007",
     "2550q-v2024",
     "2551q-v2018",
@@ -3234,11 +3235,11 @@ mod tests {
     #[test]
     fn every_form_has_pinned_data_for_its_package() {
         let kinds = AgentFormKind::all();
-        assert_eq!(kinds.len(), 43);
+        assert_eq!(kinds.len(), 44);
         let mut packages: Vec<&str> = kinds.iter().map(|kind| kind.package()).collect();
         packages.sort_unstable();
         packages.dedup();
-        assert_eq!(packages.len(), 43, "{packages:?}");
+        assert_eq!(packages.len(), 44, "{packages:?}");
         for kind in kinds {
             let def = kind.definition();
             assert_eq!(def.package, kind.package());
