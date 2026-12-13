@@ -255,7 +255,9 @@ The checks read every word of a step (flag values included) and every string of 
 
 Every machine needs the setup script for its platform. That script installs `just` and `gpui-agent-cli` at the
 version `Cargo.lock` pins. Each machine then runs one script from `scripts/e2e/machines/`. Each script checks the
-tools, runs `just e2e check smoke`, then the smoke suite with `--allow-send` in the dry-run environment.
+tools, runs `just e2e check smoke`, then the smoke suite with `--allow-send` in the dry-run environment. That smoke
+run is the default bypass mode: mock-only entries are reported `skipped` while the plain entries still run. A run is
+refused before launch only when every entry selected after any `--only` would be skipped for its accounts mode.
 
 | Machine | Script | Needs | Screenshots / recording |
 | --- | --- | --- | --- |
@@ -288,6 +290,14 @@ A suite is `agent-recipes/e2e/<name>.json`:
  ]
 }
 ```
+
+**Suite keys.**
+- `accounts`: one of `bypass`, `mock` or `test`, or a non-empty list of them. A run in any other mode is refused
+  before launch; use it when the suite's shared state exists only in those modes. Entries can narrow this further,
+  never widen it. There is no suite-level `needs_accounts`; use `accounts` for the suite and `needs_accounts` on an
+  entry.
+- `linux_window`: `"wide"` is the only accepted value. A Linux run then sizes its window to the app's configured
+  desktop default (1440x900 in `nsh/nsh.json`) instead of the narrow 420x844 proof size; absent keeps the narrow size.
 
 **Recipe file fields.**
 - `file`: the same recipe everywhere.
@@ -360,13 +370,14 @@ state.
 **Flow.**
 - `required`: a failure stops the suite.
 - `send`, `sign_in`: see Safety.
-- `needs_accounts`: the accounts mode the recipe needs (`mock` here means the loopback mock sign-in); on another mode the entry is skipped with that note instead of run against the wrong session.
+- `needs_accounts`: one of `bypass`, `mock` or `test`, or a non-empty list of them (`mock` here means the loopback
+  mock sign-in); on another mode the entry is skipped with that note instead of run against the wrong session.
 - `send_variants`: variant files to use only in an `--allow-send` run, in the same target/form-factor shape as the
   entry's variants. Use it when an earlier send rehearsal has already answered one-shot profile cards the no-send
   variant still has to answer. `send_needs_cli` is the CLI requirement of those after-send files alone, so an older
   client can still run the unpaced no-send variant.
-- `accounts`: one accounts mode (`"mock"`) or a list of them. The entry is skipped in every other mode; use it for
-  a mock sign-in boundary that a bypass run cannot pass.
+- `accounts`: one of `bypass`, `mock` or `test`, or a non-empty list of them. The entry is skipped in every other
+  mode; use it for a mock sign-in boundary that a bypass run cannot pass.
 - `plane`: `"data"` for data-plane invokes.
 - `timeout_s`: the recipe's time limit (900 s by default).
 
@@ -374,6 +385,15 @@ state.
 - every file exists and parses;
 - every param it uses is supplied, and every placeholder a JSON recipe uses is declared in that recipe's own
   `params` (gpui-agent-cli 0.5.0 refuses it otherwise);
+- the offline check judges the secret-entry and production-account rules per entry, not suite-wide: the runner's
+  mock fixtures and narrow secret-entry exceptions apply only where a meaningful forcing suite-level mock marker
+  (`accounts`, `plant`, `mock_relay`, `runner_mock_relay` or `mock_counts`) covers the suite, or where the entry's own
+  `accounts` / `needs_accounts` leaves mock as its only mode. `mock_seed_tins`, `mock_approve_added_tins` and
+  `runner_mock_relay_failure` do not force mock and never relax a plain entry. An entry restricted to test, or to
+  mock plus test, is judged by the production-account gate-email rule; an unmarked entry is judged by the stricter
+  bypass rule. In an explicit `--accounts mock` or `--accounts test` check, entries that mode would skip are skipped
+  after their files parse; the default bypass check remains a cross-mode audit so mock-only boundaries are still
+  validated;
 - a param resolved `after` a step is not used at or before that step;
 - in a JSON recipe, the cut after that step does not separate a step from a step it `needs`;
 - send steps are marked;

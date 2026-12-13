@@ -693,6 +693,27 @@ impl TaxpayerProfile {
             .unwrap_or(self.email.trim())
     }
 
+    /// Re-resolve a return's confirmation email when it is queued. A drafted
+    /// value that IS this TIN root's Buwiz address was never typed: the
+    /// account lent it, so it follows the row — the address while the row
+    /// carries one, the profile's own email once the row stops. Anything else
+    /// (the profile's own email, a typed address) is the person's and is
+    /// never overwritten.
+    pub fn reresolve_confirmation_email(&self, drafted: &str) -> String {
+        let full = self.tin.full();
+        let Some(root) = full.get(..9) else {
+            return drafted.to_owned();
+        };
+        if drafted
+            .trim()
+            .eq_ignore_ascii_case(&format!("{root}@buwiz.com"))
+        {
+            self.confirmation_email().to_owned()
+        } else {
+            drafted.to_owned()
+        }
+    }
+
     pub fn forms_set_for_year(&self, year: u16) -> Option<&crate::forms::PerYearFormsSet> {
         self.per_year_forms.get(&year)
     }

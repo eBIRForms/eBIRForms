@@ -54,6 +54,12 @@ impl std::fmt::Debug for TinKey {
     }
 }
 
+/// The server's sentence when a TIN is shared for viewing alone.
+pub const VIEW_ONLY_MESSAGE: &str =
+    "You can view this TIN, but the owner did not allow filing for it.";
+/// The server's sentence when a TIN's share has ended.
+pub const SHARE_ENDED_MESSAGE: &str = "Sharing of this TIN with your account has ended.";
+
 // ----------------------------------------------- bir-core/src/tin_refusal.rs
 //
 // Why Buwiz would not send a return for its TIN. The server ends every
@@ -85,6 +91,12 @@ pub enum TinRefusal {
     /// `account_practice`: a practice account (the kind app-store reviewers
     /// use). It can prepare returns; Buwiz never sends them to the BIR.
     AccountPractice,
+    /// `tin_view_only`: the owner shared the TIN for preparation and
+    /// printing, not filing.
+    ViewOnly,
+    /// `tin_share_ended`: a share that once allowed viewing or filing was
+    /// removed.
+    ShareEnded,
 }
 
 /// What the server's `tin_needs_fix` message begins with, before the fixed
@@ -100,7 +112,7 @@ const SOURCE_PREFIXES: [&str; 3] = [
 ];
 
 impl TinRefusal {
-    pub const ALL: [TinRefusal; 8] = [
+    pub const ALL: [TinRefusal; 10] = [
         TinRefusal::NotActive,
         TinRefusal::Unverified,
         TinRefusal::Pending,
@@ -109,6 +121,8 @@ impl TinRefusal {
         TinRefusal::TestOnly,
         TinRefusal::AccountBanned,
         TinRefusal::AccountPractice,
+        TinRefusal::ViewOnly,
+        TinRefusal::ShareEnded,
     ];
 
     /// The refusal a server code names, exactly; `None` for any other code.
@@ -127,12 +141,14 @@ impl TinRefusal {
             TinRefusal::TestOnly => "tin_test_only",
             TinRefusal::AccountBanned => "account_banned",
             TinRefusal::AccountPractice => "account_practice",
+            TinRefusal::ViewOnly => "tin_view_only",
+            TinRefusal::ShareEnded => "tin_share_ended",
         }
     }
 
     /// The one decoder: the trailing ` (code)` of a live or stored reason,
     /// matched against the closed set. `None` when the text does not end in
-    /// one of the eight codes.
+    /// one of the ten codes.
     pub fn from_reason(reason: &str) -> Option<Self> {
         trailing_code(reason).and_then(|(_, code)| Self::from_code(code))
     }
@@ -346,7 +362,7 @@ mod tests {
 
     // -------------------------------------------------------- TinRefusal
 
-    const CODES: [&str; 8] = [
+    const CODES: [&str; 10] = [
         "tin_not_active",
         "tin_unverified",
         "tin_pending",
@@ -355,6 +371,8 @@ mod tests {
         "tin_test_only",
         "account_banned",
         "account_practice",
+        "tin_view_only",
+        "tin_share_ended",
     ];
 
     #[test]
@@ -403,6 +421,24 @@ mod tests {
         assert_eq!(TinRefusal::TestOnly.code(), "tin_test_only");
         assert_eq!(TinRefusal::fix_reasons(reason), None);
         assert!(is_final_reason(reason));
+    }
+
+    #[test]
+    fn sharing_refusals_are_known_and_final() {
+        for (refusal, code, sentence) in [
+            (TinRefusal::ViewOnly, "tin_view_only", VIEW_ONLY_MESSAGE),
+            (
+                TinRefusal::ShareEnded,
+                "tin_share_ended",
+                SHARE_ENDED_MESSAGE,
+            ),
+        ] {
+            assert_eq!(refusal.code(), code);
+            assert_eq!(TinRefusal::from_code(code), Some(refusal));
+            let reason = format!("Not sent (nothing reached BIR): {sentence} ({code})");
+            assert_eq!(TinRefusal::from_reason(&reason), Some(refusal));
+            assert!(is_final_reason(&reason));
+        }
     }
 
     #[test]

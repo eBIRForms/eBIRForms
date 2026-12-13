@@ -672,6 +672,34 @@ mod tests {
     }
 
     #[test]
+    fn an_approved_row_that_disappears_clears_the_address_and_the_next_draft_takes_the_own_email() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        db.conn
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.email', 'juan@example.test') WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+        // The next successful read carries nothing: the TIN was removed.
+        let report = sync_account_profiles(&db, &[]).unwrap();
+        assert_eq!(report.branches_server_facts_changed, 1);
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+        // The draft's lent address re-resolves to the profile's own email.
+        assert_eq!(
+            profile.reresolve_confirmation_email("123456789@buwiz.com"),
+            "juan@example.test"
+        );
+    }
+
+    #[test]
     fn a_carried_legacy_key_holds_its_facts_and_a_second_read_changes_nothing() {
         let db = Database::open_in_memory_for_tests().unwrap();
         // A profile stored under a legacy 12-digit key (branch 000, not

@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "profile-facts",
+  "fingerprint": "fnv1a64:7b170e524e0f0496",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 43,
+      "result": {
+        "created": false,
+        "name": "AlphaServices",
+        "status": "ok",
+        "tin": "12345678800000"
+      }
+    }
+  ],
+  "elapsed_ms": 43
+}

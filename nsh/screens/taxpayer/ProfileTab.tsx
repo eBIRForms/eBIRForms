@@ -19,7 +19,7 @@ import { StackRow } from "../settings/parts";
 import { askClientPinRemove, askClientPinWrite, cancelClientPinWrite, clientHandoffEnabled, confirmClientPinWrite, security } from "../settings/securityState";
 import { canRemove, deleteTaxpayer, setGrant, setSectionOpen, shared, toggleArchive } from "./actions";
 import { ReplaceBanner } from "./Banners";
-import { VerificationActionCard, VerificationFailureCard, VerificationStatusCard } from "./VerificationStatus";
+import { ShareCard, VerificationActionCard, VerificationFailureCard, VerificationStatusCard } from "./VerificationStatus";
 import { copySentence } from "./copy";
 import { openAction } from "./TinChip";
 import { FactsBody, factsSummary } from "./Facts";
@@ -647,6 +647,7 @@ export function ProfileTab(props: { s: PageState }) {
         </View>
       </If>
       <ReplaceBanner />
+      <ShareCard />
       <VerificationActionCard />
       <VerificationFailureCard />
       <VerificationStatusCard />

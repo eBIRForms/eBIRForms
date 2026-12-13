@@ -39,6 +39,8 @@ interface Params {
   nextTry?: string;
   refuse?: boolean;
   practice?: boolean;
+  /** The refusal code the host's open carries. */
+  code?: string;
 }
 const params = (host.params || {}) as Params;
 /** The host's words for each stage, as send_state.rs writes them (a stand-in reason where the stage keeps one). */
@@ -61,7 +63,7 @@ let send: SendState | null = params.send
       line: params.line ?? (params.send === "refused" && params.practice
         ? "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
         : LINES[params.send]),
-      code: params.send === "refused" ? (params.practice ? "account_practice" : "tin_not_active") : null,
+      code: params.send === "refused" ? (params.code ?? (params.practice ? "account_practice" : "tin_not_active")) : null,
       next_try_at: params.send === "held" || params.send === "waiting" ? (params.nextTry ?? null) : null,
       can_resolve: params.send === "needs_attention",
     }

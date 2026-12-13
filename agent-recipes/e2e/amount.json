@@ -2,7 +2,7 @@
  "v": 1,
  "description": "#682: a money box writes once when it is left. On a fresh scratch database the agent setup recipe saves the demo-scale taxpayer and opens 2551Q, then the amount-leave cases run in the real window (slow typing, a burst, click-at-the-end, Check while the box has the keys, a refused 20-digit amount). Run with `just e2e <target> amount` under EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1; see docs/proof/E2E.md.",
  "params": {
-  "tin": "11111111400000",
+  "tin": "12345678800000",
   "name": "E2E SMOKE TAXPAYER",
   "address": "1 TEST ST",
   "zip": "1000",
@@ -12,7 +12,7 @@
   "prior": "500.25",
   "amount": "1234.56",
   "amount_shown": "1,234.56",
-  "tin_root": "111111114",
+  "tin_root": "123456788",
   "year": "2026",
   "bstart": "01/01/2020"
  },

@@ -44,13 +44,30 @@
           "name_regex": "^TIN, 9 digits",
           "before_first_use": true
         }
+      },
+      "set": {
+        "tin": "12345678800000",
+        "tin_root": "123456788"
       }
+    },
+    {
+      "name": "switch-test-tin",
+      "file": "switch-test-tin.wants",
+      "phone": "switch-test-tin-phone.wants",
+      "linux": "switch-test-tin-phone.wants",
+      "required": true
+    },
+    {
+      "name": "branch-facts",
+      "file": "branch-facts.wants",
+      "plane": "data",
+      "required": true
     },
     {
       "name": "tax-year",
       "file": "tax-year.wants",
-      "phone": "tax-year-narrow.wants",
-      "linux": "tax-year-narrow.wants",
+      "phone": "tax-year-current-phone.wants",
+      "linux": "tax-year-current-phone.wants",
       "required": true
     },
     {

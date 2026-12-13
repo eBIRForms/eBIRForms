@@ -1468,6 +1468,9 @@ impl QueueableForm for Form1606Draft {
     fn submission_email(&self) -> &str {
         self.email.trim()
     }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
+    }
     fn compute(&mut self) {
         self.recompute();
     }

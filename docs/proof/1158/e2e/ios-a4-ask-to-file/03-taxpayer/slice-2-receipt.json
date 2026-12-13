@@ -1,0 +1,194 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-sign-up-phone",
+  "fingerprint": "fnv1a64:0daab37e45e2ab84",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5252
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 765
+    },
+    {
+      "id": "s7a",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 690
+    },
+    {
+      "id": "s8e",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 662
+    },
+    {
+      "id": "s8f",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 875
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s9b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 826
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 884,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/03-taxpayer/slice-2-shots/011-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 826
+    },
+    {
+      "id": "s13a",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s13b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 695
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1716
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1701
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 881,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/03-taxpayer/slice-2-shots/020-s18.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s19w",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 166
+    },
+    {
+      "id": "s19x",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 690
+    },
+    {
+      "id": "s19y",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1679,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/03-taxpayer/slice-2-shots/025-s20.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "elapsed_ms": 134,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/03-taxpayer/slice-2-shots/026-s21.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "elapsed_ms": 8
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/03-taxpayer/slice-2-shots/011-s11.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/03-taxpayer/slice-2-shots/020-s18.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/03-taxpayer/slice-2-shots/025-s20.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/03-taxpayer/slice-2-shots/026-s21.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 18545
+}
