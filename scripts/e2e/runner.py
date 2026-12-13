@@ -2131,12 +2131,13 @@ def write_external_system_recipe_parts(path, positions, folder):
 def windows_defocus_refocus(user32, hwnd, title, log, timeout=10):
     """Minimize then restore one Windows window so its focus loss and return are real."""
     deadline = time.monotonic() + timeout
-    user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
+    # SW_FORCEMINIMIZE: Windows documents this one for a different thread minimizing the window.
+    user32.ShowWindow(hwnd, 11)
     while time.monotonic() < deadline:
         if user32.IsIconic(hwnd) and user32.GetForegroundWindow() != hwnd:
             log.line("windows-system", "defocus", f"{title} minimized", 0)
             break
-        user32.ShowWindow(hwnd, 6)
+        user32.ShowWindow(hwnd, 11)
         time.sleep(0.05)
     else:
         return f"Windows did not defocus the eBIRForms window within {timeout}s"

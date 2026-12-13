@@ -5783,7 +5783,7 @@ class ExternalSystemTests(unittest.TestCase):
 
             def ShowWindow(self, hwnd, command):
                 self.calls.append(("show", hwnd, command))
-                if command == 6:
+                if command == 11:
                     self.iconic = True
                     self.foreground = 999
                 elif command == 9:
@@ -5808,7 +5808,7 @@ class ExternalSystemTests(unittest.TestCase):
         with mock.patch.object(E2E.time, "sleep", return_value=None):
             self.assertIsNone(E2E.windows_defocus_refocus(user32, 77, "eBIRForms", log))
         shows = [call for call in user32.calls if call[0] == "show"]
-        self.assertEqual(shows, [("show", 77, 6), ("show", 77, 9)])
+        self.assertEqual(shows, [("show", 77, 11), ("show", 77, 9)])
         self.assertIn(("foreground", 77), user32.calls)
         self.assertEqual([line[1] for line in log.lines], ["defocus", "foreground"])
 
