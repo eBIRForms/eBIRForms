@@ -14,6 +14,7 @@ mod json_validate;
 mod model;
 mod ops;
 pub mod pdf;
+pub mod raster;
 
 pub use model::*;
 pub use ops::*;

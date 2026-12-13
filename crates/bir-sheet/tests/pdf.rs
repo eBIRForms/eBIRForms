@@ -1,6 +1,6 @@
 //! The native PDF painter: bytes, pages, geometry and embedded fonts.
 
-use bir_sheet::pdf::{write_pdf, Fonts};
+use bir_sheet::pdf::{Fonts, write_pdf};
 use bir_sheet::*;
 use serde_json::json;
 
