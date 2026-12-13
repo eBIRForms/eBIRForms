@@ -3818,7 +3818,6 @@ mod tests {
             owned_elsewhere: true,
             access_request: None,
             shared: None,
-            confirmation_email: None,
             details: None,
             details_version: None,
             details_updated_at: None,

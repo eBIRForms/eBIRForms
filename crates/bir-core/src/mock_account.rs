@@ -2746,11 +2746,6 @@ fn listed_row(
     });
     if full {
         row["tin"] = json!(dashed_tin(&claim.root, &claim.branch));
-        if (file_standing || matches!(claim.state, TinState::Approved | TinState::Paused))
-            && !TEST_ROOTS.contains(&claim.root.as_str())
-        {
-            row["confirmation_email"] = json!(format!("{}@buwiz.com", claim.root));
-        }
     }
     if TEST_ROOTS.contains(&claim.root.as_str()) {
         row["test_only"] = json!(true);
@@ -5909,61 +5904,6 @@ mod tests {
             };
             let row = listed_row(&claim, true, "http://account.test", false, false, sharing);
             assert!(row["activated_at"].is_null(), "{row}");
-            assert_eq!(row["confirmation_email"], "000123453@buwiz.com", "{row}");
-        }
-
-        /// Only a live file grant whose owner row is approved carries the owner's Buwiz
-        /// address; a view grant, a paused owner and an ended share carry none.
-        #[test]
-        fn shared_rows_follow_the_file_grants_confirmation_address() {
-            let claim = || Claim {
-                id: "asker-row".into(),
-                account: "asker-account".into(),
-                kind: "personal".into(),
-                root: "000123453".into(),
-                branch: "00000".into(),
-                registered_name: "SHARED TIN".into(),
-                state: TinState::Unverified,
-                activated_at: None,
-                documents: Vec::new(),
-                fix_changed: false,
-            };
-            let share = |role: &str| ShareGrant {
-                id: "share-1".into(),
-                owner_account: "owner-account".into(),
-                grantee_account: "asker-account".into(),
-                root: "000123453".into(),
-                branch: "00000".into(),
-                role: role.into(),
-                since: 10,
-            };
-            for (role, owner_state, expected) in [
-                ("file", TinState::Approved, true),
-                ("file", TinState::Paused, false),
-                ("view", TinState::Approved, false),
-            ] {
-                let sharing = SharingRow {
-                    access_request: None,
-                    shared: Some(share(role)),
-                    owner_state: Some(owner_state.clone()),
-                    owner_activated_at: None,
-                };
-                let row = listed_row(&claim(), true, "http://account.test", false, false, sharing);
-                assert_eq!(
-                    row.get("confirmation_email").is_some(),
-                    expected,
-                    "{role} with {owner_state:?}: {row}"
-                );
-            }
-            let ended = listed_row(
-                &claim(),
-                true,
-                "http://account.test",
-                false,
-                false,
-                SharingRow::default(),
-            );
-            assert!(ended.get("confirmation_email").is_none(), "{ended}");
         }
 
         /// One TIN in every state, and two test TINs. Each row's `next` agrees with `action` and `can_send` (the
