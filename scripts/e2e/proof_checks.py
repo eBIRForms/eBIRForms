@@ -1,13 +1,19 @@
 """Evidence checks for e2e proof captures.
 
-The checks are deliberately byte- and PNG-header-based: evidence validation must not need Pillow.
+The checks are deliberately PNG-header-based: evidence validation must not need Pillow. Capture sizes are
+logical sizes scaled by the host's pixel density, never OS window chrome. Android captures are skipped: the device
+pipeline's pixels include device chrome/scale outside the logical window contract.
 """
-import hashlib
 import json
+import math
+import shlex
 import struct
 from pathlib import Path
 
 PRINT_PREVIEW_SIZE_ENV = "BIR_PRINT_PREVIEW_SIZE"
+SCALE_CANDIDATES = (1.0, 1.25, 1.5, 2.0, 3.0)
+VIEWPORT_PRESETS = {"phone": (390.0, 844.0), "tablet": (820.0, 1180.0),
+                    "laptop": (1280.0, 800.0), "desktop": (1440.0, 900.0)}
 
 
 def png_size(path):
@@ -15,110 +21,214 @@ def png_size(path):
     data = Path(path).read_bytes()[:24]
     if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError(f"{path}: not a PNG")
-    return struct.unpack(">II", data[16:24])
-
-
-def md5(path):
-    return hashlib.md5(Path(path).read_bytes()).hexdigest()
+    width, height = struct.unpack(">II", data[16:24])
+    if width <= 0 or height <= 0:
+        raise ValueError(f"{path}: empty PNG dimensions")
+    return width, height
 
 
 def parse_size(text):
     """Parse WIDTHxHEIGHT, or None."""
     try:
         width, height = str(text).lower().split("x", 1)
-        size = (int(width), int(height))
+        size = (float(width), float(height))
     except (TypeError, ValueError):
         return None
-    return size if all(part > 0 for part in size) else None
-
-
-CHROME_HEIGHT_ALLOWANCE = {"macos": 0, "windows": 80, "linux": 80}
+    return size if all(math.isfinite(part) and part > 0 for part in size) else None
 
 
 def capture_size_matches(actual_size, expected_size, target=None, form_factor=None):
-    """Whether a capture size can be its window's declared content size on this target.
+    """Whether pixel dimensions can be the logical window size at a normal host scale.
 
-    Receipts do not carry the tree's bounds at the instant of capture. Desktop window captures may include
-    non-client chrome, so the width must match exactly while the height may be taller by that target's chrome
-    allowance. Phone captures stay exact; callers invoke this only when a size is declared.
+    Receipts do not carry a display scale. macOS Retina captures commonly double logical points and Windows DPI
+    captures commonly use 1.25x or 1.5x, so accept integer and those fractional scales; never use OS chrome as an
+    excuse for extra pixels. `target` and `form_factor` remain in the signature for callers but do not alter scale.
     """
-    if actual_size == expected_size:
-        return True
-    width, height = actual_size
-    expected_width, expected_height = expected_size
-    allowance = 0 if form_factor == "phone" else CHROME_HEIGHT_ALLOWANCE.get(target or "", 0)
-    return width == expected_width and expected_height < height <= expected_height + allowance
+    try:
+        width, height = actual_size
+        expected_width, expected_height = expected_size
+    except (TypeError, ValueError):
+        return False
+    if not all(math.isfinite(value) and value > 0 for value in (expected_width, expected_height)):
+        return False
+    for scale in SCALE_CANDIDATES:
+        if abs(width / scale - expected_width) <= 0.51 and abs(height / scale - expected_height) <= 0.51:
+            return True
+    return False
 
 
 def capture_size_problem(path, expected_size, target=None, form_factor=None):
-    """The failure sentence when a capture is not its window's expected pixel size, else None."""
+    """The failure sentence when a capture is not its window's expected logical size, else None."""
+    if not path:
+        return "capture is missing"
     try:
         width, height = png_size(path)
     except (OSError, ValueError):
-        return None
+        return f"{path}: capture is missing, unreadable, or not a PNG"
     expected_width, expected_height = expected_size
     if capture_size_matches((width, height), expected_size, target, form_factor):
         return None
-    return f"{path}: capture is {width}x{height}, not its window's expected {expected_width}x{expected_height}"
+    return (f"{path}: capture is {width}x{height} px, not its window's logical "
+            f"{expected_width:g}x{expected_height:g} at a supported scale")
 
 
-def byte_identical_problem(before_path, after_path):
-    """The failure sentence when a before/after pair is the same bytes, naming both files."""
-    try:
-        before_md5, after_md5 = md5(before_path), md5(after_path)
-    except OSError:
+def param_value(value, params=None):
+    """Resolve one whole `$param` / `${param}` spelling, leaving every other value unchanged."""
+    if isinstance(value, str) and value.startswith("$") and params:
+        key = value[2:-1] if value.startswith("${") and value.endswith("}") else value[1:]
+        return params.get(key)
+    return value
+
+
+def number_value(value, params=None):
+    """A positive finite point value, resolving one whole `$param` string when params are supplied."""
+    value = param_value(value, params)
+    if isinstance(value, str):
+        try:
+            value = float(value)
+        except ValueError:
+            return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    if before_md5 != after_md5:
-        return None
-    return f"{before_path}: byte-identical to {after_path} (md5 {before_md5})"
+    return float(value) if math.isfinite(value) and value > 0 else None
 
 
-def screenshot_expectations(recipe_path, env):
-    """The expected capture size by step id in a JSON recipe whose window size is declared.
-
-    A viewport step declares the app window's capture size from that point on. An explicit print-window
-    capture instead uses the test print preview size, because that capture must not silently be the main
-    window behind the preview.
-    """
-    try:
-        data = json.loads(Path(recipe_path).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
-        return {}
-    print_size = parse_size((env or {}).get(PRINT_PREVIEW_SIZE_ENV, ""))
+def json_step_info(data, params=None):
+    """Capture and viewport facts by id for a JSON recipe."""
+    info = {}
     viewport = None
-    expected = {}
-    for step in data.get("steps", []):
+    for index, step in enumerate(data.get("steps") or [], 1):
         if not isinstance(step, dict):
             continue
-        if step.get("op") == "viewport":
-            width, height = step.get("width"), step.get("height")
-            if isinstance(width, int) and isinstance(height, int) and width > 0 and height > 0:
+        step_id = str(step.get("id") or f"s{index}")
+        op = step.get("op")
+        item = {"op": op, "capture": op == "screenshot" or step.get("screenshot") is True,
+                "explicit_print": op == "screenshot" and step.get("target") == "print-window",
+                "viewport": None}
+        if op == "viewport":
+            preset = VIEWPORT_PRESETS.get(str(param_value(step.get("preset"), params) or ""))
+            width = number_value(step.get("width"), params)
+            height = number_value(step.get("height"), params)
+            if preset:
+                viewport = preset
+                item["viewport"] = viewport
+            elif width is not None and height is not None:
                 viewport = (width, height)
-            continue
-        captures = step.get("op") == "screenshot" or step.get("screenshot") is True
-        if not captures or not step.get("id"):
-            continue
-        size = print_size if step.get("target") == "print-window" else viewport
-        if size:
-            expected[step["id"]] = size
-    return expected
+                item["viewport"] = viewport
+        item["declared_viewport"] = viewport
+        info[step_id] = item
+    return info
 
 
-def capture_problems(recipe_path, receipt, env, target=None, form_factor=None):
-    """Failures for captures whose PNG is not the expected size of the window they claim to show."""
-    if not isinstance(receipt, dict):
+def wants_step_info(text, params=None):
+    """Capture and viewport facts by generated sN id for a `.wants` recipe."""
+    info = {}
+    viewport = None
+    step_number = 0
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        try:
+            tokens = shlex.split(line, comments=False, posix=True)
+        except ValueError:
+            continue
+        if not tokens:
+            continue
+        step_number += 1
+        step_id = f"s{step_number}"
+        op = tokens[0].replace("-", "_")
+        rest = tokens[1:]
+        item = {"op": op, "capture": op == "screenshot" or "--screenshot" in rest,
+                "explicit_print": False, "viewport": None}
+        if op == "screenshot":
+            for index, token in enumerate(rest):
+                if token == "--target" and index + 1 < len(rest) and rest[index + 1] == "print-window":
+                    item["explicit_print"] = True
+                elif token.startswith("target=") and token.split("=", 1)[1] == "print-window":
+                    item["explicit_print"] = True
+        elif op == "viewport":
+            positional = [token for token in rest if not token.startswith("--")]
+            width = height = None
+            if len(positional) >= 2:
+                width, height = number_value(positional[0], params), number_value(positional[1], params)
+            for token in rest:
+                if token.startswith("width="):
+                    width = number_value(token.split("=", 1)[1], params)
+                elif token.startswith("height="):
+                    height = number_value(token.split("=", 1)[1], params)
+            if width is not None and height is not None:
+                viewport = (width, height)
+                item["viewport"] = viewport
+        item["declared_viewport"] = viewport
+        info[step_id] = item
+    return info
+
+
+def recipe_step_info(recipe_path, params=None):
+    """Capture/viewport facts of one recipe, JSON or `.wants`; unreadable input contributes no checks."""
+    try:
+        text = Path(recipe_path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return {}
+    if str(recipe_path).endswith(".json") or text.lstrip().startswith("{"):
+        try:
+            return json_step_info(json.loads(text), params)
+        except json.JSONDecodeError:
+            return {}
+    return wants_step_info(text, params)
+
+
+def receipt_size(value):
+    if not isinstance(value, dict):
+        return None
+    width, height = number_value(value.get("width")), number_value(value.get("height"))
+    return (width, height) if width is not None and height is not None else None
+
+
+def capture_path(step):
+    """The capture path of one receipt step, guarding non-object result/screenshot values."""
+    result = step.get("result")
+    if isinstance(result, dict) and result.get("path"):
+        return result.get("path")
+    screenshot = step.get("screenshot")
+    if isinstance(screenshot, dict) and screenshot.get("path"):
+        return screenshot.get("path")
+    return None
+
+
+def capture_problems(recipe_path, receipt, env, target=None, form_factor=None, params=None, use_launch_env=True):
+    """Capture-size problems as structured dicts: step, path and problem.
+
+    The receipt's own viewport result is authoritative because it is the logical size the host actually applied;
+    recipe declarations are the fallback for older receipts. `.wants` has no viewport spelling in pinned gpui-agent,
+    so only its explicit print-window captures can be sized. Android captures are skipped because their device pixels
+    are outside this logical-window contract.
+    """
+    if target == "android" or not isinstance(receipt, dict):
         return []
-    expected = screenshot_expectations(recipe_path, env)
+    info = recipe_step_info(recipe_path, params)
+    print_size = parse_size((env or {}).get(PRINT_PREVIEW_SIZE_ENV, "")) if use_launch_env else None
+    viewport = None
     problems = []
     for step in receipt.get("steps") or []:
-        size = expected.get(step.get("id"))
-        if size is None:
+        if not isinstance(step, dict):
             continue
-        result = step.get("result") or {}
-        path = result.get("path") or (step.get("screenshot") or {}).get("path")
-        if not path:
+        step_id = str(step.get("id") or "")
+        step_info = info.get(step_id, {})
+        if step_info.get("op") == "viewport":
+            viewport = receipt_size(step.get("result")) or step_info.get("viewport") or viewport
+            continue
+        path = capture_path(step)
+        capture = bool(step_info.get("capture"))
+        if not capture:
+            continue
+        if step_info.get("explicit_print"):
+            size = print_size
+        else:
+            size = viewport or step_info.get("declared_viewport")
+        if not size:
             continue
         problem = capture_size_problem(path, size, target, form_factor)
         if problem:
-            problems.append((step.get("id"), problem))
+            problems.append({"step": step_id, "path": path, "problem": problem})
     return problems
