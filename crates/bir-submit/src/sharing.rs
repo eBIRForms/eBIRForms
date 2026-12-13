@@ -213,6 +213,7 @@ fn share_error(error: ClientError, ask: bool) -> ShareError {
             status,
             code,
             message,
+            ..
         }
         | ClientError::NotATry {
             status,

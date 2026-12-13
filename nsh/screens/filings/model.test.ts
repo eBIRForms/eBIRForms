@@ -18,7 +18,7 @@ const INDEX = [
 function row(over: Partial<ReturnRow>): ReturnRow {
   return {
     id: 1, tin: "00012345300000", tin_root: "000123453", branch_code: "00000", branch_name: "Head office", taxpayer_name: "Juana Santos", branch_count: 2,
-    form_code: "2551Q", taxable_year: 2026, period: 3, period_label: "Q3 2026", status: "Draft", updated_at: "2026-11-14 09:30:00", return_key: 3, submitted_via_relay: false, send: null, account_confirmation: null, ...over,
+    form_code: "2551Q", taxable_year: 2026, period: 3, period_label: "Q3 2026", status: "Draft", updated_at: "2026-11-14 09:30:00", return_key: 3, submitted_via_relay: false, confirmation_owner_only: false, send: null, account_confirmation: null, ...over,
   };
 }
 
@@ -48,6 +48,9 @@ test("a matched confirmation carries its account words; a missing BIR time carri
   expect(returnConfirmationLine(row({ status: "Submitted", account_confirmation: missing }))).toBe(MISSING_CONFIRMATION_TIME_LINE);
   expect(MISSING_CONFIRMATION_TIME_LINE).toBe("The BIR's filing time could not be read from this confirmation.");
   expect(returnConfirmationLine(row({ account_confirmation: null }))).toBe("");
+  expect(returnConfirmationLine(row({ confirmation_owner_only: true }))).toBe(
+    "The BIR's confirmation for this return goes to the TIN owner's Buwiz account.",
+  );
 });
 
 const sendState = (stage: SendState["stage"]): SendState => ({ stage, line: "", code: null, next_try_at: null, can_resolve: false });

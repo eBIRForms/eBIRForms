@@ -135,6 +135,8 @@ export interface ScreenFormOpened {
     submitted_dry_run: boolean;
     /** That send went to the local mock relay (docs/relay.md), not to BIR. False for every other send. */
     submitted_via_relay: boolean;
+    /** That send went feed-path through a file grant: the BIR's confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     confirmed_at: string | null;
     /** What the page says about the stored return's send (refused, held, waiting, needs attention, sent ...); null for a sample, a new return, and where the status says it all. */
     send: SendState | null;
@@ -4392,6 +4394,7 @@ fn opened_json(
         "submitted_dry_run": lifecycle_flag(&draft, "submitted_dry_run"),
         // ...and it went to the mock relay, as the worker recorded it then (not how this run sends).
         "submitted_via_relay": lifecycle_flag(&draft, "submitted_via_relay"),
+        "confirmation_owner_only": lifecycle_flag(&draft, "confirmation_owner_only"),
         "confirmed_at": lifecycle_text(&draft, "confirmed_at"),
         "errors": errors,
         "quiet": quiet,
@@ -16911,13 +16914,16 @@ mod tests {
             draft.as_object_mut().unwrap().remove(SAMPLE_MARK);
             draft["submitted_dry_run"] = json!(true);
             draft["submitted_via_relay"] = json!(true);
+            draft["confirmation_owner_only"] = json!(true);
             if draft["lifecycle"].is_object() {
                 draft["lifecycle"]["submitted_dry_run"] = json!(true);
                 draft["lifecycle"]["submitted_via_relay"] = json!(true);
+                draft["lifecycle"]["confirmation_owner_only"] = json!(true);
             }
             let id = save(code, &draft)["id"].as_i64().unwrap();
             assert!(!raw_row(id).1.contains("submitted_dry_run"), "{code}");
             assert!(!raw_row(id).1.contains("submitted_via_relay"), "{code}");
+            assert!(!raw_row(id).1.contains("confirmation_owner_only"), "{code}");
             assert_eq!(
                 open_for(TIN, code, 2024, period)["submitted_dry_run"],
                 false,
@@ -16980,6 +16986,36 @@ mod tests {
             assert_eq!(offered(), true, "{code}");
             // A dry run reached nobody: there is nothing to amend.
             assert!(!amend_offered(), "{code}: a dry run is not amended");
+        }
+    }
+
+    #[test]
+    fn open_says_when_the_confirmation_belongs_to_the_tin_owner() {
+        setup();
+        for (code, period) in [("0619E", 6i64), ("1601C", 6), ("2551Q", 2)] {
+            let opened = open_for(TIN, code, 2024, period);
+            let id = store_filed(code, &opened["draft"], "Submitted");
+            assert_eq!(
+                open_for(TIN, code, 2024, period)["confirmation_owner_only"],
+                false,
+                "{code}: an own send"
+            );
+            let (_, raw) = raw_row(id);
+            let mut sent: Value = serde_json::from_str(&raw).unwrap();
+            if sent["lifecycle"].is_object() {
+                sent["lifecycle"]["confirmation_owner_only"] = json!(true);
+            } else {
+                sent["confirmation_owner_only"] = json!(true);
+            }
+            raw_exec(
+                &format!("UPDATE form_drafts SET data_json = ?1 WHERE id = {id}"),
+                &[&serde_json::to_string(&sent).unwrap()],
+            );
+            assert_eq!(
+                open_for(TIN, code, 2024, period)["confirmation_owner_only"],
+                true,
+                "{code}: the worker's file-grant fact reaches the page"
+            );
         }
     }
 

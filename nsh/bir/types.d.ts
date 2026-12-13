@@ -599,7 +599,7 @@ export interface InboxCredentialsInput {
 }
 export interface InboxVerifyResult { ok: boolean; message: string; state: InboxState; }
 export interface AccountFeedCheckState {
-    state: "signed_out" | "no_waiting_return" | "no_confirmation_address" | "rate_limited" | "failed" | "synced";
+    state: "signed_out" | "no_waiting_return" | "no_confirmation_address" | "rate_limited" | "failed" | "partial" | "synced";
     pages?: number;
     items?: number;
     confirmed?: number;
@@ -885,6 +885,8 @@ export interface ScreenFormOpened {
     submitted_dry_run: boolean;
     /** That send went to the local mock relay (docs/relay.md), not to BIR. False for every other send. */
     submitted_via_relay: boolean;
+    /** That send went feed-path through a file grant: the BIR's confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     confirmed_at: string | null;
     /** What the page says about the stored return's send (refused, held, waiting, needs attention, sent ...); null for a sample, a new return, and where the status says it all. */
     send: SendState | null;
@@ -1146,6 +1148,8 @@ export interface ReturnRow {
     return_key: number | null;
     /** The worker sent it to the local mock relay, not to BIR (stored at submission; false for drafts and real sends). */
     submitted_via_relay: boolean;
+    /** The worker sent it feed-path through a file grant: its BIR confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     /** What the screens say about its send (refused, held, waiting, needs attention ...); null where they keep the status alone. */
     send: SendState | null;
     /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */

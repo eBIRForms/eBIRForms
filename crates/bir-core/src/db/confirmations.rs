@@ -332,6 +332,17 @@ impl Database {
             .map_err(DbError::from)
     }
 
+    /// Whether any account feed walk on this device was interrupted and still
+    /// has pages to read. One room holds one sign-in at a time, so this is the
+    /// scheduler's cheap whole-room fact.
+    pub fn account_confirmation_walk_in_progress(&self) -> Result<bool, DbError> {
+        Ok(self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM account_confirmation_feed_state WHERE walk_in_progress != 0)",
+            [],
+            |row| row.get::<_, i64>(0),
+        )? != 0)
+    }
+
     pub fn save_account_confirmation_feed_state(
         &self,
         state: &AccountConfirmationFeedState,

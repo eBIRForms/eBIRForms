@@ -161,6 +161,7 @@ export function sentStatusLine(
   submittedAt: string | null,
   dryRun: boolean,
   viaRelay: boolean,
+  confirmationOwnerOnly: boolean,
   confirmedAt: string | null,
   accountConfirmation: ScreenFormOpened["account_confirmation"] | null,
 ): string {
@@ -172,7 +173,10 @@ export function sentStatusLine(
     const sentPrefix = submittedAt ? `${sentWords(submittedAt, false, viaRelay)}. ` : "";
     line = `${sentPrefix}Confirmed by the BIR through your Buwiz account. Nothing here can be changed.`;
   }
-  if (!confirmedAt && accountConfirmation?.match_state === "missing_time") {
+  if (!confirmedAt && confirmationOwnerOnly) {
+    const sentPrefix = submittedAt ? `${sentWords(submittedAt, dryRun, viaRelay)}. ` : "";
+    line = `${sentPrefix}The BIR's confirmation for this return goes to the TIN owner's Buwiz account.`;
+  } else if (!confirmedAt && accountConfirmation?.match_state === "missing_time") {
     const sentPrefix = submittedAt ? `${sentWords(submittedAt, dryRun, viaRelay)}. ` : "";
     line = `${sentPrefix}The BIR's filing time could not be read from this confirmation.`;
   }
@@ -369,6 +373,8 @@ interface St {
   submittedDryRun: boolean;
   /** That send went to the local mock relay, as the worker recorded it (the host's `submitted_via_relay`), not to BIR. */
   submittedViaRelay: boolean;
+  /** That send went feed-path through a file grant: its BIR confirmation goes to the TIN owner's Buwiz account. */
+  confirmationOwnerOnly: boolean;
   /** What the host says about the stored return's send (`send`), or null. */
   send: SendState | null;
   /** The account-server confirmation matched to this return (the host's `account_confirmation`), or null. */
@@ -479,7 +485,7 @@ function freshState(target: FormTarget): St {
     blank: new Set(), needs: {}, whys: {}, waits: {}, off: {}, penalties: [], penaltyOpen: new Set(), poolTexts: {},
     typed: new Set(), typedEdits: {}, periodParts: new Map(), periodSet: false, periodValues: {}, periodHeld: null, periodIncomplete: false, periodAsked: null,
     periodAnswered: null, periodComplete: false, periodSeq: 0, periodToken: 0, periodInFlight: null, opens: null,
-    existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, send: null, accountConfirmation: null, confirmedAt: null, amends: null, filedOriginal: null,
+    existing: null, saveAfterAnswer: null, submittedAt: null, submittedDryRun: false, submittedViaRelay: false, confirmationOwnerOnly: false, send: null, accountConfirmation: null, confirmedAt: null, amends: null, filedOriginal: null,
     filedOriginalView: null, profileUpdates: [], profileDiffers: [], profilePrerequisites: [], notes: [], saved: false, quiet: null, kept: {},
     autoStops: [], stopEdits: {}, stopKeys: new Set(), stoppable: new Set(), passed: new Set(), stepAt: null,
     stepFromTop: false, asks: [], askAt: new Map(), askPick: {}, askText: {}, askSavedAt: new Map(), factErrors: [],
@@ -1244,6 +1250,7 @@ export class FormSession {
     s.submittedAt = r.submitted_at || null;
     s.submittedDryRun = Boolean(r.submitted_dry_run);
     s.submittedViaRelay = Boolean(r.submitted_via_relay);
+    s.confirmationOwnerOnly = Boolean(r.confirmation_owner_only);
     s.send = r.send ?? null;
     s.accountConfirmation = r.account_confirmation ?? null;
     s.confirmedAt = r.confirmed_at || null;
@@ -5075,6 +5082,7 @@ export class FormSession {
       s.submittedAt,
       isDryRun({ status: s.status, submitted_dry_run: s.submittedDryRun, send: s.send }),
       s.submittedViaRelay,
+      s.confirmationOwnerOnly,
       s.confirmedAt,
       s.accountConfirmation,
     );

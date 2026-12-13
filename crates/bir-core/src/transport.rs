@@ -115,6 +115,10 @@ pub struct StoreReport {
     pub relay_ticket_jti: Option<String>,
     /// The relay's receipt says nothing reached the BIR: the server ran in its `dry_run` or `lab` mode.
     pub simulated: bool,
+    /// The send was made through a live file grant, so the BIR's confirmation
+    /// mail belongs to the TIN owner's account feed, never this account's.
+    /// Recorded from the TIN-list row in use at send time.
+    pub confirmation_owner_only: bool,
 }
 
 impl TransportError {

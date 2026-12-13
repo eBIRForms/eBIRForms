@@ -313,6 +313,17 @@ impl AccountTin {
             details_updated_at: row["details_updated_at"].as_i64(),
         })
     }
+
+    /// Whether this row's send standing comes through a live file grant. The
+    /// list reads such a row as approved because the grant supplies that
+    /// standing, so `shared.role` is the client-visible fact that marks it.
+    pub fn standing_through_file_share(&self) -> bool {
+        self.can_send
+            && self
+                .shared
+                .as_ref()
+                .is_some_and(|shared| matches!(shared.role, ShareRole::File))
+    }
 }
 
 impl std::fmt::Debug for AccountTin {
@@ -899,6 +910,7 @@ fn add_error(error: ClientError) -> AddTinError {
             status,
             code,
             message,
+            ..
         } => match code.as_str() {
             "bad_tin" => AddTinError::BadTin,
             "name_missing" => AddTinError::NameMissing,
@@ -1001,6 +1013,24 @@ mod tests {
         assert_eq!(parsed.shared.as_ref().unwrap().since, Some(1767220200));
         assert_eq!(parsed.details_version, Some(3));
         assert_eq!(parsed.details_updated_at, Some(1767220300));
+        assert!(parsed.standing_through_file_share());
+    }
+
+    #[test]
+    fn only_a_live_file_grant_is_send_standing_through_a_share() {
+        let row = |shared: serde_json::Value| {
+            AccountTin::parse(&json!({
+                "tin": "12345678900000",
+                "registered_name": "Juan Dela Cruz",
+                "status": "approved",
+                "can_send": true,
+                "shared": shared,
+            }))
+            .unwrap()
+        };
+        assert!(row(json!({"role":"file","since":1})).standing_through_file_share());
+        assert!(!row(json!({"role":"view","since":1})).standing_through_file_share());
+        assert!(!row(serde_json::Value::Null).standing_through_file_share());
     }
 
     /// What the fake server answers: a status and a body, or `None` to

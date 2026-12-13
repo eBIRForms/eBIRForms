@@ -150,8 +150,11 @@ export const SEND_CHIPS: Readonly<Record<string, { label: string; tone: "neutral
 };
 
 
+export const OWNER_CONFIRMATION_LINE = "The BIR's confirmation for this return goes to the TIN owner's Buwiz account.";
+
 /** The account-confirmation line a return card carries, or "" when it carries none. */
 export function returnConfirmationLine(row: ReturnRow): string {
+  if (row.confirmation_owner_only) return OWNER_CONFIRMATION_LINE;
   const confirmation = row.account_confirmation;
   if (!confirmation) return "";
   if (confirmation.match_state === "missing_time") return MISSING_CONFIRMATION_TIME_LINE;

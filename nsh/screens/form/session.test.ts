@@ -29,19 +29,22 @@ test("the immutable header names a confirmation from the Buwiz account and warns
   };
   const sentAt = "2026-10-09T13:04:00Z";
   const confirmedAt = "2026-10-09T13:10:00Z";
-  const line = sentStatusLine(sentAt, false, false, confirmedAt, confirmation);
+  const line = sentStatusLine(sentAt, false, false, false, confirmedAt, confirmation);
   expect(line).toContain("Confirmed by the BIR through your Buwiz account. Nothing here can be changed.");
   expect(line).not.toContain("confirmed Oct");
-  expect(sentStatusLine(sentAt, false, false, null, { ...confirmation, match_state: "missing_time" })).toContain(
+  expect(sentStatusLine(sentAt, false, false, false, null, { ...confirmation, match_state: "missing_time" })).toContain(
     "The BIR's filing time could not be read from this confirmation.",
   );
-  expect(sentStatusLine(sentAt, false, false, confirmedAt, null)).toContain("confirmed Oct");
-  const missingTimeLink = sentStatusLine(sentAt, false, false, confirmedAt, {
+  expect(sentStatusLine(sentAt, false, false, false, confirmedAt, null)).toContain("confirmed Oct");
+  const missingTimeLink = sentStatusLine(sentAt, false, false, false, confirmedAt, {
     ...confirmation,
     match_state: "missing_time",
   });
   expect(missingTimeLink).toContain("confirmed Oct");
   expect(missingTimeLink).not.toContain("through your Buwiz account");
+  expect(sentStatusLine(sentAt, false, false, true, null, null)).toContain(
+    "The BIR's confirmation for this return goes to the TIN owner's Buwiz account.",
+  );
 });
 
 test("a 2551Q opens: its schema, the profile's locked boxes, a fresh Draft not saved yet", async () => {

@@ -250,6 +250,7 @@ pub(crate) fn paper_error(error: ClientError) -> PaperError {
             status,
             code,
             message,
+            ..
         }
         | ClientError::NotATry {
             status,

@@ -190,6 +190,9 @@ pub enum ClientError {
         status: u16,
         code: String,
         message: String,
+        /// When the server asked not to be asked again before this time
+        /// (`Retry-After`, or the error body's `retry_after`/`wait_until`).
+        retry_after: Option<DateTime<Utc>>,
     },
     /// A second registration on this sign-in was refused (`409
     /// device_registered`) while the app holds no registered key: it lost
@@ -329,6 +332,11 @@ pub struct PendingSend {
     pub opening: bool,
     /// When the submission was made (the first note).
     pub noted_at: DateTime<Utc>,
+    /// The send went feed-path through a live file grant, as the account's
+    /// TIN list stood when the submission was made; its BIR confirmation
+    /// belongs to the TIN owner's account feed, never this account's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_only: bool,
 }
 
 /// The host's note of a send's progress ([`Submitter::send_noting`]). An
@@ -382,6 +390,16 @@ impl std::fmt::Debug for FileName {
 }
 
 impl FileName {
+    /// Whether the address in this filename is the TIN root's own Buwiz
+    /// address, compared case-insensitively. The filename is the send-time
+    /// fact: later profile or sharing changes do not move the send's path.
+    pub fn names_own_buwiz_confirmation(&self) -> bool {
+        crate::wire::TinKey::parse(&self.tin).is_some_and(|tin| {
+            self.email
+                .eq_ignore_ascii_case(&format!("{}@buwiz.com", tin.root()))
+        })
+    }
+
     pub fn parse(name: &str) -> Option<Self> {
         let stem = name.strip_suffix("#.xml")?;
         let (head, email) = stem.split_once('#')?;
@@ -1072,6 +1090,28 @@ impl Submitter {
         }
     }
 
+    /// Whether this feed-path send's standing comes through a live file
+    /// grant, from the account TIN row as it reads for this send. The list is
+    /// asked fresh before the ticket is made, because a grant can start or end
+    /// after the row was last shown. A list that cannot be read answers false
+    /// rather than holding the send back: the ticket's own gate still decides
+    /// the send.
+    async fn feed_path_through_file_share(&self, name: &FileName) -> bool {
+        if !name.names_own_buwiz_confirmation() {
+            return false;
+        }
+        let Some(key) = crate::wire::TinKey::parse(&name.tin) else {
+            return false;
+        };
+        let tins = match self.account_tins(0).await {
+            Ok(tins) => Some(tins),
+            Err(_) => self.cached_account_tins(),
+        };
+        tins.as_ref()
+            .and_then(|tins| tins.find(&key))
+            .is_some_and(crate::tins::AccountTin::standing_through_file_share)
+    }
+
     async fn send_open(
         &self,
         name: &FileName,
@@ -1095,6 +1135,7 @@ impl Submitter {
         // spent, and nothing sealed, for a send that can't be trusted.
         let list = self.trust_list().await.map_err(not_sent)?;
         let sealing_key = self.sealing_key(&list).await.map_err(not_sent)?;
+        let confirmation_owner_only = self.feed_path_through_file_share(&name).await;
 
         let ticket = match self
             .signed(
@@ -1141,7 +1182,8 @@ impl Submitter {
         };
 
         // Kept by the host before the pipe opens, so a later process can ask
-        // how the send ended if this one dies.
+        // how the send ended if this one dies. Its share standing is the row
+        // this client used now, never a fresh look after the fact.
         let pending = PendingSend {
             server: self.config.server_url.clone(),
             submission_id: id.to_owned(),
@@ -1149,6 +1191,7 @@ impl Submitter {
             xml_sha256: xml_sha256.to_owned(),
             opening: false,
             noted_at: Utc::now(),
+            confirmation_owner_only,
         };
         note(&pending).map_err(|error| {
             SendError::NotSent(format!(
@@ -1294,6 +1337,7 @@ impl Submitter {
                 status: response.status().as_u16(),
                 code: "relay_refused".into(),
                 message: format!("the server refused the relay ({})", response.status()),
+                retry_after: None,
             },
             other => ClientError::Network(other.to_string()),
         })?;
@@ -1597,14 +1641,7 @@ fn server_error(
     // A refusal code always wins over class: a TIN refusal or a mismatch is
     // final, whoever says it failed.
     let final_code = TinRefusal::from_code(&code).is_some() || code == crate::wire::RETURN_MISMATCH;
-    if final_code || !(is_hold_code(&code) || is_limit_code(&code) || ours) {
-        return ClientError::Server {
-            status,
-            code,
-            message,
-        };
-    }
-    let wait_until = error
+    let retry_at = error
         .get("wait_until")
         .and_then(Value::as_str)
         .and_then(crate::wire::parse_time)
@@ -1617,6 +1654,15 @@ fn server_error(
                 })
         })
         .map(|until| capped_wait_until(until, now));
+    if final_code || !(is_hold_code(&code) || is_limit_code(&code) || ours) {
+        return ClientError::Server {
+            status,
+            code,
+            message,
+            retry_after: retry_at,
+        };
+    }
+    let wait_until = retry_at;
     ClientError::NotATry {
         status,
         code,
@@ -1907,6 +1953,7 @@ mod tests {
                 status: 403,
                 code: code.into(),
                 message: "Some sentence (with brackets) the server chose.".into(),
+                retry_after: None,
             };
             let text = error.to_string();
             assert!(text.ends_with(&format!("({code})")), "{text}");
@@ -1920,6 +1967,7 @@ mod tests {
             status: 409,
             code: "already_submitted".into(),
             message: "x".into(),
+            retry_after: None,
         };
         assert_eq!(other.tin_refusal(), None);
         assert_eq!(
@@ -2534,6 +2582,19 @@ mod tests {
             assert!(matches!(error, ClientError::Server { .. }), "{body}");
             assert!(!error.is_not_a_try());
         }
+        // Even a 429 whose code is not one of the known limit codes keeps
+        // Retry-After on the server error itself.
+        let limit_now = Utc::now();
+        let unknown_limit = server_error(
+            429,
+            Some(42),
+            &json!({"error": {"code": "too_many_feed_reads", "message": "x"}}),
+            limit_now,
+        );
+        assert!(
+            matches!(&unknown_limit, ClientError::Server { status: 429, retry_after: Some(until), .. } if *until == limit_now + chrono::Duration::seconds(42)),
+            "{unknown_limit:?}"
+        );
         assert!(ClientError::SignedOut.is_not_a_try());
         assert!(ClientError::Network("refused".into()).is_not_a_try());
         assert!(!ClientError::Other("Can't send: no list.".into()).is_not_a_try());
@@ -3002,6 +3063,19 @@ mod tests {
                 headers: Vec::new(),
                 body: sealing.clone(),
             },
+            path if path.starts_with("/api/tax-profiles") => Answer::json(
+                200,
+                &json!({
+                    "include": "all",
+                    "profiles": [{
+                        "id": "shared-row", "tin": "123-456-789-00000",
+                        "registered_name": "SHARED TIN", "status": "approved",
+                        "can_send": true, "next": "send",
+                        "shared": {"role": "file", "since": 10},
+                        "confirmation_email": "123456789@buwiz.com"
+                    }]
+                }),
+            ),
             "/api/tickets" => Answer::json(
                 200,
                 &json!({"ticket": "a.b.c", "jti": "jti-1", "expires_at": expires_at}),
@@ -3317,6 +3391,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_feed_path_file_share_send_notes_the_owner_only_confirmation_at_send_time() {
+        let (host, _listener) = bir_host();
+        let (client, _seen, _) = filing_to(&[&host], created(), relay_to(&host), Answer::hang_up());
+        let (noted, note) = notes(None);
+        let sent = client
+            .send_noting(
+                "12345678900000-1601Cv2018-102026#123456789@buwiz.com#.xml",
+                b"<xml/>",
+                &note,
+            )
+            .await;
+        assert!(sent.is_ok(), "{sent:?}");
+        let noted = noted.lock().unwrap().clone();
+        assert_eq!(noted.len(), 2, "{noted:?}");
+        assert!(noted[0].confirmation_owner_only);
+        assert!(noted[1].confirmation_owner_only);
+    }
+
+    #[tokio::test]
     async fn a_send_is_noted_before_the_pipe_opens_and_before_the_first_connection_toward_the_bir()
     {
         let (host, listener) = bir_host();
@@ -3335,6 +3428,7 @@ mod tests {
                 xml_sha256: xml_hash(),
                 opening: false,
                 noted_at: noted[0].noted_at,
+                confirmation_owner_only: false,
             }
         );
         assert_eq!(
@@ -3450,6 +3544,7 @@ mod tests {
             xml_sha256: xml_hash(),
             opening,
             noted_at: Utc::now(),
+            confirmation_owner_only: false,
         }
     }
 
@@ -3684,6 +3779,7 @@ mod tests {
             xml_sha256: xml_hash(),
             opening: true,
             noted_at: Utc::now(),
+            confirmation_owner_only: false,
         };
         assert!(matches!(client.settle(&pending).await, Settled::NotYet));
     }
@@ -3718,6 +3814,7 @@ mod tests {
             xml_sha256: xml_hash(),
             opening: true,
             noted_at: Utc::now(),
+            confirmation_owner_only: false,
         };
         assert!(matches!(client.settle(&pending).await, Settled::SignedOut));
     }
@@ -3731,6 +3828,7 @@ mod tests {
             xml_sha256: xml_hash(),
             opening: true,
             noted_at: DateTime::from_timestamp(1_800_000_000, 0).unwrap(),
+            confirmation_owner_only: false,
         };
         let json = serde_json::to_string(&record).unwrap();
         assert_eq!(

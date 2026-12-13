@@ -3711,6 +3711,8 @@ impl Database {
 
     /// Every feed-path return in this room still inside the automatic check window.
     /// The feed itself is account-wide, so this scan is not limited to one profile's TIN.
+    /// A feed-path send made through a file grant is not here: its confirmation
+    /// is routed to the TIN owner's account, never the grantee's feed.
     pub fn returns_awaiting_account_confirmation(
         &self,
         now: chrono::DateTime<chrono::Utc>,
@@ -3723,6 +3725,10 @@ impl Database {
                AND NOT (CASE WHEN json_valid(data_json) THEN
                     COALESCE(NULLIF(json_type(data_json, '$.submitted_via_relay'), 'null'),
                              json_type(data_json, '$.lifecycle.submitted_via_relay'), 'false') = 'true'
+                    ELSE 0 END)
+               AND NOT (CASE WHEN json_valid(data_json) THEN
+                    COALESCE(NULLIF(json_type(data_json, '$.confirmation_owner_only'), 'null'),
+                             json_type(data_json, '$.lifecycle.confirmation_owner_only'), 'false') = 'true'
                     ELSE 0 END)
                AND {SEND_TIME_SQL} >= julianday(?1)",
             crate::forms::dry_run::STORED_DRY_RUN_SQL
@@ -3818,6 +3824,27 @@ impl Database {
                 "SELECT CASE WHEN json_valid(data_json) THEN
                     COALESCE(NULLIF(json_type(data_json, '$.submitted_via_relay'), 'null'),
                              json_type(data_json, '$.lifecycle.submitted_via_relay'), 'false') = 'true'
+                 ELSE 0 END
+                 FROM form_drafts WHERE id = ?1",
+                params![draft_id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?
+            .flatten()
+            .unwrap_or(0)
+            != 0)
+    }
+
+    /// Whether the send of `draft_id` went feed-path through a file grant, as
+    /// the worker recorded it (`confirmation_owner_only`, top level or under
+    /// `lifecycle`); false for missing or malformed data or flags.
+    pub fn draft_confirmation_owner_only(&self, draft_id: i64) -> Result<bool, DbError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT CASE WHEN json_valid(data_json) THEN
+                    COALESCE(NULLIF(json_type(data_json, '$.confirmation_owner_only'), 'null'),
+                             json_type(data_json, '$.lifecycle.confirmation_owner_only'), 'false') = 'true'
                  ELSE 0 END
                  FROM form_drafts WHERE id = ?1",
                 params![draft_id],

@@ -12,15 +12,8 @@ use crate::receipt::BirReceiptConfirmation;
 /// The filename is the send-time fact. A later profile or sharing change does
 /// not move a return between the feed path and the mailbox path.
 pub fn feed_path_submission_filename(filename: &str) -> bool {
-    let Some(parts) = bir_submit::client::FileName::parse(filename) else {
-        return false;
-    };
-    let Some(tin) = bir_submit::TinKey::parse(&parts.tin) else {
-        return false;
-    };
-    parts
-        .email
-        .eq_ignore_ascii_case(&format!("{}@buwiz.com", tin.root()))
+    bir_submit::client::FileName::parse(filename)
+        .is_some_and(|parts| parts.names_own_buwiz_confirmation())
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]

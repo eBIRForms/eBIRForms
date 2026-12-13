@@ -26,6 +26,14 @@ pub enum AccountConfirmationSyncOutcome {
         retry_after_unix: Option<i64>,
     },
     Failed(String),
+    /// The page cap ended this check with a walk still in progress. It is not
+    /// a failure: the next check resumes the stored cursor.
+    Partial {
+        pages: usize,
+        items: usize,
+        skipped: usize,
+        matches: ConfirmationMatchReport,
+    },
     Synced {
         pages: usize,
         items: usize,
@@ -105,7 +113,13 @@ fn rate_limit_retry_after(error: &bir_submit::ClientError, now: i64) -> Option<O
         } => Some(Some(
             wait_until.map(|time| time.timestamp()).unwrap_or(now + 60),
         )),
-        bir_submit::ClientError::Server { status: 429, .. } => Some(Some(now + 60)),
+        bir_submit::ClientError::Server {
+            status: 429,
+            retry_after,
+            ..
+        } => Some(Some(
+            retry_after.map(|time| time.timestamp()).unwrap_or(now + 60),
+        )),
         _ => None,
     }
 }
@@ -208,15 +222,23 @@ pub(crate) async fn sync_account_confirmations_with(
     let _flight = FEED_SYNC_FLIGHT.lock().await;
     let now = chrono::Utc::now();
 
-    let waiting = match lock_database(&db).and_then(|guard| {
+    let (waiting, stored_state) = match lock_database(&db).and_then(|guard| {
         guard
             .returns_awaiting_account_confirmation(now)
             .map(|rows| !rows.is_empty())
+            .and_then(|waiting| {
+                guard
+                    .account_confirmation_feed_state(server_url, account_key)
+                    .map(|state| (waiting, state))
+            })
     }) {
-        Ok(waiting) => waiting,
+        Ok(read) => read,
         Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
     };
-    if cause == AccountConfirmationSyncCause::Scheduled && !waiting {
+    let resuming = stored_state
+        .as_ref()
+        .is_some_and(|state| state.walk_in_progress);
+    if cause == AccountConfirmationSyncCause::Scheduled && !waiting && !resuming {
         return AccountConfirmationSyncOutcome::NoWaitingReturn;
     }
 
@@ -235,14 +257,8 @@ pub(crate) async fn sync_account_confirmations_with(
         return AccountConfirmationSyncOutcome::NoConfirmationAddress;
     }
 
-    let mut state = match lock_database(&db)
-        .and_then(|guard| guard.account_confirmation_feed_state(server_url, account_key))
-    {
-        Ok(state) => state.unwrap_or_else(|| {
-            crate::db::AccountConfirmationFeedState::new(server_url, account_key)
-        }),
-        Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
-    };
+    let mut state = stored_state
+        .unwrap_or_else(|| crate::db::AccountConfirmationFeedState::new(server_url, account_key));
     let now_unix = now.timestamp();
     if state.retry_after_unix.is_some_and(|retry| retry > now_unix) {
         return AccountConfirmationSyncOutcome::RateLimited {
@@ -269,6 +285,7 @@ pub(crate) async fn sync_account_confirmations_with(
     let mut items = 0usize;
     let mut skipped = 0usize;
     let mut completed = false;
+    let mut partial = false;
     let mut rate_limit: Option<Option<i64>> = None;
     let mut failure: Option<String> = None;
     let mut seen_cursors = std::collections::HashSet::new();
@@ -345,7 +362,7 @@ pub(crate) async fn sync_account_confirmations_with(
                     break;
                 }
                 if hit_page_cap {
-                    failure = Some("the confirmation feed walk reached its page cap".into());
+                    partial = true;
                     break;
                 }
                 cursor = next;
@@ -410,6 +427,13 @@ pub(crate) async fn sync_account_confirmations_with(
     }
     if completed {
         AccountConfirmationSyncOutcome::Synced {
+            pages,
+            items,
+            skipped,
+            matches,
+        }
+    } else if partial {
+        AccountConfirmationSyncOutcome::Partial {
             pages,
             items,
             skipped,
@@ -689,10 +713,10 @@ mod tests {
         let reader = FakeFeed::new(true, answers);
         let db = db_handle();
         let first = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
-        let AccountConfirmationSyncOutcome::Failed(error) = first else {
-            panic!("the capped walk should stop unfinished: {first:?}");
+        let AccountConfirmationSyncOutcome::Partial { pages, .. } = first else {
+            panic!("the capped walk should stop unfinished without failing: {first:?}");
         };
-        assert!(error.contains("page cap"), "{error}");
+        assert_eq!(pages, CONFIRMATION_FEED_PAGE_LIMIT);
         assert_eq!(reader.calls.lock().expect("calls").len(), 50);
         {
             let guard = db.lock().expect("database");
@@ -806,6 +830,57 @@ mod tests {
                 Some("cursor-one".to_owned()),
                 Some("cursor-one".to_owned())
             ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_server_429_uses_its_own_retry_after_time() {
+        let db = db_handle();
+        let now = chrono::Utc::now();
+        let limited = bir_submit::ClientError::Server {
+            status: 429,
+            code: "too_many_feed_reads".into(),
+            message: "wait".into(),
+            retry_after: Some(now + chrono::Duration::seconds(42)),
+        };
+        let reader = FakeFeed::new(true, vec![Err(limited)]);
+        let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::RateLimited { retry_after_unix } = outcome else {
+            panic!("the server 429 should be a rate limit: {outcome:?}");
+        };
+        assert_eq!(
+            retry_after_unix,
+            Some((now + chrono::Duration::seconds(42)).timestamp())
+        );
+        let guard = db.lock().expect("database");
+        let state = guard
+            .account_confirmation_feed_state("https://account.example", "user-1")
+            .expect("state")
+            .expect("saved state");
+        assert_eq!(state.retry_after_unix, retry_after_unix);
+    }
+
+    #[tokio::test]
+    async fn a_scheduled_check_resumes_an_interrupted_walk_without_a_waiting_return() {
+        let db = db_handle();
+        {
+            let guard = db.lock().expect("database");
+            let mut state = AccountConfirmationFeedState::new("https://account.example", "user-1");
+            state.walk_in_progress = true;
+            state.walk_cursor = Some("cursor-one".into());
+            guard
+                .save_account_confirmation_feed_state(&state)
+                .expect("save state");
+        }
+        let reader = FakeFeed::new(true, vec![Ok(page(vec![item("older", 90)], None))]);
+        let outcome = sync(&reader, db, AccountConfirmationSyncCause::Scheduled).await;
+        assert!(
+            matches!(outcome, AccountConfirmationSyncOutcome::Synced { .. }),
+            "{outcome:?}"
+        );
+        assert_eq!(
+            *reader.calls.lock().expect("calls"),
+            vec![Some("cursor-one".to_owned())]
         );
     }
 

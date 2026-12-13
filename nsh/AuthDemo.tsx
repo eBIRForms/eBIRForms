@@ -391,6 +391,7 @@ function fakeAccount(p: Params): void {
             updated_at: `${year}-01-31 10:00:00`,
             return_key: room().notice,
             submitted_via_relay: false,
+            confirmation_owner_only: false,
             send: null, account_confirmation: null,
           },
         ];

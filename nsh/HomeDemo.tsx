@@ -143,6 +143,7 @@ function queuedRow(year = new Date().getFullYear()): ReturnRow {
     updated_at: new Date().toISOString().slice(0, 19).replace("T", " "),
     return_key: null,
     submitted_via_relay: false,
+    confirmation_owner_only: false,
     send: null, account_confirmation: null,
   };
 }

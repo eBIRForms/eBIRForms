@@ -284,7 +284,7 @@ export interface InboxCredentialsInput {
 }
 export interface InboxVerifyResult { ok: boolean; message: string; state: InboxState; }
 export interface AccountFeedCheckState {
-    state: "signed_out" | "no_waiting_return" | "no_confirmation_address" | "rate_limited" | "failed" | "synced";
+    state: "signed_out" | "no_waiting_return" | "no_confirmation_address" | "rate_limited" | "failed" | "partial" | "synced";
     pages?: number;
     items?: number;
     confirmed?: number;
@@ -1958,11 +1958,18 @@ fn feed_check_value(
             Outcome::NoConfirmationAddress => "no_confirmation_address",
             Outcome::RateLimited { .. } => "rate_limited",
             Outcome::Failed(_) => "failed",
+            Outcome::Partial { .. } => "partial",
             Outcome::Synced { .. } => "synced",
         },
     );
     match outcome {
         Outcome::Synced {
+            pages,
+            items,
+            skipped,
+            matches,
+        }
+        | Outcome::Partial {
             pages,
             items,
             skipped,
@@ -1998,6 +2005,7 @@ fn feed_check_success(
     matches!(
         outcome,
         Outcome::Synced { .. }
+            | Outcome::Partial { .. }
             | Outcome::NoWaitingReturn
             | Outcome::NoConfirmationAddress
             | Outcome::RateLimited { .. }
@@ -2075,10 +2083,14 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
 
     let feed_waiting_after = {
         let guard = lock_db(db)?;
-        guard
+        let waiting = guard
             .returns_awaiting_account_confirmation(chrono::Utc::now())
             .map(|rows| !rows.is_empty())
-            .unwrap_or(false)
+            .unwrap_or(false);
+        waiting
+            || guard
+                .account_confirmation_walk_in_progress()
+                .unwrap_or(false)
     };
 
     let guard = lock_db(db)?;

@@ -758,8 +758,25 @@ impl RelaySession {
         }
         // This device carries the upload: a phone stays awake and asks for time until the send ends, however it ends.
         let _in_flight = crate::send_in_flight::begin();
-        match tokio::time::timeout(SEND_LIMIT, self.submitter.send_noting(name, xml, note)).await {
-            Ok(sent) => send_outcome(sent),
+        let owner_only = std::sync::Arc::new(std::sync::Mutex::new(None::<bool>));
+        let recorded = std::sync::Arc::clone(&owner_only);
+        let noting = move |pending: &bir_submit::PendingSend| {
+            if !pending.opening {
+                *recorded
+                    .lock()
+                    .expect("the pending-send note should not be poisoned") =
+                    Some(pending.confirmation_owner_only);
+            }
+            note(pending)
+        };
+        match tokio::time::timeout(SEND_LIMIT, self.submitter.send_noting(name, xml, &noting)).await {
+            Ok(sent) => send_outcome(sent).map(|mut report| {
+                report.confirmation_owner_only = owner_only
+                    .lock()
+                    .expect("the pending-send note should not be poisoned")
+                    .unwrap_or(false);
+                report
+            }),
             Err(_) => Err(TransportError::RelayUnknown(
                 "Sending took longer than 10 minutes and was stopped. The BIR may have received this return."
                     .into(),
@@ -872,6 +889,7 @@ pub(crate) fn send_outcome(sent: Result<Sent, SendError>) -> Result<StoreReport,
             simulated: sent.receipt.is_test() || sent.receipt.mode != "live",
             relay_receipt: Some(sent.receipt_jws),
             relay_ticket_jti: sent.receipt.jti,
+            confirmation_owner_only: false,
         }),
         Err(error) => Err(send_failure(error)),
     }
@@ -1180,6 +1198,7 @@ mod tests {
                     xml_sha256: "0".repeat(64),
                     opening: true,
                     noted_at: chrono::Utc::now(),
+                    confirmation_owner_only: false,
                 })
                 .unwrap();
                 assert!(
@@ -1592,6 +1611,7 @@ mod tests {
             xml_sha256: "0".repeat(64),
             opening: false,
             noted_at,
+            confirmation_owner_only: false,
         })
         .unwrap()
     }

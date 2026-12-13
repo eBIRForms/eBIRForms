@@ -3143,16 +3143,18 @@ fn keep_stored_trigger_flag(
     Ok(())
 }
 
-/// `submitted_dry_run` and `submitted_via_relay` are the submission worker's (bir-core
-/// `background_cron`, at the moment it marks a return Submitted): a save
-/// never stores a client's. Whatever this save writes did not come from
-/// the worker's send (a stored return that left Draft cannot be saved over).
+/// `submitted_dry_run`, `submitted_via_relay` and `confirmation_owner_only`
+/// are the submission worker's (bir-core `background_cron`, at the moment it
+/// marks a return Submitted): a save never stores a client's. Whatever this
+/// save writes did not come from the worker's send (a stored return that left
+/// Draft cannot be saved over).
 pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
     let Some(object) = data.as_object_mut() else {
         return;
     };
     object.remove("submitted_dry_run");
     object.remove("submitted_via_relay");
+    object.remove("confirmation_owner_only");
     // The shapes that keep their lifecycle in a `lifecycle` object.
     if let Some(lifecycle) = object
         .get_mut("lifecycle")
@@ -3160,6 +3162,7 @@ pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
     {
         lifecycle.remove("submitted_dry_run");
         lifecycle.remove("submitted_via_relay");
+        lifecycle.remove("confirmation_owner_only");
     }
 }
 
