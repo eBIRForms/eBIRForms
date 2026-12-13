@@ -548,6 +548,10 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     // exact-key component from a registry or from mutable application state.
     migrate_v17_exact_form_rule_identity(conn)?;
 
+    // Heal v30 databases written by an intermediate branch build. Its table
+    // creation and column additions are idempotent.
+    migrate_v30_account_confirmations(conn)?;
+
     // Heal partially upgraded v18 databases. CREATE TABLE IF NOT EXISTS is
     // idempotent; the poller must never keep using a sibling profile's dead
     // refresh token after reconnect wrote a shared inbox row.
@@ -698,12 +702,32 @@ fn migrate_v30_account_confirmations(conn: &Connection) -> Result<(), DbError> {
             walk_cursor TEXT,
             walk_floor_stored_at INTEGER,
             walk_max_stored_at INTEGER,
+            walk_seen_cursors TEXT NOT NULL DEFAULT '[]',
+            walk_cursor_failures INTEGER NOT NULL DEFAULT 0,
             retry_after_unix INTEGER,
             updated_at TEXT NOT NULL DEFAULT (datetime('now')),
             PRIMARY KEY (server_url, account_key)
         );
         ",
     )?;
+    if table_exists(conn, "account_confirmation_feed_state")? {
+        if !column_exists(conn, "account_confirmation_feed_state", "walk_seen_cursors")? {
+            conn.execute_batch(
+                "ALTER TABLE account_confirmation_feed_state
+                 ADD COLUMN walk_seen_cursors TEXT NOT NULL DEFAULT '[]';",
+            )?;
+        }
+        if !column_exists(
+            conn,
+            "account_confirmation_feed_state",
+            "walk_cursor_failures",
+        )? {
+            conn.execute_batch(
+                "ALTER TABLE account_confirmation_feed_state
+                 ADD COLUMN walk_cursor_failures INTEGER NOT NULL DEFAULT 0;",
+            )?;
+        }
+    }
     conn.execute_batch(
         "
         CREATE TABLE IF NOT EXISTS account_confirmations (
@@ -2569,6 +2593,15 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert!(receipt_columns.contains("receipt_source"));
+        let feed_columns: std::collections::BTreeSet<String> = conn
+            .prepare("PRAGMA table_info(account_confirmation_feed_state)")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(1))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(feed_columns.contains("walk_seen_cursors"));
+        assert!(feed_columns.contains("walk_cursor_failures"));
         conn.execute(
             "INSERT INTO submission_receipts
              (filename, tin, form_type, period, received_date, received_time, raw_text)

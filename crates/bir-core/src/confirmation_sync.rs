@@ -96,6 +96,18 @@ static FEED_SYNC_FLIGHT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(
 /// One feed check reads at most this many pages. A longer first walk keeps its
 /// cursor and continues on the next check instead of monopolizing the room.
 const CONFIRMATION_FEED_PAGE_LIMIT: usize = 50;
+/// Consecutive failures of one stored cursor before its interrupted walk is
+/// forgotten. A rate limit is a wait, never a cursor failure.
+const CONFIRMATION_FEED_CURSOR_FAILURE_LIMIT: u32 = 3;
+
+fn forget_interrupted_walk(state: &mut crate::db::AccountConfirmationFeedState) {
+    state.walk_in_progress = false;
+    state.walk_cursor = None;
+    state.walk_floor_stored_at = None;
+    state.walk_max_stored_at = None;
+    state.walk_seen_cursors = Vec::new();
+    state.walk_cursor_failures = 0;
+}
 
 fn lock_database(
     db: &Arc<Mutex<Database>>,
@@ -222,7 +234,7 @@ pub(crate) async fn sync_account_confirmations_with(
     let _flight = FEED_SYNC_FLIGHT.lock().await;
     let now = chrono::Utc::now();
 
-    let (waiting, stored_state) = match lock_database(&db).and_then(|guard| {
+    let (waiting, mut stored_state) = match lock_database(&db).and_then(|guard| {
         guard
             .returns_awaiting_account_confirmation(now)
             .map(|rows| !rows.is_empty())
@@ -254,6 +266,16 @@ pub(crate) async fn sync_account_confirmations_with(
             .as_deref()
             .is_some_and(|email| !email.trim().is_empty())
     }) {
+        if let Some(state) = stored_state.as_mut()
+            && state.walk_in_progress
+        {
+            forget_interrupted_walk(state);
+            if let Err(error) = lock_database(&db)
+                .and_then(|guard| guard.save_account_confirmation_feed_state(state))
+            {
+                return AccountConfirmationSyncOutcome::Failed(error.to_string());
+            }
+        }
         return AccountConfirmationSyncOutcome::NoConfirmationAddress;
     }
 
@@ -288,9 +310,13 @@ pub(crate) async fn sync_account_confirmations_with(
     let mut partial = false;
     let mut rate_limit: Option<Option<i64>> = None;
     let mut failure: Option<String> = None;
-    let mut seen_cursors = std::collections::HashSet::new();
-    if let Some(cursor) = cursor.clone() {
-        seen_cursors.insert(cursor);
+    let mut seen_cursor_list = state.walk_seen_cursors.clone();
+    let mut seen_cursors: std::collections::HashSet<String> =
+        seen_cursor_list.iter().cloned().collect();
+    if let Some(cursor) = cursor.clone()
+        && seen_cursors.insert(cursor.clone())
+    {
+        seen_cursor_list.push(cursor);
     }
 
     loop {
@@ -315,8 +341,10 @@ pub(crate) async fn sync_account_confirmations_with(
                 let repeated_cursor = next
                     .as_ref()
                     .is_some_and(|next| seen_cursors.contains(next));
-                if let Some(next) = &next {
-                    seen_cursors.insert(next.clone());
+                if let Some(next) = &next
+                    && seen_cursors.insert(next.clone())
+                {
+                    seen_cursor_list.push(next.clone());
                 }
                 let finished_walk = next.is_none() || reached_floor;
                 let hit_page_cap =
@@ -344,6 +372,12 @@ pub(crate) async fn sync_account_confirmations_with(
                     walk_cursor: if clear_walk { None } else { next.clone() },
                     walk_floor_stored_at: if repeated_cursor { None } else { floor },
                     walk_max_stored_at: if repeated_cursor { None } else { walk_max },
+                    walk_seen_cursors: if clear_walk {
+                        Vec::new()
+                    } else {
+                        seen_cursor_list.clone()
+                    },
+                    walk_cursor_failures: 0,
                     retry_after_unix: None,
                 };
                 let write = lock_database(&db).and_then(|guard| {
@@ -377,20 +411,30 @@ pub(crate) async fn sync_account_confirmations_with(
                 } else {
                     failure = Some(feed_error_text(&error));
                 }
-                let forget_bad_cursor = bad_cursor(&error);
+                let bad_cursor = bad_cursor(&error);
+                let cursor_failures = if bad_cursor || rate_limit.is_some() || cursor.is_none() {
+                    state.walk_cursor_failures
+                } else {
+                    state.walk_cursor_failures + 1
+                };
+                let forget_bad_cursor =
+                    bad_cursor || cursor_failures >= CONFIRMATION_FEED_CURSOR_FAILURE_LIMIT;
+                let resumable = !forget_bad_cursor && cursor.is_some();
                 state = crate::db::AccountConfirmationFeedState {
                     server_url: server_url.to_owned(),
                     account_key: account_key.to_owned(),
                     newest_stored_at: completed_newest,
                     last_completed_at: state.last_completed_at.clone(),
-                    walk_in_progress: !forget_bad_cursor,
-                    walk_cursor: if forget_bad_cursor {
-                        None
+                    walk_in_progress: resumable,
+                    walk_cursor: if resumable { cursor.clone() } else { None },
+                    walk_floor_stored_at: if resumable { floor } else { None },
+                    walk_max_stored_at: if resumable { walk_max } else { None },
+                    walk_seen_cursors: if resumable {
+                        seen_cursor_list.clone()
                     } else {
-                        cursor.clone()
+                        Vec::new()
                     },
-                    walk_floor_stored_at: if forget_bad_cursor { None } else { floor },
-                    walk_max_stored_at: if forget_bad_cursor { None } else { walk_max },
+                    walk_cursor_failures: if resumable { cursor_failures } else { 0 },
                     retry_after_unix: rate_limit.flatten(),
                 };
                 if let Err(write_error) = lock_database(&db)
@@ -570,6 +614,26 @@ mod tests {
         ))
     }
 
+    fn seed_feed_poll_job(db: &Arc<Mutex<Database>>) {
+        let guard = db.lock().expect("database");
+        crate::background_cron::schedule_account_confirmation_poll(&guard);
+    }
+
+    fn reconcile_feed_poll(db: &Arc<Mutex<Database>>) -> String {
+        let guard = db.lock().expect("database");
+        crate::background_cron::reconcile_account_confirmation_poll(&guard);
+        guard
+            .list_jobs()
+            .expect("jobs")
+            .into_iter()
+            .find(|job| {
+                job.command.as_deref()
+                    == Some(crate::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
+            })
+            .expect("feed poll job")
+            .status
+    }
+
     async fn sync(
         reader: &dyn ConfirmationFeedReader,
         db: Arc<Mutex<Database>>,
@@ -726,6 +790,13 @@ mod tests {
                 .expect("saved state");
             assert!(state.walk_in_progress);
             assert_eq!(state.walk_cursor.as_deref(), Some("cursor-49"));
+            assert_eq!(state.walk_seen_cursors.len(), 50);
+            assert!(
+                state
+                    .walk_seen_cursors
+                    .iter()
+                    .any(|cursor| cursor == "cursor-49")
+            );
         }
 
         let second = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
@@ -858,6 +929,172 @@ mod tests {
             .expect("state")
             .expect("saved state");
         assert_eq!(state.retry_after_unix, retry_after_unix);
+    }
+
+    #[tokio::test]
+    async fn a_lost_confirmation_address_forgets_an_interrupted_walk() {
+        let db = db_handle();
+        {
+            let guard = db.lock().expect("database");
+            let mut state = AccountConfirmationFeedState::new("https://account.example", "user-1");
+            state.walk_in_progress = true;
+            state.walk_cursor = Some("cursor-one".into());
+            state.walk_seen_cursors = vec!["cursor-one".into()];
+            guard
+                .save_account_confirmation_feed_state(&state)
+                .expect("save state");
+        }
+        seed_feed_poll_job(&db);
+        let reader = FakeFeed::new(false, Vec::new());
+        let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Scheduled).await;
+        assert_eq!(
+            outcome,
+            AccountConfirmationSyncOutcome::NoConfirmationAddress
+        );
+        assert!(reader.calls.lock().expect("calls").is_empty());
+        let guard = db.lock().expect("database");
+        let state = guard
+            .account_confirmation_feed_state("https://account.example", "user-1")
+            .expect("state")
+            .expect("saved state");
+        assert!(!state.walk_in_progress);
+        assert_eq!(state.walk_cursor, None);
+        assert!(state.walk_seen_cursors.is_empty());
+        drop(guard);
+        assert_eq!(reconcile_feed_poll(&db), "Archived");
+    }
+
+    fn server_failure() -> bir_submit::ClientError {
+        bir_submit::ClientError::Server {
+            status: 500,
+            code: "server_error".into(),
+            message: "try later".into(),
+            retry_after: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_first_page_failure_leaves_no_walk_to_resume() {
+        let db = db_handle();
+        let reader = FakeFeed::new(true, vec![Err(server_failure())]);
+        let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(
+            matches!(outcome, AccountConfirmationSyncOutcome::Failed(_)),
+            "{outcome:?}"
+        );
+        let guard = db.lock().expect("database");
+        let state = guard
+            .account_confirmation_feed_state("https://account.example", "user-1")
+            .expect("state")
+            .expect("saved state");
+        assert!(!state.walk_in_progress);
+        assert_eq!(state.walk_cursor, None);
+    }
+
+    #[tokio::test]
+    async fn a_stored_cursor_is_forgotten_after_three_failed_resumes() {
+        let db = db_handle();
+        {
+            let guard = db.lock().expect("database");
+            let mut state = AccountConfirmationFeedState::new("https://account.example", "user-1");
+            state.walk_in_progress = true;
+            state.walk_cursor = Some("cursor-one".into());
+            state.walk_seen_cursors = vec!["cursor-one".into()];
+            guard
+                .save_account_confirmation_feed_state(&state)
+                .expect("save state");
+        }
+        seed_feed_poll_job(&db);
+        for failure_count in 1..=CONFIRMATION_FEED_CURSOR_FAILURE_LIMIT {
+            let reader = FakeFeed::new(true, vec![Err(server_failure())]);
+            let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Scheduled).await;
+            assert!(
+                matches!(outcome, AccountConfirmationSyncOutcome::Failed(_)),
+                "{outcome:?}"
+            );
+            assert_eq!(
+                *reader.calls.lock().expect("calls"),
+                vec![Some("cursor-one".to_owned())]
+            );
+            let guard = db.lock().expect("database");
+            let state = guard
+                .account_confirmation_feed_state("https://account.example", "user-1")
+                .expect("state")
+                .expect("saved state");
+            if failure_count < CONFIRMATION_FEED_CURSOR_FAILURE_LIMIT {
+                assert!(state.walk_in_progress);
+                assert_eq!(state.walk_cursor_failures, failure_count);
+            } else {
+                assert!(!state.walk_in_progress);
+                assert_eq!(state.walk_cursor, None);
+                assert_eq!(state.walk_cursor_failures, 0);
+            }
+            drop(guard);
+            assert_eq!(
+                reconcile_feed_poll(&db),
+                if failure_count < CONFIRMATION_FEED_CURSOR_FAILURE_LIMIT {
+                    "Queued"
+                } else {
+                    "Archived"
+                }
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_seen_cursors_of_an_interrupted_walk_end_a_long_cycle() {
+        let db = db_handle();
+        seed_feed_poll_job(&db);
+        let mut answers = Vec::new();
+        for page_number in 1..=CONFIRMATION_FEED_PAGE_LIMIT {
+            answers.push(Ok(page(
+                vec![item(
+                    &format!("page-{page_number}"),
+                    1_000 - page_number as i64,
+                )],
+                Some(&format!("cursor-{page_number}")),
+            )));
+        }
+        answers.push(Ok(page(vec![item("cycle", 949)], Some("cursor-1"))));
+        let reader = FakeFeed::new(true, answers);
+
+        let first = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(
+            matches!(first, AccountConfirmationSyncOutcome::Partial { .. }),
+            "{first:?}"
+        );
+        {
+            let guard = db.lock().expect("database");
+            let state = guard
+                .account_confirmation_feed_state("https://account.example", "user-1")
+                .expect("state")
+                .expect("saved state");
+            assert!(state.walk_in_progress);
+            assert_eq!(state.walk_cursor.as_deref(), Some("cursor-50"));
+            assert_eq!(state.walk_seen_cursors.len(), CONFIRMATION_FEED_PAGE_LIMIT);
+        }
+
+        let second = sync(&reader, db.clone(), AccountConfirmationSyncCause::Scheduled).await;
+        assert!(
+            matches!(second, AccountConfirmationSyncOutcome::Failed(ref error) if error.contains("repeated")),
+            "{second:?}"
+        );
+        let calls = reader.calls.lock().expect("calls");
+        assert_eq!(calls.len(), CONFIRMATION_FEED_PAGE_LIMIT + 1);
+        assert_eq!(
+            calls[CONFIRMATION_FEED_PAGE_LIMIT].as_deref(),
+            Some("cursor-50")
+        );
+        drop(calls);
+        let guard = db.lock().expect("database");
+        let state = guard
+            .account_confirmation_feed_state("https://account.example", "user-1")
+            .expect("state")
+            .expect("saved state");
+        assert!(!state.walk_in_progress);
+        assert_eq!(state.walk_cursor, None);
+        drop(guard);
+        assert_eq!(reconcile_feed_poll(&db), "Archived");
     }
 
     #[tokio::test]
