@@ -2,11 +2,11 @@
 // (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (the page is the Rust side's static
 // HTML, shown inline: a `file:` page is never granted to a web view where capabilities are enforced). Nothing here prints: Print and Save as PDF
 // ask the Rust side (native.ts), which makes one PDF from the same document for both.
-import { cleanup, colorScheme, effect, Image, keymap, platform, Scroll, signal, token, View, WebView, type WebViewRef } from "nsh";
+import { cleanup, colorScheme, effect, Image, keymap, platform, Scroll, signal, token, View, WebView, type ViewRef, type WebViewRef } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
-import { printFlush, type PrintActions, REAL_ACTIONS, type SheetDocument, type SheetImage } from "./native";
+import { nativePrintDialogOpen, printFlush, type PrintActions, REAL_ACTIONS, type SheetDocument, type SheetImage } from "./native";
 import { SHEET_PT, SheetCanvas } from "./SheetCanvas";
 import { previews } from "./store";
 import { baseName, chromeScript, fitZoom, pageSummary } from "./titles";
@@ -30,6 +30,8 @@ type SheetView = "canvas" | "pictures" | "web";
 /** The window of the preview of `previewKey` (the key of a return's preview). `actions` are the buttons' work: a test passes its own. */
 export function PreviewWindow(props: { previewKey: string; actions?: PrintActions }) {
   let web!: WebViewRef;
+  let root: ViewRef | null = null;
+  const nativeDialogSeen = signal(false);
   const info = () => previews.get(props.previewKey);
   const loaded = signal(false);
   const width = signal(0);
@@ -199,20 +201,28 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const mine = ++ticket;
     busy.set(kind);
     note.set(null);
+    let dialogPoll: ReturnType<typeof setInterval> | undefined;
+    if (kind === "print") {
+      nativeDialogSeen.set(false);
+      dialogPoll = setInterval(() => {
+        if (nativePrintDialogOpen()) nativeDialogSeen.set(true);
+      }, 25);
+    }
     try {
       // The document the Rust side prints is only as fresh as the last sync: a keystroke still inside the form's
       // debounce would print the old values. Flush and sync the live form sessions first — synchronous, a no-op
       // when nothing is staged.
       printFlush.run?.();
       if (kind === "print") {
-        await actions.print(key);
+        await actions.print(key, root);
       } else {
-        const path = await actions.savePdf(key);
+        const path = await actions.savePdf(key, root);
         if (mine === ticket && path) note.set({ tone: "fg2", text: `Saved ${baseName(path)}` });
       }
     } catch (error) {
       if (mine === ticket) note.set({ tone: "danger", text: errorText(error) });
     } finally {
+      if (dialogPoll !== undefined) clearInterval(dialogPoll);
       if (mine === ticket) busy.set("");
     }
   };
@@ -266,7 +276,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   ];
 
   return (
-    <View testID="print-window" class="flex-1 bg-background">
+    <View testID="print-window" class="flex-1 bg-background" ref={(ref: ViewRef | null) => { root = ref; }}>
       <View class="h-12 shrink-0 flex-row items-center gap-1.5 border-b border-border bg-card px-3">
         <AppButton testID="print-zoom-100" label="100%" variant="secondary" size="sm" onPress={() => zoomPct.set(100)} />
         <IconButton
@@ -333,6 +343,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       <View class="flex-1 bg-selected" onLayout={(e) => width.set(Math.round(e.bounds.size.width))}>
         <If when={loaded()}>
           <View testID="print-sheet-loaded" style={{ width: 0, height: 0 }} />
+        </If>
+        <If when={nativeDialogSeen()}>
+          <View testID="print-native-dialog-open" style={{ width: 0, height: 0 }} />
         </If>
         <If when={native()}>
           <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>

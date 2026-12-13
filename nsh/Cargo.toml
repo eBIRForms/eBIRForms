@@ -88,6 +88,8 @@ windows-future = "0.3"
 # The window's own control plane on Windows is the plug's, in nsh-gpui-agent-windows; same rev as the other
 # platform crates.
 nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+# The Windows backend's presenting/element window hooks: the print dialog is owned by the exact preview HWND.
+nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows", default-features = false }
 
 # Touch ID / the account password and Windows Hello (admin recovery, `mac_login`): the old host's crate and version
 # (the retired shell's Cargo.toml). Used by src/auth.rs.

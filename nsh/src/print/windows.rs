@@ -28,6 +28,7 @@ use windows::Win32::UI::Controls::Dialogs::{
     DEVNAMES, PD_NOCURRENTPAGE, PD_NOSELECTION, PD_PAGENUMS, PD_RESULT_PRINT,
     PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGEXW, PRINTPAGERANGE, PrintDlgExW, START_PAGE_GENERAL,
 };
+use windows::Win32::UI::WindowsAndMessaging::{GetLastActivePopup, IsWindowVisible};
 use windows::core::{HSTRING, PCWSTR, w};
 
 use bir_sheet::{PageOps, SAFETY_PT};
@@ -544,6 +545,33 @@ fn device_name(handle: HGLOBAL) -> String {
     }
 }
 
+static PRINT_DIALOG_OPEN: AtomicBool = AtomicBool::new(false);
+
+/// Whether the system print dialog is being shown now. The app's semantic proof polls this; it is never set by
+/// merely starting the async print call.
+pub fn print_dialog_open() -> bool {
+    PRINT_DIALOG_OPEN.load(Ordering::Relaxed)
+}
+
+/// Watches for the real modal popup `PrintDlgExW` shows over `owner`; a fast dialog failure never sets the proof bit.
+fn watch_print_dialog(owner: HWND, done: Arc<AtomicBool>) {
+    let owner = owner.0 as isize;
+    std::thread::spawn(move || {
+        let owner = HWND(owner as *mut std::ffi::c_void);
+        while !done.load(Ordering::Relaxed) {
+            // SAFETY: plain window queries on handles owned by this process.
+            let popup = unsafe { GetLastActivePopup(owner) };
+            let open = popup != owner
+                && !popup.is_invalid()
+                && unsafe { IsWindowVisible(popup) }.as_bool();
+            if open {
+                PRINT_DIALOG_OPEN.store(true, Ordering::Relaxed);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    });
+}
+
 /// The system print dialog over `owner`, for a document of `pages` pages. `None` means cancelled. The returned
 /// settings carry a copy of the dialog's DEVMODE, so the caller can free the dialog handles and print later.
 pub fn choose_printer(owner: HWND, pages: u32) -> Result<Option<DialogChoice>, String> {
@@ -563,10 +591,15 @@ pub fn choose_printer(owner: HWND, pages: u32) -> Result<Option<DialogChoice>, S
         nStartPage: START_PAGE_GENERAL,
         ..Default::default()
     };
+    PRINT_DIALOG_OPEN.store(false, Ordering::Relaxed);
+    let dialog_done = Arc::new(AtomicBool::new(false));
+    watch_print_dialog(owner, Arc::clone(&dialog_done));
     // SAFETY: `dialog` is a filled PRINTDLGEXW whose page-range buffer outlives the call; the handles it returns
     // are copied and freed below.
-    unsafe { PrintDlgExW(&mut dialog) }
-        .map_err(|error| format!("The print dialog could not open: {error}"))?;
+    let shown = unsafe { PrintDlgExW(&mut dialog) };
+    dialog_done.store(true, Ordering::Relaxed);
+    PRINT_DIALOG_OPEN.store(false, Ordering::Relaxed);
+    shown.map_err(|error| format!("The print dialog could not open: {error}"))?;
     let devmode = dialog.hDevMode;
     let devnames = dialog.hDevNames;
     let choice = if dialog.dwResultAction == PD_RESULT_PRINT {

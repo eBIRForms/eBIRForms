@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "Windows print-dialog proof: a fresh scratch device signs in through the loopback mock, opens one 2551Q through the data plane, opens its print preview, and presses Print once. The native Windows print dialog is observed by the run's external recording; gpui-agent drives only semantic app targets. Nothing is sent anywhere.",
+ "description": "Windows print-dialog proof: a fresh scratch device signs in through the loopback mock, opens one 2551Q through the data plane, opens its print preview, and presses Print once. The recipe waits for the semantic marker the app exposes only after Windows' native print dialog is observed; a null owner or failed dialog open fails the recipe. The external recording is the visual proof; gpui-agent drives only semantic app targets. Nothing is sent anywhere.",
  "params": {
   "tin": "12345678800000",
   "name": "E2E PRINT DIALOG TAXPAYER",

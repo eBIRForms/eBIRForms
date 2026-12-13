@@ -2,6 +2,7 @@
 // The preview is not a door function (it is not in `nsh/bir`): a window, a PDF and the system print panel are the
 // desktop glue's, so its host (host.tsx) and its window (PreviewWindow.tsx) import `Print` from here and nowhere else.
 import { Print } from "ebirforms/native";
+import type { ViewRef } from "nsh";
 import type { PdfProbe, PrintEvent, SheetCell, SheetDocument, SheetFormPage, SheetImage, SheetPaper, SheetRule, SheetText } from "ebirforms/native";
 
 export { Print };
@@ -16,10 +17,10 @@ export const testing: { savePath: string | undefined } = { savePath: undefined }
 
 /** What the window's buttons do: the real ones, or a test's. */
 export interface PrintActions {
-  /** Makes the PDF and shows the system print panel. */
-  print(key: string): Promise<void>;
-  /** Makes the PDF and saves it where the save panel says: the path, or null when cancelled. */
-  savePdf(key: string): Promise<string | null>;
+  /** Makes the PDF and shows the system print panel, owned by the window holding `anchor` (the preview's root view). */
+  print(key: string, anchor: ViewRef | null): Promise<void>;
+  /** Makes the PDF and saves it where the save panel says, owned like print's panel: the path, or null when cancelled. */
+  savePdf(key: string, anchor: ViewRef | null): Promise<string | null>;
   /**
    * The sheets of the preview as pictures, where the app draws them itself (Windows and Linux: on the CPU, so the preview
    * needs no web view and no GPU). Absent where a web view shows the sheet's page (macOS, and a test's own actions).
@@ -40,9 +41,11 @@ export interface PrintActions {
 }
 
 /** The real actions. */
+export const nativePrintDialogOpen = () => Print.nativePrintDialogOpen();
+
 export const REAL_ACTIONS: PrintActions = {
-  print: (key) => Print.print(key),
-  savePdf: (key) => Print.savePdf(key, testing.savePath ?? null),
+  print: (key, anchor) => Print.print(key, anchor),
+  savePdf: (key, anchor) => Print.savePdf(key, testing.savePath ?? null, anchor),
   stoppedWaiting: (what) => Print.stoppedWaiting(what),
   sheetDoc: (key) => Print.sheetDoc(key),
   sheetPage: (key) => Print.sheetPage(key),

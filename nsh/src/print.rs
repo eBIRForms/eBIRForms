@@ -50,6 +50,7 @@ use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 use bir_print::html_output::{
     PdfExpectation, merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels,
 };
+use nsh_core::element::NodeRef;
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
 
@@ -1992,19 +1993,14 @@ mod windows_print {
     use std::os::windows::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
 
-    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
         CoTaskMemFree, CoUninitialize,
     };
-    use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::Shell::{
         Common::COMDLG_FILTERSPEC, FOS_FORCEFILESYSTEM, FileSaveDialog, IFileSaveDialog,
         IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
-    };
-    use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow,
-        GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible,
     };
     use windows::core::{HRESULT, HSTRING, PCWSTR};
 
@@ -2077,129 +2073,18 @@ mod windows_print {
         tracing::warn!(file_name = %bir_core::logging::submission_filename_for_log(&file_name), %error, "print job folder could not be removed; launch sweep will retry it");
     }
 
-    /// One top-level window as the preview-owner search sees it.
-    #[derive(Clone, Debug, PartialEq, Eq)]
-    pub(super) struct WindowRecord {
-        hwnd: isize,
-        pid: u32,
-        class: String,
-        visible: bool,
-        owned: bool,
-        title: String,
-    }
-
-    #[cfg(test)]
-    impl WindowRecord {
-        pub(super) fn for_test(
-            hwnd: isize,
-            pid: u32,
-            class: &str,
-            visible: bool,
-            owned: bool,
-            title: &str,
-        ) -> Self {
-            Self {
-                hwnd,
-                pid,
-                class: class.to_owned(),
-                visible,
-                owned,
-                title: title.to_owned(),
-            }
-        }
-    }
-
-    /// The owner a preview dialog gets: the front window when it is this form's preview, otherwise the one matching
-    /// preview of this process. The main window is never a candidate; nor is another app's foreground window.
-    pub(super) fn pick_preview_owner(
-        foreground: Option<&WindowRecord>,
-        all: &[WindowRecord],
-        our_pid: u32,
+    /// The owner the exact preview anchor gives, or the presenting window when a caller has no anchor. The key is
+    /// only for the log: saved drafts are keyed `draft-<id>`, which never appears in a privacy-safe window title.
+    pub(super) fn choose_dialog_owner(
         key: &str,
-        main_title: &str,
+        anchor: Option<isize>,
+        presenting: Option<isize>,
     ) -> Option<isize> {
-        let key = key.to_ascii_lowercase();
-        let candidate = |window: &WindowRecord| {
-            window.pid == our_pid
-                && window.class == "NshWindow"
-                && window.visible
-                && !window.owned
-                && window.title != main_title
-                && window.title.to_ascii_lowercase().contains(&key)
-        };
-        if let Some(front) = foreground.filter(|front| candidate(front)) {
-            return Some(front.hwnd);
-        }
-        let mut candidates = all.iter().filter(|window| candidate(window));
-        match (candidates.next(), candidates.next()) {
-            (Some(only), None) => Some(only.hwnd),
-            _ => None,
-        }
-    }
-
-    fn window_record(hwnd: HWND, our_pid: u32) -> WindowRecord {
-        let mut pid = 0u32;
-        let mut class = [0u16; 64];
-        // SAFETY: plain queries on a window handle; GetClassNameW writes at most `class.len()` units.
-        let (length, visible, owner) = unsafe {
-            GetWindowThreadProcessId(hwnd, Some(&mut pid));
-            (
-                GetClassNameW(hwnd, &mut class),
-                IsWindowVisible(hwnd).as_bool(),
-                GetWindow(hwnd, GW_OWNER),
-            )
-        };
-        let class = String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]);
-        let title = if pid == our_pid && class == "NshWindow" {
-            let mut text = [0u16; 256];
-            // SAFETY: it writes at most `text.len()` units into the buffer.
-            let length = unsafe { InternalGetWindowText(hwnd, &mut text) };
-            String::from_utf16_lossy(&text[..usize::try_from(length).unwrap_or(0)])
-        } else {
-            String::new()
-        };
-        WindowRecord {
-            hwnd: hwnd.0 as isize,
-            pid,
-            class,
-            visible,
-            owned: owner.is_ok_and(|owner| !owner.is_invalid()),
-            title,
-        }
-    }
-
-    unsafe extern "system" fn collect_window(hwnd: HWND, all: LPARAM) -> windows::core::BOOL {
-        // SAFETY: `all` is the `&mut (pid, Vec)` passed by `preview_owner` for the duration of EnumWindows.
-        let (our_pid, all) = unsafe { &mut *(all.0 as *mut (u32, Vec<WindowRecord>)) };
-        all.push(window_record(hwnd, *our_pid));
-        windows::core::BOOL(1)
-    }
-
-    /// The preview window of `key`, found by class/title rather than whichever surface happened to ask for the panel.
-    pub(super) fn preview_owner(key: &str) -> isize {
-        // SAFETY: plain queries.
-        let our_pid = unsafe { GetCurrentProcessId() };
-        let foreground = unsafe { GetForegroundWindow() };
-        let foreground = (!foreground.is_invalid()).then(|| window_record(foreground, our_pid));
-        let mut all = (our_pid, Vec::<WindowRecord>::new());
-        // SAFETY: the callback only reads each window and pushes into `all`, which outlives the call.
-        let _ = unsafe {
-            EnumWindows(
-                Some(collect_window),
-                LPARAM(&mut all as *mut (u32, Vec<WindowRecord>) as isize),
-            )
-        };
-        let owner = pick_preview_owner(
-            foreground.as_ref(),
-            &all.1,
-            our_pid,
-            key,
-            crate::os_login::APP_WINDOW_TITLE,
-        );
+        let owner = anchor.or(presenting);
         if owner.is_none() {
-            tracing::warn!(%key, "print preview save panel: no unique preview owner; opening unowned");
+            tracing::warn!(%key, "print preview dialog: no owner window");
         }
-        owner.unwrap_or(0)
+        owner
     }
 
     /// The shell item of a folder path, for the dialog's first folder.
@@ -2855,7 +2740,7 @@ impl Print {
         if !Self::current(key.clone(), request_id) {
             return Err("The preview is closed or was replaced.".to_owned());
         }
-        Self::print(key).await
+        Self::print(key, None).await
     }
 
     /// Whether this device previews in the system's print sheet (iOS) instead of a preview window: the host calls
@@ -2961,19 +2846,21 @@ impl Print {
     /// scaling) as a sheet of the front window, and resolves once the panel is up. Windows: shows the system print
     /// dialog, then prints the document by the PDF's page rule, and resolves once the job is with the printer (or the
     /// dialog was cancelled). iOS: makes the same PDF, then shows the system print sheet with its page previews, and
-    /// resolves once the sheet is dismissed or finished. Rejects with a sentence.
-    pub async fn print(key: String) -> Result<(), String> {
-        logged("Print", print_now(key).await)
+    /// resolves once the sheet is dismissed or finished. `anchor` is the preview element whose exact window owns a
+    /// desktop panel. Rejects with a sentence.
+    pub async fn print(key: String, anchor: Option<NodeRef>) -> Result<(), String> {
+        logged("Print", print_now(key, anchor).await)
     }
 
     /// Saves the PDF of `key`'s document: asks where with the system save panel and resolves with the path it
     /// wrote, or null when the person cancelled. A path given stands in for the panel in a test environment
-    /// (EBIR_TEST_ENV) and is ignored anywhere else.
+    /// (EBIR_TEST_ENV) and is ignored anywhere else. `anchor` is owned as print's is.
     pub async fn save_pdf(
         key: String,
         test_path: Option<String>,
+        anchor: Option<NodeRef>,
     ) -> Result<Option<String>, String> {
-        logged("Save as PDF", save_pdf_now(key, test_path).await)
+        logged("Save as PDF", save_pdf_now(key, test_path, anchor).await)
     }
 
     /// The person pressed Cancel on the preview's wait for `what` ("Print", "Save as PDF"): a panel that never answered
@@ -2991,6 +2878,15 @@ impl Print {
         tracing::warn!("{what}: the person stopped waiting for it to finish");
     }
 
+    /// Whether Windows' native print dialog is being shown now. The preview polls this proof-only state; other
+    /// platforms never answer true.
+    pub fn native_print_dialog_open() -> bool {
+        #[cfg(all(windows, target_env = "msvc"))]
+        return windows::print_dialog_open();
+        #[cfg(not(all(windows, target_env = "msvc")))]
+        return false;
+    }
+
     /// What the PDF at `path` holds: pages, size, bytes of drawing, and (macOS) the text the system reads in it.
     /// A probe for tests and checks.
     pub fn inspect_pdf(path: String) -> Result<PdfProbe, String> {
@@ -3001,6 +2897,27 @@ impl Print {
 #[cfg(all(windows, target_env = "msvc"))]
 static WINDOWS_PRINT_ONE: Mutex<()> = Mutex::new(());
 
+/// The exact HWND of the preview element the window passed, resolved by the Windows backend on its UI thread. A
+/// caller without an element gets the backend's presenting window; neither path looks at a privacy-safe title.
+#[cfg(all(windows, target_env = "msvc"))]
+async fn dialog_owner(key: &str, anchor: Option<NodeRef>) -> Result<isize, String> {
+    let key = key.to_owned();
+    let owner = nsh_core::prelude::run_on_main_thread(move || {
+        let anchored = anchor.and_then(|anchor| {
+            nsh_platform_windows::element_bounds(anchor.0).map(|bounds| bounds.window.0 as isize)
+        });
+        let presenting = if anchor.is_none() {
+            nsh_platform_windows::presenting_window().map(|window| window.0 as isize)
+        } else {
+            None
+        };
+        windows_print::choose_dialog_owner(&key, anchored, presenting)
+    })
+    .await
+    .map_err(|error| format!("The print preview window could not be found: {error}"))?;
+    owner.ok_or_else(|| "The print preview window could not be found.".to_owned())
+}
+
 /// Windows' native sheet print: the system dialog chooses printer/settings, then the sheet contract is painted to
 /// rasters and banded into the printer DC. This synchronous body runs inside `blocking`, never on the UI thread.
 #[cfg(all(windows, target_env = "msvc"))]
@@ -3009,6 +2926,9 @@ fn native_windows_print(form: &str, title: &str, html: &str, owner: isize, cance
     use ::windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 
     let _one = WINDOWS_PRINT_ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if owner == 0 {
+        return Err("The print preview window could not be found.".to_owned());
+    }
     let document = sheet_document_for(form, html);
     if document.sheets.is_empty() {
         return Err(format!("The native print sheet for {form} is not available yet."));
@@ -3044,11 +2964,11 @@ fn native_windows_print(form: &str, title: &str, html: &str, owner: isize, cance
 }
 
 /// [`Print::print`]'s work.
-async fn print_now(key: String) -> Result<(), String> {
+async fn print_now(key: String, anchor: Option<NodeRef>) -> Result<(), String> {
     #[cfg(all(windows, target_env = "msvc"))]
     {
         let (html, title, _, form) = snapshot(&key).ok_or("The preview is closed.")?;
-        let owner = windows_print::preview_owner(&key);
+        let owner = dialog_owner(&key, anchor).await?;
         let cancel = windows::PrintCancel::default();
         *WINDOWS_PRINT_CANCEL.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(cancel.clone());
         let result = match blocking(move || native_windows_print(&form, &title, &html, owner, cancel)).await {
@@ -3080,7 +3000,11 @@ async fn print_now(key: String) -> Result<(), String> {
 }
 
 /// [`Print::save_pdf`]'s work.
-async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<String>, String> {
+async fn save_pdf_now(
+    key: String,
+    test_path: Option<String>,
+    anchor: Option<NodeRef>,
+) -> Result<Option<String>, String> {
     let (pdf, title, _, request) = pdf_of(&key).await?;
     let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
         Some(path) => path,
@@ -3095,7 +3019,7 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
             }
             #[cfg(all(windows, target_env = "msvc"))]
             let picked = {
-                let owner = windows_print::preview_owner(&key);
+                let owner = dialog_owner(&key, anchor).await?;
                 blocking(move || windows_print::save_path_owned(dialog, owner))
                     .await
                     .map_err(|error| error.to_string())?
@@ -4278,37 +4202,23 @@ mod tests {
         assert!(!second_path.exists());
     }
 
-    /// Windows pins the preview as its save panel's owner: another app's foreground window and the main window are
-    /// rejected, and the one visible unowned preview whose title names the form owns the panel.
+    /// Windows passes the preview element's exact HWND to its dialogs: a saved draft's key (`draft-<id>`) never has
+    /// to appear in a window title, and the presenting window is only a fallback for a caller with no element.
     #[cfg(all(windows, target_env = "msvc"))]
     #[test]
-    fn the_save_panel_owner_is_the_preview_window() {
-        use windows_print::WindowRecord;
-        let main = crate::os_login::APP_WINDOW_TITLE;
-        let preview =
-            || WindowRecord::for_test(44, 7, "NshWindow", true, false, "BIR Form 2551Q · Q4 2026");
-        let chrome = WindowRecord::for_test(10, 8, "Chrome_WidgetWin_1", true, false, "");
-        let app_main = WindowRecord::for_test(11, 7, "NshWindow", true, false, main);
+    fn a_draft_keyed_preview_passes_its_window_to_the_dialog() {
+        let draft_key = "draft-42";
         assert_eq!(
-            windows_print::pick_preview_owner(
-                Some(&chrome),
-                &[app_main.clone(), preview()],
-                7,
-                "2551Q",
-                main
-            ),
-            Some(44)
-        );
-        assert_eq!(
-            windows_print::pick_preview_owner(Some(&preview()), &[], 7, "2551Q", main),
+            windows_print::choose_dialog_owner(draft_key, Some(44), Some(11)),
             Some(44),
-            "the foreground preview wins"
+            "the exact preview HWND wins without matching the key against a title"
         );
         assert_eq!(
-            windows_print::pick_preview_owner(Some(&chrome), &[app_main], 7, "2551Q", main),
-            None,
-            "the main window is never the owner"
+            windows_print::choose_dialog_owner(draft_key, None, Some(11)),
+            Some(11),
+            "a caller with no element uses the presenting window"
         );
+        assert_eq!(windows_print::choose_dialog_owner(draft_key, None, None), None);
     }
 
     #[test]

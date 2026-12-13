@@ -109,7 +109,7 @@ function Demo() {
           <Button
             testID="px-save"
             onPress={() => {
-              REAL_ACTIONS.savePdf(current()?.key ?? "2551Q").then(
+              REAL_ACTIONS.savePdf(current()?.key ?? "2551Q", null).then(
                 (path) => saved.set(`pdf saved: ${path}`),
                 (error) => saved.set(`pdf failed: ${String((error as Error).message ?? error)}`),
               );

@@ -110,7 +110,7 @@
   {
    "id": "dialog-wait",
    "op": "wait_until",
-   "target": "print-stop-waiting",
+   "target": "print-native-dialog-open",
    "timeout_ms": 20000,
    "screenshot": true,
    "needs": [

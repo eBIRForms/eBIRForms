@@ -4823,6 +4823,7 @@ dependencies = [
  "nsh-gpui-agent-macos",
  "nsh-gpui-agent-windows",
  "nsh-platform-apple",
+ "nsh-platform-windows",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
