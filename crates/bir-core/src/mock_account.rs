@@ -2526,9 +2526,15 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
                 let file_grant = sharing.shared.as_ref().is_some_and(|share| {
                     share.role == "file" && matches!(sharing.owner_state, Some(TinState::Approved))
                 });
-                let mut row = listed_row(claim, full, &origin, owned_elsewhere, with_details, sharing);
-                if full && let Some(address) =
-                    confirmation_email(state, &reader_email, &claim.root, own_approved || file_grant)
+                let mut row =
+                    listed_row(claim, full, &origin, owned_elsewhere, with_details, sharing);
+                if full
+                    && let Some(address) = confirmation_email(
+                        state,
+                        &reader_email,
+                        &claim.root,
+                        own_approved || file_grant,
+                    )
                 {
                     row["confirmation_email"] = address;
                 }
@@ -2871,7 +2877,10 @@ fn new_access_ask(
 /// TIN made, the grantee gets its unverified claim as a real grant would leave
 /// it, and the live share links them.
 fn seed_share(state: &mut State, owner: &str, root: &str, branch: &str, role: &str, grantee: &str) {
-    let root = root.chars().filter(char::is_ascii_digit).collect::<String>();
+    let root = root
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect::<String>();
     let owner_account = user(state, &owner.to_ascii_lowercase()).id;
     let (grantee_account, _) = ensure_unverified_claim(state, grantee, &root, branch);
     new_share(state, &owner_account, &grantee_account, &root, branch, role);
