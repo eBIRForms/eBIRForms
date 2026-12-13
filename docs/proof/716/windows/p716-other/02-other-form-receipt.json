@@ -1,0 +1,211 @@
+{
+ "v": 1,
+ "ok": true,
+ "recipe": "e2e-p716-other",
+ "fingerprint": "fnv1a64:8893f8ed790c22d4",
+ "session_reused": true,
+ "steps": [
+  {
+   "id": "open",
+   "ok": true,
+   "elapsed_ms": 418
+  },
+  {
+   "id": "print",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 395
+  },
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 235
+  },
+  {
+   "id": "sheet",
+   "ok": true,
+   "elapsed_ms": 1237
+  },
+  {
+   "id": "no-guide",
+   "ok": true,
+   "elapsed_ms": 60
+  },
+  {
+   "id": "settle-fit",
+   "ok": true,
+   "elapsed_ms": 1
+  },
+  {
+   "id": "shot-fit",
+   "ok": true,
+   "elapsed_ms": 329,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-fit-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 465
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-100",
+   "ok": true,
+   "elapsed_ms": 302,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-100-explicit.png"
+   }
+  },
+  {
+   "id": "zoom-in",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 517
+  },
+  {
+   "id": "zoom-in-2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 544
+  },
+  {
+   "id": "settle-110",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-110",
+   "ok": true,
+   "elapsed_ms": 303,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-110-explicit.png"
+   }
+  },
+  {
+   "id": "fit",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 439
+  },
+  {
+   "id": "fit-info",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 572
+  },
+  {
+   "id": "fit-info-shown",
+   "ok": true,
+   "elapsed_ms": 67
+  },
+  {
+   "id": "settle-fit-info",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-fit-info",
+   "ok": true,
+   "elapsed_ms": 296,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-fit-info-explicit.png"
+   }
+  },
+  {
+   "id": "fit-info-close",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 418
+  },
+  {
+   "id": "fit-info-gone",
+   "ok": true,
+   "elapsed_ms": 63
+  },
+  {
+   "id": "fit-in",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 506
+  },
+  {
+   "id": "fit-in-info",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 419
+  },
+  {
+   "id": "fit-in-says",
+   "ok": true,
+   "elapsed_ms": 68
+  },
+  {
+   "id": "settle-fit-in",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-fit-in",
+   "ok": true,
+   "elapsed_ms": 316,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-fit-in-explicit.png"
+   }
+  },
+  {
+   "id": "fit-in-close",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 403
+  },
+  {
+   "id": "fit-in-gone",
+   "ok": true,
+   "elapsed_ms": 63
+  },
+  {
+   "id": "fit-again",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 432
+  },
+  {
+   "id": "fit-out",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 389
+  },
+  {
+   "id": "fit-out-info",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 424
+  },
+  {
+   "id": "fit-out-says",
+   "ok": true,
+   "elapsed_ms": 70
+  },
+  {
+   "id": "settle-fit-out",
+   "ok": true,
+   "elapsed_ms": 2
+  },
+  {
+   "id": "shot-fit-out",
+   "ok": true,
+   "elapsed_ms": 307,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w5-p716o-evidence\\02-other-form\\shot-fit-out-explicit.png"
+   }
+  }
+ ],
+ "elapsed_ms": 10084
+}

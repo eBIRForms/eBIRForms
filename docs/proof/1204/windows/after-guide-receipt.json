@@ -1,0 +1,83 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-2200s-guide",
+  "fingerprint": "fnv1a64:d026c6d5737da251",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "win",
+      "ok": true,
+      "elapsed_ms": 103
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 771
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2756
+    },
+    {
+      "id": "settle-top",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "press-year",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2288
+    },
+    {
+      "id": "lit-year",
+      "ok": true,
+      "elapsed_ms": 337,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a2200s-evidence\\04-guide-2200s\\007-lit-year.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-tin",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5013
+    },
+    {
+      "id": "lit-tin",
+      "ok": true,
+      "elapsed_ms": 406,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\a2200s-evidence\\04-guide-2200s\\009-lit-tin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3114
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a2200s-evidence\\04-guide-2200s\\007-lit-year.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\a2200s-evidence\\04-guide-2200s\\009-lit-tin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 14798
+}

@@ -1,0 +1,433 @@
+{
+ "v": 1,
+ "name": "toolbar-and-keys",
+ "app": "bir-shell",
+ "params": [
+  "kb_zoom100",
+  "kb_plus",
+  "kb_minus",
+  "kb_fit"
+ ],
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "canvas",
+   "op": "wait_until",
+   "target": "print-sheet-1",
+   "timeout_ms": 20000,
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "guide-switch",
+   "op": "wait_until",
+   "target": "print-form-guide",
+   "timeout_ms": 5000,
+   "needs": [
+    "canvas"
+   ]
+  },
+  {
+   "id": "settle-fit",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "guide-switch"
+   ]
+  },
+  {
+   "id": "shot-fit",
+   "op": "screenshot",
+   "path": "canvas-fit.png",
+   "target": "print-window",
+   "needs": [
+    "settle-fit"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-fit"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "shot-100",
+   "op": "screenshot",
+   "path": "canvas-100.png",
+   "target": "print-window",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "zoom-in-1",
+   "op": "click",
+   "target": "print-zoom-in",
+   "needs": [
+    "shot-100"
+   ]
+  },
+  {
+   "id": "zoom-in-2",
+   "op": "click",
+   "target": "print-zoom-in",
+   "needs": [
+    "zoom-in-1"
+   ]
+  },
+  {
+   "id": "zoom-in-3",
+   "op": "click",
+   "target": "print-zoom-in",
+   "needs": [
+    "zoom-in-2"
+   ]
+  },
+  {
+   "id": "zoom-in-4",
+   "op": "click",
+   "target": "print-zoom-in",
+   "needs": [
+    "zoom-in-3"
+   ]
+  },
+  {
+   "id": "settle-120",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-in-4"
+   ]
+  },
+  {
+   "id": "shot-120",
+   "op": "screenshot",
+   "path": "buttons-120.png",
+   "target": "print-window",
+   "needs": [
+    "settle-120"
+   ]
+  },
+  {
+   "id": "zoom-out-1",
+   "op": "click",
+   "target": "print-zoom-out",
+   "needs": [
+    "shot-120"
+   ]
+  },
+  {
+   "id": "zoom-out-2",
+   "op": "click",
+   "target": "print-zoom-out",
+   "needs": [
+    "zoom-out-1"
+   ]
+  },
+  {
+   "id": "zoom-out-3",
+   "op": "click",
+   "target": "print-zoom-out",
+   "needs": [
+    "zoom-out-2"
+   ]
+  },
+  {
+   "id": "zoom-out-4",
+   "op": "click",
+   "target": "print-zoom-out",
+   "needs": [
+    "zoom-out-3"
+   ]
+  },
+  {
+   "id": "zoom-out-5",
+   "op": "click",
+   "target": "print-zoom-out",
+   "needs": [
+    "zoom-out-4"
+   ]
+  },
+  {
+   "id": "zoom-out-6",
+   "op": "click",
+   "target": "print-zoom-out",
+   "needs": [
+    "zoom-out-5"
+   ]
+  },
+  {
+   "id": "zoom-out-7",
+   "op": "click",
+   "target": "print-zoom-out",
+   "needs": [
+    "zoom-out-6"
+   ]
+  },
+  {
+   "id": "zoom-out-8",
+   "op": "click",
+   "target": "print-zoom-out",
+   "needs": [
+    "zoom-out-7"
+   ]
+  },
+  {
+   "id": "settle-80",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-out-8"
+   ]
+  },
+  {
+   "id": "shot-80",
+   "op": "screenshot",
+   "path": "buttons-80.png",
+   "target": "print-window",
+   "needs": [
+    "settle-80"
+   ]
+  },
+  {
+   "id": "zoom-fit",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "shot-80"
+   ]
+  },
+  {
+   "id": "settle-fit-2",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "zoom-fit"
+   ]
+  },
+  {
+   "id": "key-100",
+   "op": "keybinding",
+   "binding": "$kb_zoom100",
+   "scope": "focused"
+  },
+  {
+   "id": "settle-key-100",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "key-100"
+   ]
+  },
+  {
+   "id": "shot-key-100",
+   "op": "screenshot",
+   "path": "keys-100.png",
+   "target": "print-window",
+   "needs": [
+    "settle-key-100"
+   ]
+  },
+  {
+   "id": "key-plus-1",
+   "op": "keybinding",
+   "binding": "$kb_plus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-plus-2",
+   "op": "keybinding",
+   "needs": [
+    "key-plus-1"
+   ],
+   "binding": "$kb_plus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-plus-3",
+   "op": "keybinding",
+   "needs": [
+    "key-plus-2"
+   ],
+   "binding": "$kb_plus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-plus-4",
+   "op": "keybinding",
+   "needs": [
+    "key-plus-3"
+   ],
+   "binding": "$kb_plus",
+   "scope": "focused"
+  },
+  {
+   "id": "settle-key-120",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "key-plus-4"
+   ]
+  },
+  {
+   "id": "shot-key-120",
+   "op": "screenshot",
+   "path": "keys-120.png",
+   "target": "print-window",
+   "needs": [
+    "settle-key-120"
+   ]
+  },
+  {
+   "id": "key-minus-1",
+   "op": "keybinding",
+   "binding": "$kb_minus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-minus-2",
+   "op": "keybinding",
+   "needs": [
+    "key-minus-1"
+   ],
+   "binding": "$kb_minus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-minus-3",
+   "op": "keybinding",
+   "needs": [
+    "key-minus-2"
+   ],
+   "binding": "$kb_minus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-minus-4",
+   "op": "keybinding",
+   "needs": [
+    "key-minus-3"
+   ],
+   "binding": "$kb_minus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-minus-5",
+   "op": "keybinding",
+   "needs": [
+    "key-minus-4"
+   ],
+   "binding": "$kb_minus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-minus-6",
+   "op": "keybinding",
+   "needs": [
+    "key-minus-5"
+   ],
+   "binding": "$kb_minus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-minus-7",
+   "op": "keybinding",
+   "needs": [
+    "key-minus-6"
+   ],
+   "binding": "$kb_minus",
+   "scope": "focused"
+  },
+  {
+   "id": "key-minus-8",
+   "op": "keybinding",
+   "needs": [
+    "key-minus-7"
+   ],
+   "binding": "$kb_minus",
+   "scope": "focused"
+  },
+  {
+   "id": "settle-key-80",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "key-minus-8"
+   ]
+  },
+  {
+   "id": "shot-key-80",
+   "op": "screenshot",
+   "path": "keys-80.png",
+   "target": "print-window",
+   "needs": [
+    "settle-key-80"
+   ]
+  },
+  {
+   "id": "key-fit",
+   "op": "keybinding",
+   "binding": "$kb_fit",
+   "scope": "focused"
+  },
+  {
+   "id": "settle-key-fit",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "key-fit"
+   ]
+  },
+  {
+   "id": "shot-key-fit",
+   "op": "screenshot",
+   "path": "keys-fit.png",
+   "target": "print-window",
+   "needs": [
+    "settle-key-fit"
+   ]
+  }
+ ]
+}
