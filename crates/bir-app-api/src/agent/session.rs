@@ -364,7 +364,17 @@ impl Session {
         }
         let db = self.lock_db()?;
         let conn = db.connection();
-        for table in ["details_outbox", "details_sync", "year_facts", "profiles"] {
+        // taxpayers holds the type and the birth date the profiles table
+        // never does; leaving it would keep both alive across the wipe. It
+        // keys the taxpayer by root and no other table references it, so its
+        // rows go with the profiles they name.
+        for table in [
+            "details_outbox",
+            "details_sync",
+            "year_facts",
+            "profiles",
+            "taxpayers",
+        ] {
             conn.execute(&format!("DELETE FROM {table}"), [])
                 .map_err(|error| error.to_string())?;
         }
