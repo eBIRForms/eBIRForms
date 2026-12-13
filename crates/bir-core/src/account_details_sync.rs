@@ -684,6 +684,7 @@ mod tests {
             details: Some(details),
             details_version: Some(version),
             details_updated_at: Some(100),
+            confirmation_email: None,
         }
     }
 

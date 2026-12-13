@@ -984,16 +984,25 @@ fn tins_error(error: ClientError) -> TinsError {
 
 /// One details answer: the version, its write time and the whole details
 /// object (names inside it are the row's, read-only).
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct DetailsAnswer {
     pub version: u64,
     pub updated_at: Option<i64>,
     pub details: Value,
 }
 
+impl std::fmt::Debug for DetailsAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DetailsAnswer")
+            .field("version", &self.version)
+            .field("updated_at", &self.updated_at)
+            .field("details", &"<redacted>")
+            .finish()
+    }
+}
+
 /// What a details read or write failed with. `VersionConflict` carries the
 /// server's `current` so the writer merges against it without another read.
-#[derive(Debug)]
 pub enum DetailsError {
     /// No signed-in account.
     SignedOut,
@@ -1015,6 +1024,39 @@ pub enum DetailsError {
     Server(u16, String),
     /// The account credential or its store failed.
     Account(String),
+}
+
+impl std::fmt::Debug for DetailsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DetailsError::SignedOut => f.write_str("SignedOut"),
+            DetailsError::Network(_) => f.write_str("Network(<redacted>)"),
+            DetailsError::NotFound => f.write_str("NotFound"),
+            DetailsError::VersionConflict(version, _) => f
+                .debug_tuple("VersionConflict")
+                .field(version)
+                .field(&"<redacted>")
+                .finish(),
+            DetailsError::BadField(field, _) => f
+                .debug_tuple("BadField")
+                .field(field)
+                .field(&"<redacted>")
+                .finish(),
+            DetailsError::UnknownField(field) => {
+                f.debug_tuple("UnknownField").field(field).finish()
+            }
+            DetailsError::NameLocked => f.write_str("NameLocked"),
+            DetailsError::RateLimited(retry_after) => {
+                f.debug_tuple("RateLimited").field(retry_after).finish()
+            }
+            DetailsError::Server(status, _) => f
+                .debug_tuple("Server")
+                .field(status)
+                .field(&"<redacted>")
+                .finish(),
+            DetailsError::Account(_) => f.write_str("Account(<redacted>)"),
+        }
+    }
 }
 
 impl std::fmt::Display for DetailsError {
@@ -1197,6 +1239,22 @@ mod tests {
         assert_eq!(parsed.shared.as_ref().unwrap().since, Some(1767220200));
         assert_eq!(parsed.details_version, Some(3));
         assert_eq!(parsed.details_updated_at, Some(1767220300));
+    }
+
+    #[test]
+    fn details_debug_output_is_redacted() {
+        let answer = DetailsAnswer {
+            version: 3,
+            updated_at: Some(1767220300),
+            details: json!({"email": "person@example.test", "zip_code": "1100"}),
+        };
+        let shown = format!("{answer:?}");
+        assert!(!shown.contains("person@example.test"));
+        assert!(!shown.contains("1100"));
+        let error = DetailsError::VersionConflict(4, json!({"email": "person@example.test"}));
+        assert!(!format!("{error:?}").contains("person@example.test"));
+        let error = DetailsError::Network("https://row-secret".to_owned());
+        assert!(!format!("{error:?}").contains("row-secret"));
     }
 
     /// What the fake server answers: a status and a body, or `None` to

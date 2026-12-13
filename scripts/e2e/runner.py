@@ -80,7 +80,10 @@ else:
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = ROOT / "agent-recipes"
 SUITES = RECIPES / "e2e"
-SCHEMA = RECIPES / "bir.schema.json"
+# The guarded e2e runner uses the test-support schema: it is the only schema
+# that offers destructive fixtures such as device.fresh. The general recipe
+# schema (bir.schema.json) does not.
+SCHEMA = RECIPES / "bir-test.schema.json"
 TARGETS = ("macos", "linux", "windows", "ios", "android")
 SKIPPED_ALLOW_SEND = "skipped (needs --allow-send)"
 SUCCESS_STATUSES = ("pass", "skipped", SKIPPED_ALLOW_SEND)

@@ -2454,7 +2454,11 @@ fn details_carrier(claim: &Claim, details: Option<&DetailsRow>) -> Value {
         // write the row already says so, the way the account's own rows do.
         object.insert(
             "taxpayer_type".to_owned(),
-            json!(if claim.kind == "personal" { "individual" } else { "" }),
+            json!(if claim.kind == "personal" {
+                "individual"
+            } else {
+                ""
+            }),
         );
     }
     Value::Object(object)

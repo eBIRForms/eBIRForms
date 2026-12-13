@@ -51,7 +51,7 @@
    "name": "sign-out",
    "required": true,
    "desktop": "sign-out-mock-desktop.wants",
-   "linux": "sign-out-mock-desktop.wants",
+   "linux": "sign-out-mock-phone.wants",
    "phone": "sign-out-mock-phone.wants",
    "accounts": "mock"
   },

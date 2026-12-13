@@ -357,7 +357,8 @@ impl Session {
     /// taxpayer record, its year facts, the details memory and outbox, and
     /// the sync and deletion markers, so the sign-in that follows reads the
     /// account exactly as a fresh device would. Only in a test environment,
-    /// and never anything outside the open room.
+    /// in the guarded agent-test-fixtures build, and never anything outside the open room.
+    #[cfg(any(test, feature = "agent-test-fixtures"))]
     fn device_fresh(&mut self) -> Result<DispatchResult, String> {
         if !bir_core::db::test_environment() {
             return Err("device.fresh is a test-environment fixture only".to_string());
@@ -1955,6 +1956,7 @@ const INVOKES: &[Invoke] = &[
     invoke("profile.list", |session, _| session.profile_list()),
     invoke("profile.set", |session, args| session.profile_set(args)),
     invoke("profile.save", |session, args| session.profile_save(args)),
+    #[cfg(any(test, feature = "agent-test-fixtures"))]
     invoke("device.fresh", |session, _| session.device_fresh()),
     invoke("profile.forms_set", |session, args| {
         session.profile_forms_set(args)
@@ -3105,6 +3107,10 @@ mod tests {
             "profile.forms_set",
             "writes only with args.confirm, after a person confirmed",
         ),
+        (
+            "device.fresh",
+            "destructive cross-device fixture; only the guarded e2e runner's bir-test.schema.json offers it",
+        ),
     ];
 
     /// Arguments a handler reads that the schema file does not offer to a
@@ -3222,6 +3228,41 @@ mod tests {
                 "ARGS_NOT_IN_THE_RECIPE_SCHEMA names `{name}`.`{arg}`, which the handler does not read"
             );
         }
+    }
+
+    /// The general schema never offers the destructive fixture. The guarded
+    /// e2e runner validates against a test schema that is exactly that schema
+    /// plus `device.fresh`, so the difference is deliberate and cannot drift.
+    #[test]
+    fn the_test_recipe_schema_is_the_general_schema_plus_device_fresh() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let load = |name: &str| {
+            let path =
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../agent-recipes/").to_owned() + name;
+            serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let base = load("bir.schema.json");
+        let mut test = load("bir-test.schema.json");
+        let base_rows = base["schemas"].as_array().unwrap();
+        assert!(
+            !base_rows.iter().any(|row| row["name"] == "device.fresh"),
+            "the general recipe schema must not offer the destructive device.fresh fixture"
+        );
+        let rows = test["schemas"].as_array_mut().unwrap();
+        let position = rows
+            .iter()
+            .position(|row| row["name"] == "device.fresh")
+            .expect("the guarded e2e schema offers device.fresh");
+        let fixture = rows.remove(position);
+        assert_eq!(fixture["kind"], "invoke");
+        assert_eq!(fixture["required"], json!([]));
+        assert_eq!(fixture["args"], json!({}));
+        assert_eq!(
+            base, test,
+            "the guarded e2e schema must be the general schema plus only device.fresh"
+        );
     }
 
     fn save_scratch(session: &mut Session) -> Value {

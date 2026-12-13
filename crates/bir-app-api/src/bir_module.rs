@@ -223,9 +223,17 @@ fn database_has_lock_configured(db: &Database, legacy: bool) -> Result<bool, Hos
         return Ok(false);
     }
     if let Some(mode) = &mode {
-        let credentials = admin_credentials(db, mode)?;
-        if credentials.pin_hash.is_some() || credentials.totp_secret.is_some() {
-            return Ok(true);
+        match read_admin_credentials(db, mode)? {
+            AdminCredentialRead::Present(credentials)
+                if credentials.pin_hash.is_some() || credentials.totp_secret.is_some() =>
+            {
+                return Ok(true);
+            }
+            // The setup already chose solo and named its administrator. If that row is
+            // gone, the state is corrupt and the room stays locked; absence of the row is
+            // never proof that the file was unlocked.
+            AdminCredentialRead::MissingSolo(_) => return Ok(true),
+            AdminCredentialRead::Present(_) => {}
         }
     }
     for taxpayer in db.list_taxpayers().map_err(db_error)? {
@@ -1790,24 +1798,63 @@ fn taxpayer_credentials(
     db.taxpayer_credentials(tin_root).map_err(db_error)
 }
 
+enum AdminCredentialRead {
+    Present(bir_core::tax_profile::TaxpayerCredentials),
+    /// The mode names a solo administrator whose row is gone. That is corrupt
+    /// lock state, never proof that no lock was configured.
+    MissingSolo(bir_core::tax_profile::TaxProfileError),
+}
+
+fn read_admin_credentials(
+    db: &Database,
+    mode: &AccessMode,
+) -> Result<AdminCredentialRead, HostError> {
+    match mode {
+        AccessMode::Solo(root) => match db.taxpayer_credentials(root) {
+            Ok(credentials) => Ok(AdminCredentialRead::Present(credentials)),
+            Err(error @ bir_core::tax_profile::TaxProfileError::NotFound(_)) => {
+                Ok(AdminCredentialRead::MissingSolo(error))
+            }
+            Err(error) => Err(db_error(error)),
+        },
+        AccessMode::Helpdesk => Ok(AdminCredentialRead::Present(
+            bir_core::tax_profile::TaxpayerCredentials {
+                pin_hash: setting(db, ADMIN_PIN_HASH)?,
+                totp_secret: setting(db, ADMIN_TOTP_SECRET)?,
+            },
+        )),
+    }
+}
+
 /// The admin's PIN hash and authenticator secret under `mode`.
 fn admin_credentials(
     db: &Database,
     mode: &AccessMode,
 ) -> Result<bir_core::tax_profile::TaxpayerCredentials, HostError> {
-    match mode {
-        AccessMode::Solo(root) => match db.taxpayer_credentials(root) {
-            Ok(credentials) => Ok(credentials),
-            // A wiped or not-yet-restored solo row holds no credential: its absence is empty state,
-            // never a lock-store failure.
-            Err(bir_core::tax_profile::TaxProfileError::NotFound(_)) => Ok(Default::default()),
-            Err(error) => Err(db_error(error)),
-        },
-        AccessMode::Helpdesk => Ok(bir_core::tax_profile::TaxpayerCredentials {
-            pin_hash: setting(db, ADMIN_PIN_HASH)?,
-            totp_secret: setting(db, ADMIN_TOTP_SECRET)?,
-        }),
+    match read_admin_credentials(db, mode)? {
+        AdminCredentialRead::Present(credentials) => Ok(credentials),
+        AdminCredentialRead::MissingSolo(error) => Err(db_error(error)),
     }
+}
+
+/// The lock page's display read: `(PIN hash, authenticator configured, corrupt solo
+/// administrator row)`. The corrupt row is not a credential kind anyone can verify, but it
+/// still counts as a credential for the page's locked/set choice: the display tolerates it
+/// without turning it into “no lock”, and the verdict itself stays fail-closed in
+/// `database_has_lock_configured`.
+pub(crate) fn filing_admin_lock_kinds_for_display()
+-> Result<(Option<String>, bool, bool), HostError> {
+    with_lock_database(|db| match access_mode(db)? {
+        Some(mode) => match read_admin_credentials(db, &mode)? {
+            AdminCredentialRead::Present(credentials) => Ok((
+                credentials.pin_hash,
+                credentials.totp_secret.is_some(),
+                false,
+            )),
+            AdminCredentialRead::MissingSolo(_) => Ok((None, false, true)),
+        },
+        None => Ok((None, false, false)),
+    })
 }
 
 /// Where a PIN hash lives in the room file, for its rehash to Argon2id.
@@ -8075,28 +8122,6 @@ mod tests {
             s(ROOT),
             s("2222")
         ]))));
-    }
-
-    #[test]
-    fn a_missing_solo_taxpayer_has_no_legacy_lock_credential() {
-        if crate::test_isolation::isolate() {
-            return;
-        }
-        setup();
-        module().call("setup_solo", &args(vec![s(ROOT)])).unwrap();
-        with_database(|db| {
-            db.conn_for_tests()
-                .execute("DELETE FROM taxpayers", [])
-                .map_err(db_error)?;
-            Ok(())
-        })
-        .unwrap();
-        let credentials =
-            with_database(|db| admin_credentials(db, &AccessMode::Solo(ROOT.into()))).unwrap();
-        assert_eq!(
-            credentials,
-            bir_core::tax_profile::TaxpayerCredentials::default()
-        );
     }
 
     #[test]

@@ -1540,22 +1540,22 @@ fn drain_step_read(
                 .map_err(|error| HostError::new(error.to_string()))?;
             continue;
         };
-        let name: Option<String> = db
-            .connection()
-            .query_row(
-                "SELECT json_extract(data_json, '$.full_name') FROM profiles WHERE tin = ?1",
-                [&tin],
-                |row| row.get::<_, Option<String>>(0),
-            )
-            .ok()
-            .flatten();
-        let Some(local_name) = name else {
-            // The profile itself is gone (deleted on this device): its write
-            // is gone with it; the TIN and its details stay on the account.
-            ad::outbox_drop(db.connection(), &tin)
-                .map_err(|error| HostError::new(error.to_string()))?;
-            continue;
+        let name = match db.connection().query_row(
+            "SELECT json_extract(data_json, '$.full_name') FROM profiles WHERE tin = ?1",
+            [&tin],
+            |row| row.get::<_, Option<String>>(0),
+        ) {
+            Ok(name) => name.unwrap_or_default(),
+            Err(rusqlite::Error::QueryReturnedNoRows) => {
+                // The profile itself is gone (deleted on this device): its write
+                // is gone with it; the TIN and its details stay on the account.
+                ad::outbox_drop(db.connection(), &tin)
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                continue;
+            }
+            Err(error) => return Err(HostError::new(error.to_string())),
         };
+        let local_name = name;
         let (payload_values, refusals) = ad::split_refusals(&values, &memory.base);
         let mut payload = ad::values_to_json(&payload_values);
         let (base_name, row_state) =
@@ -1629,7 +1629,7 @@ fn root_memory_type_birth(
     conn: &rusqlite::Connection,
     tin: &str,
 ) -> Option<(Option<String>, Option<String>)> {
-    let root = &tin[..tin.len().min(9)];
+    let root = tin.get(..9).unwrap_or(tin);
     let rows: Vec<(String, String)> = conn
         .prepare(
             "SELECT tin, base_json FROM details_sync WHERE substr(tin, 1, 9) = ?1 ORDER BY tin",
@@ -1643,8 +1643,12 @@ fn root_memory_type_birth(
         .ok()?;
     let mut ordered = rows;
     ordered.sort_by(|a, b| {
-        let a_head = bir_core::tax_profile::is_head_office_code(&a.0[9..]);
-        let b_head = bir_core::tax_profile::is_head_office_code(&b.0[9..]);
+        let a_head =
+            a.0.get(9..)
+                .is_some_and(bir_core::tax_profile::is_head_office_code);
+        let b_head =
+            b.0.get(9..)
+                .is_some_and(bir_core::tax_profile::is_head_office_code);
         b_head.cmp(&a_head).then_with(|| a.0.cmp(&b.0))
     });
     for (_, base_json) in ordered {
@@ -1886,7 +1890,14 @@ fn kick_details_drain() {
         )
     });
     if crate::cloud_account::spawn_account("buwiz-details-drain", move || {
-        let outcome = (|| {
+        struct ResetOnExit;
+        impl Drop for ResetOnExit {
+            fn drop(&mut self) {
+                DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let _reset_on_exit = ResetOnExit;
+        (|| {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -1898,9 +1909,7 @@ fn kick_details_drain() {
                 runtime.block_on(drain);
             }
             Ok(HostValue::Null)
-        })();
-        DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
-        outcome
+        })()
     })
     .is_err()
     {
@@ -6833,6 +6842,21 @@ mod tests {
         assert_eq!(agreed_birth, None, "a corporation carries no birth date");
     }
 
+    /// Corrupt local state with a short details key is skipped, never a panic
+    /// in the drain's type/birth lookup.
+    #[test]
+    fn a_short_details_key_does_not_panic_the_type_lookup() {
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        db.connection()
+            .execute(
+                "INSERT INTO details_sync (tin, base_json) VALUES ('short', '{}')",
+                [],
+            )
+            .unwrap();
+        assert_eq!(root_memory_type_birth(db.connection(), "short"), None);
+        assert_eq!(root_memory_type_birth(db.connection(), "éééééx"), None);
+    }
+
     /// The backoff: a row that never failed is ready at once; after a failed
     /// attempt it waits out the doubling delay counted from its queue time.
     #[test]
@@ -6874,6 +6898,62 @@ mod tests {
         assert!(
             drain_step_read(&db, &suppress).unwrap().is_some(),
             "the row reads again once its backoff has passed"
+        );
+    }
+
+    /// A missing `full_name` is simply no rename candidate. It is not a missing
+    /// profile, and the queued details write stays queued for its own PUT.
+    #[test]
+    fn a_null_profile_name_still_drains_instead_of_dropping_the_edit() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let tin = "12345678800000";
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params![tin, r#"{}"#],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        ad::memory_write(conn, tin, Some("row-1"), 1, &values).unwrap();
+        ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+
+        let step = drain_step_read(&db, &std::collections::BTreeSet::new())
+            .unwrap()
+            .expect("a NULL full_name does not look like a deleted profile");
+        assert_eq!(step.sent_registered_name, None);
+        assert_eq!(step.payload_values.zip_code.as_deref(), Some("1111"));
+        assert_eq!(ad::outbox_list(conn).unwrap().len(), 1);
+    }
+
+    /// A SQLite error is not proof that the profile is gone. The read fails and
+    /// the outbox row is left in place for a later drain.
+    #[test]
+    fn a_profile_read_error_leaves_the_outbox_row_queued() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let tin = "12345678800000";
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params![tin, "not json"],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        ad::memory_write(conn, tin, Some("row-1"), 1, &values).unwrap();
+        ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+
+        assert!(drain_step_read(&db, &std::collections::BTreeSet::new()).is_err());
+        assert_eq!(
+            ad::outbox_list(conn).unwrap().len(),
+            1,
+            "the error must not silently delete the queued write"
         );
     }
 

@@ -15,7 +15,7 @@ use crate::db::DbError;
 
 /// The details fields, non-name. `None` is absent: the server stores an empty
 /// optional text as absent, so absence and empty are the same value here.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct DetailsValues {
     pub taxpayer_type: Option<String>,
     pub registered_address: Option<String>,
@@ -25,6 +25,12 @@ pub struct DetailsValues {
     pub email: Option<String>,
     pub line_of_business: Option<String>,
     pub birth_date: Option<String>,
+}
+
+impl std::fmt::Debug for DetailsValues {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DetailsValues(<redacted>)")
+    }
 }
 
 pub const DETAILS_VALUE_FIELDS: [&str; 8] = [
@@ -114,7 +120,7 @@ fn get_mut<'a>(values: &'a mut DetailsValues, field: &str) -> &'a mut Option<Str
 /// One field the merge decided against the device: the account's value was
 /// kept, and this is the typed value that was dropped. The person sees it and
 /// can put it back with one tap.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct MergeLoss {
     pub field: String,
     /// The value typed on this device that the merge did not keep.
@@ -123,16 +129,36 @@ pub struct MergeLoss {
     pub kept: Option<String>,
 }
 
+impl std::fmt::Debug for MergeLoss {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MergeLoss")
+            .field("field", &self.field)
+            .field("dropped", &"<redacted>")
+            .field("kept", &"<redacted>")
+            .finish()
+    }
+}
+
 /// The outcome of one three-way merge: the converged object the device and
 /// the account both end with, whether a write is needed to get the account
 /// there, and the typed values the merge did not keep.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct MergeOutcome {
     pub values: DetailsValues,
     /// True when the converged object differs from what the account holds:
     /// these are the fields only this device changed, and they go up.
     pub write_needed: bool,
     pub losses: Vec<MergeLoss>,
+}
+
+impl std::fmt::Debug for MergeOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MergeOutcome")
+            .field("values", &"<redacted>")
+            .field("write_needed", &self.write_needed)
+            .field("losses", &self.losses)
+            .finish()
+    }
 }
 
 /// The one merge rule, per field, over the base (what the account and this
@@ -302,13 +328,24 @@ pub fn split_refusals(
 // ------------------------------------------------------------------ the tables
 
 /// What the device remembers of one profile's account details.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub struct DetailsMemory {
     pub row_id: Option<String>,
     pub version: u64,
     pub base: DetailsValues,
     /// Merge losses not yet seen, as a JSON array of {field, dropped, kept}.
     pub notice: Option<Value>,
+}
+
+impl std::fmt::Debug for DetailsMemory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DetailsMemory")
+            .field("row_id", &self.row_id.as_deref().map(|_| "<redacted>"))
+            .field("version", &self.version)
+            .field("base", &"<redacted>")
+            .field("notice", &self.notice.as_ref().map(|_| "<redacted>"))
+            .finish()
+    }
 }
 
 pub fn memory_read(
@@ -392,7 +429,7 @@ pub fn outbox_upsert(
     conn.execute(
         "INSERT INTO details_outbox (tin, payload_json, base_version, enqueued_at, attempts)
          VALUES (?1, ?2, ?3, datetime('now'), 0)
-         ON CONFLICT(tin) DO UPDATE SET payload_json = ?2, base_version = ?3, enqueued_at = datetime('now')",
+         ON CONFLICT(tin) DO UPDATE SET payload_json = ?2, base_version = ?3, enqueued_at = datetime('now'), attempts = 0",
         params![tin, values_to_json(payload).to_string(), base_version as i64],
     )?;
     Ok(())
@@ -411,7 +448,7 @@ pub type OutboxEntry = (String, DetailsValues, u64, String, String);
 /// the table holds.
 pub fn outbox_list(conn: &rusqlite::Connection) -> Result<Vec<OutboxEntry>, DbError> {
     let rows = conn
-        .prepare("SELECT tin, payload_json, base_version, enqueued_at FROM details_outbox ORDER BY enqueued_at")?
+        .prepare("SELECT tin, payload_json, base_version, enqueued_at FROM details_outbox WHERE attempts >= 0 ORDER BY enqueued_at")?
         .query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
@@ -421,15 +458,32 @@ pub fn outbox_list(conn: &rusqlite::Connection) -> Result<Vec<OutboxEntry>, DbEr
             ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(rows
-        .into_iter()
-        .map(|(tin, payload, version, enqueued_at)| {
-            let values = serde_json::from_str::<Value>(&payload)
-                .map(|value| values_from_json(&value))
-                .unwrap_or_default();
-            (tin, values, version as u64, payload, enqueued_at)
-        })
-        .collect())
+    let mut entries = Vec::new();
+    for (tin, payload, version, enqueued_at) in rows {
+        let value = match serde_json::from_str::<Value>(&payload) {
+            Ok(value) if value.is_object() => value,
+            _ => {
+                // A row the device itself cannot parse as a details object is
+                // quarantined, never turned into an empty whole-object PUT.
+                // `attempts = -1` keeps it out of every later drain while preserving
+                // the corrupt bytes for diagnosis; the next local edit's upsert
+                // replaces the payload and resets attempts to zero.
+                conn.execute(
+                    "UPDATE details_outbox SET attempts = -1 WHERE tin = ?1 AND payload_json = ?2 AND enqueued_at = ?3",
+                    params![tin, payload, enqueued_at],
+                )?;
+                continue;
+            }
+        };
+        entries.push((
+            tin,
+            values_from_json(&value),
+            version as u64,
+            payload,
+            enqueued_at,
+        ));
+    }
+    Ok(entries)
 }
 
 /// Drop the row only when it still holds exactly what was sent: the same
@@ -659,5 +713,69 @@ mod tests {
         assert_eq!(listed[0].1.zip_code.as_deref(), Some("1200"));
         outbox_drop(conn, "12345678900000").unwrap();
         assert!(outbox_list(conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn personal_details_debug_output_is_redacted() {
+        let details = values(Some("1100"), Some("person@example.test"), None);
+        let shown = format!("{details:?}");
+        assert!(!shown.contains("1100"));
+        assert!(!shown.contains("person@example.test"));
+        let loss = MergeLoss {
+            field: "email".to_owned(),
+            dropped: Some("person@example.test".to_owned()),
+            kept: Some("other@example.test".to_owned()),
+        };
+        let shown = format!("{loss:?}");
+        assert!(!shown.contains("person@example.test"));
+        assert!(!shown.contains("other@example.test"));
+        let memory = DetailsMemory {
+            row_id: Some("row-secret".to_owned()),
+            version: 3,
+            base: details,
+            notice: None,
+        };
+        assert!(!format!("{memory:?}").contains("row-secret"));
+    }
+
+    #[test]
+    fn an_unparseable_outbox_payload_is_quarantined_and_never_listed() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let conn = &db.conn;
+        conn.execute(
+            "INSERT INTO details_outbox (tin, payload_json, base_version, enqueued_at, attempts)
+             VALUES ('12345678900000', '{not json', 3, datetime('now'), 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO details_outbox (tin, payload_json, base_version, enqueued_at, attempts)
+             VALUES ('12345678900001', 'null', 3, datetime('now'), 0)",
+            [],
+        )
+        .unwrap();
+
+        assert!(outbox_list(conn).unwrap().is_empty());
+        let attempts: Vec<i64> = conn
+            .prepare("SELECT attempts FROM details_outbox ORDER BY tin")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        assert_eq!(
+            attempts,
+            vec![-1, -1],
+            "corrupt rows are quarantined, not deleted, whether invalid JSON or a non-object"
+        );
+        let payload = values(Some("1100"), None, None);
+        outbox_upsert(conn, "12345678900000", &payload, 3).unwrap();
+        let listed = outbox_list(conn).unwrap();
+        assert_eq!(
+            listed.len(),
+            1,
+            "a new valid edit replaces the quarantined bytes"
+        );
+        assert_eq!(listed[0].1.zip_code.as_deref(), Some("1100"));
     }
 }
