@@ -138,8 +138,8 @@ pub(crate) fn check_sample_with_layout(
     }
 
     let official_plain_path = dir.join(format!("{stem}.official.xml"));
-    let official_plain = std::fs::read_to_string(&official_plain_path)
-        .unwrap_or_else(|e| panic!("missing {}: {e}", official_plain_path.display()));
+    let official_plain =
+        std::fs::read_to_string(&official_plain_path).expect("missing official sample plaintext");
     assert_eq!(
         plaintext, official_plain,
         "{stem}: our plaintext differs from the official upload (saveEncryptedProfile) output"
@@ -157,8 +157,8 @@ pub(crate) fn check_sample_with_layout(
     if updating {
         return;
     }
-    let committed = std::fs::read_to_string(&plain_path)
-        .unwrap_or_else(|e| panic!("missing {}: {e}", plain_path.display()));
+    let committed =
+        std::fs::read_to_string(&plain_path).expect("missing committed sample plaintext");
     assert_eq!(
         committed, plaintext,
         "{stem}: serializer output changed; rerun with UPDATE_SAMPLE_PAYLOADS=1 if intended"
