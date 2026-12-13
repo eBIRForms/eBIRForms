@@ -827,6 +827,30 @@ mod tests {
     }
 
     #[test]
+    fn vendored_faces_cover_sheet_bullets_and_peso() {
+        let mut fonts = Fonts::default();
+        let faces = [
+            Face { family: "Arimo".to_owned(), weight: 400, italic: false },
+            Face { family: "Arimo".to_owned(), weight: 400, italic: true },
+            Face { family: "Tinos".to_owned(), weight: 400, italic: false },
+            Face { family: "Tinos".to_owned(), weight: 700, italic: false },
+        ];
+        for face in faces {
+            let loaded = fonts.load(&face).expect("vendored face");
+            let measure = Measure::new(loaded, 10.0).expect("face metrics");
+            for ch in ['●', '≈', '₱'] {
+                assert!(
+                    measure.glyph(ch).is_some(),
+                    "{} {} italic={} covers {ch}",
+                    face.family,
+                    face.weight,
+                    face.italic
+                );
+            }
+        }
+    }
+
+    #[test]
     fn italic_faces_select_the_vendored_italic_arimo() {
         let italic = Face {
             family: "Arimo".to_owned(),
