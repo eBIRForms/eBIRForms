@@ -6,7 +6,7 @@ wait_until tp-address-zip_code-trigger --timeout-ms 5000
 wait_until toast --absent --timeout-ms 8000
 click tp-address-zip_code-trigger
 wait_until tp-address-zip_code-search --timeout-ms 5000
-type tp-address-zip_code-search 1111
+set_value tp-address-zip_code-search 1111
 wait_until tp-address-zip_code-opt-1111 --timeout-ms 5000
 click tp-address-zip_code-opt-1111 --screenshot
 click tp-address-save

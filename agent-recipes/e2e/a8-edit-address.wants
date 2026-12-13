@@ -8,7 +8,7 @@ click tp-address-registered_address
 type tp-address-registered_address "1 Rizal St, Quezon City"
 click tp-address-zip_code-trigger
 wait_until tp-address-zip_code-search --timeout-ms 5000
-type tp-address-zip_code-search 1100
+set_value tp-address-zip_code-search 1100
 wait_until tp-address-zip_code-opt-1100 --timeout-ms 5000
 click tp-address-zip_code-opt-1100
 click tp-address-phone
