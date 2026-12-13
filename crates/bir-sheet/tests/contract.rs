@@ -170,6 +170,105 @@ fn filled_tiny() -> FilledSheet {
     filled
 }
 
+const PLANTED_TIN: &str = "123-456-789";
+
+fn planted_filled() -> FilledSheet {
+    let mut filled = filled_with_strips();
+    filled.papers[0].pages[0].cells[0].runs[0].text.text = PLANTED_TIN.to_owned();
+    for strip in &mut filled.papers[0].strips {
+        for caption in &mut strip.captions {
+            caption.text = PLANTED_TIN.to_owned();
+        }
+    }
+    filled
+}
+
+fn assert_debug_masks<T: std::fmt::Debug>(type_name: &str, value: &T) {
+    let debug = format!("{value:?}");
+    assert!(
+        !debug.contains(PLANTED_TIN),
+        "{type_name} debug leaks the planted value: {debug}"
+    );
+}
+
+#[test]
+fn text_data_debug_masks_the_printed_value() {
+    let text = planted_filled().papers[0].pages[0].cells[0].runs[0]
+        .text
+        .clone();
+    assert_debug_masks("TextData", &text);
+    assert!(format!("{text:?}").contains("<redacted len=11>"));
+}
+
+#[test]
+fn filled_text_run_debug_masks_the_printed_value() {
+    let run = planted_filled().papers[0].pages[0].cells[0].runs[0].clone();
+    assert_debug_masks("FilledTextRun", &run);
+}
+
+#[test]
+fn filled_cell_debug_masks_the_printed_value() {
+    let cell = planted_filled().papers[0].pages[0].cells[0].clone();
+    assert_debug_masks("FilledCell", &cell);
+}
+
+#[test]
+fn filled_page_debug_masks_the_printed_value() {
+    let page = planted_filled().papers[0].pages[0].clone();
+    assert_debug_masks("FilledPage", &page);
+}
+
+#[test]
+fn filled_paper_debug_masks_the_printed_value() {
+    let paper = planted_filled().papers[0].clone();
+    assert_debug_masks("FilledPaper", &paper);
+}
+
+#[test]
+fn filled_sheet_debug_masks_the_printed_value() {
+    let filled = planted_filled();
+    assert_debug_masks("FilledSheet", &filled);
+}
+
+#[test]
+fn flow_strip_debug_masks_the_printed_value() {
+    let strip = planted_filled().papers[0].strips[0].clone();
+    assert_debug_masks("FlowStrip", &strip);
+}
+
+fn planted_text_op() -> (PageOps, Op) {
+    let pages = layout(&planted_filled()).expect("planted layout");
+    let op = pages[0]
+        .ops
+        .iter()
+        .find(|op| matches!(op, Op::Text(text) if text.text == PLANTED_TIN))
+        .expect("planted text op")
+        .clone();
+    (pages[0].clone(), op)
+}
+
+#[test]
+fn text_op_debug_masks_the_printed_value() {
+    let (_, op) = planted_text_op();
+    let Op::Text(text) = op else {
+        panic!("planted op is text")
+    };
+    assert_debug_masks("TextOp", &text);
+    assert!(format!("{text:?}").contains("<redacted len=11>"));
+}
+
+#[test]
+fn op_debug_masks_the_printed_value() {
+    let (_, op) = planted_text_op();
+    assert_debug_masks("Op", &op);
+}
+
+#[test]
+fn page_ops_debug_masks_the_printed_value() {
+    let (page, _) = planted_text_op();
+    assert_debug_masks("PageOps", &page);
+}
+
 #[test]
 fn tiny_sheet_round_trips_through_json() {
     let sheet = tiny_sheet();
