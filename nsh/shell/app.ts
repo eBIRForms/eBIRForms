@@ -103,7 +103,7 @@ const KEYS = {
 export const FRESH_HINT = "Add a taxpayer first, then open a form for them.";
 
 /**
- * First-run setup ("Who will use eBIRForms on this device?") stands in front of the frame while the database has no access
+ * First-run setup ("Who will use Buwiz Forms on this device?") stands in front of the frame while the database has no access
  * mode. The shipped app turns it on (App.tsx: Shell's `firstRun`); the test fixtures leave it off, so their fresh databases
  * open straight into the frame as before (screens/auth's fixture turns it on).
  */
@@ -493,7 +493,7 @@ const ownerLockFace: LockInterface = {
       // The host ended the client record but deliberately kept the owner room locked. Drop the
       // frame's stale taxpayer session without opening the room; the owner proof is asked next.
       dropTaxpayerSessionForLockedOwner();
-      toast("Client sign-in ended. Enter the owner PIN or recovery key to open eBIRForms.", "lock");
+      toast("Client sign-in ended. Enter the owner PIN or recovery key to open Buwiz Forms.", "lock");
     },
   }),
   forgot: async () => {

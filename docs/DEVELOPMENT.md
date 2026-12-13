@@ -236,7 +236,7 @@ The **macOS** release job codesigns and notarizes the DMG. Configure these Repos
   - `forms/` — Form data models, `FormValidator` trait, ATC tax code tables, and the form registry.
   - `db/` — Decomposed database layer with domain-specific modules (`profiles.rs`, `drafts.rs`, `submissions.rs`, `receipts.rs`, `jobs.rs`, `notices.rs`, `migrations.rs`).
 - `crates/bir-app-api/`: The UI-free host functions both hosts share: windows, forms, inputs, locking, and theming. Opt-in gpui-agent / headless `bir` runbook: [`docs/agent.md`](agent.md).
-- `nsh/`: The eBIRForms app on Native Shell — TypeScript screens in
+- `nsh/`: The Buwiz Forms app on Native Shell — TypeScript screens in
   `nsh/screens/`, the frame in `nsh/shell/`, the kit in `nsh/ui/`, and the
   Rust host and door in `nsh/src/` (windows, printing and the tray live
   here). See `nsh/AGENTS.md`.

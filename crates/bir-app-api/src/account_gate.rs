@@ -19,7 +19,7 @@ thread_local! {
     static FORCE_LOCKED: Cell<bool> = const { Cell::new(false) };
 }
 
-pub const LOCKED_MESSAGE: &str = "Sign in to Buwiz before using eBIRForms.";
+pub const LOCKED_MESSAGE: &str = "Sign in to Buwiz before using Buwiz Forms.";
 
 /// The account, room and sign-in epoch one unlock belongs to. A room id is the account's id in rooms mode;
 /// the session owner is the fallback for the legacy single file.

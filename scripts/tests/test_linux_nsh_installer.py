@@ -74,9 +74,13 @@ class LinuxNshInstallerTests(unittest.TestCase):
         curated = (ROOT / "assets/linux/dev.goldcoders.bir.desktop").read_text()
         replacement = 'install -m644 "$ROOT/assets/linux/dev.goldcoders.bir.desktop" "$payload/dev.goldcoders.bir.desktop"'
         archive = 'tar -czf "$OUT/$base.tar.gz"'
+        self.assertIn("Name=Buwiz Forms", curated)
         self.assertIn("Comment=Prepare, validate and file Philippine BIR tax returns", curated)
         self.assertIn("Categories=Office;Finance;", curated)
         self.assertIn(replacement, build)
+        self.assertIn('payload="$stage/eBIRForms"', build)
+        self.assertIn('mv "$payload/$executable" "$payload/eBIRForms"', build)
+        self.assertIn('updater="eBIRForms-$app_version-linux-$RPM_ARCH.tar.gz"', build)
         self.assertLess(build.index(replacement), build.index(archive))
 
     def test_arch_package_version_preserves_the_release_version(self) -> None:

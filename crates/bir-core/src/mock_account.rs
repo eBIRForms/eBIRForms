@@ -5007,7 +5007,7 @@ mod tests {
             let register =
                 |http: &mut BlockingHttp, access: Option<&str>, install: Option<&str>| {
                     let mut body =
-                        json!({"public_key":"pk","name":"eBIRForms on macos","platform":"macos"});
+                        json!({"public_key":"pk","name":"Buwiz Forms on macos","platform":"macos"});
                     if let Some(install) = install {
                         body["install_id"] = json!(install);
                     }
@@ -5067,7 +5067,7 @@ mod tests {
                 Some((
                     made["id"].as_str().unwrap().to_owned(),
                     "macos".into(),
-                    "eBIRForms on macos".into()
+                    "Buwiz Forms on macos".into()
                 ))
             );
             assert_eq!(register(&mut http, None, Some(INSTALL)).0, 401);

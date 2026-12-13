@@ -163,7 +163,7 @@ affected. `jarsigner` and `keytool` come from `$JAVA_HOME`, Homebrew's `openjdk`
 
 | Field | Value |
 | --- | --- |
-| App name | eBIRForms by Buwiz |
+| App name | Buwiz Forms |
 | Developer account | Hexuria (organization; Google also shows the organization's legal name and address) |
 | Contact email | support@buwiz.com |
 | Website | https://ebirforms.buwiz.com |

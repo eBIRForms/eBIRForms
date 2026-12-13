@@ -43,7 +43,7 @@ test("phone: the confirmation inbox has no Google connect; it uses an app passwo
   expect(app.shows("id:tp-inbox-method")).toBe(false);
   expect(app.shows("id:tp-inbox-connect")).toBe(false);
   expect(app.texts()).not.toContain("Google account (OAuth2)");
-  expect(app.texts()).toContain("On this device the inbox is checked only while eBIRForms is open, with an app password.");
+  expect(app.texts()).toContain("On this device the inbox is checked only while Buwiz Forms is open, with an app password.");
 });
 
 test("phone: Forms keeps code, name and template, and edits the list", async () => {

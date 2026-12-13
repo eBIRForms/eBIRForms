@@ -23,7 +23,7 @@ function calls(app: App): string {
 
 /** Nothing of the old start card or the browser path, no address, no "Waiting…" anywhere. */
 function expectClean(texts: string[]): void {
-  const gone = ["Create account", "Welcome to eBIRForms", "Waiting…", "Passwordless", "Sign in with Buwiz", "Continue in your browser", "Open the sign-in page"];
+  const gone = ["Create account", "Welcome to Buwiz Forms", "Waiting…", "Passwordless", "Sign in with Buwiz", "Continue in your browser", "Open the sign-in page"];
   for (const text of texts) {
     for (const word of gone) expect(text.includes(word)).toBe(false);
     expect(/device code|use the browser|https?:\/\/|user_code/i.test(text)).toBe(false);
@@ -69,7 +69,7 @@ for (const { name, size, device } of SIZES) {
     expect(app.count("id:brand-logo")).toBe(1);
     for (const t of ["Prepare, file and print your BIR returns.", "Continue with email"]) expect(app.texts()).toContain(t);
     // No name line (the logo carries it), no other way to sign in, no field yet.
-    for (const t of ["eBIRForms", "Sign in with Apple", "Sign in with Google", "Ways to sign in"]) expect(app.texts()).not.toContain(t);
+    for (const t of ["Buwiz Forms", "Sign in with Apple", "Sign in with Google", "Ways to sign in"]) expect(app.texts()).not.toContain(t);
     expect(app.shows("id:gate-email")).toBe(false);
     expect(app.shows("id:gate-back")).toBe(false);
     expect(app.shows("id:frame")).toBe(false);
@@ -239,7 +239,7 @@ for (const { name, size, device } of SIZES) {
   test(`${name}: a pasted code in every shape fills the boxes and is checked`, async () => {
     const app = await at();
     await toCode(app);
-    const shapes = ["123456", "123 457", "123-458", "Your eBIRForms sign-in code is 123 459. It works for 5 minutes."];
+    const shapes = ["123456", "123 457", "123-458", "Your Buwiz Forms sign-in code is 123 459. It works for 5 minutes."];
     const sent = ["123456", "123457", "123458", "123459"];
     for (const [i, text] of shapes.entries()) {
       await app.paste("id:gate-code-boxes", { text });

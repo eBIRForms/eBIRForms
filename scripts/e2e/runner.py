@@ -3317,7 +3317,7 @@ def size_linux_window(log, width=LINUX_NARROW_WINDOW[0], height=LINUX_NARROW_WIN
         return False
     env = {**os.environ, "DISPLAY": display}
     # The window is matched by the app id's window class, never by title: a browser tab or helper window
-    # titled "eBIRForms" must never be the one resized. A pid match would be closer still,
+    # titled "Buwiz Forms" must never be the one resized. A pid match would be closer still,
     # but a Linux run launches through the nsh2404 container, where the X window carries the namespace pid
     # (_NET_WM_PID 129 while the host process is in the hundred thousands), so --pid can never match there.
     search = ["xdotool", "search", "--onlyvisible", "--classname", "dev.goldcoders.bir"]

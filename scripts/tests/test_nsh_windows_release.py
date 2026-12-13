@@ -18,6 +18,9 @@ class NshWindowsReleaseTests(unittest.TestCase):
         self.assertIn('workflow_call:', workflow)
         self.assertIn('nsh package --target windows', workflow)
         self.assertIn('actions/upload-artifact@v4', workflow)
+        script = (ROOT / 'scripts/package_nsh_windows.ps1').read_text()
+        self.assertIn('$generatedExeName', script)
+        self.assertIn("$iss.Replace($generatedExeName, 'eBIRForms.exe')", script)
         self.assertNotIn('contents: write', workflow)
         self.assertNotIn('gh-release', workflow)
         self.assertNotIn('bir-shell', workflow)
@@ -59,7 +62,7 @@ class NshWindowsReleaseTests(unittest.TestCase):
             out = scratch / 'out'
             for version, tag, app_version, app_id, error in cases:
                 with self.subTest(version=version, tag=tag, app_version=app_version, app_id=app_id):
-                    config.write_text(json.dumps({'version': version, 'id': 'demo.id'}), encoding='utf-8')
+                    config.write_text(json.dumps({'name': 'eBIRForms', 'version': version, 'id': 'demo.id'}), encoding='utf-8')
                     app.write_text(json.dumps({'version': app_version, 'id': app_id}), encoding='utf-8')
                     result = subprocess.run(
                         ['pwsh', '-NoProfile', '-File', str(script), '-PackageRoot', str(package), '-OutDir', str(out)],
@@ -94,8 +97,10 @@ class NshWindowsReleaseTests(unittest.TestCase):
     def test_msi_has_new_per_user_identity_and_distinct_install_directory(self):
         ns = {'w': 'http://schemas.microsoft.com/wix/2006/wi'}
         product = ET.parse(ROOT / 'packaging/windows/nsh.wxs').find('w:Product', ns)
+        self.assertEqual(product.attrib['Name'], 'Buwiz Forms')
         self.assertNotEqual(product.attrib['UpgradeCode'], 'e8a5f36b-9c17-4e62-9721-a1b2c3d4e5f6')
         self.assertEqual(product.find('w:Package', ns).attrib['InstallScope'], 'perUser')
+        self.assertIsNotNone(product.find('.//w:Shortcut[@Name="Buwiz Forms (MSI)"]', ns))
         self.assertIsNotNone(product.find('.//w:Directory[@Id="LocalAppDataFolder"]', ns))
         self.assertIsNotNone(product.find('.//w:Directory[@Id="INSTALLDIR"][@Name="eBIRForms MSI"]', ns))
         self.assertIsNotNone(product.find('.//w:RegistryValue[@Root="HKCU"][@KeyPath="yes"]', ns))

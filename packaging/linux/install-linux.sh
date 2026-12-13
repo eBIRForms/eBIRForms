@@ -82,7 +82,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
     rm -f "$HOME/.local/share/applications/dev.goldcoders.bir.desktop"
     rm -f "$HOME/.local/share/icons/hicolor/512x512/apps/dev.goldcoders.bir.png"
     rm -rf "$HOME/.local/share/ebirforms"
-    echo "Removed eBIRForms."
+    echo "Removed Buwiz Forms."
     exit 0
 fi
 
@@ -97,7 +97,7 @@ if [ -z "$APP_VERSION" ]; then
         exit 1
     }
     APP_VERSION=$(curl -fsSL "$RELEASE_API" | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-    [ -n "$APP_VERSION" ] || { echo "Could not resolve the latest eBIRForms release tag" >&2; exit 1; }
+    [ -n "$APP_VERSION" ] || { echo "Could not resolve the latest Buwiz Forms release tag" >&2; exit 1; }
 fi
 APP_VERSION=${APP_VERSION#v}
 case "$APP_VERSION" in
@@ -197,7 +197,7 @@ install_tarball() {
     sed "s|^Exec=.*|Exec=\"$install_root/eBIRForms\"|" \
         "$install_root/dev.goldcoders.bir.desktop" > "$HOME/.local/share/applications/dev.goldcoders.bir.desktop"
     cp "$install_root/dev.goldcoders.bir.png" "$HOME/.local/share/icons/hicolor/512x512/apps/dev.goldcoders.bir.png"
-    echo "Installed eBIRForms to $install_root"
+    echo "Installed Buwiz Forms to $install_root"
     echo "Add $bin_dir to PATH if it is not already present."
 }
 

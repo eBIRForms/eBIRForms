@@ -118,7 +118,7 @@ With the mock running in one terminal:
 ```sh
 just mock-bir-app ~/BuwizMock/bir_data.db
 # another install location:
-just mock-bir-app ~/BuwizMock/bir_data.db /Applications/eBIRForms.app
+just mock-bir-app ~/BuwizMock/bir_data.db "/Applications/Buwiz Forms.app"
 ```
 
 The recipe refuses a database inside the app's data folder, refuses a mock
@@ -132,7 +132,7 @@ BIR_DATABASE_PATH=~/BuwizMock/bir_data.db \
 BIR_SFTP_HOST=127.0.0.1 BIR_SFTP_PORT=2222 \
 BIR_SFTP_USERNAME=mock-filer BIR_SFTP_PASSWORD=mock-password-not-a-bir-secret \
 BIR_SFTP_HOST_KEY_SHA256=<fingerprint the mock printed> \
-/Applications/eBIRForms.app/Contents/MacOS/eBIRForms
+"/Applications/Buwiz Forms.app/Contents/MacOS/eBIRForms"
 ```
 
 Then queue a return as usual. The mock prints the connection, the login and
@@ -158,7 +158,7 @@ BIR**, and the worker starts at launch, before you can check. Prefer
 `just mock-bir-app`. If you still want it, with the app quit:
 
 ```sh
-PLIST=/Applications/eBIRForms.app/Contents/Info.plist
+PLIST="/Applications/Buwiz Forms.app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :LSEnvironment dict" "$PLIST"
 /usr/libexec/PlistBuddy -c "Add :LSEnvironment:BIR_DATABASE_PATH string $HOME/BuwizMock/bir_data.db" "$PLIST"
 /usr/libexec/PlistBuddy -c "Add :LSEnvironment:BIR_SFTP_HOST string 127.0.0.1" "$PLIST"
@@ -167,8 +167,8 @@ PLIST=/Applications/eBIRForms.app/Contents/Info.plist
 /usr/libexec/PlistBuddy -c "Add :LSEnvironment:BIR_SFTP_PASSWORD string mock-password-not-a-bir-secret" "$PLIST"
 /usr/libexec/PlistBuddy -c "Add :LSEnvironment:BIR_SFTP_HOST_KEY_SHA256 string <fingerprint>" "$PLIST"
 # Editing Info.plist breaks the signature: sign again, as `just _package-mac` does.
-codesign --force --options runtime --entitlements entitlements.dev.plist --sign - /Applications/eBIRForms.app
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/eBIRForms.app
+codesign --force --options runtime --entitlements entitlements.dev.plist --sign - "/Applications/Buwiz Forms.app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/Buwiz Forms.app"
 ```
 
 The new signature can make macOS ask once whether the app may use its

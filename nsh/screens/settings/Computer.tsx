@@ -71,7 +71,7 @@ export function ComputerSection(props: { rows: string[] }) {
       <If when={has("hotkey")}>
         <Labeled label="Shortcuts">
           <Card testID="settings-hotkey">
-            <SettingRow testID="settings-hotkey-row" title="Global show hotkey" hint="Shows or hides eBIRForms from any app">
+            <SettingRow testID="settings-hotkey-row" title="Global show hotkey" hint="Shows or hides Buwiz Forms from any app">
               <ShortcutRecorder
                 testID="settings-hotkey-recorder"
                 label="Global show hotkey"
@@ -94,7 +94,7 @@ export function ComputerSection(props: { rows: string[] }) {
       </If>
       <If when={has("version")}>
         <View class="w-full">
-          <Text testID="settings-version" variant="meta" tone="fg3">{`eBIRForms ${info().app_version ?? ""}`.trim()}</Text>
+          <Text testID="settings-version" variant="meta" tone="fg3">{`Buwiz Forms ${info().app_version ?? ""}`.trim()}</Text>
         </View>
       </If>
     </>

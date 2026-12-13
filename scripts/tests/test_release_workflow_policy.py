@@ -213,6 +213,8 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         self.assertIn('xcrun stapler validate "$DMG"', script)
         self.assertIn('spctl --assess --type execute --verbose=2 "$APP"', script)
         self.assertIn("nsh package --target macos --arch universal", script)
+        self.assertIn('Set :CFBundleExecutable eBIRForms', script)
+        self.assertIn('ARCHIVE_BASE="eBIRForms-$VERSION"', script)
         self.assertIn('"$APP/Contents/Resources/AppIcon.icns"', script)
         self.assertIn(
             "codesign --verify --deep --strict --verbose=2 \"$APP\"", script

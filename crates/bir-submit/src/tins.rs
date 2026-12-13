@@ -803,7 +803,7 @@ pub enum AddTinError {
     #[error("Too many tries. Try again in {}.", minutes(.retry_after))]
     RateLimited { retry_after: i64 },
     /// `bad_request`: the server could not read what the app sent.
-    #[error("Buwiz could not read this request. Update eBIRForms and try again.")]
+    #[error("Buwiz could not read this request. Update Buwiz Forms and try again.")]
     BadRequest,
     /// `403` (`insufficient_scope`): a sign-in that is not the BIR app's.
     #[error("This sign-in cannot add TINs. Sign out of Buwiz and sign in again.")]
@@ -2262,7 +2262,7 @@ mod tests {
                 "bad_request",
                 None,
                 AddTinError::BadRequest,
-                "Buwiz could not read this request. Update eBIRForms and try again.",
+                "Buwiz could not read this request. Update Buwiz Forms and try again.",
                 false,
             ),
             (

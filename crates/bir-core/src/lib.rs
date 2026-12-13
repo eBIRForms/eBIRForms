@@ -1,7 +1,7 @@
 #![allow(clippy::collapsible_if)]
 //! # bir-core
 //!
-//! Core library for the BIR eBIRForms replacement.
+//! Core library for Buwiz Forms.
 //!
 //! This crate provides all business logic for Philippine tax return filing:
 //! - BIR pseudo-XML format parsing and generation

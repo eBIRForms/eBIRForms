@@ -50,14 +50,14 @@ test("desktop: the first-app retry action is listed for the owner but never for 
   const owner = await open(ENTRY, { ...WIDE, ...asking() });
   await owner.waitFor("id:sidebar");
   await owner.keyboard.press("mod+k");
-  await owner.waitFor("text:Look again for data from the first eBIRForms app");
+  await owner.waitFor("text:Look again for data from the first Buwiz Forms app");
 
   const client = await open(ENTRY, { ...WIDE, ...asking({ client: true }) });
   await client.waitFor("id:sidebar");
   await client.keyboard.press("mod+k");
   await client.waitFor("id:palette-input");
   expect(client.texts()).toContain("Toggle sidebar");
-  expect(client.texts()).not.toContain("Look again for data from the first eBIRForms app");
+  expect(client.texts()).not.toContain("Look again for data from the first Buwiz Forms app");
 });
 
 test("desktop: the arrows move the highlight, a page runs, a form opens the start-a-return dialog, the dev kit is listed", async () => {

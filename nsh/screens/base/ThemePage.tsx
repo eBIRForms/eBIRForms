@@ -140,7 +140,7 @@ export function ThemePage() {
       <Scroll testID="page-scroll" class="flex-1" contentClass="items-center p-4 wide:p-6">
         <View class="w-full gap-4" style={{ maxWidth: SIZE.contentMax }}>
           <View class="gap-1">
-            <Text class="text-page font-semibold text-foreground">eBIRForms base</Text>
+            <Text class="text-page font-semibold text-foreground">Buwiz Forms base</Text>
             <Text class="text-body text-muted-foreground">{env()}</Text>
           </View>
 
