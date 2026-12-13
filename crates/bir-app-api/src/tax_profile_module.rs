@@ -1422,6 +1422,38 @@ struct DrainStep {
 /// or account row is gone drop out here. A rename rides with the write only
 /// while the row is unverified, and only when it differs from what the
 /// account already has; `trade_name` is never sent.
+/// How long a row waits before its next try: two seconds doubling per
+/// failed attempt, capped at an hour. The clock is the row's own queue time,
+/// so a fresh edit is a fresh try while a row that keeps failing backs off
+/// instead of hammering every drain.
+fn backoff_wait(attempts: i64) -> i64 {
+    let shift = attempts.clamp(0, 9) as u32;
+    2i64.saturating_mul(1i64.checked_shl(shift).unwrap_or(512)).min(3600)
+}
+
+fn row_backoff_ready(
+    db: &Database,
+    tin: &str,
+    enqueued_at: &str,
+    now: chrono::NaiveDateTime,
+) -> bool {
+    let attempts: i64 = db
+        .connection()
+        .query_row(
+            "SELECT attempts FROM details_outbox WHERE tin = ?1",
+            [tin],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    if attempts == 0 {
+        return true;
+    }
+    let Ok(queued) = chrono::NaiveDateTime::parse_from_str(enqueued_at, "%Y-%m-%d %H:%M:%S") else {
+        return true;
+    };
+    now >= queued + chrono::Duration::seconds(backoff_wait(attempts))
+}
+
 fn drain_step_read(
     db: &Database,
     suppress_names: &std::collections::BTreeSet<String>,
@@ -1429,7 +1461,11 @@ fn drain_step_read(
     use bir_core::account_details as ad;
     let rows =
         ad::outbox_list(db.connection()).map_err(|error| HostError::new(error.to_string()))?;
+    let now = chrono::Utc::now().naive_utc();
     for (tin, values, base_version, payload_json, enqueued_at) in rows {
+        if !row_backoff_ready(db, &tin, &enqueued_at, now) {
+            continue;
+        }
         let memory = ad::memory_read(db.connection(), &tin)
             .map_err(|error| HostError::new(error.to_string()))?;
         let Some(memory) = memory else {
@@ -1514,7 +1550,47 @@ fn drain_answer_written(
     if !step.refusals.is_empty() {
         bir_core::account_details_sync::add_refusal_notice(conn, &step.tin, &step.refusals)?;
     }
-    ad::outbox_drop_if_unchanged(conn, &step.tin, &step.queued_payload_json, &step.queued_at)
+    ad::outbox_drop_if_unchanged(conn, &step.tin, &step.queued_payload_json, &step.queued_at)?;
+    // A row that survived the drop carries an edit saved while this write
+    // was in flight. Its payload is newer than what went up, but the version
+    // it builds on is the one just answered: without the rebase the next PUT
+    // would offer the stale base version and conflict for certain.
+    ad::outbox_rebase(conn, &step.tin, answer_version)?;
+    Ok(())
+}
+
+/// What the root last agreed with the account for the type and the birth
+/// date: the head-office memory first, else the lowest branch's — the same
+/// order merge_rows_for_root reads the server's rows in. A branch row's own
+/// memory never speaks for the taxpayer's type.
+fn root_memory_type_birth(
+    conn: &rusqlite::Connection,
+    tin: &str,
+) -> Option<(Option<String>, Option<String>)> {
+    let root = &tin[..tin.len().min(9)];
+    let rows: Vec<(String, String)> = conn
+        .prepare("SELECT tin, base_json FROM details_sync WHERE substr(tin, 1, 9) = ?1 ORDER BY tin")
+        .ok()?
+        .query_map([root], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .ok()?
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let mut ordered = rows;
+    ordered.sort_by(|a, b| {
+        let a_head = bir_core::tax_profile::is_head_office_code(&a.0[9..]);
+        let b_head = bir_core::tax_profile::is_head_office_code(&b.0[9..]);
+        b_head.cmp(&a_head).then_with(|| a.0.cmp(&b.0))
+    });
+    for (_, base_json) in ordered {
+        let Ok(value) = serde_json::from_str::<Value>(&base_json) else {
+            continue;
+        };
+        let base = bir_core::account_details::values_from_json(&value);
+        if base.taxpayer_type.is_some() || base.birth_date.is_some() {
+            return Some((base.taxpayer_type, base.birth_date));
+        }
+    }
+    None
 }
 
 /// The drain: one versioned PUT per queued profile, oldest first, never on
@@ -1536,6 +1612,10 @@ async fn drain_details_outbox(
     let mut bad_field_retries = 0u32;
     for _ in 0..40 {
         if !ignore_epoch && crate::session::snapshot().epoch != epoch {
+            return;
+        }
+        let not_before = DETAILS_DRAIN_NOT_BEFORE.load(std::sync::atomic::Ordering::SeqCst);
+        if not_before > 0 && chrono::Utc::now().timestamp() < not_before {
             return;
         }
         let step = {
@@ -1578,8 +1658,18 @@ async fn drain_details_outbox(
                 if conflict_retries > 2 {
                     return;
                 }
-                let server = ad::values_from_json(&current);
-                match bir_core::account_details_sync::merge_one_row(
+                let mut server = ad::values_from_json(&current);
+                // The type and the birth date are the taxpayer's, written to
+                // every row: a branch row's own details can be stale beside
+                // the root's. Measure both against what the root last agreed
+                // (the head-office memory first, else the lowest branch), as
+                // merge_rows_for_root does, or a branch could flip the type.
+                let root_agreed = root_memory_type_birth(room.connection(), &step.tin);
+                if let Some((agreed_type, agreed_birth)) = root_agreed.clone() {
+                    server.taxpayer_type = agreed_type;
+                    server.birth_date = agreed_birth;
+                }
+                match bir_core::account_details_sync::merge_one_row_with_type_base(
                     room.connection(),
                     &step.tin,
                     &step.row_id,
@@ -1587,6 +1677,7 @@ async fn drain_details_outbox(
                     &server,
                     step.registered_name.as_deref(),
                     step.row_state.as_deref(),
+                    root_agreed,
                 ) {
                     Ok(true) => {}
                     Ok(false) => {
@@ -1608,6 +1699,20 @@ async fn drain_details_outbox(
                 if bad_field_retries > 2 {
                     return;
                 }
+                if field == "registered_name" {
+                    // The name is outside the swapped eight: refusing it must
+                    // not loop the same payload forever. The rename leaves
+                    // the write for the rest of this drain, the refusal is
+                    // recorded beside the values, and the row keeps what the
+                    // account can take.
+                    suppress_names.insert(step.tin.clone());
+                    let _ = bir_core::account_details_sync::add_refusal_notice(
+                        room.connection(),
+                        &step.tin,
+                        &[(field, "the name stays as the account has it".to_owned())],
+                    );
+                    continue;
+                }
                 let memory = ad::memory_read(room.connection(), &step.tin).ok().flatten();
                 if let Some(memory) = memory {
                     let mut values = step.payload_values.clone();
@@ -1626,8 +1731,19 @@ async fn drain_details_outbox(
                     swap!(email);
                     swap!(line_of_business);
                     swap!(birth_date);
-                    let _ =
-                        ad::outbox_upsert(room.connection(), &step.tin, &values, step.base_version);
+                    // A refusal that swaps nothing must never re-queue the
+                    // payload just refused: the same write would come back
+                    // the same way until the retries run out, every drain.
+                    if values != step.payload_values {
+                        let _ = ad::outbox_upsert(
+                            room.connection(),
+                            &step.tin,
+                            &values,
+                            step.base_version,
+                        );
+                    } else {
+                        let _ = ad::outbox_attempt(room.connection(), &step.tin);
+                    }
                     let _ = bir_core::account_details_sync::add_refusal_notice(
                         room.connection(),
                         &step.tin,
@@ -1642,7 +1758,17 @@ async fn drain_details_outbox(
                 let _ = ad::outbox_drop(room.connection(), &step.tin);
                 let _ = ad::memory_drop(room.connection(), &step.tin);
             }
-            Err(DetailsError::RateLimited(_)) => return,
+            Err(DetailsError::RateLimited(retry_after)) => {
+                // The server's own clock: no write until its Retry-After has
+                // passed, however often saves and syncs kick the drain. A
+                // missing header holds the drain off for a minute.
+                let wait = retry_after.unwrap_or(60).max(1);
+                DETAILS_DRAIN_NOT_BEFORE.store(
+                    chrono::Utc::now().timestamp() + wait,
+                    std::sync::atomic::Ordering::SeqCst,
+                );
+                return;
+            }
             Err(_) => {
                 let _ = ad::outbox_attempt(room.connection(), &step.tin);
                 return;
@@ -1651,13 +1777,27 @@ async fn drain_details_outbox(
     }
 }
 
+/// One drain at a time, whatever the trigger count: two drains would race
+/// the same outbox row into two PUTs of one version, the loser certain to
+/// conflict. The flag is process-wide because the room is.
+static DETAILS_DRAIN_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The instant a 429's Retry-After ends, process-wide: a drain that started
+/// before it ends starts no write. Seconds since the epoch, zero for none.
+static DETAILS_DRAIN_NOT_BEFORE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+
 /// Kick the drain after a save queued a write. Best-effort beside the save
 /// itself: a failure here never fails the edit, and the next sync retries.
 fn kick_details_drain() {
+    if DETAILS_DRAIN_ACTIVE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     let Ok((snap, room)) = account_room_snapshot() else {
+        DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
         return;
     };
     let Ok(submitter) = account_submitter() else {
+        DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
         return;
     };
     let epoch = snap.epoch;
@@ -1678,20 +1818,25 @@ fn kick_details_drain() {
         )
     });
     if crate::cloud_account::spawn_account("buwiz-details-drain", move || {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .map_err(|error| HostError::new(error.to_string()))?;
-        let drain = drain_details_outbox(submitter, room, epoch, owner_key);
-        if let Some(context) = context {
-            runtime.block_on(bir_core::account_session::SEND_CONTEXT.scope(context, drain));
-        } else {
-            runtime.block_on(drain);
-        }
-        Ok(HostValue::Null)
+        let outcome = (|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|error| HostError::new(error.to_string()))?;
+            let drain = drain_details_outbox(submitter, room, epoch, owner_key);
+            if let Some(context) = context {
+                runtime.block_on(bir_core::account_session::SEND_CONTEXT.scope(context, drain));
+            } else {
+                runtime.block_on(drain);
+            }
+            Ok(HostValue::Null)
+        })();
+        DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
+        outcome
     })
     .is_err()
     {
+        DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
         tracing::warn!("Account details drain could not start; the next sync retries");
     }
 }
@@ -6089,6 +6234,79 @@ mod tests {
         });
     }
 
+    /// The type and the birth date are the taxpayer's: the drain's conflict
+    /// merge measures them against the root's agreed memory (head office
+    /// first), never the branch row's own stale details, or a branch could
+    /// flip the root's type back.
+    #[test]
+    fn the_conflict_merge_takes_the_type_from_the_root_not_the_branch() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        // The root agreed corporation on the head office; the branch's memory
+        // is the stale individual both devices started from.
+        let head = ad::DetailsValues {
+            taxpayer_type: Some("corporation".to_owned()),
+            birth_date: None,
+            ..Default::default()
+        };
+        ad::memory_write(conn, "12345678800000", Some("row-head"), 3, &head).unwrap();
+        let branch = ad::DetailsValues {
+            taxpayer_type: Some("individual".to_owned()),
+            birth_date: Some("1990-01-02".to_owned()),
+            ..Default::default()
+        };
+        ad::memory_write(conn, "12345678800001", Some("row-branch"), 2, &branch).unwrap();
+        let (agreed_type, agreed_birth) =
+            root_memory_type_birth(conn, "12345678800001").expect("the root remembers a type");
+        assert_eq!(agreed_type.as_deref(), Some("corporation"));
+        assert_eq!(agreed_birth, None, "a corporation carries no birth date");
+    }
+
+    /// The backoff: a row that never failed is ready at once; after a failed
+    /// attempt it waits out the doubling delay counted from its queue time.
+    #[test]
+    fn a_failed_row_backs_off_and_a_fresh_edit_retries_at_once() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params!["12345678800000", r#"{"full_name": "AlphaServices"}"#],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        ad::memory_write(conn, "12345678800000", Some("row-1"), 1, &values).unwrap();
+        ad::outbox_upsert(conn, "12345678800000", &values, 1).unwrap();
+        let suppress = std::collections::BTreeSet::new();
+        assert!(
+            drain_step_read(&db, &suppress).unwrap().is_some(),
+            "a row that never failed reads at once"
+        );
+
+        // One failure: the row waits out its backoff instead of reading again.
+        ad::outbox_attempt(conn, "12345678800000").unwrap();
+        assert!(
+            drain_step_read(&db, &suppress).unwrap().is_none(),
+            "a failed row backs off"
+        );
+
+        // A fresh edit re-queues with a new queue time, but the attempts stay,
+        // so the wait is still measured; once it passes the row reads again.
+        conn.execute(
+            "UPDATE details_outbox SET enqueued_at = datetime('now', '-10 seconds')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            drain_step_read(&db, &suppress).unwrap().is_some(),
+            "the row reads again once its backoff has passed"
+        );
+    }
+
     /// An edit saved while its write is in flight re-queues the row, so the
     /// answer's drop must not take the new payload with it: the row survives
     /// with the newer values and is the next write the drain sends.
@@ -6133,6 +6351,10 @@ mod tests {
             "the in-flight edit's row survives the answer"
         );
         assert_eq!(rows[0].1.zip_code.as_deref(), Some("1112"));
+        assert_eq!(
+            rows[0].2, 2,
+            "a kept row builds on the version just answered, or its next PUT conflicts for certain"
+        );
 
         // The loop reads it next, and its answer drops the row for good.
         let step = drain_step_read(&db, &suppress)
