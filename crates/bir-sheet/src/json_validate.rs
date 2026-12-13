@@ -46,6 +46,100 @@ fn collect_input_id(
     }
 }
 
+fn non_negative_number(value: &Value, path: &str) -> Result<(), String> {
+    match value.as_f64() {
+        Some(number) if number.is_finite() && number >= 0.0 => Ok(()),
+        _ => Err(format!("{path}: expected a non-negative finite number")),
+    }
+}
+
+fn validate_text_cross_fields(
+    text: &serde_json::Map<String, Value>,
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    let anchor = text.get("anchor").and_then(Value::as_str);
+    if anchor == Some("middle") {
+        let Some((y, h, anchor_y)) = text
+            .get("y")
+            .and_then(Value::as_f64)
+            .zip(text.get("h").and_then(Value::as_f64))
+            .zip(text.get("anchor_y").and_then(Value::as_f64))
+            .map(|((y, h), anchor_y)| (y, h, anchor_y))
+        else {
+            return;
+        };
+        let w = text.get("w").and_then(Value::as_f64).unwrap_or(0.0);
+        if w <= 0.0 || h <= 0.0 {
+            errors.push(format!(
+                "{path}: a middle text anchor requires a positive content box"
+            ));
+        } else if (anchor_y - (y + h / 2.0)).abs() > 0.01 {
+            errors.push(format!(
+                "{path}: middle anchor_y {anchor_y} is not the box vertical midpoint {}",
+                y + h / 2.0
+            ));
+        }
+    }
+    let clip = text.get("clip").and_then(Value::as_bool).unwrap_or(false);
+    let w = text.get("w").and_then(Value::as_f64).unwrap_or(0.0);
+    let h = text.get("h").and_then(Value::as_f64).unwrap_or(0.0);
+    if clip && (w <= 0.0 || h <= 0.0) {
+        errors.push(format!(
+            "{path}: clipped text requires a positive layout box"
+        ));
+    }
+}
+
+fn validate_transformed_page_bounds(
+    page: &serde_json::Map<String, Value>,
+    paper_width: Option<f64>,
+    paper_height: Option<f64>,
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    let (Some(page_width), Some(page_height), Some(paper_width), Some(paper_height)) = (
+        page.get("width").and_then(Value::as_f64),
+        page.get("height").and_then(Value::as_f64),
+        paper_width,
+        paper_height,
+    ) else {
+        return;
+    };
+    if !(page_width > 0.0 && page_height > 0.0 && paper_width > 0.0 && paper_height > 0.0) {
+        return;
+    }
+    let identity = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+    let transform: Vec<f64> = page
+        .get("transform")
+        .and_then(Value::as_array)
+        .map(|values| values.iter().filter_map(Value::as_f64).collect())
+        .unwrap_or_else(|| identity.to_vec());
+    if transform.len() != 6 {
+        return;
+    }
+    let tolerance = 0.25;
+    for (x, y) in [
+        (0.0, 0.0),
+        (page_width, 0.0),
+        (0.0, page_height),
+        (page_width, page_height),
+    ] {
+        let paper_x = transform[0] * x + transform[2] * y + transform[4];
+        let paper_y = transform[1] * x + transform[3] * y + transform[5];
+        if paper_x < -tolerance
+            || paper_y < -tolerance
+            || paper_x > paper_width + tolerance
+            || paper_y > paper_height + tolerance
+        {
+            errors.push(format!(
+                "{path}: transformed page bounds fall outside the paper at corner ({x}, {y}) -> ({paper_x}, {paper_y})"
+            ));
+            return;
+        }
+    }
+}
+
 fn validate_cell(
     cell: &Value,
     path: &str,
@@ -94,6 +188,52 @@ fn validate_cell(
         .get("comb_slots")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
+    let field_kind = cell_object.get("field_kind").and_then(Value::as_str);
+    let input_count = cell_object
+        .get("inputs")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    let slot_input_count = cell_object
+        .get("comb_slots")
+        .and_then(Value::as_array)
+        .map_or(0, |slots| {
+            slots
+                .iter()
+                .filter(|slot| slot.get("input").is_some_and(|input| !input.is_null()))
+                .count()
+        });
+    if input_count > 0 && field_kind.is_none() {
+        errors.push(format!(
+            "{path}: a cell with inputs must have a fillable field_kind"
+        ));
+    }
+    match field_kind {
+        Some("comb") => {
+            if cell_object.get("comb").is_none_or(Value::is_null) {
+                errors.push(format!("{path}: comb field_kind requires comb geometry"));
+            }
+            if slot_count == 0 {
+                errors.push(format!("{path}: comb field_kind requires comb_slots"));
+            }
+        }
+        Some("text")
+            if cell_object.get("comb").is_some_and(|comb| !comb.is_null()) || slot_count != 0 =>
+        {
+            errors.push(format!(
+                "{path}: text field_kind cannot have comb geometry or comb_slots"
+            ));
+        }
+        Some("text") => {}
+        None => {
+            if cell_object.get("comb").is_some_and(|comb| !comb.is_null()) {
+                errors.push(format!("{path}: comb geometry requires comb field_kind"));
+            }
+            if slot_input_count > 0 {
+                errors.push(format!("{path}: comb slot inputs require comb field_kind"));
+            }
+        }
+        _ => {}
+    }
     if let Some(comb) = cell_object.get("comb").filter(|value| !value.is_null()) {
         match comb.get("capacity").and_then(Value::as_u64) {
             Some(capacity) if capacity != slot_count as u64 => errors.push(format!(
@@ -240,6 +380,24 @@ pub(crate) fn validate_sheet_value(value: &Value) -> Result<(), String> {
                 errors.push(error);
             }
         }
+        if let Some(value) = paper.get("content_bottom")
+            && let Err(error) = non_negative_number(value, &format!("{paper_path}.content_bottom"))
+        {
+            errors.push(error);
+        }
+        let paper_width = paper.get("width").and_then(Value::as_f64);
+        let paper_height = paper.get("height").and_then(Value::as_f64);
+        let content_bottom = paper
+            .get("content_bottom")
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0);
+        if paper.get("flow").and_then(Value::as_bool) == Some(true)
+            && (content_bottom <= 0.0 || paper_height.is_some_and(|height| content_bottom > height))
+        {
+            errors.push(format!(
+                "{paper_path}: flow requires 0 < content_bottom <= paper height"
+            ));
+        }
         if let Some(pages) = paper.get("pages").and_then(Value::as_array) {
             if pages.is_empty() {
                 errors.push(format!("{paper_path}.pages: empty"));
@@ -256,6 +414,13 @@ pub(crate) fn validate_sheet_value(value: &Value) -> Result<(), String> {
                         errors.push(error);
                     }
                 }
+                validate_transformed_page_bounds(
+                    page,
+                    paper_width,
+                    paper_height,
+                    &page_path,
+                    &mut errors,
+                );
                 if let Some(rules) = page.get("rules").and_then(Value::as_array) {
                     for (rule_index, rule) in rules.iter().enumerate() {
                         let rule_path = format!("{page_path}.rules[{rule_index}]");
@@ -289,6 +454,15 @@ pub(crate) fn validate_sheet_value(value: &Value) -> Result<(), String> {
                 }
                 if let Some(captions) = page.get("captions").and_then(Value::as_array) {
                     for (index, caption) in captions.iter().enumerate() {
+                        if let Ok(caption_object) =
+                            object(caption, &format!("{page_path}.captions[{index}]"))
+                        {
+                            validate_text_cross_fields(
+                                caption_object,
+                                &format!("{page_path}.captions[{index}]"),
+                                &mut errors,
+                            );
+                        }
                         if let Some(id) = caption
                             .get("id")
                             .and_then(Value::as_str)

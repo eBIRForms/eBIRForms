@@ -38,6 +38,7 @@ fn caption() -> TextData {
         word_spacing: 0.2,
         line_height: 9.6,
         wrap: false,
+        clip: false,
     }
 }
 
@@ -151,6 +152,7 @@ fn value_run() -> TextData {
         word_spacing: 0.0,
         line_height: 9.0,
         wrap: true,
+        clip: true,
     }
 }
 
@@ -196,6 +198,8 @@ fn tiny_sheet_lays_out_to_known_ops() {
     assert_eq!(caption_op.face, "Arimo");
     assert_eq!(caption_op.size, 8.0);
     assert_eq!(caption_op.x, 20.0);
+    assert_eq!(caption_op.box_y, 30.0);
+    assert!(!caption_op.clip);
     assert_eq!(caption_op.anchor_y, 38.0);
     assert_eq!(caption_op.anchor, TextAnchor::Baseline);
     assert_eq!(caption_op.pivot, [20.0, 30.0]);
@@ -219,6 +223,8 @@ fn tiny_sheet_lays_out_to_known_ops() {
     assert_eq!(value.text, "JUANA");
     assert_eq!(value.size, 7.5);
     assert_eq!(value.x, 90.0);
+    assert_eq!(value.box_y, 51.0);
+    assert!(value.clip);
     assert_eq!(value.anchor_y, 56.0);
     assert_eq!(value.anchor, TextAnchor::Middle);
     assert_eq!(value.pivot, [90.0, 56.0]);
@@ -340,8 +346,8 @@ fn strip_text() -> TextData {
         text: "TEST".to_owned(),
         x: 0.0,
         y: 0.0,
-        w: 0.0,
-        h: 0.0,
+        w: PAPER_WIDTH_PT,
+        h: 9.0,
         face: "Arimo".to_owned(),
         size: 7.0,
         weight: 700,
@@ -356,6 +362,7 @@ fn strip_text() -> TextData {
         word_spacing: 0.0,
         line_height: 9.0,
         wrap: false,
+        clip: false,
     }
 }
 
@@ -708,6 +715,185 @@ fn pdf_style_painter_flips_y_down_contract_coordinates() {
     assert_eq!(painter.flipped_y, Some(841.89 - 29.0));
 }
 
+#[test]
+fn baseline_boxed_run_carries_box_top_and_clip_validation_errors() {
+    let mut baseline_boxed = filled_tiny();
+    baseline_boxed.papers[0].pages[0].cells[0].runs[0]
+        .text
+        .anchor = TextAnchor::Baseline;
+    let pages = layout(&baseline_boxed).expect("boxed baseline layout");
+    let Op::Text(op) = &pages[0].ops[4] else {
+        panic!("last op is the filled value")
+    };
+    assert_eq!(op.box_y, 51.0);
+    assert!(op.clip);
+
+    let mut invalid = filled_tiny();
+    let text = &mut invalid.papers[0].pages[0].cells[0].runs[0].text;
+    text.w = 0.0;
+    text.h = 0.0;
+    text.clip = true;
+    text.anchor = TextAnchor::Baseline;
+    let error = layout(&invalid).expect_err("clipped zero box is invalid");
+    assert!(matches!(error, SheetDataError::Validation(_)));
+}
+
+#[test]
+fn unclipped_centred_text_uses_its_layout_box_and_justify_stays_left() {
+    let pages = layout(&filled_with_strips()).expect("strip layout");
+    let Op::Text(strip) = pages[0].ops.last().expect("strip text op") else {
+        panic!("overlay op is text")
+    };
+    assert_eq!(strip.align, TextAlign::Center);
+    assert_eq!(strip.x, PAPER_WIDTH_PT / 2.0);
+    assert_eq!(strip.w, PAPER_WIDTH_PT);
+    assert_eq!(strip.h, 9.0);
+    assert_eq!(strip.box_y, 0.0);
+    assert!(!strip.clip);
+
+    let mut justified = value_run();
+    justified.align = TextAlign::Justify;
+    justified.wrap = true;
+    let mut filled = filled_tiny();
+    filled.papers[0].pages[0].cells[0].runs[0].text = justified;
+    let pages = layout(&filled).expect("justified layout");
+    let Op::Text(op) = &pages[0].ops[4] else {
+        panic!("last op is the filled value")
+    };
+    assert_eq!(op.align, TextAlign::Justify);
+    assert_eq!(op.x, 41.0);
+    assert!(op.clip);
+}
+
+fn expect_sheet_validation_error(sheet: &SheetData) -> String {
+    let json = sheet.to_json().expect("serialize invalid sheet");
+    match SheetData::from_json(&json).expect_err("sheet must be invalid") {
+        SheetDataError::Validation(error) => error,
+        other => panic!("expected validation error, got {other:?}"),
+    }
+}
+
+#[test]
+fn flow_content_bottom_cross_field_rules_are_validated() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].flow = true;
+    sheet.papers[0].content_bottom = 100.0;
+    SheetData::from_json(&sheet.to_json().expect("serialize flow sheet"))
+        .expect("positive in-paper content bottom is valid");
+
+    for bad_bottom in [0.0, -1.0, PAPER_HEIGHT_PT + 0.01] {
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].flow = true;
+        sheet.papers[0].content_bottom = bad_bottom;
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("content_bottom"),
+            "unexpected error for {bad_bottom}: {error}"
+        );
+    }
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].content_bottom = -0.01;
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("non-negative"), "{error}");
+}
+
+#[test]
+fn field_kind_agrees_with_comb_slots_and_inputs() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells[0].field_kind = None;
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("cell with inputs"), "{error}");
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells.push(comb_cell());
+    sheet.papers[0].pages[0].cells[1].field_kind = Some(FieldKind::Text);
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("text field_kind"), "{error}");
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells.push(comb_cell());
+    sheet.papers[0].pages[0].cells[1].comb = None;
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(
+        error.contains("comb field_kind requires comb geometry"),
+        "{error}"
+    );
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells.push(comb_cell());
+    sheet.papers[0].pages[0].cells[1].comb_slots.clear();
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(
+        error.contains("comb field_kind requires comb_slots"),
+        "{error}"
+    );
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells.push(comb_cell());
+    sheet.papers[0].pages[0].cells[1].field_kind = None;
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(
+        error.contains("comb geometry requires comb field_kind"),
+        "{error}"
+    );
+}
+
+#[test]
+fn middle_anchor_must_be_the_vertical_midpoint() {
+    let mut valid = tiny_sheet();
+    valid.papers[0].pages[0].captions[0] = value_run();
+    SheetData::from_json(&valid.to_json().expect("serialize"))
+        .expect("an exact vertical midpoint is valid");
+
+    let mut sheet = valid;
+    sheet.papers[0].pages[0].captions[0].anchor_y += 0.02;
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("vertical midpoint"), "{error}");
+}
+
+#[test]
+fn transformed_page_bounds_must_stay_on_the_paper() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].width = 612.0;
+    sheet.papers[0].pages[0].height = 936.0;
+    sheet.papers[0].pages[0].transform =
+        page_fit_transform(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, 612.0, 936.0).expect("folio transform");
+    SheetData::from_json(&sheet.to_json().expect("serialize folio sheet"))
+        .expect("612x936 folio fits A4 through the contract transform");
+
+    sheet.papers[0].pages[0].transform = IDENTITY_MATRIX;
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("outside the paper"), "{error}");
+}
+
+#[test]
+fn comb_slot_input_may_be_missing_in_schema_and_serde() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells.push(comb_cell());
+    sheet.writer_cells.joins.push(TextJoin {
+        writer_key: "tiny:tin".to_owned(),
+        html_ids: vec!["comb-cell".to_owned()],
+        catalog_id: None,
+        printed: None,
+        reason: None,
+    });
+    let mut value = serde_json::to_value(&sheet).expect("comb sheet value");
+    value["papers"][0]["pages"][0]["cells"][1]["comb_slots"][3]
+        .as_object_mut()
+        .expect("slot object")
+        .remove("input");
+    SheetData::from_json(&value.to_string()).expect("missing optional slot input parses");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    schema_validator(
+        &root
+            .join("schemas/sheet-data.schema.json")
+            .to_string_lossy(),
+    )
+    .validate(&value)
+    .expect("missing optional slot input matches schema");
+}
+
 fn schema_validator(path: &str) -> jsonschema::Validator {
     let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("schema file"))
         .expect("schema json");
@@ -743,6 +929,37 @@ fn sheet_schema_matches_serde_and_committed_sheets() {
     validator
         .validate(&value)
         .expect("tiny sheet matches schema");
+
+    let mut unkeyed = serde_json::to_value(tiny_sheet()).expect("sheet value");
+    unkeyed["papers"][0]["pages"][0]["cells"][0]["writer_key"] = Value::from("");
+    validator
+        .validate(&unkeyed)
+        .expect("an empty cell writer_key remains valid");
+    SheetData::from_json(&unkeyed.to_string()).expect("serde agrees");
+
+    let reject_both = |bad: &Value, label: &str| {
+        assert!(!validator.is_valid(bad), "schema rejects {label}");
+        assert!(
+            SheetData::from_json(&bad.to_string()).is_err(),
+            "serde validation rejects {label}"
+        );
+    };
+
+    let mut bad = value.clone();
+    bad["papers"][0]["pages"][0]["captions"][0]["w"] = Value::from(-1.0);
+    reject_both(&bad, "negative text width");
+    let mut bad = value.clone();
+    bad["papers"][0]["pages"][0]["captions"][0]["face"] = Value::from("");
+    reject_both(&bad, "empty text face");
+    let mut bad = value.clone();
+    bad["papers"][0]["pages"][0]["cells"][0]["id"] = Value::from("");
+    reject_both(&bad, "empty cell id");
+    let mut bad = value.clone();
+    bad["writer_cells"]["joins"][0]["writer_key"] = Value::from("");
+    reject_both(&bad, "empty join writer_key");
+    let mut bad = value.clone();
+    bad["papers"][0]["content_bottom"] = Value::from(-0.1);
+    reject_both(&bad, "negative content_bottom");
 
     let mut bad = value.clone();
     bad["papers"][0]["pages"][0]["captions"][0]["mid_y"] = Value::from(1.0);

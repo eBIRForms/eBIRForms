@@ -2,8 +2,20 @@ use std::env;
 use std::fs;
 use std::path::Path;
 
+#[allow(dead_code)]
+mod error {
+    include!("src/error.rs");
+}
+
+use error::SheetDataError;
+
 mod json_validate {
     include!("src/json_validate.rs");
+}
+
+#[allow(dead_code)]
+mod model {
+    include!("src/model.rs");
 }
 
 fn main() {
@@ -31,17 +43,15 @@ fn main() {
     for (slug, path) in entries {
         let text = fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-        let value: serde_json::Value = serde_json::from_str(&text)
-            .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()));
-        let found = value.get("schema_version").and_then(|value| value.as_u64());
-        if found != Some(1) {
+        let data = model::SheetData::from_json(&text)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        if data.slug != slug {
             panic!(
-                "{}: sheet data schema version {found:?}, expected 1",
-                path.display()
+                "{}: file name slug {slug:?} does not match sheet slug {:?}",
+                path.display(),
+                data.slug
             );
         }
-        json_validate::validate_sheet_value(&value)
-            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         let path = path.canonicalize().expect("canonical sheet path");
         let path = path
             .to_str()
