@@ -33,6 +33,8 @@ mod phone_android;
 #[cfg(target_os = "ios")]
 mod phone_ios;
 mod print;
+#[cfg(any(test, target_os = "macos"))]
+pub mod print_oracle;
 #[cfg(target_os = "android")]
 mod print_android;
 #[cfg(any(test, target_os = "android"))]

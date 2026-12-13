@@ -1388,6 +1388,17 @@ fn probe_pdf(path: &Path) -> Result<PdfProbe, String> {
     })
 }
 
+/// `probe_pdf` for the print oracle helper.
+pub(crate) fn probe_pdf_for_oracle(path: &Path) -> Result<PdfProbe, String> {
+    probe_pdf(path)
+}
+
+/// The whole text of the PDF at `path` as PDFKit reads it, for the print oracle helper.
+#[cfg(target_os = "macos")]
+pub(crate) fn pdf_text_for_oracle(path: &Path) -> String {
+    mac::pdf_text(path)
+}
+
 /// The text of a PDF's pages read through each font's `ToUnicode` map: the strings its pages show, in order, a line per
 /// text object. (WebView2's PDFs draw text in Type3 fonts whose maps lopdf's own text reader does not parse.)
 #[cfg(not(target_os = "macos"))]
@@ -1558,6 +1569,12 @@ fn parse_unicode_map(cmap: &str) -> UnicodeMap {
 /// The PDF of `html` (the document of a preview), made by the platform's web engine.
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 fn platform_pdf(_form: &str, html: &str, _root: PathBuf) -> Result<Vec<u8>, String> {
+    mac::make_pdf(html)
+}
+
+/// The WKWebView PDF of `html`, for the print oracle helper that services the main queue itself.
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+pub(crate) fn wkwebview_oracle_pdf(html: &str) -> Result<Vec<u8>, String> {
     mac::make_pdf(html)
 }
 
@@ -2991,9 +3008,26 @@ mod mac {
                     let _ = tx.send(false);
                     return;
                 };
-                let web: Retained<AnyObject> = msg_send![class, new];
                 let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height));
-                let _: () = msg_send![&web, setFrame: frame];
+                let Some(configuration_class) = AnyClass::get(c"WKWebViewConfiguration") else {
+                    let _ = tx.send(false);
+                    return;
+                };
+                let configuration_alloc: objc2::rc::Allocated<AnyObject> =
+                    msg_send![configuration_class, alloc];
+                let configuration: Option<Retained<AnyObject>> =
+                    msg_send![configuration_alloc, init];
+                let Some(configuration) = configuration else {
+                    let _ = tx.send(false);
+                    return;
+                };
+                let alloc: objc2::rc::Allocated<AnyObject> = msg_send![class, alloc];
+                let web: Option<Retained<AnyObject>> =
+                    msg_send![alloc, initWithFrame: frame, configuration: &*configuration];
+                let Some(web) = web else {
+                    let _ = tx.send(false);
+                    return;
+                };
                 let page = NSString::from_str(&html);
                 let _: Option<Retained<AnyObject>> =
                     msg_send![&web, loadHTMLString: &*page, baseURL: Option::<&NSURL>::None];
