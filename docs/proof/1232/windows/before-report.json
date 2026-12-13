@@ -1,0 +1,52 @@
+{
+ "suite": "canvas-2550q-before-suite",
+ "target": "windows",
+ "started": "20261212-142248",
+ "out": "%USERPROFILE%\\evidence\\2550q-before",
+ "cli_version": "0.5.0",
+ "app_commit": "91a31734",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2550q",
+   "status": "pass",
+   "ms": 181,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-2550q",
+   "status": "pass",
+   "ms": 13689,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2550q-fill-windows.json"
+  },
+  {
+   "name": "sheet-2550q",
+   "status": "pass",
+   "ms": 6084,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2550q-sheet.json"
+  }
+ ]
+}

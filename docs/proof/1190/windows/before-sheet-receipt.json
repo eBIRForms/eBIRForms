@@ -1,0 +1,132 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "canvas-1603q-sheet",
+  "fingerprint": "fnv1a64:847645cf7efae78d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "print-btn",
+      "ok": true,
+      "elapsed_ms": 125
+    },
+    {
+      "id": "open-print",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 899
+    },
+    {
+      "id": "window",
+      "ok": true,
+      "elapsed_ms": 167
+    },
+    {
+      "id": "sheet",
+      "ok": true,
+      "elapsed_ms": 925
+    },
+    {
+      "id": "zoom-fit",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 392
+    },
+    {
+      "id": "settle-fit",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "shot-fit",
+      "ok": true,
+      "elapsed_ms": 312,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\b1603qr-evidence\\03-sheet-1603q\\007-shot-fit.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 481
+    },
+    {
+      "id": "settle-100-top",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "shot-100-top",
+      "ok": true,
+      "elapsed_ms": 299,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\b1603qr-evidence\\03-sheet-1603q\\010-shot-100-top.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-bottom",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 831
+    },
+    {
+      "id": "settle-100-bottom",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "shot-100-bottom",
+      "ok": true,
+      "elapsed_ms": 291,
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\b1603qr-evidence\\03-sheet-1603q\\013-shot-100-bottom.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll-p2-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1033
+    },
+    {
+      "id": "settle-p2-top",
+      "ok": true,
+      "elapsed_ms": 3
+    },
+    {
+      "id": "shot-100-p2-top",
+      "ok": true,
+      "elapsed_ms": 306,
+      "result": {
+        "path": "%USERPROFILE%\\AppData\\Local\\Temp\\gpui-agent-screenshots\\shot-100-p2-top.png"
+      },
+      "screenshot": {
+        "path": "<home>\\proof-logs\\zip1151\\b1603qr-evidence\\03-sheet-1603q\\016-shot-100-p2-top.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\proof-logs\\zip1151\\b1603qr-evidence\\03-sheet-1603q\\007-shot-fit.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\b1603qr-evidence\\03-sheet-1603q\\010-shot-100-top.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\b1603qr-evidence\\03-sheet-1603q\\013-shot-100-bottom.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\proof-logs\\zip1151\\b1603qr-evidence\\03-sheet-1603q\\016-shot-100-p2-top.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 6083
+}

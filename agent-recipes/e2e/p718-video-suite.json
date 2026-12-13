@@ -1,6 +1,7 @@
 {
  "v": 1,
  "description": "PR #718 proof video: opening the 2551Q print preview on the native canvas, zooming to 100% and back. The data-plane setup opens a scratch Q2 draft so the preview is a fresh window.",
+ "linux_window": "wide",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",
