@@ -13,6 +13,7 @@ use crate::SheetDataError;
 use crate::bands::*;
 use crate::derived::*;
 use crate::model::*;
+use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 
 pub mod sheetdoc;
 
@@ -142,8 +143,12 @@ pub fn convert(
         papers.push(SheetPaperData {
             label: sheet.label.clone(),
             flow: sheet.flow,
-            width: sheet.width,
-            height: sheet.height,
+            // The browser sheet is one point shorter than the physical page so
+            // Chromium does not spill it onto a second page. The contract is
+            // the physical A4 print target; page transforms already carry the
+            // browser-fit geometry inside it.
+            width: PAPER_WIDTH_PT,
+            height: PAPER_HEIGHT_PT,
             content_bottom: sheet.content_bottom,
             pages,
         });
@@ -204,7 +209,14 @@ pub fn sheetdoc_from_data(data: &SheetData) -> SheetDoc {
             label: paper.label.clone(),
             flow: paper.flow,
             width: paper.width,
-            height: paper.height,
+            // The temporary HTML oracle sees the browser's spill-avoidance
+            // content box, one point shorter than the physical paper carried
+            // by the committed contract.
+            height: if (paper.height - PAPER_HEIGHT_PT).abs() <= 0.01 {
+                PAPER_HEIGHT_PT - 1.0
+            } else {
+                paper.height
+            },
             pages,
             content_bottom: paper.content_bottom,
         });
