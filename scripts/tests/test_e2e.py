@@ -274,6 +274,30 @@ class ProofCaptureSizeTests(unittest.TestCase):
             self.assertIn(str(shot), result["capture_warnings"][0]["warning"])
             self.assertIn("1150x750", result["capture_warnings"][0]["warning"])
 
+    def test_a_pathless_capture_warning_is_keyed_by_the_recipe_folder(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                return 1, "", "unexpected"
+
+            def snapshot(self):
+                return {"tree": {"nodes": []}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1440, "height": 900},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            receipt = {"ok": True, "steps": [{"id": "shot-main", "ok": True, "result": {}}]}
+            folder = root / "evidence" / "01-shot"
+            folder.mkdir(parents=True)
+            log = E2E.RunLog(root / "run.log", echo=False)
+            result = E2E.finish_recipe(
+                {"name": "shot"}, {"name": "shot"}, recipe, 0, "", "", receipt, None, 0,
+                {"target": "macos", "form_factor": "desktop", "env": {}, "out": root / "evidence"},
+                FakeDriver(), log, folder)
+            self.assertEqual(result["status"], "pass")
+            self.assertEqual(result["capture_warnings"][0]["capture"], "01-shot")
+
     def test_a_flagged_capture_with_the_wrong_viewport_pixel_size_is_named(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

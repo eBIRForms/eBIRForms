@@ -202,6 +202,19 @@ class CompareShotsTest(unittest.TestCase):
         self.assertTrue(any("capture-size warning in the before run" in p for p in result["proof_problems"]))
         self.assertTrue(any("capture-size warning in the after run" in p for p in result["proof_problems"]))
 
+    def test_proof_mode_escalates_a_pathless_runner_capture_warning_for_a_declared_folder(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        report = {"recipes": [{"capture_warnings": [
+            {"capture": "01-recipe", "warning": "capture is missing"}]}]}
+        for root in (self.a, self.b):
+            with open(os.path.join(root, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump(report, fh)
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
+        self.assertEqual(len(result["proof_problems"]), 2)
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe/001-s1.png"])
+        self.assertEqual(result["proof_problems"], [])
+
     def test_proof_mode_fails_a_one_sided_capture_under_a_declared_folder(self):
         make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
         make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))

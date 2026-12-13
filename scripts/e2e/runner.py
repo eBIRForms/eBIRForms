@@ -2398,13 +2398,14 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
             warnings = []
             for issue in capture_problems:
                 capture = issue.get("path")
+                evidence_root = Path(context.get("out", folder.parent)).resolve()
+                capture_path = Path(capture) if capture else Path(folder)
                 relative = capture
                 try:
-                    if capture:
-                        relative = Path(capture).resolve().relative_to(
-                            Path(context.get("out", folder.parent)).resolve()).as_posix()
+                    relative = capture_path.resolve().relative_to(evidence_root).as_posix()
                 except (OSError, ValueError, TypeError):
-                    pass
+                    if not capture:
+                        relative = Path(folder).name
                 warnings.append({"step": issue.get("step"), "capture": relative, "warning": issue.get("problem")})
                 log.line("recipe", entry["name"], f"capture warning at {issue.get('step')}: {issue.get('problem')}",
                          result["ms"])
