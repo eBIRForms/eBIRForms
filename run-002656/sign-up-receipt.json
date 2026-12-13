@@ -1,0 +1,151 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:930bdaf6acda1d97",
+ "session_reused": true,
+ "elapsed_ms": 20623,
+ "screenshots": [
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/android-20261213-002656/03-sign-up/slice-2-shots/017-s11.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up-phone-android.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 67
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 904
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 50
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 812
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 61
+  },
+  {
+   "id": "s5z",
+   "ok": true,
+   "elapsed_ms": 117
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2340
+  },
+  {
+   "id": "s6h",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 854
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2214
+  },
+  {
+   "id": "s7a",
+   "ok": true,
+   "elapsed_ms": 463
+  },
+  {
+   "id": "s7h",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 558
+  },
+  {
+   "id": "s7s",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1321
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1835
+  },
+  {
+   "id": "s8h",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 521
+  },
+  {
+   "id": "s8e",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 802
+  },
+  {
+   "id": "s8f",
+   "ok": true,
+   "elapsed_ms": 78
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2789
+  },
+  {
+   "id": "s9a",
+   "ok": true,
+   "elapsed_ms": 774
+  },
+  {
+   "id": "s9b",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 818
+  },
+  {
+   "id": "s9bh",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 900
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "elapsed_ms": 400
+  },
+  {
+   "id": "s11",
+   "ok": false,
+   "error": "`node 1164` is offscreen (it has no native view); on screen: [\"New tax profile\", \"The 9-digit TIN, the registered name and the head office's address. Branches inherit the address unless you change it.\", \"TIN\", \"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"8\", \"-\", \"-\", \"Taxpayer type\", \"Individual\", \"Registered name\", \"Start from\", \"Nothing yet: I choose the forms\", \"Add a tax year after, and choose its forms.\", \"Head-office address\", \"ZIP code\", \"Choose\u2026\", \"RDO\", \"Choose\u2026\", \"Phone\", \"Email\", \"Verify this TIN\", \"Optional\", \"Add both photos to send returns from the app. Skip this and you can still prepare and print; you can verify later.\", \"No Form 2303 (employee)\", \"Has a Form 2303 (business)\", \"TIN ID\", \"Tap to add\", \"Selfie\", \"Tap to add\", \"+ National ID (optional, makes the check stronger)\", \"Cancel\", \"Create taxpayer\"]",
+   "error_code": "host_error",
+   "delivery_status": "delivery_uncertain",
+   "elapsed_ms": 1934,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/android-20261213-002656/03-sign-up/slice-2-shots/017-s11.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:5bf0c0fee9753310",
+  "fnv1a64:930bdaf6acda1d97"
+ ],
+ "split": true,
+ "ok": false
+}

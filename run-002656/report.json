@@ -1,0 +1,113 @@
+{
+ "suite": "accounts-927-second",
+ "target": "android",
+ "started": "20261213-002656",
+ "out": "$HOME/BuwizNsh/evidence/e2e/android-20261213-002656",
+ "cli_version": "0.5.0",
+ "app_commit": "b6176fd4",
+ "platform": "mobile",
+ "os": "android",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.rotate",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "system.background",
+  "system.foreground",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261213-002656-c3eaa5e7",
+ "database_path": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261213-002656-c3eaa5e7/rooms/e9f9a814e53590a6363a64d71f4e9a15/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 34551,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/android-20261213-002656/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 24196,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/android-20261213-002656/02-setup-start/recording.mp4",
+   "final_png": "$HOME/BuwizNsh/evidence/e2e/android-20261213-002656/02-setup-start/final.png"
+  },
+  {
+   "name": "sign-up",
+   "status": "fail",
+   "ms": 42929,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone-android.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/android-20261213-002656/03-sign-up/recording.mp4",
+   "step": "s11",
+   "error": "`node 1164` is offscreen (it has no native view); on screen: [\"New tax profile\", \"The 9-digit TIN, the registered name and the head office's address. Branches inherit the address unless you change it.\", \"TIN\", \"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"8\", \"-\", \"-\", \"Taxpayer type\", \"Individual\", \"Registered name\", \"Start from\", \"Nothing yet: I choose the forms\", \"Add a tax year after, and choose its forms.\", \"Head-office address\", \"ZIP code\", \"Choose\u2026\", \"RDO\", \"Choose\u2026\", \"Phone\", \"Email\", \"Verify this TIN\", \"Optional\", \"Add both photos to send returns from the app. Skip this and you can still prepare and print; you can verify later.\", \"No Form 2303 (employee)\", \"Has a Form 2303 (business)\", \"TIN ID\", \"Tap to add\", \"Selfie\", \"Tap to add\", \"+ National ID (optional, makes the check stronger)\", \"Cancel\", \"Create taxpayer\"]",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot": "$HOME/BuwizNsh/evidence/e2e/android-20261213-002656/03-sign-up/failure.png",
+   "tree": "$HOME/BuwizNsh/evidence/e2e/android-20261213-002656/03-sign-up/failure-tree.json"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "account-b-sign-in",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "setup-start-b",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "sign-up-b",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "sign-out-b",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "account-a-return",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "account-a-data",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  }
+ ]
+}
