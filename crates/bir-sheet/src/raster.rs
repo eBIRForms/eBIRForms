@@ -167,6 +167,9 @@ fn color(r: u8, g: u8, b: u8, a: u8) -> AlphaColor<Srgb> {
 
 fn parse_hex_color(text: &str) -> Option<AlphaColor<Srgb>> {
     let hex = text.trim().strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
     let (r, g, b, a) = match hex.len() {
         6 => (
             u8::from_str_radix(&hex[0..2], 16).ok()?,
@@ -359,13 +362,15 @@ fn draw_text(
         .map(|coord| coord.to_bits())
         .collect();
     let lines = layout_text_lines(op, &measure);
-    let line_count = lines.len();
-    for (line_index, (line, anchor_y)) in lines.into_iter().enumerate() {
+    for line in lines.into_iter() {
+        let anchor_y = line.y;
+        let paragraph_end = line.paragraph_end;
+        let line = line.text;
         if line.is_empty() {
             continue;
         }
         let mut word_spacing = op.spacing.word as f32;
-        if op.align == TextAlign::Justify && op.w > 0.0 && line_index + 1 < line_count {
+        if op.align == TextAlign::Justify && op.w > 0.0 && !paragraph_end {
             let spaces = line.chars().filter(|ch| ch.is_whitespace()).count();
             if spaces > 0 {
                 let natural = spaced_width(
@@ -387,7 +392,8 @@ fn draw_text(
             TextAnchor::Baseline => anchor_y as f32,
             TextAnchor::Middle => anchor_y as f32 + (measure.ascent + measure.descent) / 2.0,
         };
-        let laid_out = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing);
+        let laid_out = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing)
+            .map_err(|error| RasterError::Paint(error.to_string()))?;
         let mut glyphs = Vec::with_capacity(laid_out.len());
         for glyph in laid_out {
             glyphs.push(Glyph {

@@ -38,6 +38,10 @@ pub enum PdfError {
     Krilla(krilla::error::KrillaError),
     #[error("a page reports a non-positive size")]
     PageSize,
+    #[error("{0}")]
+    Paint(String),
+    #[error("a sheet font has no glyph for {0:?}")]
+    MissingGlyph(char),
 }
 
 /// A typeface key: the sheet families are Arimo and Tinos, weights on the
@@ -197,12 +201,12 @@ pub(crate) fn lay_out(
     measure: &Measure,
     letter_spacing: f32,
     word_spacing: f32,
-) -> Vec<SheetGlyph> {
+) -> Result<Vec<SheetGlyph>, PdfError> {
     let mut glyphs = Vec::new();
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     for (index, (byte, ch)) in chars.iter().enumerate() {
         let Some(glyph) = measure.glyph(*ch) else {
-            continue;
+            return Err(PdfError::MissingGlyph(*ch));
         };
         let mut advance = measure.advance(glyph) / measure.size;
         if ch.is_whitespace() {
@@ -217,7 +221,7 @@ pub(crate) fn lay_out(
             x_advance: advance,
         });
     }
-    glyphs
+    Ok(glyphs)
 }
 
 /// The width of one single-line text with exactly the spacing rules `lay_out`
@@ -247,6 +251,9 @@ pub(crate) fn spaced_width(
 
 pub(crate) fn parse_color(text: &str) -> Option<rgb::Color> {
     let hex = text.trim().strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
     let (r, g, b) = match hex.len() {
         6 => (
             u8::from_str_radix(&hex[0..2], 16).ok()?,
@@ -466,9 +473,14 @@ fn draw_rect(surface: &mut krilla::surface::Surface, op: &crate::RectOp) {
     surface.pop();
 }
 
-fn draw_path_op(surface: &mut krilla::surface::Surface, op: &crate::PathOp) {
+fn draw_path_op(
+    surface: &mut krilla::surface::Surface,
+    op: &crate::PathOp,
+) -> Result<(), PdfError> {
     let Some(path) = svg_path(&op.d) else {
-        return;
+        return Err(PdfError::Paint(
+            "a sheet path could not be parsed".to_owned(),
+        ));
     };
     surface.push_transform(&affine(&op.matrix));
     let filled = op.fill != "none" && !op.fill.is_empty();
@@ -494,13 +506,17 @@ fn draw_path_op(surface: &mut krilla::surface::Surface, op: &crate::PathOp) {
     surface.set_fill(None);
     surface.set_stroke(None);
     surface.pop();
+    Ok(())
 }
 
-fn draw_image_op(surface: &mut krilla::surface::Surface, op: &crate::ImageOp) {
-    // Sheet images are embedded data URLs. Any other href shape cannot be
-    // resolved by a renderer-agnostic painter and is skipped.
+fn draw_image_op(
+    surface: &mut krilla::surface::Surface,
+    op: &crate::ImageOp,
+) -> Result<(), PdfError> {
     let Some((mime, bytes)) = decode_data_url(&op.href) else {
-        return;
+        return Err(PdfError::Paint(
+            "a sheet image is not an embedded data URL".to_owned(),
+        ));
     };
     let image = if mime.contains("png") {
         krilla::image::Image::from_png(bytes.into(), true).ok()
@@ -510,11 +526,13 @@ fn draw_image_op(surface: &mut krilla::surface::Surface, op: &crate::ImageOp) {
         None
     };
     let Some(image) = image else {
-        return;
+        return Err(PdfError::Paint(format!(
+            "a sheet image could not be decoded as {mime}"
+        )));
     };
     let (iw, ih) = image.size();
     if iw == 0 || ih == 0 {
-        return;
+        return Err(PdfError::Paint("a sheet image has no pixels".to_owned()));
     }
     surface.push_transform(&affine(&op.matrix));
     let scale_x = op.w as f32 / iw as f32;
@@ -532,6 +550,7 @@ fn draw_image_op(surface: &mut krilla::surface::Surface, op: &crate::ImageOp) {
     }
     surface.pop();
     surface.pop();
+    Ok(())
 }
 
 /// Wrap one explicit paragraph to `max_width`, breaking at spaces or tabs and
@@ -596,34 +615,51 @@ pub(crate) fn wrap_line_by_width(
     out
 }
 
+/// One laid-out line. `paragraph_end` is true for the last visual line of an
+/// explicit paragraph; justification stops there even when more paragraphs follow.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct LayoutLine {
+    pub(crate) text: String,
+    pub(crate) y: f64,
+    pub(crate) paragraph_end: bool,
+}
+
 /// Lines and their vertical anchors in the run's untransformed source frame.
 /// For middle-anchored field text the block is centred on `anchor_y`; for a
 /// baseline anchor the first baseline is `anchor_y` and following lines step
 /// down by the line height.
-pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<(String, f64)> {
+pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<LayoutLine> {
     let line_height = if op.line_height > 0.0 {
         op.line_height
     } else {
         op.size * 1.2
     };
     let normalized = op.text.replace("\r\n", "\n").replace('\r', "\n");
-    let paragraphs: Vec<&str> = normalized.split('\n').collect();
-    let mut lines: Vec<String> = Vec::new();
-    for paragraph in paragraphs {
-        if op.wrap && op.w > 0.0 {
-            lines.extend(wrap_line_by_width(
+    let mut lines: Vec<(String, bool)> = Vec::new();
+    for paragraph in normalized.split('\n') {
+        let paragraph_lines = if op.wrap && op.w > 0.0 {
+            wrap_line_by_width(
                 paragraph,
                 op.w as f32,
                 measure,
                 op.spacing.letter as f32,
                 op.spacing.word as f32,
-            ));
+            )
         } else {
-            lines.push(paragraph.to_owned());
+            vec![paragraph.to_owned()]
+        };
+        let last = paragraph_lines.len().saturating_sub(1);
+        for (index, line) in paragraph_lines.into_iter().enumerate() {
+            lines.push((line, index == last));
         }
     }
     if lines.len() == 1 {
-        return vec![(lines.remove(0), op.anchor_y)];
+        let (text, paragraph_end) = lines.remove(0);
+        return vec![LayoutLine {
+            text,
+            y: op.anchor_y,
+            paragraph_end,
+        }];
     }
     match op.anchor {
         TextAnchor::Middle => {
@@ -633,14 +669,19 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<(S
             lines
                 .into_iter()
                 .enumerate()
-                .filter_map(|(index, line)| {
+                .filter_map(|(index, (line, paragraph_end))| {
                     let y = op.anchor_y + (index as f64 - half) * line_height;
-                    if op.h > 0.0
+                    if op.clip
+                        && op.h > 0.0
                         && (y + line_height / 2.0 <= box_top || y - line_height / 2.0 >= box_bottom)
                     {
                         None
                     } else {
-                        Some((line, y))
+                        Some(LayoutLine {
+                            text: line,
+                            y,
+                            paragraph_end,
+                        })
                     }
                 })
                 .collect()
@@ -648,7 +689,11 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<(S
         TextAnchor::Baseline => lines
             .into_iter()
             .enumerate()
-            .map(|(index, line)| (line, op.anchor_y + index as f64 * line_height))
+            .map(|(index, (line, paragraph_end))| LayoutLine {
+                text: line,
+                y: op.anchor_y + index as f64 * line_height,
+                paragraph_end,
+            })
             .collect(),
     }
 }
@@ -661,9 +706,13 @@ pub(crate) fn vertical_box_top(op: &crate::TextOp) -> f64 {
     op.box_y
 }
 
-fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &crate::TextOp) {
+fn draw_text_op(
+    surface: &mut krilla::surface::Surface,
+    fonts: &mut Fonts,
+    op: &crate::TextOp,
+) -> Result<(), PdfError> {
     if op.text.is_empty() {
-        return;
+        return Ok(());
     }
     let face = Face {
         family: op.face.clone(),
@@ -671,11 +720,17 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
         italic: op.italic,
     };
     if fonts.load(&face).is_none() {
-        return;
+        return Err(PdfError::Paint(format!(
+            "font family {:?} is not vendored",
+            op.face
+        )));
     }
-    let scratch = fonts.faces.get(&face).unwrap();
+    let scratch = fonts.faces.get(&face).expect("loaded face");
     let Some(measure) = Measure::new(scratch, op.size as f32) else {
-        return;
+        return Err(PdfError::Paint(format!(
+            "font metrics for {:?} are unavailable",
+            op.face
+        )));
     };
 
     // krilla's page surface is y-down like PageOps and applies the PDF
@@ -699,13 +754,15 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
     }
 
     let lines = layout_text_lines(op, &measure);
-    let line_count = lines.len();
-    for (line_index, (line, anchor_y)) in lines.into_iter().enumerate() {
+    for line in lines.into_iter() {
+        let anchor_y = line.y;
+        let paragraph_end = line.paragraph_end;
+        let line = line.text;
         if line.is_empty() {
             continue;
         }
         let mut word_spacing = op.spacing.word as f32;
-        if op.align == TextAlign::Justify && op.w > 0.0 && line_index + 1 < line_count {
+        if op.align == TextAlign::Justify && op.w > 0.0 && !paragraph_end {
             let spaces = line.chars().filter(|ch| ch.is_whitespace()).count();
             if spaces > 0 {
                 let natural = spaced_width(
@@ -729,7 +786,7 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
             TextAnchor::Baseline => anchor_y as f32,
             TextAnchor::Middle => anchor_y as f32 + (measure.ascent + measure.descent) / 2.0,
         };
-        let glyphs = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing);
+        let glyphs = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing)?;
         if !glyphs.is_empty() {
             surface.draw_glyphs(
                 Point::from_xy(draw_x, baseline_y),
@@ -746,6 +803,7 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
         surface.pop();
     }
     surface.pop();
+    Ok(())
 }
 
 /// One page: white paper, then the operations in order.
@@ -779,11 +837,14 @@ fn draw_page(
     surface.set_fill(None);
     for op in &page_ops.ops {
         match op {
-            Op::Rect(op) => draw_rect(&mut surface, op),
+            Op::Rect(op) => {
+                draw_rect(&mut surface, op);
+                Ok(())
+            }
             Op::Path(op) => draw_path_op(&mut surface, op),
             Op::Image(op) => draw_image_op(&mut surface, op),
             Op::Text(op) => draw_text_op(&mut surface, fonts, op),
-        }
+        }?;
     }
     surface.finish();
     page.finish();
@@ -830,10 +891,26 @@ mod tests {
     fn vendored_faces_cover_sheet_bullets_and_peso() {
         let mut fonts = Fonts::default();
         let faces = [
-            Face { family: "Arimo".to_owned(), weight: 400, italic: false },
-            Face { family: "Arimo".to_owned(), weight: 400, italic: true },
-            Face { family: "Tinos".to_owned(), weight: 400, italic: false },
-            Face { family: "Tinos".to_owned(), weight: 700, italic: false },
+            Face {
+                family: "Arimo".to_owned(),
+                weight: 400,
+                italic: false,
+            },
+            Face {
+                family: "Arimo".to_owned(),
+                weight: 400,
+                italic: true,
+            },
+            Face {
+                family: "Tinos".to_owned(),
+                weight: 400,
+                italic: false,
+            },
+            Face {
+                family: "Tinos".to_owned(),
+                weight: 700,
+                italic: false,
+            },
         ];
         for face in faces {
             let loaded = fonts.load(&face).expect("vendored face");
@@ -860,5 +937,25 @@ mod tests {
         let (bytes, variable) = Fonts::bytes_for(&italic);
         assert!(variable);
         assert_eq!(bytes, ARIMO_ITALIC);
+    }
+
+    #[test]
+    fn a_character_without_a_font_glyph_is_an_error() {
+        let mut fonts = Fonts::default();
+        let face = Face {
+            family: "Arimo".to_owned(),
+            weight: 400,
+            italic: false,
+        };
+        let loaded = fonts.load(&face).expect("vendored face");
+        let measure = Measure::new(loaded, 10.0).expect("face metrics");
+        let error = lay_out("A😀", &measure, 0.0, 0.0).expect_err("unsupported glyph");
+        assert!(matches!(error, PdfError::MissingGlyph('😀')));
+    }
+
+    #[test]
+    fn non_ascii_colour_text_is_not_sliced_or_misread() {
+        assert_eq!(parse_color("#é00000"), None);
+        assert_eq!(parse_color("#000000"), Some(rgb::Color::new(0, 0, 0)));
     }
 }
