@@ -703,9 +703,9 @@ fn copy_total_strip(
 }
 
 fn strip_transform(width: f64, height: f64) -> [f64; 6] {
-    let scale = fit_scale(width, height);
+    let scale = fit_scale(width, height).expect("positive continuation strip geometry");
     let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
-    fit_transform(width, height, left, 10.0)
+    fit_transform(width, height, left, 10.0).expect("positive continuation strip geometry")
 }
 
 fn rule_bounds(rule: &RuleData) -> (f64, f64, f64, f64) {
@@ -745,7 +745,7 @@ fn clip_rect(rect: &RectRule, top: f64, bottom: f64, dy: f64) -> Option<RuleData
 fn shift_text(text: &TextData, dy: f64) -> TextData {
     let mut shifted = text.clone();
     shifted.y += dy;
-    shifted.mid_y += dy;
+    shifted.anchor_y += dy;
     shifted
 }
 
@@ -785,13 +785,15 @@ fn input_text_data(
         italic: style.italic,
         colour: style.colour.clone(),
         align: style.align,
-        mid_y: y + style.size,
-        origin: [0.0, style.size],
+        anchor: TextAnchor::Middle,
+        anchor_y: y + h / 2.0,
+        pivot: [w / 2.0, h / 2.0],
         transform: IDENTITY_MATRIX,
         letter_spacing: style.letter_spacing,
         word_spacing: 0.0,
         line_height: style.line_height,
         wrap: style.wrap,
+        clip: true,
     }
 }
 
@@ -805,6 +807,13 @@ fn clone_cell(cell: &CellData, id: String, dy: f64) -> CellData {
     for (index, input) in cloned.inputs.iter_mut().enumerate() {
         input.id = format!("{}-i{index}", cloned.id);
         input.name = cloned.id.clone();
+    }
+    for slot in cloned.comb_slots.iter_mut() {
+        slot.y += dy;
+        if let Some(input) = &mut slot.input {
+            input.id = format!("{}-s{}", cloned.id, slot.index);
+            input.name = cloned.id.clone();
+        }
     }
     cloned
 }
@@ -825,8 +834,8 @@ fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCel
                     .and_then(|slot| slot.input.as_ref())
                     .or_else(|| cell.inputs.first()),
             ) {
-                let x = cell.x + slot.x;
-                let y = cell.y + slot.y;
+                let x = slot.x;
+                let y = slot.y;
                 runs.push(FilledTextRun {
                     input_id: Some(input.id.clone()),
                     slot_index: Some(slot.index),
@@ -849,8 +858,8 @@ fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCel
                 let Some(input) = input else {
                     continue;
                 };
-                let x = cell.x + slot.x;
-                let y = cell.y + slot.y;
+                let x = slot.x;
+                let y = slot.y;
                 runs.push(FilledTextRun {
                     input_id: Some(input.id.clone()),
                     slot_index: Some(slot.index),
@@ -973,6 +982,9 @@ fn money_parts(value: &str) -> Option<(String, String)> {
 
 fn ordinal_text_data(template: &TextData, row_number: usize, dy: f64) -> TextData {
     let mut text = shift_text(template, dy);
+    if !text.id.is_empty() {
+        text.id = format!("{}-r{row_number}", text.id);
+    }
     let is_letter = template.text.len() == 1 && template.text.as_bytes()[0].is_ascii_uppercase();
     text.text = if is_letter && (1..=26).contains(&row_number) {
         ((b'A' + row_number as u8 - 1) as char).to_string()
@@ -1006,7 +1018,7 @@ fn detect_page_header_bottom(page: &FormPageData, first_band_y: f64) -> f64 {
         let max_cell_bottom = page
             .cells
             .iter()
-            .filter(|cell| cell.kind == CellKind::Field && cell.y < first_section_y - 2.0)
+            .filter(|cell| cell.field_kind.is_some() && cell.y < first_section_y - 2.0)
             .map(|cell| cell.y + cell.h)
             .filter(|bottom| *bottom <= first_section_y + 1.0)
             .fold(0.0_f64, f64::max);
@@ -1202,7 +1214,11 @@ fn emit_band_rows(
                 }
             } else if let Some(caption) = page.captions.iter().find(|caption| caption.id == text.id)
             {
-                strip.captions.push(shift_text(caption, dy));
+                let mut copied = shift_text(caption, dy);
+                if !copied.id.is_empty() {
+                    copied.id = format!("{}-r{}", copied.id, row.row_number);
+                }
+                strip.captions.push(copied);
             }
         }
 

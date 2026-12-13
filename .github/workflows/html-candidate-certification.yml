@@ -55,8 +55,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: hexuria/buwiz-forms-html
-          # The 2307 inventory sheet; follows html main again once html PR 7 lands.
-          ref: 04a499d566456238db582b011d6b573ceccaf270
+          # buwiz-forms-html main with the 2307 inventory sheet; move this pin to adopt newer formgen scripts.
+          ref: 252c62c74fc4e6ab76df62df0149ed34735e6780
           path: .ci-html
           persist-credentials: false
 
@@ -112,8 +112,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hexuria/buwiz-forms-html
-          # The 2307 inventory sheet; follows html main again once html PR 7 lands.
-          ref: 04a499d566456238db582b011d6b573ceccaf270
+          # buwiz-forms-html main with the 2307 inventory sheet; move this pin to adopt newer formgen scripts.
+          ref: 252c62c74fc4e6ab76df62df0149ed34735e6780
           path: .ci-html
           persist-credentials: false
 
@@ -302,8 +302,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hexuria/buwiz-forms-html
-          # The 2307 inventory sheet; follows html main again once html PR 7 lands.
-          ref: 04a499d566456238db582b011d6b573ceccaf270
+          # buwiz-forms-html main with the 2307 inventory sheet; move this pin to adopt newer formgen scripts.
+          ref: 252c62c74fc4e6ab76df62df0149ed34735e6780
           path: .ci-html
           persist-credentials: false
 
@@ -389,8 +389,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hexuria/buwiz-forms-html
-          # The 2307 inventory sheet; follows html main again once html PR 7 lands.
-          ref: 04a499d566456238db582b011d6b573ceccaf270
+          # buwiz-forms-html main with the 2307 inventory sheet; move this pin to adopt newer formgen scripts.
+          ref: 252c62c74fc4e6ab76df62df0149ed34735e6780
           path: .ci-html
           persist-credentials: false
 

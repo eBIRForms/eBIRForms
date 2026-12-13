@@ -5128,8 +5128,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 22.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 24.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5144,7 +5145,8 @@
               "letter_spacing": -0.0223,
               "word_spacing": 0.0586,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t1",
@@ -5159,8 +5161,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 32.730000000000004,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 35.359218750000004,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5175,7 +5178,8 @@
               "letter_spacing": -0.0306,
               "word_spacing": 0.0735,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t2",
@@ -5190,8 +5194,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 34.215,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 36.835898437500006,
+              "pivot": [
                 0.0,
                 6.84
               ],
@@ -5206,7 +5211,8 @@
               "letter_spacing": 0.0,
               "word_spacing": -0.06,
               "line_height": 8.43,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t3",
@@ -5221,8 +5227,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 34.215,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 36.835898437500006,
+              "pivot": [
                 0.0,
                 6.84
               ],
@@ -5237,7 +5244,8 @@
               "letter_spacing": 0.0117,
               "word_spacing": 0.0,
               "line_height": 8.43,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t4",
@@ -5252,8 +5260,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 43.215,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 45.835898437500006,
+              "pivot": [
                 0.0,
                 6.84
               ],
@@ -5268,7 +5277,8 @@
               "letter_spacing": -0.0127,
               "word_spacing": -0.0478,
               "line_height": 8.43,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t5",
@@ -5283,8 +5293,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 43.215,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 45.835898437500006,
+              "pivot": [
                 0.0,
                 6.84
               ],
@@ -5299,7 +5310,8 @@
               "letter_spacing": 0.04,
               "word_spacing": 0.0,
               "line_height": 8.43,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t6",
@@ -5314,8 +5326,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 43.230000000000004,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 45.859218750000004,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5330,7 +5343,8 @@
               "letter_spacing": -0.0284,
               "word_spacing": 0.0747,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t7",
@@ -5345,8 +5359,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 56.715,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 59.335898437500006,
+              "pivot": [
                 0.0,
                 6.84
               ],
@@ -5361,7 +5376,8 @@
               "letter_spacing": 0.0,
               "word_spacing": -0.1833,
               "line_height": 8.43,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t8",
@@ -5376,8 +5392,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 62.375,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 67.583515625,
+              "pivot": [
                 0.0,
                 13.625
               ],
@@ -5392,7 +5409,8 @@
               "letter_spacing": 0.0037,
               "word_spacing": 0.0,
               "line_height": 16.75,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t9",
@@ -5407,8 +5425,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 72.15,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 80.63671875,
+              "pivot": [
                 0.0,
                 22.275
               ],
@@ -5423,7 +5442,8 @@
               "letter_spacing": 0.0405,
               "word_spacing": 0.0,
               "line_height": 27.3,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t10",
@@ -5438,8 +5458,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 81.125,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 86.333515625,
+              "pivot": [
                 0.0,
                 13.625
               ],
@@ -5454,7 +5475,8 @@
               "letter_spacing": -0.0035,
               "word_spacing": 0.0,
               "line_height": 16.75,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t11",
@@ -5469,8 +5491,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 86.715,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 89.3358984375,
+              "pivot": [
                 0.0,
                 6.84
               ],
@@ -5485,7 +5508,8 @@
               "letter_spacing": -0.0178,
               "word_spacing": 0.0724,
               "line_height": 8.43,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t12",
@@ -5500,8 +5524,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 88.95,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 91.562578125,
+              "pivot": [
                 0.0,
                 6.825
               ],
@@ -5516,7 +5541,8 @@
               "letter_spacing": -0.0057,
               "word_spacing": 0.0,
               "line_height": 8.4,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t13",
@@ -5531,8 +5557,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 98.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 101.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5547,7 +5574,8 @@
               "letter_spacing": -0.0044,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t14",
@@ -5562,8 +5590,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 112.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 115.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5578,7 +5607,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t15",
@@ -5593,8 +5623,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 112.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 115.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5609,7 +5640,8 @@
               "letter_spacing": -0.0112,
               "word_spacing": 0.0441,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t16",
@@ -5624,8 +5656,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 112.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 115.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5640,7 +5673,8 @@
               "letter_spacing": -0.0267,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t17",
@@ -5655,8 +5689,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 112.97,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 115.59921875,
+              "pivot": [
                 0.0,
                 6.845
               ],
@@ -5671,7 +5706,8 @@
               "letter_spacing": -0.0062,
               "word_spacing": 0.0,
               "line_height": 8.44,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t18",
@@ -5686,8 +5722,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 112.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 115.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5702,7 +5739,8 @@
               "letter_spacing": -0.0705,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t19",
@@ -5717,8 +5755,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 112.97,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 115.59921875,
+              "pivot": [
                 0.0,
                 6.845
               ],
@@ -5733,7 +5772,8 @@
               "letter_spacing": -0.0062,
               "word_spacing": 0.0,
               "line_height": 8.44,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t20",
@@ -5748,8 +5788,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 128.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 131.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5764,7 +5805,8 @@
               "letter_spacing": -0.0135,
               "word_spacing": 0.0514,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t21",
@@ -5779,8 +5821,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 144.995,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 148.8008984375,
+              "pivot": [
                 0.0,
                 9.995
               ],
@@ -5795,7 +5838,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 12.49,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t22",
@@ -5810,8 +5854,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 144.995,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 148.8008984375,
+              "pivot": [
                 0.0,
                 9.995
               ],
@@ -5826,7 +5871,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 12.49,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t23",
@@ -5841,8 +5887,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 144.995,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 148.8008984375,
+              "pivot": [
                 0.0,
                 9.995
               ],
@@ -5857,7 +5904,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 12.49,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t24",
@@ -5872,8 +5920,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 143.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 146.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5888,7 +5937,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t25",
@@ -5903,8 +5953,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 143.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 146.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5919,7 +5970,8 @@
               "letter_spacing": -0.0093,
               "word_spacing": 0.0472,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t26",
@@ -5934,8 +5986,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 143.72,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 146.34921875,
+              "pivot": [
                 0.0,
                 6.845
               ],
@@ -5950,7 +6003,8 @@
               "letter_spacing": -0.0269,
               "word_spacing": 0.0,
               "line_height": 8.44,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t27",
@@ -5965,8 +6019,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 159.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 162.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -5981,7 +6036,8 @@
               "letter_spacing": -0.0146,
               "word_spacing": 0.0576,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t28",
@@ -5996,8 +6052,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 159.47,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 162.09921875,
+              "pivot": [
                 0.0,
                 6.845
               ],
@@ -6012,7 +6069,8 @@
               "letter_spacing": -0.0098,
               "word_spacing": 0.0444,
               "line_height": 8.44,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t29",
@@ -6027,8 +6085,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 160.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 162.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6043,7 +6102,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t30",
@@ -6058,8 +6118,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 187.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 190.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6074,7 +6135,8 @@
               "letter_spacing": -0.0072,
               "word_spacing": 0.0401,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t31",
@@ -6089,8 +6151,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 187.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 190.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6105,7 +6168,8 @@
               "letter_spacing": -0.0148,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t32",
@@ -6120,8 +6184,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 187.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 190.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6136,7 +6201,8 @@
               "letter_spacing": -0.0235,
               "word_spacing": 0.6864,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t33",
@@ -6151,8 +6217,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 188.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 191.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6167,7 +6234,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t34",
@@ -6182,8 +6250,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 216.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 219.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6198,7 +6267,8 @@
               "letter_spacing": -0.0042,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t35",
@@ -6213,8 +6283,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 216.47,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 219.09921875,
+              "pivot": [
                 0.0,
                 6.845
               ],
@@ -6229,7 +6300,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0442,
               "line_height": 8.44,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t36",
@@ -6244,8 +6316,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 217.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 219.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6260,7 +6333,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t37",
@@ -6275,8 +6349,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 244.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 247.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6291,7 +6366,8 @@
               "letter_spacing": -0.0113,
               "word_spacing": 0.0542,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t38",
@@ -6306,8 +6382,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 260.495,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 264.3008984375,
+              "pivot": [
                 0.0,
                 9.995
               ],
@@ -6322,7 +6399,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 12.49,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t39",
@@ -6337,8 +6415,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 260.495,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 264.3008984375,
+              "pivot": [
                 0.0,
                 9.995
               ],
@@ -6353,7 +6432,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 12.49,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t40",
@@ -6368,8 +6448,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 260.495,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 264.3008984375,
+              "pivot": [
                 0.0,
                 9.995
               ],
@@ -6384,7 +6465,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 12.49,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t41",
@@ -6399,8 +6481,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 259.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 261.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6415,7 +6498,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t42",
@@ -6430,8 +6514,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 259.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 261.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6446,7 +6531,8 @@
               "letter_spacing": -0.0093,
               "word_spacing": 0.0472,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t43",
@@ -6461,8 +6547,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 259.22,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 261.84921875000003,
+              "pivot": [
                 0.0,
                 6.845
               ],
@@ -6477,7 +6564,8 @@
               "letter_spacing": -0.0269,
               "word_spacing": 0.0,
               "line_height": 8.44,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t44",
@@ -6492,8 +6580,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 274.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 277.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6508,7 +6597,8 @@
               "letter_spacing": -0.0153,
               "word_spacing": 0.0683,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t45",
@@ -6523,8 +6613,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 274.97,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 277.59921875000003,
+              "pivot": [
                 0.0,
                 6.845
               ],
@@ -6539,7 +6630,8 @@
               "letter_spacing": -0.0098,
               "word_spacing": 0.0444,
               "line_height": 8.44,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t46",
@@ -6554,8 +6646,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 274.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 277.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6570,7 +6663,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t47",
@@ -6585,8 +6679,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 303.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 306.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6601,7 +6696,8 @@
               "letter_spacing": -0.0072,
               "word_spacing": 0.0401,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t48",
@@ -6616,8 +6712,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 303.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 306.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6632,7 +6729,8 @@
               "letter_spacing": -0.0148,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t49",
@@ -6647,8 +6745,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 303.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 306.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6663,7 +6762,8 @@
               "letter_spacing": -0.0235,
               "word_spacing": 0.6864,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t50",
@@ -6678,8 +6778,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 303.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 306.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6694,7 +6795,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t51",
@@ -6709,8 +6811,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 331.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 333.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6725,7 +6828,8 @@
               "letter_spacing": -0.0171,
               "word_spacing": 0.057,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t52",
@@ -6740,8 +6844,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 340.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 343.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6756,7 +6861,8 @@
               "letter_spacing": -0.0341,
               "word_spacing": 0.0771,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t53",
@@ -6771,8 +6877,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 345.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 348.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6787,7 +6894,8 @@
               "letter_spacing": -0.0382,
               "word_spacing": 0.0837,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t54",
@@ -6802,8 +6910,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 345.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 348.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6818,7 +6927,8 @@
               "letter_spacing": -0.0033,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t55",
@@ -6833,8 +6943,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 349.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 352.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6849,7 +6960,8 @@
               "letter_spacing": -0.0274,
               "word_spacing": 0.0637,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t56",
@@ -6864,8 +6976,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 349.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 352.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6880,7 +6993,8 @@
               "letter_spacing": -0.0383,
               "word_spacing": 0.0812,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t57",
@@ -6895,8 +7009,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 349.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 352.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6911,7 +7026,8 @@
               "letter_spacing": -0.0298,
               "word_spacing": 0.0727,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t58",
@@ -6926,8 +7042,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 349.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 352.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6942,7 +7059,8 @@
               "letter_spacing": -0.0782,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t59",
@@ -6957,8 +7075,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 355.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 357.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -6973,7 +7092,8 @@
               "letter_spacing": -0.0364,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t60",
@@ -6988,8 +7108,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 355.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 357.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7004,7 +7125,8 @@
               "letter_spacing": -0.0133,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t61",
@@ -7019,8 +7141,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 355.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 357.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7035,7 +7158,8 @@
               "letter_spacing": -0.011,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t62",
@@ -7050,8 +7174,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 359.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 362.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7066,7 +7191,8 @@
               "letter_spacing": -0.011,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t63",
@@ -7081,8 +7207,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 359.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 362.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7097,7 +7224,8 @@
               "letter_spacing": -0.011,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t64",
@@ -7112,8 +7240,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 359.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 362.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7128,7 +7257,8 @@
               "letter_spacing": -0.011,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t65",
@@ -7143,8 +7273,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 508.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 510.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7159,7 +7290,8 @@
               "letter_spacing": -0.0364,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t66",
@@ -7174,8 +7306,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 519.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 522.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7190,7 +7323,8 @@
               "letter_spacing": -0.0328,
               "word_spacing": 0.0777,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t67",
@@ -7205,8 +7339,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 529.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 531.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7221,7 +7356,8 @@
               "letter_spacing": -0.0216,
               "word_spacing": 0.062,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t68",
@@ -7236,8 +7372,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 677.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 680.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7252,7 +7389,8 @@
               "letter_spacing": -0.0364,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t69",
@@ -7267,8 +7405,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 693.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 696.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7283,7 +7422,8 @@
               "letter_spacing": 0.0022,
               "word_spacing": 0.0507,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t70",
@@ -7298,8 +7438,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 702.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 705.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7314,7 +7455,8 @@
               "letter_spacing": 0.0003,
               "word_spacing": 0.0402,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t71",
@@ -7329,8 +7471,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 712.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 714.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7345,7 +7488,8 @@
               "letter_spacing": -0.0018,
               "word_spacing": 0.0433,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t72",
@@ -7360,8 +7504,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 754.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 757.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7376,7 +7521,8 @@
               "letter_spacing": -0.0068,
               "word_spacing": 0.0484,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t73",
@@ -7391,8 +7537,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 764.72,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 767.34921875,
+              "pivot": [
                 0.0,
                 6.845
               ],
@@ -7407,7 +7554,8 @@
               "letter_spacing": -0.0058,
               "word_spacing": 0.0437,
               "line_height": 8.44,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t74",
@@ -7422,8 +7570,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 773.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 776.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7438,7 +7587,8 @@
               "letter_spacing": -0.0121,
               "word_spacing": 0.0501,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t75",
@@ -7453,8 +7603,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 773.46,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 775.9228125000001,
+              "pivot": [
                 0.0,
                 6.585
               ],
@@ -7469,7 +7620,8 @@
               "letter_spacing": -0.0095,
               "word_spacing": -0.0475,
               "line_height": 7.92,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t76",
@@ -7484,8 +7636,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 774.48,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 777.10921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7500,7 +7653,8 @@
               "letter_spacing": 0.0106,
               "word_spacing": 0.0273,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t77",
@@ -7515,8 +7669,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 783.685,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 785.98140625,
+              "pivot": [
                 0.0,
                 5.935
               ],
@@ -7531,7 +7686,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 7.37,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t78",
@@ -7546,8 +7702,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 783.96,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 786.4228125000001,
+              "pivot": [
                 0.0,
                 6.585
               ],
@@ -7562,7 +7719,8 @@
               "letter_spacing": -0.0036,
               "word_spacing": -0.0501,
               "line_height": 7.92,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t79",
@@ -7577,8 +7735,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 783.685,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 785.98140625,
+              "pivot": [
                 0.0,
                 5.935
               ],
@@ -7593,7 +7752,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 7.37,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t80",
@@ -7608,8 +7768,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 794.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 797.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7624,7 +7785,8 @@
               "letter_spacing": -0.0391,
               "word_spacing": 0.0,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t81",
@@ -7639,8 +7801,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 832.23,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 834.85921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7655,7 +7818,8 @@
               "letter_spacing": -0.0068,
               "word_spacing": 0.0473,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t82",
@@ -7670,8 +7834,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 841.97,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 844.59921875,
+              "pivot": [
                 0.0,
                 6.845
               ],
@@ -7686,7 +7851,8 @@
               "letter_spacing": -0.0058,
               "word_spacing": 0.0437,
               "line_height": 8.44,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t83",
@@ -7701,8 +7867,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 850.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 853.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7717,7 +7884,8 @@
               "letter_spacing": -0.0121,
               "word_spacing": 0.0501,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t84",
@@ -7732,8 +7900,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 850.71,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 853.1728125000001,
+              "pivot": [
                 0.0,
                 6.585
               ],
@@ -7748,7 +7917,8 @@
               "letter_spacing": -0.0095,
               "word_spacing": -0.0475,
               "line_height": 7.92,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t85",
@@ -7763,8 +7933,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 851.73,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 854.35921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7779,7 +7950,8 @@
               "letter_spacing": 0.0106,
               "word_spacing": 0.0273,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t86",
@@ -7794,8 +7966,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 860.935,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 863.23140625,
+              "pivot": [
                 0.0,
                 5.935
               ],
@@ -7810,7 +7983,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 7.37,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t87",
@@ -7825,8 +7999,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 861.21,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 863.6728125000001,
+              "pivot": [
                 0.0,
                 6.585
               ],
@@ -7841,7 +8016,8 @@
               "letter_spacing": -0.0036,
               "word_spacing": -0.0501,
               "line_height": 7.92,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t88",
@@ -7856,8 +8032,9 @@
               "italic": true,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 860.935,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 863.23140625,
+              "pivot": [
                 0.0,
                 5.935
               ],
@@ -7872,7 +8049,8 @@
               "letter_spacing": 0.0,
               "word_spacing": 0.0,
               "line_height": 7.37,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             },
             {
               "id": "p1t89",
@@ -7887,8 +8065,9 @@
               "italic": false,
               "colour": "#000000",
               "align": "left",
-              "mid_y": 871.98,
-              "origin": [
+              "anchor": "baseline",
+              "anchor_y": 874.60921875,
+              "pivot": [
                 0.0,
                 6.855
               ],
@@ -7903,7 +8082,8 @@
               "letter_spacing": -0.022,
               "word_spacing": 0.0624,
               "line_height": 8.46,
-              "wrap": false
+              "wrap": false,
+              "clip": false
             }
           ],
           "cells": [
@@ -7911,8 +8091,6 @@
               "id": "p1c149",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 50.6,
@@ -7927,8 +8105,6 @@
               "id": "p1c150",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 119.3,
               "y": 50.6,
@@ -7943,8 +8119,6 @@
               "id": "p1c151",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 438.46,
               "y": 50.6,
@@ -7959,8 +8133,6 @@
               "id": "p1c152",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 94.4,
@@ -7975,8 +8147,6 @@
               "id": "p1c153",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 105.7,
@@ -7991,8 +8161,6 @@
               "id": "p1c1",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 151.5,
               "y": 105.7,
@@ -8007,8 +8175,6 @@
               "id": "p1c2",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 204.13,
               "y": 105.7,
@@ -8023,8 +8189,6 @@
               "id": "p1c154",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 256.76,
               "y": 105.7,
@@ -8039,8 +8203,6 @@
               "id": "p1c3",
               "writer_key": "frm2307:txtPeriodToMonth",
               "field_name": "p1c3",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 399.06,
               "y": 105.7,
@@ -8051,13 +8213,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.92
+                "pitch": 12.69
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.23,
-                  "y": 0.47,
+                  "x": 399.29,
+                  "y": 106.17,
                   "w": 12.69,
                   "h": 15.61,
                   "input": {
@@ -8085,8 +8247,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.92,
-                  "y": 0.47,
+                  "x": 411.98,
+                  "y": 106.17,
                   "w": 13.2,
                   "h": 15.61,
                   "input": {
@@ -8118,8 +8280,6 @@
               "id": "p1c4",
               "writer_key": "frm2307:txtPeriodToDay",
               "field_name": "p1c4",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 425.41,
               "y": 105.7,
@@ -8130,13 +8290,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.54
+                "pitch": 13.56
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 425.65000000000003,
+                  "y": 106.17,
                   "w": 13.56,
                   "h": 15.61,
                   "input": {
@@ -8164,8 +8324,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 13.8,
-                  "y": 0.47,
+                  "x": 439.21000000000004,
+                  "y": 106.17,
                   "w": 12.31,
                   "h": 15.61,
                   "input": {
@@ -8197,8 +8357,6 @@
               "id": "p1c5",
               "writer_key": "frm2307:txtPeriodToYear",
               "field_name": "p1c5",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 451.75,
               "y": 105.7,
@@ -8209,13 +8367,13 @@
               "comb": {
                 "capacity": 4,
                 "slots": 4,
-                "pitch": 12.55
+                "pitch": 13.45
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 451.99,
+                  "y": 106.17,
                   "w": 12.67,
                   "h": 15.61,
                   "input": {
@@ -8243,8 +8401,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.91,
-                  "y": 0.47,
+                  "x": 464.66,
+                  "y": 106.17,
                   "w": 13.45,
                   "h": 15.61,
                   "input": {
@@ -8272,8 +8430,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 26.36,
-                  "y": 0.47,
+                  "x": 478.11,
+                  "y": 106.17,
                   "w": 13.78,
                   "h": 15.61,
                   "input": {
@@ -8301,8 +8459,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 40.14,
-                  "y": 0.47,
+                  "x": 491.89,
+                  "y": 106.17,
                   "w": 12.32,
                   "h": 15.61,
                   "input": {
@@ -8334,8 +8492,6 @@
               "id": "p1c155",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 504.44,
               "y": 105.7,
@@ -8350,8 +8506,6 @@
               "id": "p1c6",
               "writer_key": "frm2307:txtPeriodFromMonth",
               "field_name": "p1c6",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 151.5,
               "y": 106.41,
@@ -8362,13 +8516,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.88
+                "pitch": 12.65
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.23,
-                  "y": 0.47,
+                  "x": 151.73,
+                  "y": 106.88,
                   "w": 12.65,
                   "h": 14.9,
                   "input": {
@@ -8396,8 +8550,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.88,
-                  "y": 0.47,
+                  "x": 164.38,
+                  "y": 106.88,
                   "w": 13.19,
                   "h": 14.9,
                   "input": {
@@ -8429,8 +8583,6 @@
               "id": "p1c7",
               "writer_key": "frm2307:txtPeriodFromDay",
               "field_name": "p1c7",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 177.81,
               "y": 106.41,
@@ -8441,13 +8593,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.55
+                "pitch": 13.54
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.23,
-                  "y": 0.47,
+                  "x": 178.04,
+                  "y": 106.88,
                   "w": 13.54,
                   "h": 14.9,
                   "input": {
@@ -8475,8 +8627,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 13.77,
-                  "y": 0.47,
+                  "x": 191.58,
+                  "y": 106.88,
                   "w": 12.31,
                   "h": 14.9,
                   "input": {
@@ -8508,8 +8660,6 @@
               "id": "p1c8",
               "writer_key": "frm2307:txtPeriodFromYear",
               "field_name": "p1c8",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 204.13,
               "y": 106.41,
@@ -8520,13 +8670,13 @@
               "comb": {
                 "capacity": 4,
                 "slots": 4,
-                "pitch": 12.53
+                "pitch": 13.419999999999998
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 204.37,
+                  "y": 106.88,
                   "w": 12.65,
                   "h": 14.9,
                   "input": {
@@ -8554,8 +8704,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.89,
-                  "y": 0.47,
+                  "x": 217.01999999999998,
+                  "y": 106.88,
                   "w": 13.42,
                   "h": 14.9,
                   "input": {
@@ -8583,8 +8733,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 26.31,
-                  "y": 0.47,
+                  "x": 230.44,
+                  "y": 106.88,
                   "w": 13.79,
                   "h": 14.9,
                   "input": {
@@ -8612,8 +8762,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 40.1,
-                  "y": 0.47,
+                  "x": 244.23,
+                  "y": 106.88,
                   "w": 12.3,
                   "h": 14.9,
                   "input": {
@@ -8645,8 +8795,6 @@
               "id": "p1c156",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 122.25,
@@ -8661,8 +8809,6 @@
               "id": "p1c157",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 133.76,
@@ -8677,8 +8823,6 @@
               "id": "p1c158",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 137.27,
@@ -8693,8 +8837,6 @@
               "id": "p1c9",
               "writer_key": "frm2307:txtPayeeTIN1",
               "field_name": "p1c9",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 207.19,
               "y": 137.27,
@@ -8705,13 +8847,13 @@
               "comb": {
                 "capacity": 3,
                 "slots": 3,
-                "pitch": 12.13
+                "pitch": 12.620000000000001
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 207.43,
+                  "y": 137.74,
                   "w": 11.89,
                   "h": 14.66,
                   "input": {
@@ -8739,8 +8881,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.13,
-                  "y": 0.47,
+                  "x": 219.32,
+                  "y": 137.74,
                   "w": 13.35,
                   "h": 14.66,
                   "input": {
@@ -8768,8 +8910,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 25.48,
-                  "y": 0.47,
+                  "x": 232.67,
+                  "y": 137.74,
                   "w": 13.71,
                   "h": 14.66,
                   "input": {
@@ -8801,8 +8943,6 @@
               "id": "p1c10",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 246.69,
               "y": 137.27,
@@ -8817,8 +8957,6 @@
               "id": "p1c11",
               "writer_key": "frm2307:txtPayeeTIN2",
               "field_name": "p1c11",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 258.85,
               "y": 137.27,
@@ -8829,13 +8967,13 @@
               "comb": {
                 "capacity": 3,
                 "slots": 3,
-                "pitch": 12.13
+                "pitch": 12.614999999999998
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 259.09000000000003,
+                  "y": 137.74,
                   "w": 11.89,
                   "h": 14.66,
                   "input": {
@@ -8863,8 +9001,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.13,
-                  "y": 0.47,
+                  "x": 270.98,
+                  "y": 137.74,
                   "w": 13.34,
                   "h": 14.66,
                   "input": {
@@ -8892,8 +9030,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 25.47,
-                  "y": 0.47,
+                  "x": 284.32000000000005,
+                  "y": 137.74,
                   "w": 13.4,
                   "h": 14.66,
                   "input": {
@@ -8925,8 +9063,6 @@
               "id": "p1c12",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 298.52,
               "y": 137.27,
@@ -8941,8 +9077,6 @@
               "id": "p1c13",
               "writer_key": "frm2307:txtPayeeTIN3",
               "field_name": "p1c13",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 310.2,
               "y": 137.27,
@@ -8953,13 +9087,13 @@
               "comb": {
                 "capacity": 3,
                 "slots": 3,
-                "pitch": 12.59
+                "pitch": 12.850000000000001
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 310.44,
+                  "y": 137.74,
                   "w": 12.35,
                   "h": 14.66,
                   "input": {
@@ -8987,8 +9121,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.59,
-                  "y": 0.47,
+                  "x": 322.78999999999996,
+                  "y": 137.74,
                   "w": 13.35,
                   "h": 14.66,
                   "input": {
@@ -9016,8 +9150,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 25.94,
-                  "y": 0.47,
+                  "x": 336.14,
+                  "y": 137.74,
                   "w": 12.89,
                   "h": 14.66,
                   "input": {
@@ -9049,8 +9183,6 @@
               "id": "p1c14",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 349.88,
               "y": 137.27,
@@ -9065,8 +9197,6 @@
               "id": "p1c15",
               "writer_key": "frm2307:txtPayeeBranchCode",
               "field_name": "p1c15",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 361.51,
               "y": 137.27,
@@ -9077,13 +9207,13 @@
               "comb": {
                 "capacity": 5,
                 "slots": 5,
-                "pitch": 13.58
+                "pitch": 14.995000000000001
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 361.75,
+                  "y": 137.74,
                   "w": 14.14,
                   "h": 14.66,
                   "input": {
@@ -9111,8 +9241,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 14.38,
-                  "y": 0.47,
+                  "x": 375.89,
+                  "y": 137.74,
                   "w": 15.13,
                   "h": 14.66,
                   "input": {
@@ -9140,8 +9270,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 29.51,
-                  "y": 0.47,
+                  "x": 391.02,
+                  "y": 137.74,
                   "w": 15.98,
                   "h": 14.66,
                   "input": {
@@ -9169,8 +9299,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 45.49,
-                  "y": 0.47,
+                  "x": 407.0,
+                  "y": 137.74,
                   "w": 14.86,
                   "h": 14.66,
                   "input": {
@@ -9198,8 +9328,8 @@
                 },
                 {
                   "index": 4,
-                  "x": 60.35,
-                  "y": 0.47,
+                  "x": 421.86,
+                  "y": 137.74,
                   "w": 13.34,
                   "h": 14.66,
                   "input": {
@@ -9231,8 +9361,6 @@
               "id": "p1c159",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 435.44,
               "y": 137.27,
@@ -9247,8 +9375,6 @@
               "id": "p1c160",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 152.87,
@@ -9263,8 +9389,6 @@
               "id": "p1c161",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 155.3,
@@ -9279,8 +9403,6 @@
               "id": "p1c162",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 164.27,
@@ -9295,8 +9417,6 @@
               "id": "p1c17",
               "writer_key": "frm2307:txtPayeeName",
               "field_name": "p1c17",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 33.91,
               "y": 164.27,
@@ -9334,8 +9454,6 @@
               "id": "p1c163",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 592.47,
               "y": 164.27,
@@ -9350,8 +9468,6 @@
               "id": "p1c164",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 180.2,
@@ -9366,8 +9482,6 @@
               "id": "p1c165",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 192.72,
@@ -9382,8 +9496,6 @@
               "id": "p1c18",
               "writer_key": "frm2307:txtPayeeAddress",
               "field_name": "p1c18",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 34.48,
               "y": 192.72,
@@ -9421,8 +9533,6 @@
               "id": "p1c166",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 536.25,
               "y": 192.72,
@@ -9437,8 +9547,6 @@
               "id": "p1c19",
               "writer_key": "frm2307:txtPayeeZip",
               "field_name": "p1c19",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 541.83,
               "y": 192.72,
@@ -9449,13 +9557,13 @@
               "comb": {
                 "capacity": 4,
                 "slots": 4,
-                "pitch": 11.31
+                "pitch": 13.239999999999998
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.23,
-                  "y": 0.47,
+                  "x": 542.0600000000001,
+                  "y": 193.19,
                   "w": 11.8,
                   "h": 14.95,
                   "input": {
@@ -9483,8 +9591,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.03,
-                  "y": 0.47,
+                  "x": 553.86,
+                  "y": 193.19,
                   "w": 13.42,
                   "h": 14.95,
                   "input": {
@@ -9512,8 +9620,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 25.45,
-                  "y": 0.47,
+                  "x": 567.2800000000001,
+                  "y": 193.19,
                   "w": 13.24,
                   "h": 14.95,
                   "input": {
@@ -9541,8 +9649,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 38.69,
-                  "y": 0.47,
+                  "x": 580.52,
+                  "y": 193.19,
                   "w": 11.07,
                   "h": 14.95,
                   "input": {
@@ -9574,8 +9682,6 @@
               "id": "p1c167",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 591.83,
               "y": 192.72,
@@ -9590,8 +9696,6 @@
               "id": "p1c168",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 208.61,
@@ -9606,8 +9710,6 @@
               "id": "p1c169",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 221.15,
@@ -9622,8 +9724,6 @@
               "id": "p1c20",
               "writer_key": "frm2307:txtPayeeForeignAddress",
               "field_name": "p1c20",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 34.48,
               "y": 221.15,
@@ -9661,8 +9761,6 @@
               "id": "p1c170",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 591.31,
               "y": 221.15,
@@ -9677,8 +9775,6 @@
               "id": "p1c171",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 237.08,
@@ -9693,8 +9789,6 @@
               "id": "p1c172",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 240.71,
@@ -9709,8 +9803,6 @@
               "id": "p1c173",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 252.48,
@@ -9725,8 +9817,6 @@
               "id": "p1c21",
               "writer_key": "frm2307:txtPayorTIN1",
               "field_name": "p1c21",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 208.0,
               "y": 252.48,
@@ -9737,13 +9827,13 @@
               "comb": {
                 "capacity": 3,
                 "slots": 3,
-                "pitch": 11.64
+                "pitch": 12.370000000000001
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 208.24,
+                  "y": 252.95,
                   "w": 11.4,
                   "h": 15.12,
                   "input": {
@@ -9771,8 +9861,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 11.64,
-                  "y": 0.47,
+                  "x": 219.64,
+                  "y": 252.95,
                   "w": 13.34,
                   "h": 15.12,
                   "input": {
@@ -9800,8 +9890,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 24.98,
-                  "y": 0.47,
+                  "x": 232.98,
+                  "y": 252.95,
                   "w": 14.04,
                   "h": 15.12,
                   "input": {
@@ -9833,8 +9923,6 @@
               "id": "p1c22",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 247.43,
               "y": 252.48,
@@ -9849,8 +9937,6 @@
               "id": "p1c23",
               "writer_key": "frm2307:txtPayorTIN2",
               "field_name": "p1c23",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 259.5,
               "y": 252.48,
@@ -9861,13 +9947,13 @@
               "comb": {
                 "capacity": 3,
                 "slots": 3,
-                "pitch": 12.13
+                "pitch": 12.629999999999999
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 259.74,
+                  "y": 252.95,
                   "w": 11.89,
                   "h": 15.12,
                   "input": {
@@ -9895,8 +9981,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.13,
-                  "y": 0.47,
+                  "x": 271.63,
+                  "y": 252.95,
                   "w": 13.37,
                   "h": 15.12,
                   "input": {
@@ -9924,8 +10010,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 25.5,
-                  "y": 0.47,
+                  "x": 285.0,
+                  "y": 252.95,
                   "w": 13.41,
                   "h": 15.12,
                   "input": {
@@ -9957,8 +10043,6 @@
               "id": "p1c24",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 298.52,
               "y": 252.48,
@@ -9973,8 +10057,6 @@
               "id": "p1c25",
               "writer_key": "frm2307:txtPayorTIN3",
               "field_name": "p1c25",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 310.9,
               "y": 252.48,
@@ -9985,13 +10067,13 @@
               "comb": {
                 "capacity": 3,
                 "slots": 3,
-                "pitch": 12.61
+                "pitch": 12.870000000000001
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 311.14,
+                  "y": 252.95,
                   "w": 12.37,
                   "h": 15.12,
                   "input": {
@@ -10019,8 +10101,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.61,
-                  "y": 0.47,
+                  "x": 323.51,
+                  "y": 252.95,
                   "w": 13.37,
                   "h": 15.12,
                   "input": {
@@ -10048,8 +10130,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 25.98,
-                  "y": 0.47,
+                  "x": 336.88,
+                  "y": 252.95,
                   "w": 12.9,
                   "h": 15.12,
                   "input": {
@@ -10081,8 +10163,6 @@
               "id": "p1c26",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 349.88,
               "y": 252.48,
@@ -10097,8 +10177,6 @@
               "id": "p1c27",
               "writer_key": "frm2307:txtPayorBranchCode",
               "field_name": "p1c27",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 362.27,
               "y": 252.48,
@@ -10109,13 +10187,13 @@
               "comb": {
                 "capacity": 5,
                 "slots": 5,
-                "pitch": 13.59
+                "pitch": 15.004999999999999
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.24,
-                  "y": 0.47,
+                  "x": 362.51,
+                  "y": 252.95,
                   "w": 14.17,
                   "h": 15.12,
                   "input": {
@@ -10143,8 +10221,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 14.41,
-                  "y": 0.47,
+                  "x": 376.68,
+                  "y": 252.95,
                   "w": 15.14,
                   "h": 15.12,
                   "input": {
@@ -10172,8 +10250,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 29.55,
-                  "y": 0.47,
+                  "x": 391.82,
+                  "y": 252.95,
                   "w": 15.99,
                   "h": 15.12,
                   "input": {
@@ -10201,8 +10279,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 45.54,
-                  "y": 0.47,
+                  "x": 407.81,
+                  "y": 252.95,
                   "w": 14.87,
                   "h": 15.12,
                   "input": {
@@ -10230,8 +10308,8 @@
                 },
                 {
                   "index": 4,
-                  "x": 60.41,
-                  "y": 0.47,
+                  "x": 422.67999999999995,
+                  "y": 252.95,
                   "w": 13.36,
                   "h": 15.12,
                   "input": {
@@ -10263,8 +10341,6 @@
               "id": "p1c174",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 436.27,
               "y": 252.48,
@@ -10279,8 +10355,6 @@
               "id": "p1c175",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 268.54,
@@ -10295,8 +10369,6 @@
               "id": "p1c176",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 270.53,
@@ -10311,8 +10383,6 @@
               "id": "p1c177",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 279.48,
@@ -10327,8 +10397,6 @@
               "id": "p1c29",
               "writer_key": "frm2307:txtPayorName",
               "field_name": "p1c29",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 33.91,
               "y": 279.48,
@@ -10366,8 +10434,6 @@
               "id": "p1c178",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 592.47,
               "y": 279.48,
@@ -10382,8 +10448,6 @@
               "id": "p1c179",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 295.4,
@@ -10398,8 +10462,6 @@
               "id": "p1c180",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 307.92,
@@ -10414,8 +10476,6 @@
               "id": "p1c30",
               "writer_key": "frm2307:txtPayorAddress",
               "field_name": "p1c30",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 34.48,
               "y": 307.92,
@@ -10453,8 +10513,6 @@
               "id": "p1c181",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 536.25,
               "y": 307.92,
@@ -10469,8 +10527,6 @@
               "id": "p1c31",
               "writer_key": "frm2307:txtPayorZip",
               "field_name": "p1c31",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 541.83,
               "y": 307.92,
@@ -10481,13 +10537,13 @@
               "comb": {
                 "capacity": 4,
                 "slots": 4,
-                "pitch": 11.31
+                "pitch": 13.239999999999998
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.23,
-                  "y": 0.47,
+                  "x": 542.0600000000001,
+                  "y": 308.39000000000004,
                   "w": 11.8,
                   "h": 14.95,
                   "input": {
@@ -10515,8 +10571,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.03,
-                  "y": 0.47,
+                  "x": 553.86,
+                  "y": 308.39000000000004,
                   "w": 13.42,
                   "h": 14.95,
                   "input": {
@@ -10544,8 +10600,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 25.45,
-                  "y": 0.47,
+                  "x": 567.2800000000001,
+                  "y": 308.39000000000004,
                   "w": 13.24,
                   "h": 14.95,
                   "input": {
@@ -10573,8 +10629,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 38.69,
-                  "y": 0.47,
+                  "x": 580.52,
+                  "y": 308.39000000000004,
                   "w": 11.07,
                   "h": 14.95,
                   "input": {
@@ -10606,8 +10662,6 @@
               "id": "p1c182",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 591.83,
               "y": 307.92,
@@ -10622,8 +10676,6 @@
               "id": "p1c183",
               "writer_key": "",
               "field_name": "",
-              "kind": "blank",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 323.81,
@@ -10638,8 +10690,6 @@
               "id": "p1c184",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 327.47,
@@ -10654,8 +10704,6 @@
               "id": "p1c185",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 336.95,
@@ -10670,8 +10718,6 @@
               "id": "p1c186",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 346.37,
@@ -10686,8 +10732,6 @@
               "id": "p1c32",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 292.13,
               "y": 346.37,
@@ -10702,8 +10746,6 @@
               "id": "p1c33",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 366.43,
               "y": 346.37,
@@ -10718,8 +10760,6 @@
               "id": "p1c187",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 438.46,
               "y": 346.37,
@@ -10734,8 +10774,6 @@
               "id": "p1c34",
               "writer_key": "frm2307:txtExpDesc1",
               "field_name": "p1c34",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 365.33,
@@ -10773,8 +10811,6 @@
               "id": "p1c194",
               "writer_key": "frm2307:txtExpATC1",
               "field_name": "p1c194",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 365.33,
@@ -10812,8 +10848,6 @@
               "id": "p1c195",
               "writer_key": "frm2307:txtExpMonth11",
               "field_name": "p1c195",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 365.33,
@@ -10851,8 +10885,6 @@
               "id": "p1c35",
               "writer_key": "frm2307:txtExpMonth21",
               "field_name": "p1c35",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 365.33,
@@ -10890,8 +10922,6 @@
               "id": "p1c36",
               "writer_key": "frm2307:txtExpMonth31",
               "field_name": "p1c36",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 365.33,
@@ -10929,8 +10959,6 @@
               "id": "p1c37",
               "writer_key": "frm2307:txtExpTotal1",
               "field_name": "p1c37",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 365.33,
@@ -10968,8 +10996,6 @@
               "id": "p1c196",
               "writer_key": "frm2307:txtExpTax1",
               "field_name": "p1c196",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 365.33,
@@ -11007,8 +11033,6 @@
               "id": "p1c38",
               "writer_key": "frm2307:txtExpDesc2",
               "field_name": "p1c38",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 379.01,
@@ -11046,8 +11070,6 @@
               "id": "p1c197",
               "writer_key": "frm2307:txtExpATC2",
               "field_name": "p1c197",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 379.01,
@@ -11085,8 +11107,6 @@
               "id": "p1c198",
               "writer_key": "frm2307:txtExpMonth12",
               "field_name": "p1c198",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 379.01,
@@ -11124,8 +11144,6 @@
               "id": "p1c39",
               "writer_key": "frm2307:txtExpMonth22",
               "field_name": "p1c39",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 379.01,
@@ -11163,8 +11181,6 @@
               "id": "p1c40",
               "writer_key": "frm2307:txtExpMonth32",
               "field_name": "p1c40",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 379.01,
@@ -11202,8 +11218,6 @@
               "id": "p1c41",
               "writer_key": "frm2307:txtExpTotal2",
               "field_name": "p1c41",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 379.01,
@@ -11241,8 +11255,6 @@
               "id": "p1c199",
               "writer_key": "frm2307:txtExpTax2",
               "field_name": "p1c199",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 379.01,
@@ -11280,8 +11292,6 @@
               "id": "p1c42",
               "writer_key": "frm2307:txtExpDesc3",
               "field_name": "p1c42",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 392.71,
@@ -11319,8 +11329,6 @@
               "id": "p1c200",
               "writer_key": "frm2307:txtExpATC3",
               "field_name": "p1c200",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 392.71,
@@ -11358,8 +11366,6 @@
               "id": "p1c201",
               "writer_key": "frm2307:txtExpMonth13",
               "field_name": "p1c201",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 392.71,
@@ -11397,8 +11403,6 @@
               "id": "p1c43",
               "writer_key": "frm2307:txtExpMonth23",
               "field_name": "p1c43",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 392.71,
@@ -11436,8 +11440,6 @@
               "id": "p1c44",
               "writer_key": "frm2307:txtExpMonth33",
               "field_name": "p1c44",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 392.71,
@@ -11475,8 +11477,6 @@
               "id": "p1c45",
               "writer_key": "frm2307:txtExpTotal3",
               "field_name": "p1c45",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 392.71,
@@ -11514,8 +11514,6 @@
               "id": "p1c202",
               "writer_key": "frm2307:txtExpTax3",
               "field_name": "p1c202",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 392.71,
@@ -11553,8 +11551,6 @@
               "id": "p1c46",
               "writer_key": "frm2307:txtExpDesc4",
               "field_name": "p1c46",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 406.39,
@@ -11592,8 +11588,6 @@
               "id": "p1c203",
               "writer_key": "frm2307:txtExpATC4",
               "field_name": "p1c203",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 406.39,
@@ -11631,8 +11625,6 @@
               "id": "p1c204",
               "writer_key": "frm2307:txtExpMonth14",
               "field_name": "p1c204",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 406.39,
@@ -11670,8 +11662,6 @@
               "id": "p1c47",
               "writer_key": "frm2307:txtExpMonth24",
               "field_name": "p1c47",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 406.39,
@@ -11709,8 +11699,6 @@
               "id": "p1c48",
               "writer_key": "frm2307:txtExpMonth34",
               "field_name": "p1c48",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 406.39,
@@ -11748,8 +11736,6 @@
               "id": "p1c49",
               "writer_key": "frm2307:txtExpTotal4",
               "field_name": "p1c49",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 406.39,
@@ -11787,8 +11773,6 @@
               "id": "p1c205",
               "writer_key": "frm2307:txtExpTax4",
               "field_name": "p1c205",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 406.39,
@@ -11826,8 +11810,6 @@
               "id": "p1c50",
               "writer_key": "frm2307:txtExpDesc5",
               "field_name": "p1c50",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 420.07,
@@ -11865,8 +11847,6 @@
               "id": "p1c206",
               "writer_key": "frm2307:txtExpATC5",
               "field_name": "p1c206",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 420.07,
@@ -11904,8 +11884,6 @@
               "id": "p1c207",
               "writer_key": "frm2307:txtExpMonth15",
               "field_name": "p1c207",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 420.07,
@@ -11943,8 +11921,6 @@
               "id": "p1c51",
               "writer_key": "frm2307:txtExpMonth25",
               "field_name": "p1c51",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 420.07,
@@ -11982,8 +11958,6 @@
               "id": "p1c52",
               "writer_key": "frm2307:txtExpMonth35",
               "field_name": "p1c52",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 420.07,
@@ -12021,8 +11995,6 @@
               "id": "p1c53",
               "writer_key": "frm2307:txtExpTotal5",
               "field_name": "p1c53",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 420.07,
@@ -12060,8 +12032,6 @@
               "id": "p1c208",
               "writer_key": "frm2307:txtExpTax5",
               "field_name": "p1c208",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 420.07,
@@ -12099,8 +12069,6 @@
               "id": "p1c54",
               "writer_key": "frm2307:txtExpDesc6",
               "field_name": "p1c54",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 433.75,
@@ -12138,8 +12106,6 @@
               "id": "p1c209",
               "writer_key": "frm2307:txtExpATC6",
               "field_name": "p1c209",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 433.75,
@@ -12177,8 +12143,6 @@
               "id": "p1c210",
               "writer_key": "frm2307:txtExpMonth16",
               "field_name": "p1c210",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 433.75,
@@ -12216,8 +12180,6 @@
               "id": "p1c55",
               "writer_key": "frm2307:txtExpMonth26",
               "field_name": "p1c55",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 433.75,
@@ -12255,8 +12217,6 @@
               "id": "p1c56",
               "writer_key": "frm2307:txtExpMonth36",
               "field_name": "p1c56",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 433.75,
@@ -12294,8 +12254,6 @@
               "id": "p1c57",
               "writer_key": "frm2307:txtExpTotal6",
               "field_name": "p1c57",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 433.75,
@@ -12333,8 +12291,6 @@
               "id": "p1c211",
               "writer_key": "frm2307:txtExpTax6",
               "field_name": "p1c211",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 433.75,
@@ -12372,8 +12328,6 @@
               "id": "p1c58",
               "writer_key": "frm2307:txtExpDesc7",
               "field_name": "p1c58",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 447.43,
@@ -12411,8 +12365,6 @@
               "id": "p1c212",
               "writer_key": "frm2307:txtExpATC7",
               "field_name": "p1c212",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 447.43,
@@ -12450,8 +12402,6 @@
               "id": "p1c213",
               "writer_key": "frm2307:txtExpMonth17",
               "field_name": "p1c213",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 447.43,
@@ -12489,8 +12439,6 @@
               "id": "p1c59",
               "writer_key": "frm2307:txtExpMonth27",
               "field_name": "p1c59",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 447.43,
@@ -12528,8 +12476,6 @@
               "id": "p1c60",
               "writer_key": "frm2307:txtExpMonth37",
               "field_name": "p1c60",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 447.43,
@@ -12567,8 +12513,6 @@
               "id": "p1c61",
               "writer_key": "frm2307:txtExpTotal7",
               "field_name": "p1c61",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 447.43,
@@ -12606,8 +12550,6 @@
               "id": "p1c214",
               "writer_key": "frm2307:txtExpTax7",
               "field_name": "p1c214",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 447.43,
@@ -12645,8 +12587,6 @@
               "id": "p1c62",
               "writer_key": "frm2307:txtExpDesc8",
               "field_name": "p1c62",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 461.11,
@@ -12684,8 +12624,6 @@
               "id": "p1c215",
               "writer_key": "frm2307:txtExpATC8",
               "field_name": "p1c215",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 461.11,
@@ -12723,8 +12661,6 @@
               "id": "p1c216",
               "writer_key": "frm2307:txtExpMonth18",
               "field_name": "p1c216",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 461.11,
@@ -12762,8 +12698,6 @@
               "id": "p1c63",
               "writer_key": "frm2307:txtExpMonth28",
               "field_name": "p1c63",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 461.11,
@@ -12801,8 +12735,6 @@
               "id": "p1c64",
               "writer_key": "frm2307:txtExpMonth38",
               "field_name": "p1c64",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 461.11,
@@ -12840,8 +12772,6 @@
               "id": "p1c65",
               "writer_key": "frm2307:txtExpTotal8",
               "field_name": "p1c65",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 461.11,
@@ -12879,8 +12809,6 @@
               "id": "p1c217",
               "writer_key": "frm2307:txtExpTax8",
               "field_name": "p1c217",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 461.11,
@@ -12918,8 +12846,6 @@
               "id": "p1c66",
               "writer_key": "frm2307:txtExpDesc9",
               "field_name": "p1c66",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 474.79,
@@ -12957,8 +12883,6 @@
               "id": "p1c218",
               "writer_key": "frm2307:txtExpATC9",
               "field_name": "p1c218",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 474.79,
@@ -12996,8 +12920,6 @@
               "id": "p1c219",
               "writer_key": "frm2307:txtExpMonth19",
               "field_name": "p1c219",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 474.79,
@@ -13035,8 +12957,6 @@
               "id": "p1c67",
               "writer_key": "frm2307:txtExpMonth29",
               "field_name": "p1c67",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 474.79,
@@ -13074,8 +12994,6 @@
               "id": "p1c68",
               "writer_key": "frm2307:txtExpMonth39",
               "field_name": "p1c68",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 474.79,
@@ -13113,8 +13031,6 @@
               "id": "p1c69",
               "writer_key": "frm2307:txtExpTotal9",
               "field_name": "p1c69",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 474.79,
@@ -13152,8 +13068,6 @@
               "id": "p1c220",
               "writer_key": "frm2307:txtExpTax9",
               "field_name": "p1c220",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 474.79,
@@ -13191,8 +13105,6 @@
               "id": "p1c70",
               "writer_key": "frm2307:txtExpDesc10",
               "field_name": "p1c70",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 488.47,
@@ -13230,8 +13142,6 @@
               "id": "p1c221",
               "writer_key": "frm2307:txtExpATC10",
               "field_name": "p1c221",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 488.47,
@@ -13269,8 +13179,6 @@
               "id": "p1c222",
               "writer_key": "frm2307:txtExpMonth110",
               "field_name": "p1c222",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 488.47,
@@ -13308,8 +13216,6 @@
               "id": "p1c71",
               "writer_key": "frm2307:txtExpMonth210",
               "field_name": "p1c71",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 488.47,
@@ -13347,8 +13253,6 @@
               "id": "p1c72",
               "writer_key": "frm2307:txtExpMonth310",
               "field_name": "p1c72",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 488.47,
@@ -13386,8 +13290,6 @@
               "id": "p1c73",
               "writer_key": "frm2307:txtExpTotal10",
               "field_name": "p1c73",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 488.47,
@@ -13425,8 +13327,6 @@
               "id": "p1c223",
               "writer_key": "frm2307:txtExpTax10",
               "field_name": "p1c223",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 488.47,
@@ -13464,8 +13364,6 @@
               "id": "p1c74",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 502.15,
@@ -13480,8 +13378,6 @@
               "id": "p1c254",
               "writer_key": "frm2307:txtExpTotalMonth1",
               "field_name": "p1c254",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 502.15,
@@ -13519,8 +13415,6 @@
               "id": "p1c75",
               "writer_key": "frm2307:txtExpTotalMonth2",
               "field_name": "p1c75",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 502.15,
@@ -13558,8 +13452,6 @@
               "id": "p1c76",
               "writer_key": "frm2307:txtExpTotalMonth3",
               "field_name": "p1c76",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 502.15,
@@ -13597,8 +13489,6 @@
               "id": "p1c77",
               "writer_key": "frm2307:txtExpGrandTotal",
               "field_name": "p1c77",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 502.15,
@@ -13636,8 +13526,6 @@
               "id": "p1c255",
               "writer_key": "frm2307:txtExpTotalTax",
               "field_name": "p1c255",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 502.15,
@@ -13675,8 +13563,6 @@
               "id": "p1c78",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 515.83,
@@ -13691,8 +13577,6 @@
               "id": "p1c79",
               "writer_key": "",
               "field_name": "",
-              "kind": "shaded",
-              "fillable": false,
               "field_kind": null,
               "x": 292.13,
               "y": 515.83,
@@ -13707,8 +13591,6 @@
               "id": "p1c80",
               "writer_key": "",
               "field_name": "",
-              "kind": "shaded",
-              "fillable": false,
               "field_kind": null,
               "x": 366.43,
               "y": 515.83,
@@ -13723,8 +13605,6 @@
               "id": "p1c81",
               "writer_key": "",
               "field_name": "",
-              "kind": "shaded",
-              "fillable": false,
               "field_kind": null,
               "x": 438.46,
               "y": 515.83,
@@ -13739,8 +13619,6 @@
               "id": "p1c82",
               "writer_key": "frm2307:txtBusDesc1",
               "field_name": "p1c82",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 534.79,
@@ -13778,8 +13656,6 @@
               "id": "p1c224",
               "writer_key": "frm2307:txtBusATC1",
               "field_name": "p1c224",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 534.79,
@@ -13817,8 +13693,6 @@
               "id": "p1c225",
               "writer_key": "frm2307:txtBusMonth11",
               "field_name": "p1c225",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 534.79,
@@ -13856,8 +13730,6 @@
               "id": "p1c83",
               "writer_key": "frm2307:txtBusMonth21",
               "field_name": "p1c83",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 534.79,
@@ -13895,8 +13767,6 @@
               "id": "p1c84",
               "writer_key": "frm2307:txtBusMonth31",
               "field_name": "p1c84",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 534.79,
@@ -13934,8 +13804,6 @@
               "id": "p1c85",
               "writer_key": "frm2307:txtBusTotal1",
               "field_name": "p1c85",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 534.79,
@@ -13973,8 +13841,6 @@
               "id": "p1c226",
               "writer_key": "frm2307:txtBusTax1",
               "field_name": "p1c226",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 534.79,
@@ -14012,8 +13878,6 @@
               "id": "p1c86",
               "writer_key": "frm2307:txtBusDesc2",
               "field_name": "p1c86",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 548.47,
@@ -14051,8 +13915,6 @@
               "id": "p1c227",
               "writer_key": "frm2307:txtBusATC2",
               "field_name": "p1c227",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 548.47,
@@ -14090,8 +13952,6 @@
               "id": "p1c228",
               "writer_key": "frm2307:txtBusMonth12",
               "field_name": "p1c228",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 548.47,
@@ -14129,8 +13989,6 @@
               "id": "p1c87",
               "writer_key": "frm2307:txtBusMonth22",
               "field_name": "p1c87",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 548.47,
@@ -14168,8 +14026,6 @@
               "id": "p1c88",
               "writer_key": "frm2307:txtBusMonth32",
               "field_name": "p1c88",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 548.47,
@@ -14207,8 +14063,6 @@
               "id": "p1c89",
               "writer_key": "frm2307:txtBusTotal2",
               "field_name": "p1c89",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 548.47,
@@ -14246,8 +14100,6 @@
               "id": "p1c229",
               "writer_key": "frm2307:txtBusTax2",
               "field_name": "p1c229",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 548.47,
@@ -14285,8 +14137,6 @@
               "id": "p1c90",
               "writer_key": "frm2307:txtBusDesc3",
               "field_name": "p1c90",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 562.17,
@@ -14324,8 +14174,6 @@
               "id": "p1c230",
               "writer_key": "frm2307:txtBusATC3",
               "field_name": "p1c230",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 562.17,
@@ -14363,8 +14211,6 @@
               "id": "p1c231",
               "writer_key": "frm2307:txtBusMonth13",
               "field_name": "p1c231",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 562.17,
@@ -14402,8 +14248,6 @@
               "id": "p1c91",
               "writer_key": "frm2307:txtBusMonth23",
               "field_name": "p1c91",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 562.17,
@@ -14441,8 +14285,6 @@
               "id": "p1c92",
               "writer_key": "frm2307:txtBusMonth33",
               "field_name": "p1c92",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 562.17,
@@ -14480,8 +14322,6 @@
               "id": "p1c93",
               "writer_key": "frm2307:txtBusTotal3",
               "field_name": "p1c93",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 562.17,
@@ -14519,8 +14359,6 @@
               "id": "p1c232",
               "writer_key": "frm2307:txtBusTax3",
               "field_name": "p1c232",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 562.17,
@@ -14558,8 +14396,6 @@
               "id": "p1c94",
               "writer_key": "frm2307:txtBusDesc4",
               "field_name": "p1c94",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 575.86,
@@ -14597,8 +14433,6 @@
               "id": "p1c233",
               "writer_key": "frm2307:txtBusATC4",
               "field_name": "p1c233",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 575.86,
@@ -14636,8 +14470,6 @@
               "id": "p1c234",
               "writer_key": "frm2307:txtBusMonth14",
               "field_name": "p1c234",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 575.86,
@@ -14675,8 +14507,6 @@
               "id": "p1c95",
               "writer_key": "frm2307:txtBusMonth24",
               "field_name": "p1c95",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 575.86,
@@ -14714,8 +14544,6 @@
               "id": "p1c96",
               "writer_key": "frm2307:txtBusMonth34",
               "field_name": "p1c96",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 575.86,
@@ -14753,8 +14581,6 @@
               "id": "p1c97",
               "writer_key": "frm2307:txtBusTotal4",
               "field_name": "p1c97",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 575.86,
@@ -14792,8 +14618,6 @@
               "id": "p1c235",
               "writer_key": "frm2307:txtBusTax4",
               "field_name": "p1c235",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 575.86,
@@ -14831,8 +14655,6 @@
               "id": "p1c98",
               "writer_key": "frm2307:txtBusDesc5",
               "field_name": "p1c98",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 589.54,
@@ -14870,8 +14692,6 @@
               "id": "p1c236",
               "writer_key": "frm2307:txtBusATC5",
               "field_name": "p1c236",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 589.54,
@@ -14909,8 +14729,6 @@
               "id": "p1c237",
               "writer_key": "frm2307:txtBusMonth15",
               "field_name": "p1c237",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 589.54,
@@ -14948,8 +14766,6 @@
               "id": "p1c99",
               "writer_key": "frm2307:txtBusMonth25",
               "field_name": "p1c99",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 589.54,
@@ -14987,8 +14803,6 @@
               "id": "p1c100",
               "writer_key": "frm2307:txtBusMonth35",
               "field_name": "p1c100",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 589.54,
@@ -15026,8 +14840,6 @@
               "id": "p1c101",
               "writer_key": "frm2307:txtBusTotal5",
               "field_name": "p1c101",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 589.54,
@@ -15065,8 +14877,6 @@
               "id": "p1c238",
               "writer_key": "frm2307:txtBusTax5",
               "field_name": "p1c238",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 589.54,
@@ -15104,8 +14914,6 @@
               "id": "p1c102",
               "writer_key": "frm2307:txtBusDesc6",
               "field_name": "p1c102",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 603.22,
@@ -15143,8 +14951,6 @@
               "id": "p1c239",
               "writer_key": "frm2307:txtBusATC6",
               "field_name": "p1c239",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 603.22,
@@ -15182,8 +14988,6 @@
               "id": "p1c240",
               "writer_key": "frm2307:txtBusMonth16",
               "field_name": "p1c240",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 603.22,
@@ -15221,8 +15025,6 @@
               "id": "p1c103",
               "writer_key": "frm2307:txtBusMonth26",
               "field_name": "p1c103",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 603.22,
@@ -15260,8 +15062,6 @@
               "id": "p1c104",
               "writer_key": "frm2307:txtBusMonth36",
               "field_name": "p1c104",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 603.22,
@@ -15299,8 +15099,6 @@
               "id": "p1c105",
               "writer_key": "frm2307:txtBusTotal6",
               "field_name": "p1c105",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 603.22,
@@ -15338,8 +15136,6 @@
               "id": "p1c241",
               "writer_key": "frm2307:txtBusTax6",
               "field_name": "p1c241",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 603.22,
@@ -15377,8 +15173,6 @@
               "id": "p1c106",
               "writer_key": "frm2307:txtBusDesc7",
               "field_name": "p1c106",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 616.9,
@@ -15416,8 +15210,6 @@
               "id": "p1c242",
               "writer_key": "frm2307:txtBusATC7",
               "field_name": "p1c242",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 616.9,
@@ -15455,8 +15247,6 @@
               "id": "p1c243",
               "writer_key": "frm2307:txtBusMonth17",
               "field_name": "p1c243",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 616.9,
@@ -15494,8 +15284,6 @@
               "id": "p1c107",
               "writer_key": "frm2307:txtBusMonth27",
               "field_name": "p1c107",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 616.9,
@@ -15533,8 +15321,6 @@
               "id": "p1c108",
               "writer_key": "frm2307:txtBusMonth37",
               "field_name": "p1c108",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 616.9,
@@ -15572,8 +15358,6 @@
               "id": "p1c109",
               "writer_key": "frm2307:txtBusTotal7",
               "field_name": "p1c109",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 616.9,
@@ -15611,8 +15395,6 @@
               "id": "p1c244",
               "writer_key": "frm2307:txtBusTax7",
               "field_name": "p1c244",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 616.9,
@@ -15650,8 +15432,6 @@
               "id": "p1c110",
               "writer_key": "frm2307:txtBusDesc8",
               "field_name": "p1c110",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 630.58,
@@ -15689,8 +15469,6 @@
               "id": "p1c245",
               "writer_key": "frm2307:txtBusATC8",
               "field_name": "p1c245",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 630.58,
@@ -15728,8 +15506,6 @@
               "id": "p1c246",
               "writer_key": "frm2307:txtBusMonth18",
               "field_name": "p1c246",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 630.58,
@@ -15767,8 +15543,6 @@
               "id": "p1c111",
               "writer_key": "frm2307:txtBusMonth28",
               "field_name": "p1c111",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 630.58,
@@ -15806,8 +15580,6 @@
               "id": "p1c112",
               "writer_key": "frm2307:txtBusMonth38",
               "field_name": "p1c112",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 630.58,
@@ -15845,8 +15617,6 @@
               "id": "p1c113",
               "writer_key": "frm2307:txtBusTotal8",
               "field_name": "p1c113",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 630.58,
@@ -15884,8 +15654,6 @@
               "id": "p1c247",
               "writer_key": "frm2307:txtBusTax8",
               "field_name": "p1c247",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 630.58,
@@ -15923,8 +15691,6 @@
               "id": "p1c114",
               "writer_key": "frm2307:txtBusDesc9",
               "field_name": "p1c114",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 644.26,
@@ -15962,8 +15728,6 @@
               "id": "p1c248",
               "writer_key": "frm2307:txtBusATC9",
               "field_name": "p1c248",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 644.26,
@@ -16001,8 +15765,6 @@
               "id": "p1c249",
               "writer_key": "frm2307:txtBusMonth19",
               "field_name": "p1c249",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 644.26,
@@ -16040,8 +15802,6 @@
               "id": "p1c115",
               "writer_key": "frm2307:txtBusMonth29",
               "field_name": "p1c115",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 644.26,
@@ -16079,8 +15839,6 @@
               "id": "p1c116",
               "writer_key": "frm2307:txtBusMonth39",
               "field_name": "p1c116",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 644.26,
@@ -16118,8 +15876,6 @@
               "id": "p1c117",
               "writer_key": "frm2307:txtBusTotal9",
               "field_name": "p1c117",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 644.26,
@@ -16157,8 +15913,6 @@
               "id": "p1c250",
               "writer_key": "frm2307:txtBusTax9",
               "field_name": "p1c250",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 644.26,
@@ -16196,8 +15950,6 @@
               "id": "p1c118",
               "writer_key": "frm2307:txtBusDesc10",
               "field_name": "p1c118",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 657.94,
@@ -16235,8 +15987,6 @@
               "id": "p1c251",
               "writer_key": "frm2307:txtBusATC10",
               "field_name": "p1c251",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 176.42,
               "y": 657.94,
@@ -16274,8 +16024,6 @@
               "id": "p1c252",
               "writer_key": "frm2307:txtBusMonth110",
               "field_name": "p1c252",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 657.94,
@@ -16313,8 +16061,6 @@
               "id": "p1c119",
               "writer_key": "frm2307:txtBusMonth210",
               "field_name": "p1c119",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 657.94,
@@ -16352,8 +16098,6 @@
               "id": "p1c120",
               "writer_key": "frm2307:txtBusMonth310",
               "field_name": "p1c120",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 657.94,
@@ -16391,8 +16135,6 @@
               "id": "p1c121",
               "writer_key": "frm2307:txtBusTotal10",
               "field_name": "p1c121",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 657.94,
@@ -16430,8 +16172,6 @@
               "id": "p1c253",
               "writer_key": "frm2307:txtBusTax10",
               "field_name": "p1c253",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 657.94,
@@ -16469,8 +16209,6 @@
               "id": "p1c122",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 671.62,
@@ -16485,8 +16223,6 @@
               "id": "p1c256",
               "writer_key": "frm2307:txtBusTotalMonth1",
               "field_name": "p1c256",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 219.65,
               "y": 671.62,
@@ -16524,8 +16260,6 @@
               "id": "p1c123",
               "writer_key": "frm2307:txtBusTotalMonth2",
               "field_name": "p1c123",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 292.13,
               "y": 671.62,
@@ -16563,8 +16297,6 @@
               "id": "p1c124",
               "writer_key": "frm2307:txtBusTotalMonth3",
               "field_name": "p1c124",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 366.43,
               "y": 671.62,
@@ -16602,8 +16334,6 @@
               "id": "p1c125",
               "writer_key": "frm2307:txtBusGrandTotal",
               "field_name": "p1c125",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 438.46,
               "y": 671.62,
@@ -16641,8 +16371,6 @@
               "id": "p1c257",
               "writer_key": "frm2307:txtBusTotalTax",
               "field_name": "p1c257",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 509.98,
               "y": 671.62,
@@ -16680,8 +16408,6 @@
               "id": "p1c126",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 685.3,
@@ -16696,8 +16422,6 @@
               "id": "p1c127",
               "writer_key": "derived:payor_signature_line",
               "field_name": "p1c127",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 722.02,
@@ -16735,8 +16459,6 @@
               "id": "p1c128",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 750.48,
@@ -16751,8 +16473,6 @@
               "id": "p1c188",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 770.83,
@@ -16767,8 +16487,6 @@
               "id": "p1c130",
               "writer_key": "frm2307:txtPayorSignatoryTaxAgentNo",
               "field_name": "p1c130",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 135.23,
               "y": 770.83,
@@ -16806,8 +16524,6 @@
               "id": "p1c189",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 257.86,
               "y": 770.83,
@@ -16822,8 +16538,6 @@
               "id": "p1c131",
               "writer_key": "derived:payor_issue_mm",
               "field_name": "p1c131",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 317.11,
               "y": 770.83,
@@ -16834,13 +16548,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.8
+                "pitch": 12.600000000000001
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.2,
-                  "y": 0.47,
+                  "x": 317.31,
+                  "y": 771.3000000000001,
                   "w": 12.6,
                   "h": 15.7,
                   "input": {
@@ -16868,8 +16582,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.8,
-                  "y": 0.47,
+                  "x": 329.91,
+                  "y": 771.3000000000001,
                   "w": 13.15,
                   "h": 15.7,
                   "input": {
@@ -16901,8 +16615,6 @@
               "id": "p1c132",
               "writer_key": "derived:payor_issue_dd",
               "field_name": "p1c132",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 343.33,
               "y": 770.83,
@@ -16913,13 +16625,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.49
+                "pitch": 13.48
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.2,
-                  "y": 0.47,
+                  "x": 343.53,
+                  "y": 771.3000000000001,
                   "w": 13.48,
                   "h": 15.7,
                   "input": {
@@ -16947,8 +16659,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 13.68,
-                  "y": 0.47,
+                  "x": 357.01,
+                  "y": 771.3000000000001,
                   "w": 12.26,
                   "h": 15.7,
                   "input": {
@@ -16980,8 +16692,6 @@
               "id": "p1c133",
               "writer_key": "derived:payor_issue_yyyy",
               "field_name": "p1c133",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 369.53,
               "y": 770.83,
@@ -16992,13 +16702,13 @@
               "comb": {
                 "capacity": 4,
                 "slots": 4,
-                "pitch": 12.48
+                "pitch": 13.389999999999999
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.21,
-                  "y": 0.47,
+                  "x": 369.73999999999995,
+                  "y": 771.3000000000001,
                   "w": 12.6,
                   "h": 15.7,
                   "input": {
@@ -17026,8 +16736,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.81,
-                  "y": 0.47,
+                  "x": 382.34,
+                  "y": 771.3000000000001,
                   "w": 13.39,
                   "h": 15.7,
                   "input": {
@@ -17055,8 +16765,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 26.2,
-                  "y": 0.47,
+                  "x": 395.72999999999996,
+                  "y": 771.3000000000001,
                   "w": 13.73,
                   "h": 15.7,
                   "input": {
@@ -17084,8 +16794,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 39.93,
-                  "y": 0.47,
+                  "x": 409.46,
+                  "y": 771.3000000000001,
                   "w": 12.24,
                   "h": 15.7,
                   "input": {
@@ -17117,8 +16827,6 @@
               "id": "p1c190",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 421.98,
               "y": 770.83,
@@ -17133,8 +16841,6 @@
               "id": "p1c134",
               "writer_key": "derived:payor_expiry_mm",
               "field_name": "p1c134",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 487.32,
               "y": 770.83,
@@ -17145,13 +16851,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.86
+                "pitch": 12.67
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.19,
-                  "y": 0.47,
+                  "x": 487.51,
+                  "y": 771.3000000000001,
                   "w": 12.67,
                   "h": 15.7,
                   "input": {
@@ -17179,8 +16885,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.86,
-                  "y": 0.47,
+                  "x": 500.18,
+                  "y": 771.3000000000001,
                   "w": 13.18,
                   "h": 15.7,
                   "input": {
@@ -17212,8 +16918,6 @@
               "id": "p1c135",
               "writer_key": "derived:payor_expiry_dd",
               "field_name": "p1c135",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 513.63,
               "y": 770.83,
@@ -17224,13 +16928,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.52
+                "pitch": 13.56
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.2,
-                  "y": 0.47,
+                  "x": 513.83,
+                  "y": 771.3000000000001,
                   "w": 13.56,
                   "h": 15.7,
                   "input": {
@@ -17258,8 +16962,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 13.76,
-                  "y": 0.47,
+                  "x": 527.39,
+                  "y": 771.3000000000001,
                   "w": 12.29,
                   "h": 15.7,
                   "input": {
@@ -17291,8 +16995,6 @@
               "id": "p1c136",
               "writer_key": "derived:payor_expiry_yyyy",
               "field_name": "p1c136",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 539.97,
               "y": 770.83,
@@ -17303,13 +17005,13 @@
               "comb": {
                 "capacity": 4,
                 "slots": 4,
-                "pitch": 12.45
+                "pitch": 13.43
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.18,
-                  "y": 0.47,
+                  "x": 540.15,
+                  "y": 771.3000000000001,
                   "w": 12.66,
                   "h": 15.7,
                   "input": {
@@ -17337,8 +17039,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.84,
-                  "y": 0.47,
+                  "x": 552.8100000000001,
+                  "y": 771.3000000000001,
                   "w": 13.43,
                   "h": 15.7,
                   "input": {
@@ -17366,8 +17068,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 26.27,
-                  "y": 0.47,
+                  "x": 566.24,
+                  "y": 771.3000000000001,
                   "w": 13.78,
                   "h": 15.7,
                   "input": {
@@ -17395,8 +17097,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 40.05,
-                  "y": 0.47,
+                  "x": 580.02,
+                  "y": 771.3000000000001,
                   "w": 12.3,
                   "h": 15.7,
                   "input": {
@@ -17428,8 +17130,6 @@
               "id": "p1c191",
               "writer_key": "",
               "field_name": "",
-              "kind": "shaded",
-              "fillable": false,
               "field_kind": null,
               "x": 592.47,
               "y": 770.83,
@@ -17444,8 +17144,6 @@
               "id": "p1c192",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 787.47,
@@ -17460,8 +17158,6 @@
               "id": "p1c193",
               "writer_key": "derived:payee_signature_line",
               "field_name": "p1c193",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 18.54,
               "y": 799.38,
@@ -17499,8 +17195,6 @@
               "id": "p1c137",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 827.76,
@@ -17515,8 +17209,6 @@
               "id": "p1c138",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 18.54,
               "y": 848.11,
@@ -17531,8 +17223,6 @@
               "id": "p1c139",
               "writer_key": "frm2307:txtPayeeSignatoryTaxAgentNo",
               "field_name": "p1c139",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "text",
               "x": 135.23,
               "y": 848.11,
@@ -17570,8 +17260,6 @@
               "id": "p1c140",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 257.86,
               "y": 848.11,
@@ -17586,8 +17274,6 @@
               "id": "p1c141",
               "writer_key": "derived:payee_issue_mm",
               "field_name": "p1c141",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 317.11,
               "y": 848.11,
@@ -17598,13 +17284,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.85
+                "pitch": 12.610000000000001
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.27,
-                  "y": 0.47,
+                  "x": 317.38,
+                  "y": 848.58,
                   "w": 12.61,
                   "h": 15.69,
                   "input": {
@@ -17632,8 +17318,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.88,
-                  "y": 0.47,
+                  "x": 329.99,
+                  "y": 848.58,
                   "w": 13.14,
                   "h": 15.69,
                   "input": {
@@ -17665,8 +17351,6 @@
               "id": "p1c142",
               "writer_key": "derived:payee_issue_dd",
               "field_name": "p1c142",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 343.33,
               "y": 848.11,
@@ -17677,13 +17361,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.42
+                "pitch": 13.51
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.27,
-                  "y": 0.47,
+                  "x": 343.59999999999997,
+                  "y": 848.58,
                   "w": 13.51,
                   "h": 15.69,
                   "input": {
@@ -17711,8 +17395,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 13.78,
-                  "y": 0.47,
+                  "x": 357.10999999999996,
+                  "y": 848.58,
                   "w": 12.24,
                   "h": 15.69,
                   "input": {
@@ -17744,8 +17428,6 @@
               "id": "p1c143",
               "writer_key": "derived:payee_issue_yyyy",
               "field_name": "p1c143",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 369.53,
               "y": 848.11,
@@ -17756,13 +17438,13 @@
               "comb": {
                 "capacity": 4,
                 "slots": 4,
-                "pitch": 12.46
+                "pitch": 13.360000000000001
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.29,
-                  "y": 0.47,
+                  "x": 369.82,
+                  "y": 848.58,
                   "w": 12.61,
                   "h": 15.69,
                   "input": {
@@ -17790,8 +17472,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.9,
-                  "y": 0.47,
+                  "x": 382.42999999999995,
+                  "y": 848.58,
                   "w": 13.36,
                   "h": 15.69,
                   "input": {
@@ -17819,8 +17501,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 26.26,
-                  "y": 0.47,
+                  "x": 395.78999999999996,
+                  "y": 848.58,
                   "w": 13.73,
                   "h": 15.69,
                   "input": {
@@ -17848,8 +17530,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 39.99,
-                  "y": 0.47,
+                  "x": 409.52,
+                  "y": 848.58,
                   "w": 12.27,
                   "h": 15.69,
                   "input": {
@@ -17881,8 +17563,6 @@
               "id": "p1c144",
               "writer_key": "",
               "field_name": "",
-              "kind": "label",
-              "fillable": false,
               "field_kind": null,
               "x": 421.98,
               "y": 848.11,
@@ -17897,8 +17577,6 @@
               "id": "p1c145",
               "writer_key": "derived:payee_expiry_mm",
               "field_name": "p1c145",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 487.32,
               "y": 848.11,
@@ -17909,13 +17587,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.89
+                "pitch": 12.66
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.28,
-                  "y": 0.47,
+                  "x": 487.59999999999997,
+                  "y": 848.58,
                   "w": 12.66,
                   "h": 15.69,
                   "input": {
@@ -17943,8 +17621,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.94,
-                  "y": 0.47,
+                  "x": 500.26,
+                  "y": 848.58,
                   "w": 13.18,
                   "h": 15.69,
                   "input": {
@@ -17976,8 +17654,6 @@
               "id": "p1c146",
               "writer_key": "derived:payee_expiry_dd",
               "field_name": "p1c146",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 513.63,
               "y": 848.11,
@@ -17988,13 +17664,13 @@
               "comb": {
                 "capacity": 2,
                 "slots": 2,
-                "pitch": 12.5
+                "pitch": 13.56
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.28,
-                  "y": 0.47,
+                  "x": 513.91,
+                  "y": 848.58,
                   "w": 13.56,
                   "h": 15.69,
                   "input": {
@@ -18022,8 +17698,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 13.84,
-                  "y": 0.47,
+                  "x": 527.47,
+                  "y": 848.58,
                   "w": 12.3,
                   "h": 15.69,
                   "input": {
@@ -18055,8 +17731,6 @@
               "id": "p1c147",
               "writer_key": "derived:payee_expiry_yyyy",
               "field_name": "p1c147",
-              "kind": "field",
-              "fillable": true,
               "field_kind": "comb",
               "x": 539.97,
               "y": 848.11,
@@ -18067,13 +17741,13 @@
               "comb": {
                 "capacity": 4,
                 "slots": 4,
-                "pitch": 12.37
+                "pitch": 13.44
               },
               "comb_slots": [
                 {
                   "index": 0,
-                  "x": 0.27,
-                  "y": 0.47,
+                  "x": 540.24,
+                  "y": 848.58,
                   "w": 12.65,
                   "h": 15.69,
                   "input": {
@@ -18101,8 +17775,8 @@
                 },
                 {
                   "index": 1,
-                  "x": 12.92,
-                  "y": 0.47,
+                  "x": 552.89,
+                  "y": 848.58,
                   "w": 13.44,
                   "h": 15.69,
                   "input": {
@@ -18130,8 +17804,8 @@
                 },
                 {
                   "index": 2,
-                  "x": 26.36,
-                  "y": 0.47,
+                  "x": 566.33,
+                  "y": 848.58,
                   "w": 13.77,
                   "h": 15.69,
                   "input": {
@@ -18159,8 +17833,8 @@
                 },
                 {
                   "index": 3,
-                  "x": 40.13,
-                  "y": 0.47,
+                  "x": 580.1,
+                  "y": 848.58,
                   "w": 12.3,
                   "h": 15.69,
                   "input": {
@@ -18192,8 +17866,6 @@
               "id": "p1c148",
               "writer_key": "",
               "field_name": "",
-              "kind": "shaded",
-              "fillable": false,
               "field_kind": null,
               "x": 592.47,
               "y": 848.11,

@@ -82,6 +82,11 @@ fn band_continuation_carries_2000ot_overflow_rows_on_the_official_grid() {
         "unexpected plain fallback"
     );
     assert!(!output.strips.is_empty());
+    let mut filled = FilledSheet::empty(&data);
+    filled.papers[0].strips.extend(output.strips.clone());
+    filled
+        .validate()
+        .expect("band continuation strips validate");
     assert!(
         output
             .strips

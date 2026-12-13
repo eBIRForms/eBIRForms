@@ -87,8 +87,6 @@ pub fn convert(
                     id: scanned_cell.id.clone(),
                     writer_key,
                     field_name: scanned_cell.field_name.clone(),
-                    kind: cell_kind(&scanned_cell.kind),
-                    fillable: scanned_cell.fillable,
                     field_kind: scanned_cell.field_kind.as_deref().map(field_kind),
                     x: scanned_cell.x,
                     y: scanned_cell.y,
@@ -109,8 +107,8 @@ pub fn convert(
                                 .map(|(_, input)| input.clone());
                             CombSlotData {
                                 index: slot.index as u32,
-                                x: slot.x,
-                                y: slot.y,
+                                x: scanned_cell.x + slot.x,
+                                y: scanned_cell.y + slot.y,
                                 w: slot.w,
                                 h: slot.h,
                                 input,
@@ -181,7 +179,7 @@ pub fn sheetdoc_from_data(data: &SheetData) -> SheetDoc {
                     .cells
                     .iter()
                     .filter_map(|cell| {
-                        if !cell.fillable {
+                        if !cell.fillable() {
                             return None;
                         }
                         let hit = cell.hit_box.unwrap_or(CellHitBox {
@@ -331,13 +329,15 @@ fn text_data(text: &sheetdoc::Text) -> TextData {
             2 => TextAlign::Right,
             _ => TextAlign::Left,
         },
-        mid_y: text.mid_y,
-        origin: text.origin,
+        anchor: TextAnchor::Baseline,
+        anchor_y: crate::model::baseline_y_for_middle(&text.family, text.size, text.mid_y),
+        pivot: text.origin,
         transform: text.transform,
         letter_spacing: text.letter_spacing,
         word_spacing: text.word_spacing,
         line_height: text.line_height,
         wrap: text.wrap,
+        clip: false,
     }
 }
 
@@ -358,9 +358,10 @@ fn legacy_text(text: &TextData) -> sheetdoc::Text {
             TextAlign::Left => 0,
             TextAlign::Center => 1,
             TextAlign::Right => 2,
+            TextAlign::Justify => 0,
         },
-        mid_y: text.mid_y,
-        origin: text.origin,
+        mid_y: text.y + text.line_height / 2.0,
+        origin: text.pivot,
         transform: text.transform,
         letter_spacing: text.letter_spacing,
         word_spacing: text.word_spacing,
@@ -376,16 +377,6 @@ fn negative_style(slug: &str) -> NegativeStyle {
     }
 }
 
-fn cell_kind(kind: &str) -> CellKind {
-    match kind {
-        "label" => CellKind::Label,
-        "mixed" => CellKind::Mixed,
-        "blank" => CellKind::Blank,
-        "shaded" => CellKind::Shaded,
-        _ => CellKind::Field,
-    }
-}
-
 fn field_kind(kind: &str) -> FieldKind {
     if kind == "comb" {
         FieldKind::Comb
@@ -395,10 +386,31 @@ fn field_kind(kind: &str) -> FieldKind {
 }
 
 fn comb_data(cell: &ScannedCell) -> Option<CombData> {
-    cell.comb_slots.map(|slots| CombData {
-        capacity: cell.comb_capacity,
-        slots: Some(slots as u32),
-        pitch: cell.comb_pitch,
+    cell.comb_slots.map(|_| {
+        let count = cell.slots.len() as u32;
+        let mut advances: Vec<f64> = cell
+            .slots
+            .windows(2)
+            .filter(|pair| (pair[1].y - pair[0].y).abs() <= 0.03)
+            .map(|pair| pair[1].x - pair[0].x)
+            .filter(|delta| delta.is_finite() && *delta > 0.0)
+            .collect();
+        advances.sort_by(f64::total_cmp);
+        let pitch = if advances.is_empty() {
+            cell.comb_pitch.unwrap_or(1.0)
+        } else {
+            let middle = advances.len() / 2;
+            if advances.len() % 2 == 1 {
+                advances[middle]
+            } else {
+                f64::midpoint(advances[middle - 1], advances[middle])
+            }
+        };
+        CombData {
+            capacity: count,
+            slots: count,
+            pitch,
+        }
     })
 }
 
@@ -505,16 +517,13 @@ struct ScannedSlot {
 struct ScannedCell {
     page: usize,
     id: String,
-    kind: String,
     field_name: String,
-    fillable: bool,
     field_kind: Option<String>,
     x: f64,
     y: f64,
     w: f64,
     h: f64,
     comb_slots: Option<usize>,
-    comb_capacity: Option<u32>,
     comb_pitch: Option<f64>,
     slots: Vec<ScannedSlot>,
     inputs: Vec<ScannedInput>,
@@ -595,18 +604,15 @@ fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
                 let cell = ScannedCell {
                     page,
                     id,
-                    kind: attr(&list, "data-cell-kind").unwrap_or("field").to_string(),
                     field_name: attr(&list, "data-field-name")
                         .unwrap_or_default()
                         .to_string(),
-                    fillable: classes.contains(&"f"),
                     field_kind: attr(&list, "data-field-kind").map(str::to_string),
                     x: style.get("left").map(|v| pt(v)).unwrap_or(0.0),
                     y: style.get("top").map(|v| pt(v)).unwrap_or(0.0),
                     w: style.get("width").map(|v| pt(v)).unwrap_or(0.0),
                     h: style.get("height").map(|v| pt(v)).unwrap_or(0.0),
                     comb_slots: attr(&list, "data-comb-slots").and_then(|v| v.parse().ok()),
-                    comb_capacity: attr(&list, "data-comb-capacity").and_then(|v| v.parse().ok()),
                     comb_pitch: attr(&list, "data-comb-pitch").map(pt),
                     slots: Vec::new(),
                     inputs: Vec::new(),
@@ -688,6 +694,11 @@ fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
             open.pop();
         }
         rest = &rest[end.min(rest.len())..];
+    }
+    for (index, cell) in cells.iter_mut().enumerate() {
+        if cell.id.is_empty() {
+            cell.id = format!("p{}cgen{index}", cell.page);
+        }
     }
     (cells, page_sizes)
 }
@@ -901,8 +912,6 @@ fn template_cell_data(cell: &ScannedCell, css: &sheetdoc::SheetCss) -> CellData 
         id: cell.id.clone(),
         writer_key: String::new(),
         field_name: cell.field_name.clone(),
-        kind: cell_kind(&cell.kind),
-        fillable: cell.fillable,
         field_kind: cell.field_kind.as_deref().map(field_kind),
         x: cell.x,
         y: cell.y,
@@ -923,8 +932,8 @@ fn template_cell_data(cell: &ScannedCell, css: &sheetdoc::SheetCss) -> CellData 
                     .map(|(_, input)| input.clone());
                 CombSlotData {
                     index: slot.index as u32,
-                    x: slot.x,
-                    y: slot.y,
+                    x: cell.x + slot.x,
+                    y: cell.y + slot.y,
                     w: slot.w,
                     h: slot.h,
                     input,
@@ -1077,7 +1086,6 @@ fn scan_bands(html: &str, css: &sheetdoc::SheetCss) -> Vec<(u32, BandTemplateDat
                                             .iter()
                                             .map(|cell| BandCellRefData {
                                                 id: json_string(cell, "id"),
-                                                kind: cell_kind(&json_string(cell, "kind")),
                                                 row: json_u32(cell, "row"),
                                                 col: json_u32(cell, "col"),
                                                 x: json_f64(cell, "x"),

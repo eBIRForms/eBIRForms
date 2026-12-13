@@ -50,20 +50,22 @@ fn text(
         italic: false,
         colour: colour.to_string(),
         align,
-        mid_y: y + size * 1.05,
-        origin: [0.0, size],
+        anchor: TextAnchor::Baseline,
+        anchor_y: crate::model::baseline_y_for_middle("Arimo", size, y + size * 1.05),
+        pivot: [w / 2.0, size * 0.675],
         transform: IDENTITY_MATRIX,
         letter_spacing: 0.0,
         word_spacing: 0.0,
         line_height: size * 1.35,
         wrap: true,
+        clip: false,
     }
 }
 
 fn strip_transform(width: f64, height: f64) -> [f64; 6] {
-    let scale = fit_scale(width, height);
+    let scale = fit_scale(width, height).expect("positive flow strip geometry");
     let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
-    fit_transform(width, height, left, 10.0)
+    fit_transform(width, height, left, 10.0).expect("positive flow strip geometry")
 }
 
 fn decode_entities(input: &str) -> String {
@@ -112,6 +114,17 @@ fn receipt_html_text(html: &str) -> String {
         .join("\n")
 }
 
+fn horizontal_rule(x: f64, y: f64, width: f64, colour: &str) -> RuleData {
+    RuleData::Path(PathRule {
+        d: format!("M {x} {y} L {} {y}", x + width),
+        fill: String::new(),
+        stroke: colour.to_string(),
+        stroke_width: 1.0,
+        fill_rule: String::new(),
+        matrix: IDENTITY_MATRIX,
+    })
+}
+
 /// Produce the receipt confirmation page. Geometry is in the same native
 /// folio frame as the HTML receipt page; the transform applies the common A4
 /// fit and placement rule.
@@ -134,16 +147,7 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
         TextAlign::Right,
     ));
     y += 16.0;
-    rules.push(RuleData::Rect(RectRule {
-        x: left,
-        y,
-        w: content_w,
-        h: 0.0,
-        fill: String::new(),
-        stroke: "#999999".to_string(),
-        stroke_width: 1.0,
-        matrix: IDENTITY_MATRIX,
-    }));
+    rules.push(horizontal_rule(left, y, content_w, "#999999"));
     y += 10.0;
     captions.push(text(
         "receipt-subject",
@@ -157,16 +161,7 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
         TextAlign::Left,
     ));
     y += 28.0;
-    rules.push(RuleData::Rect(RectRule {
-        x: left,
-        y,
-        w: content_w,
-        h: 0.0,
-        fill: String::new(),
-        stroke: "#999999".to_string(),
-        stroke_width: 1.0,
-        matrix: IDENTITY_MATRIX,
-    }));
+    rules.push(horizontal_rule(left, y, content_w, "#999999"));
     y += 8.0;
     let arrived = receipt
         .email_received_at

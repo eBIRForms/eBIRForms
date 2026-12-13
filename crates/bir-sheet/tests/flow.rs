@@ -73,4 +73,5 @@ fn test_send_warns_every_base_and_flow_page() {
     {
         assert!(strip.captions.iter().any(|line| line.text == warning));
     }
+    filled.validate().expect("flow strips validate");
 }

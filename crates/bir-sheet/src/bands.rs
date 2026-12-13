@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{CellData, CellKind};
+use crate::model::CellData;
 
 /// One horizontal or vertical rule fragment belonging to a repeating-row band.
 /// `x/y` are the fragment's top-left in form-page points and `w/h` its size in
@@ -47,7 +47,6 @@ pub enum BandKind {
 #[serde(deny_unknown_fields)]
 pub struct BandCellRefData {
     pub id: String,
-    pub kind: CellKind,
     pub row: u32,
     pub col: u32,
     pub x: f64,
@@ -95,8 +94,8 @@ pub struct BandRowData {
     pub texts: Vec<BandTextData>,
 }
 
-/// The anonymous prototype row parsed from a `<template>` element. Cell `x`
-/// values are form-page horizontal positions, but cell and slot `y` values are
+/// The anonymous prototype row parsed from a `<template>` element. Cell and
+/// slot `x` values are form-page horizontal positions, but their `y` values are
 /// row-relative points (`0` at the prototype row top). Prototype input ids and
 /// names are empty because the frozen template omits them; the fill assigns
 /// synthetic ids when it clones the row.

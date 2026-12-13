@@ -287,6 +287,11 @@ fn continuation_strip_carries_header_columns_rows_and_subtotal() {
     assert_eq!(strips.len(), 1);
     assert_eq!(strips[0].kind, FlowStripKind::Continuation);
     assert_eq!(strips[0].placement, FlowPlacement::Page);
+    let mut filled = FilledSheet::empty(&data);
+    filled.papers[0].strips.extend(strips.clone());
+    filled
+        .validate()
+        .expect("plain continuation strips validate");
     let text = strip_text(&strips[0]);
     for expected in [
         "BIR Form No. 2000-OT",

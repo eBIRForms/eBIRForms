@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use crate::derived::DerivedJoinOp;
 use crate::model::{
-    CellData, CellKind, FilledCell, FilledTextRun, FlowPlacement, FlowStrip, FlowStripKind,
-    IDENTITY_MATRIX, RectRule, RuleData, SheetData, TextAlign, TextData,
+    CellData, FilledCell, FilledTextRun, FlowPlacement, FlowStrip, FlowStripKind, IDENTITY_MATRIX,
+    RectRule, RuleData, SheetData, TextAlign, TextAnchor, TextData,
 };
 use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
 
@@ -1846,9 +1846,9 @@ fn match_template_index(key: &str, template: &str) -> Option<usize> {
 }
 
 fn strip_transform(width: f64, height: f64) -> [f64; 6] {
-    let scale = fit_scale(width, height);
+    let scale = fit_scale(width, height).expect("positive continuation strip geometry");
     let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
-    fit_transform(width, height, left, 10.0)
+    fit_transform(width, height, left, 10.0).expect("positive continuation strip geometry")
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1876,13 +1876,15 @@ fn continuation_text(
         italic: false,
         colour: colour.to_string(),
         align,
-        mid_y: y + size,
-        origin: [0.0, size],
+        anchor: TextAnchor::Baseline,
+        anchor_y: crate::model::baseline_y_for_middle("Arimo", size, y + size),
+        pivot: [w / 2.0, size * 0.65],
         transform: IDENTITY_MATRIX,
         letter_spacing: 0.0,
         word_spacing: 0.0,
         line_height: size * 1.3,
         wrap: true,
+        clip: false,
     }
 }
 
@@ -1916,8 +1918,6 @@ fn continuation_value(
             id,
             writer_key: String::new(),
             field_name: String::new(),
-            kind: CellKind::Field,
-            fillable: true,
             field_kind: None,
             x,
             y,
@@ -2291,14 +2291,12 @@ pub fn plain_continuation_strips(
                 TextAlign::Right,
             ));
         }
-        strip.rules.push(RuleData::Rect(RectRule {
-            x: 28.0,
-            y: 87.0,
-            w: 556.0,
-            h: 0.0,
+        strip.rules.push(RuleData::Path(crate::model::PathRule {
+            d: "M 28 87 L 584 87".to_string(),
             fill: String::new(),
             stroke: "#000000".to_string(),
             stroke_width: 1.5,
+            fill_rule: String::new(),
             matrix: IDENTITY_MATRIX,
         }));
 
