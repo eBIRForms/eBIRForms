@@ -10,9 +10,9 @@
 //! it consumes `PageOps`; canvas-like targets normally use the contract's
 //! coordinates unchanged.
 
-mod error;
 pub mod bands;
 pub mod derived;
+mod error;
 mod json_validate;
 mod model;
 mod ops;

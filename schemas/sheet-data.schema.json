@@ -1243,10 +1243,6 @@
         }
       }
     },
-    "targetId": {
-      "type": "string",
-      "minLength": 1
-    },
     "bandCellRef": {
       "type": "object",
       "additionalProperties": false,
@@ -1778,6 +1774,10 @@
           "$ref": "#/$defs/writerRewrite"
         }
       }
+    },
+    "targetId": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "$comment": "Serde validation still owns rules JSON Schema cannot express here: target-id existence, duplicate ids and writer keys, comb count/order/pitch agreement, comb geometry without a comb field_kind, content_bottom <= paper height, transformed page bounds, singular transforms, Middle anchor_y equality, clipped baseline anchor_y containment, and overlay page indices. JSON Schema default annotations do not instantiate missing members; these conditionals explicitly mirror serde's zero defaults for omitted w/h members."
