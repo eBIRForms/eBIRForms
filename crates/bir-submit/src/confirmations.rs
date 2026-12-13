@@ -14,7 +14,7 @@ pub const RAW_CONFIRMATION_LIMIT: usize = 131_072;
 const FEED_PATH: &str = "/api/bir-confirmations";
 
 /// One confirmation item in the account-wide feed.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct BirConfirmation {
     pub id: String,
     pub profile_id: String,
@@ -33,6 +33,25 @@ pub struct BirConfirmation {
     pub ticket: Option<String>,
     /// The ticket belongs to a send another account made through a file grant.
     pub sent_through_share: bool,
+}
+
+impl std::fmt::Debug for BirConfirmation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BirConfirmation")
+            .field("id", &self.id)
+            .field("profile_id", &"•••")
+            .field("tin", &"•••")
+            .field("file_name", &self.file_name.as_ref().map(|_| "•••"))
+            .field("form_type", &self.form_type)
+            .field("period", &self.period)
+            .field("bir_received_at", &self.bir_received_at)
+            .field("received_at", &self.received_at)
+            .field("stored_at", &self.stored_at)
+            .field("size_bytes", &self.size_bytes)
+            .field("ticket", &self.ticket.as_ref().map(|_| "•••"))
+            .field("sent_through_share", &self.sent_through_share)
+            .finish()
+    }
 }
 
 /// One page of [`BirConfirmation`]s. `next_cursor` is opaque.
@@ -221,6 +240,25 @@ mod tests {
         assert_eq!(page.confirmations[0].ticket, None);
         assert_eq!(page.confirmations[1].ticket.as_deref(), Some("jti-1"));
         assert_eq!(page.next_cursor.as_deref(), Some("MTAwOmMx=="));
+    }
+
+    #[test]
+    fn a_confirmation_debug_masks_taxpayer_mail_and_ticket() {
+        let mut row = item("c1", 100);
+        row["file_name"] = json!("12345678900000-1701-012024#123456789@buwiz.com#.xml");
+        row["ticket"] = json!("jti-secret");
+        let one = parse_item(&row).unwrap();
+        let shown = format!("{one:?}");
+        for secret in [
+            "profile-1",
+            "123-456-789-00000",
+            "12345678900000-1701-012024#123456789@buwiz.com#.xml",
+            "123456789@buwiz.com",
+            "jti-secret",
+        ] {
+            assert!(!shown.contains(secret), "debug printed {secret}");
+        }
+        assert!(shown.contains("•••"));
     }
 
     #[test]
