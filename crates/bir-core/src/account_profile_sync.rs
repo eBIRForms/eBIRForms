@@ -487,6 +487,7 @@ pub fn sync_account_profiles(
     // successful read reaches here — a failed or cached one changes nothing.
     let carried: BTreeSet<String> = rows
         .iter()
+        .filter(|row| seed_of(row).is_some())
         .map(|row| format!("{}{}", row.key.root(), row.key.branch()))
         .collect();
     let stored: Vec<(String, String)> = tx
@@ -494,12 +495,10 @@ pub fn sync_account_profiles(
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<Vec<_>, _>>()?;
     for (tin, data_json) in stored {
-        let key14 = if tin.len() == 9 {
-            format!("{tin}00000")
-        } else {
-            tin.clone()
+        let (Some(root), Some(branch)) = (tin.get(..9), normalized_stored_code(&tin)) else {
+            continue;
         };
-        if carried.contains(&key14) {
+        if carried.contains(&format!("{root}{branch}")) {
             continue;
         }
         let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
@@ -656,6 +655,64 @@ mod tests {
             profile.reresolve_confirmation_email("123456789@buwiz.com"),
             "juan@example.test"
         );
+    }
+
+    #[test]
+    fn a_legacy_key_on_a_carried_row_holds_its_address_and_a_second_read_changes_nothing() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        // A profile stored under a legacy 12-digit key (branch 000, not
+        // zero-padded) is the carried head office as much as the 14-digit one.
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        db.conn
+            .execute(
+                "UPDATE profiles SET tin = '123456789000' WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+        sync_account_profiles(&db, &rows).unwrap();
+        let profile = db.get_profile("123456789000").unwrap().unwrap();
+        assert_eq!(
+            profile.confirmation_email.as_deref(),
+            Some("123456789@buwiz.com"),
+            "the address the loop wrote must survive the sweep"
+        );
+        let second = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(
+            second.confirmation_emails_changed, 0,
+            "an identical second read changes nothing"
+        );
+    }
+
+    #[test]
+    fn a_carried_row_the_seed_skips_loses_its_stored_address() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        // The next read carries the same row, but with an empty registered
+        // name: the seed skips it, the per-root loop never applies it, and
+        // its stale address must not survive.
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "",
+            Some("123456789@buwiz.com"),
+        )];
+        let report = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(report.rows_skipped, 1);
+        assert_eq!(report.confirmation_emails_changed, 1);
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
     }
 
     #[test]
