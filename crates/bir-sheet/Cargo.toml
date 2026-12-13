@@ -1,0 +1,21 @@
+[package]
+name = "bir-sheet"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Committed sheet data, filled sheets and print geometry for eBIRForms."
+repository = "https://github.com/eBIRForms/eBIRForms"
+build = "build.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[build-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+jsonschema = { version = "=0.26.1", default-features = false }
