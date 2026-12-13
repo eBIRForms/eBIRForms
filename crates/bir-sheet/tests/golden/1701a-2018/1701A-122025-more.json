@@ -16,6 +16,22 @@
     "frm1701A:txtmodalPartIVB_C2"
   ],
   "cells": {
+    "cont_s0_p0_b0_r0_p2c62": {
+      "text": "RENTAL INCOME",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r0_p2c64": {
+      "text": "500",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r1_p2c62": {
+      "text": "CONSULTING",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r1_p2c64": {
+      "text": "1,500.25",
+      "font_size_pt": 9.0
+    },
     "p1c101": {
       "text": "   60925",
       "font_size_pt": 9.0,
@@ -580,6 +596,53 @@
     "p2c97": {
       "text": "2,500",
       "font_size_pt": 9.0
+    },
+    "page-continuation-s0-p0-band-header-p2c5": {
+      "text": "123456788",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8"
+      ]
+    },
+    "page-continuation-s0-p0-band-header-p2c6": {
+      "text": "DUMMY",
+      "font_size_pt": 9.0,
+      "slots": [
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
     }
   }
 }

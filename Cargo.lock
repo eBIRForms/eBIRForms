@@ -599,6 +599,7 @@ name = "bir-sheet-test-fixtures"
 version = "1.0.1"
 dependencies = [
  "bir-core",
+ "bir-sheet",
  "chrono",
  "hex",
  "serde",

@@ -6,6 +6,46 @@
     "frm2000OT:txtTransactionDate"
   ],
   "cells": {
+    "cont_s0_p0_b0_r0_p2c14": {
+      "text": "TCT-20005",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r0_p2c15": {
+      "text": "TD-0005",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r0_p2c16": {
+      "text": "BARANGAY EXAMPLE",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c121": {
+      "text": "RESIDENTIAL",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c122": {
+      "text": "100",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c123": {
+      "text": "500,000.00",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c124": {
+      "text": "90,000.00",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c39": {
+      "text": "LOT 5",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b1_r0_p2c42": {
+      "text": "500,000.00",
+      "font_size_pt": 9.0
+    },
+    "cont_tot_s0_p2c64": {
+      "text": "3,500,000.00",
+      "font_size_pt": 9.0
+    },
     "p1c10": {
       "text": "00",
       "font_size_pt": 9.0,
@@ -905,6 +945,58 @@
       "slots": [
         "0",
         "0"
+      ]
+    },
+    "page-continuation-s0-p0-band-header-p2c5": {
+      "text": "12345678800000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "page-continuation-s0-p0-band-header-p2c6": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.0,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        ""
       ]
     }
   }

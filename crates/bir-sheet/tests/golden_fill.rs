@@ -166,20 +166,14 @@ fn strip_scripts(document: &str) -> String {
     out
 }
 
-fn official_pages_only(document: &str) -> &str {
-    let band = document.find("<div class=\"page page-continuation-band\"");
-    let plain = document.find("<div class=\"page page-continuation\"");
-    let end = [band, plain].into_iter().flatten().min();
-    end.map_or(document, |at| &document[..at])
-}
-
 fn parse_pieces(document: &str) -> BTreeMap<String, CellPieces> {
     let without_scripts = strip_scripts(document);
-    let document = official_pages_only(&without_scripts);
+    let document = without_scripts.as_str();
     let mut out: BTreeMap<String, CellPieces> = BTreeMap::new();
     #[derive(Clone)]
     struct Open {
         cell: Option<String>,
+        continuation_page: Option<String>,
     }
     let mut open: Vec<Open> = Vec::new();
     let mut template_depth = 0usize;
@@ -204,18 +198,30 @@ fn parse_pieces(document: &str) -> BTreeMap<String, CellPieces> {
             continue;
         }
         if template_depth == 0 && tag.starts_with("<div") {
-            let cell = if attr(tag, "class")
+            let classes: Vec<&str> = attr(tag, "class")
                 .unwrap_or_default()
                 .split_whitespace()
-                .any(|c| c == "c")
-            {
+                .collect();
+            let cell = if classes.iter().any(|c| *c == "c") {
                 attr(tag, "id")
                     .or_else(|| attr(tag, "data-cell-id"))
                     .map(str::to_string)
             } else {
                 None
             };
-            open.push(Open { cell });
+            let parent_page = open
+                .iter()
+                .rev()
+                .find_map(|frame| frame.continuation_page.clone());
+            let continuation_page = if classes.iter().any(|c| *c == "page-continuation-band") {
+                attr(tag, "id").map(str::to_string).or(parent_page)
+            } else {
+                parent_page
+            };
+            open.push(Open {
+                cell,
+                continuation_page,
+            });
         } else if template_depth == 0 && tag.starts_with("</div") {
             open.pop();
         } else if template_depth == 0 && tag.starts_with("<input") {
@@ -244,6 +250,16 @@ fn parse_pieces(document: &str) -> BTreeMap<String, CellPieces> {
                             id.to_string()
                         }
                     });
+                let continuation_page = open
+                    .iter()
+                    .rev()
+                    .find_map(|frame| frame.continuation_page.clone());
+                let cell = match continuation_page {
+                    Some(page) if !cell.starts_with("cont_") => {
+                        format!("{page}-band-header-{cell}")
+                    }
+                    _ => cell,
+                };
                 if !cell.is_empty() {
                     let piece = InputPiece {
                         order,
@@ -337,7 +353,9 @@ struct OracleCapture {
 }
 
 fn oracle(sample: &bir_sheet_test_fixtures::PrintMapSample) -> Result<OracleCapture, String> {
-    let document = bir_print::frozen_html::filled_document(sample.slug, &sample.fields)?;
+    let document =
+        bir_print::frozen_html::filled_document_with_report(sample.slug, &sample.fields, None)?
+            .html;
     Ok(OracleCapture {
         golden: GoldenSample {
             schema_version: 1,
@@ -455,60 +473,90 @@ fn html_oracle_goldens_are_current() {
     );
 }
 
+fn comparable_sheet_cell_id(id: &str) -> Option<String> {
+    // Plain continuation tables are ordinary text in the HTML oracle, not
+    // input cells, so the per-cell golden comparison cannot key them. Their
+    // values are covered by the independent WKWebView comparison.
+    if id.starts_with("continuation-") {
+        return None;
+    }
+    let Some(rest) = id.strip_prefix("page-continuation-s") else {
+        return Some(id.to_string());
+    };
+    let Some((schedule, rest)) = rest.split_once("-p") else {
+        return Some(id.to_string());
+    };
+    let Some((_, kind)) = rest.split_once('-') else {
+        return Some(id.to_string());
+    };
+    if kind.starts_with("band-header-") {
+        return Some(id.to_string());
+    }
+    if let Some(original) = kind.strip_prefix("total-") {
+        return Some(format!("cont_tot_s{schedule}_{original}"));
+    }
+    Some(id.to_string())
+}
+
 fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> {
     let mut out = BTreeMap::new();
     for paper in &filled.papers {
-        for page in &paper.pages {
-            for cell in &page.cells {
-                let mut runs = cell.runs.clone();
-                if runs.is_empty() || runs.iter().all(|run| run.text.text.is_empty()) {
-                    continue;
-                }
-                let decimal = runs.iter().any(|run| {
-                    run.input_id
-                        .as_deref()
-                        .is_some_and(|id| id.ends_with("-peso") || id.ends_with("-cents"))
+        for cell in paper
+            .pages
+            .iter()
+            .flat_map(|page| &page.cells)
+            .chain(paper.strips.iter().flat_map(|strip| &strip.cells))
+        {
+            let mut runs = cell.runs.clone();
+            if runs.is_empty() || runs.iter().all(|run| run.text.text.is_empty()) {
+                continue;
+            }
+            let decimal = runs.iter().any(|run| {
+                run.input_id
+                    .as_deref()
+                    .is_some_and(|id| id.ends_with("-peso") || id.ends_with("-cents"))
+            });
+            let split = decimal
+                || runs.iter().any(|run| run.slot_index.is_some())
+                || (runs.len() > 1
+                    && runs
+                        .iter()
+                        .all(|run| run.input_id.is_some() && run.slot_index.is_some()));
+            if runs.iter().any(|run| run.slot_index.is_some()) {
+                runs.sort_by(|a, b| {
+                    (a.slot_index.unwrap_or(u32::MAX), a.text.x.to_bits())
+                        .cmp(&(b.slot_index.unwrap_or(u32::MAX), b.text.x.to_bits()))
                 });
-                let split = decimal
-                    || runs.iter().any(|run| run.slot_index.is_some())
-                    || (runs.len() > 1
-                        && runs
-                            .iter()
-                            .all(|run| run.input_id.is_some() && run.slot_index.is_some()));
-                if runs.iter().any(|run| run.slot_index.is_some()) {
-                    runs.sort_by(|a, b| {
-                        (a.slot_index.unwrap_or(u32::MAX), a.text.x.to_bits())
-                            .cmp(&(b.slot_index.unwrap_or(u32::MAX), b.text.x.to_bits()))
-                    });
-                } else {
-                    runs.sort_by(|a, b| {
-                        a.text
-                            .y
-                            .partial_cmp(&b.text.y)
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                            .then(
-                                a.text
-                                    .x
-                                    .partial_cmp(&b.text.x)
-                                    .unwrap_or(std::cmp::Ordering::Equal),
-                            )
-                    });
-                }
-                let values: Vec<String> = runs.iter().map(|run| run.text.text.clone()).collect();
-                let text = if decimal && values.len() == 2 {
-                    format!("{}.{}", values[0], values[1])
-                } else if runs.iter().any(|run| run.input_id.is_none()) {
-                    values.join("\n")
-                } else {
-                    values.concat()
-                };
-                let font_size_pt = runs
-                    .iter()
-                    .find(|run| !run.text.text.is_empty())
-                    .or_else(|| runs.first())
-                    .map(|run| run.text.size);
+            } else {
+                runs.sort_by(|a, b| {
+                    a.text
+                        .y
+                        .partial_cmp(&b.text.y)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then(
+                            a.text
+                                .x
+                                .partial_cmp(&b.text.x)
+                                .unwrap_or(std::cmp::Ordering::Equal),
+                        )
+                });
+            }
+            let values: Vec<String> = runs.iter().map(|run| run.text.text.clone()).collect();
+            let text = if decimal && values.len() == 2 {
+                format!("{}.{}", values[0], values[1])
+            } else if runs.iter().any(|run| run.input_id.is_none()) {
+                values.join("\n")
+            } else {
+                values.concat()
+            };
+            let font_size_pt = runs
+                .iter()
+                .find(|run| !run.text.text.is_empty())
+                .or_else(|| runs.first())
+                .map(|run| run.text.size);
+            if let Some(id) = comparable_sheet_cell_id(&cell.cell.id) {
                 out.insert(
-                    cell.cell.id.clone(),
+                    id,
                     GoldenCell {
                         text,
                         font_size_pt,

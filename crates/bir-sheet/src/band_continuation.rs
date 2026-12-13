@@ -4,11 +4,18 @@
 //! pass. This port uses the committed page, band, cell, caption and writer
 //! geometry directly and emits filled flow strips in one pass.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::bands::{BandRectData, BandTemplateData, BandTextRole};
 use crate::continuation::{OverflowReport, OverflowSchedule, parse_schedule_row_and_column_pub};
+use crate::fill::{
+    default_input_size, fit_plain_text_for_input, format_comb_amount_for_rect, html_font_size,
+    is_amount_comb_key, is_amount_comb_value, is_attachment_count_key, is_email_key,
+    is_formatted_money_amount, peso_print, word_spacing_for_slug,
+};
+use crate::metrics::{Face, TextMeasure};
 use crate::model::*;
 use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
 
@@ -557,20 +564,32 @@ fn match_schedule_to_bands<'a>(
     })
 }
 
-fn key_namespace(key: &str) -> Option<&str> {
-    let first = key.find(':')?;
-    let second = key[first + 1..].find(':').map(|at| first + 1 + at)?;
-    Some(&key[..=second])
+fn cell_join_writer_key(kind: &CellJoinKind) -> &str {
+    match kind {
+        CellJoinKind::Text { writer_key, .. }
+        | CellJoinKind::Money { writer_key, .. }
+        | CellJoinKind::Peso { writer_key, .. }
+        | CellJoinKind::Date { writer_key, .. }
+        | CellJoinKind::Ordinal { writer_key } => writer_key,
+    }
 }
 
-fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Option<TotalJoinInfo> {
-    let namespaces: BTreeSet<&str> = sched
-        .rows
+fn find_schedule_total_join(
+    data: &SheetData,
+    sched: &OverflowSchedule,
+    matched_bands: &[MatchedBand<'_>],
+) -> Option<TotalJoinInfo> {
+    // Mirror the HTML continuation writer: derive a writer-key namespace from
+    // the keys that target this schedule's matched band cells. In practice the
+    // official keys carry one form-level colon, so this is the form namespace;
+    // a printed schedule mention still wins when several schedules share it.
+    let namespaces: BTreeSet<String> = matched_bands
         .iter()
-        .flat_map(|row| row.keys.iter())
-        .filter_map(|key| key_namespace(key))
+        .flat_map(|band| band.cell_map.values().map(cell_join_writer_key))
+        .filter_map(|key| key.rfind(':').map(|colon| key[..=colon].to_string()))
         .collect();
     let sched_lower = sched.heading.to_ascii_lowercase();
+    let mut best_exact = None;
     let mut best_same_ns = None;
     let mut best_mentions = None;
 
@@ -607,7 +626,11 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
             is_money,
             is_peso,
         };
-        if same_ns && (mentions_sched || best_same_ns.is_none()) {
+        if same_ns && mentions_sched {
+            if best_exact.is_none() {
+                best_exact = Some(info);
+            }
+        } else if same_ns && best_same_ns.is_none() {
             best_same_ns = Some(info);
         } else if mentions_sched && best_mentions.is_none() {
             best_mentions = Some(info);
@@ -646,11 +669,12 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
             true,
         );
     }
-    best_same_ns.or(best_mentions)
+    best_exact.or(best_same_ns).or(best_mentions)
 }
 
 fn copy_total_strip(
     strip: &mut FlowStrip,
+    data: &SheetData,
     page: &FormPageData,
     fields: &BTreeMap<String, String>,
     total: &TotalJoinInfo,
@@ -705,11 +729,12 @@ fn copy_total_strip(
         if let Some((peso_text, cents_text)) = parts {
             strip
                 .cells
-                .push(filled_cell(cloned_total, &peso_text, true));
+                .push(filled_cell(data, cloned_total, &peso_text, true));
             if let Some(cents_id) = &total.cents_html_id
                 && let Some(cents_cell) = page.cells.iter().find(|cell| cell.id == *cents_id)
             {
                 strip.cells.push(filled_cell(
+                    data,
                     clone_cell(cents_cell, format!("{}-total-{}", strip.id, cents_id), dy),
                     &cents_text,
                     true,
@@ -723,9 +748,13 @@ fn copy_total_strip(
         }
     } else if total.is_peso {
         let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
-        strip.cells.push(filled_cell(cloned_total, &print, true));
+        strip
+            .cells
+            .push(filled_cell(data, cloned_total, &print, true));
     } else {
-        strip.cells.push(filled_cell(cloned_total, &value, false));
+        strip
+            .cells
+            .push(filled_cell(data, cloned_total, &value, false));
     }
 }
 
@@ -790,6 +819,7 @@ fn band_rect_rule(rect: &BandRectData, dy: f64) -> RuleData {
 }
 
 fn input_text_data(
+    data: &SheetData,
     _cell: &CellData,
     input: &InputData,
     value: impl Into<String>,
@@ -807,7 +837,7 @@ fn input_text_data(
         w,
         h,
         face: style.face.clone(),
-        size: style.size,
+        size: default_input_size(data, input),
         weight: style.weight,
         italic: style.italic,
         colour: style.colour.clone(),
@@ -845,42 +875,112 @@ fn clone_cell(cell: &CellData, id: String, dy: f64) -> CellData {
     cloned
 }
 
-fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCell {
+fn filled_cell(
+    data: &SheetData,
+    cell: CellData,
+    value: &str,
+    right_align_comb: bool,
+) -> FilledCell {
+    filled_cell_with_format_key(data, cell, value, right_align_comb, None)
+}
+
+fn filled_amount_rect_cell(data: &SheetData, cell: &CellData, value: &str) -> FilledCell {
+    let input = cell
+        .comb_slots
+        .first()
+        .and_then(|slot| slot.input.as_ref())
+        .or_else(|| cell.inputs.first());
+    let Some(input) = input else {
+        return FilledCell {
+            cell: cell.clone(),
+            runs: Vec::new(),
+        };
+    };
+    let measure = TextMeasure {
+        face: Face::of_name(&input.style.face),
+        word_spacing_pt: word_spacing_for_slug(&data.slug),
+        letter_spacing_pt: input.style.letter_spacing,
+    };
+    let size = measure.fit((cell.w - 4.0).max(1.0), value, 9.0);
+    let x = cell.x + 1.0;
+    let y = cell.y + 0.75;
+    let w = (cell.w - 2.0).max(1.0);
+    let h = (cell.h - 1.5).max(1.0);
+    let mut text = input_text_data(data, cell, input, value.to_string(), x, y, w, h);
+    text.align = TextAlign::Right;
+    text.size = html_font_size(size);
+    text.line_height = 0.0;
+    FilledCell {
+        cell: cell.clone(),
+        runs: vec![FilledTextRun {
+            input_id: None,
+            slot_index: None,
+            text,
+        }],
+    }
+}
+
+fn filled_cell_with_format_key(
+    data: &SheetData,
+    cell: CellData,
+    value: &str,
+    right_align_comb: bool,
+    format_key: Option<&str>,
+) -> FilledCell {
     let mut runs = Vec::new();
+    let key = format_key.unwrap_or(&cell.writer_key);
+    let mut print = Cow::Borrowed(value);
+    if !is_email_key(key) {
+        print = Cow::Owned(print.to_ascii_uppercase());
+    }
+    if !cell.comb_slots.is_empty()
+        && is_attachment_count_key(key)
+        && !print.is_empty()
+        && print.bytes().all(|byte| byte.is_ascii_digit())
+        && print.len() < cell.comb_slots.len()
+    {
+        print = Cow::Owned(format!("{print:0>width$}", width = cell.comb_slots.len()));
+    }
+    let value = print.as_ref();
     if !cell.comb_slots.is_empty() {
         let chars: Vec<String> = value.chars().map(|ch| ch.to_string()).collect();
         let slots = cell.comb_slots.len();
+        let amount_comb = is_amount_comb_value(value)
+            && (is_amount_comb_key(key) || is_formatted_money_amount(value));
+        let centavos_in_peso_comb = is_amount_comb_key(key) && value.contains('.');
+        if amount_comb && (chars.len() > slots || centavos_in_peso_comb) {
+            let formatted = format_comb_amount_for_rect(value, data.negative_style);
+            return filled_amount_rect_cell(data, &cell, &formatted);
+        }
         if chars.len() > slots {
             // The HTML engine moves an over-capacity value out of the comb and
             // prints it whole on the continuation white band. Keep the full
             // value as one run rather than silently losing its edge digits.
-            if let (Some(slot), Some(input)) = (
-                cell.comb_slots.first(),
-                cell.comb_slots
-                    .first()
-                    .and_then(|slot| slot.input.as_ref())
-                    .or_else(|| cell.inputs.first()),
-            ) {
+            if let Some(input) = cell
+                .comb_slots
+                .first()
+                .and_then(|slot| slot.input.as_ref())
+                .or_else(|| cell.inputs.first())
+            {
                 let x = cell.x + 2.0;
                 let y = cell.y + 0.75;
                 let w = (cell.w - 3.0).max(1.0);
                 let h = (cell.h - 1.5).max(1.0);
                 let fitting_room = (cell.w - 4.0).max(1.0);
-                let width_at_style_size =
-                    crate::continuation::arimo_width_pt(value, input.style.size)
-                        + input.style.letter_spacing * value.chars().count() as f64;
+                let default_size = default_input_size(data, input);
+                let width_at_style_size = crate::continuation::arimo_width_pt(value, default_size)
+                    + input.style.letter_spacing * value.chars().count() as f64;
                 let size = if width_at_style_size > fitting_room && width_at_style_size > 0.0 {
-                    ((input.style.size * fitting_room / width_at_style_size) * 100.0).floor()
-                        / 100.0
+                    ((default_size * fitting_room / width_at_style_size) * 100.0).floor() / 100.0
                 } else {
-                    input.style.size
+                    default_size
                 };
-                let mut text = input_text_data(&cell, input, value.to_string(), x, y, w, h);
+                let mut text = input_text_data(data, &cell, input, value.to_string(), x, y, w, h);
                 text.align = TextAlign::Left;
                 text.size = size;
                 runs.push(FilledTextRun {
-                    input_id: Some(input.id.clone()),
-                    slot_index: Some(slot.index),
+                    input_id: None,
+                    slot_index: None,
                     text,
                 });
             }
@@ -890,22 +990,20 @@ fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCel
             } else {
                 0
             };
-            for (offset, ch) in chars.iter().enumerate() {
-                let slot_index = start + offset;
-                if slot_index >= slots {
-                    break;
-                }
-                let slot = &cell.comb_slots[slot_index];
+            for (slot_index, slot) in cell.comb_slots.iter().enumerate() {
                 let input = slot.input.as_ref().or_else(|| cell.inputs.first());
                 let Some(input) = input else {
                     continue;
                 };
-                let x = slot.x;
-                let y = slot.y;
+                let ch = slot_index
+                    .checked_sub(start)
+                    .and_then(|offset| chars.get(offset))
+                    .cloned()
+                    .unwrap_or_default();
                 runs.push(FilledTextRun {
                     input_id: Some(input.id.clone()),
                     slot_index: Some(slot.index),
-                    text: input_text_data(&cell, input, ch.clone(), x, y, slot.w, slot.h),
+                    text: input_text_data(data, &cell, input, ch, slot.x, slot.y, slot.w, slot.h),
                 });
             }
         }
@@ -916,13 +1014,45 @@ fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCel
         let y = cell.y + input.inset[0];
         let w = (cell.w - input.inset[3] - input.inset[1]).max(0.0);
         let h = (cell.h - input.inset[0] - input.inset[2]).max(0.0);
+        let amount = is_amount_comb_value(value);
+        let fit = fit_plain_text_for_input(data, cell.w, cell.h, input, value, !amount, amount);
+        let mut text = input_text_data(data, &cell, input, value.to_string(), x, y, w, h);
+        if let Some(fit) = fit {
+            text.text = fit.text;
+            text.size = html_font_size(fit.font_size_pt);
+            text.line_height = if fit.two_lines {
+                fit.font_size_pt * 1.04
+            } else {
+                input.style.line_height
+            };
+        } else {
+            text.size = default_input_size(data, input);
+        }
         runs.push(FilledTextRun {
             input_id: Some(input.id.clone()),
             slot_index: None,
-            text: input_text_data(&cell, input, value.to_string(), x, y, w, h),
+            text,
         });
     }
     FilledCell { cell, runs }
+}
+
+fn fill_whole_peso_continuation_cell(
+    data: &SheetData,
+    cell: CellData,
+    value: &str,
+    format_key: &str,
+) -> FilledCell {
+    match peso_print(value, data.negative_style) {
+        crate::fill::PesoPrint::Boxes(pesos) if pesos.chars().count() <= cell.comb_slots.len() => {
+            filled_cell_with_format_key(data, cell, &pesos, true, Some(format_key))
+        }
+        crate::fill::PesoPrint::Boxes(pesos) => {
+            let formatted = format_comb_amount_for_rect(&pesos, data.negative_style);
+            filled_amount_rect_cell(data, &cell, &formatted)
+        }
+        crate::fill::PesoPrint::Rect(text) => filled_amount_rect_cell(data, &cell, &text),
+    }
 }
 
 fn split_writer_date(value: &str) -> Option<(String, Option<String>, String)> {
@@ -1279,7 +1409,7 @@ fn copy_header(
         if cell.y >= header_bottom_y - 1.0 {
             continue;
         }
-        let cloned = clone_cell(cell, format!("{}-band-header-{}", strip.id, cell.id), 0.0);
+        let mut cloned = clone_cell(cell, format!("{}-band-header-{}", strip.id, cell.id), 0.0);
         let xbox = xbox_join_for_cell(data, cell);
         let value = if let Some(join) = xbox {
             let checked = fields
@@ -1298,7 +1428,10 @@ fn copy_header(
             };
             fields.get(&key).cloned().unwrap_or_default()
         };
-        let mut filled = filled_cell(cloned, &value, false);
+        if xbox.is_none() {
+            cloned.writer_key = cell_writer_key(data, &cell.id).unwrap_or_default();
+        }
+        let mut filled = filled_cell(data, cloned, &value, false);
         if xbox.is_some() {
             for run in &mut filled.runs {
                 run.text.align = TextAlign::Center;
@@ -1311,6 +1444,7 @@ fn copy_header(
 #[allow(clippy::too_many_arguments)]
 fn emit_band_rows(
     strip: &mut FlowStrip,
+    data: &SheetData,
     page: &FormPageData,
     matched: &MatchedBand<'_>,
     rows: &[crate::continuation::OverflowRow],
@@ -1380,6 +1514,51 @@ fn emit_band_rows(
 
         let mut money_parts_by_col: MoneyPartsByCol = BTreeMap::new();
         let mut date_parts_by_col: DatePartsByCol = BTreeMap::new();
+        let mut whole_peso_slots: BTreeMap<usize, usize> = BTreeMap::new();
+        for cell_ref in &template_row.cells {
+            let Some(kind) = matched.cell_map.get(&cell_ref.id) else {
+                continue;
+            };
+            let (col_idx, whole_peso) = match kind {
+                CellJoinKind::Text {
+                    col_idx,
+                    writer_key,
+                } => (*col_idx, is_whole_peso_comb_key(writer_key)),
+                CellJoinKind::Peso { col_idx, .. } => (*col_idx, true),
+                _ => (usize::MAX, false),
+            };
+            if !whole_peso {
+                continue;
+            }
+            let slots = page
+                .cells
+                .iter()
+                .find(|cell| cell.id == cell_ref.id)
+                .map(|cell| cell.comb_slots.len())
+                .unwrap_or(0);
+            whole_peso_slots
+                .entry(col_idx)
+                .and_modify(|known| *known = (*known).max(slots))
+                .or_insert(slots);
+        }
+        let mut uniform_rect_cols = BTreeSet::new();
+        for row in rows {
+            for (col_idx, value) in row.values.iter().enumerate() {
+                let Some(slots) = whole_peso_slots.get(&col_idx).copied() else {
+                    continue;
+                };
+                if is_numeric_zero(value) {
+                    continue;
+                }
+                let rect = match peso_print(value, data.negative_style) {
+                    crate::fill::PesoPrint::Rect(_) => true,
+                    crate::fill::PesoPrint::Boxes(pesos) => pesos.chars().count() > slots,
+                };
+                if rect {
+                    uniform_rect_cols.insert(col_idx);
+                }
+            }
+        }
 
         for cell_ref in &template_row.cells {
             let Some(source_cell) = page.cells.iter().find(|cell| cell.id == cell_ref.id) else {
@@ -1402,27 +1581,70 @@ fn emit_band_rows(
                     col_idx,
                     writer_key,
                 } => {
+                    let format_key = writer_key.clone();
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
                     let whole_peso_comb =
                         !cloned.comb_slots.is_empty() && is_whole_peso_comb_key(writer_key);
-                    let print = if whole_peso_comb && is_numeric_zero(&value) {
-                        String::new()
-                    } else if whole_peso_comb {
-                        money_parts(&value).map(|(peso, _)| peso).unwrap_or(value)
+                    if whole_peso_comb {
+                        if is_numeric_zero(&value) {
+                            strip.cells.push(FilledCell {
+                                cell: cloned,
+                                runs: Vec::new(),
+                            });
+                        } else if uniform_rect_cols.contains(col_idx) {
+                            let text = match peso_print(&value, data.negative_style) {
+                                crate::fill::PesoPrint::Boxes(pesos) => {
+                                    format_comb_amount_for_rect(&pesos, data.negative_style)
+                                }
+                                crate::fill::PesoPrint::Rect(text) => text,
+                            };
+                            strip
+                                .cells
+                                .push(filled_amount_rect_cell(data, &cloned, &text));
+                        } else {
+                            strip.cells.push(fill_whole_peso_continuation_cell(
+                                data,
+                                cloned,
+                                &value,
+                                &format_key,
+                            ));
+                        }
                     } else {
-                        value
-                    };
-                    strip.cells.push(filled_cell(cloned, &print, false));
+                        strip.cells.push(filled_cell_with_format_key(
+                            data,
+                            cloned,
+                            &value,
+                            false,
+                            Some(&format_key),
+                        ));
+                    }
                 }
                 CellJoinKind::Peso {
                     col_idx,
                     writer_key,
                 } => {
+                    let format_key = writer_key.clone();
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
-                    let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
-                    strip.cells.push(filled_cell(cloned, &print, true));
+                    if uniform_rect_cols.contains(col_idx) {
+                        let text = match peso_print(&value, data.negative_style) {
+                            crate::fill::PesoPrint::Boxes(pesos) => {
+                                format_comb_amount_for_rect(&pesos, data.negative_style)
+                            }
+                            crate::fill::PesoPrint::Rect(text) => text,
+                        };
+                        strip
+                            .cells
+                            .push(filled_amount_rect_cell(data, &cloned, &text));
+                    } else {
+                        strip.cells.push(fill_whole_peso_continuation_cell(
+                            data,
+                            cloned,
+                            &value,
+                            &format_key,
+                        ));
+                    }
                 }
                 CellJoinKind::Money {
                     col_idx,
@@ -1460,9 +1682,12 @@ fn emit_band_rows(
                 }
                 CellJoinKind::Ordinal { writer_key } => {
                     cloned.writer_key.clone_from(writer_key);
-                    strip
-                        .cells
-                        .push(filled_cell(cloned, &row.row_number.to_string(), false));
+                    strip.cells.push(filled_cell(
+                        data,
+                        cloned,
+                        &row.row_number.to_string(),
+                        false,
+                    ));
                 }
             }
         }
@@ -1473,12 +1698,16 @@ fn emit_band_rows(
             };
             let parts = money_parts(&value);
             if let Some((peso_text, cents_text)) = parts {
-                strip.cells.push(filled_cell(peso_cell, &peso_text, true));
+                strip
+                    .cells
+                    .push(filled_cell(data, peso_cell, &peso_text, true));
                 if let Some(cents_cell) = cents {
-                    strip.cells.push(filled_cell(cents_cell, &cents_text, true));
+                    strip
+                        .cells
+                        .push(filled_cell(data, cents_cell, &cents_text, true));
                 }
             } else {
-                strip.cells.push(filled_cell(peso_cell, &value, true));
+                strip.cells.push(filled_cell(data, peso_cell, &value, true));
                 if let Some(cents_cell) = cents {
                     strip.cells.push(FilledCell {
                         cell: cents_cell,
@@ -1494,12 +1723,16 @@ fn emit_band_rows(
             if let Some((month_text, day_text, year_text)) = split_writer_date(&value) {
                 strip
                     .cells
-                    .push(filled_cell(month_cell, &month_text, false));
+                    .push(filled_cell(data, month_cell, &month_text, false));
                 if let (Some(day_cell), Some(day_text)) = (day, day_text) {
-                    strip.cells.push(filled_cell(day_cell, &day_text, false));
+                    strip
+                        .cells
+                        .push(filled_cell(data, day_cell, &day_text, false));
                 }
                 if let Some(year_cell) = year {
-                    strip.cells.push(filled_cell(year_cell, &year_text, false));
+                    strip
+                        .cells
+                        .push(filled_cell(data, year_cell, &year_text, false));
                 }
             } else {
                 strip.cells.push(FilledCell {
@@ -1539,7 +1772,7 @@ fn render_band_schedule_strips(
         .iter()
         .map(|(top, bottom)| (bottom - top).max(0.0) + SECTION_GAP_PT)
         .sum();
-    let total_join = find_schedule_total_join(data, sched);
+    let total_join = find_schedule_total_join(data, sched, &plan.bands);
     let total_height = total_join
         .as_ref()
         .and_then(|total| {
@@ -1577,7 +1810,7 @@ fn render_band_schedule_strips(
             cells: Vec::new(),
         };
         copy_header(&mut strip, data, page, fields, header_bottom_y);
-        let mut cursor_y = header_bottom_y + 6.0;
+        let mut cursor_y = header_bottom_y + 4.0;
         if !header_has_identity {
             cursor_y = emit_identity_strip(&mut strip, data, fields, cursor_y);
         }
@@ -1641,6 +1874,7 @@ fn render_band_schedule_strips(
             let band_top_y = cursor_y + header_height;
             emit_band_rows(
                 &mut strip,
+                data,
                 page,
                 matched,
                 rows,
@@ -1654,6 +1888,7 @@ fn render_band_schedule_strips(
         if is_last_page && let Some(total) = &total_join {
             copy_total_strip(
                 &mut strip,
+                data,
                 page,
                 fields,
                 total,

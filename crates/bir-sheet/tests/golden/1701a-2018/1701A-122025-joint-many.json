@@ -47,6 +47,102 @@
     "frm1701A:txtmodalPartIVA_C2"
   ],
   "cells": {
+    "cont_s0_p0_b0_r0_p2c29": {
+      "text": "RENTAL INCOME",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r0_p2c31": {
+      "text": "500",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r10_p2c29": {
+      "text": "OTHER INCOME 11",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r10_p2c31": {
+      "text": "11,005.10",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r11_p2c29": {
+      "text": "OTHER INCOME 12",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r11_p2c31": {
+      "text": "12,005.20",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r1_p2c29": {
+      "text": "OTHER INCOME 2",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r1_p2c31": {
+      "text": "2,005.20",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r2_p2c29": {
+      "text": "OTHER INCOME 3",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r2_p2c31": {
+      "text": "3,005.30",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r3_p2c29": {
+      "text": "OTHER INCOME 4",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r3_p2c31": {
+      "text": "4,005.40",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r4_p2c29": {
+      "text": "OTHER INCOME 5",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r4_p2c31": {
+      "text": "5,005.50",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r5_p2c29": {
+      "text": "OTHER INCOME 6",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r5_p2c31": {
+      "text": "6,005.60",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r6_p2c29": {
+      "text": "OTHER INCOME 7",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r6_p2c31": {
+      "text": "7,005.70",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r7_p2c29": {
+      "text": "OTHER INCOME 8",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r7_p2c31": {
+      "text": "8,005.80",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r8_p2c29": {
+      "text": "OTHER INCOME 9",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r8_p2c31": {
+      "text": "9,005.90",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r9_p2c29": {
+      "text": "OTHER INCOME 10",
+      "font_size_pt": 9.0
+    },
+    "cont_s0_p0_b0_r9_p2c31": {
+      "text": "10,005",
+      "font_size_pt": 9.0
+    },
     "p1c101": {
       "text": "   74225",
       "font_size_pt": 9.0,
@@ -875,6 +971,53 @@
     "p2c97": {
       "text": "2,500",
       "font_size_pt": 9.0
+    },
+    "page-continuation-s0-p0-band-header-p2c5": {
+      "text": "123456788",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "8"
+      ]
+    },
+    "page-continuation-s0-p0-band-header-p2c6": {
+      "text": "DUMMY",
+      "font_size_pt": 9.0,
+      "slots": [
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
     }
   }
 }

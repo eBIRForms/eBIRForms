@@ -36,8 +36,13 @@ const PRINT_FONT_FLOOR_SLUGS: [&str; 8] = [
     "2550q-2024",
 ];
 
-/// Fill one committed sheet with writer values, including continuation flow
-/// pages for schedule rows that do not fit on the official sheets.
+/// Fill one committed sheet with print writer values, including continuation
+/// flow pages for schedule rows that do not fit on the official sheets.
+///
+/// `fields` is exactly the print writer map produced by
+/// `QueueableForm::to_print_field_map`. Never pass the upload map
+/// (`to_bir_field_map`): print-only casing, punctuation, row state and
+/// zero/blank decisions differ from the upload serialization.
 pub fn fill(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
@@ -736,32 +741,8 @@ impl<'a> FillPass<'a> {
     }
 
     fn word_spacing(&self) -> f64 {
-        match self.data.slug.as_str() {
-            "0605-1999" => -0.1071,
-            "0619f-2018" => -0.0351,
-            "1600-pt-2018" => 0.2778,
-            "1600wp-2010" => 0.0546,
-            "1604c-2018" => -0.1757,
-            "1604e-2018" => 0.1518,
-            "1604f-2018" => 0.3238,
-            "1700-2018" => -0.0217,
-            "1701-2018" => 0.0066,
-            "1701a-2018" => -0.0217,
-            "1701q-2018" => -0.0287,
-            "1702ex-2018" | "1702rt-2018c" => -0.0544,
-            "1702mx-2018c" => -0.0095,
-            "1702q-2018" => 0.0051,
-            "1707-2018" | "1707a-2021" => -0.0259,
-            "1800-2018" => 0.0094,
-            "2200p-2020" => 0.0235,
-            "2307-2018" => 0.0507,
-            "2550m-2007" => -0.0025,
-            "2550q-2024" => 0.0094,
-            "2552-2018" => -0.0257,
-            _ => 0.0,
-        }
+        word_spacing_for_slug(&self.data.slug)
     }
-
     fn measure(&self, input: &InputData) -> TextMeasure {
         TextMeasure {
             face: Face::of_name(&input.style.face),
@@ -781,36 +762,10 @@ impl<'a> FillPass<'a> {
     }
 
     fn print_floor(&self) -> f64 {
-        if !PRINT_FONT_FLOOR_SLUGS.contains(&self.data.slug.as_str()) {
-            return PLAIN_TEXT_MIN_PT;
-        }
-        const A4_W: f64 = 595.28;
-        const A4_H: f64 = 841.89;
-        const SAFETY: f64 = 10.0;
-        let Some(page) = self
-            .data
-            .papers
-            .first()
-            .and_then(|paper| paper.pages.first())
-        else {
-            return PLAIN_TEXT_MIN_PT;
-        };
-        let scale = ((A4_W - 2.0 * SAFETY) / page.width)
-            .min((A4_H - 2.0 * SAFETY) / page.height)
-            .min(1.0);
-        if scale >= 1.0 || scale <= 0.0 {
-            PLAIN_TEXT_MIN_PT
-        } else {
-            (((PLAIN_TEXT_MIN_PT / scale) + 0.000001) * 20.0).ceil() / 20.0
-        }
+        print_floor_for_sheet(self.data)
     }
-
     fn default_size(&self, input: &InputData) -> f64 {
-        if PRINT_FONT_FLOOR_SLUGS.contains(&self.data.slug.as_str()) {
-            input.style.size.max(self.print_floor())
-        } else {
-            input.style.size
-        }
+        default_input_size(self.data, input)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1713,104 +1668,7 @@ impl<'a> FillPass<'a> {
         allow_wrap: bool,
         amount: bool,
     ) -> Option<PlainTextFit> {
-        let measure = self.measure(input);
-        let size = input.style.size;
-        let default_size = if PRINT_FONT_FLOOR_SLUGS.contains(&self.data.slug.as_str()) {
-            size.max(self.print_floor())
-        } else {
-            size
-        };
-        let room = width - input.inset[1] - input.inset[3];
-        if measure.width(text, default_size) <= room + FIT_EPSILON_PT {
-            return None;
-        }
-        let shrunk = shrunk_room(room);
-        if amount {
-            return Some(PlainTextFit {
-                text: text.to_string(),
-                font_size_pt: measure.fit(shrunk, text, default_size),
-                two_lines: false,
-            });
-        }
-        let min_pt = self
-            .a4_min_text_pt()
-            .min(default_size.max(PLAIN_TEXT_MIN_PT));
-        let start_size = default_size.max(min_pt);
-        let default_inner_height = (height - input.inset[0] - input.inset[2]).max(0.0);
-        let needed_two_line = min_pt * PLAIN_TWO_LINE_HEIGHT_FACTOR;
-        let inner_height = if default_inner_height >= needed_two_line {
-            default_inner_height
-        } else if height - 0.80 >= needed_two_line {
-            height - 0.80
-        } else if height - 0.20 >= needed_two_line {
-            height - 0.20
-        } else {
-            default_inner_height
-        };
-        if allow_wrap && inner_height >= needed_two_line {
-            let top_two_line =
-                floor_size((inner_height / PLAIN_TWO_LINE_HEIGHT_FACTOR).min(start_size))
-                    .max(min_pt);
-            if let Some((l1, l2, sz)) = fit_two_lines(&measure, shrunk, text, top_two_line, min_pt)
-            {
-                return Some(PlainTextFit {
-                    text: format!("{l1}\n{l2}"),
-                    font_size_pt: sz,
-                    two_lines: true,
-                });
-            }
-            if let Some((l1, l2)) =
-                wrap_and_truncate_two_lines_mode(&measure, shrunk, text, min_pt, true)
-            {
-                return Some(PlainTextFit {
-                    text: format!("{l1}\n{l2}"),
-                    font_size_pt: min_pt,
-                    two_lines: true,
-                });
-            }
-        }
-        let single_size = measure.fit(shrunk, text, start_size);
-        if single_size >= min_pt {
-            return Some(PlainTextFit {
-                text: text.to_string(),
-                font_size_pt: single_size,
-                two_lines: false,
-            });
-        }
-        if let Some(truncated) = truncate_with_ellipsis_mode(&measure, shrunk, text, min_pt, true) {
-            return Some(PlainTextFit {
-                text: truncated,
-                font_size_pt: min_pt,
-                two_lines: false,
-            });
-        }
-        Some(PlainTextFit {
-            text: "...".to_string(),
-            font_size_pt: min_pt,
-            two_lines: false,
-        })
-    }
-
-    fn a4_min_text_pt(&self) -> f64 {
-        const A4_W: f64 = 595.28;
-        const A4_H: f64 = 841.89;
-        const SAFETY: f64 = 10.0;
-        let Some(page) = self
-            .data
-            .papers
-            .first()
-            .and_then(|paper| paper.pages.first())
-        else {
-            return PLAIN_TEXT_MIN_PT;
-        };
-        let scale = ((A4_W - 2.0 * SAFETY) / page.width)
-            .min((A4_H - 2.0 * SAFETY) / page.height)
-            .min(1.0);
-        if scale >= 1.0 || scale <= 0.0 {
-            PLAIN_TEXT_MIN_PT
-        } else {
-            (((PLAIN_TEXT_MIN_PT / scale) + 0.000001) * 20.0).ceil() / 20.0
-        }
+        fit_plain_text_for_input(self.data, width, height, input, text, allow_wrap, amount)
     }
 
     fn overflow_text_fit(
@@ -2570,9 +2428,9 @@ pub(crate) enum PesoPrint {
 
 #[derive(Clone)]
 pub(crate) struct PlainTextFit {
-    text: String,
-    font_size_pt: f64,
-    two_lines: bool,
+    pub(crate) text: String,
+    pub(crate) font_size_pt: f64,
+    pub(crate) two_lines: bool,
 }
 
 impl fmt::Debug for PlainTextFit {
@@ -2582,6 +2440,160 @@ impl fmt::Debug for PlainTextFit {
             .field("font_size_pt", &self.font_size_pt)
             .field("two_lines", &self.two_lines)
             .finish()
+    }
+}
+
+pub(crate) fn word_spacing_for_slug(slug: &str) -> f64 {
+    match slug {
+        "0605-1999" => -0.1071,
+        "0619f-2018" => -0.0351,
+        "1600-pt-2018" => 0.2778,
+        "1600wp-2010" => 0.0546,
+        "1604c-2018" => -0.1757,
+        "1604e-2018" => 0.1518,
+        "1604f-2018" => 0.3238,
+        "1700-2018" => -0.0217,
+        "1701-2018" => 0.0066,
+        "1701a-2018" => -0.0217,
+        "1701q-2018" => -0.0287,
+        "1702ex-2018" | "1702rt-2018c" => -0.0544,
+        "1702mx-2018c" => -0.0095,
+        "1702q-2018" => 0.0051,
+        "1707-2018" | "1707a-2021" => -0.0259,
+        "1800-2018" => 0.0094,
+        "2200p-2020" => 0.0235,
+        "2307-2018" => 0.0507,
+        "2550m-2007" => -0.0025,
+        "2550q-2024" => 0.0094,
+        "2552-2018" => -0.0257,
+        _ => 0.0,
+    }
+}
+
+pub(crate) fn print_floor_for_sheet(data: &SheetData) -> f64 {
+    if !PRINT_FONT_FLOOR_SLUGS.contains(&data.slug.as_str()) {
+        return PLAIN_TEXT_MIN_PT;
+    }
+    const A4_W: f64 = 595.28;
+    const A4_H: f64 = 841.89;
+    const SAFETY: f64 = 10.0;
+    let Some(page) = data.papers.first().and_then(|paper| paper.pages.first()) else {
+        return PLAIN_TEXT_MIN_PT;
+    };
+    let scale = ((A4_W - 2.0 * SAFETY) / page.width)
+        .min((A4_H - 2.0 * SAFETY) / page.height)
+        .min(1.0);
+    if scale >= 1.0 || scale <= 0.0 {
+        PLAIN_TEXT_MIN_PT
+    } else {
+        (((PLAIN_TEXT_MIN_PT / scale) + 0.000001) * 20.0).ceil() / 20.0
+    }
+}
+
+pub(crate) fn default_input_size(data: &SheetData, input: &InputData) -> f64 {
+    if PRINT_FONT_FLOOR_SLUGS.contains(&data.slug.as_str()) {
+        input.style.size.max(print_floor_for_sheet(data))
+    } else {
+        input.style.size
+    }
+}
+
+pub(crate) fn fit_plain_text_for_input(
+    data: &SheetData,
+    width: f64,
+    height: f64,
+    input: &InputData,
+    text: &str,
+    allow_wrap: bool,
+    amount: bool,
+) -> Option<PlainTextFit> {
+    let measure = TextMeasure {
+        face: Face::of_name(&input.style.face),
+        word_spacing_pt: word_spacing_for_slug(&data.slug),
+        letter_spacing_pt: input.style.letter_spacing,
+    };
+    let default_size = default_input_size(data, input);
+    let room = width - input.inset[1] - input.inset[3];
+    if measure.width(text, default_size) <= room + FIT_EPSILON_PT {
+        return None;
+    }
+    let shrunk = shrunk_room(room);
+    if amount {
+        return Some(PlainTextFit {
+            text: text.to_string(),
+            font_size_pt: measure.fit(shrunk, text, default_size),
+            two_lines: false,
+        });
+    }
+    let min_pt = a4_min_text_pt_for_sheet(data).min(default_size.max(PLAIN_TEXT_MIN_PT));
+    let start_size = default_size.max(min_pt);
+    let default_inner_height = (height - input.inset[0] - input.inset[2]).max(0.0);
+    let needed_two_line = min_pt * PLAIN_TWO_LINE_HEIGHT_FACTOR;
+    let inner_height = if default_inner_height >= needed_two_line {
+        default_inner_height
+    } else if height - 0.80 >= needed_two_line {
+        height - 0.80
+    } else if height - 0.20 >= needed_two_line {
+        height - 0.20
+    } else {
+        default_inner_height
+    };
+    if allow_wrap && inner_height >= needed_two_line {
+        let top_two_line =
+            floor_size((inner_height / PLAIN_TWO_LINE_HEIGHT_FACTOR).min(start_size)).max(min_pt);
+        if let Some((l1, l2, sz)) = fit_two_lines(&measure, shrunk, text, top_two_line, min_pt) {
+            return Some(PlainTextFit {
+                text: format!("{l1}\n{l2}"),
+                font_size_pt: sz,
+                two_lines: true,
+            });
+        }
+        if let Some((l1, l2)) =
+            wrap_and_truncate_two_lines_mode(&measure, shrunk, text, min_pt, true)
+        {
+            return Some(PlainTextFit {
+                text: format!("{l1}\n{l2}"),
+                font_size_pt: min_pt,
+                two_lines: true,
+            });
+        }
+    }
+    let single_size = measure.fit(shrunk, text, start_size);
+    if single_size >= min_pt {
+        return Some(PlainTextFit {
+            text: text.to_string(),
+            font_size_pt: single_size,
+            two_lines: false,
+        });
+    }
+    if let Some(truncated) = truncate_with_ellipsis_mode(&measure, shrunk, text, min_pt, true) {
+        return Some(PlainTextFit {
+            text: truncated,
+            font_size_pt: min_pt,
+            two_lines: false,
+        });
+    }
+    Some(PlainTextFit {
+        text: "...".to_string(),
+        font_size_pt: min_pt,
+        two_lines: false,
+    })
+}
+
+fn a4_min_text_pt_for_sheet(data: &SheetData) -> f64 {
+    const A4_W: f64 = 595.28;
+    const A4_H: f64 = 841.89;
+    const SAFETY: f64 = 10.0;
+    let Some(page) = data.papers.first().and_then(|paper| paper.pages.first()) else {
+        return PLAIN_TEXT_MIN_PT;
+    };
+    let scale = ((A4_W - 2.0 * SAFETY) / page.width)
+        .min((A4_H - 2.0 * SAFETY) / page.height)
+        .min(1.0);
+    if scale >= 1.0 || scale <= 0.0 {
+        PLAIN_TEXT_MIN_PT
+    } else {
+        (((PLAIN_TEXT_MIN_PT / scale) + 0.000001) * 20.0).ceil() / 20.0
     }
 }
 
@@ -2605,7 +2617,7 @@ fn group_thousands(digits: &str) -> String {
     out
 }
 
-fn is_formatted_money_amount(value: &str) -> bool {
+pub(crate) fn is_formatted_money_amount(value: &str) -> bool {
     let s = value.trim();
     let s = s.strip_prefix('-').unwrap_or(s);
     let Some((whole, cents)) = s.split_once('.') else {
@@ -3267,7 +3279,7 @@ fn format_percentage_rate(raw: &str, preprinted_percent: bool) -> Option<String>
     }
 }
 
-fn is_amount_comb_key(key: &str) -> bool {
+pub(crate) fn is_amount_comb_key(key: &str) -> bool {
     is_amount_typed_key(key)
         || key.starts_with("derived:amount_")
         || key.starts_with("derived:tp_p")
@@ -3277,7 +3289,7 @@ fn is_amount_comb_key(key: &str) -> bool {
         || key.starts_with("derived:Sched")
 }
 
-fn is_amount_comb_value(text: &str) -> bool {
+pub(crate) fn is_amount_comb_value(text: &str) -> bool {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return false;
@@ -3345,7 +3357,7 @@ fn format_rect_amount(
     negative_sign(style, &body)
 }
 
-fn format_comb_amount_for_rect(raw: &str, style: NegativeStyle) -> String {
+pub(crate) fn format_comb_amount_for_rect(raw: &str, style: NegativeStyle) -> String {
     let trimmed = raw.trim();
     let (negative, inner) =
         if let Some(s) = trimmed.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
@@ -3437,7 +3449,7 @@ fn non_zero_branch_five(raw: &str) -> Option<String> {
     Some(five)
 }
 
-fn peso_print(value: &str, style: NegativeStyle) -> PesoPrint {
+pub(crate) fn peso_print(value: &str, style: NegativeStyle) -> PesoPrint {
     match split_writer_money(value) {
         Some((negative, peso, cents)) if cents == "00" => {
             let peso = peso.trim_start_matches('0');
@@ -3451,11 +3463,11 @@ fn peso_print(value: &str, style: NegativeStyle) -> PesoPrint {
     }
 }
 
-fn is_email_key(name: &str) -> bool {
+pub(crate) fn is_email_key(name: &str) -> bool {
     name.to_ascii_lowercase().contains("email")
 }
 
-fn is_attachment_count_key(key: &str) -> bool {
+pub(crate) fn is_attachment_count_key(key: &str) -> bool {
     let key = key.to_ascii_lowercase();
     matches!(
         key.rsplit(':').next().unwrap_or(&key),
@@ -3708,7 +3720,7 @@ fn parse_svg_path_bbox(d: &str) -> Option<(f64, f64, f64, f64)> {
     Some((min_x, max_x, min_y, max_y))
 }
 
-fn html_font_size(size: f64) -> f64 {
+pub(crate) fn html_font_size(size: f64) -> f64 {
     (size * 100.0).round() / 100.0
 }
 

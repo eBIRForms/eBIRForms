@@ -13,6 +13,7 @@ use bir_core::official_xml;
 use bir_core::profile::TaxpayerProfile;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use std::fmt;
 use std::path::PathBuf;
 
 #[allow(dead_code, unused_imports, unused_variables)]
@@ -171,11 +172,21 @@ pub(crate) fn check_sample_with_layout(
 
 /// One named print-map fixture. `sample` is stable because it becomes part of
 /// the golden file name.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct PrintMapSample {
     pub slug: &'static str,
     pub sample: String,
     pub fields: BTreeMap<String, String>,
+}
+
+impl fmt::Debug for PrintMapSample {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PrintMapSample")
+            .field("slug", &self.slug)
+            .field("sample", &self.sample)
+            .field("fields_len", &self.fields.len())
+            .finish()
+    }
 }
 
 /// The frozen sheet slug an official sample stem uses.
@@ -796,4 +807,30 @@ pub fn print_map_samples() -> Vec<PrintMapSample> {
     out.extend(print_2307_samples());
     out.extend(tin_branch_samples());
     out
+}
+
+/// The named print-map sample used by the transitional golden harness.
+pub fn print_map_sample(slug: &str, sample: &str) -> Option<PrintMapSample> {
+    print_map_samples()
+        .into_iter()
+        .find(|fixture| fixture.slug == slug && fixture.sample == sample)
+}
+
+/// Fill the embedded sheet for one named print-map sample.
+///
+/// This is the committed fixture entry point for native renderers and PDF
+/// generators: pass the same slug/sample pair used by the golden harness and
+/// receive the ready-to-layout `FilledSheet`, with no local adapter or HTML
+/// writer input conversion.
+pub fn filled_print_map_sample(
+    slug: &str,
+    sample: &str,
+) -> Result<bir_sheet::FilledSheet, bir_sheet::SheetDataError> {
+    let fixture = print_map_sample(slug, sample).ok_or_else(|| {
+        bir_sheet::SheetDataError::Validation(format!(
+            "unknown print-map sample {sample} for sheet {slug}"
+        ))
+    })?;
+    let sheet = bir_sheet::embedded_sheet(fixture.slug)?;
+    bir_sheet::fill_sheet(&sheet, &fixture.fields)
 }
