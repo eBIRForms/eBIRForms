@@ -5774,6 +5774,73 @@ class ExternalSystemTests(unittest.TestCase):
         self.assertIn("com.longbridge.nsh.host/com.longbridge.nsh.DevActivity", start)
         self.assertNotIn("-S", start)
 
+    def test_windows_foreground_minimizes_before_restore_and_waits_for_focus_return(self):
+        class FakeUser32:
+            def __init__(self):
+                self.calls = []
+                self.iconic = False
+                self.foreground = 77
+
+            def ShowWindow(self, hwnd, command):
+                self.calls.append(("show", hwnd, command))
+                if command == 6:
+                    self.iconic = True
+                    self.foreground = 999
+                elif command == 9:
+                    self.iconic = False
+
+            def IsIconic(self, hwnd):
+                return self.iconic
+
+            def GetForegroundWindow(self):
+                return self.foreground
+
+            def SetForegroundWindow(self, hwnd):
+                self.calls.append(("foreground", hwnd))
+                self.foreground = hwnd
+                return True
+
+            def keybd_event(self, *args):
+                self.calls.append(("key", args))
+
+        user32 = FakeUser32()
+        log = FakeLog()
+        with mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.windows_defocus_refocus(user32, 77, "eBIRForms", log))
+        shows = [call for call in user32.calls if call[0] == "show"]
+        self.assertEqual(shows, [("show", 77, 6), ("show", 77, 9)])
+        self.assertIn(("foreground", 77), user32.calls)
+        self.assertEqual([line[1] for line in log.lines], ["defocus", "foreground"])
+
+    def test_windows_foreground_fails_when_the_window_never_defocuses(self):
+        class NeverMinimizes:
+            def __init__(self):
+                self.calls = []
+
+            def ShowWindow(self, hwnd, command):
+                self.calls.append(("show", hwnd, command))
+
+            def IsIconic(self, hwnd):
+                return False
+
+            def GetForegroundWindow(self):
+                return 77
+
+            def SetForegroundWindow(self, hwnd):
+                self.calls.append(("foreground", hwnd))
+                return True
+
+            def keybd_event(self, *args):
+                self.calls.append(("key", args))
+
+        user32 = NeverMinimizes()
+        with mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 0, 20]):
+            failure = E2E.windows_defocus_refocus(user32, 77, "eBIRForms", FakeLog(), timeout=10)
+        self.assertIsNotNone(failure)
+        self.assertIn("did not defocus", failure)
+        self.assertNotIn(("foreground", 77), user32.calls)
+
     def test_static_check_accepts_macos_foreground_because_the_runner_performs_it(self):
         with tempfile.TemporaryDirectory() as folder:
             returning = write(folder, "return.json", json.dumps({"v": 1, "steps": [
@@ -5813,8 +5880,11 @@ class ExternalSystemTests(unittest.TestCase):
         self.assertTrue(activations, "System Events was never asked to foreground the process")
         for script in activations:
             self.assertIn("unix id is 4242", script)
-        checks = [call[-1] for call in calls if call[0] == "/usr/bin/osascript" and "get frontmost" in call[-1]]
-        self.assertTrue(checks, "the foreground was never verified")
+        checks = [call[-1] for call in calls if call[0] == "/usr/bin/osascript" and "AXMain" in call[-1]]
+        self.assertTrue(checks, "the key window was never verified")
+        for script in checks:
+            self.assertIn("frontmost of p", script)
+            self.assertIn('attribute "AXMain"', script)
 
     def test_macos_foreground_without_a_host_process_is_a_clear_failure(self):
         def fake_run(command, **kwargs):

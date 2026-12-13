@@ -2128,12 +2128,45 @@ def write_external_system_recipe_parts(path, positions, folder):
     return sequence
 
 
+def windows_defocus_refocus(user32, hwnd, title, log, timeout=10):
+    """Minimize then restore one Windows window so its focus loss and return are real."""
+    deadline = time.monotonic() + timeout
+    user32.ShowWindow(hwnd, 6)  # SW_MINIMIZE
+    while time.monotonic() < deadline:
+        if user32.IsIconic(hwnd) and user32.GetForegroundWindow() != hwnd:
+            log.line("windows-system", "defocus", f"{title} minimized", 0)
+            break
+        user32.ShowWindow(hwnd, 6)
+        time.sleep(0.05)
+    else:
+        return f"Windows did not defocus the eBIRForms window within {timeout}s"
+
+    time.sleep(0.2)
+    # The foreground lock refuses a quiet background process unless it appears to have just heard input.
+    # Pulsing Alt is the documented test harness workaround; no key reaches the app because both events are up/down
+    # outside its window and the press itself is only window management, not recipe input.
+    user32.keybd_event(0x12, 0, 0, 0)
+    user32.keybd_event(0x12, 0, 2, 0)
+    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    user32.SetForegroundWindow(hwnd)
+    while time.monotonic() < deadline:
+        if user32.GetForegroundWindow() == hwnd:
+            log.line("windows-system", "foreground", f"{title} foregrounded", 0)
+            time.sleep(1.0)
+            return None
+        user32.SetForegroundWindow(hwnd)
+        time.sleep(0.1)
+    return f"Windows did not foreground the eBIRForms window within {timeout}s"
+
+
 def windows_system_foreground(log, timeout=10):
-    """Bring the visible eBIRForms window to the Windows foreground; answer an error string or None.
+    """Bring the visible eBIRForms window back to the Windows foreground; answer an error string or None.
 
     The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
-    operating-system focus transition this recipe is proving. This is the runner's one Windows window-management
-    exception, the desktop counterpart of the iOS Simulator's simctl transitions.
+    operating-system focus transition this recipe is proving. The runner first minimizes the real window, then
+    restores and foregrounds it: the app sees the same unfocused-to-focused transition as a user leaving and
+    returning. This is the runner's one Windows window-management exception, the desktop counterpart of the iOS
+    Simulator's simctl transitions.
     """
     if os.name != "nt":
         return "windows foreground can run only on Windows"
@@ -2167,23 +2200,7 @@ def windows_system_foreground(log, timeout=10):
     if not candidates:
         return "no visible eBIRForms window is present to foreground"
     window = max(candidates, key=lambda item: item["area"])
-    hwnd = window["hwnd"]
-    # The foreground lock refuses a quiet background process unless it appears to have just heard input.
-    # Pulsing Alt is the documented test harness workaround; no key reaches the app because both events are up/down
-    # outside its window and the press itself is only window management, not recipe input.
-    user32.keybd_event(0x12, 0, 0, 0)
-    user32.keybd_event(0x12, 0, 2, 0)
-    user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-    user32.SetForegroundWindow(hwnd)
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if user32.GetForegroundWindow() == hwnd:
-            log.line("windows-system", "foreground", f"{window['title']} foregrounded", 0)
-            time.sleep(1.0)
-            return None
-        user32.SetForegroundWindow(hwnd)
-        time.sleep(0.1)
-    return f"Windows did not foreground the eBIRForms window within {timeout}s"
+    return windows_defocus_refocus(user32, window["hwnd"], window["title"], log, timeout)
 
 
 def macos_host_pids():
@@ -2212,7 +2229,8 @@ def macos_system_foreground(log, timeout=10):
     The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
     operating-system focus transition this recipe is proving. The macOS host runs outside an application bundle,
     so Launch Services cannot activate it by bundle id; System Events foregrounds the process by its unix id
-    instead, through the accessibility grant every proof machine's agent setup already makes. The process is the
+    instead, through the accessibility grant every proof machine's agent setup already makes, and the poll waits
+    for a real key window (`AXMain`), not only the process's frontmost bit. The process is the
     one host binary: the runner's own machine runs one e2e app at a time (the agent port is fixed), so a second
     match is a leftover from a crashed run and an error, not a guess.
     """
@@ -2227,7 +2245,16 @@ def macos_system_foreground(log, timeout=10):
     pid = pids[0]
     activate = (f'tell application "System Events" to set frontmost of '
                 f"first process whose unix id is {pid} to true")
-    check = f'tell application "System Events" to get frontmost of first process whose unix id is {pid}'
+    check = (
+        'tell application "System Events"\n'
+        f'  set p to first process whose unix id is {pid}\n'
+        '  if not frontmost of p then return false\n'
+        '  repeat with w in windows of p\n'
+        '    if value of attribute "AXMain" of w then return true\n'
+        '  end repeat\n'
+        '  return false\n'
+        'end tell'
+    )
 
     def osascript(script):
         try:
