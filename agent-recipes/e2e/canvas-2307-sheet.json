@@ -28,23 +28,11 @@
    ]
   },
   {
-   "id": "fore",
-   "op": "press",
-   "target": "print-sheet-1",
-   "within": {
-    "x": 400,
-    "y": 8
-   },
-   "needs": [
-    "page"
-   ]
-  },
-  {
    "id": "zoom-fit",
    "op": "click",
    "target": "print-zoom-fit",
    "needs": [
-    "fore"
+    "page"
    ]
   },
   {

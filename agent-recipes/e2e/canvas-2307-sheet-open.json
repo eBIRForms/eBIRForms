@@ -38,22 +38,10 @@
   {
    "id": "page",
    "op": "wait_until",
-   "target": "print-sheet-1",
+   "target": "print-sheet",
    "timeout_ms": 30000,
    "needs": [
     "sheet"
-   ]
-  },
-  {
-   "id": "fore",
-   "op": "press",
-   "target": "print-sheet-1",
-   "within": {
-    "x": 400,
-    "y": 8
-   },
-   "needs": [
-    "page"
    ]
   },
   {
@@ -61,7 +49,7 @@
    "op": "click",
    "target": "print-zoom-fit",
    "needs": [
-    "fore"
+    "page"
    ]
   },
   {

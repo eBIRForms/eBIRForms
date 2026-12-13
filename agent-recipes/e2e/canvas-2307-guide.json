@@ -61,25 +61,19 @@
    ]
   },
   {
-   "id": "settle-100",
-   "op": "wait",
-   "timeout_ms": 1500,
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
    "needs": [
     "zoom-100"
    ]
   },
   {
-   "id": "guide-on",
-   "op": "click",
+   "id": "guide-sel",
+   "op": "wait_until",
    "target": "print-form-guide",
-   "needs": [
-    "settle-100"
-   ]
-  },
-  {
-   "id": "after-on",
-   "op": "wait",
-   "timeout_ms": 800,
+   "timeout_ms": 10000,
+   "state": "checked",
    "needs": [
     "guide-on"
    ]
@@ -93,7 +87,7 @@
     "y": 183
    },
    "needs": [
-    "after-on"
+    "guide-sel"
    ]
   },
   {
