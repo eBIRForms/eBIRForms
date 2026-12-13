@@ -27,6 +27,61 @@ fn slugs() -> Vec<String> {
     out
 }
 
+fn oracle_writer_map(writers: &serde_json::Value) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut insert = |cell: Option<&str>, key: Option<&str>| {
+        if let (Some(cell), Some(key)) = (cell, key)
+            && !cell.is_empty()
+            && !key.is_empty()
+        {
+            out.insert(cell.to_string(), key.to_string());
+        }
+    };
+    if let Some(rows) = writers.get("joins").and_then(|rows| rows.as_array()) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(|v| v.as_str());
+            for cell in row
+                .get("html_id")
+                .and_then(|v| v.as_str())
+                .into_iter()
+                .chain(
+                    row.get("html_ids")
+                        .and_then(|v| v.as_array())
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|v| v.as_str()),
+                )
+            {
+                insert(Some(cell), key);
+            }
+        }
+    }
+    if let Some(rows) = writers.get("money_joins").and_then(|rows| rows.as_array()) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(|v| v.as_str());
+            for name in [
+                "peso_html_id",
+                "cent_html_id",
+                "decimal_html_id",
+                "peso_html_ids",
+                "cent_html_ids",
+                "decimal_html_ids",
+            ] {
+                match row.get(name) {
+                    Some(serde_json::Value::String(cell)) => insert(Some(cell), key),
+                    Some(serde_json::Value::Array(cells)) => {
+                        for cell in cells.iter().filter_map(|v| v.as_str()) {
+                            insert(Some(cell), key);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
+}
+
 fn converted(slug: &str) -> (SheetData, sheetdoc::SheetDoc) {
     let empty = BTreeMap::new();
     let html = filled_document(slug, &empty).unwrap();
@@ -38,20 +93,7 @@ fn converted(slug: &str) -> (SheetData, sheetdoc::SheetDoc) {
     };
     let static_html = staticize(&html);
     let writers = merged_writer_cells_json(slug).expect("merged writer-cells");
-    let mut writer_map = BTreeMap::new();
-    for row in writers
-        .get("joins")
-        .and_then(|rows| rows.as_array())
-        .into_iter()
-        .flatten()
-    {
-        if let (Some(key), Some(cell)) = (
-            row.get("writer_key").and_then(|v| v.as_str()),
-            row.get("html_id").and_then(|v| v.as_str()),
-        ) {
-            writer_map.insert(cell.to_string(), key.to_string());
-        }
-    }
+    let writer_map = oracle_writer_map(&writers);
     let input_html =
         fs::read_to_string(root().join("html-frozen").join(slug).join("index.html")).unwrap();
     let data = convert(slug, &static_html, &input_html, &writers).unwrap();
@@ -85,6 +127,117 @@ fn generated_sheets_match_or_check() {
     if regenerate {
         eprintln!("generated {} sheets", changed.len());
     }
+}
+
+#[test]
+fn money_join_targets_carry_writer_key_metadata() {
+    let mut targets = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        let cells: BTreeMap<_, _> = data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells)
+            .map(|cell| (cell.id.as_str(), cell))
+            .collect();
+        for join in &data.writer_cells.money_joins {
+            for money_cells in &join.cells {
+                for id in [
+                    Some(money_cells.peso_html_id.as_str()),
+                    money_cells.cent_html_id.as_deref(),
+                    money_cells.decimal_html_id.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    targets += 1;
+                    assert_eq!(
+                        cells.get(id).map(|cell| cell.writer_key.as_str()),
+                        Some(join.writer_key.as_str()),
+                        "{slug}: money target {id} lost its writer key"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(targets, 1144, "money join target inventory");
+}
+
+#[test]
+fn writer_right_aligned_amounts_carry_print_value_padding() {
+    let (data, _) = converted("1600-pt-2018");
+    let cells: BTreeMap<_, _> = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let amount = cells["p2c19"].inputs.first().expect("amount input");
+    assert_eq!(amount.inset[1], 2.48, "right value inset includes 2 pt");
+    let rate = cells["p2c20"].inputs.first().expect("rate input");
+    assert_eq!(rate.inset[1], 0.48, "centred rates are not right padded");
+
+    let (decimal_data, _) = converted("0605-1999");
+    let decimal_cells: BTreeMap<_, _> = decimal_data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let decimal = decimal_cells["p1c56"].inputs.first().expect("decimal input");
+    assert_eq!(
+        decimal.inset[1], 1.75,
+        "preprinted-decimal peso values use 1 pt"
+    );
+
+    let (text_data, _) = converted("2307-2018");
+    let text_cells: BTreeMap<_, _> = text_data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let description = text_cells["p1c34"].inputs.first().expect("description input");
+    assert_eq!(
+        description.inset[1], 0.96,
+        "description text is not numeric padding"
+    );
+    let month_amount = text_cells["p1c195"].inputs.first().expect("month amount input");
+    assert_eq!(month_amount.inset[1], 2.96, "month amount columns are numeric");
+
+    let (quarterly_data, _) = converted("2550q-2024");
+    let quarterly_cells: BTreeMap<_, _> = quarterly_data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let income_payment = quarterly_cells["p2c219"]
+        .inputs
+        .first()
+        .expect("income-payment amount input");
+    assert_eq!(
+        income_payment.inset[1], 2.5,
+        "txtIncomePayment is numeric despite the txt/In boundary"
+    );
+
+    let (quarterly_data, _) = converted("1601-fq-2020");
+    let quarterly_cells: BTreeMap<_, _> = quarterly_data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let nature = quarterly_cells["p2c19"].inputs.first().expect("nature input");
+    assert_eq!(nature.inset[1], 0.48, "nature-of-payment text is not numeric");
+    let amount = quarterly_cells["p2c20"].inputs.first().expect("amount input");
+    assert_eq!(amount.inset[1], 2.48, "the paired amount column is numeric");
 }
 
 #[test]
