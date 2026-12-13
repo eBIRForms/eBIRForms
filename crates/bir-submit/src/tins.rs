@@ -314,11 +314,15 @@ impl AccountTin {
         })
     }
 
-    /// Whether this row's send standing comes through a live file grant. The
-    /// list reads such a row as approved because the grant supplies that
-    /// standing, so `shared.role` is the client-visible fact that marks it.
+    /// Whether this row's send standing comes through a live file grant from
+    /// another owner's approved row. The list reads such a row as approved
+    /// because the grant supplies that standing, so `shared.role` and
+    /// `owned_elsewhere` are the client-visible facts that mark it. An own
+    /// approved row with a grant is not owner-only: this account's feed gets
+    /// its confirmation through the row it owns.
     pub fn standing_through_file_share(&self) -> bool {
         self.can_send
+            && self.owned_elsewhere
             && self
                 .shared
                 .as_ref()
@@ -1028,9 +1032,21 @@ mod tests {
             }))
             .unwrap()
         };
-        assert!(row(json!({"role":"file","since":1})).standing_through_file_share());
-        assert!(!row(json!({"role":"view","since":1})).standing_through_file_share());
-        assert!(!row(serde_json::Value::Null).standing_through_file_share());
+        let owned = |shared: serde_json::Value| {
+            AccountTin::parse(&json!({
+                "tin": "12345678900000",
+                "registered_name": "Juan Dela Cruz",
+                "status": "approved",
+                "can_send": true,
+                "owned_elsewhere": true,
+                "shared": shared,
+            }))
+            .unwrap()
+        };
+        assert!(owned(json!({"role":"file","since":1})).standing_through_file_share());
+        assert!(!row(json!({"role":"file","since":1})).standing_through_file_share());
+        assert!(!owned(json!({"role":"view","since":1})).standing_through_file_share());
+        assert!(!owned(serde_json::Value::Null).standing_through_file_share());
     }
 
     /// What the fake server answers: a status and a body, or `None` to

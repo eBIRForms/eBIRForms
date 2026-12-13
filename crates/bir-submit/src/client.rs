@@ -1091,11 +1091,11 @@ impl Submitter {
     }
 
     /// Whether this feed-path send's standing comes through a live file
-    /// grant, from the account TIN row as it reads for this send. The list is
-    /// asked fresh before the ticket is made, because a grant can start or end
-    /// after the row was last shown. A list that cannot be read answers false
-    /// rather than holding the send back: the ticket's own gate still decides
-    /// the send.
+    /// grant, from the account TIN row as the send's worker reads it. The
+    /// rows share the ordinary minute-old list because this flag decides only
+    /// where a confirmation is waited for; the ticket's own gate still decides
+    /// the send. A list that cannot be read answers false, bounded like any
+    /// other wait, rather than holding the send back or marking it owner-only.
     async fn feed_path_through_file_share(&self, name: &FileName) -> bool {
         if !name.names_own_buwiz_confirmation() {
             return false;
@@ -1103,9 +1103,17 @@ impl Submitter {
         let Some(key) = crate::wire::TinKey::parse(&name.tin) else {
             return false;
         };
-        let tins = match self.account_tins(0).await {
+        let tins = match self.account_tins(60).await {
             Ok(tins) => Some(tins),
-            Err(_) => self.cached_account_tins(),
+            Err(_) => {
+                let cached = self.cached_account_tins();
+                if cached.is_none() {
+                    tracing::warn!(
+                        "account TINs unreadable before a feed-path send; share standing unknown"
+                    );
+                }
+                cached
+            }
         };
         tins.as_ref()
             .and_then(|tins| tins.find(&key))
@@ -3044,8 +3052,37 @@ mod tests {
     }
 
     /// [`filing`] with a trust list of `hosts`.
+    fn file_share_tin_row() -> Value {
+        json!({
+            "id": "shared-row", "tin": "123-456-789-00000",
+            "registered_name": "SHARED TIN", "status": "approved",
+            "can_send": true, "next": "send", "owned_elsewhere": true,
+            "shared": {"role": "file", "since": 10},
+            "confirmation_email": "123456789@buwiz.com"
+        })
+    }
+
     fn filing_to(
         hosts: &[&str],
+        submission: Answer,
+        relay: Answer,
+        read_back: Answer,
+    ) -> (Submitter, std::sync::Arc<Mutex<Vec<Seen>>>, i64) {
+        filing_to_with_tins(
+            hosts,
+            Answer::json(
+                200,
+                &json!({"include": "all", "profiles": [file_share_tin_row()]}),
+            ),
+            submission,
+            relay,
+            read_back,
+        )
+    }
+
+    fn filing_to_with_tins(
+        hosts: &[&str],
+        tins_answer: Answer,
         submission: Answer,
         relay: Answer,
         read_back: Answer,
@@ -3063,19 +3100,7 @@ mod tests {
                 headers: Vec::new(),
                 body: sealing.clone(),
             },
-            path if path.starts_with("/api/tax-profiles") => Answer::json(
-                200,
-                &json!({
-                    "include": "all",
-                    "profiles": [{
-                        "id": "shared-row", "tin": "123-456-789-00000",
-                        "registered_name": "SHARED TIN", "status": "approved",
-                        "can_send": true, "next": "send",
-                        "shared": {"role": "file", "since": 10},
-                        "confirmation_email": "123456789@buwiz.com"
-                    }]
-                }),
-            ),
+            path if path.starts_with("/api/tax-profiles") => tins_answer.clone(),
             "/api/tickets" => Answer::json(
                 200,
                 &json!({"ticket": "a.b.c", "jti": "jti-1", "expires_at": expires_at}),
@@ -3407,6 +3432,86 @@ mod tests {
         assert_eq!(noted.len(), 2, "{noted:?}");
         assert!(noted[0].confirmation_owner_only);
         assert!(noted[1].confirmation_owner_only);
+    }
+
+    async fn send_owner_flag(client: &Submitter) -> bool {
+        let (noted, note) = notes(None);
+        let sent = client
+            .send_noting(
+                "12345678900000-1601Cv2018-102026#123456789@buwiz.com#.xml",
+                b"<xml/>",
+                &note,
+            )
+            .await;
+        assert!(sent.is_ok(), "{sent:?}");
+        let noted = noted.lock().unwrap().clone();
+        assert_eq!(noted.len(), 2, "{noted:?}");
+        assert_eq!(
+            noted[0].confirmation_owner_only,
+            noted[1].confirmation_owner_only
+        );
+        noted[0].confirmation_owner_only
+    }
+
+    #[tokio::test]
+    async fn two_feed_path_sends_in_one_minute_make_one_account_tin_list_read() {
+        let (host, _listener) = bir_host();
+        let (client, seen, _) = filing_to(&[&host], created(), relay_to(&host), Answer::hang_up());
+        assert!(send_owner_flag(&client).await);
+        assert!(send_owner_flag(&client).await);
+        let list_reads = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| request.path.starts_with("/api/tax-profiles"))
+            .count();
+        assert_eq!(list_reads, 1);
+    }
+
+    #[tokio::test]
+    async fn an_own_row_with_a_file_grant_is_not_an_owner_only_confirmation_send() {
+        let (host, _listener) = bir_host();
+        let mut row = file_share_tin_row();
+        row["owned_elsewhere"] = json!(false);
+        let (client, _seen, _) = filing_to_with_tins(
+            &[&host],
+            Answer::json(200, &json!({"include": "all", "profiles": [row]})),
+            created(),
+            relay_to(&host),
+            Answer::hang_up(),
+        );
+        assert!(!send_owner_flag(&client).await);
+    }
+
+    #[tokio::test]
+    async fn a_view_row_is_not_an_owner_only_confirmation_send() {
+        let (host, _listener) = bir_host();
+        let mut row = file_share_tin_row();
+        row["shared"]["role"] = json!("view");
+        let (client, _seen, _) = filing_to_with_tins(
+            &[&host],
+            Answer::json(200, &json!({"include": "all", "profiles": [row]})),
+            created(),
+            relay_to(&host),
+            Answer::hang_up(),
+        );
+        assert!(!send_owner_flag(&client).await);
+    }
+
+    #[tokio::test]
+    async fn a_failed_account_tin_list_read_is_not_an_owner_only_confirmation_send() {
+        let (host, _listener) = bir_host();
+        let (client, _seen, _) = filing_to_with_tins(
+            &[&host],
+            Answer::json(
+                500,
+                &json!({"error": {"code": "server_error", "message": "try later"}}),
+            ),
+            created(),
+            relay_to(&host),
+            Answer::hang_up(),
+        );
+        assert!(!send_owner_flag(&client).await);
     }
 
     #[tokio::test]
