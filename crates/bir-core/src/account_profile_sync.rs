@@ -478,6 +478,44 @@ pub fn sync_account_profiles(
         report.branches_type_confirmed += type_confirmed;
         report.confirmation_emails_changed += emails_changed;
     }
+
+    // `include=all` is the complete list. A stored profile whose key the read
+    // does not carry lost its lent Buwiz address with the row: the TIN was
+    // removed, revoked or contested away, or its share ended. Clear the
+    // address so no new draft or queue re-resolve sends to it; the profile
+    // itself and the person's own email stay exactly as they are. Only a
+    // successful read reaches here — a failed or cached one changes nothing.
+    let carried: BTreeSet<String> = rows
+        .iter()
+        .map(|row| format!("{}{}", row.key.root(), row.key.branch()))
+        .collect();
+    let stored: Vec<(String, String)> = tx
+        .prepare("SELECT tin, data_json FROM profiles WHERE length(tin) >= 9")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (tin, data_json) in stored {
+        let key14 = if tin.len() == 9 {
+            format!("{tin}00000")
+        } else {
+            tin.clone()
+        };
+        if carried.contains(&key14) {
+            continue;
+        }
+        let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
+            continue;
+        };
+        let Some(object) = data.as_object_mut() else {
+            continue;
+        };
+        if object.remove("confirmation_email").is_some() {
+            tx.execute(
+                "UPDATE profiles SET data_json = ?2 WHERE tin = ?1",
+                params![tin, serde_json::to_string(&data)?],
+            )?;
+            report.confirmation_emails_changed += 1;
+        }
+    }
     tx.commit()?;
     Ok(report)
 }
@@ -547,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn a_row_the_list_does_not_carry_keeps_its_address_and_the_persons_email_is_never_touched() {
+    fn a_row_the_list_stops_carrying_loses_its_address_and_the_persons_email_is_never_touched() {
         let db = Database::open_in_memory_for_tests().unwrap();
         let rows = vec![
             row_with_email(
@@ -564,7 +602,37 @@ mod tests {
             ),
         ];
         sync_account_profiles(&db, &rows).unwrap();
-        // A branch added by hand, with its own email typed, never loses either.
+        // Give the dropped profile its own typed email before the read that
+        // drops its row: the profile and the email survive the clear.
+        db.conn
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.email', 'maria@example.test') WHERE tin = '22345678900000'",
+                [],
+            )
+            .unwrap();
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        let report = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(report.confirmation_emails_changed, 1);
+        let dropped = db.get_profile("22345678900000").unwrap().unwrap();
+        assert_eq!(dropped.confirmation_email, None);
+        assert_eq!(dropped.email, "maria@example.test");
+        assert_eq!(dropped.full_name, "Maria Santos");
+        // The carried row keeps its address untouched.
+        let kept = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(
+            kept.confirmation_email.as_deref(),
+            Some("123456789@buwiz.com")
+        );
+    }
+
+    #[test]
+    fn an_approved_row_that_disappears_clears_the_address_and_the_next_draft_takes_the_own_email() {
+        let db = Database::open_in_memory_for_tests().unwrap();
         let rows = vec![row_with_email(
             "123456789",
             "00000",
@@ -572,10 +640,21 @@ mod tests {
             Some("123456789@buwiz.com"),
         )];
         sync_account_profiles(&db, &rows).unwrap();
-        let kept = db.get_profile("22345678900000").unwrap().unwrap();
+        db.conn
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.email', 'juan@example.test') WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+        // The next successful read carries nothing: the TIN was removed.
+        let report = sync_account_profiles(&db, &[]).unwrap();
+        assert_eq!(report.confirmation_emails_changed, 1);
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+        // The draft's lent address re-resolves to the profile's own email.
         assert_eq!(
-            kept.confirmation_email.as_deref(),
-            Some("223456789@buwiz.com")
+            profile.reresolve_confirmation_email("123456789@buwiz.com"),
+            "juan@example.test"
         );
     }
 

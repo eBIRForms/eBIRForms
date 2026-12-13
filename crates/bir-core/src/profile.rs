@@ -688,7 +688,10 @@ impl TaxpayerProfile {
     /// (the profile's own email, a typed address) is the person's and is
     /// never overwritten.
     pub fn reresolve_confirmation_email(&self, drafted: &str) -> String {
-        let root = &self.tin.full()[..9];
+        let full = self.tin.full();
+        let Some(root) = full.get(..9) else {
+            return drafted.to_owned();
+        };
         if drafted
             .trim()
             .eq_ignore_ascii_case(&format!("{root}@buwiz.com"))

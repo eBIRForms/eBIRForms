@@ -753,6 +753,20 @@ impl Form2551QDraft {
         self.updated_at = chrono::Utc::now().to_rfc3339();
     }
 
+    /// The email box in the immutable-snapshot comparison. The lent Buwiz
+    /// address appearing or clearing never makes the snapshot stale on its
+    /// own: the queue re-resolve follows it silently. Any other difference,
+    /// a typed edit on this return excepted, is a real profile change.
+    fn email_matches_profile_snapshot(&self, profile: &TaxpayerProfile) -> bool {
+        if self.email == profile.confirmation_email() || self.edited_on_return("/email") {
+            return true;
+        }
+        self.tin
+            .get(..9)
+            .map(|root| format!("{root}@buwiz.com"))
+            .is_some_and(|lent| self.email == lent || profile.confirmation_email() == lent)
+    }
+
     /// Whether the filer edited the page's profile box writing `path` on
     /// this return (`profile_edits` holds the boxes' keys).
     fn edited_on_return(&self, path: &str) -> bool {
@@ -788,7 +802,7 @@ impl Form2551QDraft {
                 && (self.zip_code == profile.zip_code || self.edited_on_return("/zip_code"))
                 && (self.contact_number == profile.phone
                     || self.edited_on_return("/contact_number"))
-                && (self.email == profile.confirmation_email() || self.edited_on_return("/email"));
+                && self.email_matches_profile_snapshot(profile);
             self.profile_snapshot_stale = !snapshot_matches;
             self.profile_snapshot_stale_reason = (!snapshot_matches).then(|| {
                 "The taxpayer profile changed after this return was reviewed. Revert or amend the return to review refreshed profile values before filing."
@@ -3017,6 +3031,51 @@ mod tests {
         assert_eq!(draft.rdo_code, "018");
         assert!(draft.profile_snapshot_stale);
         assert!(draft.profile_resolution_error.is_none());
+    }
+
+    /// The lent Buwiz address appearing or clearing never stales the
+    /// snapshot: the queue re-resolve follows it silently. An unrelated
+    /// change of the person's own email still does.
+    #[test]
+    fn the_lent_buwiz_address_appearing_or_clearing_does_not_stale_the_snapshot() {
+        let mut profile = test_profile();
+        profile.confirmation_email = Some("123456789@buwiz.com".into());
+        let mut draft = Form2551QDraft::new_from_effective_profile(&profile, 2026, 1);
+        draft.status = FilingStatus::Queued;
+        draft.sync_with_profile(&profile);
+        assert!(!draft.profile_snapshot_stale, "same profile, not stale");
+        assert_eq!(draft.email, "123456789@buwiz.com");
+
+        // The address clears: the immutable snapshot follows silently.
+        profile.confirmation_email = None;
+        draft.sync_with_profile(&profile);
+        assert!(
+            !draft.profile_snapshot_stale,
+            "the lent address clearing is not stale"
+        );
+
+        // And appearing again is not stale either.
+        profile.confirmation_email = Some("123456789@buwiz.com".into());
+        draft.sync_with_profile(&profile);
+        assert!(
+            !draft.profile_snapshot_stale,
+            "the lent address appearing is not stale"
+        );
+
+        // A draft that carries the person's own email still goes stale when
+        // that email changes: no lent address is involved on either side.
+        profile.confirmation_email = None;
+        profile.email = "test@example.com".into();
+        let mut plain = Form2551QDraft::new_from_effective_profile(&profile, 2026, 1);
+        plain.status = FilingStatus::Queued;
+        plain.sync_with_profile(&profile);
+        assert!(!plain.profile_snapshot_stale);
+        profile.email = "other@example.com".into();
+        plain.sync_with_profile(&profile);
+        assert!(
+            plain.profile_snapshot_stale,
+            "an unrelated email change is stale"
+        );
     }
 
     #[test]
