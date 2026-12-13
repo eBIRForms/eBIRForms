@@ -1,0 +1,135 @@
+import json,sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+sys.stdout.reconfigure(encoding='utf-8')
+OVER16_MAX=8.0;MEAN_MAX=12.0;SHIFT_LIMIT=3
+
+def read_rgb(path):
+    with Image.open(path) as image:
+        return np.asarray(image.convert('RGB'),dtype=np.int16)
+
+def overlap(arr,dx,dy):
+    height,width=arr.shape[:2]
+    x0=max(0,dx);y0=max(0,dy)
+    x1=min(width,width+dx);y1=min(height,height+dy)
+    return arr[y0:y1,x0:x1]
+
+def diff_at(ref,out,dx,dy):
+    # Positive dx/dy means output is shifted right/down relative to reference.
+    a=overlap(ref,-dx,-dy);b=overlap(out,dx,dy)
+    rows=min(a.shape[0],b.shape[0]);cols=min(a.shape[1],b.shape[1])
+    if rows<=0 or cols<=0:return None
+    a=a[:rows,:cols];b=b[:rows,:cols]
+    pixel_diff=np.mean(np.abs(a-b),axis=2,dtype=np.float32)
+    return {'mean_diff':float(np.mean(pixel_diff)),'over16':float(np.count_nonzero(pixel_diff>16)/pixel_diff.size*100.0)}
+
+def gray_lattice(array):
+    small=array[::4,::4]
+    return np.mean(small,axis=2,dtype=np.float32)
+
+def center_fit_to_reference(ref,out):
+    if ref.shape[:2]==out.shape[:2]:return out,{'adjusted':False,'width_delta':0,'height_delta':0}
+    rh,rw=ref.shape[:2];oh,ow=out.shape[:2]
+    canvas=np.full_like(ref,255)
+    def span(rl,ol):
+      if ol>=rl:
+        ss=(ol-rl)//2;return ss,ss+rl,0,rl
+      ts=(rl-ol)//2;return 0,ol,ts,ol
+    sx0,sx1,tx0,xlen=span(rw,ow);sy0,sy1,ty0,ylen=span(rh,oh)
+    canvas[ty0:ty0+ylen,tx0:tx0+xlen]=out[sy0:sy1,sx0:sx1]
+    return canvas,{'adjusted':True,'width_delta':ow-rw,'height_delta':oh-rh}
+
+def best_shift(ref,out,limit=SHIFT_LIMIT):
+    if ref.shape==out.shape and np.array_equal(ref,out):
+      return {'dx':0,'dy':0,'mean_diff':0.0,'over16':0.0}
+    small_ref=gray_lattice(ref);small_out=gray_lattice(out)
+    best=None
+    for dy in range(-limit,limit+1):
+      for dx in range(-limit,limit+1):
+        a=overlap(small_ref,-dx,-dy);b=overlap(small_out,dx,dy)
+        rows=min(a.shape[0],b.shape[0]);cols=min(a.shape[1],b.shape[1])
+        if rows<=0 or cols<=0:continue
+        value=float(np.mean(np.abs(a[:rows,:cols]-b[:rows,:cols])))
+        if best is None or value<best[2]:best=(dx,dy,value)
+    if best is None:return None
+    dx,dy,_=best
+    exact=diff_at(ref,out,dx,dy)
+    if exact is None:return None
+    return {'dx':dx,'dy':dy,**exact}
+
+def compare_images(reference_path,candidate_path):
+    ref=read_rgb(reference_path);out=read_rgb(candidate_path)
+    fitted,fit=center_fit_to_reference(ref,out)
+    size_within=abs(fit['width_delta'])<=3 and abs(fit['height_delta'])<=3
+    m=best_shift(ref,fitted)
+    if m is None:return {'error':'no overlap','pass':False}
+    return {'over16':m['over16'],'mean_diff':m['mean_diff'],'shift_x':m['dx'],'shift_y':m['dy'],'width_delta':fit['width_delta'],'height_delta':fit['height_delta'],'pass':size_within and abs(m['dx'])<=SHIFT_LIMIT and abs(m['dy'])<=SHIFT_LIMIT and m['over16']<=OVER16_MAX and m['mean_diff']<=MEAN_MAX}
+
+def main():
+    base=Path(sys.argv[1])
+    manifest=json.load(open(base/'windows-gate-manifest.json',encoding='utf-8'))
+    pages=manifest['pages']
+    results=[]
+    for p in pages:
+      rp=base/'raster150'/p['file'];pp=base/'pdfium150'/p['file']
+      row={'stem':p['stem'],'page':p['page']}
+      if rp.exists() and pp.exists():
+        row.update(compare_images(pp,rp))
+      else:
+        row['error']='missing normalized raster side'
+      results.append(row)
+    sample_rows=[]
+    for s in manifest['samples']:
+      rows=[r for r in results if r['stem']==s['stem']]
+      passed=bool(rows) and all(r.get('pass') for r in rows) and not s.get('error') and s.get('pdf_bytes_equal')
+      sample_rows.append({'stem':s['stem'],'slug':s['slug'],'kind':s['kind'],'pages':len(rows),'pass':passed,'error':s.get('error'),'pdf_bytes_equal':s.get('pdf_bytes_equal'),'pdf_sha256':s.get('pdf_sha256'),'pdf_repeat_sha256':s.get('pdf_repeat_sha256')})
+    wrong_page=[]
+    for s in sample_rows:
+      rows=sorted([r for r in results if r['stem']==s['stem']],key=lambda x:x['page'])
+      if len(rows)>=2:
+        f1=base/'raster150'/f"{s['stem']}-page-01.png";f2=base/'pdfium150'/f"{s['stem']}-page-02.png"
+        if f1.exists() and f2.exists():
+          r=compare_images(f2,f1);r.update({'stem':s['stem'],'pair':'page1-vs-page2','expected_pass':False})
+          wrong_page.append(r)
+    wrong_form=[]
+    for kind in ['blank','filled']:
+      candidates=[s for s in sample_rows if s['kind']==kind and (base/'raster150'/f"{s['stem']}-page-01.png").exists() and (base/'pdfium150'/f"{s['stem']}-page-01.png").exists()]
+      # A wrong-form control must use a different slug. For filled samples keep one sample per slug.
+      by_slug={}
+      for s in candidates:by_slug.setdefault(s['slug'],s['stem'])
+      stems=[by_slug[slug] for slug in sorted(by_slug)]
+      for i,stem in enumerate(stems):
+        other=stems[(i+1)%len(stems)]
+        r=compare_images(base/'pdfium150'/f'{other}-page-01.png',base/'raster150'/f'{stem}-page-01.png')
+        r.update({'stem':stem,'other':other,'kind':kind,'expected_pass':False})
+        wrong_form.append(r)
+    correct_pass=sum(1 for r in results if r.get('pass'))
+    blank=[s for s in sample_rows if s['kind']=='blank'];filled=[s for s in sample_rows if s['kind']=='filled']
+    worst=sorted([r for r in results if 'over16' in r],key=lambda r:(-r['over16'],-r['mean_diff']))[:15]
+    report={
+      'thresholds':{'over16_max':OVER16_MAX,'mean_diff_max':MEAN_MAX,'shift_limit':SHIFT_LIMIT},
+      'samples_total':len(sample_rows),'samples_pass':sum(s['pass'] for s in sample_rows),
+      'blank_total':len(blank),'blank_pass':sum(s['pass'] for s in blank),
+      'filled_total':len(filled),'filled_pass':sum(s['pass'] for s in filled),
+      'pages_total':len(results),'pages_pass':correct_pass,
+      'pdf_equal_total':sum(1 for s in sample_rows if s.get('pdf_sha256')),'pdf_equal_pass':sum(1 for s in sample_rows if s.get('pdf_bytes_equal')),
+      'generation_errors':[{'stem':s['stem'],'kind':s['kind'],'error':s['error']} for s in sample_rows if s.get('error')],
+      'wrong_page_controls_total':len(wrong_page),'wrong_page_controls_rejected':sum(1 for r in wrong_page if not r['pass']),
+      'wrong_form_controls_total':len(wrong_form),'wrong_form_controls_rejected':sum(1 for r in wrong_form if not r['pass']),
+      'worst_pages':worst,
+      'samples':sample_rows,'pages':results,'wrong_page_controls':wrong_page,'wrong_form_controls':wrong_form,
+    }
+    json.dump(report,open(base/'windows-gate-report.json','w',encoding='utf-8'),indent=2)
+    lines=['# Windows native print gate report\n']
+    for key in ['samples_total','samples_pass','blank_total','blank_pass','filled_total','filled_pass','pages_total','pages_pass','pdf_equal_total','pdf_equal_pass','wrong_page_controls_total','wrong_page_controls_rejected','wrong_form_controls_total','wrong_form_controls_rejected']:
+      lines.append(f'- {key}: {report[key]}')
+    lines.append('\n## Worst pages\n')
+    lines.append('| stem | page | over16 % | mean diff | shift | pass |')
+    lines.append('|---|---:|---:|---:|---|---|')
+    for r in worst:lines.append(f"| {r['stem']} | {r['page']} | {r['over16']:.2f} | {r['mean_diff']:.2f} | ({r['shift_x']},{r['shift_y']}) | {r['pass']} |")
+    lines.append('\n## Generation errors\n')
+    for e in report['generation_errors'][:100]:lines.append(f"- {e['kind']} `{e['stem']}`: {e['error']}")
+    (base/'windows-gate-report.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+    print(json.dumps({k:report[k] for k in ['samples_total','samples_pass','blank_total','blank_pass','filled_total','filled_pass','pages_total','pages_pass','pdf_equal_total','pdf_equal_pass','wrong_page_controls_total','wrong_page_controls_rejected','wrong_form_controls_total','wrong_form_controls_rejected']},indent=2))
+if __name__=='__main__':main()

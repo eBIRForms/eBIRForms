@@ -413,6 +413,14 @@ review-clean:
 review-serve:
     cd forms && {{PYTHON}} -m http.server 4190 --bind 127.0.0.1
 
+# Run the Windows native print gate: exact banded 600-dpi rasters versus pdfium
+# renderings of the same native PDFs, normalized to 150 dpi. `filled_inputs` is the
+# directory holding the filled-v2 `*.print-input.json` samples; PDFIUM_DLL must name
+# the pdfium shared library.
+[windows]
+windows-native-print-gate out="target/windows-native-print-gate" filled_inputs="proof-media-1281/media/1281/filled-v2":
+    {{PYTHON}} scripts/windows_gate/run_windows_gate.py {{quote(out)}} {{quote(filled_inputs)}}
+
 # Confirm committed freeze HTML and write the non-promotional identity
 # copied into packaged assets/. Preview sheets are also embedded at compile time.
 build-frozen-html-identity:

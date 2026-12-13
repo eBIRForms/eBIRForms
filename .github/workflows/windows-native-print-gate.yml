@@ -1,0 +1,104 @@
+name: Windows native print gate
+
+# Gated proof lane for the HTML-removal printing migration. It compares the
+# exact banded raster input used by Windows printing with pdfium's rendering
+# of the same native PDF, normalized from 600 dpi to 150 dpi.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: "1.99.0"
+  BUWIZ_NO_KEYCHAIN: "1"
+  EBIR_TEST_ENV: "1"
+  BIR_AUTH_BYPASS: "1"
+  BIR_SFTP_DRY_RUN: "1"
+
+jobs:
+  native-print-gate:
+    name: native PDF raster gate
+    runs-on: windows-2025
+    timeout-minutes: 60
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci:windows-print')
+    steps:
+      - name: Check out the gate
+        uses: actions/checkout@v4
+        with:
+          path: buwiz-forms
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Check out the filled-v2 samples
+        uses: actions/checkout@v4
+        with:
+          path: proof-media-1281
+          ref: 5ce05349ae539c4be2e5455ac02ac092aff0aacd
+          sparse-checkout: media/1281/filled-v2
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+
+      - name: Install huacnlee/cargo
+        uses: ./buwiz-forms/.github/actions/cargo
+        with:
+          cache: buwiz-windows-native-print-gate
+          lockfiles: buwiz-forms/Cargo.lock
+          save: "false"
+
+      - name: Install just
+        shell: pwsh
+        working-directory: buwiz-forms
+        run: |
+          . (Join-Path $PWD 'scripts/lib/Prebuilt.ps1')
+          $version = Read-PrebuiltPin 'JUST_VERSION'
+          if (-not (Install-PinnedPrebuiltTool 'just' $version)) { exit 1 }
+
+      - name: Install Python image dependencies
+        shell: pwsh
+        run: python -m pip install --user pillow numpy
+
+      - name: Install pdfium
+        shell: pwsh
+        working-directory: buwiz-forms
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force target/pdfium | Out-Null
+          $archive = 'target/pdfium-win-x64.tgz'
+          Invoke-WebRequest -Uri 'https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8206/pdfium-win-x64.tgz' -OutFile $archive -UseBasicParsing
+          tar -xzf $archive -C target/pdfium
+          $dll = (Resolve-Path 'target/pdfium/bin/pdfium.dll').Path
+          "PDFIUM_DLL=$dll" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Run the native print gate
+        shell: pwsh
+        working-directory: buwiz-forms
+        run: |
+          just windows-native-print-gate target/windows-native-print-gate ../proof-media-1281/media/1281/filled-v2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload the gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-native-print-gate
+          path: |
+            buwiz-forms/target/windows-native-print-gate/windows-gate-report.json
+            buwiz-forms/target/windows-native-print-gate/windows-gate-report.md
+            buwiz-forms/target/windows-native-print-gate/windows-gate-shard*.log
+          if-no-files-found: warn
+          retention-days: 14
