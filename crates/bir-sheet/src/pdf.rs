@@ -949,7 +949,10 @@ mod tests {
         };
         let loaded = fonts.load(&face).expect("vendored face");
         let measure = Measure::new(loaded, 10.0).expect("face metrics");
-        let error = lay_out("A😀", &measure, 0.0, 0.0).expect_err("unsupported glyph");
+        let error = match lay_out("A😀", &measure, 0.0, 0.0) {
+            Err(error) => error,
+            Ok(_) => panic!("an unsupported glyph must refuse the PDF paint"),
+        };
         assert!(matches!(error, PdfError::MissingGlyph('😀')));
     }
 

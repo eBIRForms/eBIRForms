@@ -1,25 +1,10 @@
-//! The frozen print sheet as native drawing ops (the HTML->NSH spike).
+//! The frozen print sheet's HTML oracle as structured pages and fields.
 //!
-//! The print preview's document is static HTML: one `.sheet` per printed page,
-//! `.page` boxes in points, an inline SVG `.rl` of rule rects and images,
-//! absolutely positioned `.t` caption runs and `.c` cells whose `.fi.fs`
-//! spans carry the filled values. This module parses that markup into a
-//! [`SheetDoc`] the `SheetPage` component draws with the canvas — no web view,
-//! no HTML layout engine. The HTML stays the intermediate format (the PDF and
-//! the printout still come from the platform's web engine); only the preview's
-//! pixels move to NSH.
-//!
-//! The parser reads only what the pipeline writes: `bir-print`'s frozen sheets,
-//! `print_sheet::prepare_html_for`'s paper CSS (the page's fit in both forms
-//! it writes, `transform` and `zoom`: see `PageFit`) and per-form overrides,
-//! and `static_html::staticize`'s span conversion. Coordinates stay in points
-//! end to end; the TSX side scales the whole sheet onto the window.
-//!
-//! Known gaps against a browser: `letter-spacing` and `word-spacing` are not
-//! applied (canvas has no such property; the per-form `scaleX` overrides were
-//! tuned on WebKit, so condensed captions may drift a few tenths of a point),
-//! and `transform-origin` percentages on `.t` runs (which have no measurable
-//! width here) fall back to 0.
+//! The committed sheet data is generated from this markup, and the interim Linux/Android fill
+//! still reads values from it until the form draft's print-field map replaces that seam. This
+//! parser reads only what the pipeline writes: `bir-print`'s frozen sheets,
+//! `print_sheet::prepare_html_for`'s paper CSS and per-form overrides, and
+//! `static_html::staticize`'s span conversion. Coordinates stay in points end to end.
 
 use std::collections::BTreeMap;
 
@@ -32,8 +17,8 @@ pub struct SheetDoc {
     /// The first words inside a sheet that the canvases would leave out: running HTML this
     /// parser does not lay out (a receipt's email, a continuation table, the "Test send: not
     /// filed" strip), or a caption or a field value it has no place for (a value outside any
-    /// cell or slot, a caption outside every page). A document that has such words is not drawn
-    /// on canvases (`print::sheet_document_for`). Never logged: the words can be a taxpayer's.
+    /// cell or slot, a caption outside every page). A document that has such words is refused by the committed-sheet
+    /// output path. Never logged: the words can be a taxpayer's.
     pub unread: Option<String>,
 }
 
