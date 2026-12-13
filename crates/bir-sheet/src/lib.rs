@@ -6,6 +6,7 @@
 
 mod model;
 mod ops;
+pub mod pdf;
 
 #[cfg(feature = "convert")]
 pub mod convert;
