@@ -80,52 +80,25 @@ def side_by_side(before_path, after_path, out_path):
     return out_path
 
 
-def recipe_evidence_folder(root, recipe):
-    """The run-relative evidence folder of one report row, including one an older runner did not record."""
-    folder = recipe.get("evidence_folder")
-    if isinstance(folder, str) and folder:
-        return folder.replace("\\", "/")
-    name = recipe.get("name")
-    if not isinstance(name, str) or not name:
-        return None
-    try:
-        entries = os.listdir(root)
-    except OSError:
-        return None
-    matches = []
-    for entry in entries:
-        prefix, separator, rest = entry.partition("-")
-        if separator and prefix.isdigit() and rest == name and os.path.isdir(os.path.join(root, entry)):
-            matches.append(entry)
-    return matches[0] if len(matches) == 1 else None
-
-
 def report_capture_warnings(root):
-    """Capture warnings the runner recorded as `(run-relative key, warning)` pairs.
-
-    A missing capture has no PNG path in the receipt. Its recipe's evidence folder is still enough for a folder-scoped
-    proof declaration, so keep the warning instead of dropping it.
-    """
+    """Capture-size warnings the runner recorded, keyed by the run-relative PNG path."""
     report_path = os.path.join(root, "report.json")
     try:
         with open(report_path, encoding="utf-8") as fh:
             report = json.load(fh)
     except (OSError, json.JSONDecodeError):
-        return []
-    warnings = []
+        return {}
+    warnings = {}
     for recipe in report.get("recipes") or []:
         if not isinstance(recipe, dict):
             continue
-        folder = recipe_evidence_folder(root, recipe)
         for warning in recipe.get("capture_warnings") or []:
             if not isinstance(warning, dict):
                 continue
             capture = warning.get("capture")
             text = warning.get("warning")
-            if text:
-                key = str(capture).replace("\\", "/") if capture else folder
-                if key:
-                    warnings.append((str(key), str(text)))
+            if capture and text:
+                warnings[str(capture).replace("\\", "/")] = str(text)
     return warnings
 
 
@@ -139,7 +112,7 @@ def capture_warning_problems(before_root, after_root, declared):
     """Proof failures for runner capture warnings touching a declared pair."""
     problems = []
     for label, root in (("before", before_root), ("after", after_root)):
-        for capture, warning in sorted(report_capture_warnings(root)):
+        for capture, warning in sorted(report_capture_warnings(root).items()):
             if any(declaration_matches(capture, declared_item) for declared_item in declared):
                 problems.append(f"{capture}: capture-size warning in the {label} run: {warning}")
     return problems

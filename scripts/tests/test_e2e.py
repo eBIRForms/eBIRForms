@@ -2727,15 +2727,6 @@ class AccountsMockTests(unittest.TestCase):
             self.assertIn("0 problem(s)", out.getvalue())
             self.assertNotIn("FAIL", out.getvalue())
 
-    def test_check_in_test_mode_validates_a_planted_mock_suite_as_mock(self):
-        suite = ROOT / "agent-recipes" / "e2e" / "lock-close-reopen-mock.json"
-        out = io.StringIO()
-        with mock.patch.object(sys, "stdout", out):
-            self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", accounts="test"), 0)
-        self.assertIn("cannot run in --accounts test: it needs --accounts mock", out.getvalue())
-        self.assertIn("0 problem(s)", out.getvalue())
-        self.assertNotIn("FAIL", out.getvalue())
-
     def test_check_in_test_mode_still_fails_a_mock_suite_with_a_real_problem(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "one.wants", "wait_until --timeout-ms 100 gate-root\n")
@@ -5155,7 +5146,6 @@ class RunEntryTests(unittest.TestCase):
                        "allow_send": False, "env": {}}
             result = E2E.run_entry(1, entry, suite, context, None, log, out)
             self.assertEqual(result["status"], "refused")
-            self.assertEqual(result["evidence_folder"], "01-m")
             self.assertIn("plain.wants", result["error"])
 
     def test_a_failed_recipe_reports_its_step_screenshot_and_tree(self):

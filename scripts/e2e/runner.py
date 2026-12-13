@@ -2769,7 +2769,6 @@ def run_entry(index, entry, suite, context, agent, log, out):
     path = (suite["_dir"] / file).resolve()
     result["file"] = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
     folder = out / f"{index:02d}-{entry['name']}"
-    result["evidence_folder"] = folder.name
     folder.mkdir(parents=True, exist_ok=True)
     params = recipe_params(suite, entry, context)
     names = {}
@@ -3544,9 +3543,7 @@ def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=Tru
             note_reason = f"it needs --accounts {wanted_text}"
         elif accounts != "mock" and suite_needs_mock_accounts(suite):
             note_reason = "it needs --accounts mock"
-    validation_accounts = "mock" if note_reason and suite_needs_mock_accounts(suite) else accounts
-    problems = check_suite(suite, extra_params=mock_account_params(), accounts=validation_accounts,
-                           infer_entry_modes=True)
+    problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
     if note_reason:
         print(f"note  the suite cannot run in --accounts {accounts}: {note_reason}")
         for problem in problems:
