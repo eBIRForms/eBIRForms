@@ -1,0 +1,241 @@
+{
+ "v": 1,
+ "name": "e2e-form-2307-fill",
+ "app": "bir-shell",
+ "params": [
+  "payee_tin1",
+  "payee_tin2",
+  "payee_tin3",
+  "payee_branch",
+  "payee_name",
+  "payee_address",
+  "payee_zip",
+  "payee_foreign",
+  "exp_desc",
+  "exp_atc",
+  "exp_m1",
+  "exp_m2",
+  "exp_m3",
+  "exp_tax",
+  "bus_desc",
+  "bus_atc",
+  "bus_m1",
+  "bus_tax",
+  "payor_sig_name",
+  "payor_sig_title",
+  "payor_sig_tin",
+  "payee_sig_name",
+  "payee_sig_title",
+  "payee_sig_tin"
+ ],
+ "steps": [
+  {
+   "id": "wait-form",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "open-part-payee",
+   "op": "click",
+   "target": "fp-part-1-toggle",
+   "screenshot": true
+  },
+  {
+   "id": "tin1",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeTIN1",
+   "text": "$payee_tin1"
+  },
+  {
+   "id": "tin2",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeTIN2",
+   "text": "$payee_tin2"
+  },
+  {
+   "id": "tin3",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeTIN3",
+   "text": "$payee_tin3"
+  },
+  {
+   "id": "branch",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeBranchCode",
+   "text": "$payee_branch"
+  },
+  {
+   "id": "payee-name",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeName",
+   "text": "$payee_name",
+   "screenshot": true
+  },
+  {
+   "id": "payee-address",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeAddress",
+   "text": "$payee_address"
+  },
+  {
+   "id": "payee-zip",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeZip",
+   "text": "$payee_zip"
+  },
+  {
+   "id": "payee-foreign",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeForeignAddress",
+   "text": "$payee_foreign"
+  },
+  {
+   "id": "open-part-expanded",
+   "op": "click",
+   "target": "fp-part-3-toggle"
+  },
+  {
+   "id": "exp-add",
+   "op": "click",
+   "target": "fp-table-frm2307:txtExpDesc1-add"
+  },
+  {
+   "id": "exp-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm2307:txtExpDesc1-drawer",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "exp-desc",
+   "op": "type",
+   "target": "fp-frm2307:txtExpDesc1",
+   "text": "$exp_desc"
+  },
+  {
+   "id": "exp-atc",
+   "op": "type",
+   "target": "fp-frm2307:txtExpATC1",
+   "text": "$exp_atc"
+  },
+  {
+   "id": "exp-m1",
+   "op": "type",
+   "target": "fp-frm2307:txtExpMonth11",
+   "text": "$exp_m1"
+  },
+  {
+   "id": "exp-m2",
+   "op": "type",
+   "target": "fp-frm2307:txtExpMonth21",
+   "text": "$exp_m2"
+  },
+  {
+   "id": "exp-m3",
+   "op": "type",
+   "target": "fp-frm2307:txtExpMonth31",
+   "text": "$exp_m3"
+  },
+  {
+   "id": "exp-tax",
+   "op": "type",
+   "target": "fp-frm2307:txtExpTax1",
+   "text": "$exp_tax"
+  },
+  {
+   "id": "exp-done",
+   "op": "click",
+   "target": "fp-table-frm2307:txtExpDesc1-done",
+   "screenshot": true
+  },
+  {
+   "id": "open-part-business",
+   "op": "click",
+   "target": "fp-part-4-toggle"
+  },
+  {
+   "id": "bus-add",
+   "op": "click",
+   "target": "fp-table-frm2307:txtBusDesc1-add"
+  },
+  {
+   "id": "bus-drawer",
+   "op": "wait_until",
+   "target": "fp-table-frm2307:txtBusDesc1-drawer",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "bus-desc",
+   "op": "type",
+   "target": "fp-frm2307:txtBusDesc1",
+   "text": "$bus_desc"
+  },
+  {
+   "id": "bus-atc",
+   "op": "type",
+   "target": "fp-frm2307:txtBusATC1",
+   "text": "$bus_atc"
+  },
+  {
+   "id": "bus-m1",
+   "op": "type",
+   "target": "fp-frm2307:txtBusMonth11",
+   "text": "$bus_m1"
+  },
+  {
+   "id": "bus-tax",
+   "op": "type",
+   "target": "fp-frm2307:txtBusTax1",
+   "text": "$bus_tax"
+  },
+  {
+   "id": "bus-done",
+   "op": "click",
+   "target": "fp-table-frm2307:txtBusDesc1-done",
+   "screenshot": true
+  },
+  {
+   "id": "open-part-signatures",
+   "op": "click",
+   "target": "fp-part-5-toggle"
+  },
+  {
+   "id": "payor-sig-name",
+   "op": "type",
+   "target": "fp-frm2307:txtPayorSignatoryName",
+   "text": "$payor_sig_name"
+  },
+  {
+   "id": "payor-sig-title",
+   "op": "type",
+   "target": "fp-frm2307:txtPayorSignatoryTitle",
+   "text": "$payor_sig_title"
+  },
+  {
+   "id": "payor-sig-tin",
+   "op": "type",
+   "target": "fp-frm2307:txtPayorSignatoryTIN",
+   "text": "$payor_sig_tin"
+  },
+  {
+   "id": "payee-sig-name",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeSignatoryName",
+   "text": "$payee_sig_name"
+  },
+  {
+   "id": "payee-sig-title",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeSignatoryTitle",
+   "text": "$payee_sig_title"
+  },
+  {
+   "id": "payee-sig-tin",
+   "op": "type",
+   "target": "fp-frm2307:txtPayeeSignatoryTIN",
+   "text": "$payee_sig_tin",
+   "screenshot": true
+  }
+ ]
+}

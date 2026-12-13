@@ -411,3 +411,98 @@ export function radioGroups(radios: SchemaField[]): SchemaField[][] {
   }
   return order.map((key) => byKey.get(key) as SchemaField[]);
 }
+
+/**
+ * The control a preview click on the tick box `key` names, when the item draws several tick boxes of that kind (the
+ * split options the sheet prints as one box each: Calendar and Fiscal, a row of checkboxes). A radio's control is its
+ * one-answer group ("radio:<rowId>", a further group of a multi-group item "radio:<rowId>-g<i>", as rows.tsx registers
+ * them); a checkbox is a box of its own, by its own key. Null for any other key: no split option.
+ */
+export function splitOptionKey(it: SchemaItem, rowId: string, key: string): string | null {
+  const fs = it.f || [];
+  const field = fs.find((f) => f.k === key);
+  if (!field || (field.t !== "radio" && field.t !== "chk")) return null;
+  if (fs.filter((f) => f.t === field.t).length < 2) return null;
+  if (field.t === "chk") return key;
+  const groups = radioGroups(fs.filter((f) => f.t === "radio"));
+  const gi = groups.findIndex((g) => g.some((f) => f.k === key));
+  return `radio:${groups.length > 1 && gi > 0 ? `${rowId}-g${gi}` : rowId}`;
+}
+
+/** One visual control a row draws (rows.tsx's layout): a box, a radio group, a period, a date, a range, the TIN grid. */
+export interface ControlGroup {
+  /** The keys a preview-click pulse can name for this control: a box's own key, a radio group's focus key
+   *  ("radio:<rowId>", further groups of a multi-group item "radio:<rowId>-g<i>"), a period's month, year or
+   *  "<month>#period" key, a one-date's parts or its "<month>#date" key, a range's anchors and date parts. */
+  keys: string[];
+  /** The schema box keys the control draws: it is on the page unless every one is gated away (G1 hiddenBoxes). */
+  members: string[];
+}
+
+/**
+ * The visual controls of an item's row, mirroring the layout rows.tsx's Controls draws, in layout order. The
+ * preview-click highlight uses it to tell a row that effectively IS one control (the TIN grid, a lone period
+ * field: it pulses as a whole row) from a row of several fields (2551Q item 9's address and ZIP, item 12's
+ * radio group and its specify box: the pulse names one control). A schedule item has none (its rows pulse
+ * per row). Static per schema: a control another answer keeps shut is still listed — drawn-ness is the
+ * members' caller-side check, live against the row's hiddenBoxes.
+ */
+export function controlGroups(it: SchemaItem, rowId: string): ControlGroup[] {
+  if (it.rows) return [];
+  const fs = it.f || [];
+  if (!fs.length) return [];
+  if (isTinItem(it)) return [{ keys: fs.map((f) => f.k), members: fs.map((f) => f.k) }];
+  const dates = oneDates(it);
+  const periods = onePeriods(it);
+  const ranges = dateRanges(it);
+  // The keys a period or a range draws itself, as rows.tsx groups them: its boxes never render on their own.
+  const grouped = new Set<string>([
+    ...periods.flatMap((p) => [p.month.k, p.year.k]),
+    ...ranges.flatMap((r) => [
+      r.from.anchor, r.to.anchor,
+      ...(r.from.date ? [r.from.date.month.k, r.from.date.day?.k, r.from.date.year.k] : []),
+      ...(r.to.date ? [r.to.date.month.k, r.to.date.day?.k, r.to.date.year.k] : []),
+    ]),
+  ] as string[]);
+  const radios = fs.filter((f) => f.t === "radio");
+  const boxes = fs.filter((f) => f.t !== "radio");
+  const groups = radioGroups(radios);
+  // An "Others (Specify)" box — the item's one plain box beside an Others choice — sits full width under the group.
+  const othersPick = radios.some((f) => /others|specify/i.test(choiceLabel(f)));
+  const standalone = boxes.filter(
+    (f) => !grouped.has(f.k) && !dates.some((d) => [d.month.k, d.day?.k, d.year.k].includes(f.k)) && f.t !== "chk" && f.t !== "date",
+  );
+  const depBox = othersPick && standalone.length === 1 && (standalone[0].t === "text" || standalone[0].t === "int") ? standalone[0] : null;
+  const out: ControlGroup[] = [];
+  groups.forEach((g, i) => {
+    // The first group keeps the row's own focus key ("radio:<rowId>"); further groups take the "-g<i>" suffix,
+    // as rows.tsx names them for registerFocus.
+    const gid = groups.length > 1 && i > 0 ? `${rowId}-g${i}` : rowId;
+    out.push({ keys: [`radio:${gid}`], members: g.map((f) => f.k) });
+  });
+  if (depBox) out.push({ keys: [depBox.k], members: [depBox.k] });
+  for (const p of periods) {
+    out.push({ keys: [p.month.k, p.year.k, p.periodKey], members: [p.month.k, p.year.k] });
+  }
+  for (const r of ranges) {
+    const endKeys = (e: DateRange["from"]): string[] =>
+      e.date ? [e.date.month.k, e.date.day?.k, e.date.year.k].filter((k): k is string => Boolean(k)) : [e.anchor];
+    const members = [...endKeys(r.from), ...endKeys(r.to)];
+    // A click can name any of the range's keys, the one-date parts of a triple end or its "<month>#date" edit key.
+    const keys = [...new Set([...members, r.from.editKey, r.to.editKey])];
+    out.push({ keys, members });
+  }
+  for (const f of boxes) {
+    if (depBox !== null && f.k === depBox.k) continue;
+    if (grouped.has(f.k)) continue;
+    const date = dates.find((candidate) => [candidate.month.k, candidate.day?.k, candidate.year.k].includes(f.k));
+    if (date && date.month.k !== f.k) continue;
+    if (date) {
+      const members = [date.month.k, date.day?.k, date.year.k].filter((k): k is string => Boolean(k));
+      out.push({ keys: [...members, date.oneKey], members });
+      continue;
+    }
+    out.push({ keys: [f.k], members: [f.k] });
+  }
+  return out;
+}
