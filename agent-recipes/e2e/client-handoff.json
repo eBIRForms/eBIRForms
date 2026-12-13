@@ -1,5 +1,6 @@
 {
  "v": 1,
+ "accounts": "mock",
  "description": "Linux desktop proof for #942: a mock-account owner creates the first taxpayer, a second non-admin taxpayer with a client PIN is seeded through the data plane, client hand-off is switched on through Settings, the client reaches auth-tin from the owner lock and sees only its own taxpayer, the owner returns through the two-proof sentence.",
  "params": {
   "tin": "12345678800000",
