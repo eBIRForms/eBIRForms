@@ -3543,7 +3543,9 @@ def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=Tru
             note_reason = f"it needs --accounts {wanted_text}"
         elif accounts != "mock" and suite_needs_mock_accounts(suite):
             note_reason = "it needs --accounts mock"
-    problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
+    validation_accounts = "mock" if note_reason and suite_needs_mock_accounts(suite) else accounts
+    problems = check_suite(suite, extra_params=mock_account_params(), accounts=validation_accounts,
+                           infer_entry_modes=True)
     if note_reason:
         print(f"note  the suite cannot run in --accounts {accounts}: {note_reason}")
         for problem in problems:
