@@ -100,10 +100,9 @@
    ]
   },
   {
-   "id": "shot-guide-payee-tin",
-   "op": "screenshot",
-   "path": "guide-payee-tin.png",
-   "screenshot": true,
+   "id": "refore-payee-name",
+   "op": "click",
+   "target": "print-zoom-100",
    "needs": [
     "lit-payee-tin"
    ]
@@ -117,7 +116,7 @@
     "y": 208
    },
    "needs": [
-    "shot-guide-payee-tin"
+    "refore-payee-name"
    ]
   },
   {
@@ -130,10 +129,9 @@
    ]
   },
   {
-   "id": "shot-guide-payee-name",
-   "op": "screenshot",
-   "path": "guide-payee-name.png",
-   "screenshot": true,
+   "id": "refore-payor-tin",
+   "op": "click",
+   "target": "print-zoom-100",
    "needs": [
     "lit-payee-name"
    ]
@@ -147,7 +145,7 @@
     "y": 314
    },
    "needs": [
-    "shot-guide-payee-name"
+    "refore-payor-tin"
    ]
   },
   {
@@ -160,10 +158,9 @@
    ]
   },
   {
-   "id": "shot-guide-payor-tin",
-   "op": "screenshot",
-   "path": "guide-payor-tin.png",
-   "screenshot": true,
+   "id": "refore-payor-addr",
+   "op": "click",
+   "target": "print-zoom-100",
    "needs": [
     "lit-payor-tin"
    ]
@@ -177,7 +174,7 @@
     "y": 379
    },
    "needs": [
-    "shot-guide-payor-tin"
+    "refore-payor-addr"
    ]
   },
   {
@@ -190,20 +187,11 @@
    ]
   },
   {
-   "id": "shot-guide-payor-addr",
-   "op": "screenshot",
-   "path": "guide-payor-addr.png",
-   "screenshot": true,
-   "needs": [
-    "lit-payor-addr"
-   ]
-  },
-  {
    "id": "guide-off",
    "op": "click",
    "target": "print-form-guide",
    "needs": [
-    "shot-guide-payor-addr"
+    "lit-payor-addr"
    ]
   }
  ]
