@@ -65231,7 +65231,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     },
@@ -90609,7 +90610,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     },
@@ -105257,7 +105259,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     }
@@ -107767,6 +107770,8 @@
         "reason": "single box immediately left of the printed caption"
       }
     ],
+    "derived_joins": [],
+    "rewrites": [],
     "not_joined": [
       {
         "writer_keys": [

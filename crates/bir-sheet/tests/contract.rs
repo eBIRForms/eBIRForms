@@ -101,6 +101,7 @@ fn tiny_sheet() -> SheetData {
                     comb: None,
                     comb_slots: Vec::new(),
                 }],
+                bands: Vec::new(),
             }],
         }],
         writer_cells: WriterCellsData {
@@ -118,6 +119,8 @@ fn tiny_sheet() -> SheetData {
             peso_joins: Vec::new(),
             date_joins: Vec::new(),
             xbox_joins: Vec::new(),
+            derived_joins: Vec::new(),
+            rewrites: Vec::new(),
             not_joined: Vec::new(),
             not_joined_cells: Vec::new(),
         },

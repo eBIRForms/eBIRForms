@@ -40879,7 +40879,8 @@
               "comb": null,
               "comb_slots": []
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     },
@@ -83241,7 +83242,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     }
@@ -84166,6 +84168,8 @@
         "reason": "box immediately left of the printed option; X when the writer value is true"
       }
     ],
+    "derived_joins": [],
+    "rewrites": [],
     "not_joined": [
       {
         "writer_keys": [

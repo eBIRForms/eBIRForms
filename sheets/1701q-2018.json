@@ -64448,7 +64448,8 @@
               "comb": null,
               "comb_slots": []
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     },
@@ -100132,7 +100133,8 @@
                 }
               ]
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     }
@@ -101433,6 +101435,8 @@
         "reason": "box immediately left of \"8% on gross sales\""
       }
     ],
+    "derived_joins": [],
+    "rewrites": [],
     "not_joined": [
       {
         "writer_keys": [
