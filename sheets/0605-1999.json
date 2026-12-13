@@ -20892,7 +20892,8 @@
               "comb": null,
               "comb_slots": []
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     }
@@ -21277,6 +21278,8 @@
         "reason": "box immediately left of \"Full Payment\""
       }
     ],
+    "derived_joins": [],
+    "rewrites": [],
     "not_joined": [
       {
         "writer_keys": [

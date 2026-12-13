@@ -18204,7 +18204,8 @@
               "comb": null,
               "comb_slots": []
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     }
@@ -19902,6 +19903,8 @@
     "peso_joins": [],
     "date_joins": [],
     "xbox_joins": [],
+    "derived_joins": [],
+    "rewrites": [],
     "not_joined": [
       {
         "writer_keys": [

@@ -34489,7 +34489,8 @@
               "comb": null,
               "comb_slots": []
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     }
@@ -34980,6 +34981,8 @@
         "reason": "box immediately left of \"Government\""
       }
     ],
+    "derived_joins": [],
+    "rewrites": [],
     "not_joined": [
       {
         "writer_keys": [

@@ -113,6 +113,49 @@ fn sheet_digest_inventory_matches() {
 }
 
 #[test]
+fn band_and_derived_inventory_is_committed() {
+    let mut forms_with_bands = 0usize;
+    let mut bands = 0usize;
+    let mut templates = 0usize;
+    let mut derived_joins = 0usize;
+    let mut rewrites = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        let form_bands: Vec<_> = data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.bands)
+            .collect();
+        forms_with_bands += usize::from(!form_bands.is_empty());
+        bands += form_bands.len();
+        templates += form_bands
+            .iter()
+            .filter(|band| band.template.is_some())
+            .count();
+        derived_joins += data.writer_cells.derived_joins.len();
+        rewrites += data.writer_cells.rewrites.len();
+    }
+    assert_eq!(forms_with_bands, 28, "forms carrying band data");
+    assert_eq!(bands, 76, "committed repeating-row bands");
+    assert_eq!(templates, 61, "committed row templates");
+    assert_eq!(derived_joins, 13, "committed donor/estate derived joins");
+    assert_eq!(rewrites, 5, "committed donor/estate print rewrites");
+}
+
+#[test]
+fn generated_sheet_data_validates() {
+    let mut failures = Vec::new();
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        if let Err(error) = bir_sheet::validate_sheet(&data) {
+            failures.push(format!("{slug}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn one_form_structurally_matches_the_html_oracle() {
     let (data, oracle) = converted("0619e-2018");
     let rebuilt = sheetdoc_from_data(&data);

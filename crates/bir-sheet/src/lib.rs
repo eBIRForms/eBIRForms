@@ -4,15 +4,19 @@
 //! generated data, filling produces `FilledSheet`, and `layout` is the only
 //! geometry source consumed by canvas, PDF and raster painters.
 
+pub mod bands;
+pub mod derived;
 mod model;
 mod ops;
 pub mod pdf;
+pub mod validate;
 
 #[cfg(feature = "convert")]
 pub mod convert;
 
 pub use model::*;
 pub use ops::*;
+pub use validate::*;
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/embedded_sheets.rs"));

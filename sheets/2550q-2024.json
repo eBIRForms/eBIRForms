@@ -43441,7 +43441,8 @@
               "comb": null,
               "comb_slots": []
             }
-          ]
+          ],
+          "bands": []
         }
       ]
     },
@@ -90921,6 +90922,882 @@
               "comb": null,
               "comb_slots": []
             }
+          ],
+          "bands": [
+            {
+              "id": "p2g0",
+              "kind": "repeating_rows",
+              "capacity": 2,
+              "rendered_rows": 2,
+              "row_pitch": 8.5,
+              "row_y": [
+                727.42,
+                735.92,
+                744.53
+              ],
+              "template_row": 0,
+              "template_boundary": 0,
+              "ordinal_column": null,
+              "boundaries": [
+                [
+                  {
+                    "id": "h167",
+                    "x": 21.3,
+                    "y": 727.17,
+                    "w": 569.9,
+                    "h": 0.5,
+                    "fill": "#000000"
+                  }
+                ],
+                [
+                  {
+                    "id": "h168",
+                    "x": 21.3,
+                    "y": 735.67,
+                    "w": 569.9,
+                    "h": 0.5,
+                    "fill": "#000000"
+                  }
+                ],
+                [
+                  {
+                    "id": "h169",
+                    "x": 21.3,
+                    "y": 744.28,
+                    "w": 569.9,
+                    "h": 0.5,
+                    "fill": "#000000"
+                  }
+                ]
+              ],
+              "spanning": [
+                {
+                  "rect": {
+                    "id": "v196",
+                    "x": 21.3,
+                    "y": 669.25,
+                    "w": 1.5,
+                    "h": 250.13,
+                    "fill": "#000000"
+                  },
+                  "d_top": -58.17,
+                  "d_bottom": 174.85
+                },
+                {
+                  "rect": {
+                    "id": "v618",
+                    "x": 589.7,
+                    "y": 669.25,
+                    "w": 1.5,
+                    "h": 250.13,
+                    "fill": "#000000"
+                  },
+                  "d_top": -58.17,
+                  "d_bottom": 174.85
+                },
+                {
+                  "rect": {
+                    "id": "v200",
+                    "x": 79.62,
+                    "y": 692.78,
+                    "w": 0.5,
+                    "h": 52.0,
+                    "fill": "#000000"
+                  },
+                  "d_top": -34.64,
+                  "d_bottom": 0.25
+                },
+                {
+                  "rect": {
+                    "id": "v204",
+                    "x": 112.62,
+                    "y": 692.78,
+                    "w": 0.5,
+                    "h": 52.0,
+                    "fill": "#000000"
+                  },
+                  "d_top": -34.64,
+                  "d_bottom": 0.25
+                },
+                {
+                  "rect": {
+                    "id": "v224",
+                    "x": 187.43,
+                    "y": 692.78,
+                    "w": 0.5,
+                    "h": 52.0,
+                    "fill": "#000000"
+                  },
+                  "d_top": -34.64,
+                  "d_bottom": 0.25
+                },
+                {
+                  "rect": {
+                    "id": "v276",
+                    "x": 270.05,
+                    "y": 692.78,
+                    "w": 0.5,
+                    "h": 61.09,
+                    "fill": "#000000"
+                  },
+                  "d_top": -34.64,
+                  "d_bottom": 9.34
+                },
+                {
+                  "rect": {
+                    "id": "v317",
+                    "x": 336.35,
+                    "y": 692.78,
+                    "w": 0.5,
+                    "h": 61.09,
+                    "fill": "#000000"
+                  },
+                  "d_top": -34.64,
+                  "d_bottom": 9.34
+                },
+                {
+                  "rect": {
+                    "id": "v365",
+                    "x": 390.27,
+                    "y": 692.78,
+                    "w": 0.5,
+                    "h": 52.0,
+                    "fill": "#000000"
+                  },
+                  "d_top": -34.64,
+                  "d_bottom": 0.25
+                },
+                {
+                  "rect": {
+                    "id": "v454",
+                    "x": 448.77,
+                    "y": 692.78,
+                    "w": 0.5,
+                    "h": 52.0,
+                    "fill": "#000000"
+                  },
+                  "d_top": -34.64,
+                  "d_bottom": 0.25
+                },
+                {
+                  "rect": {
+                    "id": "v544",
+                    "x": 517.9,
+                    "y": 692.78,
+                    "w": 0.5,
+                    "h": 61.09,
+                    "fill": "#000000"
+                  },
+                  "d_top": -34.64,
+                  "d_bottom": 9.34
+                }
+              ],
+              "rows": [
+                {
+                  "index": 0,
+                  "y": 727.42,
+                  "rules": [],
+                  "cells": [
+                    {
+                      "id": "p2c184",
+                      "kind": "field",
+                      "row": 78,
+                      "col": 0,
+                      "x": 22.05,
+                      "y": 727.42,
+                      "w": 57.82,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c185",
+                      "kind": "field",
+                      "row": 78,
+                      "col": 1,
+                      "x": 79.87,
+                      "y": 727.42,
+                      "w": 33.0,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c186",
+                      "kind": "field",
+                      "row": 78,
+                      "col": 3,
+                      "x": 112.87,
+                      "y": 727.42,
+                      "w": 74.81,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c187",
+                      "kind": "field",
+                      "row": 78,
+                      "col": 6,
+                      "x": 187.68,
+                      "y": 727.42,
+                      "w": 82.62,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c188",
+                      "kind": "field",
+                      "row": 78,
+                      "col": 9,
+                      "x": 270.3,
+                      "y": 727.42,
+                      "w": 66.3,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c189",
+                      "kind": "field",
+                      "row": 78,
+                      "col": 11,
+                      "x": 336.6,
+                      "y": 727.42,
+                      "w": 53.92,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c190",
+                      "kind": "field",
+                      "row": 78,
+                      "col": 14,
+                      "x": 390.52,
+                      "y": 727.42,
+                      "w": 58.5,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c191",
+                      "kind": "field",
+                      "row": 78,
+                      "col": 16,
+                      "x": 449.02,
+                      "y": 727.42,
+                      "w": 69.13,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c192",
+                      "kind": "field",
+                      "row": 78,
+                      "col": 18,
+                      "x": 518.15,
+                      "y": 727.42,
+                      "w": 72.3,
+                      "h": 8.5
+                    }
+                  ],
+                  "texts": []
+                },
+                {
+                  "index": 1,
+                  "y": 735.92,
+                  "rules": [],
+                  "cells": [
+                    {
+                      "id": "p2c193",
+                      "kind": "field",
+                      "row": 79,
+                      "col": 0,
+                      "x": 22.05,
+                      "y": 735.92,
+                      "w": 57.82,
+                      "h": 8.61
+                    },
+                    {
+                      "id": "p2c194",
+                      "kind": "field",
+                      "row": 79,
+                      "col": 1,
+                      "x": 79.87,
+                      "y": 735.92,
+                      "w": 33.0,
+                      "h": 8.61
+                    },
+                    {
+                      "id": "p2c195",
+                      "kind": "field",
+                      "row": 79,
+                      "col": 3,
+                      "x": 112.87,
+                      "y": 735.92,
+                      "w": 74.81,
+                      "h": 8.61
+                    },
+                    {
+                      "id": "p2c196",
+                      "kind": "field",
+                      "row": 79,
+                      "col": 6,
+                      "x": 187.68,
+                      "y": 735.92,
+                      "w": 82.62,
+                      "h": 8.61
+                    },
+                    {
+                      "id": "p2c197",
+                      "kind": "field",
+                      "row": 79,
+                      "col": 9,
+                      "x": 270.3,
+                      "y": 735.92,
+                      "w": 66.3,
+                      "h": 8.61
+                    },
+                    {
+                      "id": "p2c198",
+                      "kind": "field",
+                      "row": 79,
+                      "col": 11,
+                      "x": 336.6,
+                      "y": 735.92,
+                      "w": 53.92,
+                      "h": 8.61
+                    },
+                    {
+                      "id": "p2c199",
+                      "kind": "field",
+                      "row": 79,
+                      "col": 14,
+                      "x": 390.52,
+                      "y": 735.92,
+                      "w": 58.5,
+                      "h": 8.61
+                    },
+                    {
+                      "id": "p2c200",
+                      "kind": "field",
+                      "row": 79,
+                      "col": 16,
+                      "x": 449.02,
+                      "y": 735.92,
+                      "w": 69.13,
+                      "h": 8.61
+                    },
+                    {
+                      "id": "p2c201",
+                      "kind": "field",
+                      "row": 79,
+                      "col": 18,
+                      "x": 518.15,
+                      "y": 735.92,
+                      "w": 72.3,
+                      "h": 8.61
+                    }
+                  ],
+                  "texts": [
+                    {
+                      "id": "p2t185",
+                      "row": 1,
+                      "role": null,
+                      "text": "Total",
+                      "x": 26.6,
+                      "baseline_y": 751.555,
+                      "style": "font-family:&quot;eBIRForms Arimo&quot;, Arimo, Arial, Helvetica, sans-serif;font-size:7.5pt;font-weight:700;font-style:normal;letter-spacing:0.0137pt;line-height:8.36pt;font-kerning:none;font-variant-ligatures:none;font-feature-settings:normal;font-variation-settings:&quot;wght&quot; 700;color:#000000",
+                      "baseline_offset_pt": 6.805,
+                      "scale_x": null
+                    },
+                    {
+                      "id": "p2t186",
+                      "row": 1,
+                      "role": null,
+                      "text": "(Column E - To Part IV, Item 39B)/(Column I - To Part IV, Item 52B)",
+                      "x": 47.1,
+                      "baseline_y": 750.895,
+                      "style": "font-family:&quot;eBIRForms Arimo&quot;, Arimo, Arial, Helvetica, sans-serif;font-size:7pt;font-weight:400;font-style:italic;letter-spacing:0.0022pt;line-height:7.79pt;font-kerning:none;font-variant-ligatures:none;font-feature-settings:normal;font-variation-settings:&quot;wght&quot; 400;word-spacing:-0.0178pt;color:#000000",
+                      "baseline_offset_pt": 6.145,
+                      "scale_x": null
+                    }
+                  ]
+                }
+              ],
+              "template": null
+            },
+            {
+              "id": "p2g1",
+              "kind": "repeating_rows",
+              "capacity": 2,
+              "rendered_rows": 2,
+              "row_pitch": 9.09,
+              "row_y": [
+                842.62,
+                851.83,
+                860.92
+              ],
+              "template_row": 0,
+              "template_boundary": 0,
+              "ordinal_column": null,
+              "boundaries": [
+                [
+                  {
+                    "id": "h184",
+                    "x": 21.3,
+                    "y": 842.37,
+                    "w": 569.9,
+                    "h": 0.5,
+                    "fill": "#000000"
+                  }
+                ],
+                [
+                  {
+                    "id": "h185",
+                    "x": 21.3,
+                    "y": 851.58,
+                    "w": 569.9,
+                    "h": 0.5,
+                    "fill": "#000000"
+                  }
+                ],
+                [
+                  {
+                    "id": "h186",
+                    "x": 21.3,
+                    "y": 860.67,
+                    "w": 569.9,
+                    "h": 0.5,
+                    "fill": "#000000"
+                  }
+                ]
+              ],
+              "spanning": [
+                {
+                  "rect": {
+                    "id": "v196",
+                    "x": 21.3,
+                    "y": 669.25,
+                    "w": 1.5,
+                    "h": 250.13,
+                    "fill": "#000000"
+                  },
+                  "d_top": -173.37,
+                  "d_bottom": 58.46
+                },
+                {
+                  "rect": {
+                    "id": "v618",
+                    "x": 589.7,
+                    "y": 669.25,
+                    "w": 1.5,
+                    "h": 250.13,
+                    "fill": "#000000"
+                  },
+                  "d_top": -173.37,
+                  "d_bottom": 58.46
+                },
+                {
+                  "rect": {
+                    "id": "v202",
+                    "x": 106.83,
+                    "y": 832.67,
+                    "w": 0.5,
+                    "h": 28.5,
+                    "fill": "#000000"
+                  },
+                  "d_top": -9.95,
+                  "d_bottom": 0.25
+                },
+                {
+                  "rect": {
+                    "id": "v366",
+                    "x": 390.27,
+                    "y": 832.67,
+                    "w": 0.5,
+                    "h": 37.7,
+                    "fill": "#000000"
+                  },
+                  "d_top": -9.95,
+                  "d_bottom": 9.45
+                },
+                {
+                  "rect": {
+                    "id": "v513",
+                    "x": 502.9,
+                    "y": 832.67,
+                    "w": 0.5,
+                    "h": 37.7,
+                    "fill": "#000000"
+                  },
+                  "d_top": -9.95,
+                  "d_bottom": 9.45
+                }
+              ],
+              "rows": [
+                {
+                  "index": 0,
+                  "y": 842.62,
+                  "rules": [],
+                  "cells": [
+                    {
+                      "id": "p2c217",
+                      "kind": "field",
+                      "row": 91,
+                      "col": 0,
+                      "x": 22.05,
+                      "y": 842.62,
+                      "w": 85.03,
+                      "h": 9.21
+                    },
+                    {
+                      "id": "p2c218",
+                      "kind": "field",
+                      "row": 91,
+                      "col": 2,
+                      "x": 107.08,
+                      "y": 842.62,
+                      "w": 283.44,
+                      "h": 9.21
+                    },
+                    {
+                      "id": "p2c219",
+                      "kind": "field",
+                      "row": 91,
+                      "col": 14,
+                      "x": 390.52,
+                      "y": 842.62,
+                      "w": 112.63,
+                      "h": 9.21
+                    },
+                    {
+                      "id": "p2c220",
+                      "kind": "field",
+                      "row": 91,
+                      "col": 17,
+                      "x": 503.15,
+                      "y": 842.62,
+                      "w": 87.3,
+                      "h": 9.21
+                    }
+                  ],
+                  "texts": []
+                },
+                {
+                  "index": 1,
+                  "y": 851.83,
+                  "rules": [],
+                  "cells": [
+                    {
+                      "id": "p2c221",
+                      "kind": "field",
+                      "row": 92,
+                      "col": 0,
+                      "x": 22.05,
+                      "y": 851.83,
+                      "w": 85.03,
+                      "h": 9.09
+                    },
+                    {
+                      "id": "p2c222",
+                      "kind": "field",
+                      "row": 92,
+                      "col": 2,
+                      "x": 107.08,
+                      "y": 851.83,
+                      "w": 283.44,
+                      "h": 9.09
+                    },
+                    {
+                      "id": "p2c223",
+                      "kind": "field",
+                      "row": 92,
+                      "col": 14,
+                      "x": 390.52,
+                      "y": 851.83,
+                      "w": 112.63,
+                      "h": 9.09
+                    },
+                    {
+                      "id": "p2c224",
+                      "kind": "field",
+                      "row": 92,
+                      "col": 17,
+                      "x": 503.15,
+                      "y": 851.83,
+                      "w": 87.3,
+                      "h": 9.09
+                    }
+                  ],
+                  "texts": [
+                    {
+                      "id": "p2t214",
+                      "row": 1,
+                      "role": null,
+                      "text": "Total",
+                      "x": 24.1,
+                      "baseline_y": 868.46,
+                      "style": "font-family:&quot;eBIRForms Arimo&quot;, Arimo, Arial, Helvetica, sans-serif;font-size:8pt;font-weight:700;font-style:normal;line-height:8.92pt;font-kerning:none;font-variant-ligatures:none;font-feature-settings:normal;font-variation-settings:&quot;wght&quot; 700;color:#000000",
+                      "baseline_offset_pt": 7.46,
+                      "scale_x": null
+                    },
+                    {
+                      "id": "p2t215",
+                      "row": 1,
+                      "role": null,
+                      "text": "(Column D - To Part II, Item 16)",
+                      "x": 45.4,
+                      "baseline_y": 867.8,
+                      "style": "font-family:&quot;eBIRForms Arimo&quot;, Arimo, Arial, Helvetica, sans-serif;font-size:7.5pt;font-weight:400;font-style:italic;letter-spacing:0.003pt;line-height:8.35pt;font-kerning:none;font-variant-ligatures:none;font-feature-settings:normal;font-variation-settings:&quot;wght&quot; 400;color:#000000",
+                      "baseline_offset_pt": 6.8,
+                      "scale_x": null
+                    }
+                  ]
+                }
+              ],
+              "template": null
+            },
+            {
+              "id": "p2g2",
+              "kind": "repeating_rows",
+              "capacity": 2,
+              "rendered_rows": 2,
+              "row_pitch": 8.5,
+              "row_y": [
+                891.33,
+                899.83,
+                908.42
+              ],
+              "template_row": 0,
+              "template_boundary": 0,
+              "ordinal_column": null,
+              "boundaries": [
+                [
+                  {
+                    "id": "h189",
+                    "x": 21.3,
+                    "y": 891.08,
+                    "w": 569.9,
+                    "h": 0.5,
+                    "fill": "#000000"
+                  }
+                ],
+                [
+                  {
+                    "id": "h190",
+                    "x": 21.3,
+                    "y": 899.58,
+                    "w": 569.9,
+                    "h": 0.5,
+                    "fill": "#000000"
+                  }
+                ],
+                [
+                  {
+                    "id": "h191",
+                    "x": 21.3,
+                    "y": 908.17,
+                    "w": 569.9,
+                    "h": 0.5,
+                    "fill": "#000000"
+                  }
+                ]
+              ],
+              "spanning": [
+                {
+                  "rect": {
+                    "id": "v196",
+                    "x": 21.3,
+                    "y": 669.25,
+                    "w": 1.5,
+                    "h": 250.13,
+                    "fill": "#000000"
+                  },
+                  "d_top": -222.08,
+                  "d_bottom": 10.96
+                },
+                {
+                  "rect": {
+                    "id": "v618",
+                    "x": 589.7,
+                    "y": 669.25,
+                    "w": 1.5,
+                    "h": 250.13,
+                    "fill": "#000000"
+                  },
+                  "d_top": -222.08,
+                  "d_bottom": 10.96
+                },
+                {
+                  "rect": {
+                    "id": "v203",
+                    "x": 106.83,
+                    "y": 881.98,
+                    "w": 0.5,
+                    "h": 26.69,
+                    "fill": "#000000"
+                  },
+                  "d_top": -9.35,
+                  "d_bottom": 0.25
+                },
+                {
+                  "rect": {
+                    "id": "v263",
+                    "x": 255.25,
+                    "y": 881.98,
+                    "w": 0.5,
+                    "h": 26.69,
+                    "fill": "#000000"
+                  },
+                  "d_top": -9.35,
+                  "d_bottom": 0.25
+                },
+                {
+                  "rect": {
+                    "id": "v367",
+                    "x": 390.27,
+                    "y": 881.98,
+                    "w": 0.5,
+                    "h": 26.69,
+                    "fill": "#000000"
+                  },
+                  "d_top": -9.35,
+                  "d_bottom": 0.25
+                },
+                {
+                  "rect": {
+                    "id": "v514",
+                    "x": 502.9,
+                    "y": 881.98,
+                    "w": 0.5,
+                    "h": 35.9,
+                    "fill": "#000000"
+                  },
+                  "d_top": -9.35,
+                  "d_bottom": 9.46
+                }
+              ],
+              "rows": [
+                {
+                  "index": 0,
+                  "y": 891.33,
+                  "rules": [],
+                  "cells": [
+                    {
+                      "id": "p2c234",
+                      "kind": "field",
+                      "row": 96,
+                      "col": 0,
+                      "x": 22.05,
+                      "y": 891.33,
+                      "w": 85.03,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c235",
+                      "kind": "field",
+                      "row": 96,
+                      "col": 2,
+                      "x": 107.08,
+                      "y": 891.33,
+                      "w": 148.42,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c236",
+                      "kind": "field",
+                      "row": 96,
+                      "col": 8,
+                      "x": 255.5,
+                      "y": 891.33,
+                      "w": 135.02,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c237",
+                      "kind": "field",
+                      "row": 96,
+                      "col": 14,
+                      "x": 390.52,
+                      "y": 891.33,
+                      "w": 112.63,
+                      "h": 8.5
+                    },
+                    {
+                      "id": "p2c238",
+                      "kind": "field",
+                      "row": 96,
+                      "col": 17,
+                      "x": 503.15,
+                      "y": 891.33,
+                      "w": 87.3,
+                      "h": 8.5
+                    }
+                  ],
+                  "texts": []
+                },
+                {
+                  "index": 1,
+                  "y": 899.83,
+                  "rules": [],
+                  "cells": [
+                    {
+                      "id": "p2c239",
+                      "kind": "field",
+                      "row": 97,
+                      "col": 0,
+                      "x": 22.05,
+                      "y": 899.83,
+                      "w": 85.03,
+                      "h": 8.59
+                    },
+                    {
+                      "id": "p2c240",
+                      "kind": "field",
+                      "row": 97,
+                      "col": 2,
+                      "x": 107.08,
+                      "y": 899.83,
+                      "w": 148.42,
+                      "h": 8.59
+                    },
+                    {
+                      "id": "p2c241",
+                      "kind": "field",
+                      "row": 97,
+                      "col": 8,
+                      "x": 255.5,
+                      "y": 899.83,
+                      "w": 135.02,
+                      "h": 8.59
+                    },
+                    {
+                      "id": "p2c242",
+                      "kind": "field",
+                      "row": 97,
+                      "col": 14,
+                      "x": 390.52,
+                      "y": 899.83,
+                      "w": 112.63,
+                      "h": 8.59
+                    },
+                    {
+                      "id": "p2c243",
+                      "kind": "field",
+                      "row": 97,
+                      "col": 17,
+                      "x": 503.15,
+                      "y": 899.83,
+                      "w": 87.3,
+                      "h": 8.59
+                    }
+                  ],
+                  "texts": [
+                    {
+                      "id": "p2t224",
+                      "row": 1,
+                      "role": null,
+                      "text": "Total",
+                      "x": 27.5,
+                      "baseline_y": 915.71,
+                      "style": "font-family:&quot;eBIRForms Arimo&quot;, Arimo, Arial, Helvetica, sans-serif;font-size:8pt;font-weight:700;font-style:normal;line-height:8.92pt;font-kerning:none;font-variant-ligatures:none;font-feature-settings:normal;font-variation-settings:&quot;wght&quot; 700;color:#000000",
+                      "baseline_offset_pt": 7.46,
+                      "scale_x": null
+                    }
+                  ]
+                }
+              ],
+              "template": null
+            }
           ]
         }
       ]
@@ -92389,6 +93266,8 @@
         "reason": "box immediately left of \"No\" (second key of the Yes/No pair)"
       }
     ],
+    "derived_joins": [],
+    "rewrites": [],
     "not_joined": [
       {
         "writer_keys": [

@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::Value;
 
 use crate::SheetDataError;
+use crate::bands::*;
+use crate::derived::*;
 use crate::model::*;
 
 pub mod sheetdoc;
@@ -31,7 +33,8 @@ pub fn convert(
     let doc = sheetdoc::parse_with_writers(html, &writer_map);
     let (scanned, page_sizes) = scan_inputs(input_html);
     let css = sheet_css(html);
-    let writer_cells = writer_cells_data(writers)?;
+    let bands = scan_bands(input_html, &css);
+    let writer_cells = writer_cells_data(slug, writers)?;
     let mut papers = Vec::new();
     let mut page_sequence = 0usize;
     for sheet in &doc.sheets {
@@ -131,6 +134,11 @@ pub fn convert(
                 rules: page.rules.iter().map(rule_data).collect(),
                 captions: page.texts.iter().map(text_data).collect(),
                 cells,
+                bands: bands
+                    .iter()
+                    .filter(|(band_page, _)| *band_page == global_page as u32)
+                    .map(|(_, band)| band.clone())
+                    .collect(),
             });
         }
         papers.push(SheetPaperData {
@@ -579,7 +587,10 @@ fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
                     });
                 }
             } else if classes.contains(&"c") {
-                let id = attr(&list, "id").unwrap_or_default().to_string();
+                let id = attr(&list, "id")
+                    .or_else(|| attr(&list, "data-cell-id"))
+                    .unwrap_or_default()
+                    .to_string();
                 let style = decls(attr(&list, "style").unwrap_or_default());
                 let cell = ScannedCell {
                     page,
@@ -722,7 +733,7 @@ fn string_list(row: &Value, one: &str, many: &str) -> Vec<String> {
     out
 }
 
-fn writer_cells_data(writers: &Value) -> Result<WriterCellsData, SheetDataError> {
+fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, SheetDataError> {
     let rows = |name: &str| {
         writers
             .get(name)
@@ -743,7 +754,7 @@ fn writer_cells_data(writers: &Value) -> Result<WriterCellsData, SheetDataError>
             })
         })
         .collect();
-    Ok(WriterCellsData {
+    let data = WriterCellsData {
         form_id: text(writers, "form_id").unwrap_or_default(),
         html_slug: text(writers, "html_slug").unwrap_or_default(),
         rule: text(writers, "rule").unwrap_or_default(),
@@ -822,6 +833,8 @@ fn writer_cells_data(writers: &Value) -> Result<WriterCellsData, SheetDataError>
                 })
             })
             .collect(),
+        derived_joins: donor_estate_joins(slug),
+        rewrites: donor_estate_rewrites(slug),
         not_joined: rows("not_joined")
             .iter()
             .map(|row| NotJoined {
@@ -838,7 +851,416 @@ fn writer_cells_data(writers: &Value) -> Result<WriterCellsData, SheetDataError>
                 })
             })
             .collect(),
-    })
+    };
+    Ok(data)
+}
+
+// ------------------------------------------------------------------------------------------------ band templates
+
+fn json_string(row: &Value, name: &str) -> String {
+    row.get(name)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn json_f64(row: &Value, name: &str) -> f64 {
+    row.get(name).and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+fn json_u32(row: &Value, name: &str) -> u32 {
+    row.get(name).and_then(Value::as_u64).unwrap_or(0) as u32
+}
+
+fn band_rect(row: &Value) -> BandRectData {
+    BandRectData {
+        id: row.get("id").and_then(Value::as_str).map(str::to_string),
+        x: json_f64(row, "x"),
+        y: json_f64(row, "y"),
+        w: json_f64(row, "w"),
+        h: json_f64(row, "h"),
+        fill: json_string(row, "fill"),
+    }
+}
+
+fn template_cell_data(cell: &ScannedCell, css: &sheetdoc::SheetCss) -> CellData {
+    let all_inputs: Vec<InputData> = cell
+        .inputs
+        .iter()
+        .map(|input| input_data(input, css))
+        .collect();
+    let mut inputs: Vec<InputData> = cell
+        .inputs
+        .iter()
+        .zip(&all_inputs)
+        .filter(|(source, _)| source.slot_index.is_none())
+        .map(|(_, input)| input.clone())
+        .collect();
+    inputs.sort_by(|a, b| a.id.cmp(&b.id));
+    CellData {
+        id: cell.id.clone(),
+        writer_key: String::new(),
+        field_name: cell.field_name.clone(),
+        kind: cell_kind(&cell.kind),
+        fillable: cell.fillable,
+        field_kind: cell.field_kind.as_deref().map(field_kind),
+        x: cell.x,
+        y: cell.y,
+        w: cell.w,
+        h: cell.h,
+        hit_box: None,
+        inputs,
+        comb: comb_data(cell),
+        comb_slots: cell
+            .slots
+            .iter()
+            .map(|slot| {
+                let input = cell
+                    .inputs
+                    .iter()
+                    .zip(&all_inputs)
+                    .find(|(source, _)| source.slot_index == Some(slot.index))
+                    .map(|(_, input)| input.clone());
+                CombSlotData {
+                    index: slot.index as u32,
+                    x: slot.x,
+                    y: slot.y,
+                    w: slot.w,
+                    h: slot.h,
+                    input,
+                }
+            })
+            .collect(),
+    }
+}
+
+/// Parse every real `<template ...>` row prototype. The frozen scripts also
+/// mention `<template>` in comments; real prototype tags always carry attrs.
+fn scan_templates(html: &str, css: &sheetdoc::SheetCss) -> BTreeMap<String, RowTemplateData> {
+    let mut out = BTreeMap::new();
+    let mut rest = html;
+    while let Some(at) = rest.find("<template") {
+        let after = &rest[at..];
+        if !after["<template".len()..]
+            .chars()
+            .next()
+            .is_some_and(char::is_whitespace)
+        {
+            rest = &after["<template".len()..];
+            continue;
+        }
+        let Some(gt) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=gt];
+        let list = attrs(tag);
+        let inner_start = gt + 1;
+        let Some(close) = after[inner_start..].find("</template>") else {
+            break;
+        };
+        let inner = &after[inner_start..inner_start + close];
+        let band = attr(&list, "data-band")
+            .map(str::to_string)
+            .or_else(|| {
+                attr(&list, "id")
+                    .and_then(|id| id.strip_prefix("band-template-"))
+                    .map(str::to_string)
+            })
+            .unwrap_or_default();
+        if !band.is_empty() {
+            let (cells, _) = scan_inputs(inner);
+            out.insert(
+                band,
+                RowTemplateData {
+                    cells: cells
+                        .iter()
+                        .map(|cell| template_cell_data(cell, css))
+                        .collect(),
+                },
+            );
+        }
+        rest = &after[inner_start + close + "</template>".len()..];
+    }
+    out
+}
+
+fn scan_bands(html: &str, css: &sheetdoc::SheetCss) -> Vec<(u32, BandTemplateData)> {
+    let Some(id_pos) = html.find("id=\"formgen-bands\"") else {
+        return Vec::new();
+    };
+    let Some(gt_rel) = html[id_pos..].find('>') else {
+        return Vec::new();
+    };
+    let content_start = id_pos + gt_rel + 1;
+    let Some(end_rel) = html[content_start..].find("</script>") else {
+        return Vec::new();
+    };
+    let json_str = html[content_start..content_start + end_rel].trim();
+    let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(json_str) else {
+        return Vec::new();
+    };
+    let templates = scan_templates(html, css);
+    rows.iter()
+        .map(|band| {
+            let id = json_string(band, "id");
+            let page = json_u32(band, "page");
+            let data = BandTemplateData {
+                id: id.clone(),
+                kind: BandKind::RepeatingRows,
+                capacity: json_u32(band, "capacity"),
+                rendered_rows: json_u32(band, "rendered_rows"),
+                row_pitch: json_f64(band, "row_pitch_pt"),
+                row_y: band
+                    .get("row_y")
+                    .and_then(Value::as_array)
+                    .map(|rows| rows.iter().filter_map(Value::as_f64).collect())
+                    .unwrap_or_default(),
+                template_row: json_u32(band, "template_row"),
+                template_boundary: json_u32(band, "template_boundary"),
+                ordinal_column: band
+                    .get("ordinal_column")
+                    .and_then(Value::as_array)
+                    .and_then(|v| Some([v.first()?.as_f64()?, v.get(1)?.as_f64()?])),
+                boundaries: band
+                    .get("boundaries")
+                    .and_then(Value::as_array)
+                    .map(|groups| {
+                        groups
+                            .iter()
+                            .map(|group| {
+                                group
+                                    .as_array()
+                                    .map(|rects| rects.iter().map(band_rect).collect())
+                                    .unwrap_or_default()
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                spanning: band
+                    .get("spanning")
+                    .and_then(Value::as_array)
+                    .map(|rows| {
+                        rows.iter()
+                            .map(|span| BandSpanningData {
+                                rect: span.get("rect").map(band_rect).unwrap_or(BandRectData {
+                                    id: None,
+                                    x: 0.0,
+                                    y: 0.0,
+                                    w: 0.0,
+                                    h: 0.0,
+                                    fill: String::new(),
+                                }),
+                                d_top: json_f64(span, "d_top"),
+                                d_bottom: json_f64(span, "d_bottom"),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                rows: band
+                    .get("rows")
+                    .and_then(Value::as_array)
+                    .map(|rows| {
+                        rows.iter()
+                            .map(|row| BandRowData {
+                                index: json_u32(row, "index"),
+                                y: json_f64(row, "y"),
+                                rules: row
+                                    .get("rules")
+                                    .and_then(Value::as_array)
+                                    .map(|rects| rects.iter().map(band_rect).collect())
+                                    .unwrap_or_default(),
+                                cells: row
+                                    .get("cells")
+                                    .and_then(Value::as_array)
+                                    .map(|cells| {
+                                        cells
+                                            .iter()
+                                            .map(|cell| BandCellRefData {
+                                                id: json_string(cell, "id"),
+                                                kind: cell_kind(&json_string(cell, "kind")),
+                                                row: json_u32(cell, "row"),
+                                                col: json_u32(cell, "col"),
+                                                x: json_f64(cell, "x"),
+                                                y: json_f64(cell, "y"),
+                                                w: json_f64(cell, "w"),
+                                                h: json_f64(cell, "h"),
+                                            })
+                                            .collect()
+                                    })
+                                    .unwrap_or_default(),
+                                texts: row
+                                    .get("texts")
+                                    .and_then(Value::as_array)
+                                    .map(|texts| {
+                                        texts
+                                            .iter()
+                                            .map(|text| BandTextData {
+                                                id: json_string(text, "id"),
+                                                row: json_u32(text, "row"),
+                                                role: match json_string(text, "role").as_str() {
+                                                    "enumerated" => Some(BandTextRole::Enumerated),
+                                                    _ => None,
+                                                },
+                                                text: json_string(text, "text"),
+                                                x: json_f64(text, "x"),
+                                                baseline_y: json_f64(text, "baseline_y"),
+                                                style: json_string(text, "style"),
+                                                baseline_offset_pt: json_f64(
+                                                    text,
+                                                    "baseline_offset_pt",
+                                                ),
+                                                scale_x: text
+                                                    .get("scale_x")
+                                                    .and_then(Value::as_f64),
+                                            })
+                                            .collect()
+                                    })
+                                    .unwrap_or_default(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                template: templates.get(&id).cloned(),
+            };
+            (page, data)
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------------------------------------------ donor/estate writer semantics
+
+fn derived_join(html_id: &str, writer_key: String, op: DerivedJoinOp) -> DerivedJoinData {
+    DerivedJoinData {
+        writer_key,
+        html_id: html_id.to_string(),
+        op,
+        printed: None,
+        reason: None,
+    }
+}
+
+fn donor_estate_joins(slug: &str) -> Vec<DerivedJoinData> {
+    let mut out = Vec::new();
+    if slug == "1801-2018" {
+        out.push(derived_join(
+            "p1c4",
+            "derived:pr10:p1c4".to_string(),
+            DerivedJoinOp::ShortDate {
+                month: "frm1801v2018:txtDateMonth".to_string(),
+                day: "frm1801v2018:txtDateDay".to_string(),
+                year: "frm1801v2018:txtDateYear".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c31",
+            "derived:pr10:p1c31".to_string(),
+            DerivedJoinOp::Concat {
+                sources: vec![
+                    "frm1801v2018:txtTINE1".to_string(),
+                    "frm1801v2018:txtTINE2".to_string(),
+                    "frm1801v2018:txtTINE3".to_string(),
+                ],
+            },
+        ));
+        out.push(derived_join(
+            "p1c32",
+            "frm1801v2018:txtBranchCodeE".to_string(),
+            DerivedJoinOp::Key {
+                source: "frm1801v2018:txtBranchCodeE".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c33",
+            "derived:line:pr10:p1c33".to_string(),
+            DerivedJoinOp::Line {
+                source: "frm1801v2018:telephoneNumber".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c38",
+            "derived:line:pr10:p1c38".to_string(),
+            DerivedJoinOp::Line {
+                source: "frm1801v2018:treatyY".to_string(),
+            },
+        ));
+        for (cell, source) in [
+            ("p1c50", "frm1801v2018:freq_Mon"),
+            ("p1c53", "frm1801v2018:freq_Qtr"),
+            ("p1c51", "frm1801v2018:freq_Semi"),
+            ("p1c52", "frm1801v2018:freq_Other"),
+        ] {
+            out.push(derived_join(
+                cell,
+                source.to_string(),
+                DerivedJoinOp::Tick {
+                    source: source.to_string(),
+                },
+            ));
+        }
+        out.push(derived_join(
+            "p1c197",
+            "frm1801v2018:freqOtherInput".to_string(),
+            DerivedJoinOp::Key {
+                source: "frm1801v2018:freqOtherInput".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c201",
+            "frm1801v2018:txtInstallmentYear".to_string(),
+            DerivedJoinOp::Key {
+                source: "frm1801v2018:txtInstallmentYear".to_string(),
+            },
+        ));
+    } else if slug == "1800-2018" {
+        out.push(derived_join(
+            "p1c26",
+            "frm1800v2018:txtZipCode".to_string(),
+            DerivedJoinOp::Key {
+                source: "frm1800v2018:txtZipCode".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c57",
+            "derived:line:pr10:p1c57".to_string(),
+            DerivedJoinOp::Line {
+                source: "frm1800v2018:TaxTreaty".to_string(),
+            },
+        ));
+    }
+    out
+}
+
+fn donor_estate_rewrites(slug: &str) -> Vec<WriterRewriteData> {
+    let rows: &[(&str, &str, WriterRewrite)] = &[
+        (
+            "1800-2018",
+            "frm1800v2018:txtMonth",
+            WriterRewrite::ZeroBlank,
+        ),
+        (
+            "1800-2018",
+            "frm1800v2018:txtDate",
+            WriterRewrite::ZeroBlank,
+        ),
+        (
+            "1800-2018",
+            "frm1800v2018:txtYear",
+            WriterRewrite::TwoDigitYear,
+        ),
+        ("1800-2018", "frm1800v2018:txtZipCode", WriterRewrite::Trim),
+        (
+            "1801-2018",
+            "frm1801v2018:txtBranchCodeE",
+            WriterRewrite::ZeroPad { width: 5 },
+        ),
+    ];
+    rows.iter()
+        .filter(|(sheet, _, _)| *sheet == slug)
+        .map(|(_, writer_key, rewrite)| WriterRewriteData {
+            writer_key: (*writer_key).to_string(),
+            rewrite: rewrite.clone(),
+        })
+        .collect()
 }
 
 /// Sheet/cell ids and pages whose scan is knowingly approximate.
