@@ -192,6 +192,10 @@ adb -s <serial> reverse --remove tcp:3008
    so the runner then gives it only the short bounded retry described above. A plain run also proves the data plane
    on the next port now; a mock run proves the open room database from `app.info` before the first recipe that can
    write, as above.
+
+   A suite's `launch_env` is an allow-list of test-only variables, never a pass-through. `BIR_PRINT_SAVE_PATH` must
+   be `$out/<name>.pdf`; the runner rewrites it to that file inside the run's evidence folder, where a macOS Save as
+   PDF recipe can write without the system save panel (which is outside the semantic tree).
 4. Runs each recipe with `gpui-agent recipe run`, in the variant for what the host reports:
    - **Variant.** `phone` when `hello.platform` is mobile (iPhone, iPad and Android tablets use the phone layout),
      otherwise `desktop`. A variant named after the target (`windows`, `linux`, `android`, ...) wins on that target

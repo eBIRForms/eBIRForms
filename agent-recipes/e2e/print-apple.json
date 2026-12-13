@@ -1,0 +1,46 @@
+{
+ "v": 1,
+ "description": "Apple print proof: one filled 2551Q print preview, Save as PDF on macOS, the macOS system print panel, and the iOS system print sheet. macOS entries are skipped off macOS and the iOS entry is skipped off iOS. Run with `just e2e macos print-apple` or `just e2e ios print-apple` in the runner's dry-run test environment.",
+ "launch_env": {
+  "BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"
+ },
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 3,
+  "code": "2551Q"
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-2551q",
+   "file": "print-apple-fill.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-mac-save",
+   "macos": "print-mac-save.json",
+   "required": true
+  },
+  {
+   "name": "print-mac-panel",
+   "macos": "print-mac-panel.json",
+   "required": true
+  },
+  {
+   "name": "print-ios-sheet",
+   "ios": "store-ios-06-print.json",
+   "required": true
+  }
+ ]
+}

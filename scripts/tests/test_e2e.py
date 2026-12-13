@@ -639,11 +639,25 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(out["BIR_PRINT_PREVIEW_SIZE"], "1440x900")
         self.assertIn("BIR_PRINT_PREVIEW_SIZE", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
 
+    def test_a_suite_print_save_path_is_inside_the_evidence_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = E2E.launch_env({}, "tok", "127.0.0.1:1")
+            out = E2E.apply_suite_launch_env(
+                env,
+                {"launch_env": {"BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"}},
+                out=folder,
+            )
+            self.assertEqual(out["BIR_PRINT_SAVE_PATH"], str(Path(folder) / "BIR Form 2551Q.pdf"))
+            self.assertIn("BIR_PRINT_SAVE_PATH", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
+
     def test_check_suite_validates_a_suite_launch_env(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "shot.wants", "wait_until gate-start --timeout-ms 100\n")
             for launch, wanted in (
                 ({"BIR_PRINT_PREVIEW_SIZE": "1440x900"}, []),
+                ({"BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"}, []),
+                ({"BIR_PRINT_SAVE_PATH": "$out/../proof.pdf"}, ["must match"]),
+                ({"BIR_PRINT_SAVE_PATH": "/tmp/proof.pdf"}, ["must match"]),
                 ({"PATH": "/bin"}, ["may not name PATH"]),
                 ({"BIR_PRINT_PREVIEW_SIZE": "1440"}, ["must match"]),
             ):
