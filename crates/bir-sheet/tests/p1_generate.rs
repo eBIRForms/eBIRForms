@@ -1,6 +1,6 @@
 #![cfg(feature = "convert")]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -85,6 +85,113 @@ fn generated_sheets_match_or_check() {
     if regenerate {
         eprintln!("generated {} sheets", changed.len());
     }
+}
+
+#[test]
+fn repeated_money_targets_keep_the_first_and_repeat_boxes() {
+    for (slug, writer_key, first, repeat) in [
+        (
+            "1606-2018",
+            "frm1606:txtTax",
+            ("p1c70", "p1c72"),
+            ("p2c131", "p2c133"),
+        ),
+        (
+            "1706-2018",
+            "frm1706:txtTax",
+            ("p1c84", "p1c86"),
+            ("p2c152", "p2c154"),
+        ),
+    ] {
+        let (data, _) = converted(slug);
+        let join = data
+            .writer_cells
+            .money_joins
+            .iter()
+            .find(|join| join.writer_key == writer_key)
+            .expect("repeated money join");
+        let pairs: Vec<(&str, &str)> = join
+            .cells
+            .iter()
+            .filter_map(|cell| {
+                cell.cent_html_id
+                    .as_deref()
+                    .map(|cent| (cell.peso_html_id.as_str(), cent))
+            })
+            .collect();
+        assert_eq!(pairs, vec![first, repeat], "{slug} repeated targets");
+    }
+}
+
+fn repeated_writer_targets(data: &SheetData) -> BTreeMap<String, BTreeSet<Vec<String>>> {
+    let mut targets: BTreeMap<String, BTreeSet<Vec<String>>> = BTreeMap::new();
+    let mut add = |writer_key: &str, target: Vec<String>| {
+        targets
+            .entry(writer_key.to_string())
+            .or_default()
+            .insert(target);
+    };
+    for join in &data.writer_cells.joins {
+        for html_id in &join.html_ids {
+            add(&join.writer_key, vec![html_id.clone()]);
+        }
+    }
+    for join in &data.writer_cells.peso_joins {
+        for html_id in &join.html_ids {
+            add(&join.writer_key, vec![html_id.clone()]);
+        }
+    }
+    for join in &data.writer_cells.xbox_joins {
+        for html_id in &join.html_ids {
+            add(&join.writer_key, vec![html_id.clone()]);
+        }
+    }
+    for join in &data.writer_cells.money_joins {
+        for cell in &join.cells {
+            add(
+                &join.writer_key,
+                [
+                    cell.peso_html_id.clone(),
+                    cell.cent_html_id.clone().unwrap_or_default(),
+                    cell.decimal_html_id.clone().unwrap_or_default(),
+                ]
+                .into_iter()
+                .filter(|id| !id.is_empty())
+                .collect(),
+            );
+        }
+    }
+    for join in &data.writer_cells.date_joins {
+        add(
+            &join.writer_key,
+            [
+                join.mm_html_id.clone(),
+                join.dd_html_id.clone().unwrap_or_default(),
+                join.yyyy_html_id.clone(),
+            ]
+            .into_iter()
+            .filter(|id| !id.is_empty())
+            .collect(),
+        );
+    }
+    targets
+        .into_iter()
+        .filter(|(_, targets)| targets.len() > 1)
+        .collect()
+}
+
+#[test]
+fn repeated_writer_target_inventory_is_committed() {
+    let mut forms = 0usize;
+    let mut keys = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        let repeated = repeated_writer_targets(&data);
+        forms += usize::from(!repeated.is_empty());
+        keys += repeated.len();
+    }
+    assert_eq!(forms, 10, "forms with repeated writer targets");
+    assert_eq!(keys, 14, "writer keys with repeated targets");
 }
 
 #[test]

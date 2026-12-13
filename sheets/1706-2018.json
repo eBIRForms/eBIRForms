@@ -66036,6 +66036,7 @@
       {
         "writer_key": "frm1706:txtBuyerName",
         "html_ids": [
+          "p1c47",
           "p2c6"
         ],
         "catalog_id": null,
@@ -66383,6 +66384,14 @@
       {
         "writer_key": "frm1706:txtTax",
         "cells": [
+          {
+            "peso_html_id": "p1c84",
+            "cent_html_id": "p1c86",
+            "decimal_html_id": null,
+            "point_slot": false,
+            "peso_catalog_id": null,
+            "cent_catalog_id": null
+          },
           {
             "peso_html_id": "p2c152",
             "cent_html_id": "p2c154",
