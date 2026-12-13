@@ -4085,7 +4085,8 @@ impl Print {
             let (html, _, _, form) =
                 snapshot(&key).ok_or("The print preview is no longer available.")?;
             let request = STATE.with(|state| state.borrow().previews[&key].request.clone());
-            let pdf = blocking(move || native_pdf_for(&form, &html))
+            let pdf_form = form.clone();
+            let pdf = blocking(move || native_pdf_for(&pdf_form, &html))
                 .await
                 .map_err(|error| error.to_string())??;
             // PrintManager.print's job name is this string. It must be the
