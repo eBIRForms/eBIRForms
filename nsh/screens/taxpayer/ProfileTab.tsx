@@ -3,7 +3,7 @@
 // inbox, Agent filing), each editable one with an inline Edit; then Archive or delete for the admin. Narrow: the sections
 // stack full width and an edit opens in a sheet with Save pinned at its foot.
 import type { JSX } from "nsh";
-import { cleanup, signal, untracked, View } from "nsh";
+import { signal, untracked, View } from "nsh";
 import type { BranchFieldName } from "../../bir";
 import { shownDate } from "../../lib/dates";
 import { joinNames, readerChips, type FactName } from "../../lib/facts";
@@ -103,11 +103,15 @@ const DETAILS_FIELD_LABELS: Record<string, string> = {
 /**
  * How this profile's details stand with the Buwiz account, in plain sentences: saved, waiting, only on this device,
  * then every merge the account won with a one-tap way to put the device's value back, and every value the account
- * refuses with what to correct. A notice stays until the person acts on it, dismisses it, or leaves the profile:
+ * refuses with what to correct. A notice stays until the person acts on it or dismisses it:
  * a merge's "Use what you typed" must still be there when the finger arrives.
  */
 function AccountSyncLine() {
   const tin = () => app.branch()?.tin ?? null;
+  // The tin the line mounted for: acting or dismissing must reach the
+  // profile the notice was read on, never the branch the view has since
+  // moved to.
+  const mountedTin = untracked(tin);
   const state = () => {
     const t = tin();
     return t ? store.detailsState(t) : null;
@@ -117,7 +121,7 @@ function AccountSyncLine() {
   const merges = () => entries().filter(([, entry]) => entry.kind === "merge");
   const refusals = () => entries().filter(([, entry]) => entry.kind === "refused");
   const markSeen = () => {
-    const key = tin();
+    const key = mountedTin;
     if (!key) return;
     try {
       store.writeFor(/^details:/, "profile_details_notice_seen", key);
@@ -125,13 +129,12 @@ function AccountSyncLine() {
       // The write failing leaves the notice for the next visit, which is the safe side.
     }
   };
-  // Leaving the profile is the person's answer to a notice they read without acting on it.
-  cleanup(() => {
-    if (untracked(entries).length) markSeen();
-  });
   const putBack = (field: string) => {
+    const key = mountedTin ?? "";
     try {
-      store.writeFor(/^details:/, "profile_details_merge_apply", tin() ?? "", field);
+      store.writeFor(/^details:/, "profile_details_merge_apply", key, field);
+      // The apply is the person's answer to the notice: it is seen with it.
+      store.writeFor(/^details:/, "profile_details_notice_seen", key);
     } catch (error) {
       toast(errorText(error));
     }
