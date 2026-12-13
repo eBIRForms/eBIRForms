@@ -1,0 +1,66 @@
+{
+ "suite": "p716-suite",
+ "target": "macos",
+ "started": "20261211-211945",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-211945",
+ "cli_version": "0.5.0",
+ "app_commit": "33a4cee3",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "status": "pass",
+   "ms": 168,
+   "note": null,
+   "file": "agent-recipes/e2e/p718-setup.json"
+  },
+  {
+   "name": "toolbar-and-keys",
+   "status": "pass",
+   "ms": 16147,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-toolbar.json"
+  },
+  {
+   "name": "form-guide",
+   "status": "pass",
+   "ms": 14105,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-guide.json"
+  },
+  {
+   "name": "outline",
+   "status": "pass",
+   "ms": 2906,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-hover.json"
+  },
+  {
+   "name": "info",
+   "status": "pass",
+   "ms": 1131,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-info.json"
+  }
+ ]
+}

@@ -2412,6 +2412,7 @@ mod tests {
 
         // Create mock profile
         let profile = TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "John Doe".to_string(),
             tin: crate::naming::Tin {
@@ -2535,6 +2536,7 @@ mod tests {
         let (db, _) = Database::open_or_recreate(&db_path).unwrap();
 
         let profile = TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Jane Doe".to_string(),
             tin: crate::naming::Tin {
@@ -2641,6 +2643,7 @@ mod tests {
         let (db, _) = Database::open_or_recreate(&db_path).unwrap();
 
         let profile = TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Idem User".to_string(),
             tin: crate::naming::Tin {
@@ -2758,6 +2761,7 @@ mod tests {
         let (db, _) = Database::open_or_recreate(&db_path).unwrap();
 
         let profile = TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Manifest Test".to_string(),
             tin: crate::naming::Tin {

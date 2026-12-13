@@ -104,6 +104,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: hexuria/buwiz-forms-html
+          # buwiz-forms-html main with the 2307 inventory sheet; move this pin to adopt newer formgen scripts.
+          ref: 252c62c74fc4e6ab76df62df0149ed34735e6780
           path: .ci-html
           persist-credentials: false
 

@@ -1,0 +1,376 @@
+//! The shipped app 1.0.1's TIN-list row-parse rules, frozen, against the
+//! server's answers: CI catches any server change that breaks the TIN list
+//! in installs of that app.
+//!
+//! Everything under `frozen` is v1.0.1's row-parse logic: frozen, never
+//! edited; newer shipped versions go alongside. It is copied from
+//! `git show v1.0.1:crates/bir-submit/src/tins.rs` (the row parse, and
+//! the `TinKey` of `src/wire.rs` it keys rows by) as plain functions and
+//! types, with the release build's pinned account site.
+
+use serde_json::Value;
+
+mod frozen {
+    use serde_json::Value;
+
+    /// v1.0.1 `crates/bir-submit/src/wire.rs`: the one key two TINs are
+    /// compared by, the 9-digit root and the 5-digit branch.
+    #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+    pub struct TinKey {
+        pub root: String,
+        pub branch: String,
+    }
+
+    impl TinKey {
+        pub fn parse(tin: &str) -> Option<Self> {
+            let digits: String = tin.chars().filter(char::is_ascii_digit).collect();
+            let branch = match digits.len() {
+                9 => "00000".to_owned(),
+                12 => format!("00{}", &digits[9..]),
+                14 => digits[9..].to_owned(),
+                _ => return None,
+            };
+            Some(Self {
+                root: digits[..9].to_owned(),
+                branch,
+            })
+        }
+    }
+
+    impl std::fmt::Debug for TinKey {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "TinKey(***-***-***-{})", self.branch)
+        }
+    }
+
+    /// v1.0.1: the account site a release build pins a row's link to.
+    pub const ACCOUNT_SITE: &str = "https://account.buwiz.com";
+
+    /// v1.0.1 `pinned_account_url`, with the release build's pinned site.
+    pub fn pinned_account_url(url: &str) -> Option<String> {
+        let site = url::Url::parse(ACCOUNT_SITE).expect("the account site is a URL");
+        let page = url::Url::parse(url.trim()).ok()?;
+        (page.scheme() == site.scheme()
+            && page.host_str().is_some()
+            && page.host_str() == site.host_str()
+            && page.username().is_empty()
+            && page.password().is_none()
+            && page.port() == site.port())
+        .then(|| page.to_string())
+    }
+
+    /// v1.0.1 `TinStatus`: a row's state on the account. An unknown value
+    /// is kept as `Other` and never blocks anything.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub enum TinStatus {
+        Approved,
+        Unverified,
+        Pending,
+        NeedsFix,
+        Paused,
+        TestOnly,
+        Other(String),
+    }
+
+    impl TinStatus {
+        /// A missing `status` is `approved` (servers before the state list).
+        pub fn parse(status: Option<&str>) -> Self {
+            match status {
+                None | Some("approved") => TinStatus::Approved,
+                Some("unverified") => TinStatus::Unverified,
+                Some("pending") => TinStatus::Pending,
+                Some("needs_fix") => TinStatus::NeedsFix,
+                Some("paused") => TinStatus::Paused,
+                Some("test_only") => TinStatus::TestOnly,
+                Some(other) => TinStatus::Other(other.to_owned()),
+            }
+        }
+    }
+
+    /// v1.0.1 `Next`: what the app does next with a row.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Next {
+        Send,
+        Wait,
+        Fix,
+    }
+
+    impl Next {
+        /// The row's `next`. A row without one (a server from before it),
+        /// or with a word this app does not know, falls back: `can_send` is
+        /// Send, an `action` is Fix, anything else Wait.
+        pub fn parse(next: Option<&str>, can_send: bool, has_action: bool) -> Self {
+            match next {
+                Some("send") => Next::Send,
+                Some("wait") => Next::Wait,
+                Some("fix") => Next::Fix,
+                _ if can_send => Next::Send,
+                _ if has_action => Next::Fix,
+                _ => Next::Wait,
+            }
+        }
+    }
+
+    /// v1.0.1 `AccountTin`: one TIN on the account.
+    #[derive(Clone, PartialEq, Eq)]
+    pub struct AccountTin {
+        pub key: TinKey,
+        pub registered_name: String,
+        pub status: TinStatus,
+        pub can_send: bool,
+        pub next: Next,
+        pub message: Option<String>,
+        pub test_only: bool,
+        pub reasons: Vec<String>,
+        pub note: Option<String>,
+        pub action_url: Option<String>,
+    }
+
+    impl AccountTin {
+        pub fn parse(row: &Value) -> Option<Self> {
+            let key = TinKey::parse(row["tin"].as_str()?)?;
+            let status = TinStatus::parse(row["status"].as_str());
+            let text = |value: &Value| {
+                value
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_owned)
+            };
+            let can_send = row["can_send"]
+                .as_bool()
+                .unwrap_or(status == TinStatus::Approved);
+            Some(Self {
+                key,
+                registered_name: text(&row["registered_name"]).unwrap_or_default(),
+                can_send,
+                next: Next::parse(row["next"].as_str(), can_send, !row["action"].is_null()),
+                message: text(&row["message"]),
+                test_only: row["test_only"]
+                    .as_bool()
+                    .unwrap_or(status == TinStatus::TestOnly),
+                status,
+                reasons: row["reasons"]
+                    .as_array()
+                    .map(|reasons| reasons.iter().filter_map(text).collect())
+                    .unwrap_or_default(),
+                note: text(&row["note"]),
+                action_url: text(&row["action"]["url"]).and_then(|url| pinned_account_url(&url)),
+            })
+        }
+    }
+
+    impl std::fmt::Debug for AccountTin {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("AccountTin")
+                .field("key", &self.key)
+                .field("status", &self.status)
+                .field("can_send", &self.can_send)
+                .field("next", &self.next)
+                .field("test_only", &self.test_only)
+                .field("reasons", &self.reasons.len())
+                .field("note", &self.note.is_some())
+                .field("action_url", &self.action_url.is_some())
+                .finish_non_exhaustive()
+        }
+    }
+
+    /// v1.0.1 `AccountTins`: the account's list as one read saw it.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct AccountTins {
+        pub rows: Vec<AccountTin>,
+        pub complete: bool,
+        pub fetched_at: i64,
+        pub stale: bool,
+    }
+
+    impl AccountTins {
+        /// A `/api/tax-profiles` answer read at `fetched_at`. A row whose
+        /// `tin` is not 9, 12 or 14 digits is left out, and then the list
+        /// is not complete. It is complete only when `include` is exactly
+        /// `"all"` and `profiles` is a list whose every row was read.
+        pub fn parse(body: &Value, fetched_at: i64) -> Self {
+            let profiles = body["profiles"].as_array();
+            let rows: Vec<AccountTin> = profiles
+                .map(|profiles| profiles.iter().filter_map(AccountTin::parse).collect())
+                .unwrap_or_default();
+            let complete = body["include"].as_str() == Some("all")
+                && profiles.is_some_and(|profiles| profiles.len() == rows.len());
+            Self {
+                rows,
+                complete,
+                fetched_at,
+                stale: false,
+            }
+        }
+
+        /// The row for `key`: of two rows for one TIN, the one that can
+        /// send, else the first.
+        pub fn find(&self, key: &TinKey) -> Option<&AccountTin> {
+            let mut rows = self.rows.iter().filter(|row| &row.key == key);
+            rows.clone()
+                .find(|row| row.can_send)
+                .or_else(|| rows.next())
+        }
+    }
+}
+
+use frozen::{Next, TinKey, TinStatus};
+
+/// The chip the shipped app shows a row, in the app's words: the TIN is
+/// activated and sends, the owner acts on the account site (verify or
+/// fix), or the row waits on Buwiz.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Chip {
+    Activated,
+    Act,
+    Wait,
+}
+
+fn chip(row: &frozen::AccountTin) -> Chip {
+    match row.next {
+        Next::Send => Chip::Activated,
+        Next::Fix => Chip::Act,
+        Next::Wait => Chip::Wait,
+    }
+}
+
+fn parse_fixture(bytes: &str) -> frozen::AccountTins {
+    let body: Value = serde_json::from_str(bytes).expect("the fixture is JSON");
+    frozen::AccountTins::parse(&body, 1_767_225_600)
+}
+
+const GOLDEN: &str = include_str!("fixtures/tax_profiles_all.json");
+const SERVER: &str = include_str!("fixtures/server_include_all_001496efe.json");
+
+#[test]
+fn every_row_of_the_server_current_answer_parses() {
+    let list = parse_fixture(SERVER);
+    assert_eq!(list.rows.len(), 5, "every row of the fixture parses");
+    assert!(
+        list.complete,
+        "no row was dropped, so the list stays complete"
+    );
+    for row in &list.rows {
+        assert!(!row.registered_name.is_empty(), "{} named", row.key.root);
+        assert!(row.message.is_some(), "{} messaged", row.key.root);
+    }
+}
+
+#[test]
+fn every_row_maps_to_the_chip_it_should() {
+    let list = parse_fixture(SERVER);
+    let row = |tin: &str| {
+        list.find(&TinKey::parse(tin).unwrap())
+            .unwrap_or_else(|| panic!("{tin} listed"))
+    };
+    // Approved with next `send` is the activated TIN the app sends for.
+    let approved = row("000-123-453-00000");
+    assert_eq!(approved.status, TinStatus::Approved);
+    assert!(approved.can_send);
+    assert_eq!(chip(approved), Chip::Activated);
+    // Paused with next `wait` waits on Buwiz.
+    assert_eq!(chip(row("000-123-454-00000")), Chip::Wait);
+    // Unverified and needs_fix with next `fix` send the owner to the row's
+    // step on the account site.
+    assert_eq!(chip(row("000-123-455-00000")), Chip::Act);
+    assert_eq!(chip(row("000-123-457-00000")), Chip::Act);
+    // Pending with next `wait` waits on the review.
+    assert_eq!(chip(row("000-123-456-00000")), Chip::Wait);
+}
+
+#[test]
+fn unknown_extra_keys_are_ignored() {
+    // The server's current answer already carries keys 1.0.1 never knew
+    // (`owned_elsewhere`, `access_request`, `shared`, `permissions`,
+    // `tin_masked`, `activated_at`, `reason_codes`): the parse above read
+    // every row regardless. A key nobody has met yet is no different.
+    let body: Value = serde_json::from_str(SERVER).unwrap();
+    let mut mutated = body.clone();
+    for row in mutated["profiles"].as_array_mut().unwrap() {
+        row["a_key_no_shipped_app_knows"] = serde_json::json!({"nested": [1, 2, 3]});
+    }
+    assert_eq!(
+        frozen::AccountTins::parse(&mutated, 1_767_225_600),
+        frozen::AccountTins::parse(&body, 1_767_225_600)
+    );
+}
+
+#[test]
+fn both_fixtures_give_the_same_chips_for_the_rows_they_share() {
+    let golden = parse_fixture(GOLDEN);
+    let server = parse_fixture(SERVER);
+    assert!(!golden.rows.is_empty());
+    for row in &golden.rows {
+        let shared = server
+            .find(&row.key)
+            .unwrap_or_else(|| panic!("the server's answer keeps {}", row.key.root));
+        assert_eq!(
+            (
+                chip(row),
+                &row.status,
+                row.can_send,
+                &row.message,
+                &row.action_url
+            ),
+            (
+                chip(shared),
+                &shared.status,
+                shared.can_send,
+                &shared.message,
+                &shared.action_url
+            ),
+            "{} chips alike in both",
+            row.key.root
+        );
+    }
+}
+
+#[test]
+fn the_parse_rules_themselves_are_the_shipped_ones() {
+    // The can_send/action fallback: a row with no `next` sends when it
+    // can_send, fixes when it has an action, else waits.
+    assert_eq!(Next::parse(None, true, false), Next::Send);
+    assert_eq!(Next::parse(None, false, true), Next::Fix);
+    assert_eq!(Next::parse(None, false, false), Next::Wait);
+    assert_eq!(
+        Next::parse(Some("a word 1.0.1 never met"), true, false),
+        Next::Send
+    );
+    // A missing status is approved; an unknown one is kept as Other.
+    assert_eq!(TinStatus::parse(None), TinStatus::Approved);
+    assert_eq!(
+        TinStatus::parse(Some("shipped_after_1_0_1")),
+        TinStatus::Other("shipped_after_1_0_1".to_owned())
+    );
+    // An unreadable TIN drops its row, and then the list is not complete.
+    let mut body: Value = serde_json::from_str(SERVER).unwrap();
+    body["profiles"][0]["tin"] = serde_json::json!("not a tin");
+    let dropped = frozen::AccountTins::parse(&body, 1_767_225_600);
+    assert_eq!(dropped.rows.len(), 4);
+    assert!(!dropped.complete);
+    // Root and branch match as one key: the 9-digit root finds the
+    // 14-digit row, and of two rows for one TIN the one that can send wins.
+    let list = parse_fixture(SERVER);
+    assert!(list.find(&TinKey::parse("000123453").unwrap()).is_some());
+    assert!(
+        list.find(&TinKey::parse("000-123-453-00000").unwrap())
+            .is_some()
+    );
+    assert!(list.find(&TinKey::parse("000123459").unwrap()).is_none());
+    let mut two: Value = serde_json::json!({"include": "all", "profiles": [
+        {"tin": "000-123-453-00000", "status": "paused", "can_send": false},
+        {"tin": "00012345300000", "status": "approved", "can_send": true}
+    ]});
+    let pair = frozen::AccountTins::parse(&two, 0);
+    let found = pair.find(&TinKey::parse("000123453").unwrap()).unwrap();
+    assert!(found.can_send, "the row that can send wins over the first");
+    two["profiles"].as_array_mut().unwrap().reverse();
+    let reversed = frozen::AccountTins::parse(&two, 0);
+    assert!(
+        reversed
+            .find(&TinKey::parse("000123453").unwrap())
+            .unwrap()
+            .can_send
+    );
+}

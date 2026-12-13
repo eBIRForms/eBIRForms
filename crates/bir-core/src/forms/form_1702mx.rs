@@ -540,7 +540,7 @@ impl Form1702MXDraft {
             zip_code: profile.zip_code.clone(),
             incorporation_date: String::new(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             deduction_method: Form1702MXDeductionMethod::Unresolved,
             part_ii: Form1702MXPartII::default(),
             relief_basis: Form1702MXReliefBasis::default(),

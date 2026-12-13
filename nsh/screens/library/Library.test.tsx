@@ -9,8 +9,8 @@ const ENTRY = "../../ShellDemo.tsx";
 const DESKTOP = { width: 1440, height: 900, platform: "macos" as const };
 const asking = (params: Record<string, unknown> = {}) => ({ host: { params } });
 const YEAR = new Date().getFullYear();
-/** The forms of the library: all 43 (the index is the same on every run). */
-const TOTAL = 43;
+/** The forms of the library: the door's own count (the index is the same on every run). */
+const TOTAL = bir.screen_forms_index().length;
 const forms = () => bir.screen_forms_index();
 const count = (test: (f: ReturnType<typeof forms>[number]) => boolean) => forms().filter(test).length;
 

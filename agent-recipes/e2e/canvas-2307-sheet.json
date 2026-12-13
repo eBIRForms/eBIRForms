@@ -1,0 +1,93 @@
+{
+ "v": 1,
+ "name": "canvas-2307-sheet",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": [
+    "window"
+   ]
+  },
+  {
+   "id": "page",
+   "op": "wait_until",
+   "target": "print-sheet-1",
+   "timeout_ms": 30000,
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "zoom-fit",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "page"
+   ]
+  },
+  {
+   "id": "fit-sel",
+   "op": "wait_until",
+   "target": "print-zoom-fit",
+   "timeout_ms": 10000,
+   "state": "selected",
+   "needs": [
+    "zoom-fit"
+   ]
+  },
+  {
+   "id": "shot-fit",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "fit-sel"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-fit"
+   ]
+  },
+  {
+   "id": "shot-100-p1-top",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "scroll-p1-bottom",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 500,
+   "needs": [
+    "shot-100-p1-top"
+   ]
+  },
+  {
+   "id": "shot-100-p1-bottom",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "scroll-p1-bottom"
+   ]
+  }
+ ]
+}
