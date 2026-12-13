@@ -1157,6 +1157,56 @@ fn sheet_schema_matches_serde_and_committed_sheets() {
 }
 
 #[test]
+fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let filled_validator = schema_validator(
+        &root
+            .join("schemas/filled-sheet.schema.json")
+            .to_string_lossy(),
+    );
+    let strip_validator = schema_validator(
+        &root
+            .join("schemas/flow-strip.schema.json")
+            .to_string_lossy(),
+    );
+
+    let mut comb = comb_cell();
+    comb.inputs.push(InputData {
+        id: "comb-direct".to_owned(),
+        name: "tin".to_owned(),
+        max_length: Some(1),
+        inset: [0.0, 0.0, 0.0, 0.0],
+        style: input_style(),
+    });
+
+    let mut page_bad = filled_with_strips();
+    page_bad.papers[0].pages[0].cells.push(FilledCell {
+        cell: comb.clone(),
+        runs: Vec::new(),
+    });
+    let error = page_bad.validate().expect_err("page comb direct input");
+    assert!(error.to_string().contains("not direct inputs"), "{error}");
+    let page_value = serde_json::to_value(&page_bad).expect("page filled value");
+    assert!(
+        !filled_validator.is_valid(&page_value),
+        "filled-sheet schema rejects a comb cell with direct inputs"
+    );
+
+    let mut strip_bad = filled_with_strips();
+    strip_bad.papers[0].strips[1].cells.push(FilledCell {
+        cell: comb,
+        runs: Vec::new(),
+    });
+    let error = strip_bad.validate().expect_err("strip comb direct input");
+    assert!(error.to_string().contains("not direct inputs"), "{error}");
+    let strip_value = serde_json::to_value(&strip_bad.papers[0].strips[1]).expect("strip value");
+    assert!(
+        !strip_validator.is_valid(&strip_value),
+        "flow-strip schema rejects a comb cell with direct inputs"
+    );
+}
+
+#[test]
 fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let filled = filled_with_strips();
