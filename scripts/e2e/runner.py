@@ -169,7 +169,8 @@ RUNNER_STEP_END_MOCK_SESSION = "end-mock-session"
 RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION = "await-mock-relay-submission"
 RUNNER_STEP_ASSERT_PIN_RESET_MAILS = "assert-mock-pin-reset-mails"
 RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT = "assert-mock-relay-count"
-RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT}
+RUNNER_STEP_MOCK_TIN_MAIL = "mock-tin-mail"
+RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, RUNNER_STEP_MOCK_TIN_MAIL}
 MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
@@ -1491,7 +1492,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             problems.append('suite "plant" may name only "legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture", "locked-recovery-fixture" or "released-v020-lock"')
     runner_allowances = suite.get("runner_steps", [])
     if not isinstance(runner_allowances, list) or any(item not in RUNNER_STEPS for item in runner_allowances):
-        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count)')
+        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count, mock-tin-mail)')
         runner_allowances = []
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
@@ -1508,6 +1509,13 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
                 any(not isinstance(value, int) or value < 0 for value in counts.values()):
             problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
+    tin_mail = suite.get("mock_tin_mail")
+    if tin_mail is not None and tin_mail not in ("off", "staff", "on"):
+        problems.append('suite "mock_tin_mail" is off, staff or on')
+    shares = suite.get("mock_seed_shares")
+    if shares is not None and (not isinstance(shares, list) or any(
+            not isinstance(row, list) or len(row) != 5 or row[3] not in ("file", "view") for row in shares)):
+        problems.append('suite "mock_seed_shares" is a list of [owner email, root, branch, file|view, grantee email]')
     if "mock_approve_added_tins" in suite and suite.get("mock_approve_added_tins") is not True:
         problems.append('suite "mock_approve_added_tins" is true when present')
     seeds = suite.get("mock_seed_tins")
@@ -2554,6 +2562,27 @@ def assert_mock_relay_count_now(entry, context, log):
             "a send escaped after the end")
 
 
+def mock_tin_mail_now(entry, context, log):
+    """Flip the mock account server's TIN_MAIL setting through its loopback-only test seam."""
+    setting = entry.get("setting")
+    if setting not in ("off", "staff", "on"):
+        return f"mock-tin-mail needs a setting of off, staff or on, not {setting!r}"
+    request = urllib.request.Request(
+        f"{MOCK_ACCOUNT_URL}/mock-settings", data=json.dumps({"tin_mail": setting}).encode("utf-8"), method="POST",
+        headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            status = response.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+    except (OSError, urllib.error.URLError) as error:
+        return f"the mock account settings route did not answer: {error}"
+    if status != 200:
+        return f"the mock account settings route answered HTTP {status}"
+    log.line("runner", RUNNER_STEP_MOCK_TIN_MAIL, f"mock TIN_MAIL now {setting}", 0)
+    return None
+
+
 def run_runner_entry(entry, context, log):
     """Run one runner-owned suite step."""
     started = time.monotonic()
@@ -2566,6 +2595,8 @@ def run_runner_entry(entry, context, log):
         error = assert_mock_pin_reset_mails_now(context, log)
     elif entry.get("runner") == RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT:
         error = assert_mock_relay_count_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_MOCK_TIN_MAIL:
+        error = mock_tin_mail_now(entry, context, log)
     else:
         error = f"unknown runner step {entry.get('runner')!r}"
     result["status"] = "fail" if error else "pass"
@@ -2961,7 +2992,7 @@ def mock_count_problems(path, expected):
 
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, approve_added_tins=False):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, tin_mail=None, seed_shares=None, approve_added_tins=False):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -2983,6 +3014,10 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         command += ["--approve-added-tins"]
     for email, tin, name in seed_tins or []:
         command += ["--seed-tin", email, tin, name]
+    if tin_mail:
+        command += ["--tin-mail", tin_mail]
+    for owner, root, branch, role, grantee in seed_shares or []:
+        command += ["--share", owner, root, branch, role, grantee]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -3806,7 +3841,9 @@ def run(args):
                                            state_dir=args.mock_state,
                                            practice=MOCK_REVIEW_ACCOUNT if mock_relay else None,
                                            seed_tins=suite.get("mock_seed_tins"),
-                                           approve_added_tins=suite.get("mock_approve_added_tins") is True)
+                                           tin_mail=suite.get("mock_tin_mail"),
+                                           seed_shares=suite.get("mock_seed_shares"),
+                                           approve_added_tins=suite.get("mock_approve_added_tins"))
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if suite.get("runner_mock_relay"):

@@ -23,6 +23,7 @@ fn parse_tin(tin_str: &str) -> Tin {
 fn create_test_profile(tin_str: &str) -> TaxpayerProfile {
     let tin = parse_tin(tin_str);
     let mut profile = TaxpayerProfile {
+        confirmation_email: None,
         id: None,
         full_name: "Test Taxpayer".to_string(),
         tin,

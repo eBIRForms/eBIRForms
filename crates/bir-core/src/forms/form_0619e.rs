@@ -284,7 +284,7 @@ impl Form0619EDraft {
             registered_address_2: String::new(),
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             item_14_amount_of_remittance: 0.0,
             item_15_amount_remitted_previously: 0.0,
             item_16_net_amount_of_remittance: 0.0,

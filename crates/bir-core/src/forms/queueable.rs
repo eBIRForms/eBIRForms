@@ -558,6 +558,9 @@ pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 's
     fn parse_period_code(code: &str) -> Option<(u16, FilingPeriod)>;
     /// The email embedded in the IAF filename (`#email#`).
     fn submission_email(&self) -> &str;
+    /// The same email, mutable: queueing re-resolves a profile-derived
+    /// confirmation email against the current profile.
+    fn submission_email_mut(&mut self) -> &mut String;
 
     /// Recompute every derived amount.
     fn compute(&mut self);
@@ -1234,6 +1237,9 @@ pub(crate) mod test_support {
         }
         fn submission_email(&self) -> &str {
             &self.email
+        }
+        fn submission_email_mut(&mut self) -> &mut String {
+            &mut self.email
         }
         fn compute(&mut self) {
             self.doubled = self.amount * 2.0;
