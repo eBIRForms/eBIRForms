@@ -12,10 +12,7 @@
   {
    "id": "return-home",
    "op": "click",
-   "target": "nav-home",
-   "needs": [
-    "return-to-app"
-   ]
+   "target": "nav-home"
   },
   {
    "id": "own-tile-visible",
