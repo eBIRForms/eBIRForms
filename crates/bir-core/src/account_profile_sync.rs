@@ -508,6 +508,49 @@ pub fn sync_account_profiles(
         report.branches_type_confirmed += type_confirmed;
         report.branches_server_facts_changed += server_facts_changed;
     }
+
+    // `include=all` is the complete list. A stored profile whose key the read
+    // does not carry lost its lent Buwiz address and its copy state with the
+    // row: the TIN was removed, revoked or contested away, or its share
+    // ended. Clear both so nothing keeps sending to the address or showing a
+    // copy the account no longer holds; the profile itself and the person's
+    // own email stay exactly as they are. Keys are built exactly as the
+    // per-root loop builds them, so a carried legacy key the loop wrote is
+    // never stripped here; only rows the seed accepts count as carried, so a
+    // row the loop skips cannot keep stale facts either. A failed or cached
+    // read never reaches here.
+    let carried: BTreeSet<String> = rows
+        .iter()
+        .filter(|row| seed_of(row).is_some())
+        .map(|row| format!("{}{}", row.key.root(), row.key.branch()))
+        .collect();
+    let stored: Vec<(String, String)> = tx
+        .prepare("SELECT tin, data_json FROM profiles WHERE length(tin) >= 9")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (tin, data_json) in stored {
+        let (Some(root), Some(branch)) = (tin.get(..9), normalized_stored_code(&tin)) else {
+            continue;
+        };
+        if carried.contains(&format!("{root}{branch}")) {
+            continue;
+        }
+        let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
+            continue;
+        };
+        let Some(object) = data.as_object_mut() else {
+            continue;
+        };
+        let email_removed = object.remove("confirmation_email").is_some();
+        let copy_removed = object.remove("copy").is_some();
+        if email_removed || copy_removed {
+            tx.execute(
+                "UPDATE profiles SET data_json = ?2 WHERE tin = ?1",
+                params![tin, serde_json::to_string(&data)?],
+            )?;
+            report.branches_server_facts_changed += 1;
+        }
+    }
     tx.commit()?;
     Ok(report)
 }
@@ -578,8 +621,18 @@ mod tests {
     }
 
     #[test]
-    fn a_row_the_list_does_not_carry_keeps_its_address_and_the_persons_email_is_never_touched() {
+    fn a_row_the_list_stops_carrying_loses_its_address_and_copy_and_the_persons_email_is_never_touched()
+     {
         let db = Database::open_in_memory_for_tests().unwrap();
+        let mut maria = row_with_email(
+            "223456789",
+            "00000",
+            "Maria Santos",
+            Some("223456789@buwiz.com"),
+        );
+        maria.copy = Some(bir_submit::TinCopy::On {
+            hint: "m***@example.com".to_owned(),
+        });
         let rows = vec![
             row_with_email(
                 "123456789",
@@ -587,15 +640,74 @@ mod tests {
                 "Juan Dela Cruz",
                 Some("123456789@buwiz.com"),
             ),
-            row_with_email(
-                "223456789",
-                "00000",
-                "Maria Santos",
-                Some("223456789@buwiz.com"),
-            ),
+            maria,
         ];
         sync_account_profiles(&db, &rows).unwrap();
-        // A branch added by hand, with its own email typed, never loses either.
+        // Give the dropped profile its own typed email before the read that
+        // drops its row: the profile and the email survive the clear.
+        db.conn
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.email', 'maria@example.test') WHERE tin = '22345678900000'",
+                [],
+            )
+            .unwrap();
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        let report = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(report.branches_server_facts_changed, 1);
+        let dropped = db.get_profile("22345678900000").unwrap().unwrap();
+        assert_eq!(dropped.confirmation_email, None);
+        assert_eq!(dropped.copy, None, "the copy state clears with the row");
+        assert_eq!(dropped.email, "maria@example.test");
+        assert_eq!(dropped.full_name, "Maria Santos");
+        let kept = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(
+            kept.confirmation_email.as_deref(),
+            Some("123456789@buwiz.com")
+        );
+    }
+
+    #[test]
+    fn a_carried_legacy_key_holds_its_facts_and_a_second_read_changes_nothing() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        // A profile stored under a legacy 12-digit key (branch 000, not
+        // zero-padded) is the carried head office as much as the 14-digit one.
+        let mut row = row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        );
+        row.copy = Some(bir_submit::TinCopy::Off);
+        sync_account_profiles(&db, std::slice::from_ref(&row)).unwrap();
+        db.conn
+            .execute(
+                "UPDATE profiles SET tin = '123456789000' WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+        sync_account_profiles(&db, std::slice::from_ref(&row)).unwrap();
+        let profile = db.get_profile("123456789000").unwrap().unwrap();
+        assert_eq!(
+            profile.confirmation_email.as_deref(),
+            Some("123456789@buwiz.com"),
+            "the address the loop wrote must survive the sweep"
+        );
+        assert_eq!(profile.copy, Some(bir_submit::TinCopy::Off));
+        let second = sync_account_profiles(&db, &[row]).unwrap();
+        assert_eq!(
+            second.branches_server_facts_changed, 0,
+            "an identical second read changes nothing"
+        );
+    }
+
+    #[test]
+    fn a_carried_row_the_seed_skips_loses_its_stored_facts() {
+        let db = Database::open_in_memory_for_tests().unwrap();
         let rows = vec![row_with_email(
             "123456789",
             "00000",
@@ -603,11 +715,20 @@ mod tests {
             Some("123456789@buwiz.com"),
         )];
         sync_account_profiles(&db, &rows).unwrap();
-        let kept = db.get_profile("22345678900000").unwrap().unwrap();
-        assert_eq!(
-            kept.confirmation_email.as_deref(),
-            Some("223456789@buwiz.com")
-        );
+        // The next read carries the same row, but with an empty registered
+        // name: the seed skips it, the per-root loop never applies it, and
+        // its stale facts must not survive.
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "",
+            Some("123456789@buwiz.com"),
+        )];
+        let report = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(report.rows_skipped, 1);
+        assert_eq!(report.branches_server_facts_changed, 1);
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
     }
 
     #[test]

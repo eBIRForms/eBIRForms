@@ -20,13 +20,31 @@ test("copy words: off, on, waiting with a current copy, and waiting from off use
 });
 
 test("the copy's waiting time is the local date and time in My TINs' format", () => {
-  const at = new Date(1796947200 * 1000);
-  const hour24 = at.getHours();
-  const hour = hour24 % 12 || 12;
-  const minute = String(at.getMinutes()).padStart(2, "0");
-  const half = hour24 < 12 ? "AM" : "PM";
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  expect(copyDateTime(1796947200)).toBe(
-    `${months[at.getMonth()]} ${at.getDate()}, ${at.getFullYear()} · ${hour}:${minute} ${half}`,
-  );
+  // Checked against the platform's own formatter, so it holds in any zone the
+  // harness runs in: same instant, same pieces, My TINs' `·` between them.
+  const at = (unix: number) => {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).formatToParts(new Date(unix * 1000));
+    const piece = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+    return `${piece("month")} ${piece("day")}, ${piece("year")} · ${piece("hour")}:${piece("minute")} ${piece("dayPeriod")}`;
+  };
+  // Midnight, noon, a single-digit hour and a double-digit one.
+  for (const unix of [1796947200, 1796990400, 1796975100, 1797010500]) {
+    expect(copyDateTime(unix)).toBe(at(unix));
+  }
+  // The pieces Intl does not prove: the month is the short English one and
+  // the minutes are zero-padded.
+  expect(copyDateTime(1797010500)).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4} · \d{1,2}:\d{2} [AP]M$/);
+});
+
+test("a copy state the app does not know words nothing", () => {
+  expect(
+    copySentence({ state: "paused" as never, hint: "x" } as never),
+  ).toBeNull();
 });

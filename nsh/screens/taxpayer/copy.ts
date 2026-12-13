@@ -26,5 +26,10 @@ export function copySentence(copy: TinCopyState | null | undefined): string | nu
     }
     return `Copies go to ${copy.hint} from ${effective}. A new change before then starts the 24 hours again.`;
   }
-  return "No copy goes anywhere. Turn it on and every confirmation the BIR mails for this TIN is copied to an address of yours, with the BIR's mail attached as it arrived.";
+  if (copy.state === "off") {
+    return "No copy goes anywhere. Turn it on and every confirmation the BIR mails for this TIN is copied to an address of yours, with the BIR's mail attached as it arrived.";
+  }
+  // A state the app does not know (the account added one after this build) is
+  // not worded as "off": the sentence would be wrong. The block shows nothing.
+  return null;
 }

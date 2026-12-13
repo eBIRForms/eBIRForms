@@ -5,9 +5,17 @@
  "params": [],
  "steps": [
   {
+   "id": "return-to-app",
+   "op": "system",
+   "action": "foreground"
+  },
+  {
    "id": "return-home",
    "op": "click",
-   "target": "nav-home"
+   "target": "nav-home",
+   "needs": [
+    "return-to-app"
+   ]
   },
   {
    "id": "own-tile-visible",
@@ -45,7 +53,8 @@
    "screenshot": true,
    "needs": [
     "copy-button-visible"
-   ]
+   ],
+   "name": "Copies go to n***@example.com from May 18, 2033 · 11:33 AM. Until then they go to r***@example.com."
   },
   {
    "id": "waiting-button",

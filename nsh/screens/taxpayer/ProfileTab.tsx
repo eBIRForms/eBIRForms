@@ -153,7 +153,7 @@ function AddressRead() {
       <If when={b()?.confirmation_email}>
         <Text variant="meta" tone="fg3" testID="tp-confirmation-email-note" class="mt-2">The BIR&apos;s confirmations for this TIN&apos;s returns arrive at this address.</Text>
       </If>
-      <If when={b()?.copy}>
+      <If when={b()?.confirmation_email ? b()?.copy : null}>
         <View testID="tp-copy-state" class="mt-3 gap-2">
           <Text variant="metaStrong" tone="fg2" testID="tp-copy-state-label">Copy of BIR confirmations</Text>
           <Text variant="meta" tone="fg3" testID="tp-copy-state-words">{copySentence(b()?.copy)}</Text>

@@ -338,6 +338,13 @@ struct State {
     profile_reads: HashMap<String, Vec<Instant>>,
     /// Synthetic `GET /api/tax-profiles` failures a test still owes.
     profile_read_failures: usize,
+    /// The waiting copy's effective time, fixed when the 24 hours start and
+    /// unchanged while the setting stays waiting (a new change restarts it).
+    copy_effective_at: Option<i64>,
+    /// Whether a copy address was in effect when the waiting change was made
+    /// (the answer's `current_hint`): turning copy on waits with none, a
+    /// change of address waits with the old one.
+    copy_waiting_current: bool,
     profile_adds: HashMap<String, Vec<Instant>>,
     /// Every `POST /api/tax-profiles` request, answered or refused.
     profile_posts: usize,
@@ -593,8 +600,10 @@ impl MockAccount {
         let listener = TcpListener::bind(addr).await?;
         let addr = listener.local_addr()?;
         let state_dir = options.state_dir.clone();
+        let seeded_copy_waiting = matches!(options.copy, ConfirmationCopy::Waiting);
         let mut initial = State {
             options,
+            copy_waiting_current: seeded_copy_waiting,
             ..State::default()
         };
         if let Some(dir) = &state_dir {
@@ -1385,7 +1394,9 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
                 let Some(copy) = parsed else {
                     return api_error(400, "invalid_request", "copy is off, on or waiting");
                 };
+                state.copy_waiting_current = matches!(state.options.copy, ConfirmationCopy::On);
                 state.options.copy = copy;
+                state.copy_effective_at = None;
                 println!("[mock-account] copy now {raw}");
                 answer["copy"] = json!(raw);
                 changed = true;
@@ -2310,17 +2321,42 @@ fn confirmation_email(
 }
 
 /// The copy state the mock puts on an eligible own row. Only masked hints are
-/// ever answered; the waiting row's time is one day after the answer.
+/// ever answered. The waiting row's time is one day after the 24 hours started
+/// and stable from then on: repeated reads answer the same `effective_at`, as
+/// the real account does, so a re-read is not a spurious change.
+/// The mock's waiting copy takes effect at this fixed instant, never at a
+/// reading of the clock: every answer in every run carries the same
+/// `effective_at`, so a re-read is never a spurious change and a test can
+/// assert the waiting sentence exactly. (2033-05-18T03:33:20Z.)
+pub const COPY_WAITING_EFFECTIVE_AT: i64 = 2_000_000_000;
+
+impl State {
+    /// The waiting copy's effective time is the fixed constant whenever the
+    /// setting is waiting.
+    fn ensure_copy_clock(&mut self) {
+        if matches!(self.options.copy, ConfirmationCopy::Waiting) {
+            self.copy_effective_at = Some(COPY_WAITING_EFFECTIVE_AT);
+        }
+    }
+}
+
 fn copy_value(state: &State) -> Value {
     match state.options.copy {
         ConfirmationCopy::Off => json!({"state": "off"}),
         ConfirmationCopy::On => json!({"state": "on", "hint": "r***@example.com"}),
-        ConfirmationCopy::Waiting => json!({
-            "state": "waiting",
-            "hint": "n***@example.com",
-            "effective_at": unix_now() + 86400,
-            "current_hint": "r***@example.com"
-        }),
+        ConfirmationCopy::Waiting => {
+            let effective_at = state.copy_effective_at.unwrap_or(COPY_WAITING_EFFECTIVE_AT);
+            json!({
+                "state": "waiting",
+                "hint": "n***@example.com",
+                "effective_at": effective_at,
+                "current_hint": if state.copy_waiting_current {
+                    json!("r***@example.com")
+                } else {
+                    Value::Null
+                }
+            })
+        }
     }
 }
 
@@ -2352,6 +2388,7 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
     }
     let full = scope == SCOPE_APP;
     let origin = account_origin(r, state);
+    state.ensure_copy_clock();
     let include: Vec<&str> = query
         .get("include")
         .map(|include| include.split(',').map(str::trim).collect())
@@ -2371,6 +2408,7 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
         let mut listed = mine;
         listed.sort_by_key(group);
         let reader_email = email_of(state, &account).unwrap_or_default();
+        let copy_json = copy_value(state);
         let mut profiles: Vec<Value> = listed
             .into_iter()
             .map(|claim| {
@@ -2389,7 +2427,7 @@ fn tax_profiles(r: &Request, state: &mut State, query: &HashMap<String, String>)
                         confirmation_email(state, &reader_email, &claim.root, approved)
                     {
                         row["confirmation_email"] = address;
-                        row["copy"] = copy_value(state);
+                        row["copy"] = copy_json.clone();
                     }
                 }
                 row
@@ -5024,6 +5062,105 @@ mod tests {
             assert_eq!(status, 200);
             let list = client.account_tins(0).await.unwrap();
             assert_eq!(list.find(&key("00022233300000")).unwrap().copy, None);
+        }
+
+        /// A copy change of address waits with the old copy as `current_hint`;
+        /// turning copy on from off waits with none.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn copy_waiting_from_off_has_no_current_copy_and_a_change_of_address_has_one() {
+            let server = server(MockOptions {
+                tin_mail: TinMail::On,
+                copy: ConfirmationCopy::Off,
+                ..MockOptions::default()
+            })
+            .await;
+            server.add_tin(EMAIL, "000-222-333-00000", TinState::Approved);
+            let token = server.app_token(EMAIL);
+            let client = client(&server.url(), &token);
+
+            async fn settings(server: &MockAccount, body: Value) -> u16 {
+                raw(
+                    reqwest::Method::POST,
+                    &format!("{}/mock-settings", server.url()),
+                    "",
+                    Some(body),
+                )
+                .await
+                .0
+            }
+
+            assert_eq!(settings(&server, json!({"copy": "waiting"})).await, 200);
+            let list = client.account_tins(0).await.unwrap();
+            let own = list.find(&key("00022233300000")).unwrap();
+            let Some(bir_submit::TinCopy::Waiting {
+                effective_at,
+                current_hint,
+                ..
+            }) = &own.copy
+            else {
+                panic!("waiting copy missing: {:?}", own.copy);
+            };
+            assert_eq!(
+                *current_hint, None,
+                "turning copy on has no current copy to wait out"
+            );
+            let first_effective = *effective_at;
+
+            // The effective time is stable across reads.
+            let list = client.account_tins(0).await.unwrap();
+            let Some(bir_submit::TinCopy::Waiting {
+                effective_at: again,
+                ..
+            }) = &list.find(&key("00022233300000")).unwrap().copy
+            else {
+                panic!("waiting copy missing on the second read");
+            };
+            assert_eq!(*again, first_effective);
+
+            // From on, the change of address waits with the old copy.
+            assert_eq!(settings(&server, json!({"copy": "on"})).await, 200);
+            assert_eq!(settings(&server, json!({"copy": "waiting"})).await, 200);
+            let list = client.account_tins(0).await.unwrap();
+            let Some(bir_submit::TinCopy::Waiting {
+                effective_at,
+                current_hint,
+                ..
+            }) = &list.find(&key("00022233300000")).unwrap().copy
+            else {
+                panic!("waiting copy missing after the change of address");
+            };
+            assert_eq!(current_hint.as_deref(), Some("r***@example.com"));
+            assert_eq!(
+                *effective_at, first_effective,
+                "the mock's waiting time is the one fixed instant"
+            );
+            assert_eq!(*effective_at, COPY_WAITING_EFFECTIVE_AT);
+        }
+
+        /// A row the person's own account does not hold approved (someone else
+        /// owns it) never carries the copy state.
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn copy_is_absent_on_a_row_owned_elsewhere() {
+            let server = server(MockOptions {
+                tin_mail: TinMail::On,
+                copy: ConfirmationCopy::On,
+                ..MockOptions::default()
+            })
+            .await;
+            // The other account owns the root approved; EMAIL's row is not
+            // approved, so for EMAIL it reads owned elsewhere.
+            server.add_tin(
+                "other@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            server.add_tin(EMAIL, "000-222-333-00000", TinState::Unverified);
+            let token = server.app_token(EMAIL);
+            let client = client(&server.url(), &token);
+            let list = client.account_tins(0).await.unwrap();
+            let own = list.find(&key("00022233300000")).unwrap();
+            assert_eq!(own.confirmation_email, None);
+            assert_eq!(own.copy, None, "a row owned elsewhere never carries copy");
         }
 
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

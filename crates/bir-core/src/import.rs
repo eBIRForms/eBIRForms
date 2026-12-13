@@ -291,6 +291,8 @@ fn merge_existing_profile(
     for (key, incoming_field) in incoming_object {
         if key == "id"
             || key == "profile_versions"
+            || key == "confirmation_email"
+            || key == "copy"
             || PROFILE_CREDENTIAL_KEYS.contains(&key.as_str())
         {
             continue;
@@ -1013,6 +1015,10 @@ fn import_profile_data_with_creation_policy(
                     }
                     profile.id = None;
                     profile.put_credentials(ProfileCredentials::default());
+                    // The account sync owns the row's lent facts: a file
+                    // never installs a Buwiz address or a copy state.
+                    profile.confirmation_email = None;
+                    profile.copy = None;
                     // A restore: versions confirmed where the export was made
                     // come in as recorded when this database does not have the
                     // taxpayer yet.
@@ -2403,6 +2409,37 @@ mod tests {
     use crate::db::{Database, Submission};
     use crate::profile::{TaxpayerProfile, TaxpayerType};
     use tempfile::tempdir;
+
+    /// A backup never fills the account sync's own facts into a taxpayer the
+    /// device already has: merge skips the Buwiz address and the copy state.
+    #[test]
+    fn a_merge_never_fills_the_lent_address_or_the_copy_state() {
+        let device: TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "id": null,
+            "full_name": "Device Name",
+            "tin": { "segment1": "123", "segment2": "456", "segment3": "789", "branch": "00000" },
+            "rdo_code": "040",
+            "line_of_business": "Retail",
+            "registered_address": "1 Device Street",
+            "zip_code": "1600",
+            "phone": "0280000000",
+            "email": "device@example.com",
+            "default_form_type": "2551Q",
+        }))
+        .unwrap();
+        let mut incoming = device.clone();
+        incoming.confirmation_email = Some("123456789@buwiz.com".to_owned());
+        incoming.copy = Some(bir_submit::TinCopy::On {
+            hint: "b***@example.com".to_owned(),
+        });
+        incoming.line_of_business = "Wholesale".to_owned();
+        let (merged, _, filled) = merge_existing_profile(&device, &incoming).unwrap();
+        assert_eq!(merged.confirmation_email, None);
+        assert_eq!(merged.copy, None);
+        // Other missing-or-different fields still follow the merge's own rule.
+        assert_eq!(merged.line_of_business, "Retail".to_owned());
+        let _ = filled;
+    }
 
     #[test]
     fn test_profile_export_import_zip() {

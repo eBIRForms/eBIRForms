@@ -3168,6 +3168,66 @@ mod tests {
         )
     }
 
+    /// The screen gets the copy state exactly as the account answered it
+    /// (wire shape, masked hints only) and the My TINs link only with a copy.
+    #[test]
+    fn the_screen_copy_fields_follow_the_stored_copy_and_the_link_is_only_with_one() {
+        setup();
+        let read = || {
+            let value = ok(get_taxpayer, vec![json!(ROOT)]);
+            let branches = value["branches"].as_array().unwrap().clone();
+            branches
+                .into_iter()
+                .find(|branch| branch["tin"].as_str() == Some(HEAD))
+                .unwrap()
+        };
+        let head = read();
+        assert_eq!(head["copy"], Value::Null);
+        assert_eq!(head["copy_my_tins_url"], Value::Null);
+
+        with_database(|db| {
+            let mut profile = db.get_profile(HEAD).unwrap().unwrap();
+            profile.confirmation_email = Some("123456788@buwiz.com".into());
+            profile.copy = Some(bir_core::bir_submit::TinCopy::Waiting {
+                hint: "n***@example.com".into(),
+                effective_at: 1_796_947_200,
+                current_hint: Some("r***@example.com".into()),
+            });
+            db.save_profile(profile).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let head = read();
+        assert_eq!(
+            head["copy"],
+            json!({
+                "state": "waiting",
+                "hint": "n***@example.com",
+                "effective_at": 1_796_947_200,
+                "current_hint": "r***@example.com"
+            })
+        );
+        assert_eq!(
+            head["copy_my_tins_url"].as_str(),
+            Some(crate::tax_profile_module::my_tins_url().as_str())
+        );
+
+        with_database(|db| {
+            let mut profile = db.get_profile(HEAD).unwrap().unwrap();
+            profile.copy = None;
+            db.save_profile(profile).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let head = read();
+        assert_eq!(head["copy"], Value::Null);
+        assert_eq!(
+            head["copy_my_tins_url"],
+            Value::Null,
+            "no copy, no link, even with the Buwiz address still on the row"
+        );
+    }
+
     #[test]
     fn a_practice_account_verification_refusal_is_local_and_uses_the_server_sentence() {
         let refusal = practice_verification_refusal(true).expect("a practice account is refused");
