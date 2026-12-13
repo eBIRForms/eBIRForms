@@ -21,7 +21,7 @@ mod proof {
 
     fn usage() -> ExitCode {
         eprintln!(
-            "usage: linux-print-proof --printers | --make-native <output.pdf> | --file <input.pdf> <output.pdf> | --printer <input.pdf> <printer-name> | --raster-printer <input.pdf> <printer-name>"
+            "usage: linux-print-proof --printers | --make-native <output.pdf> | --file <input.pdf> <output.pdf> | --printer <input.pdf> <printer-name> | --raster-printer <input.pdf> <printer-name> | --raster-printer-dir <png-dir> <printer-name>"
         );
         ExitCode::from(2)
     }
@@ -97,6 +97,19 @@ mod proof {
             .filter(|path| path.extension().is_some_and(|ext| ext == "png"))
             .collect::<Vec<_>>();
         files.sort();
+        images_from_pngs(files).and_then(|images| {
+            if images.is_empty() {
+                Err(format!("pdftoppm made no pages for {pdf}"))
+            } else {
+                Ok(images)
+            }
+        })
+    }
+
+    /// Makes the fallback input from PNG pages already rendered outside the container. The container
+    /// image intentionally carries no PDF rasterizer; rendering the same native PDF on the host and
+    /// passing the pages here still exercises the exact GTK draw-page fallback under test.
+    fn images_from_pngs(files: Vec<PathBuf>) -> Result<Vec<nsh_app_ebirforms::SheetImage>, String> {
         let mut images = Vec::new();
         for file in files {
             let bytes = std::fs::read(&file)
@@ -111,8 +124,20 @@ mod proof {
                 height: f64::from(height) / 2.0,
             });
         }
+        Ok(images)
+    }
+
+    /// Reads every PNG page in `dir`, in filename order.
+    fn raster_images_from_dir(dir: &str) -> Result<Vec<nsh_app_ebirforms::SheetImage>, String> {
+        let mut files = std::fs::read_dir(dir)
+            .map_err(|error| format!("Could not read {dir}: {error}"))?
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .filter(|path| path.extension().is_some_and(|ext| ext == "png"))
+            .collect::<Vec<_>>();
+        files.sort();
+        let images = images_from_pngs(files)?;
         if images.is_empty() {
-            return Err(format!("pdftoppm made no pages for {pdf}"));
+            return Err(format!("{dir} holds no PNG pages"));
         }
         Ok(images)
     }
@@ -172,9 +197,13 @@ mod proof {
             return list_printers();
         }
         if let [mode, input, printer] = args.as_slice()
-            && mode == "--raster-printer"
+            && (mode == "--raster-printer" || mode == "--raster-printer-dir")
         {
-            let images = match raster_images(input) {
+            let images = match if mode == "--raster-printer" {
+                raster_images(input)
+            } else {
+                raster_images_from_dir(input)
+            } {
                 Ok(images) => images,
                 Err(error) => return report(Err(error)),
             };
