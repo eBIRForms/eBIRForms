@@ -1314,9 +1314,11 @@ mod tests {
             since: None,
         });
         merge_rows_for_root(db.connection(), &[&row]).unwrap();
-        assert!(memory_read(db.connection(), "12345678900000")
-            .unwrap()
-            .is_none());
+        assert!(
+            memory_read(db.connection(), "12345678900000")
+                .unwrap()
+                .is_none()
+        );
         assert!(outbox_list(db.connection()).unwrap().is_empty());
         assert!(!enqueue_after_save(&db, "12345678900000").unwrap());
 
@@ -1329,15 +1331,19 @@ mod tests {
             7,
         )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
-        assert!(memory_read(db.connection(), "12345678900000")
-            .unwrap()
-            .is_some());
+        assert!(
+            memory_read(db.connection(), "12345678900000")
+                .unwrap()
+                .is_some()
+        );
         let mut row = row_with_details("123456789", "00000", "Shared Co", full_details(), 8);
         row.owned_elsewhere = true;
         merge_rows_for_root(db.connection(), &[&row]).unwrap();
-        assert!(memory_read(db.connection(), "12345678900000")
-            .unwrap()
-            .is_none());
+        assert!(
+            memory_read(db.connection(), "12345678900000")
+                .unwrap()
+                .is_none()
+        );
         assert!(!enqueue_after_save(&db, "12345678900000").unwrap());
     }
 
@@ -1409,13 +1415,25 @@ mod tests {
         .unwrap();
         let mut moved = full_details();
         moved["zip_code"] = json!("1600");
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", moved, 8)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            moved,
+            8,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         // Before the person acts, the account moves again; the device's value
         // is still the unwritten 1111 and the merge fires a second time.
         let mut moved = full_details();
         moved["zip_code"] = json!("1200");
-        let rows = vec![row_with_details("123456789", "00000", "Juan Dela Cruz", moved, 9)];
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            moved,
+            9,
+        )];
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         let memory = memory_read(db.connection(), "12345678900000")
             .unwrap()

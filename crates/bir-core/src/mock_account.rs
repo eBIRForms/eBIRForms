@@ -3039,8 +3039,6 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
         branch,
         registered_name: registered_name.to_owned(),
         trade_name: trade_name.to_owned(),
-        state: TinState::Unverified,
-        activated_at: None,
         state: if approved {
             TinState::Approved
         } else {
@@ -3051,8 +3049,15 @@ fn add_tax_profile(r: &Request, state: &mut State) -> Response {
         fix_changed: false,
     };
     let origin = account_origin(r, state);
-    let profile = listed_row(&claim, true, &origin, false, false, None);
-    let profile = listed_row(&claim, true, &origin, false, false, SharingRow::default());
+    let profile = listed_row(
+        &claim,
+        true,
+        &origin,
+        false,
+        false,
+        None,
+        SharingRow::default(),
+    );
     state.claims.push(claim);
     json_response(201, json!({"profile": profile}))
 }
@@ -3480,6 +3485,7 @@ fn ensure_unverified_claim(
         root: root.to_owned(),
         branch: branch.to_owned(),
         registered_name: "SHARED TIN".into(),
+        trade_name: String::new(),
         state: TinState::Unverified,
         activated_at: None,
         documents: Vec::new(),
@@ -3686,13 +3692,13 @@ fn verification_json(claim: &Claim) -> Value {
 }
 
 fn profile_answer(r: &Request, state: &State, claim: &Claim) -> Value {
-    let mut row = listed_row(claim, true, &account_origin(r, state), false, false, None);
     let mut row = listed_row(
         claim,
         true,
         &account_origin(r, state),
         false,
         false,
+        None,
         sharing_row(state, claim),
     );
     row["verification"] = verification_json(claim);
@@ -5825,6 +5831,7 @@ mod tests {
                 root: "000123453".into(),
                 branch: "00000".into(),
                 registered_name: "SHARED TIN".into(),
+                trade_name: String::new(),
                 state: TinState::Unverified,
                 activated_at: None,
                 documents: Vec::new(),
@@ -5844,7 +5851,15 @@ mod tests {
                 owner_state: Some(TinState::Approved),
                 owner_activated_at: None,
             };
-            let row = listed_row(&claim, true, "http://account.test", false, false, sharing);
+            let row = listed_row(
+                &claim,
+                true,
+                "http://account.test",
+                false,
+                false,
+                None,
+                sharing,
+            );
             assert!(row["activated_at"].is_null(), "{row}");
         }
 

@@ -453,7 +453,11 @@ pub fn outbox_drop_if_unchanged(
 /// queue time or attempts: the answer the drain just got is the version the
 /// next write must build on, and an edit saved while it was in flight keeps
 /// its own payload and place.
-pub fn outbox_rebase(conn: &rusqlite::Connection, tin: &str, base_version: u64) -> Result<(), DbError> {
+pub fn outbox_rebase(
+    conn: &rusqlite::Connection,
+    tin: &str,
+    base_version: u64,
+) -> Result<(), DbError> {
     conn.execute(
         "UPDATE details_outbox SET base_version = ?2 WHERE tin = ?1",
         params![tin, base_version as i64],

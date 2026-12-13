@@ -1480,7 +1480,8 @@ struct DrainStep {
 /// instead of hammering every drain.
 fn backoff_wait(attempts: i64) -> i64 {
     let shift = attempts.clamp(0, 9) as u32;
-    2i64.saturating_mul(1i64.checked_shl(shift).unwrap_or(512)).min(3600)
+    2i64.saturating_mul(1i64.checked_shl(shift).unwrap_or(512))
+        .min(3600)
 }
 
 fn row_backoff_ready(
@@ -1621,9 +1622,13 @@ fn root_memory_type_birth(
 ) -> Option<(Option<String>, Option<String>)> {
     let root = &tin[..tin.len().min(9)];
     let rows: Vec<(String, String)> = conn
-        .prepare("SELECT tin, base_json FROM details_sync WHERE substr(tin, 1, 9) = ?1 ORDER BY tin")
+        .prepare(
+            "SELECT tin, base_json FROM details_sync WHERE substr(tin, 1, 9) = ?1 ORDER BY tin",
+        )
         .ok()?
-        .query_map([root], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+        .query_map([root], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
         .ok()?
         .collect::<Result<Vec<_>, _>>()
         .ok()?;
@@ -1832,11 +1837,13 @@ async fn drain_details_outbox(
 /// One drain at a time, whatever the trigger count: two drains would race
 /// the same outbox row into two PUTs of one version, the loser certain to
 /// conflict. The flag is process-wide because the room is.
-static DETAILS_DRAIN_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DETAILS_DRAIN_ACTIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// The instant a 429's Retry-After ends, process-wide: a drain that started
 /// before it ends starts no write. Seconds since the epoch, zero for none.
-static DETAILS_DRAIN_NOT_BEFORE: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+static DETAILS_DRAIN_NOT_BEFORE: std::sync::atomic::AtomicI64 =
+    std::sync::atomic::AtomicI64::new(0);
 
 /// Kick the drain after a save queued a write. Best-effort beside the save
 /// itself: a failure here never fails the edit, and the next sync retries.
