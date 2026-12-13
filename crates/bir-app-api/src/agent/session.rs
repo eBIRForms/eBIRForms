@@ -365,9 +365,19 @@ impl Session {
         let db = self.lock_db()?;
         let conn = db.connection();
         // taxpayers holds the type and the birth date the profiles table
-        // never does; leaving it would keep both alive across the wipe. It
-        // keys the taxpayer by root and no other table references it, so its
-        // rows go with the profiles they name.
+        // never does; leaving it would keep both alive across the wipe. Its
+        // PIN hash and authenticator secret are not the taxpayer's record but
+        // the device's own lock, keyed where the shell always kept it: those
+        // two columns survive, or the install could never unlock again. Every
+        // other byte keyed by the root goes with the profiles it names.
+        let _ = conn.execute("DROP TABLE IF EXISTS device_lock_keep", []);
+        conn.execute(
+            "CREATE TEMP TABLE device_lock_keep AS
+             SELECT tin_root, pin_hash, totp_secret FROM taxpayers
+             WHERE pin_hash IS NOT NULL OR totp_secret IS NOT NULL",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
         for table in [
             "details_outbox",
             "details_sync",
@@ -378,6 +388,14 @@ impl Session {
             conn.execute(&format!("DELETE FROM {table}"), [])
                 .map_err(|error| error.to_string())?;
         }
+        conn.execute(
+            "INSERT INTO taxpayers (tin_root, pin_hash, totp_secret)
+             SELECT tin_root, pin_hash, totp_secret FROM device_lock_keep",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        conn.execute("DROP TABLE device_lock_keep", [])
+            .map_err(|error| error.to_string())?;
         conn.execute(
             "DELETE FROM settings WHERE key LIKE 'deleted_taxpayer_branch:%' OR key LIKE 'account_sync_%' OR key LIKE 'account_profile_sync%'",
             [],
