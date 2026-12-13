@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "type-pending-server-ending-1044",
+  "fingerprint": "fnv1a64:96e1c3df1d58a772",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1023
+    },
+    {
+      "id": "s2",
+      "ok": false,
+      "error": "target_gone: fp-nav-2",
+      "error_code": "target_gone",
+      "delivery_status": "not_delivered",
+      "elapsed_ms": 115
+    }
+  ],
+  "elapsed_ms": 1138
+}

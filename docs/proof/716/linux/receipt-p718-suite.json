@@ -1,0 +1,46 @@
+{
+ "suite": "p718-suite",
+ "target": "linux",
+ "started": "20261211-082017",
+ "out": "~/BuwizNsh/evidence/e2e/linux-20261211-082017",
+ "cli_version": "0.5.0",
+ "app_commit": "0a786087",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "modifiers",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "status": "pass",
+   "ms": 184,
+   "note": null,
+   "file": "agent-recipes/e2e/p718-setup.json"
+  },
+  {
+   "name": "proof",
+   "status": "pass",
+   "ms": 4812,
+   "note": null,
+   "file": "agent-recipes/e2e/p718-proof.json"
+  }
+ ]
+}

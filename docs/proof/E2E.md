@@ -400,6 +400,12 @@ state.
 - a param resolved `after` a step is not used at or before that step;
 - in a JSON recipe, the cut after that step does not separate a step from a step it `needs`;
 - send steps are marked;
+- a `wait` used as a settle prints a warning, never a failure: one summary line by default and per-file lines
+  with `-v`. The warning covers a settle/pause/fade id, a positional `.wants` duration the op ignores, a wait with
+  its own screenshot, a following action/assertion/capture, use as a `needs` ordering barrier, or the same chain
+  across the suite's next entry. `timeout_ms` is wait's own readiness limit and is not by itself a settle. Checking
+  one suite scans only the files that suite names; `check all` scans every `.json` / `.wants` recipe file under
+  `agent-recipes`;
 - no secret box is typed into (apart from the one mock-fixture exception above);
 - `key_delay_ms` appears only on `type`, and only in entries with `needs_cli` or `send_needs_cli`;
 - a step whose op needs a `hello.features` entry is not in the variant a target would run when the pinned plug does
@@ -509,6 +515,22 @@ cp -R ../buwiz-head/scripts/e2e/. ../buwiz-base/scripts/e2e/
 (cd ../buwiz-head && just e2e macos tour --out ~/BuwizNsh/evidence/tour-after)
 ```
 
+
+
+A capture whose recipe or receipt declares its window size is checked against that logical content size. PNG pixels
+must be the logical size at scale 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5 or 3 (Retina and Windows DPI captures), allowing
+the host's whole-pixel rounding of a fractional product by at most half a pixel per dimension; OS window chrome is
+never part of the expectation. The receipt viewport result measures the capture scale, so a
+wrongly sized viewport cannot masquerade as the declared viewport merely because its pixels match at another scale;
+preset, fractional and `$param` viewport sizes are covered. `.wants` has no viewport spelling in gpui-agent 0.5.0, so
+its ordinary captures have no declared logical window size and are not size-checked, although a missing or unreadable
+capture still warns; a `.wants` capture whose target is `print-window` is still checked against print size. Any capture
+whose target is `print-window`, whether an explicit `screenshot` or a flagged `wait_until`, uses the suite's declared
+test print-preview size. `--no-launch` never trusts a suite launch environment's print size. Android captures are
+skipped: their device pixels include device chrome/scale outside this logical-window contract. A mismatch, missing
+capture or unreadable PNG is a runner warning recorded in `report.json`; it becomes a hard failure only when compare
+proof mode declares that pair.
+
 Then compare the two run folders:
 
 ```sh
@@ -519,7 +541,7 @@ The table has one line per pair the two runs share: the screen, `identical` or `
 number of differing pixels and the bounding box of the difference; `SIZE-DIFF` means the window or
 scale changed between the runs and the pair says nothing. Differing pairs get a side-by-side
 picture in the out folder (before left, after right, red divider) plus a `compare.json`.
-`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder.
+`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder. With `--proof PAIR...`, visual differences are allowed as proof of the change, but only the declared run-relative pair files or recipe folders are audited: a pixel-identical before/after pair fails and both files are named, as does a declared capture missing from either run, an unreadable declared capture, a declared pair whose pixel sizes differ, or a runner capture-size warning on that pair. Pictures outside the declaration, including pictures present in only one run, do not fail proof mode.
 
 **Noise, not layout**: toasts fading in or out, the text caret blinking, and paced typing caught
 mid-flight differ between two runs of the *same* state — before blaming the change, compare two

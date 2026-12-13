@@ -1,0 +1,103 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "tax-year",
+  "fingerprint": "fnv1a64:b5adf073e096fa36",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 393
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 37
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 382
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 54
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 344
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 40
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1297
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 36
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 488
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 164
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 867
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 57
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 364
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1320
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "elapsed_ms": 118,
+      "screenshot": {
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/04-tax-year/015-s15.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/04-tax-year/015-s15.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5965
+}

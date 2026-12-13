@@ -2,10 +2,18 @@
 // count of how often it reported, and a plain box to leave the others for. Tests only; nothing imports it. The readouts are
 // first so a phone-sized window shows them all.
 import type { InputRef } from "nsh";
-import { mount, signal, View } from "nsh";
+import { keymap, mount, signal, View } from "nsh";
 import { AppButton } from "./buttons";
 import { IntInput, MoneyInput, PercentInput, TextField, TinInput } from "./fields";
 import { Text } from "./text";
+
+// The reads must fire while the box keeps the keys: a button press takes the focus (the box blurs and settles
+// before the read), so the chords trigger them instead, as the page's own pre-close save does.
+function ReadChords(props: { cbRead: () => void; twoRead: () => void }) {
+  keymap.bind("cmd+shift+f10", () => props.cbRead(), { when: "always" });
+  keymap.bind("cmd+shift+f11", () => props.twoRead(), { when: "always" });
+  return <View />;
+}
 
 function App() {
   const amount = signal("");
@@ -31,6 +39,7 @@ function App() {
   const invalidCount = signal(0);
   const cb = signal("2000");
   const cbBlurs = signal(0);
+  const cbReports = signal(0);
   const comma = signal("none");
   const commaCount = signal(0);
   const outside = signal("none");
@@ -39,6 +48,8 @@ function App() {
   // Cb's leave-now (leaveRef), which its Return key's press asks for here (before the blur Return brings), as the form page's flush
   // before quit asks for it; and what Cb had reported right after it, in that same turn.
   let cbLeave: (() => void) | undefined;
+  let cbRead: (() => void) | undefined;
+  let twoRead: (() => void) | undefined;
   const cbAtReturn = signal("none");
   const armHeld = signal(false);
   const refill = signal("1250");
@@ -70,6 +81,7 @@ function App() {
         <Text variant="cap">{`Invalid count: ${invalidCount()}`}</Text>
         <Text variant="cap">{`Cb: ${cb() || "empty"}`}</Text>
         <Text variant="cap">{`Cb blurs: ${cbBlurs()}`}</Text>
+        <Text variant="cap">{`Cb reports: ${cbReports()}`}</Text>
         <Text variant="cap">{`Comma: ${comma()}`}</Text>
         <Text variant="cap">{`Comma count: ${commaCount()}`}</Text>
         <Text variant="cap">{`Outside: ${outside()}`}</Text>
@@ -116,12 +128,16 @@ function App() {
         refillBefore.set(true);
       }} />
       <AppButton label="Unmount cb" size="sm" testID="m-unmount-cb" onPress={() => showCb.set(false)} />
+      <AppButton label="Read cb" size="sm" testID="m-read-cb" onPress={() => cbRead?.()} />
+      <ReadChords cbRead={() => cbRead?.()} twoRead={() => twoRead?.()} />
+      <AppButton label="Read two" size="sm" testID="m-read-two" onPress={() => twoRead?.()} />
       <MoneyInput
         width={100}
         label="Two"
         value={two()}
         onChange={(v) => two.set(v === "" ? "0" : v)}
         inputRef={(r) => (twoRef = r)}
+        readRef={(read) => (twoRead = read)}
         onOutsideKept={(typed, shown) => outside.set(`${typed}|${shown}`)}
         onFocus={() => {
           if (armHeld()) {
@@ -136,13 +152,17 @@ function App() {
           width={100}
           label="Cb"
           value={cb()}
-          onChange={(v) => cb.set(v === "" ? "0" : v)}
+          onChange={(v) => {
+            cb.set(v === "" ? "0" : v);
+            cbReports.update((n) => n + 1);
+          }}
           onBlur={() => cbBlurs.update((n) => n + 1)}
           onLeftUnreadable={(typed, kept) => {
             invalidCount.update((n) => n + 1);
             invalid.set(`${typed}|${kept}`);
           }}
           leaveRef={(leave) => (cbLeave = leave)}
+          readRef={(read) => (cbRead = read)}
           onKeyPress={(e) => {
             if (e.key !== "Enter") return;
             cbLeave?.();
