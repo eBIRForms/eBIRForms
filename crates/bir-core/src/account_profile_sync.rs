@@ -509,7 +509,11 @@ pub fn sync_account_profiles(
         report.branches_server_facts_changed += server_facts_changed;
     }
 
-    // `include=all` is the complete list. A stored profile whose key the read
+    // `include=all` is the complete list for the signed-in account. A live
+    // shared TIN is part of it through the grantee account's own row, as
+    // mock_account's `shares_carry_the_owners_address_only_on_a_live_file_grant_of_an_approved_row`
+    // proves, so this sweep is already scoped to what the signed-in account
+    // carries. A stored profile whose key the read
     // does not carry lost its lent Buwiz address and its copy state with the
     // row: the TIN was removed, revoked or contested away, or its share
     // ended. Clear both so nothing keeps sending to the address or showing a

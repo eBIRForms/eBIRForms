@@ -1599,6 +1599,11 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         else:
             entry_accounts = accounts
             mode_skip = entry_accounts_skip_reason(entry, accounts)
+        foreground_wait = entry.get("foreground_wait")
+        if foreground_wait is not None and foreground_wait != "tin-read":
+            problems.append(f'{where}: foreground_wait may only be "tin-read"')
+        elif foreground_wait == "tin-read" and (entry.get("runner") is not None or entry_accounts != "mock"):
+            problems.append(f'{where}: foreground_wait "tin-read" needs a mock recipe entry')
         runner_step = entry.get("runner")
         if runner_step is not None:
             if mode_skip:
@@ -2161,7 +2166,7 @@ def windows_defocus_refocus(user32, hwnd, title, log, timeout=10):
         user32.ShowWindow(hwnd, 11)
         time.sleep(0.05)
     else:
-        return f"Windows did not defocus the eBIRForms window within {timeout}s"
+        return f"Windows did not defocus the app window within {timeout}s"
 
     time.sleep(0.2)
     # The foreground lock refuses a quiet background process unless it appears to have just heard input.
@@ -2171,14 +2176,47 @@ def windows_defocus_refocus(user32, hwnd, title, log, timeout=10):
     user32.keybd_event(0x12, 0, 2, 0)
     user32.ShowWindow(hwnd, 9)  # SW_RESTORE
     user32.SetForegroundWindow(hwnd)
+    deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if user32.GetForegroundWindow() == hwnd:
             log.line("windows-system", "foreground", f"{title} foregrounded", 0)
-            time.sleep(1.0)
             return None
         user32.SetForegroundWindow(hwnd)
         time.sleep(0.1)
-    return f"Windows did not foreground the eBIRForms window within {timeout}s"
+    return f"Windows did not foreground the app window within {timeout}s"
+
+
+def windows_host_process_image(image):
+    """Whether one process image path is an NSH Windows host binary, independent of the window's display title."""
+    return PureWindowsPath(str(image or "")).name.lower().endswith("-windows-host.exe")
+
+
+def mock_request_count(path, method, target):
+    """How many matching requests the loopback mock has logged, or None when its log cannot be read."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    exact = f"[mock-account] {method} {target}"
+    return sum(1 for line in text.splitlines() if line == exact)
+
+
+def mock_tax_profile_reads(path):
+    """How many TIN-list GETs the loopback mock has logged, or None when its log cannot be read."""
+    return mock_request_count(path, "GET", "/api/tax-profiles")
+
+
+def wait_for_mock_tin_read(context, log, before, verb, timeout=10):
+    """Wait until the mock account logs one TIN-list read newer than `before`; answer an error string or None."""
+    path = Path(context.get("out") or "") / "mock-account.log"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        count = mock_tax_profile_reads(path)
+        if count is not None and count > before:
+            log.line(verb, "tin-read", f"mock account read {count} after {before}", 0)
+            return None
+        time.sleep(0.1)
+    return f"the return to the app did not re-read the account's TINs within {timeout}s"
 
 
 def windows_system_foreground(log, timeout=10):
@@ -2187,40 +2225,68 @@ def windows_system_foreground(log, timeout=10):
     The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
     operating-system focus transition this recipe is proving. The runner first minimizes the real window, then
     restores and foregrounds it: the app sees the same unfocused-to-focused transition as a user leaving and
-    returning. This is the runner's one Windows window-management exception, the desktop counterpart of the iOS
-    Simulator's simctl transitions.
+    returning. The window is found by its process image, not its display title, so renaming the app does not
+    break the proof. This is the runner's one Windows window-management exception, the desktop counterpart of
+    the iOS Simulator's simctl transitions.
     """
     if os.name != "nt":
         return "windows foreground can run only on Windows"
     import ctypes
+    from ctypes import wintypes
 
     user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.CloseHandle.restype = wintypes.BOOL
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
     enum_proc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
 
     class RECT(ctypes.Structure):
         _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
                     ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
 
+    def process_image(hwnd):
+        pid = wintypes.DWORD()
+        if not user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid)):
+            return ""
+        process = kernel32.OpenProcess(0x1000, False, pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not process:
+            return ""
+        try:
+            length = wintypes.DWORD(1024)
+            text = ctypes.create_unicode_buffer(length.value)
+            if kernel32.QueryFullProcessImageNameW(process, 0, text, ctypes.byref(length)):
+                return text.value
+            return ""
+        finally:
+            kernel32.CloseHandle(process)
+
     found = []
 
     def each_window(hwnd, _lparam):
+        image = process_image(hwnd)
+        if not windows_host_process_image(image):
+            return True
         length = user32.GetWindowTextLengthW(hwnd) + 1
         text = ctypes.create_unicode_buffer(length)
         user32.GetWindowTextW(hwnd, text, length)
-        title = text.value
-        if "ebirforms" not in title.lower():
-            return True
         rect = RECT()
         user32.GetWindowRect(hwnd, ctypes.byref(rect))
         area = max(0, rect.right - rect.left) * max(0, rect.bottom - rect.top)
-        found.append({"hwnd": hwnd, "title": title, "visible": bool(user32.IsWindowVisible(hwnd)),
+        found.append({"hwnd": hwnd, "title": text.value, "visible": bool(user32.IsWindowVisible(hwnd)),
                       "area": area})
         return True
 
     user32.EnumWindows(enum_proc(each_window), 0)
     candidates = [window for window in found if window["visible"] and window["area"] > 100]
     if not candidates:
-        return "no visible eBIRForms window is present to foreground"
+        return "no visible NSH Windows host window is present to foreground"
     window = max(candidates, key=lambda item: item["area"])
     return windows_defocus_refocus(user32, window["hwnd"], window["title"], log, timeout)
 
@@ -2230,17 +2296,16 @@ def macos_host_pids():
 
     A full-command match (pgrep -f) cannot serve here: the launch chain's shells carry the binary's
     path inside their own command text, so they match beside the app itself and the runner can no
-    longer tell the one real host apart. The host process is the one whose own argv[0] is the
-    binary's path; a wrapper shell's argv[0] is the shell.
+    longer tell the one real host apart. `comm` is the process's own command path without arguments,
+    so a host path containing a space stays one field; a wrapper shell's command is the shell.
     """
-    scan = run_child(["ps", "-axo", "pid=,args="], capture_output=True, text=True, timeout=10)
+    scan = run_child(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, timeout=10)
     pids = []
     for line in scan.stdout.splitlines():
         fields = line.split(None, 1)
         if len(fields) != 2 or not fields[0].isdigit():
             continue
-        argv = fields[1].split(None, 1)
-        if argv and argv[0].endswith("-macos-host"):
+        if fields[1].strip().endswith("-macos-host"):
             pids.append(int(fields[0]))
     return pids
 
@@ -2252,13 +2317,17 @@ def macos_system_foreground(log, timeout=10):
     operating-system focus transition this recipe is proving. The macOS host runs outside an application bundle,
     so Launch Services cannot activate it by bundle id; System Events foregrounds the process by its unix id
     instead, through the accessibility grant every proof machine's agent setup already makes, and the poll waits
-    for a real key window (`AXMain`), not only the process's frontmost bit. The process is the
-    one host binary: the runner's own machine runs one e2e app at a time (the agent port is fixed), so a second
-    match is a leftover from a crashed run and an error, not a guess.
+    for a real key window (`AXMain`), not only the process's frontmost bit. The transition must be real: if the
+    host is already frontmost, the runner first foregrounds Finder and waits for the host to leave the front.
+    The process is the one host binary: the runner's own machine runs one e2e app at a time (the agent port is
+    fixed), so a second match is a leftover from a crashed run and an error, not a guess.
     """
     if sys.platform != "darwin":
         return "macos foreground can run only on macOS"
-    pids = macos_host_pids()
+    try:
+        pids = macos_host_pids()
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"macos foreground could not scan the host processes: {error}"
     if not pids:
         return "no running eBIRForms host process is present to foreground"
     if len(pids) > 1:
@@ -2267,6 +2336,14 @@ def macos_system_foreground(log, timeout=10):
     pid = pids[0]
     activate = (f'tell application "System Events" to set frontmost of '
                 f"first process whose unix id is {pid} to true")
+    defocus = ('tell application "System Events" to set frontmost of '
+               'first process whose name is "Finder" to true')
+    frontmost = (
+        'tell application "System Events"\n'
+        f'  set p to first process whose unix id is {pid}\n'
+        '  return frontmost of p\n'
+        'end tell'
+    )
     check = (
         'tell application "System Events"\n'
         f'  set p to first process whose unix id is {pid}\n'
@@ -2284,6 +2361,32 @@ def macos_system_foreground(log, timeout=10):
         except (OSError, subprocess.SubprocessError) as error:
             return error
 
+    initial = osascript(frontmost)
+    if not isinstance(initial, subprocess.CompletedProcess):
+        return f"macos foreground could not run osascript: {initial}"
+    if initial.returncode:
+        return f"macos foreground could not read pid {pid}: {(initial.stderr or initial.stdout).strip()}"
+    initially_frontmost = initial.stdout.strip()
+    if initially_frontmost not in ("true", "false"):
+        return f"macos foreground read an unexpected frontmost state for pid {pid}: {initially_frontmost!r}"
+    if initially_frontmost == "true":
+        first = osascript(defocus)
+        if not isinstance(first, subprocess.CompletedProcess):
+            return f"macos foreground could not run osascript: {first}"
+        if first.returncode:
+            return f"macos foreground could not defocus pid {pid}: {(first.stderr or first.stdout).strip()}"
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            state = osascript(frontmost)
+            if (isinstance(state, subprocess.CompletedProcess) and state.returncode == 0
+                    and state.stdout.strip() == "false"):
+                log.line("macos-system", "defocus", f"pid {pid} left the foreground", 0)
+                break
+            osascript(defocus)
+            time.sleep(0.2)
+        else:
+            return f"macOS did not defocus the already-frontmost eBIRForms process {pid} within {timeout}s"
+
     first = osascript(activate)
     if not isinstance(first, subprocess.CompletedProcess):
         return f"macos foreground could not run osascript: {first}"
@@ -2294,7 +2397,6 @@ def macos_system_foreground(log, timeout=10):
         state = osascript(check)
         if isinstance(state, subprocess.CompletedProcess) and state.returncode == 0 and state.stdout.strip() == "true":
             log.line("macos-system", "foreground", f"pid {pid} foregrounded", 0)
-            time.sleep(1.0)
             return None
         osascript(activate)
         time.sleep(0.2)
@@ -2327,18 +2429,33 @@ def android_system_foreground(log, timeout=10):
     return f"Android did not foreground {component} within {timeout}s"
 
 
-def perform_external_system(action, context, log):
+def perform_external_system(action, context, log, foreground_wait=None):
     """Perform one externally sliced system transition for the current target."""
+    before = None
+    if foreground_wait is not None:
+        if action != "foreground" or foreground_wait != "tin-read":
+            return f"system.{action} cannot use foreground_wait {foreground_wait!r}"
+        if context.get("accounts") != "mock":
+            return "foreground_wait tin-read needs the loopback mock account server"
+        before = mock_tax_profile_reads(Path(context.get("out") or "") / "mock-account.log")
+        if before is None:
+            return "foreground_wait tin-read cannot read the mock account log"
     if context.get("target") == "ios":
-        return ios_system_simctl(action, context.get("ios_udid") or booted_simulator(),
-                                 log, relaunch=context.get("ios_relaunch"))
-    if context.get("target") == "windows" and action == "foreground":
-        return windows_system_foreground(log)
-    if context.get("target") == "macos" and action == "foreground":
-        return macos_system_foreground(log)
-    if context.get("target") == "android" and action == "foreground":
-        return android_system_foreground(log)
-    return f"the runner cannot perform system.{action} on {context.get('target')}"
+        error = ios_system_simctl(action, context.get("ios_udid") or booted_simulator(),
+                                  log, relaunch=context.get("ios_relaunch"))
+    elif context.get("target") == "windows" and action == "foreground":
+        error = windows_system_foreground(log)
+    elif context.get("target") == "macos" and action == "foreground":
+        error = macos_system_foreground(log)
+    elif context.get("target") == "android" and action == "foreground":
+        error = android_system_foreground(log)
+    else:
+        error = f"the runner cannot perform system.{action} on {context.get('target')}"
+    if error:
+        return error
+    if foreground_wait == "tin-read":
+        return wait_for_mock_tin_read(context, log, before, f"{context.get('target')}-system")
+    return None
 
 
 def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
@@ -2391,7 +2508,8 @@ def run_external_system_recipe(result, entry, path, params, folder, log, context
     system_error = None
     for item in sequence:
         if item["kind"] == "system":
-            system_error = perform_external_system(item["action"], context, log)
+            system_error = perform_external_system(
+                item["action"], context, log, foreground_wait=entry.get("foreground_wait"))
             if system_error:
                 terminal = {"part": parts[-1] if parts else {"id_map": {}}, "code": 1, "stdout": "",
                             "stderr": f"{item['id']}: {system_error}", "receipt": None, "receipt_path": None}

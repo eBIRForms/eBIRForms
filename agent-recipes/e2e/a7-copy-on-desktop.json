@@ -5,6 +5,11 @@
  "params": [],
  "steps": [
   {
+   "id": "return-to-app",
+   "op": "system",
+   "action": "foreground"
+  },
+  {
    "id": "return-home",
    "op": "click",
    "target": "nav-home"

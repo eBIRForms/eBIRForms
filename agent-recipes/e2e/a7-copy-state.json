@@ -63,6 +63,7 @@
    "phone": "a7-copy-on-phone.json",
    "required": true,
    "accounts": "mock",
+   "foreground_wait": "tin-read",
    "windows": "a7-copy-on-windows.json"
   },
   {
@@ -79,6 +80,7 @@
    "phone": "a7-copy-waiting-phone.json",
    "required": true,
    "accounts": "mock",
+   "foreground_wait": "tin-read",
    "windows": "a7-copy-waiting-windows.json"
   },
   {

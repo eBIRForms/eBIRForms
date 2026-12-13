@@ -54,6 +54,15 @@ test("phone: each copy state says My TINs' words and shows its button; an absent
   expect(words).toMatch(/ · \d{1,2}:\d{2} [AP]M\. Until then they go to r\*\*\*@example\.com\.$/);
   expect(waiting.enabled("id:tp-copy-my-tins")).toBe(true);
 
+  const noEmail = await open(ENTRY, { ...phone, ...asking({ copy: "on", copyNoEmail: true }) });
+  await noEmail.waitFor("id:tp-copy-state");
+  expect(noEmail.texts()).toContain("Copies go to r***@example.com. The attached mail is the BIR's own, as it arrived.");
+  expect(noEmail.shows("id:tp-confirmation-email")).toBe(false);
+
+  const unknown = await open(ENTRY, { ...phone, ...asking({ copy: "unknown" }) });
+  await unknown.waitFor("id:tp-page-profile");
+  expect(unknown.shows("id:tp-copy-state")).toBe(false);
+
   const absent = await open(ENTRY, { ...phone, ...asking() });
   await absent.waitFor("id:tp-page-profile");
   expect(absent.shows("id:tp-copy-state")).toBe(false);

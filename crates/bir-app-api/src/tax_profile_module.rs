@@ -729,7 +729,7 @@ fn branch_record(branch: &ResolvedBranch) -> HostValue {
         .field(
             "copy_my_tins_url",
             if branch.copy.is_some() {
-                HostValue::Str(my_tins_url())
+                my_tins_url().map_or(HostValue::Null, HostValue::Str)
             } else {
                 HostValue::Null
             },
@@ -2803,10 +2803,12 @@ fn create_verify_tin(
     )
 }
 
-fn my_tins_url() -> String {
-    bir_core::cloud_account::configured_account()
-        .map(|server| format!("{}/tins", server.url.trim_end_matches('/')))
-        .unwrap_or_else(|_| "https://account.buwiz.com/tins".into())
+fn my_tins_url() -> Option<String> {
+    let server = bir_core::cloud_account::configured_account().ok()?;
+    bir_core::bir_submit::tins::pinned_account_url(&format!(
+        "{}/tins",
+        server.url.trim_end_matches('/')
+    ))
 }
 
 fn paper_status(error: &bir_core::bir_submit::PaperError) -> Option<u16> {
@@ -3488,7 +3490,36 @@ mod tests {
     /// (wire shape, masked hints only) and the My TINs link only with a copy.
     #[test]
     fn the_screen_copy_fields_follow_the_stored_copy_and_the_link_is_only_with_one() {
+        bir_core::test_env::with_var(
+            bir_core::cloud_account::ENV_ACCOUNT_URL,
+            Some(bir_core::bir_submit::tins::ACCOUNT_SITE),
+            screen_copy_fields_follow_the_stored_copy,
+        );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_my_tins_link_that_cannot_be_pinned_to_the_account_site_is_absent() {
+        bir_core::test_env::with_var(
+            bir_core::cloud_account::ENV_ACCOUNT_URL,
+            None::<&str>,
+            || {
+                assert!(
+                    crate::tax_profile_module::my_tins_url().is_none(),
+                    "a debug build's unconfigured localhost account is not the pinned account site"
+                );
+            },
+        );
+    }
+
+    fn screen_copy_fields_follow_the_stored_copy() {
         setup();
+        let built = crate::tax_profile_module::my_tins_url()
+            .expect("the configured account site gives a pinned My TINs link");
+        assert!(
+            bir_core::bir_submit::tins::pinned_account_url(&built).is_some(),
+            "the My TINs link is pinned to the account site exactly as a row's action_url is"
+        );
         let read = || {
             let value = ok(get_taxpayer, vec![json!(ROOT)]);
             let branches = value["branches"].as_array().unwrap().clone();
@@ -3523,10 +3554,7 @@ mod tests {
                 "current_hint": "r***@example.com"
             })
         );
-        assert_eq!(
-            head["copy_my_tins_url"].as_str(),
-            Some(crate::tax_profile_module::my_tins_url().as_str())
-        );
+        assert_eq!(head["copy_my_tins_url"].as_str(), Some(built.as_str()));
 
         with_database(|db| {
             let mut profile = db.get_profile(HEAD).unwrap().unwrap();
@@ -3659,6 +3687,7 @@ mod tests {
             details_version: None,
             details_updated_at: None,
             confirmation_email: None,
+            copy: None,
         }
     }
 

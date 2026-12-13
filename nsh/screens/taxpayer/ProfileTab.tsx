@@ -133,6 +133,7 @@ function ActivityRead(props: { s: PageState }) {
 
 function AddressRead() {
   const b = () => app.branch();
+  const copyWords = () => copySentence(b()?.copy);
   return (
     <View class="w-full">
       <FieldGrid>
@@ -153,18 +154,20 @@ function AddressRead() {
       <If when={b()?.confirmation_email}>
         <Text variant="meta" tone="fg3" testID="tp-confirmation-email-note" class="mt-2">The BIR&apos;s confirmations for this TIN&apos;s returns arrive at this address.</Text>
       </If>
-      <If when={b()?.confirmation_email ? b()?.copy : null}>
+      <If when={copyWords()}>
         <View testID="tp-copy-state" class="mt-3 gap-2">
           <Text variant="metaStrong" tone="fg2" testID="tp-copy-state-label">Copy of BIR confirmations</Text>
-          <Text variant="meta" tone="fg3" testID="tp-copy-state-words">{copySentence(b()?.copy)}</Text>
-          <View class="flex-row">
-            <AppButton
-              testID="tp-copy-my-tins"
-              label="Change on My TINs"
-              size="sm"
-              onPress={() => openAction(b()?.copy_my_tins_url ?? "")}
-            />
-          </View>
+          <Text variant="meta" tone="fg3" testID="tp-copy-state-words">{copyWords()}</Text>
+          <If when={b()?.copy_my_tins_url}>
+            <View class="flex-row">
+              <AppButton
+                testID="tp-copy-my-tins"
+                label="Change on My TINs"
+                size="sm"
+                onPress={() => openAction(b()?.copy_my_tins_url ?? "")}
+              />
+            </View>
+          </If>
         </View>
       </If>
     </View>
