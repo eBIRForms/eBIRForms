@@ -1,0 +1,52 @@
+{
+ "suite": "canvas-2200p-before-suite",
+ "target": "macos",
+ "started": "20261211-203605",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-203605",
+ "cli_version": "0.5.0",
+ "app_commit": "91a31734",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2200p",
+   "status": "pass",
+   "ms": 177,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-2200p",
+   "status": "pass",
+   "ms": 34689,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2200p-fill.json"
+  },
+  {
+   "name": "sheet-2200p",
+   "status": "pass",
+   "ms": 4718,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2200p-sheet-macos-web.json"
+  }
+ ]
+}

@@ -1,0 +1,143 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2553-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 680,
+    "y": 183
+   },
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "lit-sheets",
+   "op": "wait_until",
+   "target": "fp-highlight-0:4",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-sheets"
+   ]
+  },
+  {
+   "id": "press-lob",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 613,
+    "y": 229
+   },
+   "needs": [
+    "lit-sheets"
+   ]
+  },
+  {
+   "id": "lit-lob",
+   "op": "wait_until",
+   "target": "fp-highlight-1:2",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-lob"
+   ]
+  },
+  {
+   "id": "press-treaty",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 260,
+    "y": 330
+   },
+   "needs": [
+    "lit-lob"
+   ]
+  },
+  {
+   "id": "lit-treaty",
+   "op": "wait_until",
+   "target": "fp-fieldhighlight-radio:1:7",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-treaty"
+   ]
+  },
+  {
+   "id": "press-20b",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 632,
+    "y": 576
+   },
+   "needs": [
+    "lit-treaty"
+   ]
+  },
+  {
+   "id": "lit-20b",
+   "op": "wait_until",
+   "target": "fp-highlight-2:4",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-20b"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "lit-20b"
+   ]
+  },
+  {
+   "id": "after-off",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-off"
+   ]
+  },
+  {
+   "id": "no-box-after",
+   "op": "wait_until",
+   "target": "print-hover-box",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "after-off"
+   ]
+  }
+ ]
+}
