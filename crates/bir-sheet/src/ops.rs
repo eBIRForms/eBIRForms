@@ -129,7 +129,7 @@ pub fn text_transform(text: &TextData) -> [f64; 6] {
 
 /// One output page after the paper rule. `size_pt` is the physical paper size
 /// in y-down points, copied from the filled sheet's paper data.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct PageOps {
     pub size_pt: [f64; 2],
     pub ops: Vec<Op>,
@@ -140,7 +140,7 @@ pub struct PageOps {
 /// axis points down; `matrix` maps that system into y-down paper coordinates
 /// with the same origin direction. Page fit, page placement and element
 /// transforms are already folded into it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Op {
@@ -212,7 +212,7 @@ pub struct TextSpacing {
 /// `line_height` zero means the face's natural line height. `wrap` controls
 /// whether lines wrap inside the content box before any fill-side shrinking;
 /// `Justify` justifies every wrapped line except the last to that box width.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct TextOp {
     pub face: String,
@@ -235,6 +235,53 @@ pub struct TextOp {
     pub clip: bool,
     pub colour: String,
     pub text: String,
+}
+
+impl std::fmt::Debug for PageOps {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PageOps")
+            .field("size_pt", &self.size_pt)
+            .field("ops", &self.ops)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for Op {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Rect(op) => f.debug_tuple("Rect").field(op).finish(),
+            Self::Path(op) => f.debug_tuple("Path").field(op).finish(),
+            Self::Image(op) => f.debug_tuple("Image").field(op).finish(),
+            Self::Text(op) => f.debug_tuple("Text").field(op).finish(),
+        }
+    }
+}
+
+impl std::fmt::Debug for TextOp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TextOp")
+            .field("face", &self.face)
+            .field("size", &self.size)
+            .field("weight", &self.weight)
+            .field("italic", &self.italic)
+            .field("x", &self.x)
+            .field("box_x", &self.box_x)
+            .field("box_y", &self.box_y)
+            .field("anchor_y", &self.anchor_y)
+            .field("anchor", &self.anchor)
+            .field("pivot", &self.pivot)
+            .field("w", &self.w)
+            .field("h", &self.h)
+            .field("align", &self.align)
+            .field("matrix", &self.matrix)
+            .field("spacing", &self.spacing)
+            .field("line_height", &self.line_height)
+            .field("wrap", &self.wrap)
+            .field("clip", &self.clip)
+            .field("colour", &self.colour)
+            .field("text", &crate::model::RedactedText(&self.text))
+            .finish()
+    }
 }
 
 fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
