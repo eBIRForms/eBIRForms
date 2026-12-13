@@ -1,0 +1,11 @@
+# A4: the owner declines one ask, allows one view, and confirms one filing grant.
+click home-request-ask-1-decline
+wait_until home-request-ask-1 --absent --timeout-ms 10000 --screenshot
+click home-request-ask-2-allow-view
+wait_until home-request-ask-2 --absent --timeout-ms 10000 --screenshot
+click home-request-ask-3-allow-full
+wait_until home-request-confirm --timeout-ms 5000 --screenshot
+wait_until home-request-confirm-text --name "They can prepare and send returns for this TIN. You can remove this on account.buwiz.com." --timeout-ms 5000
+click home-request-confirm-allow
+wait_until home-request-ask-3 --absent --timeout-ms 10000 --screenshot
+wait_until home-requests --absent --timeout-ms 5000

@@ -279,7 +279,7 @@ impl Form1604eDraft {
             agent_category: Form1604eAgentCategory::Unspecified,
             top_withholding_agent: None,
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             line_of_business: profile.line_of_business.clone(),
             schedule1: Default::default(),
             schedule1_totals: Form1604eScheduleTotals::default(),
@@ -653,6 +653,9 @@ impl QueueableForm for Form1604eDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

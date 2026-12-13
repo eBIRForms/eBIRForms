@@ -1,0 +1,2 @@
+# A4 data plane: make the next ask for this TIN rate limited.
+invoke sharing.test_state tin=$tin state=limited

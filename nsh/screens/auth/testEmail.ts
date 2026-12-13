@@ -51,17 +51,16 @@ const REFUSED: Record<string, string> = {
   throttled: "Too many tries. Wait a moment and try again.",
 };
 
-/** Puts the fake email calls on `host` (the bir module); `called` hears each call's name. */
-let releaseStart: (() => void) | null = null;
-let startReleased = false;
+const heldStarts: Array<() => void> = [];
 
-/** Lets a held email-start answer go (EmailParams.hold): the fixture's release control calls it. A release before the answer is armed still counts. */
+/** Lets the held email-start answers go (EmailParams.hold): the fixture's release control calls it. A release applies to
+the starts held at that moment; a later held start waits for the next release. */
 export function releaseEmailStart(): void {
-  startReleased = true;
-  releaseStart?.();
-  releaseStart = null;
+  const held = heldStarts.splice(0);
+  for (const release of held) release();
 }
 
+/** Puts the fake email calls on `host` (the bir module); `called` hears each call's name. */
 export function fakeEmail(
   host: Record<string, unknown>,
   p: EmailParams,
@@ -72,9 +71,9 @@ export function fakeEmail(
   /** The approved sign-in status for one typed address (fixtures with more than one account). */
   accountForEmail: (email: string) => CloudAccountStatus = () => signedIn,
 ): void {
-  // Every fake starts held whatever the context: a previous fixture's release must not leak into this one.
-  startReleased = false;
-  releaseStart = null;
+  // The release state is cleared: a start still held from an earlier fixture is released, and this fixture
+  // starts with none of its own (fakes don't start held; only hold: true holds).
+  for (const release of heldStarts.splice(0)) release();
   const life = p.expiresIn ?? 300;
   let address = "";
   let wrong = 0;
@@ -104,9 +103,9 @@ export function fakeEmail(
   });
   host.cloud_account_email_start = async (email: string) => {
     called("cloud_account_email_start");
-    // hold: the answer waits until the test has seen the busy label and released it. Armed first, so a release
-    // pressed the instant the busy label shows never slips past it; a release before the arming still counts.
-    const held = p.hold && !startReleased ? new Promise<void>((resolve) => { releaseStart = resolve; }) : null;
+    // hold: the answer waits until the test has seen the busy label and released it. Armed first, so the start
+    // is in the held list before the busy label can show and the release press never slips past it.
+    const held = p.hold ? new Promise<void>((resolve) => { heldStarts.push(resolve); }) : null;
     // A moment, so the button's spinner can be seen.
     await new Promise((resolve) => setTimeout(resolve, p.slow ? 4000 : 300));
     if (held) await held;

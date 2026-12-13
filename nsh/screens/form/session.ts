@@ -35,6 +35,7 @@ import {
   type ScreenFormSamplePeriod,
   type ScreenFormStatus,
   type SendState,
+  type TinStatusRow,
 } from "../../bir";
 import { refreshTins, tinKeyParts } from "../taxpayer/tins";
 import { errorText } from "../../lib/errors";
@@ -281,7 +282,7 @@ export type Overlay =
   | { kind: "removal"; message: string }
   | { kind: "existing"; existing: ScreenFormExisting }
   | { kind: "queue-confirm"; warns: string[] }
-  | { kind: "tin-blocked"; row: { state: string; message: string | null; action_url: string | null; test_only: boolean; stale: boolean; fetched_at: number } }
+  | { kind: "tin-blocked"; row: TinStatusRow }
   | { kind: "resolve-confirm"; answer: "received" | "not_received"; question: string; button: string }
   | { kind: "profile-ask"; ask: ProfileAsk }
   | { kind: "sample-period"; parts: { key: string; part: ScreenFormPeriodPart["part"]; quarter: number | null; value: string }[]; error: string };
@@ -500,6 +501,19 @@ function sameNumber(a: string, b: string): boolean {
 /** The pages open now (flushNow saves them all). */
 const live = new Set<FormSession>();
 
+/**
+ * Counts the room closings the shell has run (the account gate closing, a sign-out): a save started before one must
+ * never write after it, whether the close won the race or the room a re-sign-in opened is the one it would land in.
+ * The shell bumps it where its own session generation moves; savePendingNow compares it after every await.
+ */
+let roomGeneration = 0;
+export function roomGenerationNow(): number {
+  return roomGeneration;
+}
+export function bumpRoomGeneration(): void {
+  roomGeneration += 1;
+}
+
 /** What flushing every live form did. */
 export interface FlushNowResult {
   ok: boolean;
@@ -512,6 +526,22 @@ export async function flushNowDetailed(): Promise<FlushNowResult> {
   const done = await Promise.all(
     [...live].map(async (s) => {
       const ok = await s.flushNow();
+      return { ok, failure: s.flushFailure() };
+    }),
+  );
+  return { ok: done.every((s) => s.ok), failures: done.flatMap((s) => (s.failure ? [s.failure] : [])) };
+}
+
+/**
+ * Every open form page: read the focused box's pending text without taking the keys out of it, then run the normal
+ * pending-edit save path. That path covers only the text read before the acknowledgement; later keystrokes can meet the
+ * closed room, and a form whose finish() declines the save (for example an unsaved amendment or an incomplete sample)
+ * has no saved-text guarantee.
+ */
+export async function saveNowDetailed(): Promise<FlushNowResult> {
+  const done = await Promise.all(
+    [...live].map(async (s) => {
+      const ok = await s.savePendingNow();
       return { ok, failure: s.flushFailure() };
     }),
   );
@@ -990,6 +1020,21 @@ export class FormSession {
     else this.leavers.delete(k);
   }
   private leavers = new Map<string, () => void>();
+
+  /** How amount box k reports the text it is focused in without leaving it (the server-ending save). */
+  registerRead(k: string, read: (() => void) | null) {
+    if (read) this.readers.set(k, read);
+    else this.readers.delete(k);
+  }
+  private readers = new Map<string, () => void>();
+
+  /** The focused amount's pending text enters the staged edits without its box leaving focus. */
+  readFocusedNow() {
+    const held = this.st.focusKey;
+    const kind = held ? this.kindOf.get(held) : undefined;
+    if (!held || !NUMBER_KINDS.has(kind ?? "")) return;
+    this.readers.get(held)?.();
+  }
 
   /**
    * F1: the focused amount box leaves now. flushNow (before quit or navigation) and dispose save in the same turn, where a blur would
@@ -4452,9 +4497,9 @@ export class FormSession {
   private queueGateBusySig = signal(false);
 
   private queueNow(pressSeq: number) {
-    // D2: Queue asks the account first (max_age 0). A fresh, complete list naming this TIN and branch as not activated
-    // stops Queue on a sheet and queues nothing; a stale, incomplete or unreadable list (the read threw included) goes
-    // ahead as today. The read is this call's own answer, never a kept one.
+    // D2: Queue asks the account first (max_age 0). A fresh, complete list whose row for this TIN and branch says it
+    // cannot send stops Queue on a sheet and queues nothing; a stale, incomplete or unreadable list (the read threw
+    // included) goes ahead as today. The read is this call's own answer, never a kept one.
     if (this.queueGateBusySig() || this.disposed) return;
     this.queueGateBusySig.set(true);
     if (this.st.queueDropNote) {
@@ -4470,12 +4515,12 @@ export class FormSession {
     const [tinRoot, branch] = tinKeyParts(pressed.tin);
     // What the press checked is the draft as it then was; an edit during the account read is not in it.
     void (async () => {
-      let blocked: { state: string; message: string | null; action_url: string | null; test_only: boolean; stale: boolean; fetched_at: number } | null = null;
+      let blocked: TinStatusRow | null = null;
       try {
         const answer = await refreshTins(0);
         if (answer && !answer.stale && answer.complete) {
           const row = answer.rows.find((r) => r.tin_root === tinRoot && r.branch === branch);
-          if (row && row.state !== "activated") blocked = row;
+          if (row && !row.can_send) blocked = row;
         }
       } finally {
         this.queueGateBusySig.set(false);
@@ -5322,6 +5367,46 @@ export class FormSession {
     this.leaveFocusedNow(true);
     const failed = this.finish();
     this.syncPreviewNow();
+    this.publish();
+    if (failed) this.toast(failed, "triangle-alert");
+    this.leaveSaid = failed;
+    return !failed;
+  }
+
+  /** The focused amount is read with the keys still in its box, then the normal save path is attempted without cutting typing off. */
+  async savePendingNow(): Promise<boolean> {
+    if (this.disposed) return true;
+    const generation = roomGenerationNow();
+    const token = this.token;
+    // A close that lands while the save waits makes every later step a no-op: the writes inside finish() are the
+    // room's, and a room that ended (or this page's own dispose) must never see them. finish() itself is one
+    // synchronous turn, so the check before it covers every host write it makes.
+    const stale = () => this.disposed || token !== this.token || roomGenerationNow() !== generation;
+    // A save the staleness check stops is not a save: with typed edits still unwritten it answers false and says
+    // so — the close or reopen that moved on must never read as the room holding them. True only when nothing was
+    // pending, because then nothing is dropped.
+    const dropped = (): boolean => {
+      // What a focused amount box holds is unsaved typing too: the box keeps its keys until it is read, so a save
+      // dropped with a number box focused may lose digits the session never staged. Nothing is read or staged here
+      // — the room may already be another's — a focused number box is itself the evidence.
+      const heldKey = this.st.focusKey;
+      const heldKind = heldKey ? this.kindOf.get(heldKey) : undefined;
+      const typingInBox = heldKey !== undefined && NUMBER_KINDS.has(heldKind ?? "");
+      if (!typingInBox && !Object.keys(this.st.pending).length && !this.st.dirty) return false;
+      const said = "The session moved on before the last edit could be saved.";
+      this.toast(said, "triangle-alert");
+      this.leaveSaid = said;
+      return true;
+    };
+    if (this.reopening || this.st.loading) await this.ready();
+    if (stale()) return !dropped();
+    if (this.reopening) await this.idle();
+    if (stale()) return !dropped();
+    this.readFocusedNow();
+    if (stale()) return !dropped();
+    const failed = this.finish();
+    this.syncPreviewNow();
+    if (stale()) return !dropped();
     this.publish();
     if (failed) this.toast(failed, "triangle-alert");
     this.leaveSaid = failed;

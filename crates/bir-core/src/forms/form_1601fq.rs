@@ -769,7 +769,7 @@ impl Form1601FqDraft {
             zip_code: profile.zip_code.clone(),
             contact_number: profile.phone.clone(),
             category: None,
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_relief: None,
             schedule: Vec::new(),
             total_other_tax_withheld: 0.0,
@@ -1678,6 +1678,9 @@ impl QueueableForm for Form1601FqDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();
