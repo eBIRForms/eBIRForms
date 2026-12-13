@@ -28,7 +28,7 @@ test("every built three-part date is registered; the 1600WP range ends are one-d
       registered++;
     }
   }
-  expect(ranges).toBe(6);
+  expect(ranges).toBe(7);
   expect(registered).toBeGreaterThan(19);
 });
 

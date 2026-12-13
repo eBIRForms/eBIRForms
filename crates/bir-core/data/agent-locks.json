@@ -1119,6 +1119,18 @@
       }
     ]
   },
+  "2307-v2018": {
+    "host_written": [
+      "frm2307:txtPeriodFromDay",
+      "frm2307:txtPeriodFromMonth",
+      "frm2307:txtPeriodFromYear",
+      "frm2307:txtPeriodToDay",
+      "frm2307:txtPeriodToMonth",
+      "frm2307:txtPeriodToYear"
+    ],
+    "occurrence_aliases": {},
+    "penalty_groups": []
+  },
   "2550m-v2007": {
     "host_written": [
       "frm2550m:txtAmountSales1",
