@@ -165,6 +165,52 @@ fn money_join_targets_carry_writer_key_metadata() {
 }
 
 #[test]
+fn writer_right_aligned_amounts_carry_print_value_padding() {
+    let (data, _) = converted("1600-pt-2018");
+    let cells: BTreeMap<_, _> = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let amount = cells["p2c19"].inputs.first().expect("amount input");
+    assert_eq!(amount.inset[1], 2.48, "right value inset includes 2 pt");
+    let rate = cells["p2c20"].inputs.first().expect("rate input");
+    assert_eq!(rate.inset[1], 0.48, "centred rates are not right padded");
+
+    let (decimal_data, _) = converted("0605-1999");
+    let decimal_cells: BTreeMap<_, _> = decimal_data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let decimal = decimal_cells["p1c56"].inputs.first().expect("decimal input");
+    assert_eq!(
+        decimal.inset[1], 1.75,
+        "preprinted-decimal peso values use 1 pt"
+    );
+
+    let (text_data, _) = converted("2307-2018");
+    let text_cells: BTreeMap<_, _> = text_data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    let description = text_cells["p1c34"].inputs.first().expect("description input");
+    assert_eq!(
+        description.inset[1], 0.96,
+        "description text is not numeric padding"
+    );
+    let month_amount = text_cells["p1c195"].inputs.first().expect("month amount input");
+    assert_eq!(month_amount.inset[1], 2.96, "month amount columns are numeric");
+}
+
+#[test]
 fn repeated_money_targets_keep_the_first_and_repeat_boxes() {
     for (slug, writer_key, first, repeat) in [
         (
