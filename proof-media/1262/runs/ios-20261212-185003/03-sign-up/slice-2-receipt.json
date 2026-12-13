@@ -1,0 +1,205 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-sign-up-phone",
+  "fingerprint": "fnv1a64:0e9b8229f40bdfe7",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s5z",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5300
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2826
+    },
+    {
+      "id": "s7a",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s7s",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 716
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1836
+    },
+    {
+      "id": "s8e",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 701
+    },
+    {
+      "id": "s8f",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 829
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "s9b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 849
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 863,
+      "screenshot": {
+        "path": "$HOME/jobs/1262/evidence/run1/03-sign-up/slice-2-shots/013-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 12
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 806
+    },
+    {
+      "id": "s13a",
+      "ok": true,
+      "elapsed_ms": 11
+    },
+    {
+      "id": "s13b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 708
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1732
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1681
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 886,
+      "screenshot": {
+        "path": "$HOME/jobs/1262/evidence/run1/03-sign-up/slice-2-shots/022-s18.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "keyboard-enter",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 864
+    },
+    {
+      "id": "s19x",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1024
+    },
+    {
+      "id": "s19y",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1119,
+      "screenshot": {
+        "path": "$HOME/jobs/1262/evidence/run1/03-sign-up/slice-2-shots/027-s20.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "elapsed_ms": 124,
+      "screenshot": {
+        "path": "$HOME/jobs/1262/evidence/run1/03-sign-up/slice-2-shots/028-s21.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "elapsed_ms": 7
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/jobs/1262/evidence/run1/03-sign-up/slice-2-shots/013-s11.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/jobs/1262/evidence/run1/03-sign-up/slice-2-shots/022-s18.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/jobs/1262/evidence/run1/03-sign-up/slice-2-shots/027-s20.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/jobs/1262/evidence/run1/03-sign-up/slice-2-shots/028-s21.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 22974
+}
