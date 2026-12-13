@@ -85,6 +85,10 @@ impl AccountConfirmationSessionBinding {
 
 static FEED_SYNC_FLIGHT: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// One feed check reads at most this many pages. A longer first walk keeps its
+/// cursor and continues on the next check instead of monopolizing the room.
+const CONFIRMATION_FEED_PAGE_LIMIT: usize = 50;
+
 fn lock_database(
     db: &Arc<Mutex<Database>>,
 ) -> Result<std::sync::MutexGuard<'_, Database>, DbError> {
@@ -267,6 +271,10 @@ pub(crate) async fn sync_account_confirmations_with(
     let mut completed = false;
     let mut rate_limit: Option<Option<i64>> = None;
     let mut failure: Option<String> = None;
+    let mut seen_cursors = std::collections::HashSet::new();
+    if let Some(cursor) = cursor.clone() {
+        seen_cursors.insert(cursor);
+    }
 
     loop {
         match reader.confirmations_page(cursor.as_deref()).await {
@@ -287,8 +295,17 @@ pub(crate) async fn sync_account_confirmations_with(
                     page.confirmations.iter().any(|item| item.stored_at < floor)
                 });
                 let next = page.next_cursor.clone();
-                let done = next.is_none() || reached_floor;
-                let newest_stored_at = if done {
+                let repeated_cursor = next
+                    .as_ref()
+                    .is_some_and(|next| seen_cursors.contains(next));
+                if let Some(next) = &next {
+                    seen_cursors.insert(next.clone());
+                }
+                let finished_walk = next.is_none() || reached_floor;
+                let hit_page_cap =
+                    !finished_walk && !repeated_cursor && pages >= CONFIRMATION_FEED_PAGE_LIMIT;
+                let clear_walk = finished_walk || repeated_cursor;
+                let newest_stored_at = if finished_walk {
                     match (completed_newest, walk_max) {
                         (Some(old), Some(seen)) => Some(old.max(seen)),
                         (Some(old), None) => Some(old),
@@ -301,15 +318,15 @@ pub(crate) async fn sync_account_confirmations_with(
                     server_url: server_url.to_owned(),
                     account_key: account_key.to_owned(),
                     newest_stored_at,
-                    last_completed_at: if done {
+                    last_completed_at: if finished_walk {
                         Some(chrono::Utc::now().to_rfc3339())
                     } else {
                         previous_completed_at.clone()
                     },
-                    walk_in_progress: !done,
-                    walk_cursor: if done { None } else { next.clone() },
-                    walk_floor_stored_at: floor,
-                    walk_max_stored_at: walk_max,
+                    walk_in_progress: !clear_walk,
+                    walk_cursor: if clear_walk { None } else { next.clone() },
+                    walk_floor_stored_at: if repeated_cursor { None } else { floor },
+                    walk_max_stored_at: if repeated_cursor { None } else { walk_max },
                     retry_after_unix: None,
                 };
                 let write = lock_database(&db).and_then(|guard| {
@@ -319,8 +336,16 @@ pub(crate) async fn sync_account_confirmations_with(
                     failure = Some(error.to_string());
                     break;
                 }
-                if done {
+                if finished_walk {
                     completed = true;
+                    break;
+                }
+                if repeated_cursor {
+                    failure = Some("the account server repeated a confirmation feed cursor".into());
+                    break;
+                }
+                if hit_page_cap {
+                    failure = Some("the confirmation feed walk reached its page cap".into());
                     break;
                 }
                 cursor = next;
@@ -407,30 +432,33 @@ mod tests {
         calls: Mutex<Vec<Option<String>>>,
     }
 
+    fn account_tins(with_address: bool) -> bir_submit::AccountTins {
+        let confirmation_email = with_address
+            .then(|| serde_json::Value::String("123456788@buwiz.com".into()))
+            .unwrap_or(serde_json::Value::Null);
+        bir_submit::AccountTins::parse(
+            &serde_json::json!({
+                "include": "all",
+                "profiles": [{
+                    "id": "profile-1",
+                    "tin": "123456788",
+                    "registered_name": "Fixture Corp",
+                    "status": "approved",
+                    "can_send": true,
+                    "confirmation_email": confirmation_email,
+                }]
+            }),
+            1,
+        )
+    }
+
     impl FakeFeed {
         fn new(
             with_address: bool,
             answers: Vec<Result<bir_submit::BirConfirmationPage, bir_submit::ClientError>>,
         ) -> Self {
-            let confirmation_email = with_address
-                .then(|| serde_json::Value::String("123456788@buwiz.com".into()))
-                .unwrap_or(serde_json::Value::Null);
-            let tins = bir_submit::AccountTins::parse(
-                &serde_json::json!({
-                    "include": "all",
-                    "profiles": [{
-                        "id": "profile-1",
-                        "tin": "123456788",
-                        "registered_name": "Fixture Corp",
-                        "status": "approved",
-                        "can_send": true,
-                        "confirmation_email": confirmation_email,
-                    }]
-                }),
-                1,
-            );
             Self {
-                tins,
+                tins: account_tins(with_address),
                 answers: Mutex::new(answers.into()),
                 calls: Mutex::new(Vec::new()),
             }
@@ -459,6 +487,27 @@ mod tests {
                             skipped: 0,
                         })
                     })
+            })
+        }
+    }
+
+    struct RepeatingEmptyFeed {
+        tins: bir_submit::AccountTins,
+        calls: Mutex<Vec<Option<String>>>,
+    }
+
+    impl ConfirmationFeedReader for RepeatingEmptyFeed {
+        fn account_tins<'a>(&'a self) -> TinsFuture<'a> {
+            Box::pin(async move { Ok(self.tins.clone()) })
+        }
+
+        fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a> {
+            Box::pin(async move {
+                self.calls
+                    .lock()
+                    .expect("calls")
+                    .push(cursor.map(str::to_owned));
+                Ok(page(Vec::new(), Some(cursor.unwrap_or("cursor-one"))))
             })
         }
     }
@@ -498,7 +547,7 @@ mod tests {
     }
 
     async fn sync(
-        reader: &FakeFeed,
+        reader: &dyn ConfirmationFeedReader,
         db: Arc<Mutex<Database>>,
         cause: AccountConfirmationSyncCause,
     ) -> AccountConfirmationSyncOutcome {
@@ -596,6 +645,71 @@ mod tests {
                 .expect("item")
                 .is_some()
         );
+    }
+
+    #[tokio::test]
+    async fn a_repeated_empty_page_cursor_ends_the_walk() {
+        let reader = RepeatingEmptyFeed {
+            tins: account_tins(true),
+            calls: Mutex::new(Vec::new()),
+        };
+        let db = db_handle();
+        let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::Failed(error) = outcome else {
+            panic!("a repeated cursor is a server failure, not a completed walk: {outcome:?}");
+        };
+        assert!(
+            error.contains("repeated a confirmation feed cursor"),
+            "{error}"
+        );
+        assert_eq!(
+            *reader.calls.lock().expect("calls"),
+            vec![None, Some("cursor-one".to_owned())]
+        );
+        let guard = db.lock().expect("database");
+        let state = guard
+            .account_confirmation_feed_state("https://account.example", "user-1")
+            .expect("state")
+            .expect("saved state");
+        assert!(!state.walk_in_progress);
+        assert_eq!(state.walk_cursor, None);
+    }
+
+    #[tokio::test]
+    async fn the_page_cap_stops_one_check_and_the_next_check_resumes() {
+        let mut answers = Vec::new();
+        for index in 0..CONFIRMATION_FEED_PAGE_LIMIT {
+            let cursor = format!("cursor-{index}");
+            answers.push(Ok(page(
+                vec![item(&format!("item-{index}"), 10_000 - index as i64)],
+                Some(&cursor),
+            )));
+        }
+        answers.push(Ok(page(vec![item("last", 9_000)], None)));
+        let reader = FakeFeed::new(true, answers);
+        let db = db_handle();
+        let first = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::Failed(error) = first else {
+            panic!("the capped walk should stop unfinished: {first:?}");
+        };
+        assert!(error.contains("page cap"), "{error}");
+        assert_eq!(reader.calls.lock().expect("calls").len(), 50);
+        {
+            let guard = db.lock().expect("database");
+            let state = guard
+                .account_confirmation_feed_state("https://account.example", "user-1")
+                .expect("state")
+                .expect("saved state");
+            assert!(state.walk_in_progress);
+            assert_eq!(state.walk_cursor.as_deref(), Some("cursor-49"));
+        }
+
+        let second = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(
+            matches!(second, AccountConfirmationSyncOutcome::Synced { .. }),
+            "{second:?}"
+        );
+        assert_eq!(reader.calls.lock().expect("calls").len(), 51);
     }
 
     #[tokio::test]
