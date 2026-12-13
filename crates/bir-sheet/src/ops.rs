@@ -204,10 +204,11 @@ pub struct TextSpacing {
 /// Positive `w` and `h` are the horizontal-alignment and layout box in the
 /// untransformed source frame. When `clip` is true, glyphs outside that box are
 /// clipped after horizontal alignment and wrapping, then the clip is
-/// transformed with the run. `box_y` is the box's untransformed top, carried
-/// separately from `anchor_y` so baseline-anchored boxed text can still be
-/// clipped. Width and height are either positive together or zero together; a
-/// zero box is valid only for unclipped captions.
+/// transformed with the run. `box_x` and `box_y` are the box's untransformed
+/// left and top, carried separately from the alignment anchor and `anchor_y`
+/// so every boxed run can still be clipped. Width and height are either
+/// positive together or zero together; a zero box is valid for any unclipped
+/// run.
 /// `line_height` zero means the face's natural line height. `wrap` controls
 /// whether lines wrap inside the content box before any fill-side shrinking;
 /// `Justify` justifies every wrapped line except the last to that box width.
@@ -219,6 +220,7 @@ pub struct TextOp {
     pub weight: u16,
     pub italic: bool,
     pub x: f64,
+    pub box_x: f64,
     pub box_y: f64,
     pub anchor_y: f64,
     pub anchor: TextAnchor,
@@ -246,6 +248,7 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
             TextAlign::Center => text.x + text.w / 2.0,
             TextAlign::Right => text.x + text.w,
         },
+        box_x: text.x,
         box_y: text.y,
         anchor_y: text.anchor_y,
         anchor: text.anchor,

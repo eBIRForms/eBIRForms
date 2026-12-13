@@ -198,6 +198,7 @@ fn tiny_sheet_lays_out_to_known_ops() {
     assert_eq!(caption_op.face, "Arimo");
     assert_eq!(caption_op.size, 8.0);
     assert_eq!(caption_op.x, 20.0);
+    assert_eq!(caption_op.box_x, 20.0);
     assert_eq!(caption_op.box_y, 30.0);
     assert!(!caption_op.clip);
     assert_eq!(caption_op.anchor_y, 38.0);
@@ -223,6 +224,7 @@ fn tiny_sheet_lays_out_to_known_ops() {
     assert_eq!(value.text, "JUANA");
     assert_eq!(value.size, 7.5);
     assert_eq!(value.x, 90.0);
+    assert_eq!(value.box_x, 41.0);
     assert_eq!(value.box_y, 51.0);
     assert!(value.clip);
     assert_eq!(value.anchor_y, 56.0);
@@ -739,6 +741,85 @@ fn baseline_boxed_run_carries_box_top_and_clip_validation_errors() {
 }
 
 #[test]
+fn text_ops_carry_box_left_and_painters_clip_the_transformed_box() {
+    let mut filled = filled_tiny();
+    let base = value_run();
+    filled.papers[0].pages[0].cells[0].runs.clear();
+    for align in [TextAlign::Left, TextAlign::Center, TextAlign::Right] {
+        let mut text = base.clone();
+        text.align = align;
+        filled.papers[0].pages[0].cells[0].runs.push(FilledTextRun {
+            input_id: None,
+            slot_index: None,
+            text,
+        });
+    }
+    let pages = layout(&filled).expect("layout");
+    let texts: Vec<&TextOp> = pages[0]
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Text(text) if text.text == "JUANA" => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts.len(), 3);
+    assert_eq!(texts[0].x, 41.0);
+    assert_eq!(texts[1].x, 90.0);
+    assert_eq!(texts[2].x, 139.0);
+    assert!(texts.iter().all(|op| op.box_x == 41.0 && op.box_y == 51.0));
+
+    #[derive(Default)]
+    struct ClipSeen(Vec<(f64, f64, f64, f64)>);
+    impl Painter for ClipSeen {
+        type Error = Infallible;
+        fn rect(&mut self, _: &RectOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn path(&mut self, _: &PathOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn image(&mut self, _: &ImageOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn text(&mut self, op: &TextOp) -> Result<(), Self::Error> {
+            if op.clip && op.text == "JUANA" {
+                let point = |x: f64, y: f64| {
+                    (
+                        op.matrix[0] * x + op.matrix[2] * y + op.matrix[4],
+                        op.matrix[1] * x + op.matrix[3] * y + op.matrix[5],
+                    )
+                };
+                let left_top = point(op.box_x, op.box_y);
+                let right_bottom = point(op.box_x + op.w, op.box_y + op.h);
+                self.0
+                    .push((left_top.0, left_top.1, right_bottom.0, right_bottom.1));
+            }
+            Ok(())
+        }
+    }
+
+    let mut painter = ClipSeen::default();
+    paint(&pages, &mut painter).expect("paint");
+    assert_eq!(painter.0.len(), 3);
+    for clip in painter.0 {
+        assert_eq!(clip, (30.5, 35.5, 79.5, 40.5));
+    }
+}
+
+#[test]
+fn clipped_baseline_anchor_must_stay_inside_the_box() {
+    for bad_y in [50.99, 61.01] {
+        let mut invalid = filled_tiny();
+        let text = &mut invalid.papers[0].pages[0].cells[0].runs[0].text;
+        text.anchor = TextAnchor::Baseline;
+        text.anchor_y = bad_y;
+        let error = layout(&invalid).expect_err("baseline outside the clip box");
+        assert!(matches!(error, SheetDataError::Validation(_)));
+    }
+}
+
+#[test]
 fn unclipped_centred_text_uses_its_layout_box_and_justify_stays_left() {
     let pages = layout(&filled_with_strips()).expect("strip layout");
     let Op::Text(strip) = pages[0].ops.last().expect("strip text op") else {
@@ -837,6 +918,18 @@ fn field_kind_agrees_with_comb_slots_and_inputs() {
         error.contains("comb geometry requires comb field_kind"),
         "{error}"
     );
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells.push(comb_cell());
+    sheet.papers[0].pages[0].cells[1].inputs.push(InputData {
+        id: "direct-comb-input".to_owned(),
+        name: "tin".to_owned(),
+        max_length: Some(1),
+        inset: [0.0, 0.0, 0.0, 0.0],
+        style: input_style(),
+    });
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("not direct inputs"), "{error}");
 }
 
 #[test]
@@ -848,8 +941,46 @@ fn middle_anchor_must_be_the_vertical_midpoint() {
 
     let mut sheet = valid;
     sheet.papers[0].pages[0].captions[0].anchor_y += 0.02;
+    SheetData::from_json(&sheet.to_json().expect("serialize"))
+        .expect("the 0.02 point middle-anchor tolerance is inclusive");
+
+    sheet.papers[0].pages[0].captions[0].anchor_y += 0.01;
     let error = expect_sheet_validation_error(&sheet);
     assert!(error.contains("vertical midpoint"), "{error}");
+}
+
+#[test]
+fn flow_strip_transformed_bounds_are_validated_for_pages_and_overlays() {
+    let mut filled = filled_with_strips();
+    FilledSheet::from_json(&serde_json::to_string(&filled).expect("serialize"))
+        .expect("fixture strips fit the paper");
+
+    filled.papers[0].strips[0].transform = [1.0, 0.0, 0.0, 1.0, 1.0, 0.0];
+    filled.papers[0].strips[1].transform = IDENTITY_MATRIX;
+    let error = filled
+        .validate()
+        .expect_err("both strip placements must fit the paper");
+    let SheetDataError::Validation(error) = error else {
+        panic!("expected validation error")
+    };
+    assert!(error.contains("strips[0]"), "{error}");
+    assert!(error.contains("strips[1]"), "{error}");
+}
+
+#[test]
+fn singular_transforms_are_rejected() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].transform = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("singular"), "{error}");
+}
+
+#[test]
+fn non_numeric_transform_entries_are_validation_errors() {
+    let mut value = serde_json::to_value(tiny_sheet()).expect("sheet value");
+    value["papers"][0]["pages"][0]["transform"][0] = Value::from("bad");
+    let error = SheetData::from_json(&value.to_string()).expect_err("non-numeric transform");
+    assert!(matches!(error, SheetDataError::Validation(_)), "{error:?}");
 }
 
 #[test]
@@ -960,6 +1091,31 @@ fn sheet_schema_matches_serde_and_committed_sheets() {
     let mut bad = value.clone();
     bad["papers"][0]["content_bottom"] = Value::from(-0.1);
     reject_both(&bad, "negative content_bottom");
+    let mut bad = value.clone();
+    bad["papers"][0]["pages"][0]["captions"][0]["w"] = Value::from(10.0);
+    bad["papers"][0]["pages"][0]["captions"][0]["h"] = Value::from(0.0);
+    reject_both(&bad, "a half-zero text box");
+    let mut bad = value.clone();
+    bad["papers"][0]["pages"][0]["captions"][0]["w"] = Value::from(10.0);
+    bad["papers"][0]["pages"][0]["captions"][0]
+        .as_object_mut()
+        .expect("caption object")
+        .remove("h");
+    reject_both(&bad, "a positive width with height defaulted to zero");
+    let mut bad = value.clone();
+    bad["papers"][0]["pages"][0]["captions"][0]["clip"] = Value::from(true);
+    reject_both(&bad, "clipped text without a box");
+    let mut bad = value.clone();
+    bad["papers"][0]["pages"][0]["captions"][0]["anchor"] = Value::from("middle");
+    bad["papers"][0]["pages"][0]["captions"][0]["anchor_y"] = Value::from(0.0);
+    reject_both(&bad, "middle-anchored text without a box");
+    let mut bad = value.clone();
+    bad["papers"][0]["flow"] = Value::from(true);
+    bad["papers"][0]["content_bottom"] = Value::from(0.0);
+    reject_both(&bad, "flow without a positive content bottom");
+    let mut bad = value.clone();
+    bad["writer_cells"]["joins"][0]["html_ids"][0] = Value::from("");
+    reject_both(&bad, "an empty html_ids target");
 
     let mut bad = value.clone();
     bad["papers"][0]["pages"][0]["captions"][0]["mid_y"] = Value::from(1.0);
