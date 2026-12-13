@@ -6,6 +6,7 @@
 
 mod model;
 mod ops;
+pub mod pdf;
 
 pub use model::*;
 pub use ops::*;
