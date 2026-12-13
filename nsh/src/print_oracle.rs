@@ -536,11 +536,8 @@ fn js_unescape_official(text: &str) -> String {
     out
 }
 
-fn sample_2307() -> OracleSample {
-    use bir_core::forms::form_2307::{Form2307Draft, Form2307Row, Form2307Signatory};
-    use bir_core::profile::TaxpayerProfile;
-
-    let profile: TaxpayerProfile = serde_json::from_value(serde_json::json!({
+fn dummy_profile(form_code: &str, taxpayer_type: &str) -> bir_core::profile::TaxpayerProfile {
+    serde_json::from_value(serde_json::json!({
         "id": null,
         "full_name": "Sample Dummy Taxpayer",
         "tin": {
@@ -555,8 +552,8 @@ fn sample_2307() -> OracleSample {
         "zip_code": "1100",
         "phone": "09170000000",
         "email": "sample.taxpayer@example.com",
-        "default_form_type": "2307",
-        "taxpayer_type": "Individual",
+        "default_form_type": form_code,
+        "taxpayer_type": taxpayer_type,
         "business_start_date": "2020-01-15",
         "tax_elections": [{
             "taxable_year": 2025,
@@ -565,7 +562,113 @@ fn sample_2307() -> OracleSample {
             "source_form": "sample"
         }]
     }))
-    .expect("dummy profile must deserialize");
+    .expect("dummy profile must deserialize")
+}
+
+fn sample_taxpayer_type(form_code: &str) -> &'static str {
+    match form_code {
+        "0605" | "1700" | "1701" | "1701A" | "1701MS" | "1701Q" | "1706" | "1707" | "1707A"
+        | "1800" | "2307" | "2551Q" => "Individual",
+        "1801" => "Estate",
+        _ => "Corporation",
+    }
+}
+
+fn sample_year_period(sample: &OracleSample) -> (u16, u8) {
+    let suffix = sample
+        .stem
+        .split_once('-')
+        .map(|(_, suffix)| suffix)
+        .unwrap_or_default();
+    let digit_len = suffix
+        .bytes()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    let digits = &suffix[..digit_len];
+    let quarter = suffix[digit_len..]
+        .strip_prefix('Q')
+        .and_then(|quarter| quarter.parse::<u8>().ok());
+    let year_digits = if quarter.is_some() {
+        digits
+    } else if digits.len() >= 8 {
+        &digits[4..8]
+    } else if digits.len() == 6 {
+        &digits[2..6]
+    } else {
+        digits
+    };
+    let year = if year_digits.len() == 4 {
+        year_digits.parse::<u16>().unwrap_or(2025)
+    } else if year_digits.len() == 2 {
+        2000 + year_digits.parse::<u16>().unwrap_or(25)
+    } else {
+        2025
+    };
+    if let Some(quarter) = quarter {
+        return (year, quarter);
+    }
+    let entry_numbered = matches!(
+        sample.form_code.as_str(),
+        "0605" | "1606" | "1706" | "1707" | "1707A" | "1800" | "1801" | "2000OT" | "2307" | "2552"
+    );
+    if entry_numbered {
+        return (year, 1);
+    }
+    let annual = matches!(
+        sample.form_code.as_str(),
+        "1604C"
+            | "1604E"
+            | "1604F"
+            | "1700"
+            | "1701"
+            | "1701A"
+            | "1701MS"
+            | "1702EX"
+            | "1702MX"
+            | "1702RT"
+    );
+    if annual {
+        return (year, 0);
+    }
+    let month = digits[..2].parse::<u8>().unwrap_or(1).clamp(1, 12);
+    (year, month)
+}
+
+/// Today's real Print-button document for one oracle sample.
+pub fn real_print_document(
+    db: &bir_core::db::Database,
+    sample: &OracleSample,
+) -> Result<bir_app_api::screen_form_module::OfficialPrintDocument, String> {
+    let kind = bir_core::forms::agent::AgentFormKind::from_code(&sample.form_code)
+        .ok_or_else(|| format!("{} names unknown form {}", sample.stem, sample.form_code))?;
+    if sample.form_code == "2307" {
+        let draft = serde_json::to_value(draft_2307()).map_err(|error| error.to_string())?;
+        return bir_app_api::screen_form_module::print_document_for_draft(
+            db,
+            kind,
+            &draft,
+            bir_app_api::screen_form_module::OfficialPrintImportReport {
+                importer: "pinned 2307 certificate fixture".to_string(),
+                applied_keys: Vec::new(),
+                skipped_keys: BTreeMap::new(),
+                refused_keys: BTreeMap::new(),
+                normalized_enrollment_metadata: false,
+                importer_error: None,
+            },
+        );
+    }
+    let path = PathBuf::from(SAMPLE_DIR).join(format!("{}.official.xml", sample.stem));
+    let xml = std::fs::read_to_string(&path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let profile = dummy_profile(&sample.form_code, sample_taxpayer_type(&sample.form_code));
+    let (year, period) = sample_year_period(sample);
+    bir_app_api::screen_form_module::official_print_document(db, kind, &profile, year, period, &xml)
+}
+
+fn draft_2307() -> bir_core::forms::form_2307::Form2307Draft {
+    use bir_core::forms::form_2307::{Form2307Draft, Form2307Row, Form2307Signatory};
+
+    let profile = dummy_profile("2307", "Individual");
     let mut draft = Form2307Draft::new_from_profile(&profile, 2025, 1);
     draft.lifecycle.created_at = "2025-12-01T01:02:03+00:00".into();
     draft.payee_tin1 = "222".into();
@@ -604,6 +707,11 @@ fn sample_2307() -> OracleSample {
         tax_agent_date_of_expiry: "02/20/2028".into(),
     };
     draft.recompute();
+    draft
+}
+
+fn sample_2307() -> OracleSample {
+    let draft = draft_2307();
     OracleSample {
         stem: "2307-2025Q1".to_owned(),
         form_code: "2307".to_owned(),
@@ -654,6 +762,40 @@ mod tests {
                 sample.stem
             );
         }
+    }
+
+    #[test]
+    fn real_print_documents_use_print_formatting_and_expose_unmapped_rows() {
+        let db = bir_core::db::Database::open_ephemeral().expect("scratch database");
+        let samples = samples().expect("samples");
+        let document = |stem: &str| {
+            let sample = samples
+                .iter()
+                .find(|sample| sample.stem == stem)
+                .expect(stem);
+            real_print_document(&db, sample).expect(stem)
+        };
+        assert_eq!(
+            document("1700-2025").fields["frm1700:txtPg1I10Email"],
+            "SAMPLE.TAXPAYER@EXAMPLE.COM"
+        );
+        assert_eq!(
+            document("1606-06152025_T123456").fields["frm1606:txtTotalN"],
+            "48"
+        );
+        assert_eq!(
+            document("1707-06302025").fields["frm1707:txtPg1I6SellerTIN1"],
+            "111-222-333-00000"
+        );
+        let schedules = document("2550Q-122025Q1-schedules");
+        assert!(
+            schedules.draft["schedule_1"]
+                .as_array()
+                .expect("schedule rows")
+                .len()
+                > 2
+        );
+        assert!(!schedules.fields.contains_key("txtDatePurchase12"));
     }
 
     #[test]
