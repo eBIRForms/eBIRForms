@@ -3,7 +3,7 @@
 
 use bir_core::account_session::{OwnerKey, SEND_CONTEXT, SendContext};
 use bir_core::db::{AccountConfirmation, Database};
-use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult};
+use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, HostValue};
 use serde_json::{Value, json};
 
 use crate::bir_module::{serialize, with_database, with_reader};
@@ -31,7 +31,7 @@ export function list_account_confirmations(): AccountConfirmationRow[];
 /** Fetches the original mail the first time and keeps it on this device. */
 export function fetch_account_confirmation(id: string): Promise<{ ready: boolean }>;
 /** Opens the original mail already kept on this device. */
-export function open_account_confirmation(id: string): { path: string };
+export function open_account_confirmation(id: string): void;
 "#;
 
 pub fn register(module: HostModule) -> HostModule {
@@ -270,9 +270,12 @@ fn write_confirmation_preview(row: &AccountConfirmation, raw: &[u8]) -> HostResu
     crate::bir_module::write_preview_private(&path, html.as_bytes()).map_err(host_error)?;
     let key = format!("account-confirmation-{}", row.id);
     crate::hooks::hooks().print_preview_request(path.clone(), "BIR confirmation".to_owned(), key);
-    Ok(HostObject::new()
-        .field("path", path.display().to_string())
-        .into())
+    if let Err(error) = std::fs::remove_file(&path)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(path = %path.display(), %error, "confirmation preview source not removed");
+    }
+    Ok(HostValue::Null)
 }
 
 fn fetch_confirmation_work(id: String, scope: AccountScope) -> HostResult {
@@ -414,10 +417,25 @@ mod tests {
         );
     }
     #[test]
-    fn the_returned_confirmation_preview_path_exists() {
+    fn opening_a_confirmation_returns_no_path_and_leaves_no_source_file() {
         if crate::test_isolation::isolate() {
             return;
         }
+        let names = || {
+            let mut names: Vec<String> = bir_core::platform::print_previews_dir()
+                .read_dir()
+                .map(|entries| {
+                    entries
+                        .filter_map(Result::ok)
+                        .filter_map(|entry| entry.file_name().into_string().ok())
+                        .filter(|name| name.starts_with("bir-confirmation-"))
+                        .collect()
+                })
+                .unwrap_or_default();
+            names.sort();
+            names
+        };
+        let before = names();
         let raw = concat!(
             "From: BIR <ebirforms-noreply@bir.gov.ph>\r\n",
             "To: filer@example.test\r\n",
@@ -429,17 +447,8 @@ mod tests {
         )
         .as_bytes();
         let opened = write_confirmation_preview(&row(), raw).expect("preview");
-        let path = std::path::PathBuf::from(
-            opened
-                .get("path")
-                .and_then(|value| value.as_str())
-                .expect("path"),
-        );
-        assert!(
-            path.exists(),
-            "the returned preview path must exist: {path:?}"
-        );
-        let _ = std::fs::remove_file(path);
+        assert!(matches!(opened, HostValue::Null));
+        assert_eq!(names(), before, "the preview source was left on disk");
     }
 
     #[test]

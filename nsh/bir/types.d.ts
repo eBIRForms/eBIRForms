@@ -271,7 +271,7 @@ export function list_account_confirmations(): AccountConfirmationRow[];
 /** Fetches the original mail the first time and keeps it on this device. */
 export function fetch_account_confirmation(id: string): Promise<{ ready: boolean }>;
 /** Opens the original mail already kept on this device. */
-export function open_account_confirmation(id: string): { path: string };
+export function open_account_confirmation(id: string): void;
 
 export interface CloudAccountStatus {
     server_url: string;
