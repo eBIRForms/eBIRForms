@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-1600wp-suite",
+ "target": "windows",
+ "started": "20261212-034942",
+ "out": "<home>\\proof-logs\\zip1151\\wp1600-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "c09746ab",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1600wp",
+   "status": "pass",
+   "ms": 297,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-1600wp",
+   "status": "pass",
+   "ms": 10353,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1600wp-fill.json"
+  },
+  {
+   "name": "sheet-1600wp",
+   "status": "pass",
+   "ms": 4802,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1600wp-sheet.json"
+  },
+  {
+   "name": "guide-1600wp",
+   "status": "pass",
+   "ms": 22006,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1600wp-guide.json"
+  }
+ ]
+}

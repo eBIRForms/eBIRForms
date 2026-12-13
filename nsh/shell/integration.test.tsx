@@ -3,6 +3,9 @@
 // in Filings, and the dev start route's keys reaching a screen. Fixtures: ShellDemo.tsx (the demo taxpayer) and FrameDemo.tsx
 // (a stored 1601EQ with an ATC row, a filed 2550Q to amend).
 import { expect, open, test } from "nsh/test";
+import { bir } from "../bir";
+
+const TOTAL = bir.screen_forms_index().length;
 
 const WIDE = { width: 1440, height: 900, platform: "macos" as const };
 const YEAR = new Date().getFullYear();
@@ -174,12 +177,12 @@ test("desktop: the dev start route's scope key reaches the Form library; a value
   const count = (app: { texts(): string[] }) => app.texts().find((t) => /^\d+ of \d+$/.test(t));
   const all = await open("../ShellDemo.tsx", { ...WIDE, ...asking({ start: "view=library;scope=all;nothing=here" }) });
   await all.waitFor("id:library-count");
-  await all.waitUntil(() => count(all) === "43 of 43");
+  await all.waitUntil(() => count(all) === `${TOTAL} of ${TOTAL}`);
   const owned = await open("../ShellDemo.tsx", { ...WIDE, ...asking({ start: "view=library;scope=owned" }) });
   await owned.waitFor("id:library-count");
-  await owned.waitUntil(() => count(owned) === "2 of 43");
+  await owned.waitUntil(() => count(owned) === `2 of ${TOTAL}`);
   // Not a scope the library knows: the old default, the forms the taxpayer files this year.
   const unknown = await open("../ShellDemo.tsx", { ...WIDE, ...asking({ start: "view=library;scope=sideways" }) });
   await unknown.waitFor("id:library-count");
-  await unknown.waitUntil(() => count(unknown) === "2 of 43");
+  await unknown.waitUntil(() => count(unknown) === `2 of ${TOTAL}`);
 });

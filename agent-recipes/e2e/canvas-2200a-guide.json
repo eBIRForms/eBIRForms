@@ -1,0 +1,115 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2200a-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -2400,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "settle-top",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "press-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 726,
+    "y": 137
+   },
+   "needs": [
+    "settle-top"
+   ]
+  },
+  {
+   "id": "lit-sheets",
+   "op": "wait_until",
+   "target": "fp-highlight-0:2",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-sheets"
+   ]
+  },
+  {
+   "id": "shot-guide-sheets",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-sheets"
+   ]
+  },
+  {
+   "id": "press-17a",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 622,
+    "y": 528
+   },
+   "needs": [
+    "shot-guide-sheets"
+   ]
+  },
+  {
+   "id": "lit-17a",
+   "op": "wait_until",
+   "target": "fp-highlight-3:1",
+   "timeout_ms": 15000,
+   "needs": [
+    "press-17a"
+   ]
+  },
+  {
+   "id": "shot-guide-17a",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-17a"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "shot-guide-17a"
+   ]
+  }
+ ]
+}
