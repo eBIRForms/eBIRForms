@@ -1,8 +1,8 @@
 {
  "suite": "canvas-2307-before-suite",
  "target": "macos",
- "started": "20261212-113948",
- "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-113948",
+ "started": "20261212-181601",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-181601",
  "cli_version": "0.5.0",
  "app_commit": "bbd8515e",
  "platform": "desktop",
@@ -37,30 +37,36 @@
   {
    "name": "setup-2307",
    "status": "pass",
-   "ms": 186,
+   "ms": 259,
    "note": null,
    "file": "agent-recipes/e2e/p716-other-setup.json"
   },
   {
    "name": "sheet-open-2307",
    "status": "pass",
-   "ms": 3900,
+   "ms": 3728,
    "note": null,
-   "file": "agent-recipes/e2e/x2307-web-open.json"
+   "file": "agent-recipes/e2e/x2307-open.json"
   },
   {
    "name": "fill-2307",
    "status": "pass",
-   "ms": 139754,
+   "ms": 140853,
    "note": null,
    "file": "agent-recipes/e2e/canvas-2307-fill-macos.json"
   },
   {
    "name": "sheet-2307",
-   "status": "pass",
-   "ms": 1237,
+   "status": "fail",
+   "ms": 1854,
    "note": null,
-   "file": "agent-recipes/e2e/x2307-web-shots.json"
+   "file": "agent-recipes/e2e/x2307-shots.json",
+   "step": "scroll-p1-bottom",
+   "error": "node 1868 is not scrollable",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-181601/05-sheet-2307/failure.png",
+   "tree": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-181601/05-sheet-2307/failure-tree.json"
   }
  ]
 }
