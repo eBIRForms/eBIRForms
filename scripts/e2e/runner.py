@@ -42,6 +42,7 @@ import base64
 import datetime as dt
 from contextlib import contextmanager
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -60,6 +61,21 @@ import unicodedata
 import urllib.error
 import urllib.request
 from pathlib import Path, PurePosixPath, PureWindowsPath
+
+if __package__:
+    from . import proof_checks  # noqa: E402
+    from . import wait_hints  # noqa: E402
+else:
+    def sibling_module(name):
+        """Load one runner sibling by path: spec-from-file loaders do not put scripts/e2e on sys.path."""
+        path = Path(__file__).resolve().with_name(name + ".py")
+        spec = importlib.util.spec_from_file_location("e2e_" + name, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    proof_checks = sibling_module("proof_checks")  # noqa: E402
+    wait_hints = sibling_module("wait_hints")  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = ROOT / "agent-recipes"
@@ -391,6 +407,8 @@ def recipe_steps(path):
         step = {"op": op, "line": number, "tokens": tokens[1:],
                 "has_backslash": "\\" in line,
                 "has_non_ascii_whitespace": any(ord(ch) > 127 and ch.isspace() for ch in line)}
+        if "--screenshot" in tokens[1:]:
+            step["screenshot"] = True
         if has_control_character(line):
             step["has_control_character"] = True
         rest = []
@@ -2195,7 +2213,7 @@ def run_ios_system_recipe(result, entry, path, params, folder, log, context, age
     merged, merged_path = write_merged_receipt(path, parts, runs, folder)
     redact_file(merged_path, log)
     return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged, note,
-                         started, context, agent, log, folder, step_hint=step_hint)
+                         started, context, agent, log, folder, step_hint=step_hint, params=params)
 
 
 def materialize_explicit_screenshots(receipt, receipt_path, folder):
@@ -2354,7 +2372,7 @@ def capture_final_evidence(result, entry, folder, agent, context):
 
 
 def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, started, context, agent, log, folder,
-                  step_hint=None):
+                  step_hint=None, params=None):
     """Fill `result` from a recipe's terminal receipt, exactly as an unsplit run reports it."""
     result["ms"] = round((time.monotonic() - started) * 1000)
     scrolled, unasked = scroll_check(receipt, entry, context)
@@ -2368,6 +2386,26 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
             capture_failure_evidence(result, folder, agent, log)
             log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
             return result
+        launched = context.get("launched") is not False
+        capture_env = (context.get("suite_launch_env") or context.get("env")) if launched else {}
+        capture_problems = proof_checks.capture_problems(
+            path, receipt, capture_env, context.get("target"), context.get("form_factor"), params=params,
+            use_launch_env=launched)
+        if capture_problems:
+            warnings = []
+            for issue in capture_problems:
+                capture = issue.get("path")
+                relative = capture
+                try:
+                    if capture:
+                        relative = Path(capture).resolve().relative_to(
+                            Path(context.get("out", folder.parent)).resolve()).as_posix()
+                except (OSError, ValueError, TypeError):
+                    pass
+                warnings.append({"step": issue.get("step"), "capture": relative, "warning": issue.get("problem")})
+                log.line("recipe", entry["name"], f"capture warning at {issue.get('step')}: {issue.get('problem')}",
+                         result["ms"])
+            result["capture_warnings"] = warnings
         result["status"] = "pass"
         capture_final_evidence(result, entry, folder, agent, context)
         log.line("recipe", entry["name"], "pass" + (f" ({note})" if note else ""), result["ms"])
@@ -2813,13 +2851,13 @@ def run_entry(index, entry, suite, context, agent, log, out):
         merged, merged_path = write_merged_receipt(path, parts, runs, folder)
         redact_file(merged_path, log)
         return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged,
-                             note, started, context, agent, log, folder)
+                             note, started, context, agent, log, folder, params=params)
     if not late:
         code, stdout, stderr, receipt, _ = run_recipe_file(agent, path, params, entry, folder, log)
         if recorder:
             result["video"] = recorder.stop()
         return finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, started, context, agent, log,
-                             folder)
+                             folder, params=params)
 
     parts = write_recipe_slices(path, sorted(late), folder)
     runs = []
@@ -2870,7 +2908,7 @@ def run_entry(index, entry, suite, context, agent, log, out):
     merged, merged_path = write_merged_receipt(path, parts, runs, folder)
     redact_file(merged_path, log)
     return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged, note,
-                         started, context, agent, log, folder, step_hint=step_hint)
+                         started, context, agent, log, folder, step_hint=step_hint, params=params)
 
 
 # --- The app ------------------------------------------------------------------------------------------------------
@@ -3470,13 +3508,16 @@ def env_guard_problems(info, removed):
 
 # --- Commands -----------------------------------------------------------------------------------------------------
 
-def check(suite_name, cli, accounts="bypass"):
+def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=True):
     """Every recipe of the suite checked without an app: the suite's own rules, then `gpui-agent recipe validate` for
     each file the installed client can read. Exit 0 when nothing is wrong. `all` checks every suite in the folder."""
     if suite_name == "all":
         worst = 0
         for path in suite_files():
-            worst = max(worst, check(str(path), cli, accounts))
+            worst = max(worst, check(str(path), cli, accounts, verbose, emit_wait_hints=False))
+        scan = wait_hints.scan_tree(RECIPES, recipe_steps)
+        for line in wait_hints.hint_lines(wait_hints.scan_recipes(scan), verbose):
+            print(line)
         return worst
     suite = load_suite(suite_name)
     problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
@@ -3510,6 +3551,11 @@ def check(suite_name, cli, accounts="bypass"):
                     problems.append(f"{entry['name']}: {file}: {(done.stderr or done.stdout).strip()[-300:]}")
     else:
         print(f"no {cli}: recipe files checked by this script only")
+    if emit_wait_hints:
+        scan = wait_hints.scan_suite(suite, recipe_steps)
+        for line in wait_hints.hint_lines(wait_hints.scan_recipes(scan, chain_entries=True), verbose,
+                                          root=suite["_dir"]):
+            print(line)
     for problem in problems:
         print("FAIL  " + problem)
     print(f"{suite['_path'].name}: {len(suite['recipes'])} recipes, {validated} files validated by gpui-agent-cli "
@@ -3536,6 +3582,7 @@ def parse_args(argv):
                         help="run recipes marked send (Queue): also needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1")
     parser.add_argument("--only", action="append", default=[], help="run only this recipe (repeatable)")
     parser.add_argument("--record", action="store_true", help="iOS / Android: a recording per recipe")
+    parser.add_argument("-v", "--verbose", action="store_true", help="check: print the settle-wait warning for each file")
     parser.add_argument("--form-factor", choices=("phone", "desktop"), help="override what the host reports")
     parser.add_argument("--launch-timeout", type=int, default=3600, help="seconds for the build and first window")
     parser.add_argument("--reply-timeout-ms", type=int, help="gpui-agent's wait for one reply (slow emulators)")
@@ -3580,7 +3627,7 @@ def main(argv=None):
         args = parse_args(sys.argv[1:] if argv is None else argv)
         args.verification_code = verification_code
         if args.target == "check":
-            return check(args.suite, args.cli, args.accounts)
+            return check(args.suite, args.cli, args.accounts, verbose=args.verbose)
         with termination_as_keyboard_interrupt():
             return run(args)
     except SuiteError as error:
@@ -3948,7 +3995,8 @@ def run(args):
                    "device_dir": mock_device_dir, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None,
                    "just": args.just, "out": out, "launch_timeout": args.launch_timeout,
-                   "mock_relay_root": relay_root, "mock_relay_state": relay_state}
+                   "mock_relay_root": relay_root, "mock_relay_state": relay_state,
+                   "suite_launch_env": suite.get("launch_env") or {}}
         if not args.no_launch and args.target == "ios":
             # The iOS lock path's foreground relaunch: the same nsh-run-agent launch as the first one,
             # so a killed app comes back inside the control plane rather than bare (#1044 box 7).
