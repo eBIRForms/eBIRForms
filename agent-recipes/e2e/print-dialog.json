@@ -1,0 +1,37 @@
+{
+ "v": 1,
+ "description": "Windows print-dialog proof: a fresh scratch device signs in through the loopback mock, opens one 2551Q through the data plane, opens its print preview, and presses Print once. The native Windows print dialog is observed by the run's external recording; gpui-agent drives only semantic app targets. Nothing is sent anywhere.",
+ "params": {
+  "tin": "12345678800000",
+  "name": "E2E PRINT DIALOG TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "year": 2026
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "print-dialog-open",
+   "file": "print-dialog-open.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-dialog-windows",
+   "windows": "print-dialog-windows.json",
+   "required": true
+  }
+ ]
+}

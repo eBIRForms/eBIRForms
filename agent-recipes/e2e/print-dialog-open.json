@@ -1,0 +1,47 @@
+{
+ "v": 1,
+ "name": "print-dialog-open",
+ "app": "bir-shell",
+ "params": [
+  "tin",
+  "name",
+  "address",
+  "zip",
+  "rdo",
+  "year"
+ ],
+ "steps": [
+  {
+   "id": "profile",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "name": "$name",
+    "rdo_code": "$rdo",
+    "registered_address": "$address",
+    "zip_code": "$zip",
+    "year": "$year",
+    "tax_classification": "SelfEmployed",
+    "income_tax_election": "EightPercent",
+    "eopt_tier": "Micro",
+    "business_start_date": "2020-01-01",
+    "line_of_business": "E2E"
+   }
+  },
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "2551Q",
+    "year": "$year",
+    "period": 1,
+    "tin": "$tin"
+   },
+   "needs": [
+    "profile"
+   ]
+  }
+ ]
+}
