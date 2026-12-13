@@ -39113,7 +39113,7 @@
             },
             {
               "id": "p1c900",
-              "writer_key": "frm2200Tv2020:txtExciseDue",
+              "writer_key": "",
               "field_name": "p1c900",
               "field_kind": "comb",
               "x": 393.31,
@@ -39451,7 +39451,7 @@
             },
             {
               "id": "p1c901",
-              "writer_key": "frm2200Tv2020:txtExciseDue",
+              "writer_key": "",
               "field_name": "p1c901",
               "field_kind": "comb",
               "x": 566.02,
@@ -49250,7 +49250,7 @@
             },
             {
               "id": "p1c950",
-              "writer_key": "frm2200Tv2020:txtLess_Balance",
+              "writer_key": "",
               "field_name": "p1c950",
               "field_kind": "comb",
               "x": 393.31,
@@ -49588,7 +49588,7 @@
             },
             {
               "id": "p1c951",
-              "writer_key": "frm2200Tv2020:txtLess_Balance",
+              "writer_key": "",
               "field_name": "p1c951",
               "field_kind": "comb",
               "x": 566.02,
@@ -49665,7 +49665,7 @@
             },
             {
               "id": "p1c952",
-              "writer_key": "frm2200Tv2020:txtLess_Excise",
+              "writer_key": "",
               "field_name": "p1c952",
               "field_kind": "comb",
               "x": 393.31,
@@ -50003,7 +50003,7 @@
             },
             {
               "id": "p1c953",
-              "writer_key": "frm2200Tv2020:txtLess_Excise",
+              "writer_key": "",
               "field_name": "p1c953",
               "field_kind": "comb",
               "x": 566.02,
@@ -50080,7 +50080,7 @@
             },
             {
               "id": "p1c954",
-              "writer_key": "frm2200Tv2020:txtLess_Tot",
+              "writer_key": "",
               "field_name": "p1c954",
               "field_kind": "comb",
               "x": 393.31,
@@ -50418,7 +50418,7 @@
             },
             {
               "id": "p1c955",
-              "writer_key": "frm2200Tv2020:txtLess_Tot",
+              "writer_key": "",
               "field_name": "p1c955",
               "field_kind": "comb",
               "x": 566.02,
@@ -50495,7 +50495,7 @@
             },
             {
               "id": "p1c956",
-              "writer_key": "frm2200Tv2020:txtNetTaxDue",
+              "writer_key": "",
               "field_name": "p1c956",
               "field_kind": "comb",
               "x": 393.31,
@@ -50833,7 +50833,7 @@
             },
             {
               "id": "p1c957",
-              "writer_key": "frm2200Tv2020:txtNetTaxDue",
+              "writer_key": "",
               "field_name": "p1c957",
               "field_kind": "comb",
               "x": 566.02,
@@ -50910,7 +50910,7 @@
             },
             {
               "id": "p1c958",
-              "writer_key": "frm2200Tv2020:txtPrevReturn",
+              "writer_key": "",
               "field_name": "p1c958",
               "field_kind": "comb",
               "x": 393.31,
@@ -51248,7 +51248,7 @@
             },
             {
               "id": "p1c959",
-              "writer_key": "frm2200Tv2020:txtPrevReturn",
+              "writer_key": "",
               "field_name": "p1c959",
               "field_kind": "comb",
               "x": 566.02,
@@ -51325,7 +51325,7 @@
             },
             {
               "id": "p1c960",
-              "writer_key": "frm2200Tv2020:txtStillDue",
+              "writer_key": "",
               "field_name": "p1c960",
               "field_kind": "comb",
               "x": 393.31,
@@ -51663,7 +51663,7 @@
             },
             {
               "id": "p1c961",
-              "writer_key": "frm2200Tv2020:txtStillDue",
+              "writer_key": "",
               "field_name": "p1c961",
               "field_kind": "comb",
               "x": 566.02,
@@ -51740,7 +51740,7 @@
             },
             {
               "id": "p1c962",
-              "writer_key": "frm2200Tv2020:txtPen_Surcharge",
+              "writer_key": "",
               "field_name": "p1c962",
               "field_kind": "comb",
               "x": 393.31,
@@ -52078,7 +52078,7 @@
             },
             {
               "id": "p1c963",
-              "writer_key": "frm2200Tv2020:txtPen_Surcharge",
+              "writer_key": "",
               "field_name": "p1c963",
               "field_kind": "comb",
               "x": 566.02,
@@ -52155,7 +52155,7 @@
             },
             {
               "id": "p1c964",
-              "writer_key": "frm2200Tv2020:txtPen_Interest",
+              "writer_key": "",
               "field_name": "p1c964",
               "field_kind": "comb",
               "x": 393.31,
@@ -52493,7 +52493,7 @@
             },
             {
               "id": "p1c965",
-              "writer_key": "frm2200Tv2020:txtPen_Interest",
+              "writer_key": "",
               "field_name": "p1c965",
               "field_kind": "comb",
               "x": 566.02,
@@ -52570,7 +52570,7 @@
             },
             {
               "id": "p1c966",
-              "writer_key": "frm2200Tv2020:txtPen_Compromise",
+              "writer_key": "",
               "field_name": "p1c966",
               "field_kind": "comb",
               "x": 393.31,
@@ -52908,7 +52908,7 @@
             },
             {
               "id": "p1c967",
-              "writer_key": "frm2200Tv2020:txtPen_Compromise",
+              "writer_key": "",
               "field_name": "p1c967",
               "field_kind": "comb",
               "x": 566.02,
@@ -52985,7 +52985,7 @@
             },
             {
               "id": "p1c968",
-              "writer_key": "frm2200Tv2020:txtPen_Tot",
+              "writer_key": "",
               "field_name": "p1c968",
               "field_kind": "comb",
               "x": 393.31,
@@ -53323,7 +53323,7 @@
             },
             {
               "id": "p1c969",
-              "writer_key": "frm2200Tv2020:txtPen_Tot",
+              "writer_key": "",
               "field_name": "p1c969",
               "field_kind": "comb",
               "x": 566.02,
@@ -53400,7 +53400,7 @@
             },
             {
               "id": "p1c970",
-              "writer_key": "frm2200Tv2020:txtAmtPayable",
+              "writer_key": "",
               "field_name": "p1c970",
               "field_kind": "comb",
               "x": 393.31,
@@ -53738,7 +53738,7 @@
             },
             {
               "id": "p1c971",
-              "writer_key": "frm2200Tv2020:txtAmtPayable",
+              "writer_key": "",
               "field_name": "p1c971",
               "field_kind": "comb",
               "x": 566.02,
@@ -53815,7 +53815,7 @@
             },
             {
               "id": "p1c972",
-              "writer_key": "frm2200Tv2020:txtPay_TaxPayment",
+              "writer_key": "",
               "field_name": "p1c972",
               "field_kind": "comb",
               "x": 393.31,
@@ -54153,7 +54153,7 @@
             },
             {
               "id": "p1c973",
-              "writer_key": "frm2200Tv2020:txtPay_TaxPayment",
+              "writer_key": "",
               "field_name": "p1c973",
               "field_kind": "comb",
               "x": 566.02,
@@ -54230,7 +54230,7 @@
             },
             {
               "id": "p1c974",
-              "writer_key": "frm2200Tv2020:txtPay_Penalties",
+              "writer_key": "",
               "field_name": "p1c974",
               "field_kind": "comb",
               "x": 393.31,
@@ -54568,7 +54568,7 @@
             },
             {
               "id": "p1c975",
-              "writer_key": "frm2200Tv2020:txtPay_Penalties",
+              "writer_key": "",
               "field_name": "p1c975",
               "field_kind": "comb",
               "x": 566.02,
@@ -54645,7 +54645,7 @@
             },
             {
               "id": "p1c976",
-              "writer_key": "frm2200Tv2020:txtPay_Tot",
+              "writer_key": "",
               "field_name": "p1c976",
               "field_kind": "comb",
               "x": 393.31,
@@ -54983,7 +54983,7 @@
             },
             {
               "id": "p1c977",
-              "writer_key": "frm2200Tv2020:txtPay_Tot",
+              "writer_key": "",
               "field_name": "p1c977",
               "field_kind": "comb",
               "x": 566.02,
@@ -55060,7 +55060,7 @@
             },
             {
               "id": "p1c978",
-              "writer_key": "frm2200Tv2020:txtBalance",
+              "writer_key": "",
               "field_name": "p1c978",
               "field_kind": "comb",
               "x": 393.31,
@@ -55398,7 +55398,7 @@
             },
             {
               "id": "p1c979",
-              "writer_key": "frm2200Tv2020:txtBalance",
+              "writer_key": "",
               "field_name": "p1c979",
               "field_kind": "comb",
               "x": 566.02,
@@ -56121,7 +56121,7 @@
             },
             {
               "id": "p1c985",
-              "writer_key": "frm2200Tv2020:cashAmt",
+              "writer_key": "",
               "field_name": "p1c985",
               "field_kind": "comb",
               "x": 393.31,
@@ -56459,7 +56459,7 @@
             },
             {
               "id": "p1c986",
-              "writer_key": "frm2200Tv2020:cashAmt",
+              "writer_key": "",
               "field_name": "p1c986",
               "field_kind": "comb",
               "x": 566.02,
@@ -57182,7 +57182,7 @@
             },
             {
               "id": "p1c995",
-              "writer_key": "frm2200Tv2020:checkAmt",
+              "writer_key": "",
               "field_name": "p1c995",
               "field_kind": "comb",
               "x": 393.31,
@@ -57520,7 +57520,7 @@
             },
             {
               "id": "p1c996",
-              "writer_key": "frm2200Tv2020:checkAmt",
+              "writer_key": "",
               "field_name": "p1c996",
               "field_kind": "comb",
               "x": 566.02,
@@ -58079,7 +58079,7 @@
             },
             {
               "id": "p1c1005",
-              "writer_key": "frm2200Tv2020:taxAmt",
+              "writer_key": "",
               "field_name": "p1c1005",
               "field_kind": "comb",
               "x": 393.31,
@@ -58417,7 +58417,7 @@
             },
             {
               "id": "p1c1006",
-              "writer_key": "frm2200Tv2020:taxAmt",
+              "writer_key": "",
               "field_name": "p1c1006",
               "field_kind": "comb",
               "x": 566.02,
@@ -59140,7 +59140,7 @@
             },
             {
               "id": "p1c1015",
-              "writer_key": "frm2200Tv2020:othersAmt",
+              "writer_key": "",
               "field_name": "p1c1015",
               "field_kind": "comb",
               "x": 393.31,
@@ -59478,7 +59478,7 @@
             },
             {
               "id": "p1c1016",
-              "writer_key": "frm2200Tv2020:othersAmt",
+              "writer_key": "",
               "field_name": "p1c1016",
               "field_kind": "comb",
               "x": 566.02,

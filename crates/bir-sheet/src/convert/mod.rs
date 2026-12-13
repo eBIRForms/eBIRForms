@@ -553,24 +553,108 @@ fn writer_right_aligns_cell(key: &str, caption: Option<&str>) -> bool {
         && (is_amount_typed_cell(key, caption) || is_quantity_typed_key(key))
 }
 
+/// Split a writer key at punctuation and camel/alphanumeric boundaries.
+fn key_tokens(key: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut previous = None::<char>;
+    for ch in key.chars() {
+        if !ch.is_ascii_alphanumeric() {
+            if !current.is_empty() {
+                tokens.push(current.to_ascii_lowercase());
+                current.clear();
+            }
+            previous = None;
+            continue;
+        }
+        let boundary = previous.is_some_and(|prev| {
+            ((prev.is_ascii_lowercase() || prev.is_ascii_digit()) && ch.is_ascii_uppercase())
+                || (prev.is_ascii_alphabetic() && ch.is_ascii_digit())
+                || (prev.is_ascii_digit() && ch.is_ascii_alphabetic())
+        });
+        if boundary && !current.is_empty() {
+            tokens.push(current.to_ascii_lowercase());
+            current.clear();
+        }
+        current.push(ch);
+        previous = Some(ch);
+    }
+    if !current.is_empty() {
+        tokens.push(current.to_ascii_lowercase());
+    }
+    tokens
+}
+
 /// Keys whose values are text or alphanumeric identifiers even when their
-/// printed caption also contains an amount word. The HTML writer's runtime
-/// value check never right-aligns these, so the static sheet data must not
-/// carry numeric value padding for them.
+/// printed caption also contains an amount word. Token matching avoids the
+/// false positives of substring matching (`txtInputTax` contains `tin` only
+/// across the `txt`/`Input` boundary).
 fn is_non_numeric_writer_key(key: &str) -> bool {
+    let tokens = key_tokens(key);
     let lower = key.to_ascii_lowercase();
-    let tail = lower.rsplit(':').next().unwrap_or(&lower);
-    tail.starts_with("txtreceipt")
-        || tail.ends_with("no")
-        || tail.ends_with("number")
-        || [
-            "desc", "name", "nature", "addr", "email", "phone", "title", "taxpayer",
-            "tin", "atc", "code", "zip", "rdo", "date", "status", "remarks", "class",
-            "location", "particular", "oct", "tct", "cct", "bank", "check", "ror", "drawee",
-            "kind", "type", "cert",
-        ]
-        .iter()
-        .any(|token| tail.contains(token))
+    if lower.rsplit(':').next().unwrap_or(&lower).starts_with("txtreceipt") {
+        return true;
+    }
+    if lower.contains("officialreceiptnumber") {
+        return false;
+    }
+    let quantity = tokens.iter().any(|token| {
+        matches!(
+            token.as_str(),
+            "area"
+                | "share"
+                | "shares"
+                | "qty"
+                | "quantity"
+                | "volume"
+                | "metric"
+                | "liter"
+                | "gram"
+                | "kilo"
+                | "weight"
+                | "installment"
+                | "installments"
+        )
+    });
+    tokens.iter().any(|token| {
+        matches!(
+            token.as_str(),
+            "desc"
+                | "description"
+                | "nat"
+                | "nature"
+                | "name"
+                | "addr"
+                | "address"
+                | "email"
+                | "phone"
+                | "title"
+                | "taxpayer"
+                | "tin"
+                | "atc"
+                | "code"
+                | "zip"
+                | "rdo"
+                | "date"
+                | "status"
+                | "remarks"
+                | "class"
+                | "classification"
+                | "location"
+                | "particular"
+                | "particulars"
+                | "oct"
+                | "tct"
+                | "cct"
+                | "bank"
+                | "check"
+                | "ror"
+                | "drawee"
+                | "kind"
+                | "type"
+                | "cert"
+        ) || (!quantity && matches!(token.as_str(), "no" | "number"))
+    })
 }
 
 fn path_bbox(path: &str) -> Option<(f64, f64, f64, f64)> {
@@ -1070,6 +1154,10 @@ fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
 }
 
 fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
+    // Only ordinary text joins are stamped for the fill's direct pass. Money
+    // split/rectangle targets deliberately stay unstamped: their specialized
+    // joins write the peso, centavo or rectangle parts, while a direct stamp
+    // would additionally write the whole amount underneath them.
     let mut out = BTreeMap::new();
     let mut insert = |cell: Option<&str>, key: Option<&str>| {
         if let (Some(cell), Some(key)) = (cell, key)
@@ -1095,29 +1183,6 @@ fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
                 )
             {
                 insert(Some(cell), key);
-            }
-        }
-    }
-    if let Some(rows) = writers.get("money_joins").and_then(Value::as_array) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(Value::as_str);
-            for name in [
-                "peso_html_id",
-                "cent_html_id",
-                "decimal_html_id",
-                "peso_html_ids",
-                "cent_html_ids",
-                "decimal_html_ids",
-            ] {
-                match row.get(name) {
-                    Some(Value::String(cell)) => insert(Some(cell), key),
-                    Some(Value::Array(cells)) => {
-                        for cell in cells.iter().filter_map(Value::as_str) {
-                            insert(Some(cell), key);
-                        }
-                    }
-                    _ => {}
-                }
             }
         }
     }
