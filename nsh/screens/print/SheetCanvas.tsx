@@ -218,12 +218,10 @@ function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   cx.font = `${op.italic ? "italic " : ""}${op.weight} ${op.size}px "${canvasFamily(op.face, platform.os)}"`;
   cx.fillStyle = op.colour;
   cx.textAlign = op.align === 1 ? "center" : op.align === 2 ? "right" : "left";
-  // `x` is the horizontal anchor the contract names; the box's left edge is recovered from it.
-  // `boxY` is carried separately because a baseline-anchored boxed run can still need clipping.
-  const boxX = op.align === 1 ? op.x - op.w / 2 : op.align === 2 ? op.x - op.w : op.x;
+  // `x` is the horizontal alignment anchor; `boxX`/`boxY` are the clip box's own untransformed origin.
   if (op.clip && op.w > 0 && op.h > 0) {
     cx.beginPath();
-    cx.rect(boxX, op.boxY, op.w, op.h);
+    cx.rect(op.boxX, op.boxY, op.w, op.h);
     cx.clip();
   }
   const lineHeight = op.lineHeight || op.size * 1.2;

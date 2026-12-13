@@ -212,8 +212,9 @@ test("layoutFieldLines drops lines completely outside the clipped box when a val
 });
 
 test("layoutFieldLines binary-searches wrap breaks so a 200-char line uses under 40 measure calls", () => {
-  // Type-level check pinning SheetOp's generated camelCase fields from Rust's SheetOp (box_y, anchor_y, letter_spacing).
-  const textProps: Pick<SheetOp, "boxY" | "anchorY" | "letterSpacing"> = { boxY: 100, anchorY: 109.5, letterSpacing: 0 };
+  // Type-level check pinning SheetOp's generated camelCase fields from Rust's SheetOp (box_x, box_y, anchor_y, letter_spacing).
+  const textProps: Pick<SheetOp, "boxX" | "boxY" | "anchorY" | "letterSpacing"> = { boxX: 20, boxY: 100, anchorY: 109.5, letterSpacing: 0 };
+  expect(textProps.boxX).toBe(20);
   expect(textProps.boxY).toBe(100);
   expect(textProps.anchorY).toBe(109.5);
   expect(textProps.letterSpacing).toBe(0);

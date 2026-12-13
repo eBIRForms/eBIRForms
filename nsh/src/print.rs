@@ -1285,6 +1285,8 @@ pub struct SheetOp {
     pub size: f64,
     pub weight: u16,
     pub italic: bool,
+    /// The text box's untransformed left edge (`TextOp::box_x`), independent of horizontal alignment.
+    pub box_x: f64,
     /// The text box's untransformed top (`TextOp::box_y`), independent of the vertical anchor.
     pub box_y: f64,
     /// The vertical anchor position (`TextOp::anchor_y`).
@@ -1325,6 +1327,7 @@ impl Default for SheetOp {
             size: 0.0,
             weight: 400,
             italic: false,
+            box_x: 0.0,
             box_y: 0.0,
             anchor_y: 0.0,
             anchor: 0,
@@ -1399,6 +1402,7 @@ fn flat_op(op: &bir_sheet::Op) -> SheetOp {
             flat.size = op.size;
             flat.weight = op.weight;
             flat.italic = op.italic;
+            flat.box_x = op.box_x;
             flat.box_y = op.box_y;
             flat.anchor_y = op.anchor_y;
             flat.anchor = anchor_number(op.anchor);
