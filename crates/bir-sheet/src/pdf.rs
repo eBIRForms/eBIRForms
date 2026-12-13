@@ -628,7 +628,7 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<(S
     match op.anchor {
         TextAnchor::Middle => {
             let half = (lines.len() as f64 - 1.0) / 2.0;
-            let box_top = op.anchor_y - op.h / 2.0;
+            let box_top = op.box_y;
             let box_bottom = box_top + op.h;
             lines
                 .into_iter()
@@ -662,13 +662,7 @@ pub(crate) fn horizontal_box_left(op: &crate::TextOp) -> f64 {
 }
 
 pub(crate) fn vertical_box_top(op: &crate::TextOp) -> f64 {
-    match op.anchor {
-        TextAnchor::Middle => op.anchor_y - op.h / 2.0,
-        // Boxed field runs use Middle. A boxed baseline run is unusual, but
-        // clipping it at one font size above the baseline is closer to the
-        // canvas box than disabling the clip entirely.
-        TextAnchor::Baseline => op.anchor_y - op.size,
-    }
+    op.box_y
 }
 
 fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &crate::TextOp) {
@@ -694,7 +688,7 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
     // than a second transform or a text anchor.
     surface.push_transform(&affine(&op.matrix));
 
-    let clipped = op.w > 0.0 && op.h > 0.0;
+    let clipped = op.clip;
     if clipped {
         push_box_clip(
             surface,

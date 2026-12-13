@@ -24,11 +24,11 @@ fn page() -> PageOps {
             })),
             op(json!({
                 "type": "text", "face": "Arimo", "size": 10.0,
-                "weight": 700, "italic": true, "x": 30.0, "anchor_y": 80.0,
+                "weight": 700, "italic": true, "x": 30.0, "box_y": 70.0, "anchor_y": 80.0,
                 "anchor": "middle", "pivot": [0.0, 0.0], "w": 200.0, "h": 20.0,
                 "align": "left", "matrix": IDENTITY_MATRIX,
                 "spacing": {"letter": 0.0, "word": 0.0},
-                "line_height": 12.0, "wrap": false, "colour": "#000000",
+                "line_height": 12.0, "wrap": false, "clip": true, "colour": "#000000",
                 "text": "SAMPLE VALUE",
             })),
         ],
@@ -63,4 +63,49 @@ fn invalid_bands_are_errors() {
         .expect_err("empty band");
     assert!(matches!(error, RasterError::InvalidBand { .. }));
     assert!(rasterize_page(&page, 0.0).is_err());
+}
+
+fn text_page(clip: bool, box_y: f64) -> PageOps {
+    PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op(json!({
+            "type": "text", "face": "Arimo", "size": 20.0,
+            "weight": 400, "italic": false, "x": 30.0, "box_y": box_y, "anchor_y": 50.0,
+            "anchor": "baseline", "pivot": [0.0, 0.0], "w": 200.0, "h": 10.0,
+            "align": "left", "matrix": IDENTITY_MATRIX,
+            "spacing": {"letter": 0.0, "word": 0.0},
+            "line_height": 20.0, "wrap": false, "clip": clip, "colour": "#000000",
+            "text": "SAMPLE VALUE",
+        }))],
+    }
+}
+
+fn ink_pixels(page: &PageOps) -> usize {
+    rasterize_page(page, 72.0)
+        .expect("raster")
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| px[..3].iter().any(|channel| *channel < 250))
+        .count()
+}
+
+#[test]
+fn clip_is_explicit_and_box_y_positions_the_clip() {
+    let clipped_away = ink_pixels(&text_page(true, 0.0));
+    let unclipped = ink_pixels(&text_page(false, 0.0));
+    let clipped_in = ink_pixels(&text_page(true, 45.0));
+    assert_eq!(
+        clipped_away, 0,
+        "clip=true clips glyphs outside box_y..box_y+h"
+    );
+    assert!(
+        unclipped > 100,
+        "clip=false paints the same run despite the box"
+    );
+    assert!(
+        clipped_in > 100,
+        "moving box_y over the baseline admits the same run: clipped_in={clipped_in}, unclipped={unclipped}"
+    );
 }

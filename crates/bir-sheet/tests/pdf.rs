@@ -16,6 +16,7 @@ fn text_pdf(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool) -> 
     let anchor = match anchor {
         TextAnchor::Baseline => "baseline",
         TextAnchor::Middle => "middle",
+        _ => unreachable!("future anchor is outside this test"),
     };
     let op: Op = serde_json::from_value(json!({
         "type": "text",
@@ -24,6 +25,7 @@ fn text_pdf(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool) -> 
         "weight": weight,
         "italic": italic,
         "x": 120.0,
+        "box_y": 40.0,
         "anchor_y": 50.0,
         "anchor": anchor,
         "pivot": [0.0, 0.0],
@@ -34,6 +36,7 @@ fn text_pdf(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool) -> 
         "spacing": {"letter": 0.0, "word": 0.0},
         "line_height": 12.0,
         "wrap": false,
+        "clip": true,
         "colour": "#000000",
         "text": "SAMPLE VALUE",
     }))
@@ -153,4 +156,48 @@ fn text_is_selectable_and_fonts_are_embedded() {
     assert!(has_font_file, "font program embedded");
     assert!(has_to_unicode, "ToUnicode map makes text selectable");
     assert!(has_italic_arimo, "the italic vendored face was selected");
+}
+
+#[test]
+fn clip_is_explicit_in_the_pdf_content_stream() {
+    let clipped = text_pdf(TextAnchor::Baseline, TextAlign::Left, 400, false);
+    let (_, clipped_content) = content_and_document(&clipped);
+    assert!(
+        clipped_content.contains("W\nn"),
+        "clip=true writes a clip path"
+    );
+
+    let unclipped_json = json!({
+        "type": "text",
+        "face": "Arimo",
+        "size": 10.0,
+        "weight": 400,
+        "italic": false,
+        "x": 120.0,
+        "box_y": 40.0,
+        "anchor_y": 50.0,
+        "anchor": "baseline",
+        "pivot": [0.0, 0.0],
+        "w": 200.0,
+        "h": 20.0,
+        "align": "left",
+        "matrix": IDENTITY_MATRIX,
+        "spacing": {"letter": 0.0, "word": 0.0},
+        "line_height": 12.0,
+        "wrap": false,
+        "clip": false,
+        "colour": "#000000",
+        "text": "SAMPLE VALUE",
+    });
+    let op: Op = serde_json::from_value(unclipped_json).expect("unclipped text op");
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op],
+    };
+    let unclipped = write_pdf(&[page], &mut Fonts::default()).expect("unclipped PDF");
+    let (_, unclipped_content) = content_and_document(&unclipped);
+    assert!(
+        !unclipped_content.contains("W\nn"),
+        "clip=false leaves the run unclipped even with a positive box"
+    );
 }
