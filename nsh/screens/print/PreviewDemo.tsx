@@ -1,7 +1,8 @@
 // A test fixture, not a screen: the preview window's content (PreviewWindow) in the main window, over a made-up
 // preview of the demo form, with buttons that only record what they were asked (the real ones make a PDF and open
 // a panel). `open(entry, { host: { params } })`: `mode` "ok" (default), "fail" (every button fails), "cancel"
-// (Save as PDF is cancelled), "hang" (Save as PDF never answers) or "no-doc" (the PageOps call fails). The recorded
+// (Save as PDF is cancelled), "hang" (Save as PDF never answers), "no-doc" (the PageOps call fails) or
+// "fail-revision" (the first PageOps call answers and a revision fails). The recorded
 // calls are the text under the window (testID pd-log); under it, the window's PageOps questions (pd-asked), the
 // counted loads (pd-loads), and `Test: a newer document`, which brings the preview's next revision as an edit does.
 import { cleanup, host, mount, signal, Text, View } from "nsh";
@@ -171,8 +172,9 @@ function Demo() {
       calls.update((all) => [...all, `stopped ${what}`]);
     },
     async sheetOps() {
+      const before = asked().length;
       asked.update((all) => [...all, "ops"]);
-      if (mode === "no-doc") throw new Error("The preview is closed.");
+      if (mode === "no-doc" || (mode === "fail-revision" && before > 0)) throw new Error("The preview is closed.");
       return SHEET_DOC;
     },
   };

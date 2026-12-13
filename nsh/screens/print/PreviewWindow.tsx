@@ -60,7 +60,10 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         }
       })
       .catch((error) => {
-        if (mine === askedDoc) note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
+        if (mine !== askedDoc) return;
+        // An unprintable revision must not leave the prior sheet standing in as if it were current.
+        doc.set(null);
+        note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
       });
   });
 

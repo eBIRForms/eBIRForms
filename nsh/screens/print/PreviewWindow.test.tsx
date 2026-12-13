@@ -126,6 +126,15 @@ test("a PageOps failure says why; there is no web-view or raster fallback", asyn
   expect(app.texts()).toContain("asked: ops");
 });
 
+test("a failed revision clears the sheet it replaces instead of showing stale values", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "fail-revision" } } });
+  await app.waitFor("id:print-sheet-1");
+  await app.press("id:pd-revise");
+  await app.waitFor("text:/The sheet did not load: The preview is closed/");
+  await app.waitUntil(() => !app.shows("id:print-sheet-1"));
+  expect(app.texts()).toContain("asked: ops, ops");
+});
+
 test("desktop: the Form guide switch is there, off by default, and presses on", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-window");
