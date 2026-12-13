@@ -34,8 +34,9 @@ pub fn convert(
     let doc = sheetdoc::parse_with_writers(html, &writer_map);
     let (scanned, page_sizes) = scan_inputs(input_html);
     let css = sheet_css(html);
-    let bands = scan_bands(input_html, &css);
+    let mut bands = scan_bands(input_html, &css);
     let writer_cells = writer_cells_data(slug, writers)?;
+    let join_contexts = cell_join_contexts(&writer_cells);
     let mut papers = Vec::new();
     let mut page_sequence = 0usize;
     for sheet in &doc.sheets {
@@ -63,6 +64,50 @@ pub fn convert(
                     .map(|(_, input)| input.clone())
                     .collect();
                 inputs.sort_by(|a, b| a.id.cmp(&b.id));
+                if join_contexts
+                    .get(scanned_cell.id.as_str())
+                    .is_some_and(|contexts| {
+                        contexts
+                            .iter()
+                            .any(|(key, printed)| writer_right_aligns_cell(key, *printed))
+                    })
+                {
+                    let value_padding = if has_preprinted_decimal_mark(page, scanned_cell) {
+                        1.0
+                    } else {
+                        2.0
+                    };
+                    let static_right: BTreeMap<_, _> = scanned_cell
+                        .inputs
+                        .iter()
+                        .filter(|source| source.slot_index.is_none())
+                        .map(|source| (source.id.as_str(), padding_box(&source.style)[1]))
+                        .collect();
+                    for input in &mut inputs {
+                        input.inset[1] += value_padding
+                            - static_right.get(input.id.as_str()).copied().unwrap_or(0.0);
+                    }
+                }
+                // A continuation-row template clones its static prototype row's
+                // input geometry, including writer value padding.
+                for (_, band) in bands
+                    .iter_mut()
+                    .filter(|(band_page, _)| *band_page == global_page as u32)
+                {
+                    if let Some(template) = band.template.as_mut() {
+                        for template_cell in template
+                            .cells
+                            .iter_mut()
+                            .filter(|cell| cell.id == scanned_cell.id)
+                        {
+                            for (template_input, static_input) in
+                                template_cell.inputs.iter_mut().zip(&inputs)
+                            {
+                                template_input.inset = static_input.inset;
+                            }
+                        }
+                    }
+                }
                 let hit = hitboxes.get(scanned_cell.id.as_str());
                 let (hit_box, writer_key) = match hit {
                     Some(hit)
@@ -439,6 +484,292 @@ fn comb_data(cell: &ScannedCell) -> Option<CombData> {
             pitch,
         }
     })
+}
+
+/// Join targets by cell id, with the writer key and printed caption the HTML
+/// writer uses to classify the value in that cell.
+fn insert_join_context<'a>(
+    out: &mut BTreeMap<String, Vec<(&'a str, Option<&'a str>)>>,
+    cell: &str,
+    key: &'a str,
+    printed: Option<&'a str>,
+) {
+    let contexts = out.entry(cell.to_string()).or_default();
+    if !contexts.iter().any(|(k, p)| *k == key && *p == printed) {
+        contexts.push((key, printed));
+    }
+}
+
+fn cell_join_contexts(
+    writer_cells: &WriterCellsData,
+) -> BTreeMap<String, Vec<(&str, Option<&str>)>> {
+    let mut out: BTreeMap<String, Vec<(&str, Option<&str>)>> = BTreeMap::new();
+    for join in &writer_cells.joins {
+        for cell in &join.html_ids {
+            insert_join_context(
+                &mut out,
+                cell,
+                &join.writer_key,
+                join.printed.as_deref(),
+            );
+        }
+    }
+    for join in &writer_cells.money_joins {
+        for cells in &join.cells {
+            insert_join_context(
+                &mut out,
+                &cells.peso_html_id,
+                &join.writer_key,
+                join.printed.as_deref(),
+            );
+            if let Some(cell) = &cells.cent_html_id {
+                insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
+            }
+            if let Some(cell) = &cells.decimal_html_id {
+                insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
+            }
+        }
+    }
+    for join in &writer_cells.peso_joins {
+        for cell in &join.html_ids {
+            insert_join_context(
+                &mut out,
+                cell,
+                &join.writer_key,
+                join.printed.as_deref(),
+            );
+        }
+    }
+    out
+}
+
+/// Whether the HTML writer takes the right-aligned numeric branch for this
+/// joined cell. The value check is dynamic there; committed data encodes the
+/// branch for the amount/quantity cells whose nonempty writer values are
+/// numeric by contract. Rate cells take the centre branch instead.
+fn writer_right_aligns_cell(key: &str, caption: Option<&str>) -> bool {
+    !is_rate_cell(key, caption)
+        && !is_non_numeric_writer_key(key)
+        && (is_amount_typed_cell(key, caption) || is_quantity_typed_key(key))
+}
+
+/// Keys whose values are text or alphanumeric identifiers even when their
+/// printed caption also contains an amount word. The HTML writer's runtime
+/// value check never right-aligns these, so the static sheet data must not
+/// carry numeric value padding for them.
+fn is_non_numeric_writer_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let tail = lower.rsplit(':').next().unwrap_or(&lower);
+    tail.starts_with("txtreceipt")
+        || tail.ends_with("no")
+        || tail.ends_with("number")
+        || [
+            "desc", "name", "nature", "addr", "email", "phone", "title", "taxpayer",
+            "tin", "atc", "code", "zip", "rdo", "date", "status", "remarks", "class",
+            "location", "particular", "oct", "tct", "cct", "bank", "check", "ror", "drawee",
+            "kind", "type", "cert",
+        ]
+        .iter()
+        .any(|token| tail.contains(token))
+}
+
+fn path_bbox(path: &str) -> Option<(f64, f64, f64, f64)> {
+    let mut numbers = Vec::new();
+    let mut current = String::new();
+    for ch in path.chars().chain(std::iter::once(' ')) {
+        if ch.is_ascii_digit() || matches!(ch, '-' | '+' | '.') {
+            current.push(ch);
+        } else if !current.is_empty() {
+            if let Ok(value) = current.parse::<f64>() {
+                numbers.push(value);
+            }
+            current.clear();
+        }
+    }
+    let xs: Vec<f64> = numbers.iter().step_by(2).copied().collect();
+    let ys: Vec<f64> = numbers.iter().skip(1).step_by(2).copied().collect();
+    if xs.is_empty() || ys.is_empty() {
+        return None;
+    }
+    let min_x = xs.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_x = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let min_y = ys.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_y = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    Some((min_x, max_x, min_y, max_y))
+}
+
+/// Whether the cell carries the sheet's own decimal point in the position
+/// the HTML writer uses for split peso/centavo output. Those generated peso
+/// values use 1 pt of right padding rather than the ordinary numeric 2 pt.
+fn has_preprinted_decimal_mark(page: &sheetdoc::FormPage, cell: &ScannedCell) -> bool {
+    if cell.w < 30.0 {
+        return false;
+    }
+    let in_zone = |cx: f64, cy: f64| {
+        let right_gap = (cell.x + cell.w) - cx;
+        cx >= cell.x + cell.w * 0.5
+            && cx <= cell.x + cell.w - 8.0
+            && (8.0..=38.0).contains(&right_gap)
+            && cy >= cell.y + cell.h * 0.35
+            && cy <= cell.y + cell.h + 1.0
+    };
+    for text in &page.texts {
+        if text.text.trim() == "." && in_zone(text.x + 1.0, text.y + 3.0) {
+            return true;
+        }
+    }
+    page.rules.iter().any(|rule| {
+        let Some((x0, x1, y0, y1)) = (!rule.path.is_empty())
+            .then(|| path_bbox(&rule.path))
+            .flatten()
+        else {
+            return false;
+        };
+        let (width, height) = (x1 - x0, y1 - y0);
+        (0.4..=4.0).contains(&width)
+            && (0.4..=4.0).contains(&height)
+            && in_zone((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+    })
+}
+
+/// Whether a writer key represents a currency/money amount field, ported from
+/// the HTML writer's amount/quantity classification.
+fn is_amount_typed_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let tail = lower.rsplit(':').next().unwrap_or(&lower);
+    if tail.starts_with("txtreceipt") || tail.starts_with("txttotaln") {
+        return false;
+    }
+    for excluded in [
+        "rate", "percent", "pct", "area", "share", "qty", "quantity", "volume", "metric",
+        "liter", "gram", "kilo", "weight", "ratio", "unit", "count", "taxdec", "taxdebit",
+        "taxpayer", "taxagent", "taxableyear", "txttin", "_tin", "tin_", "tin1", "tin2",
+        "tin3", "tin4", "zip", "rdo", "date", "month", "year", "day", "name", "title",
+        "addr", "email", "phone", "tel", "atc", "desc", "particular", "location", "class",
+        "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check", "ror",
+        "drawee", "num", "no_", "code", "kind", "type", "status", "remarks",
+    ] {
+        if tail.contains(excluded) {
+            return false;
+        }
+    }
+    [
+        "_base", "_withheld", "amount", "amt", "fairmarketvalue", "fmv", "zonal", "ftd",
+        "total", "tax", "income", "payment", "payable", "value", "gross", "net", "deduct",
+        "credit", "surcharge", "interest", "compromise", "penalt", "remit", "price", "cost",
+        "sales", "receipt", "purchase", "loss", "claim", "estate", "realprop", "fam_",
+        "personalprop", "business_", "transfer", "gift", "asset", "liab", "equity", "capital",
+        "profit", "expense", "revenue", "allowance", "exemption", "withholding", "withheld",
+        "base", "shed7_", "shed8_", "due", "paid", "overpay", "refund", "balance", "dividend",
+        "royalt", "compensation", "benefit", "gain", "proceed", "consideration",
+    ]
+    .iter()
+    .any(|token| tail.contains(token))
+}
+
+/// Whether a joined cell represents an amount, using the same caption
+/// exclusions as the HTML writer.
+fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
+    if let Some(caption) = caption {
+        let pl = caption.to_ascii_lowercase();
+        let words: Vec<&str> = pl
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .collect();
+        for excluded_phrase in [
+            "%", "percent", "taxable year", "calendar year", "fiscal year", "year ended",
+            "year incurred", "year of", "description", "classification", "remarks",
+            "taxpayer identification", "address", "email", "phone", "title", "quantity", "volume",
+        ] {
+            if pl.contains(excluded_phrase) {
+                return false;
+            }
+        }
+        for excluded_word in [
+            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes",
+            "seq", "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share",
+            "shares", "qty", "unit", "units", "count", "stock", "stocks",
+        ] {
+            if words.contains(&excluded_word) {
+                return false;
+            }
+        }
+        if pl.ends_with(" year") {
+            return false;
+        }
+        if is_amount_typed_key(key) {
+            return true;
+        }
+        return [
+            "sales", "receipt", "revenue", "fees", "returns", "cost", "gross", "income",
+            "deduct", "nolco", "credit", "payment", "tax", "mcit", "amount", "total", "balance",
+            "payable", "overpay", "excess", "loss", "allowance", "exemption", "dividend", "royalt",
+            "compensation", "expense", "asset", "liabilit", "equity", "capital", "profit", "fmv",
+            "zonal", "value", "surcharge", "interest", "compromise", "penalt", "withheld",
+            "withholding", "remit", "refund",
+        ]
+        .iter()
+        .any(|token| pl.contains(token));
+    }
+    is_amount_typed_key(key)
+}
+
+/// Whether a writer key represents a numeric quantity column that the HTML
+/// writer right-aligns in plain cells.
+fn is_quantity_typed_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let tail = lower.rsplit(':').next().unwrap_or(&lower);
+    for excluded in [
+        "rate", "percent", "pct", "taxdec", "taxpayer", "taxagent", "taxableyear", "txttin",
+        "_tin", "tin_", "tin1", "tin2", "tin3", "tin4", "zip", "rdo", "date", "month", "year",
+        "day", "name", "title", "addr", "email", "phone", "tel", "atc", "desc", "particular",
+        "location", "class", "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check",
+        "ror", "drawee", "code", "kind", "type", "status", "remarks", "cert",
+    ] {
+        if tail.contains(excluded) {
+            return false;
+        }
+    }
+    [
+        "area", "share", "qty", "quantity", "volume", "metric", "liter", "gram", "kilo",
+        "weight", "installment", "txttotaln",
+    ]
+    .iter()
+    .any(|token| tail.contains(token))
+}
+
+/// Whether a joined cell is a rate box, which the HTML writer centres instead
+/// of right-aligning as money.
+fn is_rate_cell(key: &str, caption: Option<&str>) -> bool {
+    if key.starts_with("derived:") {
+        return false;
+    }
+    let Some(caption) = caption else {
+        return false;
+    };
+    let key_lower = key.to_ascii_lowercase();
+    let caption_lower = caption.to_ascii_lowercase();
+    if [
+        "export", "taxable", "due", "stock", "payment", "excise", "vat", "amount", "income",
+    ]
+    .iter()
+    .any(|bad| key_lower.contains(bad))
+    {
+        return false;
+    }
+    if [
+        "amount", "income", "tax due", "payment", "export", "taxable", "stock", "(whole)",
+        "(tenths)", "(decimals)",
+    ]
+    .iter()
+    .any(|bad| caption_lower.contains(bad))
+    {
+        return false;
+    }
+    caption_lower.contains("tax rate")
+        || caption_lower.contains("schedule 2 rate")
+        || caption_lower.contains("schedule 3 rate")
+        || caption_lower.ends_with(" rate")
 }
 
 fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
