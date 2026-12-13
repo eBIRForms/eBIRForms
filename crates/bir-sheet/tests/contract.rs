@@ -919,9 +919,9 @@ fn sheet_schema_matches_serde_and_committed_sheets() {
             "label": "Minimal",
             "width": 595.28,
             "height": 841.89,
-            "pages": [{"width": 100.0, "height": 100.0}]
+            "pages": [{"width": 100.0, "height": 100.0, "bands": []}]
         }],
-        "writer_cells": {}
+        "writer_cells": {"derived_joins": [], "rewrites": []}
     });
     validator
         .validate(&minimal)

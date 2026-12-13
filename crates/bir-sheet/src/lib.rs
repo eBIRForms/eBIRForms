@@ -11,15 +11,22 @@
 //! coordinates unchanged.
 
 mod error;
+pub mod bands;
+pub mod derived;
 mod json_validate;
 mod model;
 mod ops;
 pub mod pdf;
 pub mod raster;
+pub mod validate;
+
+#[cfg(feature = "convert")]
+pub mod convert;
 
 pub use error::SheetDataError;
 pub use model::*;
 pub use ops::*;
+pub use validate::*;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};

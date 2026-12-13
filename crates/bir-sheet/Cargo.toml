@@ -23,4 +23,10 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+bir-print = { path = "../bir-print", default-features = false }
 jsonschema = { version = "=0.26.1", default-features = false }
+sha2.workspace = true
+
+[features]
+default = []
+convert = []

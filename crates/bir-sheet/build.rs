@@ -3,20 +3,25 @@ use std::fs;
 use std::path::Path;
 
 #[allow(dead_code)]
-mod error {
-    include!("src/error.rs");
-}
+#[path = "src/error.rs"]
+mod error;
 
 use error::SheetDataError;
 
-mod json_validate {
-    include!("src/json_validate.rs");
-}
+#[path = "src/json_validate.rs"]
+mod json_validate;
 
 #[allow(dead_code)]
-mod model {
-    include!("src/model.rs");
-}
+#[path = "src/bands.rs"]
+mod bands;
+
+#[allow(dead_code)]
+#[path = "src/derived.rs"]
+mod derived;
+
+#[allow(dead_code)]
+#[path = "src/model.rs"]
+mod model;
 
 fn main() {
     let manifest = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
