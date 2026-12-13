@@ -808,3 +808,43 @@ pub fn write_pdf(pages: &[PageOps], fonts: &mut Fonts) -> Result<Vec<u8>, PdfErr
     }
     document.finish().map_err(PdfError::Krilla)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arimo_weight_selects_distinct_variable_font_instances() {
+        let mut fonts = Fonts::default();
+        for italic in [false, true] {
+            let regular = Face {
+                family: "Arimo".to_owned(),
+                weight: 400,
+                italic,
+            };
+            let bold = Face {
+                family: "Arimo".to_owned(),
+                weight: 700,
+                italic,
+            };
+            let regular = fonts.load(&regular).expect("regular Arimo").krilla.clone();
+            let bold = fonts.load(&bold).expect("bold Arimo").krilla.clone();
+            assert_ne!(
+                regular, bold,
+                "weights must select distinct variable-font instances (italic={italic})"
+            );
+        }
+    }
+
+    #[test]
+    fn italic_faces_select_the_vendored_italic_arimo() {
+        let italic = Face {
+            family: "Arimo".to_owned(),
+            weight: 400,
+            italic: true,
+        };
+        let (bytes, variable) = Fonts::bytes_for(&italic);
+        assert!(variable);
+        assert_eq!(bytes, ARIMO_ITALIC);
+    }
+}

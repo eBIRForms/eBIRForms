@@ -1,81 +1,156 @@
-//! The native PDF painter: bytes, pages, geometry and embedded fonts.
+//! The native PDF painter: bytes, pages, geometry, text and embedded fonts.
 
 use bir_sheet::pdf::{Fonts, write_pdf};
 use bir_sheet::*;
+use lopdf::Document;
 use serde_json::json;
 
-fn rect_op() -> Op {
-    serde_json::from_value(json!({
-        "type": "rect",
-        "x": 20.0,
-        "y": 20.0,
-        "w": 100.0,
-        "h": 40.0,
-        "fill": "#000000",
-        "stroke": "",
-        "stroke_width": 0.0,
-        "matrix": IDENTITY_MATRIX,
-    }))
-    .expect("rect op")
-}
-
-fn text_op(text: &str, anchor: TextAnchor, weight: u16, italic: bool) -> Op {
-    serde_json::from_value(json!({
+fn text_pdf(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool) -> Vec<u8> {
+    let align = match align {
+        TextAlign::Left => "left",
+        TextAlign::Center => "center",
+        TextAlign::Right => "right",
+        TextAlign::Justify => "justify",
+        _ => unreachable!("future alignment is outside this test"),
+    };
+    let anchor = match anchor {
+        TextAnchor::Baseline => "baseline",
+        TextAnchor::Middle => "middle",
+    };
+    let op: Op = serde_json::from_value(json!({
         "type": "text",
         "face": "Arimo",
         "size": 10.0,
         "weight": weight,
         "italic": italic,
-        "x": 30.0,
+        "x": 120.0,
         "anchor_y": 50.0,
         "anchor": anchor,
         "pivot": [0.0, 0.0],
         "w": 200.0,
         "h": 20.0,
-        "align": "left",
+        "align": align,
         "matrix": IDENTITY_MATRIX,
         "spacing": {"letter": 0.0, "word": 0.0},
         "line_height": 12.0,
         "wrap": false,
         "colour": "#000000",
-        "text": text,
+        "text": "SAMPLE VALUE",
     }))
-    .expect("text op")
+    .expect("text op");
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op],
+    };
+    write_pdf(&[page], &mut Fonts::default()).expect("write_pdf")
 }
 
-fn one_page() -> PageOps {
-    PageOps {
-        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
-        ops: vec![
-            rect_op(),
-            text_op("SAMPLE VALUE", TextAnchor::Middle, 700, true),
-        ],
-    }
+fn content_and_document(bytes: &[u8]) -> (Document, String) {
+    let document = Document::load_mem(bytes).expect("native PDF parses");
+    let (_, page_id) = document.get_pages().into_iter().next().expect("one page");
+    let content = document
+        .get_page_content(page_id)
+        .expect("page content decompresses");
+    (
+        document,
+        String::from_utf8(content).expect("content stream is UTF-8"),
+    )
+}
+
+fn text_matrix(content: &str) -> [f64; 6] {
+    let before = &content[..content.find("Tm").expect("text matrix")];
+    let values: Vec<f64> = before
+        .split_whitespace()
+        .rev()
+        .take(6)
+        .map(|part| part.parse::<f64>().expect("matrix number"))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    values.try_into().expect("six matrix numbers")
 }
 
 #[test]
-fn the_native_pdf_is_a_pdf_with_one_a4_page() {
-    let mut fonts = Fonts::default();
-    let bytes = write_pdf(&[one_page()], &mut fonts).expect("write_pdf");
+fn the_native_pdf_is_a_pdf_with_one_exact_a4_page() {
+    let bytes = text_pdf(TextAnchor::Baseline, TextAlign::Left, 400, false);
     assert!(bytes.starts_with(b"%PDF-"), "PDF magic");
-    assert!(bytes.len() > 1000, "a real document, not a stub");
+    let document = Document::load_mem(&bytes).expect("native PDF parses");
+    assert_eq!(document.get_pages().len(), 1);
     assert!(
         bytes.windows(6).any(|w| w == b"595.28"),
         "the A4 media box width is in the bytes"
     );
+    assert!(
+        bytes.windows(6).any(|w| w == b"841.89"),
+        "the A4 media box height is in the bytes"
+    );
 }
 
 #[test]
-fn text_survives_as_searchable_content() {
-    let mut fonts = Fonts::default();
-    let bytes = write_pdf(&[one_page()], &mut fonts).expect("write_pdf");
-    // krilla embeds font subsets with ToUnicode maps; the literal string is
-    // encoded per glyph, so instead of the raw text assert the document has
-    // font resources and a non-trivial content stream.
+fn pdf_output_flips_the_y_down_contract_into_pdf_user_space_once() {
+    let bytes = text_pdf(TextAnchor::Baseline, TextAlign::Left, 400, false);
+    let (_, content) = content_and_document(&bytes);
     assert!(
-        bytes.windows(7).any(|w| w == b"Type0de")
-            || bytes.windows(6).any(|w| w == b"/Type0")
-            || bytes.windows(5).any(|w| w == b"/Font"),
-        "fonts embedded"
+        content.starts_with("q 1 0 0 -1 0 841.89 cm"),
+        "krilla's single page-root y-flip is present: {content:?}"
     );
+    assert_eq!(
+        text_matrix(&content),
+        [1.0, 0.0, 0.0, -1.0, 120.0, 50.0],
+        "a baseline anchor lands at its untransformed contract coordinates"
+    );
+}
+
+#[test]
+fn middle_anchor_uses_font_metrics_not_the_baseline() {
+    let bytes = text_pdf(TextAnchor::Middle, TextAlign::Left, 400, false);
+    let (_, content) = content_and_document(&bytes);
+    let matrix = text_matrix(&content);
+    assert_eq!(matrix[4], 120.0);
+    assert!(
+        matrix[5] > 52.0 && matrix[5] < 55.0,
+        "middle anchor is centered from ascent/descent, got {}",
+        matrix[5]
+    );
+}
+
+#[test]
+fn horizontal_alignments_share_one_center() {
+    let left = text_pdf(TextAnchor::Baseline, TextAlign::Left, 400, false);
+    let center = text_pdf(TextAnchor::Baseline, TextAlign::Center, 400, false);
+    let right = text_pdf(TextAnchor::Baseline, TextAlign::Right, 400, false);
+    let left_x = text_matrix(&content_and_document(&left).1)[4];
+    let center_x = text_matrix(&content_and_document(&center).1)[4];
+    let right_x = text_matrix(&content_and_document(&right).1)[4];
+    assert!(
+        (center_x - left_x - (right_x - center_x)).abs() < 0.01,
+        "center is halfway between left and right glyph starts: {left_x} {center_x} {right_x}"
+    );
+    assert!(center_x < 120.0 && right_x < center_x);
+}
+
+#[test]
+fn text_is_selectable_and_fonts_are_embedded() {
+    let bytes = text_pdf(TextAnchor::Baseline, TextAlign::Left, 700, true);
+    let (document, content) = content_and_document(&bytes);
+    assert!(content.contains("BT"), "text operators are present");
+    let mut has_font_file = false;
+    let mut has_to_unicode = false;
+    let mut has_italic_arimo = false;
+    for object in document.objects.values() {
+        let Ok(dictionary) = object.as_dict() else {
+            continue;
+        };
+        has_font_file |= dictionary.has(b"FontFile2") || dictionary.has(b"FontFile3");
+        has_to_unicode |= dictionary.has(b"ToUnicode");
+        if let Ok(name) = dictionary.get(b"BaseFont").and_then(|name| name.as_name()) {
+            has_italic_arimo |= name
+                .windows(b"Arimo-Italic".len())
+                .any(|part| part == b"Arimo-Italic");
+        }
+    }
+    assert!(has_font_file, "font program embedded");
+    assert!(has_to_unicode, "ToUnicode map makes text selectable");
+    assert!(has_italic_arimo, "the italic vendored face was selected");
 }
