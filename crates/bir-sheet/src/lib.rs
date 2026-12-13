@@ -14,6 +14,7 @@ pub mod band_continuation;
 pub mod bands;
 pub mod continuation;
 pub mod derived;
+mod error;
 pub mod flow;
 mod json_validate;
 mod model;
@@ -28,6 +29,7 @@ pub mod convert;
 
 pub use band_continuation::*;
 pub use continuation::*;
+pub use error::SheetDataError;
 pub use flow::*;
 pub use model::*;
 pub use ops::*;
@@ -38,23 +40,6 @@ use std::sync::{Mutex, OnceLock};
 
 mod embedded {
     include!(concat!(env!("OUT_DIR"), "/embedded_sheets.rs"));
-}
-
-#[derive(Debug, thiserror::Error)]
-#[non_exhaustive]
-pub enum SheetDataError {
-    #[error("sheet data JSON: {0}")]
-    Json(#[from] serde_json::Error),
-    #[error("sheet data schema version {found}, expected {expected}")]
-    SchemaVersion { found: u32, expected: u32 },
-    #[error("invalid sheet data: {0}")]
-    Validation(String),
-    #[error("sheet layout: {0}")]
-    Layout(String),
-    #[error("no embedded sheet named {0:?}")]
-    UnknownSheet(String),
-    #[error("embedded sheet {slug:?} declares slug {found:?}")]
-    SlugMismatch { slug: String, found: String },
 }
 
 /// The slugs whose `sheets/<slug>.json` files were embedded when this crate

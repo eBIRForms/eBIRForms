@@ -296,11 +296,13 @@
         },
         "w": {
           "type": "number",
-          "default": 0
+          "default": 0,
+          "minimum": 0
         },
         "h": {
           "type": "number",
-          "default": 0
+          "default": 0,
+          "minimum": 0
         },
         "face": {
           "type": "string",
@@ -480,8 +482,7 @@
         "x",
         "y",
         "w",
-        "h",
-        "input"
+        "h"
       ],
       "properties": {
         "index": {
@@ -950,7 +951,8 @@
         "writer_keys": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "minItems": 1
         },
