@@ -13,12 +13,14 @@ on:
         type: string
         required: true
         default: "html-removal/d-windows-print"
+  pull_request:
+    types: [labeled, synchronize]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.ref }}
+  group: ${{ github.workflow }}-${{ inputs.ref || github.event.pull_request.number }}
   cancel-in-progress: true
 
 env:
@@ -35,7 +37,8 @@ jobs:
   print-to-no-gpu:
     name: print_to spooler proof, no GPU
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 60
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci:windows-print')
     steps:
       - name: Check out the printer setup from the workflow ref
         uses: actions/checkout@v4
@@ -47,7 +50,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: buwiz-forms
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
           fetch-depth: 0
 
       - name: Read the kit pins
@@ -61,7 +64,6 @@ jobs:
         with:
           repository: ${{ steps.kit-pins.outputs.kit_repository }}
           ref: ${{ steps.kit-pins.outputs.kit_ref }}
-          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
 

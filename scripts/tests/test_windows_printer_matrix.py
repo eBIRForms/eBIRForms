@@ -63,8 +63,12 @@ class WindowsPrinterMatrixScriptTests(unittest.TestCase):
 class WindowsPrintProofWorkflowTests(unittest.TestCase):
     def test_manual_no_gpu_job_runs_lane_d_print_to_proof(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
+        self.assertIn("pull_request:", WORKFLOW)
+        self.assertIn("types: [labeled, synchronize]", WORKFLOW)
         self.assertIn('default: "html-removal/d-windows-print"', WORKFLOW)
         self.assertIn("runs-on: windows-2025", WORKFLOW)
+        self.assertIn("timeout-minutes: 60", WORKFLOW)
+        self.assertIn("contains(github.event.pull_request.labels.*.name, 'ci:windows-print')", WORKFLOW)
         self.assertIn("print_to spooler proof, no GPU", WORKFLOW)
         self.assertIn(
             "cargo test --manifest-path nsh/Cargo.toml "
@@ -78,6 +82,10 @@ class WindowsPrintProofWorkflowTests(unittest.TestCase):
         self.assertIn("repository: ${{ steps.kit-pins.outputs.kit_repository }}", WORKFLOW)
         self.assertIn("ref: ${{ steps.kit-pins.outputs.kit_ref }}", WORKFLOW)
         self.assertIn("uses: ./buwiz-forms/.github/actions/cargo", WORKFLOW)
+
+    def test_workflow_is_read_only_and_uses_no_secret_values(self):
+        self.assertIn("permissions:\n  contents: read", WORKFLOW)
+        self.assertNotIn("secrets.", WORKFLOW)
 
 
 if __name__ == "__main__":
