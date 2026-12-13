@@ -29,9 +29,14 @@ except ModuleNotFoundError:
     from scripts.tests.shell_util import script_bash
 
 ROOT = Path(__file__).resolve().parents[2]
+E2E_MODULE_DIR = str(ROOT / "scripts" / "e2e")
+if E2E_MODULE_DIR not in sys.path:
+    sys.path.insert(0, E2E_MODULE_DIR)
 SPEC = importlib.util.spec_from_file_location("e2e_runner", ROOT / "scripts" / "e2e" / "runner.py")
 E2E = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(E2E)
+import proof_checks  # noqa: E402
+import wait_hints  # noqa: E402
 REAL_MOCK_LAYOUT_IS_PROVEN = E2E.mock_layout_is_proven
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "e2e"
 
@@ -95,6 +100,125 @@ class WindowsPortabilityTests(unittest.TestCase):
         at = text.rindex("\n    def test_posix_stop_kills_a_process_group_that_survives_the_launcher")
         before = text[:at]
         self.assertIn('@unittest.skipUnless(os.name == "posix"', before[-200:])
+
+
+class WaitHintTests(unittest.TestCase):
+    def test_a_wait_id_named_as_a_settle_is_hinted(self):
+        for step_id in ("settle", "after-print", "pause-for-sheet", "fade-done"):
+            with self.subTest(id=step_id):
+                self.assertTrue(wait_hints.wait_is_settle({"op": "wait", "id": step_id}))
+
+    def test_a_wait_before_a_press_shot_or_type_is_hinted(self):
+        for op in ("press", "click", "shot", "screenshot", "type"):
+            with self.subTest(op=op):
+                self.assertTrue(wait_hints.wait_is_settle({"op": "wait", "id": "s1"}, {"op": op}))
+
+    def test_a_readiness_wait_is_not_hinted(self):
+        self.assertFalse(wait_hints.wait_is_settle({"op": "wait", "id": "s1"}, {"op": "wait_until"}))
+        self.assertFalse(wait_hints.wait_is_settle({"op": "wait_until", "id": "after-print"}, {"op": "type"}))
+
+    def test_the_check_command_prints_one_summary_and_verbose_file_lines(self):
+        recipe = {"v": 1, "name": "waits", "steps": [
+            {"id": "s1", "op": "wait", "timeout_ms": 10},
+            {"id": "s2", "op": "click", "target": "done"},
+            {"id": "settle-print", "op": "wait", "timeout_ms": 10},
+        ]}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "waits.json", json.dumps(recipe))
+            suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "waits", "file": "waits.json"}]}))
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent"), 0)
+            text = out.getvalue()
+            self.assertEqual(text.count("settle-like `wait` step(s) in 1 recipe file(s)"), 1)
+            self.assertIn(wait_hints.WAIT_HINT_TEXT, text)
+            self.assertNotIn("WARN  waits.json:", text)
+
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", verbose=True), 0)
+            self.assertIn("WARN  waits.json: 2 settle-like `wait` step(s) (s1, settle-print)", out.getvalue())
+
+
+class ProofCaptureSizeTests(unittest.TestCase):
+    @staticmethod
+    def write_png(path, width, height):
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00\x00\x00\rIHDR" +
+                         width.to_bytes(4, "big") + height.to_bytes(4, "big") + b"\x08\x06\x00\x00\x00" + b"0000")
+
+    def test_a_print_window_capture_with_the_wrong_pixel_size_fails_the_recipe(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    Path(args[args.index("--out") + 1]).write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+            def snapshot(self):
+                return {"tree": {"nodes": []}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe_data = {"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png"}]}
+            recipe = write(root, "print.json", json.dumps(recipe_data))
+            shot = root / "print-explicit.png"
+            self.write_png(shot, 1150, 750)
+            receipt = {"ok": True, "steps": [{"id": "shot-print", "ok": True, "result": {"path": str(shot)}}]}
+            folder = root / "evidence"
+            folder.mkdir()
+            log = E2E.RunLog(root / "run.log", echo=False)
+            result = E2E.finish_recipe(
+                {"name": "print"}, {"name": "print"}, recipe, 0, "", "", receipt, None, 0,
+                {"target": "macos", "form_factor": "desktop", "env": {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}},
+                FakeDriver(), log, folder)
+            self.assertEqual(result["status"], "fail")
+            self.assertEqual(result["step"], "shot-print")
+            self.assertEqual(result["error_code"], "capture_size")
+            self.assertIn(str(shot), result["error"])
+            self.assertIn("1150x750", result["error"])
+            self.assertIn("1440x900", result["error"])
+
+    def test_a_flagged_capture_with_the_wrong_viewport_pixel_size_fails_naming_the_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
+                {"id": "vp", "op": "viewport", "width": 1440, "height": 900},
+                {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
+            shot = root / "001-shot-main.png"
+            self.write_png(shot, 1150, 750)
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {})
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0][0], "shot-main")
+            self.assertIn(str(shot), problems[0][1])
+            self.assertIn("1150x750", problems[0][1])
+            self.assertIn("1440x900", problems[0][1])
+
+    def test_a_byte_identical_before_after_pair_fails_naming_both_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            before = root / "before.png"
+            after = root / "after.png"
+            before.write_bytes(b"same proof bytes")
+            after.write_bytes(b"same proof bytes")
+            problem = proof_checks.byte_identical_problem(before, after)
+            self.assertIn(str(before), problem)
+            self.assertIn(str(after), problem)
+            self.assertIn("md5", problem)
+            after.write_bytes(b"changed proof bytes")
+            self.assertIsNone(proof_checks.byte_identical_problem(before, after))
+
+    def test_a_print_window_capture_at_the_expected_pixel_size_passes_the_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png"}]}))
+            shot = root / "print.png"
+            self.write_png(shot, 1440, 900)
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(shot)}}]}
+            self.assertEqual(proof_checks.capture_problems(
+                recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}), [])
 
 
 def without_keyboard_hide(data):

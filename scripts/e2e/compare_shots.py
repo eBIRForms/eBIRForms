@@ -5,13 +5,14 @@ NNN-sN.png screenshots), a table out: one line per pair that exists in both, the
 is identical, the differing-pixel count and the bounding box of the differences. For each differing
 pair a side-by-side picture is written. Needs Pillow (`uv run -q --no-project --with 'pillow>=11.1'
 python scripts/e2e/compare_shots.py BEFORE AFTER [--out DIR] [--mask-top N] [--mask-bottom N]
-[--allow-diff]`, the same way the icons recipe fetches it). Exits 1 when anything differs
+[--allow-diff] [--proof]`, the same way the icons recipe fetches it). Exits 1 when anything differs
 (--allow-diff keeps the old exit-0-always behaviour); --out is refused inside either input folder.
 
 Noise: the status bar strip at the top carries the clock, the bottom strip carries toasts:
 `--mask-top N` / `--mask-bottom N` ignore those rows in the comparison (never in the pictures).
 Toasts and the text caret still differ run to run: read small counts in their area as noise,
-not layout.
+not layout. `--proof` audits proof pairs rather than regressing them: visual differences are allowed,
+but a before capture byte-identical (same md5) to its after partner fails and both files are named.
 """
 
 import argparse
@@ -20,6 +21,11 @@ import os
 import sys
 
 from PIL import Image, ImageChops
+
+if __package__:
+    from . import proof_checks
+else:
+    import proof_checks
 
 
 def collect(root):
@@ -75,7 +81,7 @@ def side_by_side(before_path, after_path, out_path):
     return out_path
 
 
-def compare_runs(before_root, after_root, out_dir=None, mask_top=0, mask_bottom=0):
+def compare_runs(before_root, after_root, out_dir=None, mask_top=0, mask_bottom=0, proof=False):
     for root in (before_root, after_root):
         if not os.path.isdir(root):
             raise ValueError(f"input folder is not readable: {root}")
@@ -98,9 +104,15 @@ def compare_runs(before_root, after_root, out_dir=None, mask_top=0, mask_bottom=
                 if stale.startswith(out_real + os.sep) and os.path.isfile(stale):
                     os.remove(stale)
     rows = []
+    proof_problems = []
     for key in sorted(set(before) & set(after)):
         row = {"pair": key, **compare_pair(before[key], after[key], mask_top, mask_bottom)}
         rows.append(row)
+        if proof:
+            problem = proof_checks.byte_identical_problem(before[key], after[key])
+            if problem:
+                row["proof_problem"] = problem
+                proof_problems.append(problem)
         if out_dir and row.get("same_size") and not row.get("identical", True):
             name = key.replace(os.sep, "_").replace("/", "_")
             side_by_side(before[key], after[key], os.path.join(out_dir, name))
@@ -108,7 +120,8 @@ def compare_runs(before_root, after_root, out_dir=None, mask_top=0, mask_bottom=
     result = {"rows": rows,
               "only_before": sorted(set(before) - set(after)),
               "only_after": sorted(set(after) - set(before)),
-              "generated": generated}
+              "generated": generated,
+              "proof_problems": proof_problems}
     if out_dir:
         with open(os.path.join(out_dir, "compare.json"), "w") as fh:
             json.dump(result, fh, indent=1)
@@ -124,6 +137,8 @@ def main(argv=None):
     parser.add_argument("--mask-bottom", type=int, default=0)
     parser.add_argument("--allow-diff", action="store_true",
                         help="exit 0 even when pairs differ (the old behaviour)")
+    parser.add_argument("--proof", action="store_true",
+                        help="audit proof pairs: fail a byte-identical before/after pair, naming both files")
     args = parser.parse_args(argv)
     if args.out:
         out = os.path.normcase(os.path.realpath(args.out))
@@ -132,7 +147,7 @@ def main(argv=None):
             if out == root or out.startswith(root + os.sep):
                 parser.error("--out must not be inside an input folder")
     try:
-        result = compare_runs(args.before, args.after, args.out, args.mask_top, args.mask_bottom)
+        result = compare_runs(args.before, args.after, args.out, args.mask_top, args.mask_bottom, proof=args.proof)
     except ValueError as error:
         parser.error(str(error))
     print(f"{'pair':48s} {'result':10s} {'diff-px':>9s}  box")
@@ -141,7 +156,11 @@ def main(argv=None):
         print(f"{row['pair']:48s} {tag:10s} {row.get('diff_pixels', 0):>9d}  {row.get('bbox', '-')}")
     if result["only_before"] or result["only_after"]:
         print(f"only before: {len(result['only_before'])}, only after: {len(result['only_after'])}")
+    for problem in result["proof_problems"]:
+        print("FAIL  " + problem)
     differs = any(not r.get("identical") for r in result["rows"]) or result["only_before"] or result["only_after"]
+    if args.proof:
+        return 1 if result["proof_problems"] or result["only_before"] or result["only_after"] else 0
     return 0 if (args.allow_diff or not differs) else 1
 
 

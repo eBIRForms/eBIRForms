@@ -115,6 +115,35 @@ class CompareShotsTest(unittest.TestCase):
             compare_shots.main([self.a, self.b, "--out", os.path.join(self.a, "out")])
         self.assertNotEqual(raised.exception.code, 0)
 
+    def test_proof_mode_fails_a_byte_identical_pair_naming_both_files(self):
+        before = os.path.join(self.a, "01-recipe", "001-s1.png")
+        after = os.path.join(self.b, "01-recipe", "001-s1.png")
+        make_image(before)
+        make_image(after)
+        result = compare_shots.compare_runs(self.a, self.b, proof=True)
+        self.assertEqual(len(result["proof_problems"]), 1)
+        problem = result["proof_problems"][0]
+        self.assertIn(before, problem)
+        self.assertIn(after, problem)
+        self.assertIn("md5", problem)
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", "--allow-diff"]), 1)
+
+    def test_proof_mode_accepts_the_pair_when_the_bytes_differ(self):
+        before = os.path.join(self.a, "01-recipe", "001-s1.png")
+        after = os.path.join(self.b, "01-recipe", "001-s1.png")
+        make_image(before)
+        make_image(after)
+        with open(after, "ab") as fh:
+            fh.write(b"proof-copy")
+        result = compare_shots.compare_runs(self.a, self.b, proof=True)
+        self.assertEqual(result["proof_problems"], [])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof"]), 0)
+
+    def test_proof_mode_allows_a_visual_difference(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof"]), 0)
+
     def test_main_refuses_missing_or_empty_inputs_even_allowing_diffs(self):
         missing = os.path.join(self.tmp, "missing")
         with self.assertRaises(SystemExit):

@@ -61,6 +61,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
+if __package__:
+    from . import proof_checks  # noqa: E402
+    from . import wait_hints  # noqa: E402
+else:
+    import proof_checks  # noqa: E402
+    import wait_hints  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = ROOT / "agent-recipes"
 SUITES = RECIPES / "e2e"
@@ -2360,6 +2367,15 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
             capture_failure_evidence(result, folder, agent, log)
             log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
             return result
+        capture_env = context.get("suite_launch_env") or context.get("env")
+        capture_problems = proof_checks.capture_problems(path, receipt, capture_env)
+        if capture_problems:
+            step, error = capture_problems[0]
+            result.update(status="fail", step=step, error=error, error_code="capture_size",
+                          line=wants_line_of(path, step))
+            capture_failure_evidence(result, folder, agent, log)
+            log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
+            return result
         result["status"] = "pass"
         capture_final_evidence(result, entry, folder, agent, context)
         log.line("recipe", entry["name"], "pass" + (f" ({note})" if note else ""), result["ms"])
@@ -3435,13 +3451,32 @@ def env_guard_problems(info, removed):
 
 # --- Commands -----------------------------------------------------------------------------------------------------
 
-def check(suite_name, cli, accounts="bypass"):
+def suite_wait_scan(suite):
+    """The settle-wait scan of every distinct recipe file a suite names, keyed by its suite-relative file."""
+    scan = {}
+    for entry in suite["recipes"]:
+        for file in entry_files(entry):
+            path = (suite["_dir"] / file).resolve()
+            if file in scan or not path.is_file():
+                continue
+            try:
+                scan[file] = recipe_steps(path)
+            except SuiteError:
+                scan[file] = []
+    return scan
+
+
+def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=True, wait_scan_out=None):
     """Every recipe of the suite checked without an app: the suite's own rules, then `gpui-agent recipe validate` for
     each file the installed client can read. Exit 0 when nothing is wrong. `all` checks every suite in the folder."""
     if suite_name == "all":
         worst = 0
+        combined_scan = {}
         for path in suite_files():
-            worst = max(worst, check(str(path), cli, accounts))
+            worst = max(worst, check(str(path), cli, accounts, verbose, emit_wait_hints=False,
+                                     wait_scan_out=combined_scan))
+        for line in wait_hints.hint_lines(wait_hints.scan_recipes(combined_scan), verbose):
+            print(line)
         return worst
     suite = load_suite(suite_name)
     problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
@@ -3475,6 +3510,12 @@ def check(suite_name, cli, accounts="bypass"):
                     problems.append(f"{entry['name']}: {file}: {(done.stderr or done.stdout).strip()[-300:]}")
     else:
         print(f"no {cli}: recipe files checked by this script only")
+    wait_scan = suite_wait_scan(suite)
+    if wait_scan_out is not None:
+        wait_scan_out.update(wait_scan)
+    if emit_wait_hints:
+        for line in wait_hints.hint_lines(wait_hints.scan_recipes(wait_scan), verbose):
+            print(line)
     for problem in problems:
         print("FAIL  " + problem)
     print(f"{suite['_path'].name}: {len(suite['recipes'])} recipes, {validated} files validated by gpui-agent-cli "
@@ -3501,6 +3542,7 @@ def parse_args(argv):
                         help="run recipes marked send (Queue): also needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1")
     parser.add_argument("--only", action="append", default=[], help="run only this recipe (repeatable)")
     parser.add_argument("--record", action="store_true", help="iOS / Android: a recording per recipe")
+    parser.add_argument("-v", "--verbose", action="store_true", help="check: print the settle-wait warning for each file")
     parser.add_argument("--form-factor", choices=("phone", "desktop"), help="override what the host reports")
     parser.add_argument("--launch-timeout", type=int, default=3600, help="seconds for the build and first window")
     parser.add_argument("--reply-timeout-ms", type=int, help="gpui-agent's wait for one reply (slow emulators)")
@@ -3545,7 +3587,7 @@ def main(argv=None):
         args = parse_args(sys.argv[1:] if argv is None else argv)
         args.verification_code = verification_code
         if args.target == "check":
-            return check(args.suite, args.cli, args.accounts)
+            return check(args.suite, args.cli, args.accounts, verbose=args.verbose)
         with termination_as_keyboard_interrupt():
             return run(args)
     except SuiteError as error:
@@ -3911,7 +3953,8 @@ def run(args):
                    "device_dir": mock_device_dir, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None,
                    "just": args.just, "out": out, "launch_timeout": args.launch_timeout,
-                   "mock_relay_root": relay_root, "mock_relay_state": relay_state}
+                   "mock_relay_root": relay_root, "mock_relay_state": relay_state,
+                   "suite_launch_env": suite.get("launch_env") or {}}
         if not args.no_launch and args.target == "ios":
             # The iOS lock path's foreground relaunch: the same nsh-run-agent launch as the first one,
             # so a killed app comes back inside the control plane rather than bare (#1044 box 7).

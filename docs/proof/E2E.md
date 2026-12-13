@@ -397,6 +397,8 @@ state.
 - a param resolved `after` a step is not used at or before that step;
 - in a JSON recipe, the cut after that step does not separate a step from a step it `needs`;
 - send steps are marked;
+- a `wait` used as a settle (its id says settle/after/pause/fade, or a press/shot/type step follows it directly)
+  prints a warning, never a failure: one summary line by default and per-file lines with `-v`;
 - no secret box is typed into (apart from the one mock-fixture exception above);
 - `key_delay_ms` appears only on `type`, and only in entries with `needs_cli` or `send_needs_cli`;
 - a step whose op needs a `hello.features` entry is not in the variant a target would run when the pinned plug does
@@ -516,7 +518,7 @@ The table has one line per pair the two runs share: the screen, `identical` or `
 number of differing pixels and the bounding box of the difference; `SIZE-DIFF` means the window or
 scale changed between the runs and the pair says nothing. Differing pairs get a side-by-side
 picture in the out folder (before left, after right, red divider) plus a `compare.json`.
-`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder.
+`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder. With `--proof`, visual differences are allowed as proof of the change, but a before capture byte-identical (same md5) to its after partner fails and the output names both files.
 
 **Noise, not layout**: toasts fading in or out, the text caret blinking, and paced typing caught
 mid-flight differ between two runs of the *same* state — before blaming the change, compare two
