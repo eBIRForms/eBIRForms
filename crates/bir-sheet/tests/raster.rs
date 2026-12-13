@@ -37,20 +37,45 @@ fn page() -> PageOps {
 
 #[test]
 fn banded_rasters_stitch_to_the_whole_page_byte_for_byte() {
-    let page = page();
-    let dpi = 150.0;
+    let mut page = page();
+    // Deep fractional edges reproduce the large-coordinate cancellation that
+    // banding must not introduce; 64-row bands at 300 dpi are the print case.
+    page.ops.extend([
+        op(json!({
+            "type": "rect", "x": 10.37, "y": 790.19, "w": 500.0, "h": 0.37,
+            "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
+            "matrix": IDENTITY_MATRIX,
+        })),
+        op(json!({
+            "type": "path", "d": "M 20.31 805.73 L 520.31 805.73 L 520.31 806.10 L 20.31 806.10 Z",
+            "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
+            "fill_rule": "nonzero", "matrix": IDENTITY_MATRIX,
+        })),
+        op(json!({
+            "type": "text", "face": "Arimo", "size": 9.0,
+            "weight": 400, "italic": false, "x": 30.17, "box_x": 30.17, "box_y": 810.13, "anchor_y": 820.37,
+            "anchor": "baseline", "pivot": [0.0, 0.0], "w": 200.0, "h": 10.0,
+            "align": "left", "matrix": IDENTITY_MATRIX,
+            "spacing": {"letter": 0.0, "word": 0.0},
+            "line_height": 10.0, "wrap": false, "clip": false, "colour": "#000000",
+            "text": "DEEP BAND EDGE",
+        })),
+    ]);
+    let dpi = 300.0;
+    let band_rows = 64;
     let whole = rasterize_page(&page, dpi).expect("whole page");
     assert_eq!(whole.rgba.len(), whole.byte_len());
     assert!(whole.rgba.as_chunks::<4>().0.iter().all(|px| px[3] == 255));
 
-    let third = whole.height_px / 3;
-    let cuts = [0, third, third * 2, whole.height_px];
     let mut stitched = Vec::new();
-    for band in cuts.windows(2) {
-        let part = rasterize_page_band(&page, dpi, band[0], band[1]).expect("band");
+    let mut y0 = 0;
+    while y0 < whole.height_px {
+        let y1 = (y0 + band_rows).min(whole.height_px);
+        let part = rasterize_page_band(&page, dpi, y0, y1).expect("band");
         assert_eq!(part.width_px, whole.width_px);
-        assert_eq!(part.band_y0_px, band[0]);
+        assert_eq!(part.band_y0_px, y0);
         stitched.extend_from_slice(&part.rgba);
+        y0 = y1;
     }
     assert_eq!(stitched, whole.rgba);
 }
