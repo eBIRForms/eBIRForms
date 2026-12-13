@@ -956,6 +956,107 @@ mod tests {
         assert!(matches!(error, PdfError::MissingGlyph('😀')));
     }
 
+    fn with_measure<T>(run: impl FnOnce(&Measure<'_>) -> T) -> T {
+        let mut fonts = Fonts::default();
+        let face = Face {
+            family: "Arimo".to_owned(),
+            weight: 400,
+            italic: false,
+        };
+        let loaded = fonts.load(&face).expect("vendored face");
+        let measure = Measure::new(loaded, 10.0).expect("face metrics");
+        run(&measure)
+    }
+
+    #[test]
+    fn spaced_width_is_the_sum_of_the_painted_glyph_advances() {
+        with_measure(|measure| {
+            let text = "A width proof";
+            let width = spaced_width(text, measure, 0.5, 1.25);
+            let painted: f32 = lay_out(text, measure, 0.5, 1.25)
+                .expect("glyph layout")
+                .iter()
+                .map(|glyph| glyph.x_advance * measure.size)
+                .sum();
+            assert!(
+                (width - painted).abs() < 0.0001,
+                "width {width}, painted advance {painted}"
+            );
+        });
+    }
+
+    #[test]
+    fn wrap_measurement_includes_letter_and_word_spacing() {
+        with_measure(|measure| {
+            let text = "aaaa aaaa";
+            let plain = spaced_width(text, measure, 0.0, 0.0);
+            let spaced = spaced_width(text, measure, 2.0, 3.0);
+            assert!(spaced > plain, "spacing must widen the measured line");
+            let max_width = (plain + spaced) / 2.0;
+            assert_eq!(
+                wrap_line_by_width(text, max_width, measure, 0.0, 0.0),
+                vec![text.to_owned()]
+            );
+            assert!(
+                wrap_line_by_width(text, max_width, measure, 2.0, 3.0).len() > 1,
+                "the spaced line no longer fits the same width"
+            );
+        });
+    }
+
+    fn text_op(text: &str, clip: bool) -> crate::TextOp {
+        crate::TextOp {
+            face: "Arimo".to_owned(),
+            size: 10.0,
+            weight: 400,
+            italic: false,
+            x: 0.0,
+            box_x: 0.0,
+            box_y: 0.0,
+            anchor_y: 20.0,
+            anchor: TextAnchor::Middle,
+            pivot: [0.0, 0.0],
+            w: 200.0,
+            h: 12.0,
+            align: TextAlign::Left,
+            matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            spacing: crate::TextSpacing {
+                letter: 0.0,
+                word: 0.0,
+            },
+            line_height: 12.0,
+            wrap: false,
+            clip,
+            colour: "#000000".to_owned(),
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn explicit_line_breaks_carry_paragraph_ends() {
+        let lines =
+            with_measure(|measure| layout_text_lines(&text_op("first\nsecond", false), measure));
+        assert_eq!(
+            lines
+                .iter()
+                .map(|line| (line.text.as_str(), line.paragraph_end))
+                .collect::<Vec<_>>(),
+            vec![("first", true), ("second", true)]
+        );
+    }
+
+    #[test]
+    fn middle_anchor_overflow_drops_lines_only_when_clipped() {
+        let text = "one\ntwo\nthree\nfour";
+        let unclipped = with_measure(|measure| layout_text_lines(&text_op(text, false), measure));
+        let clipped = with_measure(|measure| layout_text_lines(&text_op(text, true), measure));
+        assert_eq!(unclipped.len(), 4, "an unclipped overflow is not dropped");
+        assert!(
+            clipped.len() < unclipped.len(),
+            "the clipped box drops lines outside it"
+        );
+    }
+
     #[test]
     fn non_ascii_colour_text_is_not_sliced_or_misread() {
         assert_eq!(parse_color("#é00000"), None);
