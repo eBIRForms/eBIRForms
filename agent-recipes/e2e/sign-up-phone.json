@@ -87,12 +87,21 @@
    ]
   },
   {
+   "id": "s7s",
+   "op": "scroll",
+   "target": "auth-scroll",
+   "dy": 350,
+   "needs": [
+    "s7a"
+   ]
+  },
+  {
    "id": "s8",
    "op": "set_value",
    "target": "new-tp-registered_address",
    "value": "$address",
    "needs": [
-    "s7a"
+    "s7s"
    ]
   },
   {
