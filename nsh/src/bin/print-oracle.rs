@@ -1,6 +1,6 @@
 //! Capture the WKWebView print oracle.
 //!
-//! Usage: `print-oracle OUTPUT_DIR [STEM]`. The main thread runs its CoreFoundation run loop
+//! Usage: `print-oracle [--blank] OUTPUT_DIR [STEM]`. The main thread runs its CoreFoundation run loop
 //! (which services the main dispatch queue with main-thread identity) while a worker fills and
 //! captures each HTML sheet, then writes `<stem>.html`, `<stem>.pdf` and `manifest.json`.
 
@@ -45,17 +45,24 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 fn run(args: &[String]) -> Result<String, String> {
-    let Some(output) = args.get(1) else {
-        return Err("usage: print-oracle OUTPUT_DIR [STEM]".to_owned());
+    let usage = "usage: print-oracle [--blank] OUTPUT_DIR [STEM]";
+    let blank = args.get(1).is_some_and(|arg| arg == "--blank");
+    let output_index = if blank { 2 } else { 1 };
+    let Some(output) = args.get(output_index) else {
+        return Err(usage.to_owned());
     };
     if output == "--help" || output == "-h" {
-        return Err("usage: print-oracle OUTPUT_DIR [STEM]".to_owned());
+        return Err(usage.to_owned());
     }
     let output = PathBuf::from(output);
     std::fs::create_dir_all(&output)
         .map_err(|error| format!("cannot create {}: {error}", output.display()))?;
-    let filter = args.get(2).map(String::as_str);
-    let samples = print_oracle::samples()?;
+    let filter = args.get(output_index + 1).map(String::as_str);
+    let samples = if blank {
+        print_oracle::blank_samples()?
+    } else {
+        print_oracle::samples()?
+    };
     let selected: Vec<_> = samples
         .iter()
         .filter(|sample| filter.is_none_or(|filter| sample.stem.contains(filter)))
@@ -74,18 +81,29 @@ fn run(args: &[String]) -> Result<String, String> {
             selected.len(),
             sample.stem
         );
-        let documents = print_oracle::filled_html_parts(sample)?;
+        let documents = if blank {
+            print_oracle::blank_html_parts(sample)?
+        } else {
+            print_oracle::filled_html_parts(sample)?
+        };
         let html = documents.static_html.clone();
-        eprintln!("print-oracle: filled {}", sample.stem);
+        eprintln!(
+            "print-oracle: {} {}",
+            if blank { "blank" } else { "filled" },
+            sample.stem
+        );
         let pdf = print_oracle::capture_pdf(&html)?;
         eprintln!("print-oracle: captured {}", sample.stem);
         let pdf_path = output.join(format!("{}.pdf", sample.stem));
         std::fs::write(&pdf_path, &pdf).map_err(|error| write_error(&pdf_path, error))?;
         std::fs::write(output.join(format!("{}.html", sample.stem)), &html)
             .map_err(|error| write_error(&output.join(format!("{}.html", sample.stem)), error))?;
-        let validation =
+        let validation = if blank {
+            print_oracle::validate_blank_oracle_pdf(&pdf_path, &pdf, &html, &documents.editable)
+        } else {
             print_oracle::validate_oracle_pdf(&pdf_path, &pdf, &html, &documents.editable)
-                .map_err(|error| format!("{}: {error}", sample.stem))?;
+        }
+        .map_err(|error| format!("{}: {error}", sample.stem))?;
         artifacts.push(print_oracle::artifact(sample, &validation, &html, &pdf));
     }
     let forms: BTreeSet<&str> = artifacts
@@ -93,7 +111,11 @@ fn run(args: &[String]) -> Result<String, String> {
         .map(|artifact| artifact.form_code.as_str())
         .collect();
     let manifest = Manifest {
-        oracle: "wkwebview",
+        oracle: if blank {
+            "wkwebview-blank"
+        } else {
+            "wkwebview"
+        },
         artifact_version: 1,
         samples: artifacts.len(),
         forms: forms.len(),
@@ -105,8 +127,9 @@ fn run(args: &[String]) -> Result<String, String> {
     std::fs::write(&manifest_path, manifest_json)
         .map_err(|error| write_error(&manifest_path, error))?;
     Ok(format!(
-        "print-oracle: {} samples across {} forms in {}",
+        "print-oracle: {} {} samples across {} forms in {}",
         manifest.samples,
+        if blank { "blank" } else { "filled" },
         manifest.forms,
         output.display()
     ))

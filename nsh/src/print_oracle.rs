@@ -25,10 +25,10 @@ const ORACLE_WIDTH_PT: f64 = 594.75;
 const ORACLE_HEIGHT_PT: f64 = 841.5;
 const PAGE_TOLERANCE_PT: f64 = 0.05;
 
-/// One dummy payload for one form print.
+/// One print oracle input. Filled samples use their payload stem; blank samples use the print slug.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OracleSample {
-    /// The payload stem (`2551Q-122025Q1`, or the 2307 fixture's invented stem).
+    /// The artifact stem (`2551Q-122025Q1`, the 2307 fixture's invented stem, or a blank print slug).
     pub stem: String,
     /// The form code the print API takes.
     pub form_code: String,
@@ -143,6 +143,29 @@ pub fn samples() -> Result<Vec<OracleSample>, String> {
     Ok(samples)
 }
 
+/// One blank print input for every form covered by the official sample corpus.
+pub fn blank_samples() -> Result<Vec<OracleSample>, String> {
+    let mut slugs = BTreeMap::new();
+    for sample in samples()? {
+        slugs.entry(sample.form_code).or_insert(sample.slug);
+    }
+    if slugs.len() != EXPECTED_FORM_COUNT {
+        return Err(format!(
+            "Blank oracle inputs cover {} forms, not {EXPECTED_FORM_COUNT}",
+            slugs.len()
+        ));
+    }
+    Ok(slugs
+        .into_iter()
+        .map(|(form_code, slug)| OracleSample {
+            stem: slug.clone(),
+            form_code,
+            slug,
+            fields: BTreeMap::new(),
+        })
+        .collect())
+}
+
 /// Today's filled print HTML, before and after the static-print transform.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OracleHtml {
@@ -169,6 +192,19 @@ pub fn filled_html(sample: &OracleSample) -> Result<String, String> {
     filled_html_parts(sample).map(|html| html.static_html)
 }
 
+/// Today's print HTML for the empty form, before and after the static-print transform.
+pub fn blank_html_parts(sample: &OracleSample) -> Result<OracleHtml, String> {
+    let empty = BTreeMap::new();
+    let filled = bir_print::frozen_html::filled_document(&sample.slug, &empty)
+        .map_err(|error| format!("{} does not build blank: {error}", sample.stem))?;
+    let prepared = bir_app_api::print_sheet::prepare_html_for(&sample.slug, &filled, true);
+    let static_html = bir_app_api::static_html::staticize(&prepared);
+    Ok(OracleHtml {
+        editable: prepared,
+        static_html,
+    })
+}
+
 /// Capture `html` through the same hidden WKWebView production printing uses.
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub fn capture_pdf(html: &str) -> Result<Vec<u8>, String> {
@@ -188,6 +224,28 @@ pub fn validate_oracle_pdf(
     pdf: &[u8],
     html: &str,
     values_html: &str,
+) -> Result<OracleValidation, String> {
+    validate_oracle_pdf_inner(path, pdf, html, values_html, true)
+}
+
+/// Validate a blank-form capture. Empty input values are expected; any default values that are present still have to survive extraction.
+#[cfg(target_os = "macos")]
+pub fn validate_blank_oracle_pdf(
+    path: &Path,
+    pdf: &[u8],
+    html: &str,
+    values_html: &str,
+) -> Result<OracleValidation, String> {
+    validate_oracle_pdf_inner(path, pdf, html, values_html, false)
+}
+
+#[cfg(target_os = "macos")]
+fn validate_oracle_pdf_inner(
+    path: &Path,
+    pdf: &[u8],
+    html: &str,
+    values_html: &str,
+    require_values: bool,
 ) -> Result<OracleValidation, String> {
     let probe = crate::print::probe_pdf_for_oracle(path)?;
     let expected_pages = sheet_count(html);
@@ -229,9 +287,10 @@ pub fn validate_oracle_pdf(
         .cloned()
         .collect();
     if values.is_empty() {
-        return Err("The filled oracle HTML has no visible values to check".to_owned());
-    }
-    if missing.len() == values.len() {
+        if require_values {
+            return Err("The filled oracle HTML has no visible values to check".to_owned());
+        }
+    } else if missing.len() == values.len() {
         return Err(
             "PDFKit's text extraction carries none of the visible oracle values".to_owned(),
         );
@@ -257,6 +316,17 @@ pub fn validate_oracle_pdf(
 /// Validate is implemented by the macOS helper; other platforms have no WKWebView oracle.
 #[cfg(not(target_os = "macos"))]
 pub fn validate_oracle_pdf(
+    _path: &Path,
+    _pdf: &[u8],
+    _html: &str,
+    _values_html: &str,
+) -> Result<OracleValidation, String> {
+    Err("The WKWebView print oracle runs on macOS only.".to_owned())
+}
+
+/// Validate is implemented by the macOS helper; other platforms have no WKWebView oracle.
+#[cfg(not(target_os = "macos"))]
+pub fn validate_blank_oracle_pdf(
     _path: &Path,
     _pdf: &[u8],
     _html: &str,
@@ -564,6 +634,25 @@ mod tests {
                     "2551Q editable HTML has no visible values"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn blank_samples_cover_every_form_once_and_build_static_html() {
+        let samples = blank_samples().expect("blank samples");
+        assert_eq!(samples.len(), 44);
+        let slugs: BTreeSet<&str> = samples.iter().map(|sample| sample.slug.as_str()).collect();
+        assert_eq!(slugs.len(), 44);
+        assert!(samples.iter().all(|sample| sample.fields.is_empty()));
+        for sample in &samples {
+            let html = blank_html_parts(sample).unwrap_or_else(|error| {
+                panic!("{} must build the blank frozen HTML: {error}", sample.stem)
+            });
+            assert!(
+                sheet_count(&html.static_html) > 0,
+                "{} has no sheets",
+                sample.stem
+            );
         }
     }
 
