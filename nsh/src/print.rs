@@ -40,7 +40,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-#[cfg(target_os = "ios")]
+#[cfg(any(target_os = "ios", all(windows, target_env = "msvc")))]
 use std::sync::{LazyLock, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
@@ -62,6 +62,10 @@ const SHEET: &str = "sheet.html";
 
 #[cfg(target_os = "ios")]
 static NATIVE_SHOWN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+#[cfg(all(windows, target_env = "msvc"))]
+static WINDOWS_PRINT_CANCEL: LazyLock<Mutex<Option<windows::PrintCancel>>> =
+    LazyLock::new(|| Mutex::new(None));
 
 /// Marks this request's system print sheet as up (iOS only).
 #[cfg(target_os = "ios")]
@@ -1080,6 +1084,8 @@ pub struct SheetImage {
     pub height: f64,
 }
 
+#[cfg(all(windows, target_env = "msvc"))]
+pub(crate) mod raster;
 #[cfg(all(windows, target_env = "msvc"))]
 pub(crate) mod windows;
 
@@ -3478,6 +3484,15 @@ impl Print {
     /// The person pressed Cancel on the preview's wait for `what` ("Print", "Save as PDF"): a panel that never answered
     /// leaves the wait open for ever, so the preview offers a way out, and the app's log says it was used.
     pub fn stopped_waiting(what: String) {
+        #[cfg(all(windows, target_env = "msvc"))]
+        if what == "Print"
+            && let Some(cancel) = WINDOWS_PRINT_CANCEL
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .as_ref()
+        {
+            cancel.cancel();
+        }
         tracing::warn!("{what}: the person stopped waiting for it to finish");
     }
 
@@ -3488,16 +3503,65 @@ impl Print {
     }
 }
 
+#[cfg(all(windows, target_env = "msvc"))]
+static WINDOWS_PRINT_ONE: Mutex<()> = Mutex::new(());
+
+/// Windows' native sheet print: the system dialog chooses printer/settings, then the sheet contract is painted to
+/// rasters and banded into the printer DC. This synchronous body runs inside `blocking`, never on the UI thread.
+#[cfg(all(windows, target_env = "msvc"))]
+fn native_windows_print(form: &str, title: &str, html: &str, owner: isize, cancel: windows::PrintCancel) -> Result<(), String> {
+    use ::windows::Win32::Foundation::HWND;
+    use ::windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+
+    let _one = WINDOWS_PRINT_ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let document = sheet_document_for(form, html);
+    if document.sheets.is_empty() {
+        return Err(format!("The native print sheet for {form} is not available yet."));
+    }
+    let ops = raster::page_ops_for_sheet_document(&document)?;
+    let pages = u32::try_from(ops.len()).map_err(|_| "The sheet has too many pages.".to_owned())?;
+    // SAFETY: this worker thread becomes a single-threaded COM apartment for the common dialog, balanced below.
+    if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_err() {
+        return Err("Could not start printing (COM).".to_owned());
+    }
+    let result = (|| {
+        let hwnd = HWND(owner as *mut std::ffi::c_void);
+        let Some(choice) = windows::choose_printer(hwnd, pages)? else {
+            return Ok(());
+        };
+        if cancel.cancelled() {
+            return Err("Printing was cancelled.".to_owned());
+        }
+        let mut settings = choice.settings;
+        settings.job_name = if title.trim().is_empty() {
+            format!("BIR Form {form}")
+        } else {
+            title.to_owned()
+        };
+        settings.cancel = cancel.clone();
+        let report = windows::print_to(&choice.printer, &settings, &ops)?;
+        tracing::debug!(printer = %report.printer, pages = report.pages, bands = report.bands, dpi = report.dpi_x, "native Windows print spooled");
+        Ok(())
+    })();
+    // SAFETY: the apartment begun above.
+    unsafe { CoUninitialize() };
+    result
+}
+
 /// [`Print::print`]'s work.
 async fn print_now(key: String) -> Result<(), String> {
     #[cfg(all(windows, target_env = "msvc"))]
     {
-        let form = key.clone();
-        let print_root = print_work_dir();
-        let (html, _, _, _) = snapshot(&key).ok_or("The preview is closed.")?;
-        blocking(move || windows_print::print_document(&form, &html, print_root))
-            .await
-            .map_err(|error| error.to_string())?
+        let (html, title, _, form) = snapshot(&key).ok_or("The preview is closed.")?;
+        let owner = windows_print::preview_owner(&key);
+        let cancel = windows::PrintCancel::default();
+        *WINDOWS_PRINT_CANCEL.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(cancel.clone());
+        let result = match blocking(move || native_windows_print(&form, &title, &html, owner, cancel)).await {
+            Ok(result) => result,
+            Err(error) => Err(error.to_string()),
+        };
+        *WINDOWS_PRINT_CANCEL.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        result
     }
     #[cfg(target_os = "linux")]
     {

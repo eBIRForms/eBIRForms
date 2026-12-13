@@ -1,8 +1,8 @@
 //! Windows printing through the print system's device context (the HTML-removal lane-D spike).
 //!
-//! The public seam is [`print_to`]: it takes already rasterized pages and a printer name, so tests and the lane-C
-//! raster painter call the same path the print dialog fronts. This module owns the DEVMODE paper rule, the spooler
-//! job, page placement and banded `StretchDIBits` writes; it does not use WebView2.
+//! The public seam is [`print_to`]: it takes `bir-sheet` page operations and a printer name, so tests and the
+//! preview command call the same path the print dialog fronts. This module owns the DEVMODE paper rule, the spooler
+//! job, hard-margin placement, lane-C band rasterization and `StretchDIBits` writes; it does not use WebView2.
 
 // The lane landed as a hand-off spike: the preview command is not wired to these items yet.
 #![allow(dead_code)]
@@ -30,39 +30,8 @@ use windows::Win32::UI::Controls::Dialogs::{
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
-/// The largest raster resolution the printer path uses. A higher-resolution printer still receives a 600-dpi
-/// raster, stretched by the printer driver only when the page placement scales it.
-pub const MAX_PRINT_DPI: u32 = 600;
-
-/// One rasterized page, in straight RGBA pixels. Its physical size is `width / dpi` by `height / dpi` inches.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PrintPage {
-    pub width: u32,
-    pub height: u32,
-    pub dpi: u32,
-    pub rgba: Vec<u8>,
-}
-
-impl PrintPage {
-    /// A blank page of `width` by `height` pixels at `dpi`, for tests of the spooler path.
-    pub fn blank(width: u32, height: u32, dpi: u32) -> Self {
-        Self {
-            width,
-            height,
-            dpi,
-            rgba: vec![255; width as usize * height as usize * 4],
-        }
-    }
-
-    fn checked(&self) -> Result<(), String> {
-        let expected = self.width as usize * self.height as usize * 4;
-        if self.width == 0 || self.height == 0 || self.dpi == 0 || self.rgba.len() != expected {
-            Err("A print page does not match its size.".to_owned())
-        } else {
-            Ok(())
-        }
-    }
-}
+use bir_sheet::PageOps;
+use bir_sheet::raster::rasterize_page_band;
 
 /// A cooperative cancellation handle shared with the printing thread.
 #[derive(Clone, Debug, Default)]
@@ -168,53 +137,26 @@ fn metrics(dc: HDC) -> PrinterMetrics {
     }
 }
 
-/// The page's fit on paper. Printer DC coordinates are measured from the printable origin, so the physical paper
-/// edge is normally negative by the hard-margin offset. Margins inside the sheet's 10 pt safety clip only blank
-/// paper; margins past it scale the raster until the content box fits the printable area. A scaled page stays
-/// centred on the physical sheet.
-pub(crate) fn placement_for(metrics: PrinterMetrics, page: &PrintPage) -> Placement {
-    let dpi = f64::from(metrics.dpi_x.max(1)).min(f64::from(metrics.dpi_y.max(1)));
-    let paper_width = f64::from(page.width) / f64::from(page.dpi) * dpi;
-    let paper_height = f64::from(page.height) / f64::from(page.dpi) * dpi;
-    let safety = 10.0 / 72.0 * dpi;
-    let fit_axis = |paper: f64, physical: i32, printable: i32, offset: i32| {
-        let content_half = (paper / 2.0 - safety).max(1.0);
-        let physical = f64::from(physical);
-        let printable = f64::from(printable);
-        let offset = f64::from(offset);
-        let left_available = physical / 2.0 - offset;
-        let right_available = printable - physical / 2.0 + offset;
-        (left_available / content_half)
-            .min(right_available / content_half)
-            .min(1.0)
-            .max(0.01)
-    };
-    let scale = fit_axis(
-        paper_width,
-        metrics.physical_width,
-        metrics.printable_width,
-        metrics.offset_x,
+/// One page's dimensions at the device resolution, in device pixels.
+fn page_dimensions_px(page: &PageOps, dpi: f64) -> (u32, u32) {
+    let scale = dpi / 72.0;
+    (
+        (page.size_pt[0] * scale).ceil().max(1.0) as u32,
+        (page.size_pt[1] * scale).ceil().max(1.0) as u32,
     )
-    .min(fit_axis(
-        paper_height,
-        metrics.physical_height,
-        metrics.printable_height,
-        metrics.offset_y,
-    ));
-    let width = (paper_width * scale).round().max(1.0) as i32;
-    let height = (paper_height * scale).round().max(1.0) as i32;
-    let x = (-f64::from(metrics.offset_x)
-        + (f64::from(metrics.physical_width) - paper_width * scale) / 2.0)
-        .round() as i32;
-    let y = (-f64::from(metrics.offset_y)
-        + (f64::from(metrics.physical_height) - paper_height * scale) / 2.0)
-        .round() as i32;
+}
+
+/// The page's placement in printer-device pixels relative to the printable origin. The lane-C raster is made at
+/// device resolution, so there is no output scaling here: the physical paper edge is the negative hard-margin
+/// offset, and clipping the sheet's blank safety edge is intentional.
+pub(crate) fn placement_for(metrics: PrinterMetrics, page: &PageOps, dpi: f64) -> Placement {
+    let (width, height) = page_dimensions_px(page, dpi);
     Placement {
-        x,
-        y,
-        width,
-        height,
-        scale,
+        x: -metrics.offset_x,
+        y: -metrics.offset_y,
+        width: width as i32,
+        height: height as i32,
+        scale: 1.0,
     }
 }
 
@@ -358,78 +300,67 @@ fn settings_devmode(settings: &PrintSettings, printer: &str) -> Result<Vec<u8>, 
     force_a4(base)
 }
 
-/// Where one source row band lands on the printer. `Placement` is already in printer-device pixels, so the band
-/// must use the full raster-to-device ratio (`placement.height / page.height`); the paper-fit scale alone is only
-/// correct when source and printer DPI are already equal.
-fn band_destination(
-    page: &PrintPage,
-    placement: &Placement,
-    source_y0: u32,
-    source_y1: u32,
-) -> (i32, i32, i32, i32) {
-    let scale = f64::from(placement.height) / f64::from(page.height);
-    let y0 = placement.y + (f64::from(source_y0) * scale).round() as i32;
-    let y1 = placement.y + (f64::from(source_y1) * scale).round() as i32;
-    (placement.x, y0, placement.width, (y1 - y0).max(1))
+/// Write one contract page through lane-C raster bands. `Placement` is at device resolution, so a band lands at
+/// the paper edge plus its whole-page device row; no DPI or fit scaling is applied after rasterization.
+fn device_band_destination(placement: &Placement, band_y0_px: u32) -> (i32, i32) {
+    (placement.x, placement.y + band_y0_px as i32)
 }
 
 fn write_page(
     dc: HDC,
-    page: &PrintPage,
+    page: &PageOps,
+    dpi: f64,
     placement: &Placement,
     cancel: &PrintCancel,
 ) -> Result<u32, String> {
     const BAND_ROWS: u32 = 64;
-    page.checked()?;
+    let width = placement.width as u32;
+    let height = placement.height as u32;
     let mut bands = 0;
-    let mut band = vec![0u8; page.width as usize * BAND_ROWS as usize * 4];
     let mut y = 0u32;
-    while y < page.height {
+    while y < height {
         if cancel.cancelled() {
             return Err("Printing was cancelled.".to_owned());
         }
-        let rows = BAND_ROWS.min(page.height - y);
-        for row in 0..rows as usize {
-            let source = ((y as usize + row) * page.width as usize) * 4;
-            let target = row * page.width as usize * 4;
-            for px in 0..page.width as usize {
-                let s = source + px * 4;
-                let t = target + px * 4;
-                band[t] = page.rgba[s + 2];
-                band[t + 1] = page.rgba[s + 1];
-                band[t + 2] = page.rgba[s];
-                band[t + 3] = 255;
-            }
+        let rows = BAND_ROWS.min(height - y);
+        let image = rasterize_page_band(page, dpi, y, y + rows)
+            .map_err(|error| format!("A page band could not be rasterized: {error}"))?;
+        if image.width_px != width || image.height_px != rows || image.band_y0_px != y {
+            return Err("A raster band does not match the printer page.".to_owned());
         }
-        let source_y0 = y;
-        let source_y1 = y + rows;
-        let (dest_x, dest_y0, dest_width, dest_height) =
-            band_destination(page, placement, source_y0, source_y1);
+        let mut band = vec![0u8; image.rgba.len()];
+        for (target, source) in band.chunks_exact_mut(4).zip(image.rgba.chunks_exact(4)) {
+            target[0] = source[2];
+            target[1] = source[1];
+            target[2] = source[0];
+            target[3] = 255;
+        }
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: page.width as i32,
+                biWidth: width as i32,
                 biHeight: -(rows as i32),
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
-                biSizeImage: (rows * page.width * 4) as u32,
+                biSizeImage: (rows * width * 4) as u32,
                 ..Default::default()
             },
             ..Default::default()
         };
+        let (dest_x, dest_y) = device_band_destination(placement, image.band_y0_px);
         // SAFETY: `band` holds rows * width 32-bit pixels and outlives the call; `info` describes it as a
         // top-down DIB. The DC is live inside its page.
         let written = unsafe {
             StretchDIBits(
                 dc,
                 dest_x,
-                dest_y0,
-                dest_width,
-                dest_height,
+                dest_y,
+                width as i32,
+                rows as i32,
                 0,
                 0,
-                page.width as i32,
+                width as i32,
                 rows as i32,
                 Some(band.as_ptr() as *const _),
                 &info,
@@ -446,25 +377,12 @@ fn write_page(
     Ok(bands)
 }
 
-/// The smaller device resolution of `printer` after the A4 DEVMODE rule, capped for raster generation.
-pub fn raster_dpi_for(printer: &str, devmode: &[u8]) -> Result<u32, String> {
-    let base = if devmode.is_empty() {
-        default_devmode(printer)?
-    } else {
-        devmode.to_vec()
-    };
-    let devmode = force_a4(base)?;
-    let dc = create_dc(printer, &devmode)?;
-    let metrics = metrics(dc.0);
-    Ok(metrics.dpi_x.min(metrics.dpi_y).min(MAX_PRINT_DPI).max(1))
-}
-
-/// Prints raster `pages` on `printer`. This synchronous call is meant for a worker thread; the token in
+/// Prints contract `pages` on `printer`, rasterized band by band at the printer device resolution. This synchronous call is meant for a worker thread; the token in
 /// `settings.cancel` is checked before every band, and a cancellation aborts the spooler job.
 pub fn print_to(
     printer: &str,
     settings: &PrintSettings,
-    pages: &[PrintPage],
+    pages: &[PageOps],
 ) -> Result<PrintReport, String> {
     if pages.is_empty() {
         return Err("There are no pages to print.".to_owned());
@@ -513,6 +431,7 @@ pub fn print_to(
         offset_y: metrics.offset_y,
         placements: Vec::new(),
     };
+    let raster_dpi = f64::from(metrics.dpi_x.min(metrics.dpi_y).max(1));
     let mut result = Ok(());
     for index in order {
         if settings.cancel.cancelled() {
@@ -520,13 +439,13 @@ pub fn print_to(
             break;
         }
         let page = &pages[index];
-        let placement = placement_for(metrics, page);
+        let placement = placement_for(metrics, page, raster_dpi);
         // SAFETY: the DC is inside a started document.
         if unsafe { StartPage(dc.0) } <= 0 {
             result = Err(format!("A page could not start on {printer}."));
             break;
         }
-        match write_page(dc.0, page, &placement, &settings.cancel) {
+        match write_page(dc.0, page, raster_dpi, &placement, &settings.cancel) {
             Ok(bands) => {
                 report.bands += bands;
                 report.placements.push(placement);
@@ -693,90 +612,54 @@ mod tests {
         assert_eq!(emission_order(5, &[(2, 3)], 2, false, true), vec![1, 2]);
     }
 
+    fn a4_page() -> PageOps {
+        let rect: bir_sheet::Op = serde_json::from_value(serde_json::json!({
+            "type": "rect",
+            "x": 40.0,
+            "y": 40.0,
+            "w": 180.0,
+            "h": 3.0,
+            "fill": "#000000",
+            "stroke": "none",
+            "stroke_width": 0.0,
+            "matrix": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        }))
+        .unwrap();
+        PageOps {
+            size_pt: [595.28, 841.89],
+            ops: vec![rect],
+        }
+    }
+
     #[test]
-    fn a4_on_a4_is_not_scaled_but_letter_height_scales_it_down() {
-        let a4 = PrintPage::blank(4961, 7016, 600);
-        let fit = placement_for(metrics(), &a4);
-        assert_eq!(fit.scale, 1.0);
+    fn device_pages_are_placed_from_the_printable_origin_without_scaling() {
+        let mut hard_margin = metrics();
+        hard_margin.printable_width = 4881;
+        hard_margin.printable_height = 6956;
+        hard_margin.offset_x = 40;
+        hard_margin.offset_y = 30;
+        let fit = placement_for(hard_margin, &a4_page(), 600.0);
         assert_eq!(fit.width, 4961);
-        let mut letter = metrics();
-        letter.physical_height = 6600;
-        letter.printable_height = 6600;
-        let fit = placement_for(letter, &a4);
-        assert!(fit.scale < 0.97 && fit.scale > 0.96, "{fit:?}");
-        let safety = 10.0 / 72.0 * 600.0;
-        assert!(
-            (7016.0 - 2.0 * safety) * fit.scale <= 6600.0 + 2.0,
-            "{fit:?}"
-        );
-    }
-
-    #[test]
-    fn hard_margins_inside_the_safety_do_not_scale_but_past_it_do() {
-        let a4 = PrintPage::blank(4961, 7016, 600);
-        let mut small = metrics();
-        small.printable_width = 4880;
-        small.offset_x = 40;
-        let fit = placement_for(small, &a4);
+        assert_eq!(fit.height, 7016);
         assert_eq!(fit.scale, 1.0);
-        assert!(
-            fit.x < 0,
-            "the hard-margin offset must place blank paper outside the printable origin: {fit:?}"
-        );
-
-        let mut marginal = metrics();
-        marginal.printable_width = 4761;
-        marginal.offset_x = 100;
-        let fit = placement_for(marginal, &a4);
-        assert!(fit.scale < 1.0, "{fit:?}");
-        let safety = 10.0 / 72.0 * 600.0;
-        let content_width = (4961.0 - 2.0 * safety) * fit.scale;
-        assert!(content_width <= 4761.0 + 2.0, "{fit:?}");
+        assert_eq!((fit.x, fit.y), (-40, -30));
     }
 
     #[test]
-    fn band_destinations_use_the_raster_to_printer_dpi_ratio() {
-        let page = PrintPage::blank(1240, 1754, 150);
+    fn hard_margin_offsets_apply_to_whole_page_device_band_rows() {
         let placement = Placement {
-            x: -37,
-            y: -41,
+            x: -100,
+            y: -120,
             width: 4961,
             height: 7016,
-            scale: 0.88,
+            scale: 1.0,
         };
+        assert_eq!(device_band_destination(&placement, 0), (-100, -120));
+        assert_eq!(device_band_destination(&placement, 128), (-100, 8));
         assert_eq!(
-            band_destination(&page, &placement, 0, 64),
-            (-37, -41, 4961, 256)
+            device_band_destination(&placement, 7016),
+            (-100, placement.y + placement.height)
         );
-        assert_eq!(
-            band_destination(&page, &placement, 64, 128),
-            (-37, 215, 4961, 256)
-        );
-        let (_, _, _, last_height) = band_destination(&page, &placement, 1690, 1754);
-        assert_eq!(last_height, 256);
-        let (_, end_y, _, _) = band_destination(&page, &placement, 1754, 1754);
-        assert_eq!(end_y, placement.y + placement.height);
-    }
-
-    fn patterned(width: u32, height: u32, dpi: u32) -> PrintPage {
-        let mut page = PrintPage::blank(width, height, dpi);
-        for y in 0..height {
-            for x in 0..width {
-                let at = (y as usize * width as usize + x as usize) * 4;
-                let black = x == y || x == y + 1 || (100 < x && x < 700 && 100 < y && y < 104);
-                if black {
-                    page.rgba[at] = 0;
-                    page.rgba[at + 1] = 0;
-                    page.rgba[at + 2] = 0;
-                } else {
-                    page.rgba[at] = (x % 256) as u8;
-                    page.rgba[at + 1] = ((x + y) % 256) as u8;
-                    page.rgba[at + 2] = 255;
-                }
-                page.rgba[at + 3] = 255;
-            }
-        }
-        page
     }
 
     /// The direct spooler proof seam. Ignored in normal runs because it needs the two virtual printers and a
@@ -785,7 +668,7 @@ mod tests {
     #[ignore = "needs Microsoft Print to PDF and Microsoft XPS Document Writer"]
     fn virtual_printers_accept_one_banded_a4_page() {
         let folder = tempfile::tempdir().unwrap();
-        let page = patterned(2480, 3508, 300);
+        let page = a4_page();
         for (printer, name) in [
             ("Microsoft Print to PDF", "out.pdf"),
             ("Microsoft XPS Document Writer", "out.xps"),
