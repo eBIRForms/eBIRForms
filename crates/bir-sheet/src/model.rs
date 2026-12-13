@@ -659,17 +659,6 @@ fn default_colour() -> String {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum CellKind {
-    #[default]
-    Field,
-    Label,
-    Mixed,
-    Blank,
-    Shaded,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum FieldKind {
     #[default]
     Text,
@@ -690,8 +679,8 @@ pub struct CellHitBox {
 
 /// A catalogued cell and the geometry its inputs need. `x/y/w/h` are the raw
 /// cell box in form-page points. Direct inputs fill the cell box; comb inputs
-/// fill their slot boxes. Non-fillable label/blank/shaded cells stay in the
-/// data because overflow and continuation layout use their positions.
+/// fill their slot boxes. Non-fillable cells stay in the data because overflow
+/// and continuation layout use their positions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CellData {
@@ -700,7 +689,6 @@ pub struct CellData {
     pub writer_key: String,
     #[serde(default)]
     pub field_name: String,
-    pub kind: CellKind,
     #[serde(default)]
     pub field_kind: Option<FieldKind>,
     pub x: f64,

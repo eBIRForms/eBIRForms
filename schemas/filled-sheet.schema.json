@@ -540,7 +540,6 @@
       "additionalProperties": false,
       "required": [
         "id",
-        "kind",
         "x",
         "y",
         "w",
@@ -557,15 +556,6 @@
         "field_name": {
           "type": "string",
           "default": ""
-        },
-        "kind": {
-          "enum": [
-            "field",
-            "label",
-            "mixed",
-            "blank",
-            "shaded"
-          ]
         },
         "field_kind": {
           "enum": [
