@@ -1,0 +1,76 @@
+use bir_sheet::*;
+
+#[test]
+fn receipt_strip_is_a_page_and_carries_the_receipt_text() {
+    let receipt = ReceiptPage {
+        filename: "receipt.eml".to_string(),
+        subject: "EBS eMail Receipt".to_string(),
+        from: "bir@example.test".to_string(),
+        to: "filer@example.test".to_string(),
+        received_at: "2026-01-02T03:04:05Z".to_string(),
+        email_received_at: Some("02 Jan 2026 03:04".to_string()),
+        authentication_line: Some("Sender authentication passed".to_string()),
+        body_text: "fallback must not print".to_string(),
+        body_html: Some("<p>This confirms <b>receipt</b>.</p><p>Second paragraph.</p>".to_string()),
+    };
+    let strip = receipt_strip(&receipt, 612.0, 936.0);
+    assert_eq!(strip.kind, FlowStripKind::Receipt);
+    assert_eq!(strip.placement, FlowPlacement::Page);
+    let text = strip
+        .captions
+        .iter()
+        .map(|line| line.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.contains("File: receipt.eml"));
+    assert!(text.contains("Subject: EBS eMail Receipt"));
+    assert!(text.contains("Date: 02 Jan 2026 03:04"));
+    assert!(text.contains("Sender authentication passed"));
+    assert!(text.contains("This confirms receipt."));
+    assert!(text.contains("Second paragraph."));
+    assert!(!text.contains("fallback must not print"));
+    assert!(!text.contains("<b>"));
+}
+
+#[test]
+fn test_send_warns_every_base_and_flow_page() {
+    let sheet = embedded_sheet("0619e-2018").expect("embedded sheet");
+    let mut filled = FilledSheet::empty(&sheet);
+    let receipt = ReceiptPage {
+        filename: "receipt.eml".to_string(),
+        subject: "subject".to_string(),
+        from: "from".to_string(),
+        to: "to".to_string(),
+        received_at: "date".to_string(),
+        email_received_at: None,
+        authentication_line: None,
+        body_text: "body".to_string(),
+        body_html: None,
+    };
+    filled.papers[0]
+        .strips
+        .push(receipt_strip(&receipt, 612.0, 936.0));
+    apply_test_send_strips(&mut filled);
+
+    let warning = "Test send: not filed. Nothing reached the BIR.";
+    assert_eq!(
+        filled.papers[0]
+            .strips
+            .iter()
+            .filter(|strip| strip.kind == FlowStripKind::TestSend)
+            .count(),
+        filled.papers[0].pages.len()
+    );
+    assert!(filled.papers[0].strips.iter().any(|strip| {
+        strip.kind == FlowStripKind::Receipt
+            && strip.captions.iter().any(|line| line.text == warning)
+    }));
+    for strip in filled
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.strips)
+        .filter(|strip| strip.kind == FlowStripKind::TestSend)
+    {
+        assert!(strip.captions.iter().any(|line| line.text == warning));
+    }
+}

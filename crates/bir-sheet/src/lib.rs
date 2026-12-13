@@ -5,7 +5,9 @@
 //! geometry source consumed by canvas, PDF and raster painters.
 
 pub mod bands;
+pub mod continuation;
 pub mod derived;
+pub mod flow;
 mod model;
 mod ops;
 pub mod validate;
@@ -13,6 +15,8 @@ pub mod validate;
 #[cfg(feature = "convert")]
 pub mod convert;
 
+pub use continuation::*;
+pub use flow::*;
 pub use model::*;
 pub use ops::*;
 pub use validate::*;
