@@ -11,9 +11,17 @@ build = "build.rs"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+krilla = "0.8.2"
+skrifa = "0.42"
+base64 = "0.22"
+vello_cpu = { version = "0.3.0", features = ["multithreading"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 
 [build-dependencies]
+serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 jsonschema = { version = "=0.26.1", default-features = false }
+lopdf = "0.34"
