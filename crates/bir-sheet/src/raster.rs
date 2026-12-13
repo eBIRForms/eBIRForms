@@ -400,7 +400,8 @@ fn draw_text(
             TextAnchor::Baseline => anchor_y as f32,
             TextAnchor::Middle => anchor_y as f32 + (measure.ascent + measure.descent) / 2.0,
         };
-        let laid_out = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing);
+        let laid_out = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing)
+            .map_err(|error| RasterError::Paint(error.to_string()))?;
         let mut glyphs = Vec::with_capacity(laid_out.len());
         for glyph in laid_out {
             glyphs.push(Glyph {

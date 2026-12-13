@@ -38,6 +38,8 @@ pub enum PdfError {
     Krilla(krilla::error::KrillaError),
     #[error("a page reports a non-positive size")]
     PageSize,
+    #[error("font is missing glyph for character {character:?} (U+{code:04X})")]
+    MissingGlyph { character: char, code: u32 },
 }
 
 /// A typeface key: the sheet families are Arimo and Tinos, weights on the
@@ -197,12 +199,15 @@ pub(crate) fn lay_out(
     measure: &Measure,
     letter_spacing: f32,
     word_spacing: f32,
-) -> Vec<SheetGlyph> {
+) -> Result<Vec<SheetGlyph>, PdfError> {
     let mut glyphs = Vec::new();
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     for (index, (byte, ch)) in chars.iter().enumerate() {
         let Some(glyph) = measure.glyph(*ch) else {
-            continue;
+            return Err(PdfError::MissingGlyph {
+                character: *ch,
+                code: *ch as u32,
+            });
         };
         let mut advance = measure.advance(glyph) / measure.size;
         if ch.is_whitespace() {
@@ -217,7 +222,7 @@ pub(crate) fn lay_out(
             x_advance: advance,
         });
     }
-    glyphs
+    Ok(glyphs)
 }
 
 /// The width of one single-line text with exactly the spacing rules `lay_out`
@@ -661,9 +666,13 @@ pub(crate) fn vertical_box_top(op: &crate::TextOp) -> f64 {
     op.box_y
 }
 
-fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &crate::TextOp) {
+fn draw_text_op(
+    surface: &mut krilla::surface::Surface,
+    fonts: &mut Fonts,
+    op: &crate::TextOp,
+) -> Result<(), PdfError> {
     if op.text.is_empty() {
-        return;
+        return Ok(());
     }
     let face = Face {
         family: op.face.clone(),
@@ -671,11 +680,11 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
         italic: op.italic,
     };
     if fonts.load(&face).is_none() {
-        return;
+        return Ok(());
     }
     let scratch = fonts.faces.get(&face).unwrap();
     let Some(measure) = Measure::new(scratch, op.size as f32) else {
-        return;
+        return Ok(());
     };
 
     // krilla's page surface is y-down like PageOps and applies the PDF
@@ -698,54 +707,58 @@ fn draw_text_op(surface: &mut krilla::surface::Surface, fonts: &mut Fonts, op: &
         surface.set_fill(Some(fill));
     }
 
-    let lines = layout_text_lines(op, &measure);
-    let line_count = lines.len();
-    for (line_index, (line, anchor_y)) in lines.into_iter().enumerate() {
-        if line.is_empty() {
-            continue;
-        }
-        let mut word_spacing = op.spacing.word as f32;
-        if op.align == TextAlign::Justify && op.w > 0.0 && line_index + 1 < line_count {
-            let spaces = line.chars().filter(|ch| ch.is_whitespace()).count();
-            if spaces > 0 {
-                let natural = spaced_width(
+    let result: Result<(), PdfError> = (|| {
+        let lines = layout_text_lines(op, &measure);
+        let line_count = lines.len();
+        for (line_index, (line, anchor_y)) in lines.into_iter().enumerate() {
+            if line.is_empty() {
+                continue;
+            }
+            let mut word_spacing = op.spacing.word as f32;
+            if op.align == TextAlign::Justify && op.w > 0.0 && line_index + 1 < line_count {
+                let spaces = line.chars().filter(|ch| ch.is_whitespace()).count();
+                if spaces > 0 {
+                    let natural = spaced_width(
+                        &line,
+                        &measure,
+                        op.spacing.letter as f32,
+                        op.spacing.word as f32,
+                    );
+                    word_spacing += ((op.w as f32 - natural) / spaces as f32).max(0.0);
+                }
+            }
+            let width = spaced_width(&line, &measure, op.spacing.letter as f32, word_spacing);
+            // `x` is already the anchor the contract names: left edge, centre or
+            // right edge. It is not always the content box's left edge.
+            let draw_x = match op.align {
+                TextAlign::Center => op.x as f32 - width / 2.0,
+                TextAlign::Right => op.x as f32 - width,
+                TextAlign::Left | TextAlign::Justify => op.x as f32,
+            };
+            let baseline_y = match op.anchor {
+                TextAnchor::Baseline => anchor_y as f32,
+                TextAnchor::Middle => anchor_y as f32 + (measure.ascent + measure.descent) / 2.0,
+            };
+            let glyphs = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing)?;
+            if !glyphs.is_empty() {
+                surface.draw_glyphs(
+                    Point::from_xy(draw_x, baseline_y),
+                    &glyphs,
+                    scratch.krilla.clone(),
                     &line,
-                    &measure,
-                    op.spacing.letter as f32,
-                    op.spacing.word as f32,
+                    op.size as f32,
+                    false,
                 );
-                word_spacing += ((op.w as f32 - natural) / spaces as f32).max(0.0);
             }
         }
-        let width = spaced_width(&line, &measure, op.spacing.letter as f32, word_spacing);
-        // `x` is already the anchor the contract names: left edge, centre or
-        // right edge. It is not always the content box's left edge.
-        let draw_x = match op.align {
-            TextAlign::Center => op.x as f32 - width / 2.0,
-            TextAlign::Right => op.x as f32 - width,
-            TextAlign::Left | TextAlign::Justify => op.x as f32,
-        };
-        let baseline_y = match op.anchor {
-            TextAnchor::Baseline => anchor_y as f32,
-            TextAnchor::Middle => anchor_y as f32 + (measure.ascent + measure.descent) / 2.0,
-        };
-        let glyphs = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing);
-        if !glyphs.is_empty() {
-            surface.draw_glyphs(
-                Point::from_xy(draw_x, baseline_y),
-                &glyphs,
-                scratch.krilla.clone(),
-                &line,
-                op.size as f32,
-                false,
-            );
-        }
-    }
+        Ok(())
+    })();
     surface.set_fill(None);
     if clipped {
         surface.pop();
     }
     surface.pop();
+    result
 }
 
 /// One page: white paper, then the operations in order.
@@ -782,7 +795,7 @@ fn draw_page(
             Op::Rect(op) => draw_rect(&mut surface, op),
             Op::Path(op) => draw_path_op(&mut surface, op),
             Op::Image(op) => draw_image_op(&mut surface, op),
-            Op::Text(op) => draw_text_op(&mut surface, fonts, op),
+            Op::Text(op) => draw_text_op(&mut surface, fonts, op)?,
         }
     }
     surface.finish();

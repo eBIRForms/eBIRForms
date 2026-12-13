@@ -1,6 +1,6 @@
 //! The native PDF painter: bytes, pages, geometry, text and embedded fonts.
 
-use bir_sheet::pdf::{Fonts, write_pdf};
+use bir_sheet::pdf::{Fonts, PdfError, write_pdf};
 use bir_sheet::*;
 use lopdf::Document;
 use serde_json::json;
@@ -10,6 +10,29 @@ fn text_pdf(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool) -> 
 }
 
 fn text_pdf_at(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool, x: f64) -> Vec<u8> {
+    text_pdf_result_at(anchor, align, weight, italic, x, "SAMPLE VALUE").expect("write_pdf")
+}
+
+fn text_pdf_result_at(
+    anchor: TextAnchor,
+    align: TextAlign,
+    weight: u16,
+    italic: bool,
+    x: f64,
+    text: &str,
+) -> Result<Vec<u8>, PdfError> {
+    text_pdf_result_with_face(anchor, align, weight, italic, x, "Arimo", text)
+}
+
+fn text_pdf_result_with_face(
+    anchor: TextAnchor,
+    align: TextAlign,
+    weight: u16,
+    italic: bool,
+    x: f64,
+    face: &str,
+    text: &str,
+) -> Result<Vec<u8>, PdfError> {
     let align = match align {
         TextAlign::Left => "left",
         TextAlign::Center => "center",
@@ -24,7 +47,7 @@ fn text_pdf_at(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool, 
     };
     let op: Op = serde_json::from_value(json!({
         "type": "text",
-        "face": "Arimo",
+        "face": face,
         "size": 10.0,
         "weight": weight,
         "italic": italic,
@@ -43,14 +66,14 @@ fn text_pdf_at(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool, 
         "wrap": false,
         "clip": true,
         "colour": "#000000",
-        "text": "SAMPLE VALUE",
+        "text": text,
     }))
     .expect("text op");
     let page = PageOps {
         size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
         ops: vec![op],
     };
-    write_pdf(&[page], &mut Fonts::default()).expect("write_pdf")
+    write_pdf(&[page], &mut Fonts::default())
 }
 
 fn a4_test_page() -> PageOps {
@@ -147,12 +170,21 @@ fn the_native_pdf_is_a_pdf_with_one_exact_a4_page() {
 }
 
 #[test]
-fn every_page_media_box_is_exact_a4_within_pdf_rounding() {
+fn every_page_media_box_is_exact_a4() {
     let bytes = write_pdf(
         &[a4_test_page(), a4_test_page(), a4_test_page()],
         &mut Fonts::default(),
     )
     .expect("write_pdf");
+    let exact_box = b"/MediaBox[0 0 595.28 841.89]";
+    let serialized_boxes = bytes
+        .windows(exact_box.len())
+        .filter(|part| *part == exact_box)
+        .count();
+    assert_eq!(
+        serialized_boxes, 3,
+        "every serialized page MediaBox uses the exact A4 decimal dimensions"
+    );
     let document = Document::load_mem(&bytes).expect("native PDF parses");
     assert_eq!(document.get_pages().len(), 3);
     for (_, page_id) in document.get_pages() {
@@ -160,11 +192,11 @@ fn every_page_media_box_is_exact_a4_within_pdf_rounding() {
         let width = coordinates[2] - coordinates[0];
         let height = coordinates[3] - coordinates[1];
         assert!(
-            (width - 595.28).abs() <= 0.01,
+            (width - 595.28).abs() <= 0.00005,
             "MediaBox width {width} in {coordinates:?}"
         );
         assert!(
-            (height - 841.89).abs() <= 0.01,
+            (height - 841.89).abs() <= 0.00005,
             "MediaBox height {height} in {coordinates:?}"
         );
     }
@@ -236,6 +268,60 @@ fn text_is_selectable_and_fonts_are_embedded() {
     assert!(has_font_file, "font program embedded");
     assert!(has_to_unicode, "ToUnicode map makes text selectable");
     assert!(has_italic_arimo, "the italic vendored face was selected");
+}
+
+#[test]
+fn arimo_and_tinos_are_embedded_as_subset_fonts() {
+    for (face, expected_name) in [("Arimo", b"Arimo-Regular"), ("Tinos", b"Tinos-Regular")] {
+        let bytes = text_pdf_result_with_face(
+            TextAnchor::Baseline,
+            TextAlign::Left,
+            400,
+            false,
+            120.0,
+            face,
+            "SAMPLE VALUE",
+        )
+        .expect("write_pdf");
+        let (document, _) = content_and_document(&bytes);
+        let mut found_subset = false;
+        for object in document.objects.values() {
+            let Ok(dictionary) = object.as_dict() else {
+                continue;
+            };
+            let Ok(name) = dictionary.get(b"BaseFont").and_then(|name| name.as_name()) else {
+                continue;
+            };
+            let Some(split) = name.iter().position(|byte| *byte == b'+') else {
+                continue;
+            };
+            let (subset, base) = name.split_at(split);
+            found_subset |= subset.len() == 6
+                && subset.iter().all(u8::is_ascii_uppercase)
+                && base[1..] == expected_name[..];
+        }
+        assert!(found_subset, "{face} is embedded as a subset font");
+    }
+}
+
+#[test]
+fn a_missing_glyph_is_an_error_not_dropped_text() {
+    let error = text_pdf_result_at(
+        TextAnchor::Baseline,
+        TextAlign::Left,
+        400,
+        false,
+        120.0,
+        "VALUE \u{4e2d}",
+    )
+    .expect_err("the vendored Latin faces do not contain this glyph");
+    assert!(matches!(
+        error,
+        PdfError::MissingGlyph {
+            character: '\u{4e2d}',
+            code: 0x4e2d
+        }
+    ));
 }
 
 #[test]
