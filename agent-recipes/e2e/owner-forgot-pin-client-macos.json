@@ -1,5 +1,6 @@
 {
   "v": 1,
+  "accounts": "mock",
   "description": "macOS proof that an owner who forgot the PIN while a client is signed in can reset it by email, return to the owner's Home, and find the earlier client session ended",
   "params": {
     "tin": "12345678800000",

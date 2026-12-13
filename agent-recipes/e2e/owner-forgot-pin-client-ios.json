@@ -1,5 +1,6 @@
 {
   "v": 1,
+  "accounts": "mock",
   "description": "iPhone: with client hand-off on and a client signed in, the locked owner can use Forgot PIN, prove the mock reset code, choose a new owner PIN and return to the owner's Home; the earlier client session is gone and only the new PIN opens the owner room.",
   "params": {
     "tin": "12345678800000",
