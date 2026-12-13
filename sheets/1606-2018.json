@@ -22361,7 +22361,7 @@
             },
             {
               "id": "p1c70",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTax",
               "field_name": "p1c70",
               "field_kind": "comb",
               "x": 382.03,
@@ -22742,7 +22742,7 @@
             },
             {
               "id": "p1c72",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTax",
               "field_name": "p1c72",
               "field_kind": "comb",
               "x": 565.78,
@@ -22949,7 +22949,7 @@
             },
             {
               "id": "p1c79",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTaxR",
               "field_name": "p1c79",
               "field_kind": "comb",
               "x": 382.03,
@@ -23330,7 +23330,7 @@
             },
             {
               "id": "p1c81",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTaxR",
               "field_name": "p1c81",
               "field_kind": "comb",
               "x": 565.78,
@@ -23421,7 +23421,7 @@
             },
             {
               "id": "p1c83",
-              "writer_key": "",
+              "writer_key": "frm1606:txtLess",
               "field_name": "p1c83",
               "field_kind": "comb",
               "x": 382.03,
@@ -23802,7 +23802,7 @@
             },
             {
               "id": "p1c85",
-              "writer_key": "",
+              "writer_key": "frm1606:txtLess",
               "field_name": "p1c85",
               "field_kind": "comb",
               "x": 565.78,
@@ -23893,7 +23893,7 @@
             },
             {
               "id": "p1c87",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTaxDue",
               "field_name": "p1c87",
               "field_kind": "comb",
               "x": 382.03,
@@ -24274,7 +24274,7 @@
             },
             {
               "id": "p1c89",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTaxDue",
               "field_name": "p1c89",
               "field_kind": "comb",
               "x": 565.78,
@@ -24379,7 +24379,7 @@
             },
             {
               "id": "p1c92",
-              "writer_key": "",
+              "writer_key": "frm1606:txtSurcharge",
               "field_name": "p1c92",
               "field_kind": "comb",
               "x": 382.03,
@@ -24760,7 +24760,7 @@
             },
             {
               "id": "p1c94",
-              "writer_key": "",
+              "writer_key": "frm1606:txtSurcharge",
               "field_name": "p1c94",
               "field_kind": "comb",
               "x": 565.78,
@@ -24851,7 +24851,7 @@
             },
             {
               "id": "p1c96",
-              "writer_key": "",
+              "writer_key": "frm1606:txtInterest",
               "field_name": "p1c96",
               "field_kind": "comb",
               "x": 382.03,
@@ -25232,7 +25232,7 @@
             },
             {
               "id": "p1c98",
-              "writer_key": "",
+              "writer_key": "frm1606:txtInterest",
               "field_name": "p1c98",
               "field_kind": "comb",
               "x": 565.78,
@@ -25323,7 +25323,7 @@
             },
             {
               "id": "p1c100",
-              "writer_key": "",
+              "writer_key": "frm1606:txtCompromise",
               "field_name": "p1c100",
               "field_kind": "comb",
               "x": 382.03,
@@ -25704,7 +25704,7 @@
             },
             {
               "id": "p1c102",
-              "writer_key": "",
+              "writer_key": "frm1606:txtCompromise",
               "field_name": "p1c102",
               "field_kind": "comb",
               "x": 565.78,
@@ -25795,7 +25795,7 @@
             },
             {
               "id": "p1c104",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTotalPenalties",
               "field_name": "p1c104",
               "field_kind": "comb",
               "x": 382.03,
@@ -26176,7 +26176,7 @@
             },
             {
               "id": "p1c106",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTotalPenalties",
               "field_name": "p1c106",
               "field_kind": "comb",
               "x": 565.78,
@@ -26267,7 +26267,7 @@
             },
             {
               "id": "p1c108",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTotal",
               "field_name": "p1c108",
               "field_kind": "comb",
               "x": 382.03,
@@ -26648,7 +26648,7 @@
             },
             {
               "id": "p1c110",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTotal",
               "field_name": "p1c110",
               "field_kind": "comb",
               "x": 565.78,
@@ -51553,7 +51553,7 @@
             },
             {
               "id": "p2c81",
-              "writer_key": "",
+              "writer_key": "frm1606:txtSelling",
               "field_name": "p2c81",
               "field_kind": "comb",
               "x": 424.03,
@@ -51847,7 +51847,7 @@
             },
             {
               "id": "p2c83",
-              "writer_key": "",
+              "writer_key": "frm1606:txtSelling",
               "field_name": "p2c83",
               "field_kind": "comb",
               "x": 565.78,
@@ -52110,7 +52110,7 @@
             },
             {
               "id": "p2c88",
-              "writer_key": "",
+              "writer_key": "frm1606:txtCost",
               "field_name": "p2c88",
               "field_kind": "comb",
               "x": 424.03,
@@ -52404,7 +52404,7 @@
             },
             {
               "id": "p2c90",
-              "writer_key": "",
+              "writer_key": "frm1606:txtCost",
               "field_name": "p2c90",
               "field_kind": "comb",
               "x": 565.78,
@@ -52588,7 +52588,7 @@
             },
             {
               "id": "p2c94",
-              "writer_key": "",
+              "writer_key": "frm1606:txtMortgage",
               "field_name": "p2c94",
               "field_kind": "comb",
               "x": 424.03,
@@ -52882,7 +52882,7 @@
             },
             {
               "id": "p2c96",
-              "writer_key": "",
+              "writer_key": "frm1606:txtMortgage",
               "field_name": "p2c96",
               "field_kind": "comb",
               "x": 565.78,
@@ -53145,7 +53145,7 @@
             },
             {
               "id": "p2c101",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTotalP",
               "field_name": "p2c101",
               "field_kind": "comb",
               "x": 424.03,
@@ -53439,7 +53439,7 @@
             },
             {
               "id": "p2c103",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTotalP",
               "field_name": "p2c103",
               "field_kind": "comb",
               "x": 565.78,
@@ -53530,7 +53530,7 @@
             },
             {
               "id": "p2c105",
-              "writer_key": "",
+              "writer_key": "frm1606:txtAmount",
               "field_name": "p2c105",
               "field_kind": "comb",
               "x": 424.03,
@@ -53824,7 +53824,7 @@
             },
             {
               "id": "p2c107",
-              "writer_key": "",
+              "writer_key": "frm1606:txtAmount",
               "field_name": "p2c107",
               "field_kind": "comb",
               "x": 565.78,
@@ -54113,7 +54113,7 @@
             },
             {
               "id": "p2c114",
-              "writer_key": "",
+              "writer_key": "derived:sched3_1a",
               "field_name": "p2c114",
               "field_kind": "comb",
               "x": 424.03,
@@ -54407,7 +54407,7 @@
             },
             {
               "id": "p2c116",
-              "writer_key": "",
+              "writer_key": "derived:sched3_1a",
               "field_name": "p2c116",
               "field_kind": "comb",
               "x": 565.78,
@@ -54498,7 +54498,7 @@
             },
             {
               "id": "p2c118",
-              "writer_key": "",
+              "writer_key": "frm1606:txtFMVLI",
               "field_name": "p2c118",
               "field_kind": "comb",
               "x": 424.03,
@@ -54792,7 +54792,7 @@
             },
             {
               "id": "p2c120",
-              "writer_key": "",
+              "writer_key": "frm1606:txtFMVLI",
               "field_name": "p2c120",
               "field_kind": "comb",
               "x": 565.78,
@@ -54883,7 +54883,7 @@
             },
             {
               "id": "p2c122",
-              "writer_key": "",
+              "writer_key": "frm1606:txtInstallment",
               "field_name": "p2c122",
               "field_kind": "comb",
               "x": 424.03,
@@ -55177,7 +55177,7 @@
             },
             {
               "id": "p2c124",
-              "writer_key": "",
+              "writer_key": "frm1606:txtInstallment",
               "field_name": "p2c124",
               "field_kind": "comb",
               "x": 565.78,
@@ -55268,7 +55268,7 @@
             },
             {
               "id": "p2c126",
-              "writer_key": "",
+              "writer_key": "frm1606:txtOthers28E",
               "field_name": "p2c126",
               "field_kind": "comb",
               "x": 424.03,
@@ -55562,7 +55562,7 @@
             },
             {
               "id": "p2c128",
-              "writer_key": "",
+              "writer_key": "frm1606:txtOthers28E",
               "field_name": "p2c128",
               "field_kind": "comb",
               "x": 565.78,
@@ -55732,7 +55732,7 @@
             },
             {
               "id": "p2c131",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTax",
               "field_name": "p2c131",
               "field_kind": "comb",
               "x": 424.03,
@@ -56026,7 +56026,7 @@
             },
             {
               "id": "p2c133",
-              "writer_key": "",
+              "writer_key": "frm1606:txtTax",
               "field_name": "p2c133",
               "field_kind": "comb",
               "x": 565.78,
