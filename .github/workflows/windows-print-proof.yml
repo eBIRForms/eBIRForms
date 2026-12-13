@@ -1,0 +1,98 @@
+name: Windows print proof
+
+# Manual proof lane for the HTML-removal printing work. The job intentionally
+# runs on GitHub's hosted Windows runner: it has no GPU, while the direct
+# spooler proof must still reach Microsoft Print to PDF and the Microsoft XPS
+# Document Writer. The checkout under test is selected with the ref input so
+# lane branches can be proven before they reach the integration branch.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to test (default: lane D)"
+        type: string
+        required: true
+        default: "html-removal/d-windows-print"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: "1.99.0"
+  BUWIZ_NO_KEYCHAIN: "1"
+  EBIR_TEST_ENV: "1"
+  BIR_AUTH_BYPASS: "1"
+  BIR_SFTP_DRY_RUN: "1"
+
+jobs:
+  print-to-no-gpu:
+    name: print_to spooler proof, no GPU
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - name: Check out the printer setup from the workflow ref
+        uses: actions/checkout@v4
+        with:
+          path: printer-matrix
+          ref: ${{ github.sha }}
+
+      - name: Check out the lane under test
+        uses: actions/checkout@v4
+        with:
+          path: buwiz-forms
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
+      - name: Check out NSH beside buwiz-forms
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
+          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
+          path: nsh
+          persist-credentials: false
+
+      - name: Check the two lane checkouts line up
+        shell: pwsh
+        run: |
+          if (-not (Test-Path nsh/crates/nsh-core/Cargo.toml)) { throw 'nsh checkout is incomplete' }
+          if (-not (Test-Path buwiz-forms/nsh/Cargo.toml)) { throw 'buwiz-forms checkout is incomplete' }
+          git -C buwiz-forms log -1 --format='lane at %H %s'
+          git -C nsh log -1 --format='NSH at %H %s'
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+
+      - name: Install huacnlee/cargo
+        uses: ./buwiz-forms/.github/actions/cargo
+        with:
+          cache: buwiz-windows-print-proof
+          lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: "false"
+
+      - name: Install the printer matrix
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File printer-matrix/scripts/setup-windows-printer-matrix.ps1 -RequireLetterRegion
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run lane D's print_to spooler proof
+        shell: pwsh
+        working-directory: buwiz-forms
+        run: |
+          cargo test --manifest-path nsh/Cargo.toml print::windows::tests::virtual_printers_accept_one_banded_a4_page -- --ignored --exact --nocapture --test-threads=1
