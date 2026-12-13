@@ -1,0 +1,115 @@
+{
+ "v": 1,
+ "name": "canvas-0605-sheet",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "print-btn",
+   "op": "wait_until",
+   "target": "fp-print",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "open-print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "print-btn"
+   ]
+  },
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": [
+    "window"
+   ]
+  },
+  {
+   "id": "zoom-fit",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "settle-fit",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "zoom-fit"
+   ]
+  },
+  {
+   "id": "shot-fit",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-fit"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-fit"
+   ]
+  },
+  {
+   "id": "settle-100-top",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "shot-100-top",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-100-top"
+   ]
+  },
+  {
+   "id": "scroll-bottom",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": 550,
+   "needs": [
+    "shot-100-top"
+   ]
+  },
+  {
+   "id": "settle-100-bottom",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "scroll-bottom"
+   ]
+  },
+  {
+   "id": "shot-100-bottom",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "settle-100-bottom"
+   ]
+  }
+ ]
+}

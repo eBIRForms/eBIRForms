@@ -52,7 +52,7 @@ fn every_inventory_digest_is_its_sheet_without_the_page_layout() {
     let text = std::fs::read_to_string(&path).unwrap();
     let inventory: serde_json::Value = serde_json::from_str(&text).unwrap();
     let bundles = inventory["bundles"].as_array().unwrap();
-    assert_eq!(bundles.len(), 43);
+    assert_eq!(bundles.len(), 44);
     let mut stale = Vec::new();
     for bundle in bundles {
         let slug = bundle["frozen_slug"].as_str().unwrap();

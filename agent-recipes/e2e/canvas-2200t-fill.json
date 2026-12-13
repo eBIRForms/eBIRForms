@@ -1,0 +1,65 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-2200t-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "sheets",
+   "op": "type",
+   "target": "fp-frm2200Tv2020:txtSheets",
+   "text": "4",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "go-part3",
+   "op": "click",
+   "target": "fp-nav-3",
+   "needs": [
+    "sheets"
+   ]
+  },
+  {
+   "id": "part3-ready",
+   "op": "wait_until",
+   "target": "fp-frm2200Tv2020:txtLess_Balance",
+   "timeout_ms": 15000,
+   "needs": [
+    "go-part3"
+   ]
+  },
+  {
+   "id": "bal17a",
+   "op": "type",
+   "target": "fp-frm2200Tv2020:txtLess_Balance",
+   "text": "123456.78",
+   "needs": [
+    "part3-ready"
+   ]
+  },
+  {
+   "id": "cred17b",
+   "op": "type",
+   "target": "fp-frm2200Tv2020:txtLess_Excise",
+   "text": "23456.78",
+   "needs": [
+    "bal17a"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "cred17b"
+   ]
+  }
+ ]
+}
