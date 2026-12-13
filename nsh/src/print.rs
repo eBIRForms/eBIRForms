@@ -2637,12 +2637,12 @@ fn with_pdf_extension(path: PathBuf) -> PathBuf {
 }
 
 /// The PDF of the document `key` shows now, its title and its folder (the document is the one the window has: edits
-/// are applied as they come, in order).
+/// are applied as they come, in order). The renderer gets the preview's form code too: a saved draft's key is its id.
 async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
     key: &str,
-    render: impl FnOnce(String) -> F,
+    render: impl FnOnce(String, String) -> F,
 ) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    let (html, title, dir, request) = STATE
+    let (html, title, dir, request, form) = STATE
         .with(|state| {
             let state = state.borrow();
             let open = state.previews.get(key)?;
@@ -2651,18 +2651,18 @@ async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
                 open.title.clone(),
                 open.dir.clone(),
                 open.request.clone(),
+                open.form.clone(),
             ))
         })
         .ok_or("The preview is closed.")?;
-    let pdf = render(html).await?;
+    let pdf = render(html, form).await?;
     request.check()?;
     Ok((pdf, title, dir, request))
 }
 
 async fn pdf_of(key: &str) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    let form = key.to_owned();
     let print_root = print_work_dir();
-    pdf_with(key, |html| async move {
+    pdf_with(key, |html, form| async move {
         blocking(move || platform_pdf(&form, &html, print_root))
             .await
             .map_err(|error| error.to_string())?
@@ -3709,6 +3709,28 @@ mod tests {
     // The previews ------------------------------------------------------------------------------------------------
 
     #[test]
+    fn a_draft_keyed_pdf_renderer_gets_the_preview_form_code() {
+        let folder = tempfile::tempdir().unwrap();
+        STATE.with(|state| {
+            let mut state = state.borrow_mut();
+            *state = State::new(folder.path().to_path_buf());
+            state
+                .request("draft-42", "Draft".into(), sheet_doc(&["x"]), "2551Q")
+                .unwrap();
+        });
+        futures::executor::block_on(async {
+            let (pdf, _, _, _) = pdf_with("draft-42", |_, form| async move {
+                assert_eq!(form, "2551Q");
+                Ok(vec![7])
+            })
+            .await
+            .unwrap();
+            assert_eq!(pdf, vec![7]);
+        });
+        STATE.with(|state| state.borrow_mut().close_all());
+    }
+
+    #[test]
     fn a_pdf_in_flight_never_survives_a_session_change_or_same_form_replacement() {
         for session_change in [false, true] {
             let folder = tempfile::tempdir().unwrap();
@@ -3721,7 +3743,7 @@ mod tests {
             });
             futures::executor::block_on(async {
                 let (send, receive) = futures::channel::oneshot::channel();
-                let mut pending = Box::pin(pdf_with("2551Q", |html| async move {
+                let mut pending = Box::pin(pdf_with("2551Q", |html, _form| async move {
                     assert!(html.contains("old"));
                     receive.await.unwrap();
                     Ok(vec![1, 2, 3])
@@ -3750,7 +3772,7 @@ mod tests {
                     "a queued main-thread presentation also refuses the old request"
                 );
                 let (pdf, title, _, current) =
-                    pdf_with("2551Q", |_| async { Ok(vec![4]) }).await.unwrap();
+                    pdf_with("2551Q", |_, _| async { Ok(vec![4]) }).await.unwrap();
                 assert_eq!(pdf, vec![4]);
                 assert_eq!(title, "New taxpayer");
                 assert!(current.is_live());
@@ -3769,7 +3791,7 @@ mod tests {
         STATE.with(|state| *state.borrow_mut() = State::new(folder.path().to_path_buf()));
         futures::executor::block_on(async {
             assert!(
-                pdf_with("2551Q", |_| async {
+                pdf_with("2551Q", |_, _| async {
                     panic!("a missing preview must not be rendered")
                 })
                 .await
@@ -3782,7 +3804,7 @@ mod tests {
                     .unwrap();
             });
             assert_eq!(
-                pdf_with("2551Q", |_| async { Err("PDF failed".into()) })
+                pdf_with("2551Q", |_, _| async { Err("PDF failed".into()) })
                     .await
                     .unwrap_err(),
                 "PDF failed"
