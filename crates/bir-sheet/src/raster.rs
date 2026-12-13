@@ -11,7 +11,9 @@ use std::sync::Arc;
 use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape, Stroke};
 use vello_cpu::peniko::{Blob, Fill, FontData, ImageAlphaType, ImageSampler};
-use vello_cpu::{Glyph, Image, ImageSource, PixelMetadata, Pixmap, RenderContext, Resources};
+use vello_cpu::{
+    Glyph, Image, ImageSource, PixelMetadata, Pixmap, RasterizerSettings, RenderContext, Resources,
+};
 
 use crate::ops::{Op, PageOps};
 use crate::pdf::{
@@ -98,16 +100,17 @@ pub fn rasterize_page_band(
         });
     }
     let band_height_px = y1_px - y0_px;
-    if width_px > u32::from(u16::MAX) || band_height_px > u32::from(u16::MAX) {
+    if width_px > u32::from(u16::MAX) || height_px > u32::from(u16::MAX) {
         return Err(RasterError::Dimensions {
             width_px,
-            height_px: band_height_px,
+            height_px,
         });
     }
 
     let width = width_px as u16;
+    let height = height_px as u16;
     let band_height = band_height_px as u16;
-    let mut context = RenderContext::new(width, band_height);
+    let mut context = RenderContext::new(width, height);
     let mut resources = Resources::new();
     let mut fonts = pdf::Fonts::default();
 
@@ -117,18 +120,28 @@ pub fn rasterize_page_band(
         0.0,
         0.0,
         f64::from(width_px),
-        f64::from(band_height_px),
+        f64::from(height_px),
     ));
 
     let scale = dpi / 72.0;
-    let base = Affine::new([scale, 0.0, 0.0, scale, 0.0, -f64::from(y0_px)]);
+    let base = Affine::new([scale, 0.0, 0.0, scale, 0.0, 0.0]);
     for op in &page.ops {
         draw_op(&mut context, &mut resources, &mut fonts, base, op)?;
     }
 
     context.flush();
     let mut pixmap = Pixmap::new(width, band_height);
-    context.render(&mut pixmap, &mut resources);
+    let settings = RasterizerSettings {
+        offset: (
+            0,
+            -i32::try_from(y0_px).map_err(|_| RasterError::Dimensions {
+                width_px,
+                height_px,
+            })?,
+        ),
+        ..RasterizerSettings::default()
+    };
+    context.render_with(&mut pixmap, &mut resources, settings);
     let rgba = pixmap.data_as_u8_slice().to_vec();
     let image = RasterImage {
         width_px,
