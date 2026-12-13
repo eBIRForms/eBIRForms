@@ -37,6 +37,17 @@
    ]
   },
   {
+   "id": "dismiss",
+   "op": "invoke",
+   "name": "form.dismiss",
+   "args": {
+    "discard": true
+   },
+   "needs": [
+    "select"
+   ]
+  },
+  {
    "id": "open",
    "op": "invoke",
    "name": "form.open",
@@ -47,7 +58,7 @@
     "tin": "$tin"
    },
    "needs": [
-    "select"
+    "dismiss"
    ]
   }
  ]
