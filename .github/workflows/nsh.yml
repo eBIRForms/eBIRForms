@@ -20,9 +20,9 @@ name: NSH app
 #     the suites, exactly as a test/** push chooses them;
 #   - a push to test/** (`just ci-test`): the branch name picks the systems, the changed files the suites;
 #   - a manual run (`gh workflow run nsh.yml`, docs/CI.md): the systems, suites, screen-test filter and shard asked for;
-#   - the nightly run on main: everything on all three systems, one runner per system.
+#   - the nightly run on main: everything on all three systems, split over the same four shards.
 # Only main's runs save caches every branch can read (a cache saved on another ref is read by that ref alone): the
-# dependency builds of ./buwiz-forms/.github/actions/cargo (it saves on refs/heads/main only), the nsh command line, the Linux
+# dependency builds of ./buwiz-forms/.github/actions/cargo (it saves only on refs/heads/main and only when save is true), the nsh command line, the Linux
 # packages and core-plain's rust-cache. So the nightly run and `just ci-main` are what keep them fresh; a push to main
 # no longer runs this workflow.
 on:
@@ -38,7 +38,7 @@ on:
   workflow_dispatch:
     inputs:
       systems:
-        description: "Systems: all, or a comma list of linux, windows, macos"
+        description: "Systems: all, or a comma list of linux, windows, macos (default linux,windows; main always runs all)"
         type: string
         default: "linux,windows"
       suites:
@@ -50,7 +50,7 @@ on:
         type: string
         default: ""
       shard:
-        description: "Screen-test shard to run, of four (main always runs one runner per system)"
+        description: "Screen-test shard to run, of four (main always runs every shard)"
         type: choice
         options: [ "all", "0", "1", "2", "3" ]
         default: "all"
@@ -136,8 +136,8 @@ jobs:
   # development host and the real-window test; `rust` the app crate's Rust tests (and core-plain-test); `screens` the
   # headless TSX tests. On macOS and Linux the lead shard (shard 0) runs `nsh check`
   # and the build and Rust suites; on Windows those steps are the parallel nsh-windows-build job. Every shard runs its
-  # part of the screen tests. A branch's run splits the screen tests over four runners per system; main's runs use
-  # one runner per system, so the dependency cache main saves holds what every shard needs.
+  # part of the screen tests. The screen tests split over four runners per system; only main's lead shard saves
+  # the dependency cache, so it is the full one every branch restores.
   nsh-macos:
     name: NSH app (macOS, shard ${{ matrix.shard }})
     needs: plan
@@ -208,6 +208,7 @@ jobs:
         with:
           cache: buwiz-nsh-app
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: ${{ matrix.shard == fromJSON(needs.plan.outputs.lead_shard) && 'true' || 'false' }}
 
       # The command line the just recipes call (~/BuwizNsh/tools/bin/nsh), built from the same checkout the app builds
       # against, so the two always agree. Cached by the pin: a new pin builds it again. Saved right after the build,
@@ -401,6 +402,7 @@ jobs:
         with:
           cache: buwiz-nsh-app
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: ${{ matrix.shard == fromJSON(needs.plan.outputs.lead_shard) && 'true' || 'false' }}
 
       - name: Restore the nsh command line
         id: nsh-cli
@@ -636,6 +638,7 @@ jobs:
         with:
           cache: buwiz-nsh-app-windows
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: ${{ matrix.shard == fromJSON(needs.plan.outputs.lead_shard) && 'true' || 'false' }}
 
       # bir-core builds OpenSSL from source (openssl "vendored"), whose Configure needs Strawberry Perl: Git's perl,
       # which can come first on the path, fails in it. The image ships Strawberry Perl; put it first.
@@ -706,7 +709,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.nsh_windows == 'true'
     runs-on: windows-2025
-    timeout-minutes: 120
+    timeout-minutes: 150
     env:
       RUSTUP_TOOLCHAIN: "1.99.0"
       CARGO_INCREMENTAL: "0"
@@ -757,6 +760,7 @@ jobs:
         with:
           cache: buwiz-nsh-app-windows-build
           lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: "true"
 
       # bir-core builds OpenSSL from source (openssl "vendored"), whose Configure needs Strawberry Perl: Git's perl,
       # which can come first on the path, fails in it. The image ships Strawberry Perl; put it first.

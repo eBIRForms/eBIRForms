@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-share-state-data",
+  "fingerprint": "fnv1a64:647dc40f71375c5b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 34,
+      "result": {
+        "queued": true
+      }
+    }
+  ],
+  "elapsed_ms": 34
+}

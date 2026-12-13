@@ -1,0 +1,7 @@
+# A4 desktop: leave the form and return to the taxpayer's Profile tab.
+click nav-home
+wait_until home-dashboard --timeout-ms 10000
+click home-tp-$tin_root
+wait_until tp-tabs-profile --timeout-ms 10000
+click tp-tabs-profile
+wait_until tp-share --timeout-ms 10000

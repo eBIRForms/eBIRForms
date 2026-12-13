@@ -19,7 +19,7 @@ import { StackRow } from "../settings/parts";
 import { askClientPinRemove, askClientPinWrite, cancelClientPinWrite, clientHandoffEnabled, confirmClientPinWrite, security } from "../settings/securityState";
 import { canRemove, deleteTaxpayer, setGrant, setSectionOpen, shared, toggleArchive } from "./actions";
 import { ReplaceBanner } from "./Banners";
-import { VerificationActionCard, VerificationFailureCard, VerificationStatusCard } from "./VerificationStatus";
+import { ShareCard, VerificationActionCard, VerificationFailureCard, VerificationStatusCard } from "./VerificationStatus";
 import { FactsBody, factsSummary } from "./Facts";
 import { InboxBody } from "./Inbox";
 import {
@@ -94,7 +94,7 @@ function TaxpayerRead(props: { s: PageState }) {
       <FieldGrid>
         <ReadCell full label="Registered name" value={t()?.name} testID="tp-taxpayer-name-value" />
         <ReadCell label="TIN" value={formatTin(t()?.tin_root)} />
-        <ReadCell label="Taxpayer type" value={t()?.taxpayer_type} />
+        <ReadCell label="Taxpayer type" value={t()?.taxpayer_type_confirmed ? t()?.taxpayer_type : "Choose taxpayer type"} />
         <If when={t()?.taxpayer_type === "Individual"}>
           <ReadCell label="Birth date" value={t()?.birth_date ? shownDate(t()?.birth_date) : null} flag={flag("birth_date")} />
         </If>
@@ -132,11 +132,26 @@ function ActivityRead(props: { s: PageState }) {
 function AddressRead() {
   const b = () => app.branch();
   return (
-    <FieldGrid>
-      <Each of={ADDRESS_FIELDS} key={(f) => f[0]}>
-        {(f) => <ReadCell full={f()[2]} label={f()[1]} value={b()?.facts[f()[0]]} inherited={inherits(f()[0])} />}
-      </Each>
-    </FieldGrid>
+    <View class="w-full">
+      <FieldGrid>
+        <Each of={ADDRESS_FIELDS} key={(f) => f[0]}>
+          {(f) => <ReadCell full={f()[2]} label={f()[1]} value={b()?.facts[f()[0]]} inherited={inherits(f()[0])} />}
+        </Each>
+        <If when={b()?.confirmation_email}>
+          <FieldCell full>
+            <View class="min-w-0">
+              <View class="mb-1 min-h-5 flex-row items-center gap-2">
+                <Text variant="meta" tone="fg2" class="flex-1">Buwiz address</Text>
+              </View>
+              <Text tone="fg" testID="tp-confirmation-email">{b()?.confirmation_email}</Text>
+            </View>
+          </FieldCell>
+        </If>
+      </FieldGrid>
+      <If when={b()?.confirmation_email}>
+        <Text variant="meta" tone="fg3" testID="tp-confirmation-email-note" class="mt-2">The BIR&apos;s confirmations for this TIN&apos;s returns arrive at this address.</Text>
+      </If>
+    </View>
   );
 }
 
@@ -569,7 +584,7 @@ function RemoveCard(props: { s: PageState }) {
         <SettingRow
           testID="tp-delete"
           title="Delete this taxpayer"
-          hint={armed() ? "Every branch and return goes. This cannot be undone" : "Removes it and every branch and return"}
+          hint={armed() ? "Every branch and return on this device goes. This cannot be undone. The TIN stays on your Buwiz account" : "Removes it and every branch and return on this device"}
         >
           <View class="flex-row gap-2">
             <If when={armed()}>
@@ -616,6 +631,7 @@ export function ProfileTab(props: { s: PageState }) {
         </View>
       </If>
       <ReplaceBanner />
+      <ShareCard />
       <VerificationActionCard />
       <VerificationFailureCard />
       <VerificationStatusCard />

@@ -8,6 +8,7 @@ import { app, store } from "../../shell";
 import { AppButton, Code, PinCells, Text, TOUCH } from "../../ui";
 import { NewTaxpayerPage } from "../taxpayer";
 import { Actions, AuthCard, ChoiceTile, deviceCopy, ErrorLine, Heading, Labelled, OpenPage } from "./parts";
+import { firstOwnerTaxpayer } from "./logic";
 import { auth } from "./state";
 
 /** The choice, the help desk's PIN, or its recovery key: the step app.setup() names. */
@@ -106,7 +107,8 @@ export function SoloTaxpayer() {
     const view = app.route().view;
     untracked(() => {
       if (app.setup().pending !== "solo") return;
-      if (list.length) auth.finishSoloSetup(list[0].tin_root);
+      const first = firstOwnerTaxpayer(list);
+      if (first) auth.finishSoloSetup(first.tin_root);
       else if (view === "new_taxpayer") reached = true;
       else if (reached) auth.cancelSetup();
     });

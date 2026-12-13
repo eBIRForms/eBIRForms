@@ -1,5 +1,5 @@
 //! The TINs on the signed-in Buwiz account, and the state of each:
-//! `GET /api/tax-profiles?include=all`; and adding one from the app,
+//! `GET /api/tax-profiles?include=all,details`; and adding one from the app,
 //! `POST /api/tax-profiles` ([`Submitter::add_account_tin`]).
 //!
 //! - One read is shared: concurrent callers wait for one request, and a
@@ -39,7 +39,7 @@ const LIMIT_DEFAULT_SECS: i64 = 60;
 /// The unverified TINs an account may hold (the server's cap, in the app's
 /// words for `too_many_unverified`).
 pub const MAX_UNVERIFIED: u32 = 20;
-pub(crate) const PATH: &str = "/api/tax-profiles?include=all";
+pub(crate) const PATH: &str = "/api/tax-profiles?include=all,details";
 
 /// The Buwiz account site: the only host a row's `action.url` may open,
 /// and the site of every link the apps build for a TIN's step.
@@ -80,6 +80,7 @@ pub fn pinned_account_url(url: &str) -> Option<String> {
         && page.port() == site.port())
     .then(|| page.to_string())
 }
+pub(crate) const ALL_PATH: &str = "/api/tax-profiles?include=all";
 pub(crate) const PLAIN_PATH: &str = "/api/tax-profiles";
 
 /// A row's state on the account. An unknown value is kept as `Other` and
@@ -92,6 +93,10 @@ pub enum TinStatus {
     Pending,
     NeedsFix,
     Paused,
+    /// An ended row refused after review. The live list normally omits these;
+    /// the parser keeps the word so a server that does send one never degrades
+    /// it to an unknown state.
+    Rejected,
     /// A test TIN (root `000-000-000`): Buwiz never sends its returns.
     TestOnly,
     Other(String),
@@ -106,8 +111,23 @@ impl TinStatus {
             Some("pending") => TinStatus::Pending,
             Some("needs_fix") => TinStatus::NeedsFix,
             Some("paused") => TinStatus::Paused,
+            Some("rejected") => TinStatus::Rejected,
             Some("test_only") => TinStatus::TestOnly,
             Some(other) => TinStatus::Other(other.to_owned()),
+        }
+    }
+
+    /// The server's own snake-case status word.
+    pub fn as_str(&self) -> &str {
+        match self {
+            TinStatus::Approved => "approved",
+            TinStatus::Unverified => "unverified",
+            TinStatus::Pending => "pending",
+            TinStatus::NeedsFix => "needs_fix",
+            TinStatus::Paused => "paused",
+            TinStatus::Rejected => "rejected",
+            TinStatus::TestOnly => "test_only",
+            TinStatus::Other(raw) => raw,
         }
     }
 }
@@ -138,6 +158,67 @@ impl Next {
     }
 }
 
+/// The state of a row's latest Ask to file (`access_request.state`). Unknown
+/// future states are kept rather than making the whole row unreadable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccessRequestState {
+    Open,
+    Declined,
+    View,
+    File,
+    Expired,
+    Other(String),
+}
+
+impl AccessRequestState {
+    fn parse(raw: Option<&str>) -> Self {
+        match raw {
+            Some("open") => Self::Open,
+            Some("declined") => Self::Declined,
+            Some("view") => Self::View,
+            Some("file") => Self::File,
+            Some("expired") => Self::Expired,
+            Some(other) => Self::Other(other.to_owned()),
+            None => Self::Other(String::new()),
+        }
+    }
+}
+
+/// The row's latest Ask to file. Times are Unix seconds (D13); `answered_at`
+/// is null while the ask is open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AccessRequest {
+    pub state: AccessRequestState,
+    pub asked_at: Option<i64>,
+    pub answered_at: Option<i64>,
+}
+
+/// The role of a live share on this row (`shared.role`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShareRole {
+    View,
+    File,
+    Other(String),
+}
+
+impl ShareRole {
+    fn parse(raw: Option<&str>) -> Self {
+        match raw {
+            Some("view") => Self::View,
+            Some("file") => Self::File,
+            Some(other) => Self::Other(other.to_owned()),
+            None => Self::Other(String::new()),
+        }
+    }
+}
+
+/// A live grant on this row, as the list reports it. `since` is Unix seconds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharedAccess {
+    pub role: ShareRole,
+    pub since: Option<i64>,
+}
+
 /// One TIN on the account.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AccountTin {
@@ -165,6 +246,36 @@ pub struct AccountTin {
     /// only when it is a page of [`ACCOUNT_SITE`] ([`pinned_account_url`]).
     /// For app-only surfaces, like `note`: it names the row's claim.
     pub action_url: Option<String>,
+    /// Another account holds this TIN and branch approved (D29). Never who.
+    pub owned_elsewhere: bool,
+    /// The row's latest Ask to file, or null (D29).
+    pub access_request: Option<AccessRequest>,
+    /// A live share on this row, or null (D29).
+    pub shared: Option<SharedAccess>,
+    /// S2's one-call details carrier (`include=all,details`), unparsed here;
+    /// bir-core's details mapper interprets only the fields it owns.
+    pub details: Option<Value>,
+    pub details_version: Option<u64>,
+    /// Unix seconds when the details were last written.
+    pub details_updated_at: Option<i64>,
+    /// The TIN's Buwiz address the row carries (`<root>@buwiz.com`): where the
+    /// BIR's confirmations arrive for a return written with it. `None` on any
+    /// row the account does not mark with it; the app never builds one itself.
+    pub confirmation_email: Option<String>,
+}
+
+/// The row's `confirmation_email` when it is exactly the Buwiz address of the
+/// row's TIN root — nine digits at buwiz.com — and nothing else. Anything else
+/// is ignored and logged without the address itself.
+fn confirmation_email_of(row: &Value, root: &str) -> Option<String> {
+    let raw = row["confirmation_email"].as_str()?.trim().to_owned();
+    let expected = format!("{root}@buwiz.com");
+    if raw.eq_ignore_ascii_case(&expected) {
+        Some(expected)
+    } else {
+        tracing::warn!("account TIN row: confirmation_email ignored: not the TIN's Buwiz address");
+        None
+    }
 }
 
 impl AccountTin {
@@ -181,6 +292,18 @@ impl AccountTin {
         let can_send = row["can_send"]
             .as_bool()
             .unwrap_or(status == TinStatus::Approved);
+        let access_request = row["access_request"]
+            .as_object()
+            .map(|request| AccessRequest {
+                state: AccessRequestState::parse(request.get("state").and_then(Value::as_str)),
+                asked_at: request.get("asked_at").and_then(Value::as_i64),
+                answered_at: request.get("answered_at").and_then(Value::as_i64),
+            });
+        let confirmation_email = confirmation_email_of(row, key.root());
+        let shared = row["shared"].as_object().map(|shared| SharedAccess {
+            role: ShareRole::parse(shared.get("role").and_then(Value::as_str)),
+            since: shared.get("since").and_then(Value::as_i64),
+        });
         Some(Self {
             id: text(&row["id"]).unwrap_or_default(),
             key,
@@ -198,6 +321,13 @@ impl AccountTin {
                 .unwrap_or_default(),
             note: text(&row["note"]),
             action_url: text(&row["action"]["url"]).and_then(|url| pinned_account_url(&url)),
+            owned_elsewhere: row["owned_elsewhere"].as_bool().unwrap_or(false),
+            access_request,
+            shared,
+            details: (!row["details"].is_null()).then(|| row["details"].clone()),
+            details_version: row["details_version"].as_u64(),
+            details_updated_at: row["details_updated_at"].as_i64(),
+            confirmation_email,
         })
     }
 }
@@ -214,6 +344,11 @@ impl std::fmt::Debug for AccountTin {
             .field("reasons", &self.reasons.len())
             .field("note", &self.note.is_some())
             .field("action_url", &self.action_url.is_some())
+            .field("owned_elsewhere", &self.owned_elsewhere)
+            .field("access_request", &self.access_request.is_some())
+            .field("shared", &self.shared.is_some())
+            .field("details", &self.details.is_some())
+            .field("confirmation_email", &self.confirmation_email.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -229,6 +364,10 @@ pub struct AccountTins {
     pub fetched_at: i64,
     /// Answered offline from an earlier read.
     pub stale: bool,
+    /// Answered from this client's memory rather than by the server read that
+    /// made the list. Fresh network reads and offline fallbacks are false here;
+    /// `stale` carries the offline case.
+    pub from_cache: bool,
 }
 
 impl AccountTins {
@@ -249,6 +388,7 @@ impl AccountTins {
             complete,
             fetched_at,
             stale: false,
+            from_cache: false,
         }
     }
 
@@ -416,7 +556,11 @@ impl TinsCache {
         }
         match &state.last {
             Some((_, generation, _)) if *generation != state.generation => None,
-            Some((at, _, Ok(list))) if younger(*at, now, max_age) => Some(Ok(list.clone())),
+            Some((at, _, Ok(list))) if younger(*at, now, max_age) => {
+                let mut cached = list.clone();
+                cached.from_cache = true;
+                Some(Ok(cached))
+            }
             Some((at, _, Err(error))) if younger(*at, now, max_age.min(FAILURE_SECS)) => {
                 Some(state.fallback(now, error.clone()))
             }
@@ -497,14 +641,19 @@ impl Submitter {
         let fetched_at = device::now();
         let read = match self.bearer_get(PATH).await {
             Ok(body) => Ok(AccountTins::parse(&body, fetched_at)),
-            // A server that rejects `include`: the plain list, which says
-            // nothing about a TIN missing from it.
-            Err(ClientError::Server { status: 400, .. }) => match self.bearer_get(PLAIN_PATH).await
-            {
-                Ok(body) => Ok(AccountTins {
-                    complete: false,
-                    ..AccountTins::parse(&body, fetched_at)
-                }),
+            // A server that does not know details still knows `include=all`;
+            // one before `include` gets only the plain, incomplete list.
+            Err(ClientError::Server { status: 400, .. }) => match self.bearer_get(ALL_PATH).await {
+                Ok(body) => Ok(AccountTins::parse(&body, fetched_at)),
+                Err(ClientError::Server { status: 400, .. }) => {
+                    match self.bearer_get(PLAIN_PATH).await {
+                        Ok(body) => Ok(AccountTins {
+                            complete: false,
+                            ..AccountTins::parse(&body, fetched_at)
+                        }),
+                        Err(error) => Err(tins_error(error)),
+                    }
+                }
                 Err(error) => Err(tins_error(error)),
             },
             Err(error) => Err(tins_error(error)),
@@ -524,7 +673,12 @@ impl Submitter {
         let login = self.login()?;
         let state = self.tins.state.lock().expect("tins cache");
         (state.login.as_deref() == Some(login.as_str()))
-            .then(|| state.good.as_ref().map(|(_, _, good)| good.clone()))
+            .then(|| {
+                state.good.as_ref().map(|(_, _, good)| AccountTins {
+                    from_cache: true,
+                    ..good.clone()
+                })
+            })
             .flatten()
     }
 
@@ -839,6 +993,34 @@ mod tests {
     use crate::testkit::FakeTokens;
     use crate::wire::TinRefusal;
 
+    #[test]
+    fn d29_sharing_fields_and_the_details_carrier_are_kept() {
+        let parsed = AccountTin::parse(&json!({
+            "id": "row-id",
+            "tin": "12345678900000",
+            "registered_name": "Juan Dela Cruz",
+            "status": "approved",
+            "can_send": true,
+            "next": "send",
+            "owned_elsewhere": true,
+            "access_request": {"state": "file", "asked_at": 1767220000, "answered_at": 1767220100},
+            "shared": {"role": "file", "since": 1767220200},
+            "details": {"taxpayer_type": "individual"},
+            "details_version": 3,
+            "details_updated_at": 1767220300,
+        }))
+        .unwrap();
+        assert_eq!(parsed.id, "row-id");
+        assert!(parsed.owned_elsewhere);
+        assert_eq!(
+            parsed.access_request.as_ref().unwrap().asked_at,
+            Some(1767220000)
+        );
+        assert_eq!(parsed.shared.as_ref().unwrap().since, Some(1767220200));
+        assert_eq!(parsed.details_version, Some(3));
+        assert_eq!(parsed.details_updated_at, Some(1767220300));
+    }
+
     /// What the fake server answers: a status and a body, or `None` to
     /// drop the connection unanswered (an outage).
     type Answer = Option<(u16, String)>;
@@ -1041,7 +1223,10 @@ mod tests {
         assert!(row.can_send);
         assert!(!list.complete);
         assert!(!list.stale);
-        assert_eq!(*seen.lock().unwrap(), ["GET /api/tax-profiles?include=all"]);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            ["GET /api/tax-profiles?include=all,details"]
+        );
     }
 
     #[tokio::test]
@@ -1193,13 +1378,11 @@ mod tests {
     #[tokio::test]
     async fn account_tins_falls_back_when_include_is_rejected() {
         let (url, seen) = fake_server(0, |n, _| match n {
-            0 => Some((
+            0 | 1 => Some((
                 400,
                 r#"{"error":{"code":"bad_request","message":"unknown include"}}"#.into(),
             )),
-            _ => ok(
-                json!({"include":"all","profiles":[{"tin":"000-123-453-00000","registered_name":"X"}]}),
-            ),
+            _ => ok(json!({"profiles":[{"tin":"000-123-453-00000","registered_name":"X"}]})),
         });
         let list = submitter(&url, true).account_tins(60).await.unwrap();
         assert_eq!(list.rows.len(), 1);
@@ -1209,7 +1392,11 @@ mod tests {
         );
         assert_eq!(
             *seen.lock().unwrap(),
-            ["GET /api/tax-profiles?include=all", "GET /api/tax-profiles"]
+            [
+                "GET /api/tax-profiles?include=all,details",
+                "GET /api/tax-profiles?include=all",
+                "GET /api/tax-profiles"
+            ]
         );
     }
 
@@ -1273,6 +1460,18 @@ mod tests {
         submitter.invalidate_account_tins();
         assert!(submitter.account_tins(60).await.is_ok());
         assert_eq!(seen.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn account_tins_marks_a_memory_answer_from_cache() {
+        let (url, seen) = fake_server(0, |_, _| ok(json!({"include":"all","profiles":[]})));
+        let submitter = submitter(&url, true);
+        let fresh = submitter.account_tins(60).await.unwrap();
+        assert!(!fresh.from_cache);
+        let memory = submitter.account_tins(60).await.unwrap();
+        assert!(memory.from_cache);
+        assert!(submitter.cached_account_tins().unwrap().from_cache);
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     /// A send refused while a list read is out: the list that read brings
@@ -1475,6 +1674,32 @@ mod tests {
         );
     }
 
+    /// A server that does not know `details` is asked again with
+    /// `include=all`, so the rows still make a complete sync list.
+    #[tokio::test]
+    async fn a_server_without_details_falls_back_to_include_all() {
+        let (url, seen) = fake_server(0, |n, target| match (n, target) {
+            (0, "/api/tax-profiles?include=all,details") => Some((
+                400,
+                r#"{"error":{"code":"bad_request","message":"unknown include"}}"#.into(),
+            )),
+            (1, "/api/tax-profiles?include=all") => ok(
+                json!({"include":"all","profiles":[{"tin":"00012345300000","registered_name":"X"}]}),
+            ),
+            _ => None,
+        });
+        let list = submitter(&url, true).account_tins(60).await.unwrap();
+        assert!(list.complete);
+        assert_eq!(list.rows.len(), 1);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                "GET /api/tax-profiles?include=all,details",
+                "GET /api/tax-profiles?include=all"
+            ]
+        );
+    }
+
     /// A 401 `invalid_token` is asked once more with a token the host
     /// refreshed (`force_refresh`), and only once.
     #[tokio::test]
@@ -1491,8 +1716,8 @@ mod tests {
         assert_eq!(
             *seen.lock().unwrap(),
             [
-                "GET /api/tax-profiles?include=all",
-                "GET /api/tax-profiles?include=all"
+                "GET /api/tax-profiles?include=all,details",
+                "GET /api/tax-profiles?include=all,details"
             ]
         );
         assert_eq!(tokens.asked(), [false, true]);
@@ -2225,9 +2450,9 @@ mod tests {
         assert_eq!(
             *seen.lock().unwrap(),
             [
-                "GET /api/tax-profiles?include=all",
+                "GET /api/tax-profiles?include=all,details",
                 "POST /api/tax-profiles",
-                "GET /api/tax-profiles?include=all"
+                "GET /api/tax-profiles?include=all,details"
             ],
             "the read after the unanswered add asked the server"
         );
@@ -2370,7 +2595,7 @@ mod tests {
             Arc::new(Signed(token.clone(), email.clone())),
         );
         let raw_get = || {
-            http.get(format!("{url}/api/tax-profiles?include=all"))
+            http.get(format!("{url}/api/tax-profiles?include=all,details"))
                 .bearer_auth(&token)
                 .send()
         };

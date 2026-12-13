@@ -1,0 +1,296 @@
+{
+ "v": 1,
+ "name": "e2e-p716-other",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "no-guide",
+   "op": "wait_until",
+   "target": "print-form-guide",
+   "timeout_ms": 3000,
+   "exists": false,
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "settle-fit",
+   "op": "wait",
+   "timeout_ms": 4000,
+   "needs": [
+    "no-guide"
+   ]
+  },
+  {
+   "id": "shot-fit",
+   "op": "screenshot",
+   "path": "other-form-fit.png",
+   "target": "print-window",
+   "needs": [
+    "settle-fit"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-fit"
+   ]
+  },
+  {
+   "id": "settle-100",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "shot-100",
+   "op": "screenshot",
+   "path": "other-form-100.png",
+   "target": "print-window",
+   "needs": [
+    "settle-100"
+   ]
+  },
+  {
+   "id": "zoom-in",
+   "op": "click",
+   "target": "print-zoom-in",
+   "needs": [
+    "shot-100"
+   ]
+  },
+  {
+   "id": "zoom-in-2",
+   "op": "click",
+   "target": "print-zoom-in",
+   "needs": [
+    "zoom-in"
+   ]
+  },
+  {
+   "id": "settle-110",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "zoom-in-2"
+   ]
+  },
+  {
+   "id": "shot-110",
+   "op": "screenshot",
+   "path": "other-form-110.png",
+   "target": "print-window",
+   "needs": [
+    "settle-110"
+   ]
+  },
+  {
+   "id": "fit",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "shot-110"
+   ]
+  },
+  {
+   "id": "fit-info",
+   "op": "click",
+   "target": "print-info",
+   "needs": [
+    "fit"
+   ]
+  },
+  {
+   "id": "fit-info-shown",
+   "op": "wait_until",
+   "target": "print-info-zoom",
+   "timeout_ms": 5000,
+   "needs": [
+    "fit-info"
+   ]
+  },
+  {
+   "id": "settle-fit-info",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "fit-info-shown"
+   ]
+  },
+  {
+   "id": "shot-fit-info",
+   "op": "screenshot",
+   "path": "other-form-fit-info.png",
+   "target": "print-window",
+   "needs": [
+    "settle-fit-info"
+   ]
+  },
+  {
+   "id": "fit-info-close",
+   "op": "click",
+   "target": "print-info",
+   "needs": [
+    "shot-fit-info"
+   ]
+  },
+  {
+   "id": "fit-info-gone",
+   "op": "wait_until",
+   "target": "print-info-zoom",
+   "timeout_ms": 5000,
+   "exists": false,
+   "needs": [
+    "fit-info-close"
+   ]
+  },
+  {
+   "id": "fit-in",
+   "op": "click",
+   "target": "print-zoom-in",
+   "needs": [
+    "fit-info-gone"
+   ]
+  },
+  {
+   "id": "fit-in-info",
+   "op": "click",
+   "target": "print-info",
+   "needs": [
+    "fit-in"
+   ]
+  },
+  {
+   "id": "fit-in-says",
+   "op": "wait_until",
+   "target": "print-info-zoom",
+   "name": "Showing at 115%",
+   "timeout_ms": 5000,
+   "needs": [
+    "fit-in-info"
+   ]
+  },
+  {
+   "id": "settle-fit-in",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "fit-in-says"
+   ]
+  },
+  {
+   "id": "shot-fit-in",
+   "op": "screenshot",
+   "path": "other-form-fit-in.png",
+   "target": "print-window",
+   "needs": [
+    "settle-fit-in"
+   ]
+  },
+  {
+   "id": "fit-in-close",
+   "op": "click",
+   "target": "print-info",
+   "needs": [
+    "shot-fit-in"
+   ]
+  },
+  {
+   "id": "fit-in-gone",
+   "op": "wait_until",
+   "target": "print-info-zoom",
+   "timeout_ms": 5000,
+   "exists": false,
+   "needs": [
+    "fit-in-close"
+   ]
+  },
+  {
+   "id": "fit-again",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "fit-in-gone"
+   ]
+  },
+  {
+   "id": "fit-out",
+   "op": "click",
+   "target": "print-zoom-out",
+   "needs": [
+    "fit-again"
+   ]
+  },
+  {
+   "id": "fit-out-info",
+   "op": "click",
+   "target": "print-info",
+   "needs": [
+    "fit-out"
+   ]
+  },
+  {
+   "id": "fit-out-says",
+   "op": "wait_until",
+   "target": "print-info-zoom",
+   "name": "Showing at 110%",
+   "timeout_ms": 5000,
+   "needs": [
+    "fit-out-info"
+   ]
+  },
+  {
+   "id": "settle-fit-out",
+   "op": "wait",
+   "timeout_ms": 3000,
+   "needs": [
+    "fit-out-says"
+   ]
+  },
+  {
+   "id": "shot-fit-out",
+   "op": "screenshot",
+   "path": "other-form-fit-out.png",
+   "target": "print-window",
+   "needs": [
+    "settle-fit-out"
+   ]
+  }
+ ]
+}

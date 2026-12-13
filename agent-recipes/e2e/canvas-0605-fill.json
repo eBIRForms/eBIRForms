@@ -1,0 +1,176 @@
+{
+ "v": 1,
+ "name": "canvas-0605-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "form-page",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 15000
+  },
+  {
+   "id": "sheets-wait",
+   "op": "wait_until",
+   "target": "fp-frm0605:txtNoOfSheets",
+   "timeout_ms": 10000,
+   "needs": [
+    "form-page"
+   ]
+  },
+  {
+   "id": "sheets-type",
+   "op": "type",
+   "target": "fp-frm0605:txtNoOfSheets",
+   "text": "2",
+   "key_delay_ms": 30,
+   "needs": [
+    "sheets-wait"
+   ]
+  },
+  {
+   "id": "quarter-wait",
+   "op": "wait_until",
+   "target": "fp-itemQuarter_2",
+   "timeout_ms": 10000,
+   "needs": [
+    "sheets-type"
+   ]
+  },
+  {
+   "id": "quarter-pick",
+   "op": "click",
+   "target": "fp-itemQuarter_2",
+   "needs": [
+    "quarter-wait"
+   ]
+  },
+  {
+   "id": "open-part1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "quarter-pick"
+   ]
+  },
+  {
+   "id": "linebus-wait",
+   "op": "wait_until",
+   "target": "fp-frm0605:txtLineBus",
+   "timeout_ms": 10000,
+   "needs": [
+    "open-part1"
+   ]
+  },
+  {
+   "id": "linebus-type",
+   "op": "type",
+   "target": "fp-frm0605:txtLineBus",
+   "text": "RETAIL TRADE AND GENERAL MERCHANDISE SERVICES",
+   "key_delay_ms": 25,
+   "needs": [
+    "linebus-wait"
+   ]
+  },
+  {
+   "id": "linebus-blur",
+   "op": "key",
+   "target": "fp-frm0605:txtLineBus",
+   "key": "Tab",
+   "needs": [
+    "linebus-type"
+   ]
+  },
+  {
+   "id": "profile-ask-wait",
+   "op": "wait_until",
+   "target": "profile-ask-only",
+   "timeout_ms": 5000,
+   "needs": [
+    "linebus-blur"
+   ]
+  },
+  {
+   "id": "profile-ask-dismiss",
+   "op": "click",
+   "target": "profile-ask-only",
+   "needs": [
+    "profile-ask-wait"
+   ]
+  },
+  {
+   "id": "open-part2",
+   "op": "click",
+   "target": "fp-nav-2",
+   "needs": [
+    "profile-ask-dismiss"
+   ]
+  },
+  {
+   "id": "tax19-wait",
+   "op": "wait_until",
+   "target": "fp-frm0605:txtTax19",
+   "timeout_ms": 10000,
+   "needs": [
+    "open-part2"
+   ]
+  },
+  {
+   "id": "tax19-type",
+   "op": "type",
+   "target": "fp-frm0605:txtTax19",
+   "text": "123456789.45",
+   "key_delay_ms": 25,
+   "needs": [
+    "tax19-wait"
+   ]
+  },
+  {
+   "id": "tax20a-type",
+   "op": "type",
+   "target": "fp-frm0605:txtTax20A",
+   "text": "12345.67",
+   "key_delay_ms": 25,
+   "needs": [
+    "tax19-type"
+   ]
+  },
+  {
+   "id": "tax20b-type",
+   "op": "type",
+   "target": "fp-frm0605:txtTax20B",
+   "text": "6789.10",
+   "key_delay_ms": 25,
+   "needs": [
+    "tax20a-type"
+   ]
+  },
+  {
+   "id": "tax20c-type",
+   "op": "type",
+   "target": "fp-frm0605:txtTax20C",
+   "text": "5000.00",
+   "key_delay_ms": 25,
+   "needs": [
+    "tax20b-type"
+   ]
+  },
+  {
+   "id": "tax20c-blur",
+   "op": "key",
+   "target": "fp-frm0605:txtTax20C",
+   "key": "Tab",
+   "needs": [
+    "tax20c-type"
+   ]
+  },
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 600,
+   "needs": [
+    "tax20c-blur"
+   ]
+  }
+ ]
+}

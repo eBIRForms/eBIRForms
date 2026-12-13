@@ -19,9 +19,12 @@ const DATALESS = new Set([
   "cloud_account_email_verify",
   "cloud_account_gate",
   "cloud_account_refresh",
-  "cloud_account_server_ended_notice",
   "cloud_account_session_closed",
   "cloud_account_session_opened",
+  "cloud_account_server_ended_notice",
+  "cloud_account_server_ending_notice",
+  "cloud_account_server_ending_save_done",
+  "cloud_account_server_ending_unwatch",
   "cloud_account_sign_out",
   "cloud_account_status",
   "cloud_pin_reset_cancel",
@@ -66,14 +69,17 @@ const DATALESS = new Set([
 ]);
 
 const ROOM = new Set([
+  "account_access_requests",
   "account_invites",
   "account_tins",
   "activate_tin",
   "add_tax_year",
   "annual_return_conflicts",
   "apply_setup",
+  "answer_access_request",
   "archive_background_job",
   "as_needed_forms",
+  "ask_to_file",
   "cancel_queued",
   "change_owner",
   "change_to_helpdesk",
@@ -175,6 +181,7 @@ const ROOM = new Set([
   "suggest_next_branch_code",
   "taxpayer_auth",
   "tax_types_for_year",
+  "test_sharing",
   "test_inbox_connection",
   "test_set_verification_state",
   "undo_last_import",
@@ -225,4 +232,13 @@ test("every exported room verb refuses while the room is locked", async () => {
     if (ROOM.has(name) && (await answered(name))) opened.push(name);
   }
   expect(opened).toEqual([]);
+
+  // The notice read mounts the watch and the acknowledgement finishes its save: both must answer while the close's
+  // own gate has the room locked, or the host would wait its whole grace for an answer that could never come.
+  const notice = await bir.cloud_account_server_ending_notice("lock-surface-test");
+  expect(typeof notice).toBe("number");
+  await bir.cloud_account_server_ending_save_done("lock-surface-test", notice);
+  await bir.cloud_account_server_ending_unwatch("lock-surface-test");
+  expect(typeof (await bir.cloud_account_server_ended_notice())).toBe("number");
 }, 60_000);
+

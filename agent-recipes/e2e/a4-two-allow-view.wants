@@ -1,0 +1,4 @@
+# A4 two accounts: the owner allows viewing the first ask.
+wait_until home-request-ask-1 --timeout-ms 15000 --screenshot
+click home-request-ask-1-allow-view
+wait_until home-request-ask-1 --absent --timeout-ms 10000 --screenshot

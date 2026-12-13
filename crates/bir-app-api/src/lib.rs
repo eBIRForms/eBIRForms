@@ -37,6 +37,6 @@ pub mod tax_profile_module;
 #[cfg(test)]
 pub(crate) mod test_isolation;
 
-pub use bir_module::module;
+pub use bir_module::{module, print_slug_for};
 pub use gpui_shell as host;
 pub use hooks::{Hooks, hooks, install_hooks};

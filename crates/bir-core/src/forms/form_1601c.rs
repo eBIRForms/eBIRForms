@@ -477,7 +477,7 @@ impl Form1601CDraft {
             registered_address_2: String::new(),
             zip_code: profile.zip_code.clone(),
             category_of_agent: "P".to_string(), // Default Private
-            email_address: profile.email.clone(),
+            email_address: profile.confirmation_email().to_owned(),
             tax_relief: false,
             tax_relief_specification: String::new(),
 

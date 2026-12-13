@@ -312,11 +312,11 @@ def decide(
     elif lane == "manual":
         chosen = parse_names(systems, SYSTEMS, "linux,windows", "system")
         wanted = parse_names(suites, SUITES, "all", "suite")
-        if on_main and (wanted != list(SUITES) or screens or shard != "all"):
-            # Only main's runs save the caches every branch restores, and the first run to save a cache entry defines
-            # it for good: a partial run on main could save a cache missing what the full jobs need.
-            reasons.append("main: suites, screen filter and shard ignored, so the caches main saves stay complete")
-            wanted, screens, shard = list(SUITES), "", "all"
+        if on_main and (chosen != list(SYSTEMS) or wanted != list(SUITES) or screens or shard != "all"):
+            # Only main's lead shard saves the dependency cache every branch restores: a run narrowed by hand must
+            # not be able to leave out one system's cache or one lead-shard build.
+            reasons.append("main: systems, suites, screen filter and shard ignored, so the caches main saves stay complete")
+            chosen, wanted, screens, shard = list(SYSTEMS), list(SUITES), "", "all"
         plan["chosen_systems"] = list(chosen)
         plan["check_systems"] = chosen if "rust" in wanted else []
         plan["check_tests"] = True
@@ -330,16 +330,15 @@ def decide(
         plan["screens_filter"] = screens.strip()
         if shard not in ("all", *map(str, range(SHARDS))):
             raise PlanError(f"unknown shard {shard}: use all or 0 to {SHARDS - 1}")
-        # main runs each system's screen tests on one runner, so the cache it saves holds what every shard needs.
-        if not on_main:
-            plan["shards"] = list(range(SHARDS)) if shard == "all" else [int(shard)]
-            plan["shard_count"] = SHARDS
+        # Main's lead shard is the only one that saves dependencies, so the shard cut is safe there too.
+        plan["shards"] = list(range(SHARDS)) if shard == "all" else [int(shard)]
+        plan["shard_count"] = SHARDS
         reasons.append(f"manual run: systems {', '.join(chosen)}; suites {', '.join(wanted)}")
 
     elif lane == "nightly":
         plan.update(chosen_systems=list(SYSTEMS), check_systems=list(SYSTEMS), check_tests=True, installer=True,
                     validation_systems=list(SYSTEMS), screens=True, build=True, nsh_rust=True, core_plain=True,
-                    nsh_systems=list(SYSTEMS), shards=[0])
+                    nsh_systems=list(SYSTEMS), shards=list(range(SHARDS)), shard_count=SHARDS)
         reasons.append("nightly run: everything on all three systems")
 
     plan["legacy_in_changes"] = lane in ("quick", "suite") and plan["docs_only"]

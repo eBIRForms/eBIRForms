@@ -289,6 +289,17 @@ pub const FORM_CAPABILITY_REGISTRY: &[FormCapabilityRecord] = &[
         release_ready: false,
     },
     FormCapabilityRecord {
+        code: "2307",
+        revision: "2018",
+        // A certificate handed to the payee, never filed with the BIR: the
+        // scaffold capabilities (typed model, persistence, editor) are the
+        // whole story. queue_submission and xml_round_trip stay false
+        // forever — not "yet" — so every filing entry point refuses it.
+        form_id: "2307v2018",
+        capabilities: FormCapabilities { ..SCAFFOLD },
+        release_ready: false,
+    },
+    FormCapabilityRecord {
         code: "0619F",
         revision: "2018",
         // Official formType and PROD SFTP folder. Queueing goes through the

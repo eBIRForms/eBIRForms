@@ -15,6 +15,7 @@ import "./theme/fonts";
 import { bir } from "./bir";
 import { createDemoTaxpayer, DEMO, installFakeTins, warmForms, type FakeActivateKind, type FakeTinsKind } from "./bir/testing";
 import { ProfileExportCard } from "./screens/taxpayer";
+import { refreshTins } from "./screens/taxpayer/tins";
 import { agentVerificationPaper, agentVerificationProfileId, createVerifyDraft, setFailedVerification } from "./screens/taxpayer/verification";
 import { Shell } from "./shell/Shell";
 import { store } from "./shell/store";
@@ -40,13 +41,21 @@ interface Params {
   savedReturn?: { formCode: string; year: number; period: number };
   elections?: Record<number, "GraduatedUnspecified" | "EightPercent" | null>;
   /** The account's TIN list the fixture fakes: one state for the demo TIN, "multi" adds the peer, "stale" a stale list, "incomplete" a list without the not_activated rows, "error" a list that cannot be read (signed out). */
-  tins?: "activated" | "pending" | "fix" | "unverified" | "not_activated" | "test" | "stale" | "multi" | "incomplete" | "error";
+  tins?: FakeTinsKind;
+  /** Cycles these fake TIN-list states about once a second, for real-window picture series in one window. */
+  tinsSequence?: FakeTinsKind[];
   /** The refusal activate_tin throws (the host's own sentence), or "ok" for the added row. */
   activate?: FakeActivateKind;
   /** After this many account_tins reads the fake throws (the good-list-then-error tests). */
   tinsErrorAfter?: number;
   /** After this many reads the fake's sign-in becomes owner B (the account-switch test). */
   tinsOwnerFlipAfter?: number;
+  /** Exact 1-based account_tins read on which the fake's sign-in becomes owner B. */
+  tinsOwnerFlipAtRead?: number;
+  /** First exact 1-based account_tins read that throws. */
+  tinsErrorAtRead?: number;
+  /** The refusal ask_to_file throws verbatim. */
+  askError?: string;
   /** The fake account_tins answer is delayed this long. */
   tinsDelayMs?: number;
   /** The fake account_tins read never answers. */
@@ -55,6 +64,8 @@ interface Params {
   tinsFlipAfterActivate?: FakeTinsKind;
   /** An arbitrary refusal sentence activate_tin throws verbatim (the pass-through test). */
   refusalText?: string;
+  /** Show the demo taxpayer as an account-synced one whose type has not been chosen yet (fixture state only). */
+  typeUnconfirmed?: boolean;
   /** Fill the open New tax profile's two personal verification papers after the first paint (the verification navigation tests). */
   verificationPapers?: boolean;
   /** Mark that draft with this account-row id after the first paint. */
@@ -109,11 +120,12 @@ function fixGoogle(available: boolean) {
   table.inbox_state = (tin: string) => ({ ...real(tin), google_available: available });
 }
 
-function fakeTins(kind: NonNullable<Params["tins"]>, p: Params, readout: (line: string) => void): void {
-  installFakeTins(bir as unknown as Record<string, unknown>, kind, p.activate, readout, {
+function fakeTins(kind: FakeTinsKind, p: Params, readout: (line: string) => void) {
+  return installFakeTins(bir as unknown as Record<string, unknown>, kind, p.activate, readout, {
     errorAfter: p.tinsErrorAfter,
-    ownerFlipAfter: p.tinsOwnerFlipAfter, delayMs: p.tinsDelayMs, neverAnswer: p.tinsNeverAnswer, flipToAfterActivate: p.tinsFlipAfterActivate,
-    refusalText: p.refusalText,
+    ownerFlipAfter: p.tinsOwnerFlipAfter, ownerFlipAtRead: p.tinsOwnerFlipAtRead, errorAtRead: p.tinsErrorAtRead,
+    delayMs: p.tinsDelayMs, neverAnswer: p.tinsNeverAnswer, flipToAfterActivate: p.tinsFlipAfterActivate,
+    refusalText: p.refusalText, askError: p.askError,
   });
 }
 
@@ -167,10 +179,37 @@ function installVerificationFixture(p: Params, bumpVerifyCreateCalls: () => void
 function Demo() {
   const p = host.params as Params;
   if (p.demo !== false) seed(p);
+  if (p.typeUnconfirmed) {
+    let confirmed = false;
+    const table = bir as unknown as Record<string, (...args: never[]) => unknown>;
+    const realList = table.list_taxpayers as unknown as () => ReturnType<typeof bir.list_taxpayers>;
+    const realUpdate = table.update_taxpayer as unknown as typeof bir.update_taxpayer;
+    const root = DEMO.tinRoot.replaceAll("-", "");
+    const mark = <T extends { tin_root: string; taxpayer_type_confirmed: boolean }>(taxpayer: T): T => (
+      taxpayer.tin_root === root ? { ...taxpayer, taxpayer_type_confirmed: confirmed } : taxpayer
+    );
+    table.list_taxpayers = (() => realList().map(mark)) as never;
+    table.update_taxpayer = ((tinRoot: string, update: Parameters<typeof bir.update_taxpayer>[1]) => {
+      const updated = realUpdate(tinRoot, update);
+      if (tinRoot === root && update.taxpayer_type) confirmed = true;
+      return mark(updated);
+    }) as never;
+  }
   if (p.sent) show1601CAsSent(p.sent === "dry");
   if (typeof p.google === "boolean") fixGoogle(p.google);
   const tinsCalls = signal<string[]>([]);
-  if (p.tins) fakeTins(p.tins, p, (line) => tinsCalls.set([...tinsCalls(), line]));
+  const sequence = p.tinsSequence;
+  const tinsFixture = p.tins || sequence?.length
+    ? fakeTins(p.tins ?? sequence![0], p, (line) => tinsCalls.set([...tinsCalls(), line]))
+    : null;
+  if (sequence && sequence.length > 1 && tinsFixture) {
+    let index = 0;
+    setInterval(() => {
+      index = (index + 1) % sequence.length;
+      tinsFixture.setKind(sequence[index]);
+      void refreshTins(0);
+    }, 1200);
+  }
   const verifyCreateCalls = signal(0);
   installVerificationFixture(p, () => verifyCreateCalls.set(verifyCreateCalls() + 1));
   if (p.startFromError) {

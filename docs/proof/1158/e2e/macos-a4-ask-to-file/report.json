@@ -1,0 +1,216 @@
+{
+ "suite": "a4-ask-to-file",
+ "target": "macos",
+ "started": "20261212-085542",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-085542",
+ "cli_version": "0.6.0",
+ "app_commit": "4b32bdd2",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261212-085542-56c5a67d",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261212-085542-56c5a67d/rooms/3ff2202bbf625704b91f3276bfb97e01/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "status": "pass",
+   "ms": 4642,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup",
+   "status": "pass",
+   "ms": 570,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "taxpayer",
+   "status": "pass",
+   "ms": 8023,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6008,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "facts",
+   "status": "pass",
+   "ms": 76,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "ask",
+   "status": "pass",
+   "ms": 2006,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-ask-start.wants"
+  },
+  {
+   "name": "declined-control",
+   "status": "pass",
+   "ms": 72,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-title-data.wants"
+  },
+  {
+   "name": "declined-shown",
+   "status": "pass",
+   "ms": 143,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-title-window.wants"
+  },
+  {
+   "name": "view-control",
+   "status": "pass",
+   "ms": 63,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-state-data.wants"
+  },
+  {
+   "name": "view-shown",
+   "status": "pass",
+   "ms": 319,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-state-window.wants"
+  },
+  {
+   "name": "view-blocks",
+   "status": "pass",
+   "ms": 4408,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-queue-view-desktop.json"
+  },
+  {
+   "name": "held-control",
+   "status": "pass",
+   "ms": 73,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-state-data.wants"
+  },
+  {
+   "name": "return-before-held",
+   "status": "pass",
+   "ms": 1359,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-return-profile-desktop.wants"
+  },
+  {
+   "name": "held-shown",
+   "status": "pass",
+   "ms": 672,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-state-window.wants"
+  },
+  {
+   "name": "held-open",
+   "status": "pass",
+   "ms": 2428,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-open-2551q.json"
+  },
+  {
+   "name": "held-blocks",
+   "status": "pass",
+   "ms": 1510,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-queue-held.json"
+  },
+  {
+   "name": "full-control",
+   "status": "pass",
+   "ms": 87,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-state-data.wants"
+  },
+  {
+   "name": "return-before-full",
+   "status": "pass",
+   "ms": 1530,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-return-profile-desktop.wants"
+  },
+  {
+   "name": "full-shown",
+   "status": "pass",
+   "ms": 252,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-state-window.wants"
+  },
+  {
+   "name": "full-open",
+   "status": "pass",
+   "ms": 2420,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-open-2551q.json"
+  },
+  {
+   "name": "full-goes",
+   "status": "pass",
+   "ms": 18022,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-fill-queue-full-desktop.json"
+  },
+  {
+   "name": "home-profile",
+   "status": "pass",
+   "ms": 1386,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-return-profile-desktop.wants"
+  },
+  {
+   "name": "ended-control",
+   "status": "pass",
+   "ms": 64,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-state-data.wants"
+  },
+  {
+   "name": "ended-shown",
+   "status": "pass",
+   "ms": 327,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-state-window.wants"
+  },
+  {
+   "name": "limited-control",
+   "status": "pass",
+   "ms": 79,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-limited-data.wants"
+  },
+  {
+   "name": "limited",
+   "status": "pass",
+   "ms": 984,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-share-limited.wants"
+  }
+ ]
+}

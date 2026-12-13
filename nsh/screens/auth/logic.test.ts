@@ -1,6 +1,6 @@
 // The pure rules of the gate and lock screens, and the test authenticator against a published RFC 6238 vector.
 import { expect, test } from "nsh/test";
-import { codeLengthError, signInLine, signInTarget, wrongCode } from "./logic";
+import { codeLengthError, firstOwnerTaxpayer, isAccountTestRoot, signInLine, signInTarget, wrongCode } from "./logic";
 import { generatedSecret, totpCode } from "./testTotp";
 
 test("the TIN names the admin, a taxpayer, or says why not", () => {
@@ -8,6 +8,14 @@ test("the TIN names the admin, a taxpayer, or says why not", () => {
   expect(signInTarget("000000000", "000000000")).toEqual({ root: "000000000", admin: true });
   expect(signInTarget("000123453", "000000000")).toEqual({ root: "000123453", admin: false });
   expect(signInTarget("000111225", "000000000")).toEqual({ root: "000111225", admin: false });
+});
+
+test("the reserved test roots are not first-run owner profiles", () => {
+  expect(isAccountTestRoot("000000000")).toBe(true);
+  expect(isAccountTestRoot("111111114")).toBe(true);
+  expect(isAccountTestRoot("000123453")).toBe(false);
+  expect(firstOwnerTaxpayer([{ tin_root: "111111114" }, { tin_root: "000123453" }])?.tin_root).toBe("000123453");
+  expect(firstOwnerTaxpayer([{ tin_root: "000000000" }, { tin_root: "111111114" }])).toBe(null);
 });
 
 test("the sign-in line follows the path and the mode", () => {

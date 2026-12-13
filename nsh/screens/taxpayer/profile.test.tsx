@@ -247,9 +247,9 @@ test("desktop: archive, unarchive, and delete after a second press", async () =>
   await app.press("id:tp-archive-btn");
   await app.waitFor("text:Juana Santos is back in new work.");
   await app.press("id:tp-delete-btn");
-  await app.waitFor("text:Every branch and return goes. This cannot be undone");
+  await app.waitFor("text:Every branch and return on this device goes. This cannot be undone. The TIN stays on your Buwiz account");
   await app.press("id:tp-delete-cancel");
-  await app.waitFor("text:Removes it and every branch and return");
+  await app.waitFor("text:Removes it and every branch and return on this device");
   await app.press("id:tp-delete-btn");
   await app.press("id:tp-delete-btn");
   await app.waitFor("text:Juana Santos deleted.");

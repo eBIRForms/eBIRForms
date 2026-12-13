@@ -51,15 +51,19 @@ test("desktop: a sign-in waits on Moving and Home loads the kept values only aft
 
 
 test("desktop: the first account sign-in sets the device PIN before Home", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false } } });
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false, tinsfake: true } } });
   await toCode(app);
   await app.type("id:gate-code-boxes", "246810");
   await app.waitFor("id:set-pin-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
+  const before = hostCalls(app).filter((call) => call === "account_tins(0)").length;
   await app.type("id:set-pin-first", "1234");
   await app.type("id:set-pin-again", "1234");
   await app.press("id:set-pin-done");
   await app.waitFor("id:frame", { timeout: 5000 });
+  await app.waitUntil(() => hostCalls(app).filter((call) => call === "account_tins(0)").length > before, { timeout: 5000 });
+  await run(app, 500);
+  expect(hostCalls(app).filter((call) => call === "account_tins(0)").length).toBe(before + 1);
 }, 30_000);
 
 test("desktop: Set PIN offers Windows Hello, and accepting enables it once before the room proceeds", async () => {

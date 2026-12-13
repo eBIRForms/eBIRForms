@@ -2275,6 +2275,51 @@
       "frm2200Tv2020:txtDateYear"
     ]
   },
+  "2307-v2018": {
+    "computed": [],
+    "dates": [],
+    "money": [
+      "frm2307:txtExpTotal1",
+      "frm2307:txtExpTotal2",
+      "frm2307:txtExpTotal3",
+      "frm2307:txtExpTotal4",
+      "frm2307:txtExpTotal5",
+      "frm2307:txtExpTotal6",
+      "frm2307:txtExpTotal7",
+      "frm2307:txtExpTotal8",
+      "frm2307:txtExpTotal9",
+      "frm2307:txtExpTotal10",
+      "frm2307:txtExpTotalMonth1",
+      "frm2307:txtExpTotalMonth2",
+      "frm2307:txtExpTotalMonth3",
+      "frm2307:txtExpGrandTotal",
+      "frm2307:txtExpTotalTax",
+      "frm2307:txtBusTotal1",
+      "frm2307:txtBusTotal2",
+      "frm2307:txtBusTotal3",
+      "frm2307:txtBusTotal4",
+      "frm2307:txtBusTotal5",
+      "frm2307:txtBusTotal6",
+      "frm2307:txtBusTotal7",
+      "frm2307:txtBusTotal8",
+      "frm2307:txtBusTotal9",
+      "frm2307:txtBusTotal10",
+      "frm2307:txtBusTotalMonth1",
+      "frm2307:txtBusTotalMonth2",
+      "frm2307:txtBusTotalMonth3",
+      "frm2307:txtBusGrandTotal",
+      "frm2307:txtBusTotalTax"
+    ],
+    "page_writes": [],
+    "period": [
+      "frm2307:txtPeriodFromMonth",
+      "frm2307:txtPeriodFromDay",
+      "frm2307:txtPeriodFromYear",
+      "frm2307:txtPeriodToMonth",
+      "frm2307:txtPeriodToDay",
+      "frm2307:txtPeriodToYear"
+    ]
+  },
   "2550m-v2007": {
     "computed": [],
     "dates": [],

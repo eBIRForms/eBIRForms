@@ -35,6 +35,8 @@ function recorder(overrides: Partial<FrameDeps> = {}) {
     verificationPaper: () => false,
     verificationPhonePaper: async () => false,
     verificationState: async () => undefined,
+    sharingState: async () => undefined,
+    sharingAsk: async () => undefined,
     quit: async () => void said.push("quit"),
     ...overrides,
   };
@@ -65,6 +67,19 @@ test("a command is read from the JSON text the host hands over, as the old app r
   // Every edit is text, as a box holds it.
   expect(parseCommand('{"op":"choose","edits":{"a":3,"b":"x"}}')).toEqual({ op: "choose", edits: { a: "3", b: "x" } });
   expect(parseCommand('{"op":"quit"}')).toEqual({ op: "quit" });
+});
+
+test("the sharing test controls are read and applied", async () => {
+  expect(parseCommand('{"op":"sharing_state","tin":"00012345300000","state":"held"}')).toEqual({ op: "sharing_state", tin: "00012345300000", state: "held" });
+  expect(parseCommand('{"op":"sharing_ask","tin":"00012345300000","email":"asker@example.test"}')).toEqual({ op: "sharing_ask", tin: "00012345300000", email: "asker@example.test" });
+  const { deps, said } = recorder({
+    sharingState: async (tin, state) => void said.push(`share ${tin} ${state}`),
+    sharingAsk: async (tin, email) => void said.push(`ask ${tin} ${email}`),
+  });
+  const state: AgentState = { form: null };
+  await applyCommand({ op: "sharing_state", tin: "00012345300000", state: "view" }, deps, state);
+  await applyCommand({ op: "sharing_ask", tin: "00012345300000", email: "asker@example.test" }, deps, state);
+  expect(said).toEqual(["share 00012345300000 view", "ask 00012345300000 asker@example.test"]);
 });
 
 test("what is not a command is ignored", () => {

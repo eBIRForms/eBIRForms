@@ -1,0 +1,3 @@
+# A4 window plane: the card shows the state's exact words.
+wait_until tp-share-title --name "$title" --timeout-ms 10000 --screenshot
+wait_until tp-share-text --name "$text" --timeout-ms 5000 --screenshot

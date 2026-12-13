@@ -18,6 +18,7 @@ import { Application, isAvailable } from "nsh/desktop";
 import { Door } from "ebirforms/native";
 import { bir, clearRecoveredDatabaseNotice, dataChangeToken, doorStatus, recoveredDatabaseNotice, revealInFolder, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
+import { firstOwnerTaxpayer } from "../screens/auth/logic";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
 import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
@@ -27,6 +28,7 @@ import { DRY_RUN_WORD, isDryRun } from "../lib/statusWord";
 import { POLL, startPolls } from "../lib/poll";
 import { addRecent, bumpRecent, loadRecent, recentEntry, recentOpenOptions, type RecentEntry, type RecentInput } from "../lib/recent";
 import type { FormTarget } from "../screens/form/FormPage";
+import { bumpRoomGeneration, saveNowDetailed } from "../screens/form/session";
 import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
@@ -687,7 +689,7 @@ let clientClearRetry: ReturnType<typeof setTimeout> | null = null;
 
 const taxpayer = computed<Taxpayer | null>(() => {
   const list = store.taxpayers();
-  return list.find((t) => t.tin_root === selRoot()) ?? list[0] ?? null;
+  return list.find((t) => t.tin_root === selRoot()) ?? firstOwnerTaxpayer(list);
 });
 const branch = computed<Branch | null>(() => {
   const t = taxpayer();
@@ -1358,6 +1360,10 @@ function startNewReturn(code?: string): void {
   const b = branch();
   const t = taxpayer();
   if (!b || !t) return;
+  if (t.taxpayer_type_confirmed === false) {
+    go("profile", { edit: "taxpayer" });
+    return void toast("Choose the taxpayer type before opening forms.");
+  }
   if (!years().length) return void toast(`${b.name} has no tax year yet. Add one to choose the forms it files.`);
   const forms = yearForms();
   if (!forms.length) return void toast(`No forms for ${year()} yet. Choose them under Forms first.`);
@@ -1579,24 +1585,94 @@ export function startAccountValidationWatch(tickMs = ACCOUNT_VALIDATE_TICK_MS): 
   );
 }
 
-/** The server-ended close generation, consumed by the shared shell on every platform. */
-export function startServerEndedNoticeWatch(tickMs = 1_000): () => void {
-  let seen = 0;
-  return startPolls(
+/** The most the server-ending poll waits for the focused edit's save before it acknowledges and reads "ended". */
+const SERVER_ENDING_SAVE_CAP_MS = 2500;
+
+/**
+ * The server-ending and server-ended generations, consumed by the shared shell on every platform. The 250 ms default is
+ * deliberate: the host allows 3 s after posting an ending, so even a just-missed tick leaves 2.75 s for the 2.5 s save cap.
+ */
+export function startServerEndedNoticeWatch(tickMs = 250, capMs = SERVER_ENDING_SAVE_CAP_MS): () => void {
+  const watcher = `shell-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  // No seeding: an ending this watch has not answered is unsaved typing, whenever it was posted — a watch mounted
+  // after the posting still saves across it and answers it, so the host's wait never runs its full grace for want
+  // of the acknowledgement, and the keystrokes are never dropped behind a seed. The notice counts per process,
+  // so zero can only precede generations this process really posted. The ended generation starts at zero for the
+  // same reason: an end this watch never processed still wants the gate checked — a dead session locks even across
+  // a remount, and a valid re-sign-in answers the gate check with unlocked.
+  let endingSeen = 0;
+  let endedSeen = 0;
+  const stop = startPolls(
     [{
       name: "server-ended-notice",
       every: tickMs,
       first: tickMs,
-      run: () => {
-        const now = bir.cloud_account_server_ended_notice();
-        if (now !== seen) {
-          seen = now;
-          if (!cloudLocked()) lockCloud();
+      run: async () => {
+        // The notice verbs refuse while the room is locked (shell-only): behind the lock there is nothing left
+        // to save or to end, so the poll skips them rather than warning every tick. A taxpayer session's room
+        // refuses them too — the handshake is the owner's, and the client's shell has no side in it — so the
+        // poll sits out a client room instead of logging the refusal four times a second.
+        if (cloudLocked() || appLocked() || isClientSession()) return;
+        const ending = bir.cloud_account_server_ending_notice(watcher);
+        if (ending !== endingSeen) {
+          endingSeen = ending;
+          try {
+            if (chromeVisible() && !cloudLocked() && !appLocked()) {
+              let timer: ReturnType<typeof setTimeout> | undefined;
+              const cap = new Promise<"capped">((done) => {
+                timer = setTimeout(() => done("capped"), capMs);
+              });
+              const finished = saveNowDetailed().then((r) => (r.ok ? ("finished" as const) : r));
+              const raced = await Promise.race([finished, cap]);
+              if (raced === "capped") {
+                // The close moves on now: its generation bump lands here, before the acknowledgement releases the
+                // host — not in lockCloud on a later tick — so the still-running save is already stale when it
+                // resolves and writes nothing, in the closing room or the one a re-sign-in reopens. Never silent:
+                // what was typed and not saved is said before the gate comes up.
+                bumpRoomGeneration();
+                store.logScreen("warn", `server-ending save: still running after ${capMs / 1000} seconds; the close moved on`);
+                toast("The server ended the session before the last keystrokes finished saving.", "triangle-alert");
+              } else if (raced !== "finished") {
+                for (const failure of raced.failures) {
+                  store.logScreen("warn", `server-ending save refused: ${failure}`);
+                }
+                toast("The server ended the session with edits it could not save.", "triangle-alert");
+              }
+              clearTimeout(timer);
+            }
+          } catch (error) {
+            store.logScreen("warn", `server-ending save: ${errorText(error)}`);
+          } finally {
+            bir.cloud_account_server_ending_save_done(watcher, ending);
+          }
+        }
+        const ended = bir.cloud_account_server_ended_notice();
+        if (ended !== endedSeen) {
+          endedSeen = ended;
+          // A remounted watch first meets every end that preceded it. The host's gate is the authority for whether
+          // that end still names the current sign-in: a valid re-sign-in since then must not be locked out again.
+          let hostUnlocked = false;
+          try {
+            hostUnlocked = bir.cloud_account_gate().unlocked;
+          } catch (_) {
+            hostUnlocked = false;
+          }
+          if (!cloudLocked() && !hostUnlocked) lockCloud();
         }
       },
     }],
     (name, error) => store.logScreen("warn", `poll ${name}: ${errorText(error)}`),
   );
+  return () => {
+    stop();
+    // The registration goes with the unmount: a shell that never mounts again must not stay armed
+    // on the host's next end. Best-effort — the room may already be locked or closing.
+    try {
+      bir.cloud_account_server_ending_unwatch(watcher);
+    } catch (_) {
+      // the freshness window forgets it instead
+    }
+  };
 }
 
 /** How often the lists are read again while a return is Queued (instead of the events poll's 30 s). */
@@ -1772,7 +1848,7 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
   store.bump();
   applyScope();
   if (next.kind === "taxpayer") {
-    const t = store.taxpayers()[0];
+    const t = store.taxpayers().find((taxpayer) => taxpayer.tin_root === next.root);
     batch(() => {
       selRoot.set(next.root);
       if (!same || !t || !t.branches.some((b) => b.code === selCode())) selCode.set(t?.branches[0]?.code ?? null);
@@ -1993,6 +2069,7 @@ async function accountOpened(start?: string): Promise<void> {
       unlockCloudGate();
       store.bump();
     }
+    for (const hook of accountOpenHooks) hook();
   } catch (error) {
     gateError.set(errorText(error));
     throw error;
@@ -2084,6 +2161,18 @@ async function finishUnlock(): Promise<boolean> {
   return true;
 }
 
+/** What runs each time the account room's open is committed: account data that belongs in the room can be pulled then. */
+const accountOpenHooks: (() => void)[] = [];
+
+/** Hears every committed account-room open (launch restore, sign-in and owner proof). Answers the unsubscription. */
+function onAccountOpen(hook: () => void): () => void {
+  accountOpenHooks.push(hook);
+  return () => {
+    const at = accountOpenHooks.indexOf(hook);
+    if (at >= 0) accountOpenHooks.splice(at, 1);
+  };
+}
+
 /** What runs each time the account gate comes back (lockCloud): the sign-in flow starts over on its first page. */
 const cloudLockHooks: (() => void)[] = [];
 
@@ -2127,6 +2216,7 @@ function lockCloud(): void {
   // and must not survive the room closing. The generation bump drops every move still queued behind the
   // before-leave hooks: those moves were asked for inside the session that just ended.
   sessionGeneration += 1;
+  bumpRoomGeneration();
   lockedFrom = null;
   batch(() => {
     history.set([]);
@@ -2292,6 +2382,7 @@ export const app = {
   watchAccountOpen,
   lockCloud,
   onCloudLock,
+  onAccountOpen,
   signOutAfterSetupChange,
   /** The sign-in and setup screens' dev start-route steps (keys the frame does not know). */
   setAccessSteps: (run: ((key: string, value: string) => void) | null) => {

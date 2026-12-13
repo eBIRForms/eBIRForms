@@ -6,6 +6,7 @@ import { openUrl, signal, View } from "nsh";
 import { AppButton, Card, deviceCopy, Dialog, Line, SettingRow, Text } from "../../ui";
 import { cloud, openAccount, returnsWaitingCount, signIn, signOut } from "./cloud";
 import { accountHint, deletionPageUrl, serverHint, showsServer } from "./logic";
+import { refreshTins, tinsError } from "../taxpayer/tins";
 
 /** What signing out of Buwiz does, said before it does it ("this device" on touch). */
 export const SIGN_OUT_SENTENCE = "You will go back to the sign-in page. Your drafts and returns stay on this computer.";
@@ -14,9 +15,30 @@ export const SIGN_OUT_SENTENCE = "You will go back to the sign-in page. Your dra
 export function BuwizCard() {
   openAccount();
   const asking = signal(false);
+  const profilesBusy = signal(false);
+  const profilesResult = signal<{ ok: boolean; text: string } | null>(null);
   const status = () => cloud.status();
   const who = () => (status().signed_in ? status().email || status().user_id || "Signed in" : "Not signed in to Buwiz");
   const hint = () => deviceCopy(cloud.failure() ?? accountHint(status().signed_in ? who() : "Not signed in", status().detail || ""));
+  const refreshProfiles = async () => {
+    if (profilesBusy()) return;
+    profilesBusy.set(true);
+    profilesResult.set({ ok: true, text: "Refreshing…" });
+    const answer = await refreshTins(0);
+    if (answer?.sync_error) {
+      profilesResult.set({ ok: false, text: answer.sync_error });
+    } else if (answer?.stale) {
+      profilesResult.set({ ok: false, text: "Could not reach Buwiz; showing the last list" });
+    } else if (answer && !answer.complete) {
+      profilesResult.set({ ok: false, text: "The Buwiz list may be incomplete; showing what was read." });
+    } else if (answer) {
+      const count = answer.rows.length;
+      profilesResult.set({ ok: true, text: `Done — ${count} profile${count === 1 ? "" : "s"} read.` });
+    } else {
+      profilesResult.set({ ok: false, text: tinsError() ?? "The account's tax profiles could not be read." });
+    }
+    profilesBusy.set(false);
+  };
   return (
     <Card testID="settings-account">
       <If when={showsServer(status())}>
@@ -41,6 +63,16 @@ export function BuwizCard() {
       </SettingRow>
       <If when={status().practice}>
         <SettingRow testID="settings-account-practice" title="Practice account" hint="Returns are simulated and never sent to the BIR" />
+      </If>
+      <If when={status().signed_in}>
+        <SettingRow testID="settings-account-profiles" title="Tax profiles" hint={deviceCopy("Update the profiles on this device from your Buwiz account")}>
+          <View class="flex-row flex-wrap items-center justify-end gap-2">
+            <If when={profilesResult()}>
+              <Text testID="settings-account-profiles-result" variant="meta" tone={profilesResult()!.ok ? "fg2" : "danger"}>{profilesResult()!.text}</Text>
+            </If>
+            <AppButton testID="settings-account-profiles-refresh" label={profilesBusy() ? "Refreshing…" : "Refresh"} size="sm" disabled={profilesBusy()} onPress={() => void refreshProfiles()} />
+          </View>
+        </SettingRow>
       </If>
       <If when={status().signed_in}>
         <SettingRow testID="settings-account-delete" title="Delete account" hint="Opens the Buwiz page where you delete this account. You confirm with a code sent to your email.">

@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "type-pending-server-ending-1044",
+  "fingerprint": "fnv1a64:96e1c3df1d58a772",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1575
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 800
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 224
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 394
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 367
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 299,
+      "screenshot": {
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/09-type-pending-amount/006-s6.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/after/09-type-pending-amount/006-s6.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 3661
+}

@@ -312,7 +312,7 @@ fn validate_reviewed_confirmation_plan(
 
 /// Delete one branch profile and every row keyed by its TIN. The caller
 /// owns the transaction and re-syncs `taxpayers`.
-pub(super) fn delete_profile_rows(tx: &rusqlite::Connection, tin: &str) -> Result<(), DbError> {
+pub(super) fn delete_profile_rows(tx: &rusqlite::Connection, tin: &str) -> Result<bool, DbError> {
     let mailbox = tx
         .query_row(
             "SELECT data_json FROM profiles WHERE tin = ?1",
@@ -357,8 +357,8 @@ pub(super) fn delete_profile_rows(tx: &rusqlite::Connection, tin: &str) -> Resul
             )?;
         }
     }
-    tx.execute("DELETE FROM profiles WHERE tin = ?1", params![tin])?;
-    Ok(())
+    let deleted = tx.execute("DELETE FROM profiles WHERE tin = ?1", params![tin])?;
+    Ok(deleted > 0)
 }
 
 pub(super) fn canonical_legacy_filed_return_tin(tin: &str) -> String {
@@ -536,6 +536,7 @@ impl Database {
                     "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
                     params![tin, json_data],
                 )?;
+                super::taxpayers::clear_deleted_taxpayer_branch_for_tin(conn, &tin)?;
                 profile.id = Some(conn.last_insert_rowid());
             }
         } else if let Some(_existing) = self.get_profile(&tin)? {
@@ -548,6 +549,7 @@ impl Database {
                 "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
                 params![tin, json_data],
             )?;
+            super::taxpayers::clear_deleted_taxpayer_branch_for_tin(conn, &tin)?;
             profile.id = Some(conn.last_insert_rowid());
         }
         if let Some(previous_tin) = previous_tin.as_deref() {
@@ -786,7 +788,10 @@ impl Database {
             ));
         }
         let tx = self.conn.unchecked_transaction()?;
-        delete_profile_rows(&tx, tin)?;
+        let deleted = delete_profile_rows(&tx, tin)?;
+        if deleted {
+            super::taxpayers::record_deleted_taxpayer_branch(&tx, tin)?;
+        }
         super::taxpayers::sync_taxpayer_rows(&tx)?;
         tx.commit()?;
         Ok(())
@@ -863,6 +868,49 @@ mod tests {
             )
             .unwrap();
         (messages, skips)
+    }
+
+    #[test]
+    fn delete_profile_records_a_tombstone_only_for_a_deleted_valid_branch() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+
+        db.delete_profile("12345678900001").unwrap();
+        assert!(
+            !crate::db::taxpayers::taxpayer_branch_deleted(&db.conn, "123456789", "00001").unwrap()
+        );
+        db.delete_profile("123456789xyz").unwrap();
+        assert!(
+            !crate::db::taxpayers::taxpayer_branch_deleted(&db.conn, "123456789", "00000").unwrap()
+        );
+
+        let mut profile = listing_test_profile("123");
+        profile.tin.branch = "00001".to_string();
+        let tin = db.save_profile(profile).unwrap().tin.full();
+        assert_eq!(tin, "12345678900001");
+        db.delete_profile(&tin).unwrap();
+        assert!(
+            crate::db::taxpayers::taxpayer_branch_deleted(&db.conn, "123456789", "00001").unwrap()
+        );
+    }
+
+    #[test]
+    fn saving_a_new_profile_clears_that_branchs_tombstone() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut profile = listing_test_profile("123");
+        profile.tin.branch = "00001".to_string();
+        let mut saved = db.save_profile(profile).unwrap();
+        let tin = saved.tin.full();
+        saved.id = None;
+        db.delete_profile(&tin).unwrap();
+        assert!(
+            crate::db::taxpayers::taxpayer_branch_deleted(&db.conn, "123456789", "00001").unwrap()
+        );
+
+        db.save_profile(saved).unwrap();
+
+        assert!(
+            !crate::db::taxpayers::taxpayer_branch_deleted(&db.conn, "123456789", "00001").unwrap()
+        );
     }
 
     #[test]

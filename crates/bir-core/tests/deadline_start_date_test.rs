@@ -145,6 +145,7 @@ use bir_core::profile::{TaxpayerProfile, TaxpayerType};
 
 fn profile_with_start(business_start_date: Option<NaiveDate>) -> TaxpayerProfile {
     TaxpayerProfile {
+        confirmation_email: None,
         id: Some(1),
         full_name: "Start Test".into(),
         tin: Tin {

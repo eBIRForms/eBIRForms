@@ -7,7 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bir_core::bir_submit::tins::{AccountTin, AccountTins, Next, TinKind, TinStatus};
+use bir_core::bir_submit::tins::{
+    AccessRequestState, AccountTin, AccountTins, Next, ShareRole, TinKind, TinStatus,
+};
 use bir_core::bir_submit::verification::{
     AccountTaxProfile, TaxProfileHandoff, TaxProfilePaper, verification_paper_kind,
 };
@@ -46,6 +48,8 @@ export interface Branch {
     code: string;
     name: string;
     is_head_office: boolean;
+    /** The TIN's Buwiz address the account gives for this branch's row: the BIR's confirmations arrive there. Read-only; null while the account carries none. */
+    confirmation_email: string | null;
     facts: BranchFacts;
     inherited: BranchFieldName[];
 }
@@ -54,6 +58,8 @@ export interface Taxpayer {
     tin_display: string;
     name: string;
     taxpayer_type: "Individual" | "Corporation" | "Partnership" | "Cooperative" | "Estate" | "Trust";
+    /** False for an account-synced profile whose type the server did not say. The stored `taxpayer_type` is then a placeholder until the person chooses one; forms and Activate stay closed. */
+    taxpayer_type_confirmed: boolean;
     birth_date: string | null;
     needs_grouping_review: boolean;
     /** Every branch is archived (set_taxpayer_archived). Archived taxpayers stay listed. */
@@ -298,7 +304,7 @@ export interface SendGrant { tin: string; form: string; granted_at: string; }
 export function list_send_grants(tin: string): SendGrant[];
 export function grant_send(tin: string, form: string): SendGrant;
 export function revoke_send(tin: string, form: string): void;
-/** Where a TIN stands for sending on the Buwiz account: "activated" sends, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. */
+/** Where a TIN stands on the Buwiz account: "activated" is lifecycle-ready, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. `can_send` says whether Queue may go now. */
 export type TinState = "activated" | "pending" | "fix" | "not_activated";
 export interface TinStatusRow {
     /** The account server's row id; null for a local not_activated row. */
@@ -308,7 +314,7 @@ export interface TinStatusRow {
     /** 5 digits. */
     branch: string;
     state: TinState;
-    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused` or a newer word); null for a local not_activated row. */
+    /** The server's exact lifecycle status (`approved`, `unverified`, `pending`, `needs_fix`, `paused`, `rejected` or a newer word); null for a local not_activated row. */
     server_status: string | null;
     /** The server's line for the row; null for "not_activated". */
     message: string | null;
@@ -316,6 +322,20 @@ export interface TinStatusRow {
     action_url: string | null;
     /** A test TIN: its sends are dry runs, never sent to the BIR. */
     test_only: boolean;
+    /** Whether the account server says this row may send now. Queue reads this answer, not the lifecycle state. */
+    can_send: boolean;
+    /** Another account holds this TIN verified, as the row says. */
+    owned_elsewhere: boolean;
+    /** The live share on this row, or null. */
+    shared: { role: string; since: number | null } | null;
+    /** The row's latest Ask-to-file request, or null. */
+    access_request: { state: string; asked_at: number | null; answered_at: number | null } | null;
+    /** The sharing state the gate and screens use. `full` is role file with can_send true; `held` is role file with can_send false. */
+    share: "none" | "can_ask" | "asked" | "declined" | "view" | "full" | "held" | "ended";
+    /** When a declined row may be asked again, in seconds since the epoch. */
+    ask_again_at: number | null;
+    /** The sharing sentence Queue uses for view, held or ended rows; null otherwise. */
+    share_note: string | null;
     /** Answered from an earlier read (offline, or the server asked to wait). */
     stale: boolean;
     /** When the list was read, in seconds since the epoch. */
@@ -328,6 +348,10 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
+    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    sync_changed: boolean;
+    /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
+    sync_error: string | null;
 }
 /** The account's TINs, from memory when the last read is younger than `max_age` seconds (screens 60, Queue 0). Never on a timer. Throws the reason when there is no list (signed out, offline with no list, the server's refusal). */
 export function account_tins(max_age: number): Promise<TinStatusList>;
@@ -414,6 +438,38 @@ export function create_verify_tin(tin_full: string, input: VerificationInput): P
 export function replace_verification_profile(tin_full: string, input: VerificationInput): Promise<VerificationProfileReplacement>;
 /** Open sharing invites addressed to this account. A practice account answers as an empty list, never an error. Rows that cannot be read are counted so the screen says some invites could not be read. */
 export function account_invites(): Promise<AccountInviteList>;
+export interface TinShareRequest {
+    id: string;
+    tax_profile_id: string;
+    state: string;
+    asked_at: number;
+    answered_at: number | null;
+}
+export interface AskToFileResult {
+    state_changed: boolean;
+    request: TinShareRequest | null;
+}
+export interface AccountAccessRequest {
+    id: string;
+    requester_email: string;
+    tax_profile_id: string;
+    tin_masked: string;
+    state: string;
+    asked_at: number;
+    /** The one own row whose digits match the masked TIN, or null when none or more than one matches. */
+    tin_root: string | null;
+    branch: string | null;
+    registered_name: string | null;
+}
+export interface AccountAccessRequestList { requests: AccountAccessRequest[]; }
+/** Ask the owner of this account row for filing access, then read the TIN list fresh. */
+export function ask_to_file(profile_id: string): Promise<AskToFileResult>;
+/** Open Ask-to-file requests on the signed-in account's own rows. */
+export function account_access_requests(): Promise<AccountAccessRequestList>;
+/** Answer one open Ask-to-file request. */
+export function answer_access_request(id: string, answer: "decline" | "view" | "file"): Promise<TinShareRequest>;
+/** Test-only loopback sharing control; production has no such route. */
+export function test_sharing(tin: string, act: string, value: string): Promise<null>;
 /** Read one tax profile's detailed verification state. Throws the server's sentence. */
 export function verification_profile(profile_id: string): Promise<VerificationProfile>;
 /** Test-only mock-server state move for UI proof; refuses outside EBIR_TEST_ENV. */
@@ -484,6 +540,10 @@ pub fn register(module: HostModule) -> HostModule {
         .async_function("create_verify_tin", create_verify_tin)
         .async_function("replace_verification_profile", replace_verification_profile)
         .async_function("account_invites", account_invites)
+        .async_function("ask_to_file", ask_to_file)
+        .async_function("account_access_requests", account_access_requests)
+        .async_function("answer_access_request", answer_access_request)
+        .async_function("test_sharing", test_sharing)
         .async_function("verification_profile", verification_profile)
         .async_function("test_set_verification_state", test_set_verification_state)
         .async_function("delete_verification_paper", delete_verification_paper)
@@ -643,6 +703,13 @@ fn branch_record(branch: &ResolvedBranch) -> HostValue {
         .field("code", branch.branch_code.as_str())
         .field("name", branch.name.as_str())
         .field("is_head_office", branch.is_head_office)
+        .field(
+            "confirmation_email",
+            branch
+                .confirmation_email
+                .clone()
+                .map_or(HostValue::Null, HostValue::Str),
+        )
         .field("facts", facts)
         .field("inherited", strings(inherited))
         .into()
@@ -658,6 +725,7 @@ fn taxpayer_record(entry: &TaxpayerWithBranches) -> HostValue {
             "taxpayer_type",
             field_string(serde_json::to_value(&taxpayer.taxpayer_type).ok()),
         )
+        .field("taxpayer_type_confirmed", taxpayer.taxpayer_type_confirmed)
         .field(
             "birth_date",
             taxpayer
@@ -1967,6 +2035,11 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+#[cfg(test)]
+static BEFORE_SYNC_WRITE: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
 /// The account verb's one session snapshot and the room that snapshot opened. A test's
 /// thread-local ephemeral slot wins; otherwise this reads the snapshot's own Arc, never a room
 /// re-opened after the snapshot.
@@ -1995,6 +2068,17 @@ fn account_room_snapshot() -> Result<
     crate::bir_module::open_database_slot_for(&snap).map(|handle| (snap, handle))
 }
 
+fn ignore_session_epoch_for_fixed_token_test() -> bool {
+    #[cfg(test)]
+    {
+        IGNORE_SESSION_EPOCH_FOR_FIXED_TOKEN_TEST.with(|flag| flag.get())
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
+}
+
 /// Run the client's `work` on a thread and a runtime of its own, as the
 /// account verbs do, and answer it to the page. `snap` is the verb start's one snapshot: its
 /// owner and epoch scope the real AccountTokens, and an answer landing after a session change is
@@ -2006,8 +2090,7 @@ fn on_account_thread<T: Send + 'static>(
     answer: impl FnOnce(T) -> HostResult + Send + 'static,
 ) -> Result<std::pin::Pin<Box<dyn std::future::Future<Output = HostResult> + Send>>, HostError> {
     let epoch = snap.epoch;
-    #[cfg(test)]
-    let ignore_session_epoch = IGNORE_SESSION_EPOCH_FOR_FIXED_TOKEN_TEST.with(|flag| flag.get());
+    let ignore_session_epoch = ignore_session_epoch_for_fixed_token_test();
     let context = snap.owner.map(|owner| {
         bir_core::account_session::SendContext::new(
             bir_core::account_session::OwnerKey {
@@ -2033,10 +2116,7 @@ fn on_account_thread<T: Send + 'static>(
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .remove(&epoch)
             .map(|hook| hook());
-        #[cfg(test)]
         let session_changed = !ignore_session_epoch && crate::session::snapshot().epoch != epoch;
-        #[cfg(not(test))]
-        let session_changed = crate::session::snapshot().epoch != epoch;
         if session_changed {
             return Err(HostError::new("The signed-in account changed; try again."));
         }
@@ -2063,10 +2143,104 @@ fn tin_state(next: Next) -> &'static str {
     }
 }
 
+const ASK_AGAIN_SECONDS: i64 = 7 * 86_400;
+const HELD_SHARE_MESSAGE: &str =
+    "Sending for this TIN is not available right now. Try again later.";
+
+fn access_request_state_name(state: &AccessRequestState) -> String {
+    match state {
+        AccessRequestState::Open => "open".into(),
+        AccessRequestState::Declined => "declined".into(),
+        AccessRequestState::View => "view".into(),
+        AccessRequestState::File => "file".into(),
+        AccessRequestState::Expired => "expired".into(),
+        AccessRequestState::Other(state) => state.clone(),
+    }
+}
+
+fn share_role_name(role: &ShareRole) -> String {
+    match role {
+        ShareRole::View => "view".into(),
+        ShareRole::File => "file".into(),
+        ShareRole::Other(role) => role.clone(),
+    }
+}
+
+/// The derived sharing state. A live share decides first: `file` is `full`
+/// exactly when the row itself says it can send, and `held` otherwise; an
+/// unknown future role is treated as the least share, view. Without a share,
+/// the latest request words the state; `taken_back` and unknown request
+/// states read as no open ask.
+fn tin_share_state(row: &AccountTin, now: i64) -> &'static str {
+    if let Some(shared) = &row.shared {
+        return match shared.role {
+            ShareRole::File => {
+                if row.can_send {
+                    "full"
+                } else {
+                    "held"
+                }
+            }
+            ShareRole::View | ShareRole::Other(_) => "view",
+        };
+    }
+    if let Some(request) = &row.access_request {
+        match request.state {
+            AccessRequestState::Open => return "asked",
+            AccessRequestState::Declined => {
+                if request
+                    .answered_at
+                    .is_some_and(|answered| answered + ASK_AGAIN_SECONDS > now)
+                {
+                    return "declined";
+                }
+            }
+            AccessRequestState::View | AccessRequestState::File => return "ended",
+            AccessRequestState::Expired | AccessRequestState::Other(_) => {}
+        }
+    }
+    if row.owned_elsewhere {
+        "can_ask"
+    } else {
+        "none"
+    }
+}
+
+fn tin_ask_again_at(row: &AccountTin) -> Option<i64> {
+    row.access_request
+        .as_ref()
+        .filter(|request| matches!(request.state, AccessRequestState::Declined))
+        .and_then(|request| request.answered_at)
+        .map(|answered| answered + ASK_AGAIN_SECONDS)
+}
+
+fn tin_share_note(share: &str) -> Option<&'static str> {
+    match share {
+        "view" => Some(bir_core::bir_submit::wire::VIEW_ONLY_MESSAGE),
+        "held" => Some(HELD_SHARE_MESSAGE),
+        "ended" => Some(bir_core::bir_submit::wire::SHARE_ENDED_MESSAGE),
+        _ => None,
+    }
+}
+
 /// A row reduced to what the screens show. `action_url` is the row's, which
 /// the client kept only when it is a page of the account site
 /// (`pinned_account_url`), and only for a row to fix.
 fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
+    let share = tin_share_state(row, chrono::Utc::now().timestamp());
+    let shared = row.shared.as_ref().map(|shared| {
+        serde_json::json!({
+            "role": share_role_name(&shared.role),
+            "since": shared.since,
+        })
+    });
+    let access_request = row.access_request.as_ref().map(|request| {
+        serde_json::json!({
+            "state": access_request_state_name(&request.state),
+            "asked_at": request.asked_at,
+            "answered_at": request.answered_at,
+        })
+    });
     serde_json::json!({
         "profile_id": (!row.id.is_empty()).then(|| row.id.clone()),
         "tin_root": row.key.root(),
@@ -2076,6 +2250,13 @@ fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
         "message": row.message,
         "action_url": row.action_url.as_deref().filter(|_| row.next == Next::Fix),
         "test_only": row.test_only,
+        "can_send": row.can_send,
+        "owned_elsewhere": row.owned_elsewhere,
+        "shared": shared,
+        "access_request": access_request,
+        "share": share,
+        "ask_again_at": tin_ask_again_at(row),
+        "share_note": tin_share_note(share),
         "stale": stale,
         "fetched_at": fetched_at,
     })
@@ -2084,7 +2265,12 @@ fn tin_status_row(row: &AccountTin, stale: bool, fetched_at: i64) -> Value {
 /// The account's rows, one per TIN and branch, then, when the list is
 /// complete, a `not_activated` row for each of `local` the list lacks (a
 /// TIN missing from an incomplete list may be on the account).
-fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
+fn tin_status_list(
+    list: &AccountTins,
+    local: &[(String, String)],
+    sync_changed: bool,
+    sync_error: Option<&str>,
+) -> Value {
     let mut seen = BTreeSet::new();
     let mut rows = Vec::new();
     for row in &list.rows {
@@ -2109,6 +2295,13 @@ fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
                     "message": null,
                     "action_url": null,
                     "test_only": false,
+                    "can_send": false,
+                    "owned_elsewhere": false,
+                    "shared": null,
+                    "access_request": null,
+                    "share": "none",
+                    "ask_again_at": null,
+                    "share_note": null,
                     "stale": list.stale,
                     "fetched_at": list.fetched_at,
                 }));
@@ -2120,8 +2313,15 @@ fn tin_status_list(list: &AccountTins, local: &[(String, String)]) -> Value {
         "complete": list.complete,
         "stale": list.stale,
         "fetched_at": list.fetched_at,
+        "sync_changed": sync_changed,
+        "sync_error": sync_error,
     })
 }
+
+const ACCOUNT_PROFILE_SYNC_ERROR: &str = "Your Buwiz profiles could not be saved on this device.";
+/// The room's memory of a sync answer that ended in [`ACCOUNT_PROFILE_SYNC_ERROR`]. A cached
+/// account read retries while this is set; an answer without it never calls a failed pull successful.
+const ACCOUNT_PROFILE_SYNC_FAILED_SETTING: &str = "account_profile_sync_failed";
 
 /// `account_tins(max_age)`. Needs the filing data open, as every verb that
 /// reads tax profiles does ([`with_reader`]: signed in to Buwiz); the room
@@ -2137,13 +2337,93 @@ fn account_tins(
         local_branches(&room)?
     };
     let submitter = account_submitter()?;
+    let sync_room = room.clone();
+    let epoch = snap.epoch;
+    let ignore_session_epoch = ignore_session_epoch_for_fixed_token_test();
     on_account_thread(
         "buwiz-account-tins",
         snap,
         async move { submitter.account_tins(max_age).await },
         move |read| {
             let list = read.map_err(|error| HostError::new(error.to_string()))?;
-            Ok(crate::bir_module::json(tin_status_list(&list, &local)))
+            let mut sync_changed = false;
+            let mut sync_error: Option<String> = None;
+            if !list.stale {
+                match bir_core::lock_timing::lock(&sync_room) {
+                    Ok(room) => {
+                        let mut last_sync_failed = match room
+                            .get_setting(ACCOUNT_PROFILE_SYNC_FAILED_SETTING)
+                        {
+                            Ok(value) => value.is_some(),
+                            Err(error) => {
+                                tracing::warn!(error = %error, "Account tax-profile sync state could not be read; retrying the sync");
+                                true
+                            }
+                        };
+                        if !list.from_cache || last_sync_failed {
+                            #[cfg(test)]
+                            let before_sync_write = BEFORE_SYNC_WRITE
+                                .lock()
+                                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                                .remove(&epoch);
+                            #[cfg(test)]
+                            if let Some(hook) = before_sync_write {
+                                hook();
+                            }
+                            // The outer answer guard is before the room lock; the epoch must be
+                            // read again now that the lock is held, immediately before any write.
+                            if !ignore_session_epoch && crate::session::snapshot().epoch != epoch {
+                                return Err(HostError::new(
+                                    "The signed-in account changed; try again.",
+                                ));
+                            }
+                            match bir_core::account_profile_sync::sync_account_profiles(
+                                &room, &list.rows,
+                            ) {
+                                Ok(report) => {
+                                    sync_changed = report.branches_created
+                                        + report.branches_renamed
+                                        + report.branches_type_confirmed
+                                        + report.confirmation_emails_changed
+                                        > 0;
+                                    if last_sync_failed {
+                                        match room
+                                            .delete_setting(ACCOUNT_PROFILE_SYNC_FAILED_SETTING)
+                                        {
+                                            Ok(()) => last_sync_failed = false,
+                                            Err(error) => {
+                                                tracing::warn!(error = %error, "Account tax-profile sync state could not be cleared");
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(error) => {
+                                    tracing::warn!(error = %error, "Account tax-profile sync failed; the local room stays usable");
+                                    if let Err(error) =
+                                        room.set_setting(ACCOUNT_PROFILE_SYNC_FAILED_SETTING, "1")
+                                    {
+                                        tracing::warn!(error = %error, "Account tax-profile sync state could not be written");
+                                    }
+                                    last_sync_failed = true;
+                                }
+                            }
+                        }
+                        if last_sync_failed {
+                            sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
+                        }
+                    }
+                    Err(_) => {
+                        tracing::warn!("Account tax-profile sync skipped: database lock poisoned");
+                        sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
+                    }
+                }
+            }
+            Ok(crate::bir_module::json(tin_status_list(
+                &list,
+                &local,
+                sync_changed,
+                sync_error.as_deref(),
+            )))
         },
     )
 }
@@ -2175,6 +2455,11 @@ fn activate_tin(
             })
             .ok_or_else(|| HostError::new("This tax profile is not on this device."))?
             .taxpayer;
+        if !taxpayer.taxpayer_type_confirmed {
+            return Err(HostError::new(
+                "Choose this profile's taxpayer type before activating the TIN.",
+            ));
+        }
         let kind = if taxpayer.taxpayer_type == TaxpayerType::Individual {
             TinKind::Individual
         } else {
@@ -2206,16 +2491,7 @@ fn activate_tin(
 // ---------- optional verification at profile creation (A2/A3) ----------
 
 fn tin_status_name(status: &TinStatus) -> String {
-    match status {
-        TinStatus::Approved => "approved".into(),
-        TinStatus::Unverified => "unverified".into(),
-        TinStatus::Pending => "pending".into(),
-        TinStatus::NeedsFix => "needs_fix".into(),
-        TinStatus::Paused => "paused".into(),
-        TinStatus::TestOnly => "test_only".into(),
-        TinStatus::Other(other) => other.clone(),
-        _ => "unknown".into(),
-    }
+    status.as_str().to_owned()
 }
 
 fn verification_profile_json(profile: &AccountTaxProfile) -> Value {
@@ -2595,6 +2871,162 @@ fn account_invites(
                 "unreadable_count": read.unreadable_count,
                 "unreadable_notice": (read.unreadable_count > 0).then_some("Some invites could not be read."),
             }))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn share_request_json(request: &bir_core::bir_submit::ShareRequest) -> Value {
+    serde_json::json!({
+        "id": request.id,
+        "tax_profile_id": request.tax_profile_id,
+        "state": request.state,
+        "asked_at": request.asked_at,
+        "answered_at": request.answered_at,
+    })
+}
+
+fn ask_to_file(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let profile_id = arguments.string(0)?.to_owned();
+    if profile_id.trim().is_empty() {
+        return Err(HostError::new("The account profile id is missing."));
+    }
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-ask-to-file",
+        snap,
+        async move { submitter.ask_to_file(&profile_id).await },
+        |asked| match asked {
+            Ok(request) => Ok(crate::bir_module::json(serde_json::json!({
+                "state_changed": false,
+                "request": share_request_json(&request),
+            }))),
+            Err(error) if error.refreshes_list() => {
+                Ok(crate::bir_module::json(serde_json::json!({
+                    "state_changed": true,
+                    "request": null,
+                })))
+            }
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn masked_tin_parts(masked: &str) -> Option<(&str, &str)> {
+    let parts: Vec<&str> = masked.split('-').collect();
+    match parts.as_slice() {
+        ["***", "***", root, branch] if root.len() == 3 && branch.len() == 5 => {
+            Some((root, branch))
+        }
+        _ => None,
+    }
+}
+
+fn matching_access_row<'a>(rows: &'a [AccountTin], masked: &str) -> Option<&'a AccountTin> {
+    let (root_end, branch) = masked_tin_parts(masked)?;
+    let mut matches = rows
+        .iter()
+        .filter(|row| row.key.root().ends_with(root_end) && row.key.branch() == branch);
+    let first = matches.next()?;
+    if matches.next().is_some() {
+        return None;
+    }
+    Some(first)
+}
+
+fn account_access_request_json(
+    request: &bir_core::bir_submit::AccountAccessRequest,
+    rows: Option<&[AccountTin]>,
+) -> Value {
+    let matched = rows.and_then(|rows| matching_access_row(rows, &request.tin_masked));
+    serde_json::json!({
+        "id": request.id,
+        "requester_email": request.requester_email,
+        "tax_profile_id": request.tax_profile_id,
+        "tin_masked": request.tin_masked,
+        "state": request.state,
+        "asked_at": request.asked_at,
+        "tin_root": matched.map(|row| row.key.root()),
+        "branch": matched.map(|row| row.key.branch()),
+        "registered_name": matched.map(|row| row.registered_name.clone()),
+    })
+}
+
+fn account_access_requests(
+    _arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-access-requests",
+        snap,
+        async move {
+            let requests = submitter.access_requests().await?;
+            let tins = submitter.account_tins(60).await.ok();
+            Ok::<_, bir_core::bir_submit::ShareError>((requests, tins))
+        },
+        |read| match read {
+            Ok((requests, tins)) => Ok(crate::bir_module::json(serde_json::json!({
+                "requests": requests.iter().map(|request| {
+                    account_access_request_json(
+                        request,
+                        tins.as_ref().map(|list| list.rows.as_slice()),
+                    )
+                }).collect::<Vec<_>>(),
+            }))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn answer_access_request(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    let id = arguments.string(0)?.to_owned();
+    let answer = match arguments.string(1)? {
+        "decline" => bir_core::bir_submit::ShareAnswer::Decline,
+        "view" => bir_core::bir_submit::ShareAnswer::View,
+        "file" => bir_core::bir_submit::ShareAnswer::File,
+        _ => return Err(HostError::new("Answer must be decline, view or file.")),
+    };
+    if id.trim().is_empty() {
+        return Err(HostError::new("The access request id is missing."));
+    }
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-answer-access-request",
+        snap,
+        async move { submitter.answer_access_request(&id, answer).await },
+        |answered| match answered {
+            Ok(request) => Ok(crate::bir_module::json(share_request_json(&request))),
+            Err(error) => Err(HostError::new(error.to_string())),
+        },
+    )
+}
+
+fn test_sharing(
+    arguments: &HostArguments,
+) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    if !bir_core::db::test_environment() {
+        return Err(HostError::new(
+            "test_sharing exists only in the test environment.",
+        ));
+    }
+    let tin = arguments.string(0)?.to_owned();
+    let act = arguments.string(1)?.to_owned();
+    let value = arguments.string(2)?.to_owned();
+    let (snap, _) = account_room_snapshot()?;
+    let submitter = account_submitter()?;
+    on_account_thread(
+        "buwiz-account-test-sharing",
+        snap,
+        async move { submitter.test_sharing(&tin, &act, &value).await },
+        |changed| match changed {
+            Ok(()) => Ok(HostValue::Null),
             Err(error) => Err(HostError::new(error.to_string())),
         },
     )
@@ -3120,6 +3552,185 @@ mod tests {
                 .find(|(_, tin, _, _)| tin == "000-123-453-00000")
                 .expect("the edited TIN's row");
             assert_eq!(right.3, TinState::Pending);
+        });
+    }
+
+    fn sharing_account_tin(key_digits: &str) -> AccountTin {
+        AccountTin {
+            id: "row-1".into(),
+            key: bir_core::bir_submit::TinKey::parse(key_digits).unwrap(),
+            registered_name: "Example Taxpayer".into(),
+            status: bir_core::bir_submit::TinStatus::Unverified,
+            can_send: false,
+            next: Next::Wait,
+            message: None,
+            test_only: false,
+            reasons: vec![],
+            note: None,
+            action_url: None,
+            owned_elsewhere: true,
+            access_request: None,
+            shared: None,
+            details: None,
+            details_version: None,
+            details_updated_at: None,
+            confirmation_email: None,
+        }
+    }
+
+    fn access_request(
+        state: AccessRequestState,
+        answered_at: Option<i64>,
+    ) -> Option<bir_core::bir_submit::tins::AccessRequest> {
+        Some(bir_core::bir_submit::tins::AccessRequest {
+            state,
+            asked_at: Some(100),
+            answered_at,
+        })
+    }
+
+    /// The one share word the screens and Queue consume: every server state,
+    /// including expired, taken-back and unknown ones, lands in the table.
+    #[test]
+    fn the_share_word_covers_every_row_state() {
+        use bir_core::bir_submit::tins::{ShareRole, SharedAccess};
+        let now = 1_000_000;
+        let mut row = sharing_account_tin("00012345300000");
+        assert_eq!(tin_share_state(&row, now), "can_ask");
+        row.owned_elsewhere = false;
+        assert_eq!(tin_share_state(&row, now), "none");
+        row.owned_elsewhere = true;
+
+        for state in [
+            AccessRequestState::Expired,
+            AccessRequestState::Other("taken_back".into()),
+            AccessRequestState::Other("a_future_state".into()),
+        ] {
+            row.access_request = access_request(state, Some(200));
+            assert_eq!(tin_share_state(&row, now), "can_ask");
+        }
+
+        row.access_request = access_request(AccessRequestState::Open, None);
+        assert_eq!(tin_share_state(&row, now), "asked");
+        row.access_request = access_request(AccessRequestState::Declined, Some(now - 6 * 86_400));
+        assert_eq!(tin_share_state(&row, now), "declined");
+        assert_eq!(tin_ask_again_at(&row), Some(now + 86_400));
+        row.access_request = access_request(AccessRequestState::Declined, Some(now - 8 * 86_400));
+        assert_eq!(tin_share_state(&row, now), "can_ask");
+
+        for state in [AccessRequestState::View, AccessRequestState::File] {
+            row.access_request = access_request(state, Some(200));
+            assert_eq!(tin_share_state(&row, now), "ended");
+            assert_eq!(
+                tin_share_note(tin_share_state(&row, now)),
+                Some(bir_core::bir_submit::wire::SHARE_ENDED_MESSAGE)
+            );
+        }
+
+        row.shared = Some(SharedAccess {
+            role: ShareRole::View,
+            since: Some(300),
+        });
+        assert_eq!(tin_share_state(&row, now), "view");
+        assert_eq!(
+            tin_share_note("view"),
+            Some(bir_core::bir_submit::wire::VIEW_ONLY_MESSAGE)
+        );
+        row.shared = Some(SharedAccess {
+            role: ShareRole::Other("future".into()),
+            since: Some(300),
+        });
+        assert_eq!(tin_share_state(&row, now), "view");
+        row.shared = Some(SharedAccess {
+            role: ShareRole::File,
+            since: Some(300),
+        });
+        row.can_send = false;
+        assert_eq!(tin_share_state(&row, now), "held");
+        assert_eq!(tin_share_note("held"), Some(HELD_SHARE_MESSAGE));
+        row.can_send = true;
+        assert_eq!(tin_share_state(&row, now), "full");
+        assert_eq!(tin_share_note("full"), None);
+        assert_eq!(tin_status_row(&row, false, 7)["can_send"], true);
+    }
+
+    /// The request's masked TIN attaches a registered name only when exactly
+    /// one own row has those visible digits.
+    #[test]
+    fn masked_tin_matching_needs_exactly_one_own_row() {
+        let rows = vec![
+            sharing_account_tin("00012345300000"),
+            sharing_account_tin("00099945300000"),
+        ];
+        assert!(matching_access_row(&rows[..1], "***-***-453-00000").is_some());
+        assert!(matching_access_row(&rows, "***-***-453-00000").is_none());
+        assert!(matching_access_row(&rows[..1], "***-***-999-00000").is_none());
+        assert!(matching_access_row(&rows[..1], "not masked").is_none());
+    }
+
+    /// Ask-to-file and the owner's list/answer calls pass through the host,
+    /// and the one matching own row names the TIN in the request list.
+    #[test]
+    fn sharing_host_asks_to_file() {
+        use bir_core::mock_account::TinState;
+        let _turn = crate::open_room::room_test_turn();
+        setup();
+        add_juana();
+        against_the_account(|mock| {
+            let email = "filer@example.test";
+            let tin = "000-123-453-00000";
+            mock.add_tin("owner@example.test", tin, TinState::Approved);
+            let asker_row = mock.add_tin(email, tin, TinState::Unverified);
+            let listed = call_verb("account_tins", vec![json!(0)]).unwrap();
+            let row = listed["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["tin_root"] == "000123453")
+                .unwrap();
+            assert_eq!(row["share"], "can_ask");
+            assert_eq!(row["profile_id"], asker_row);
+            let asked = call_verb("ask_to_file", vec![json!(asker_row)]).unwrap();
+            assert_eq!(asked["state_changed"], false);
+            assert_eq!(asked["request"]["state"], "open");
+        });
+    }
+
+    /// The same loopback account can act as the owner: the test control adds
+    /// an asker and leaves an open request on the signed-in row.
+    #[test]
+    fn sharing_host_lists_and_answers_owner_requests() {
+        use bir_core::mock_account::TinState;
+        let _turn = crate::open_room::room_test_turn();
+        setup();
+        add_juana();
+        against_the_account(|mock| {
+            let email = "filer@example.test";
+            let tin = "000-123-453-00000";
+            mock.add_tin(email, tin, TinState::Approved);
+            call_verb(
+                "test_sharing",
+                vec![
+                    json!("00012345300000"),
+                    json!("ask"),
+                    json!("asker@example.test"),
+                ],
+            )
+            .unwrap();
+            let listed = call_verb("account_access_requests", vec![]).unwrap();
+            assert_eq!(listed["requests"].as_array().unwrap().len(), 1);
+            let request = &listed["requests"][0];
+            assert_eq!(request["requester_email"], "asker@example.test");
+            assert_eq!(request["tin_masked"], "***-***-453-00000");
+            assert_eq!(request["tin_root"], "000123453");
+            assert_eq!(request["branch"], "00000");
+            assert_eq!(request["registered_name"], "SYNTHETIC TAXPAYER");
+            let id = request["id"].as_str().unwrap().to_owned();
+            let answered =
+                call_verb("answer_access_request", vec![json!(id), json!("decline")]).unwrap();
+            assert_eq!(answered["state"], "declined");
+            let listed = call_verb("account_access_requests", vec![]).unwrap();
+            assert_eq!(listed["requests"].as_array().unwrap().len(), 0);
         });
     }
 
@@ -5296,7 +5907,289 @@ mod tests {
             );
             assert!(rows[5]["message"].is_null());
             assert_eq!(mock.tax_profile_posts(), 0, "a read never adds");
+
+            // A fresh non-stale list creates the missing local profiles inside this
+            // snapshot's room. They are absent from this answer's local rows (the
+            // snapshot was read before the network call), and a second pull is
+            // idempotent.
+            assert_eq!(list["sync_changed"], true);
+            with_database(|db| {
+                for tin in ["00012346000000", "00000000000000", "11111111400000"] {
+                    assert!(
+                        db.get_profile(tin).unwrap().is_some(),
+                        "the account row did not become a local profile: {tin}"
+                    );
+                }
+                let juana = db.get_profile("00012345300000").unwrap().unwrap();
+                assert_eq!(juana.full_name, "SYNTHETIC TAXPAYER");
+                Ok(())
+            })
+            .unwrap();
+            let second = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(second["sync_changed"], false);
         });
+    }
+
+    /// A fresh row that no longer carries `confirmation_email` clears the
+    /// stored Buwiz address on this read: absent means cleared, never "keep
+    /// the old one". The unit layer proves the write; this proves the verb's
+    /// live path runs it on a fresh read.
+    #[test]
+    fn a_fresh_row_without_confirmation_email_clears_the_stored_address() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::{TinMail, TinState};
+        setup();
+        against_the_account(|mock| {
+            mock.set_tin_mail(TinMail::On);
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            let first = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(first["stale"], false);
+            with_database(|db| {
+                let stored: Option<String> = db
+                    .conn_for_tests()
+                    .query_row(
+                        "SELECT json_extract(data_json, '$.confirmation_email') FROM profiles WHERE tin = '00022233300000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                assert_eq!(stored.as_deref(), Some("000222333@buwiz.com"));
+                Ok(())
+            })
+            .unwrap();
+
+            mock.set_tin_mail(TinMail::Off);
+            let second = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(second["stale"], false);
+            assert_eq!(
+                second["sync_changed"], true,
+                "the email clear alone must mark the answer changed so screens reload"
+            );
+            with_database(|db| {
+                let stored: Option<String> = db
+                    .conn_for_tests()
+                    .query_row(
+                        "SELECT json_extract(data_json, '$.confirmation_email') FROM profiles WHERE tin = '00022233300000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                assert_eq!(
+                    stored, None,
+                    "a fresh row without confirmation_email must clear the stored address"
+                );
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// The list memory answers a chip's cached read; only the server read that
+    /// made the list applies account-profile sync. Otherwise every chip's read
+    /// would rewrite server-owned facts over a local edit made since the pull.
+    #[test]
+    fn account_tins_answered_from_cache_does_not_sync_again() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            let first = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert_eq!(first["sync_changed"], true);
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute(
+                        "UPDATE profiles SET data_json = json_set(data_json, '$.full_name', 'Typed Locally')
+                         WHERE tin = '00022233300000'",
+                        [],
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                assert_eq!(
+                    db.get_profile("00022233300000").unwrap().unwrap().full_name,
+                    "Typed Locally"
+                );
+                Ok(())
+            })
+            .unwrap();
+
+            let second = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert_eq!(second["sync_changed"], false);
+            with_database(|db| {
+                assert_eq!(
+                    db.get_profile("00022233300000").unwrap().unwrap().full_name,
+                    "Typed Locally",
+                    "a cached account answer must not write the room again"
+                );
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// A local sync failure does not turn the account read into a failure,
+    /// but the answer carries it so a manual Refresh cannot call the pull a
+    /// success.
+    #[test]
+    fn account_tins_reports_a_sync_failure_in_the_answer() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute(
+                        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+                        rusqlite::params![
+                            "00022233300001",
+                            rusqlite::types::Value::Blob(vec![255]),
+                        ],
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], false);
+            assert_eq!(list["sync_error"], ACCOUNT_PROFILE_SYNC_ERROR);
+            assert!(
+                list["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["tin_root"] == "000222333"),
+                "the account row itself still answers: {list}"
+            );
+        });
+    }
+
+    /// A cached account answer retries a failed sync instead of dropping its error. While the
+    /// local failure remains the error is still answered; once the room can take the sync, the
+    /// same cached answer applies it and clears the error.
+    #[test]
+    fn account_tins_retries_a_failed_sync_on_a_cached_read() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute(
+                        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+                        rusqlite::params![
+                            "00022233300001",
+                            rusqlite::types::Value::Blob(vec![255]),
+                        ],
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+
+            let first = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(first["sync_error"], ACCOUNT_PROFILE_SYNC_ERROR);
+            let still_broken = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert_eq!(still_broken["sync_error"], ACCOUNT_PROFILE_SYNC_ERROR);
+            assert_eq!(still_broken["sync_changed"], false);
+
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute("DELETE FROM profiles WHERE tin = '00022233300001'", [])
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+            let repaired = call_verb("account_tins", vec![json!(60)]).unwrap();
+            assert!(repaired["sync_error"].is_null(), "{repaired}");
+            assert_eq!(repaired["sync_changed"], true);
+            with_database(|db| {
+                assert!(db.get_profile("00022233300000").unwrap().is_some());
+                assert!(db.get_profile("00022233300001").unwrap().is_none());
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// The epoch is checked again after the room lock is held, immediately
+    /// before sync writes: a session change in that gap leaves the room
+    /// untouched. This uses the real AccountTokens wiring, not the fixed-token
+    /// tests' epoch exemption.
+    #[test]
+    fn account_tins_rechecks_the_epoch_under_the_room_lock_before_sync_writes() {
+        use bir_core::mock_account::{MockAccount, MockOptions, TinState};
+        let _turn = crate::session::test_turn();
+        setup();
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let mock = runtime
+            .block_on(MockAccount::start_with(
+                "127.0.0.1:0".parse().unwrap(),
+                MockOptions::default(),
+            ))
+            .unwrap();
+        let email = "filer@example.test";
+        mock.add_tin(email, "000-222-333-00000", TinState::Approved);
+        let access = mock.app_token(email);
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: mock.url(),
+            access_token: access,
+            refresh_token: "refresh-not-needed-while-access-is-valid".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-filer".into(),
+            email: Some(email.into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice_confirmed_at_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::session::begin_open(owner, 1, crate::session::OpenWhy::SignIn);
+        let submitter = Submitter::new(
+            bir_core::bir_submit::SubmitConfig::new(&mock.url()).unwrap(),
+            Box::new(bir_core::bir_submit::secrets::MemoryStore::default()),
+            std::sync::Arc::new(bir_core::account_session::AccountTokens),
+        );
+        TEST_ACCOUNT_SUBMITTER
+            .with(|slot| *slot.borrow_mut() = Some(std::sync::Arc::new(submitter)));
+        BEFORE_SYNC_WRITE.lock().unwrap().insert(
+            crate::session::snapshot().epoch,
+            Box::new(|| {
+                crate::session::reset_for_tests();
+            }),
+        );
+        let answer = call_verb("account_tins", vec![json!(0)]);
+        TEST_ACCOUNT_SUBMITTER.with(|slot| slot.borrow_mut().take());
+        crate::session::reset_for_tests();
+        bir_core::account_session::clear_stored();
+        assert_eq!(
+            answer,
+            Err("The signed-in account changed; try again.".to_owned())
+        );
+        with_database(|db| {
+            assert!(db.get_profile("00022233300000").unwrap().is_none());
+            Ok(())
+        })
+        .unwrap();
     }
 
     /// A list that is not complete says nothing about a TIN missing from it:
@@ -5309,7 +6202,7 @@ mod tests {
         ]});
         let list = AccountTins::parse(&body, 7);
         let local = [("123456788".to_owned(), "00001".to_owned())];
-        let shown = tin_status_list(&list, &local);
+        let shown = tin_status_list(&list, &local, false, None);
         assert_eq!(shown["complete"], false);
         let rows = shown["rows"].as_array().unwrap();
         assert_eq!(rows.len(), 1);
@@ -5319,7 +6212,7 @@ mod tests {
             &json!({"include":"all","profiles":body["profiles"].clone()}),
             7,
         );
-        let rows = tin_status_list(&complete, &local)["rows"].clone();
+        let rows = tin_status_list(&complete, &local, false, None)["rows"].clone();
         assert_eq!(rows[1]["state"], "not_activated");
         assert_eq!(rows[1]["fetched_at"], 7);
     }
@@ -5466,6 +6359,30 @@ mod tests {
             assert!(call_verb("activate_tin", vec![json!("123456788")]).is_err());
             assert_eq!(mock.tax_profile_posts(), 3);
         });
+    }
+
+    /// An account-synced profile whose type the server did not say cannot
+    /// activate: the placeholder type is not a fact the app may post.
+    #[test]
+    fn activate_tin_stays_closed_until_the_type_is_chosen() {
+        let _turn = crate::session::test_turn();
+        setup();
+        add_branch("00001");
+        let handle = database_handle().unwrap();
+        let db = bir_core::lock_timing::lock(&handle).unwrap();
+        db.conn_for_tests()
+            .execute(
+                "UPDATE taxpayers
+                 SET data_json = json_set(data_json, '$.taxpayer_type_confirmed', json('false'))
+                 WHERE tin_root = ?1",
+                [ROOT],
+            )
+            .unwrap();
+        drop(db);
+        assert_eq!(
+            call_verb("activate_tin", vec![json!("12345678800001")]),
+            Err("Choose this profile's taxpayer type before activating the TIN.".into())
+        );
     }
 
     /// The one road to `POST /api/tax-profiles`, outside tests, in the

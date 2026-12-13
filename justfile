@@ -1601,8 +1601,11 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     # set; every other listed name dotenv-load exported is removed (#751).
     keep="$(grep -v '^#' scripts/test-guard-keep-agent.txt | tr '\n' ' ')"
     mock_relay_child=""
-    if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ "${BUWIZ_RELAY_SEND:-}" = 1 ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
-        keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"
+    if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
+        keep="$keep BUWIZ_TRUST_KEYS"
+        if [ "${BUWIZ_RELAY_SEND:-}" = 1 ]; then
+            keep="$keep BUWIZ_RELAY_SEND"
+        fi
     fi
     if [ -n "${E2E_MOCK_RELAY:-}" ]; then
         if [[ "${BIR_RELAY_URL:-}" == *@* ]] || [[ ! "${BIR_RELAY_URL:-}" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+(/|$) ]]; then
@@ -1875,7 +1878,10 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     # and account files a mock or test sign-in needs, the agent caller's token) are kept exactly as set; every
     # other listed name dotenv-load exported is removed (#751).
     $keep = @((Get-Content scripts/test-guard-keep-agent.txt | Where-Object { $_ -and -not $_.StartsWith('#') }))
-    if ($env:E2E_ACCOUNTS -eq 'mock' -and $env:BUWIZ_RELAY_SEND -eq '1' -and $env:BUWIZ_TRUST_KEYS) { $keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS') }
+    if ($env:E2E_ACCOUNTS -eq 'mock' -and $env:BUWIZ_TRUST_KEYS) {
+        $keep += @('BUWIZ_TRUST_KEYS')
+        if ($env:BUWIZ_RELAY_SEND -eq '1') { $keep += @('BUWIZ_RELAY_SEND') }
+    }
     $guardKeep = $keep -join ' '
     if ($env:E2E_MOCK_RELAY) {
         if ($env:BIR_RELAY_URL.Contains('@') -or $env:BIR_RELAY_URL -notmatch '^http://(localhost|127\.0\.0\.1|\[::1\]):\d+(/|$)') {

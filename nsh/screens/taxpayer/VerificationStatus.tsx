@@ -2,13 +2,14 @@
 // It reads the detailed row once per account profile id and can replace one paper in memory-to-server flow.
 import type { JSX } from "nsh";
 import { effect, Image, Picker, signal, View } from "nsh";
-import { bir, type VerificationProfile } from "../../bir";
+import { bir, type TinStatusRow, type VerificationProfile } from "../../bir";
+import { isoDate } from "../../lib/dates";
 import { errorText } from "../../lib/errors";
 import { app, toast } from "../../shell";
 import { AppButton, Card, Dialog, Text } from "../../ui";
 import { failedVerification, paperFromFile, PAPER_LABEL, requiredPaperKinds, setFailedVerification, type PaperKind, type TaxpayerKind } from "./verification";
 import { openAction, ActivateRow, RefusalRow } from "./TinChip";
-import { refreshTins, tinRow } from "./tins";
+import { askToFile, clearTinRefusal, refreshTins, tinAsking, tinRefusal, tinRow } from "./tins";
 
 const MAX_PAPER_BYTES = 10 * 1024 * 1024;
 
@@ -28,6 +29,107 @@ function inferredFixKind(detail: VerificationProfile | null, type: string): Pape
   return missing.length === 1 ? missing[0] : null;
 }
 
+function shareCardState(row: TinStatusRow | null | undefined): TinStatusRow["share"] | null {
+  if (!row || row.test_only || row.share === "none") return null;
+  return row.share;
+}
+
+function shareCopy(row: TinStatusRow): { title: string; text: string } {
+  const asked = row.access_request?.asked_at ? isoDate(new Date(row.access_request.asked_at * 1000)) : "";
+  const again = row.ask_again_at ? isoDate(new Date(row.ask_again_at * 1000)) : "";
+  switch (row.share) {
+    case "can_ask":
+      return {
+        title: "Verified by another account",
+        text: "Another Buwiz account verified this TIN. You can still prepare and print. To send returns, ask its owner.",
+      };
+    case "asked":
+      return { title: "Asked to file", text: `Waiting for the owner's answer. Asked on ${asked}.` };
+    case "declined":
+      return { title: "The owner declined", text: `You can ask again on ${again}.` };
+    case "view":
+      return {
+        title: "View only",
+        text: "The owner lets you prepare and print returns for this TIN, but not send them.",
+      };
+    case "full":
+      return {
+        title: "Can file",
+        text: "The owner lets you prepare, print and send returns for this TIN.",
+      };
+    case "held":
+      return {
+        title: "Can't file right now",
+        text: "The owner lets you file for this TIN, but sending is not available right now. Try again later.",
+      };
+    case "ended":
+      return {
+        title: "Sharing ended",
+        text: "Sharing of this TIN with your account has ended.",
+      };
+    default:
+      return { title: "", text: "" };
+  }
+}
+
+/** The sharing state of a row owned elsewhere or shared with this account. It replaces the plain Not verified card. */
+export function ShareCard(): JSX.Element {
+  void refreshTins(60);
+  const tp = () => app.taxpayer();
+  const br = () => app.branch();
+  const row = () => (tp() && br() ? tinRow(tp()!.tin_root, br()!.code) : undefined);
+  const tinFull = () => (tp() && br() ? `${tp()!.tin_root}${br()!.code}` : "");
+  const state = () => {
+    const current = row();
+    if (!shareCardState(current)) return null;
+    try {
+      if (bir.cloud_account_status().practice) return null;
+    } catch {
+      return null;
+    }
+    return current?.share ?? null;
+  };
+  const copy = () => (row() ? shareCopy(row()!) : { title: "", text: "" });
+  const refusal = () => tinRefusal(tinFull());
+  const canAsk = () => (state() === "can_ask" || state() === "ended") && Boolean(row()?.profile_id);
+  return (
+    <If when={state()}>
+      <Card testID="tp-share" class="mt-4 gap-3 py-4">
+        <View class="gap-1" style={{ maxWidth: 420 }}>
+          <Text testID="tp-share-title" variant="emph">{copy().title}</Text>
+          <Text testID="tp-share-text" variant="meta" tone="fg2">{copy().text}</Text>
+        </View>
+        <View class="flex-row flex-wrap gap-2">
+          <If when={canAsk()}>
+            <AppButton
+              label="Ask to file"
+              size="sm"
+              variant="primary"
+              testID="tp-share-ask"
+              disabled={tinAsking(tinFull())}
+              onPress={() => void askToFile(tinFull(), row()!.profile_id!)}
+            />
+          </If>
+          <If when={row()?.server_status === "unverified" && row()?.action_url}>
+            <AppButton
+              label="Verify on your account"
+              size="sm"
+              variant="ghost"
+              testID="tp-share-verify"
+              onPress={() => openAction(row()!.action_url!)}
+            />
+          </If>
+        </View>
+        <If when={refusal()}>
+          <View class="flex-row flex-wrap items-center gap-2">
+            <Text testID="tp-share-refusal" variant="meta" tone="danger">{refusal()}</Text>
+            <AppButton testID="tp-share-refusal-dismiss" label="Dismiss" size="sm" onPress={() => clearTinRefusal(tinFull())} />
+          </View>
+        </If>
+      </Card>
+    </If>
+  );
+}
 
 /** The later verification entry for a profile that was created without papers. It is an action card, not a second chip. */
 export function VerificationActionCard(): JSX.Element {
@@ -38,8 +140,9 @@ export function VerificationActionCard(): JSX.Element {
   const tinFull = () => (tp() && br() ? `${tp()!.tin_root}${br()!.code}` : "");
   const serverUnverified = () => row()?.server_status === "unverified";
   const localUnverified = () => row()?.state === "not_activated" && !row()?.profile_id;
+  const shared = () => shareCardState(row()) !== null;
   return (
-    <If when={serverUnverified() || localUnverified()}>
+    <If when={!shared() && (serverUnverified() || localUnverified())}>
       <Card testID="tp-verification-action" class="mt-4 gap-3 py-4">
         <View class="gap-1" style={{ maxWidth: 300 }}>
           <Text variant="emph">Not verified</Text>
@@ -63,7 +166,7 @@ export function VerificationActionCard(): JSX.Element {
             />
           </View>
         </If>
-        <If when={localUnverified()}>
+        <If when={localUnverified() && tp()?.taxpayer_type_confirmed !== false}>
           <View class="gap-1">
             <ActivateRow tinFull={tinFull()} testID="tp-verification" />
             <RefusalRow tinFull={tinFull()} testID="tp-verification" />
@@ -162,7 +265,7 @@ export function VerificationStatusCard(): JSX.Element {
 
   effect(() => {
     const profileId = row()?.profile_id;
-    const key = `${profileId ?? ""}:${row()?.state ?? ""}`;
+    const key = `${profileId ?? ""}:${row()?.state ?? ""}:${row()?.server_status ?? ""}`;
     if (!profileId || asked === key) return;
     asked = key;
     void (async () => {
@@ -227,12 +330,16 @@ export function VerificationStatusCard(): JSX.Element {
   const fixKind = () => inferredFixKind(detail(), taxpayerType());
   const fixKinds = () => detailRequiredKinds(detail(), taxpayerType());
   const reasons = () => detail()?.fix_reasons ?? [];
+  const rejected = () => row()?.server_status === "rejected";
+  const shown = () => row()?.server_status === "needs_fix" || rejected();
 
   return (
-    <If when={row()?.server_status === "needs_fix"}>
+    <If when={shown()}>
       <Card testID="tp-verification-status" class="mt-4 gap-3 py-4">
         <View class="gap-1">
-          <Text variant="emph" tone="danger">Needs a fix</Text>
+          <Text testID="tp-verification-status-heading" variant="emph" tone="danger">
+            {rejected() ? "Rejected" : "Needs a fix"}
+          </Text>
           <If when={reasons().length > 0}>
             <View class="gap-2" style={{ maxWidth: 300 }}>
               <Each of={reasons()} key={(reason) => `${reason.code}-${reason.message}`}>
@@ -259,23 +366,25 @@ export function VerificationStatusCard(): JSX.Element {
             <Text variant="meta" tone="danger">{readError()}</Text>
           </If>
         </View>
-        <View class="flex-row items-center gap-2">
-          <AppButton
-            label={busy() ? "Sending…" : "Fix it"}
-            size="sm"
-            variant="primary"
-            testID="tp-verification-fix"
-            disabled={busy() !== null}
-            onPress={() => {
-              const kind = fixKind();
-              if (kind) void replacePaper(kind);
-              else chooseKind.set(true);
-            }}
-          />
-          <If when={writeError()}>
-            <Text variant="meta" tone="danger" testID="tp-verification-write-error">{writeError()}</Text>
-          </If>
-        </View>
+        <If when={!rejected()}>
+          <View class="flex-row items-center gap-2">
+            <AppButton
+              label={busy() ? "Sending…" : "Fix it"}
+              size="sm"
+              variant="primary"
+              testID="tp-verification-fix"
+              disabled={busy() !== null}
+              onPress={() => {
+                const kind = fixKind();
+                if (kind) void replacePaper(kind);
+                else chooseKind.set(true);
+              }}
+            />
+            <If when={writeError()}>
+              <Text variant="meta" tone="danger" testID="tp-verification-write-error">{writeError()}</Text>
+            </If>
+          </View>
+        </If>
       </Card>
       <Dialog open={chooseKind()} onOpenChange={(open) => !open && chooseKind.set(false)} testID="tp-verification-fix-kind" width={390}>
         <View class="gap-4 p-4">

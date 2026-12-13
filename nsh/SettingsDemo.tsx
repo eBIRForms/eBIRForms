@@ -65,6 +65,7 @@ interface Params {
   jobs?: boolean;
   log?: "mixed" | "long" | "empty" | "error";
   cloud?: "out" | "in" | "practice";
+  tinsfake?: boolean | "error" | "stale" | "sync_error" | "incomplete";
   import?: "database" | "profile" | "invalid" | "cancelled" | "fail";
   ebir?: "found" | "standard" | "empty" | "wrong" | "cancelled" | "fail" | "importfail" | "slow" | "foundonce";
   status?: "refused" | "invalid";
@@ -409,6 +410,16 @@ function Demo() {
   if (p.jobs) fakeJobs();
   if (p.log) fakeLog(p.log);
   if (p.cloud) fakeCloud(p.cloud);
+  if (p.tinsfake) {
+    swap("account_tins", () => async (maxAge) => {
+      note(`account_tins(${maxAge})`);
+      if (p.tinsfake === "error") throw new Error("The account server could not be reached.");
+      const stale = p.tinsfake === "stale";
+      const syncError = p.tinsfake === "sync_error" ? "A synced profile could not be written." : null;
+      const complete = p.tinsfake !== "incomplete";
+      return { rows: [], complete, stale, fetched_at: Math.floor(Date.now() / 1000), sync_changed: false, sync_error: syncError };
+    });
+  }
   if (typeof p.waiting === "number") {
     const count = p.waiting;
     swap("returns_waiting_count", () => () => count);

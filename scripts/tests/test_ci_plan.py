@@ -36,6 +36,49 @@ def job(workflow: str, name: str) -> str:
     return match.group(0)
 
 
+def yaml_indent(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def workflow_step(lines: list[str], use_index: int) -> str:
+    """The YAML step containing one `uses` line, without depending on a YAML parser."""
+    use_indent = yaml_indent(lines[use_index])
+    start = use_index
+    if not lines[use_index].lstrip().startswith("- "):
+        for index in range(use_index - 1, max(-1, use_index - 15), -1):
+            line = lines[index]
+            if line.lstrip().startswith("- ") and yaml_indent(line) < use_indent:
+                start = index
+                break
+    start_indent = yaml_indent(lines[start])
+    end = len(lines)
+    for index in range(start + 1, len(lines)):
+        line = lines[index]
+        if not line.strip():
+            continue
+        line_indent = yaml_indent(line)
+        if line_indent < start_indent or (line_indent == start_indent and line.lstrip().startswith("- ")):
+            end = index
+            break
+    return "\n".join(lines[start:end])
+
+
+def workflow_job(lines: list[str], use_index: int) -> str:
+    """The workflow job containing one line."""
+    start = 0
+    job_name = re.compile(r"^  [a-z][a-z0-9-]*:\s*$")
+    for index in range(use_index, -1, -1):
+        if job_name.match(lines[index]):
+            start = index
+            break
+    end = len(lines)
+    for index in range(start + 1, len(lines)):
+        if job_name.match(lines[index]):
+            end = index
+            break
+    return "\n".join(lines[start:end])
+
+
 def static_path_strings(node: ast.AST, env: dict[str, set[str]]) -> set[str]:
     """The literal path pieces in a simple Path expression, with loop variables and constants resolved."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -580,10 +623,11 @@ class TestLaneTests(unittest.TestCase):
 
 
 class ManualAndNightlyTests(unittest.TestCase):
-    def test_defaults_are_linux_and_windows_and_every_suite(self):
+    def test_branch_defaults_are_linux_and_windows_with_every_suite(self):
         plan = manual()
         self.assertEqual(plan["check_systems"], ["linux", "windows"])
         self.assertEqual(plan["validation_systems"], ["linux", "windows"])
+        self.assertEqual(plan["nsh_systems"], ["linux", "windows"])
         self.assertTrue(plan["installer"] and plan["screens"] and plan["build"] and plan["core_plain"])
         self.assertEqual((plan["shards"], plan["shard_count"]), ([0, 1, 2, 3], 4))
 
@@ -606,10 +650,13 @@ class ManualAndNightlyTests(unittest.TestCase):
         self.assertEqual(manual(systems="all", suites="validation")["nsh_systems"], [])
 
     def test_main_ignores_narrowing_so_its_caches_stay_complete(self):
-        plan = manual(ref="refs/heads/main", systems="all", suites="screens", screens="screens/x", shard="2")
+        plan = manual(ref="refs/heads/main", systems="linux,windows", suites="screens", screens="screens/x", shard="2")
         self.assertEqual((plan["screens"], plan["build"], plan["nsh_rust"], plan["installer"]), (True,) * 4)
-        self.assertEqual((plan["shards"], plan["shard_count"], plan["screens_filter"]), ([0], 1, ""))
+        self.assertEqual((plan["shards"], plan["shard_count"], plan["screens_filter"]), ([0, 1, 2, 3], 4, ""))
         self.assertEqual(plan["check_systems"], ["macos", "linux", "windows"])
+        self.assertEqual(plan["nsh_systems"], ["macos", "linux", "windows"])
+        out = ci_plan.outputs(plan)
+        self.assertEqual((out["shards"], out["shard_count"], out["lead_shard"]), ("[0, 1, 2, 3]", "4", "0"))
 
     def test_shard_three_is_the_fourth_shard(self):
         plan = manual(systems="linux,windows", suites="screens", shard="3")
@@ -622,13 +669,13 @@ class ManualAndNightlyTests(unittest.TestCase):
             with self.subTest(inputs=inputs), self.assertRaises(ci_plan.PlanError):
                 manual(**inputs)
 
-    def test_nightly_runs_everything_on_one_runner_per_system(self):
+    def test_nightly_runs_everything_sharded_on_every_system(self):
         plan = ci_plan.decide(event="schedule", ref="refs/heads/main")
         self.assertEqual(plan["check_systems"], ["macos", "linux", "windows"])
         self.assertEqual(plan["validation_systems"], ["macos", "linux", "windows"])
         self.assertEqual(plan["nsh_systems"], ["macos", "linux", "windows"])
         self.assertTrue(plan["installer"] and plan["screens"] and plan["build"] and plan["nsh_rust"] and plan["core_plain"])
-        self.assertEqual((plan["shards"], plan["shard_count"]), ([0], 1))
+        self.assertEqual((plan["shards"], plan["shard_count"]), ([0, 1, 2, 3], 4))
 
     def test_linux_release_packages_only_nightly_or_when_asked_for(self):
         self.assertTrue(ci_plan.decide(event="schedule", ref="refs/heads/main")["linux_packages"])
@@ -639,13 +686,13 @@ class ManualAndNightlyTests(unittest.TestCase):
         self.assertFalse(push_to("test/all/x", "crates/bir-core/src/lib.rs")["linux_packages"])
         self.assertFalse(pr("nsh/screens/x.tsx")["linux_packages"])
 
-    def test_macos_runs_only_when_asked_for(self):
+    def test_macos_runs_only_when_the_lane_or_manual_input_asks(self):
         everything = ["crates/bir-core/src/lib.rs", "rules/x.json", "nsh/screens/x.tsx", "packaging/windows/x"]
         asked = [ci_plan.decide(event="schedule", ref="refs/heads/main"), push_to("test/macos/x", *everything),
-                 push_to("test/all/x", *everything), manual(systems="macos")]
+                 push_to("test/all/x", *everything), manual(systems="macos"), manual(ref="refs/heads/main")]
         not_asked = [pr(*everything, labels=("run-validation",)), pr(), push_to("test/x", *everything),
-                     push_to("test/linux/x", *everything), push_to("test/windows/x", *everything),
-                     ci_plan.decide(event="push", ref="refs/heads/main", changed=None), manual()]
+                     push_to("test/linux/x", *everything), push_to("test/windows/x", *everything), manual(),
+                     ci_plan.decide(event="push", ref="refs/heads/main", changed=None)]
         for plan in asked:
             self.assertIn("macos", plan["check_systems"] + plan["nsh_systems"] + plan["validation_systems"])
         for plan in not_asked:
@@ -858,6 +905,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('  pull_request:\n    branches: [ "main", "gol/**", "codex/**", "feat/**" ]\n', NSH)
         self.assertIn('    types: [ labeled, synchronize ]\n', NSH)
         self.assertNotIn("paths:", NSH)
+        for workflow in (CI, NSH):
+            self.assertRegex(workflow, r'(?m)^      systems:\n        description: .*\n        type: string\n        default: "linux,windows"$')
 
     def test_nsh_synchronize_and_non_suite_label_runs_have_no_jobs(self):
         plan = job(NSH, "plan")
@@ -1042,6 +1091,42 @@ class WorkflowTests(unittest.TestCase):
             for save in re.finditer(r"(?ms)^ +- name: Save [^\n]*\n +if: ([^\n]*)\n", workflow):
                 self.assertIn("github.ref == 'refs/heads/main'", save.group(1))
             self.assertNotIn("uses: actions/cache@v4", workflow)
+
+    def test_only_main_lead_shards_save_the_sharded_app_dependency_caches(self):
+        action = (ROOT / ".github/actions/cargo/action.yml").read_text(encoding="utf-8")
+        self.assertIn('  save:\n', action)
+        self.assertIn('    default: "true"\n', action)
+        self.assertIn("uses: actions/cache@v4", action)
+        self.assertIn("github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' && inputs.save == 'true'", action)
+        self.assertIn("github.ref != 'refs/heads/main' || inputs.save != 'true'", action)
+        lead = "save: ${{ matrix.shard == fromJSON(needs.plan.outputs.lead_shard) && 'true' || 'false' }}"
+        for name in ("nsh-macos", "nsh-linux", "nsh-windows"):
+            self.assertIn(lead, job(NSH, name), name)
+        self.assertNotIn(lead, job(NSH, "nsh-windows-build"))
+
+    def test_release_package_jobs_do_not_save_their_large_cargo_caches(self):
+        for name in ("release-linux.yml", "release-windows.yml"):
+            workflow = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+            self.assertIn('          save: "false"\n', workflow)
+
+        macos = (ROOT / ".github/workflows/release-macos.yml").read_text(encoding="utf-8")
+        self.assertEqual(macos.count("save-if: false"), 2)
+
+        # Cache storage is account-wide. A Rust dependency cache may save only when the call says so
+        # explicitly, or when the step or job is gated by ref so it cannot silently win a shared key.
+        for path in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            lines = path.read_text(encoding="utf-8").splitlines()
+            for index, line in enumerate(lines):
+                cargo = "uses:" in line and "actions/cargo" in line
+                rust_cache = "uses: Swatinem/rust-cache" in line
+                if not (cargo or rust_cache):
+                    continue
+                step = workflow_step(lines, index)
+                job_text = workflow_job(lines, index)
+                gated = ("github.ref == 'refs/heads/main'" in step or "github.ref == 'refs/heads/main'" in job_text
+                         or "github.ref != 'refs/heads/main'" in step or "github.ref != 'refs/heads/main'" in job_text)
+                explicit = re.search(r"(?m)^\s+save:\s", step) if cargo else re.search(r"(?m)^\s+save-if:\s", step)
+                self.assertTrue(explicit or gated, f"{path}:{index + 1} saves implicitly")
 
     def test_linux_packages_are_called_without_secrets_or_a_tag(self):
         call = job(NSH, "linux-packages")
