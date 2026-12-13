@@ -1413,11 +1413,12 @@ def check_accounts_mode(suite, accounts):
 
 
 def accounts_filter_skip_reason(entry, accounts):
-    """The skip reason an `accounts` mode filter gives, or None."""
+    """The skip reason an `accounts` mode filter gives, or None. A mode member that is not a string never matches,
+    so the join only displays it; the bad shape itself is the validation problem, not a crash."""
     if account_mode_applies(entry, accounts):
         return None
     wanted = entry.get("accounts")
-    wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
+    wanted_text = "/".join(str(mode) for mode in wanted) if isinstance(wanted, list) else str(wanted)
     return f"needs --accounts {wanted_text}"
 
 
@@ -1481,6 +1482,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     suite_accounts = suite.get("accounts")
     if suite_accounts is not None and not valid_account_modes(suite_accounts):
         problems.append('suite "accounts" is one of bypass, mock, test, or a non-empty list of them')
+    if suite.get("needs_accounts") is not None:
+        problems.append('suite "needs_accounts" is dropped: needs_accounts belongs to a recipe entry')
     base = suite["_dir"]
     plant = suite.get("plant")
     if plant is not None:
@@ -2398,7 +2401,7 @@ def plan_entry(entry, suite, context):
     form_factor, target = context["form_factor"], context["target"]
     if not account_mode_applies(entry, context.get("accounts", "bypass")):
         wanted = entry.get("accounts")
-        wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
+        wanted_text = "/".join(str(mode) for mode in wanted) if isinstance(wanted, list) else str(wanted)
         return None, f"needs --accounts {wanted_text}", "skipped"
     file = planned_variant(entry, form_factor, target, context.get("allow_send"))
     if not file:
@@ -3406,6 +3409,16 @@ def summary(results):
     return ", ".join(f"{n} {'setup failure' if status == 'setup' else status}" for status, n in sorted(counts.items()))
 
 
+def run_proved_nothing(results, suite, only=()):
+    """Whether the run's proof entries were all skipped: sign-ins and runner steps prepare a run but prove nothing
+    by themselves, so a green report where no proof entry ever ran (pass or fail) is a failure, not a proof."""
+    proof_names = {entry.get("name") for entry in suite["recipes"] if not entry.get("sign_in") and not entry.get("runner")}
+    if only:
+        proof_names &= set(only)
+    proof_results = [r for r in results if r["name"] in proof_names]
+    return bool(proof_results) and not any(r["status"] in ("pass", "fail") for r in proof_results)
+
+
 def find_json_key(value, wanted):
     """The first `wanted` key in a nested gpui-agent JSON reply, or None."""
     if isinstance(value, dict):
@@ -3444,6 +3457,21 @@ def check(suite_name, cli, accounts="bypass"):
             worst = max(worst, check(str(path), cli, accounts))
         return worst
     suite = load_suite(suite_name)
+    suite_accounts = suite.get("accounts")
+    note_reason = None
+    if accounts in ("mock", "test") \
+            and (suite_accounts is None or valid_account_modes(suite_accounts)):
+        if suite_accounts is not None and not account_mode_applies(suite, accounts):
+            wanted_text = "/".join(str(mode) for mode in suite_accounts) if isinstance(suite_accounts, list) \
+                else str(suite_accounts)
+            note_reason = f"it needs --accounts {wanted_text}"
+        elif accounts != "mock" and suite_needs_mock_accounts(suite):
+            note_reason = "it needs --accounts mock"
+    if note_reason:
+        print(f"note  the suite cannot run in --accounts {accounts}: {note_reason}")
+        print(f"{suite['_path'].name}: {len(suite['recipes'])} recipes, 0 files validated by gpui-agent-cli "
+              f"{installed_cli_version(cli) or '?'}, 0 problem(s)")
+        return 0
     problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
     cli_version = installed_cli_version(cli)
     validated = 0
@@ -3722,13 +3750,13 @@ def run(args):
         if suite.get("accounts") is None or valid_account_modes(suite.get("accounts")) else None
     if suite_mode_skip:
         raise SuiteError(f"the suite cannot run in --accounts {args.accounts}: it {suite_mode_skip}")
+    problems = check_suite(suite, feature_check=None, extra_params=account_params, accounts=args.accounts)
+    if problems:
+        raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     mode_skips = selected_accounts_skips(suite, args.accounts, only=args.only)
     if mode_skips:
         raise SuiteError(f"every selected entry would be skipped in --accounts {args.accounts}: " +
                          "; ".join(mode_skips))
-    problems = check_suite(suite, feature_check=None, extra_params=account_params, accounts=args.accounts)
-    if problems:
-        raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     if args.accounts == "test" and not cli_supports_type_stdin(args.cli):
         raise SuiteError("--accounts test needs a gpui-agent-cli whose type command supports --stdin")
     if suite.get("runner_mock_relay") and args.accounts != "mock":
@@ -4132,7 +4160,10 @@ def run(args):
     if evidence_secret_leak:
         raise SuiteError(f"--accounts test evidence file contains the verification code: {evidence_secret_leak}")
     print(f"e2e {header['suite']} on {args.target}: {summary(results)}{window_summary_note(header)}. Report: {out / 'report.md'}")
-    return 0 if all(r["status"] in SUCCESS_STATUSES for r in results) else 1
+    unproven = run_proved_nothing(results, suite, args.only)
+    if unproven and all(r["status"] in SUCCESS_STATUSES for r in results):
+        print(f"e2e: nothing was proven: every proof entry was skipped in --accounts {args.accounts}", file=sys.stderr)
+    return 1 if unproven or not all(r["status"] in SUCCESS_STATUSES for r in results) else 0
 
 
 def mock_layout_path(path):

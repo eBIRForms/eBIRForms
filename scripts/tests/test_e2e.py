@@ -2249,12 +2249,15 @@ class AccountsMockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             shutil.copytree(source, Path(folder) / "e2e")
             copied = Path(folder) / "e2e"
+            (Path(folder) / "ui").mkdir()
+            shutil.copy2(ROOT / "agent-recipes" / "ui" / "ui-navigate-app.wants", Path(folder) / "ui")
             sign_up = copied / "sign-up.wants"
             sign_up.write_text(sign_up.read_text(encoding="utf-8") + "type set-pin-first $owner_pin\n",
                                encoding="utf-8")
             out = io.StringIO()
             with mock.patch.object(sys, "stdout", out):
                 self.assertEqual(E2E.check(str(copied / "smoke.json"), "missing-gpui-agent"), 1)
+            self.assertNotIn("does not exist", out.getvalue())
             self.assertIn("sign-up", out.getvalue())
             self.assertIn("never a password, PIN, passcode, secret, token, code box", out.getvalue())
 
@@ -2278,6 +2281,69 @@ class AccountsMockTests(unittest.TestCase):
             loaded = E2E.load_suite(str(suite_path))
             problems = "\n".join(E2E.check_suite(loaded, infer_entry_modes=True))
             self.assertIn("--accounts test signs in only as jane@buwiz.com", problems)
+
+    def test_needs_accounts_test_forms_are_judged_with_the_gate_email_rule(self):
+        suite = {"v": 1, "recipes": [{"name": "one", "file": "one.wants"}]}
+        for modes in ("test", ["mock", "test"]):
+            with self.subTest(modes=modes):
+                entry = {"name": "one", "file": "one.wants", "needs_accounts": modes}
+                self.assertEqual(E2E.entry_check_accounts(suite, entry), "test")
+
+    def test_suite_level_needs_accounts_is_an_error(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "one.wants", "wait_until --timeout-ms 100 gate-root\n")
+            suite = suite_of(folder, [{"name": "one", "file": "one.wants"}])
+            problems = "\n".join(E2E.check_suite({**suite, "needs_accounts": "mock"}))
+            self.assertIn('suite "needs_accounts" is dropped', problems)
+
+    def test_a_bad_accounts_list_is_the_validation_error_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "one.wants", "wait_until --timeout-ms 100 gate-root\n")
+            suite = write(folder, "bad.json", json.dumps({"v": 1, "recipes": [
+                {"name": "one", "file": "one.wants", "accounts": ["mock", 1]}]}))
+            loaded = E2E.load_suite(str(suite))
+            problems = "\n".join(E2E.check_suite(loaded))
+            self.assertIn("accounts names an unknown accounts mode", problems)
+            err = io.StringIO()
+            with mock.patch.object(sys, "stderr", err):
+                code = E2E.main(["macos", str(suite), "--accounts", "bypass", "--no-launch"])
+            self.assertEqual(code, 2)
+            self.assertIn("accounts names an unknown accounts mode", err.getvalue())
+
+    def test_check_in_test_mode_reports_a_mock_suite_in_one_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "one.wants", "wait_until --timeout-ms 100 gate-root\n")
+            suite = write(folder, "mock-only.json", json.dumps({"v": 1, "accounts": "mock", "recipes": [
+                {"name": "one", "file": "one.wants"}]}))
+            out = io.StringIO()
+            with mock.patch.object(sys, "stdout", out):
+                self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", accounts="test"), 0)
+            self.assertIn("cannot run in --accounts test", out.getvalue())
+            self.assertIn("0 problem(s)", out.getvalue())
+            self.assertNotIn("FAIL", out.getvalue())
+
+    def test_a_run_with_every_proof_entry_skipped_fails(self):
+        suite = {"recipes": [
+            {"name": "sign-in-mock-fresh", "sign_in": True, "accounts": "mock"},
+            {"name": "runner-step", "runner": "await_mock_relay"},
+            {"name": "proof-a", "accounts": "mock"},
+            {"name": "proof-b"},
+        ]}
+        skipped = [
+            {"name": "sign-in-mock-fresh", "status": "skipped"},
+            {"name": "proof-a", "status": "skipped"},
+            {"name": "proof-b", "status": "skipped"},
+        ]
+        self.assertTrue(E2E.run_proved_nothing(skipped, suite))
+        one_ran = skipped + [{"name": "proof-b", "status": "pass"}]
+        self.assertFalse(E2E.run_proved_nothing(
+            [{"name": "proof-b", "status": "pass"}] + skipped[:2], suite))
+        self.assertFalse(E2E.run_proved_nothing(one_ran, suite))
+        failed_counts_as_proven = [{"name": "proof-a", "status": "fail"}]
+        self.assertFalse(E2E.run_proved_nothing(failed_counts_as_proven, suite))
+        no_proof_entries = [{"name": "sign-in-mock-fresh", "status": "pass"}]
+        self.assertFalse(E2E.run_proved_nothing(no_proof_entries, suite))
+        self.assertTrue(E2E.run_proved_nothing(skipped, suite, only=["proof-a"]))
 
     def test_suite_level_accounts_mode_values_validate(self):
         with tempfile.TemporaryDirectory() as folder:
