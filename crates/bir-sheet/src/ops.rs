@@ -107,8 +107,8 @@ pub struct TextSpacing {
 
 /// `x` and `baseline_y` are the run's untransformed text coordinates. Apply
 /// `matrix` to that point and to the glyph advance/scale when painting.
-/// `w`/`h` are the field content box (`0` for an unclipped caption), and
-/// `align` names the edge or centre of that box `x` anchors.
+/// `w`/`h` are the field content box (`0` for an unclipped caption). `x` is
+/// already the anchor `align` names: the left edge, centre or right edge.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TextOp {
     pub face: String,
@@ -128,7 +128,11 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
     Op::Text(TextOp {
         face: text.face.clone(),
         size: text.size,
-        x: text.x,
+        x: match text.align {
+            TextAlign::Left => text.x,
+            TextAlign::Center => text.x + text.w / 2.0,
+            TextAlign::Right => text.x + text.w,
+        },
         baseline_y: text.y + text.origin[1],
         w: text.w,
         h: text.h,

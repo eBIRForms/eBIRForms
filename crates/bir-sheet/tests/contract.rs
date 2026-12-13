@@ -197,7 +197,7 @@ fn tiny_sheet_lays_out_to_known_ops() {
     };
     assert_eq!(value.text, "JUANA");
     assert_eq!(value.size, 7.5);
-    assert_eq!((value.x, value.baseline_y), (41.0, 56.0));
+    assert_eq!((value.x, value.baseline_y), (90.0, 56.0));
 }
 
 #[test]
