@@ -307,9 +307,9 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { path: string };
+export function screen_form_print(form_code: string, draft: object): void;
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): void;
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
@@ -17157,8 +17157,11 @@ mod tests {
             vec!["1601C".into(), json(open["draft"].clone())],
         )
         .unwrap();
+        assert!(printed.is_null(), "no deleted preview path is returned");
+        let paths = crate::hooks::take_default_print_preview_paths();
+        assert_eq!(paths.len(), 1, "{paths:?}");
         assert!(
-            !std::path::PathBuf::from(printed["path"].as_str().unwrap()).exists(),
+            !paths[0].exists(),
             "the preview source is deleted once read"
         );
         let html = captured_preview_html();
@@ -17876,24 +17879,32 @@ mod tests {
                 continue;
             }
             let shown = sample(code);
-            let path = call(
+            let printed = call(
                 "screen_form_print_sample",
                 vec![code.into(), json(shown["draft"].clone()), json(json!({}))],
             )
             .unwrap_or_else(|error| panic!("{code} previews as a sample: {error}"));
-            let path = path["path"].as_str().expect("a preview path");
             assert!(
-                !std::path::Path::new(path).exists(),
-                "{code}: the filled preview is deleted once read: {path}"
+                printed.is_null(),
+                "{code}: no deleted preview path is returned"
+            );
+            let paths = crate::hooks::take_default_print_preview_paths();
+            assert_eq!(paths.len(), 1, "{code}: {paths:?}");
+            let path = paths[0].as_path();
+            assert!(
+                !path.exists(),
+                "{code}: the filled preview is deleted once read: {}",
+                path.display()
             );
             assert_eq!(
-                std::path::Path::new(path).parent(),
+                path.parent(),
                 Some(
                     bir_core::platform::data_dir()
                         .join(bir_core::rooms::PREVIEWS_DIR)
                         .as_path()
                 ),
-                "{code}: the preview is in the app's previews folder: {path}"
+                "{code}: the preview is in the app's previews folder: {}",
+                path.display()
             );
             assert_eq!(
                 stored(),

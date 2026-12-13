@@ -565,7 +565,6 @@ export type {
   TaxDeadline,
   ImportResult,
   ExportResult,
-  PrintPreview,
   BackgroundJob,
   JobLogTail,
   AccountConfirmationRow,

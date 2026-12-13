@@ -114,6 +114,8 @@ pub trait Hooks: Send + Sync + 'static {
 
     /// Open (or refresh) the print preview for `key` on the file at `path`.
     fn print_preview_request(&self, _path: PathBuf, _title: String, key: String) {
+        #[cfg(test)]
+        DEFAULT_PREVIEW_PATHS.with(|paths| paths.borrow_mut().push(_path));
         DEFAULT_LIVE_KEYS.with(|keys| keys.borrow_mut().insert(key));
     }
     /// Whether a preview for `key` is open and follows edits.
@@ -213,12 +215,21 @@ thread_local! {
     /// The keys the default stand-in was handed as live updates, newest last.
     #[cfg(test)]
     static DEFAULT_LIVE_UPDATES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// The transient source paths the default stand-in was asked to read.
+    #[cfg(test)]
+    static DEFAULT_PREVIEW_PATHS: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Drain the default stand-in's live-update keys (tests only).
 #[cfg(test)]
 pub(crate) fn take_default_print_preview_updates() -> Vec<String> {
     DEFAULT_LIVE_UPDATES.with(|updates| std::mem::take(&mut *updates.borrow_mut()))
+}
+
+/// Drain the default stand-in's preview source paths (tests only).
+#[cfg(test)]
+pub(crate) fn take_default_print_preview_paths() -> Vec<PathBuf> {
+    DEFAULT_PREVIEW_PATHS.with(|paths| std::mem::take(&mut *paths.borrow_mut()))
 }
 
 struct NoHooks;
