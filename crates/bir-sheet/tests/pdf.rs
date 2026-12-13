@@ -6,6 +6,10 @@ use lopdf::Document;
 use serde_json::json;
 
 fn text_pdf(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool) -> Vec<u8> {
+    text_pdf_at(anchor, align, weight, italic, 120.0)
+}
+
+fn text_pdf_at(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool, x: f64) -> Vec<u8> {
     let align = match align {
         TextAlign::Left => "left",
         TextAlign::Center => "center",
@@ -24,7 +28,8 @@ fn text_pdf(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool) -> 
         "size": 10.0,
         "weight": weight,
         "italic": italic,
-        "x": 120.0,
+        "x": x,
+        "box_x": 20.0,
         "box_y": 40.0,
         "anchor_y": 50.0,
         "anchor": anchor,
@@ -174,6 +179,7 @@ fn clip_is_explicit_in_the_pdf_content_stream() {
         "weight": 400,
         "italic": false,
         "x": 120.0,
+        "box_x": 20.0,
         "box_y": 40.0,
         "anchor_y": 50.0,
         "anchor": "baseline",
@@ -200,4 +206,20 @@ fn clip_is_explicit_in_the_pdf_content_stream() {
         !unclipped_content.contains("W\nn"),
         "clip=false leaves the run unclipped even with a positive box"
     );
+}
+
+#[test]
+fn clip_box_x_is_the_left_edge_for_left_center_and_right() {
+    for (align, x) in [
+        (TextAlign::Left, 20.0),
+        (TextAlign::Center, 120.0),
+        (TextAlign::Right, 220.0),
+    ] {
+        let clipped = text_pdf_at(TextAnchor::Baseline, align, 400, false, x);
+        let (_, content) = content_and_document(&clipped);
+        assert!(
+            content.contains("20 801.89 m 220 801.89 l"),
+            "{align:?} clips at [box_x, box_y, w, h], not at the alignment anchor: {content:?}"
+        );
+    }
 }

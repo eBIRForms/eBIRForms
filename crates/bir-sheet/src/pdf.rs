@@ -654,11 +654,7 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<(S
 }
 
 pub(crate) fn horizontal_box_left(op: &crate::TextOp) -> f64 {
-    match op.align {
-        TextAlign::Left | TextAlign::Justify => op.x,
-        TextAlign::Center => op.x - op.w / 2.0,
-        TextAlign::Right => op.x - op.w,
-    }
+    op.box_x
 }
 
 pub(crate) fn vertical_box_top(op: &crate::TextOp) -> f64 {
