@@ -30,7 +30,7 @@ use windows::Win32::UI::Controls::Dialogs::{
 };
 use windows::core::{HSTRING, PCWSTR, w};
 
-use bir_sheet::PageOps;
+use bir_sheet::{PageOps, SAFETY_PT};
 use bir_sheet::raster::rasterize_page_band;
 
 /// A cooperative cancellation handle shared with the printing thread.
@@ -146,17 +146,32 @@ fn page_dimensions_px(page: &PageOps, dpi: f64) -> (u32, u32) {
     )
 }
 
-/// The page's placement in printer-device pixels relative to the printable origin. The lane-C raster is made at
-/// device resolution, so there is no output scaling here: the physical paper edge is the negative hard-margin
-/// offset, and clipping the sheet's blank safety edge is intentional.
+/// The page's placement in printer-device pixels relative to the printable origin. At scale 1.0 the physical paper
+/// edge is the negative hard-margin offset. If the hard margins would cut into the sheet contract's safety-inset
+/// content box, the whole page is rasterized smaller (never post-raster scaled) and centred on the physical page.
 pub(crate) fn placement_for(metrics: PrinterMetrics, page: &PageOps, dpi: f64) -> Placement {
-    let (width, height) = page_dimensions_px(page, dpi);
+    let scale_pt = dpi / 72.0;
+    let content_width = ((page.size_pt[0] - 2.0 * SAFETY_PT).max(1.0) * scale_pt).max(1.0);
+    let content_height = ((page.size_pt[1] - 2.0 * SAFETY_PT).max(1.0) * scale_pt).max(1.0);
+    let scale = (f64::from(metrics.printable_width) / content_width)
+        .min(f64::from(metrics.printable_height) / content_height)
+        .min(1.0);
+    let width = (page.size_pt[0] * scale_pt * scale).ceil().max(1.0) as i32;
+    let height = (page.size_pt[1] * scale_pt * scale).ceil().max(1.0) as i32;
+    let (x, y) = if scale < 1.0 {
+        (
+            ((metrics.physical_width - width) as f64 / 2.0).floor() as i32 - metrics.offset_x,
+            ((metrics.physical_height - height) as f64 / 2.0).floor() as i32 - metrics.offset_y,
+        )
+    } else {
+        (-metrics.offset_x, -metrics.offset_y)
+    };
     Placement {
-        x: -metrics.offset_x,
-        y: -metrics.offset_y,
-        width: width as i32,
-        height: height as i32,
-        scale: 1.0,
+        x,
+        y,
+        width,
+        height,
+        scale,
     }
 }
 
@@ -440,12 +455,13 @@ pub fn print_to(
         }
         let page = &pages[index];
         let placement = placement_for(metrics, page, raster_dpi);
+        let page_dpi = raster_dpi * placement.scale;
         // SAFETY: the DC is inside a started document.
         if unsafe { StartPage(dc.0) } <= 0 {
             result = Err(format!("A page could not start on {printer}."));
             break;
         }
-        match write_page(dc.0, page, raster_dpi, &placement, &settings.cancel) {
+        match write_page(dc.0, page, page_dpi, &placement, &settings.cancel) {
             Ok(bands) => {
                 report.bands += bands;
                 report.placements.push(placement);
@@ -643,6 +659,31 @@ mod tests {
         assert_eq!(fit.height, 7016);
         assert_eq!(fit.scale, 1.0);
         assert_eq!((fit.x, fit.y), (-40, -30));
+    }
+
+    #[test]
+    fn zero_margin_devices_keep_the_full_page_at_scale_one() {
+        let fit = placement_for(metrics(), &a4_page(), 600.0);
+        assert_eq!(fit.scale, 1.0);
+        assert_eq!((fit.x, fit.y), (0, 0));
+        assert_eq!((fit.width, fit.height), (4961, 7016));
+    }
+
+    #[test]
+    fn half_inch_hard_margins_shrink_the_raster_and_centre_it_on_the_paper() {
+        let mut hard_margin = metrics();
+        hard_margin.printable_width = 4361;
+        hard_margin.printable_height = 6416;
+        hard_margin.offset_x = 300;
+        hard_margin.offset_y = 300;
+        let fit = placement_for(hard_margin, &a4_page(), 600.0);
+        assert!((fit.scale - 0.9096787651230706).abs() < 0.0000000001);
+        assert_eq!((fit.width, fit.height), (4513, 6383));
+        assert_eq!((fit.x, fit.y), (-76, 16));
+        assert_eq!(
+            page_dimensions_px(&a4_page(), 600.0 * fit.scale),
+            (fit.width as u32, fit.height as u32)
+        );
     }
 
     #[test]
