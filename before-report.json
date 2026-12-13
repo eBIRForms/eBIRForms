@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-2307-before-suite",
+ "target": "windows",
+ "started": "20261213-102749",
+ "out": "%USERPROFILE%\\proof-logs\\zip1151\\b4base-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "bbd8515e",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "skipped",
+   "ms": 0,
+   "note": "needs --accounts mock",
+   "file": null
+  },
+  {
+   "name": "setup-2307",
+   "status": "pass",
+   "ms": 244,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-2307",
+   "status": "pass",
+   "ms": 132674,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2307-fill-windows.json"
+  },
+  {
+   "name": "sheet-2307",
+   "status": "pass",
+   "ms": 4402,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-2307-sheet-open.json"
+  }
+ ]
+}
