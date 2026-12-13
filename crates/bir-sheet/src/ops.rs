@@ -201,10 +201,13 @@ pub struct TextSpacing {
 /// stay in untransformed source points. `pivot` is the absolute source-frame
 /// transform pivot, recorded so consumers can audit the folded matrix.
 ///
-/// Positive `w` and `h` are a clipping content box in the untransformed
-/// source frame: glyphs outside it are clipped after horizontal alignment and
-/// wrapping, then the clip is transformed with the run. Width and height are
-/// either positive together or zero together; zero means an unclipped caption.
+/// Positive `w` and `h` are the horizontal-alignment and layout box in the
+/// untransformed source frame. When `clip` is true, glyphs outside that box are
+/// clipped after horizontal alignment and wrapping, then the clip is
+/// transformed with the run. `box_y` is the box's untransformed top, carried
+/// separately from `anchor_y` so baseline-anchored boxed text can still be
+/// clipped. Width and height are either positive together or zero together; a
+/// zero box is valid only for unclipped captions.
 /// `line_height` zero means the face's natural line height. `wrap` controls
 /// whether lines wrap inside the content box before any fill-side shrinking;
 /// `Justify` justifies every wrapped line except the last to that box width.
@@ -216,6 +219,7 @@ pub struct TextOp {
     pub weight: u16,
     pub italic: bool,
     pub x: f64,
+    pub box_y: f64,
     pub anchor_y: f64,
     pub anchor: TextAnchor,
     pub pivot: [f64; 2],
@@ -226,6 +230,7 @@ pub struct TextOp {
     pub spacing: TextSpacing,
     pub line_height: f64,
     pub wrap: bool,
+    pub clip: bool,
     pub colour: String,
     pub text: String,
 }
@@ -241,6 +246,7 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
             TextAlign::Center => text.x + text.w / 2.0,
             TextAlign::Right => text.x + text.w,
         },
+        box_y: text.y,
         anchor_y: text.anchor_y,
         anchor: text.anchor,
         pivot: [text.x + text.pivot[0], text.y + text.pivot[1]],
@@ -254,6 +260,7 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
         },
         line_height: text.line_height,
         wrap: text.wrap,
+        clip: text.clip,
         colour: text.colour.clone(),
         text: text.text.clone(),
     })

@@ -315,7 +315,8 @@
         "size",
         "anchor",
         "anchor_y",
-        "pivot"
+        "pivot",
+        "clip"
       ],
       "properties": {
         "id": {
@@ -333,14 +334,17 @@
         },
         "w": {
           "type": "number",
-          "default": 0
+          "default": 0,
+          "minimum": 0
         },
         "h": {
           "type": "number",
-          "default": 0
+          "default": 0,
+          "minimum": 0
         },
         "face": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "size": {
           "type": "number",
@@ -408,6 +412,9 @@
           },
           "minItems": 2,
           "maxItems": 2
+        },
+        "clip": {
+          "type": "boolean"
         }
       }
     },
@@ -420,7 +427,8 @@
       ],
       "properties": {
         "face": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "size": {
           "type": "number",
@@ -512,8 +520,7 @@
         "x",
         "y",
         "w",
-        "h",
-        "input"
+        "h"
       ],
       "properties": {
         "index": {
@@ -558,7 +565,8 @@
       ],
       "properties": {
         "id": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "writer_key": {
           "type": "string",
@@ -739,7 +747,8 @@
       ],
       "properties": {
         "writer_key": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "html_ids": {
           "type": "array",
@@ -824,7 +833,8 @@
       ],
       "properties": {
         "writer_key": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "cells": {
           "type": "array",
@@ -858,7 +868,8 @@
       ],
       "properties": {
         "writer_key": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "html_ids": {
           "type": "array",
@@ -893,7 +904,8 @@
       ],
       "properties": {
         "writer_key": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "mm_html_id": {
           "type": "string"
@@ -933,7 +945,8 @@
       ],
       "properties": {
         "writer_key": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "html_ids": {
           "type": "array",
@@ -976,7 +989,8 @@
         "writer_keys": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "minItems": 1
         },
