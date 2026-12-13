@@ -428,7 +428,7 @@ fn arimo_em_width(c: char) -> f64 {
 
 /// The width of `text` in Arimo at `font_size` points, summed over the
 /// per-character advances.
-fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
+pub(crate) fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
     text.chars().map(arimo_em_width).sum::<f64>() * font_size
 }
 

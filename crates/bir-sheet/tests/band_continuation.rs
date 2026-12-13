@@ -120,6 +120,10 @@ fn band_continuation_1600wp_continues_sequence_numbers_7_to_10() {
     let mut fields = BTreeMap::new();
     fields.insert("derived:tin".into(), "00012345300000".into());
     fields.insert("frm1600WP:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    fields.insert("frm1600WP:AmendedReturn_1".into(), "true".into());
+    fields.insert("frm1600WP:AmendedReturn_2".into(), "false".into());
+    fields.insert("frm1600WP:AnyTaxHeld_1".into(), "true".into());
+    fields.insert("frm1600WP:AnyTaxHeld_2".into(), "false".into());
     for i in 1..=10 {
         if i <= 6 {
             fields.insert(format!("derived:sched_seq{i}"), i.to_string());
@@ -143,6 +147,33 @@ fn band_continuation_1600wp_continues_sequence_numbers_7_to_10() {
         output.fallback_schedules.is_empty(),
         "unexpected plain fallback"
     );
+    let identity = output.strips[0]
+        .captions
+        .iter()
+        .find(|caption| caption.id.ends_with("-identity"))
+        .expect("fallback taxpayer identity strip");
+    assert!(identity.text.contains("TIN: 000-123-453-00000"));
+    assert!(identity.text.contains("Taxpayer: JUANA SANTOS"));
+    for (box_id, expected) in [("p1c5", "X"), ("p1c6", ""), ("p1c8", "X"), ("p1c9", "")] {
+        let cell = output.strips[0]
+            .cells
+            .iter()
+            .find(|cell| cell.cell.id.ends_with(box_id))
+            .expect("copied checkbox cell");
+        assert_eq!(
+            cell.runs
+                .iter()
+                .map(|run| run.text.text.as_str())
+                .collect::<String>(),
+            expected,
+            "checkbox {box_id} must print only its checked glyph"
+        );
+        assert!(
+            cell.runs
+                .iter()
+                .all(|run| run.text.align == TextAlign::Center)
+        );
+    }
     let text = output
         .strips
         .iter()
@@ -454,4 +485,16 @@ fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
     );
     assert!(text.contains("999999999999999"), "{text}");
     assert!(text.contains("99"), "{text}");
+    let description = output.strips[0]
+        .cells
+        .iter()
+        .flat_map(|cell| cell.runs.iter().map(move |run| (cell, run)))
+        .find(|(_, run)| run.text.text.starts_with("EXTREMELY LONG DOCUMENTARY"))
+        .expect("overwide description run");
+    assert_eq!(description.1.text.align, TextAlign::Left);
+    assert!(description.1.text.x >= description.0.cell.x);
+    assert!(
+        description.1.text.x + description.1.text.w <= description.0.cell.x + description.0.cell.w,
+        "overwide run box escapes its cell"
+    );
 }

@@ -421,6 +421,23 @@ fn cell_writer_key(data: &SheetData, html_id: &str) -> Option<String> {
     None
 }
 
+fn xbox_join_for_cell<'a>(data: &'a SheetData, cell: &CellData) -> Option<&'a XboxJoin> {
+    data.writer_cells.xbox_joins.iter().find(|join| {
+        join.html_ids.iter().any(|id| {
+            id == &cell.id
+                || cell.inputs.iter().any(|input| input.id == *id)
+                || cell
+                    .comb_slots
+                    .iter()
+                    .any(|slot| slot.input.as_ref().is_some_and(|input| input.id == *id))
+        })
+    })
+}
+
+fn writer_is_checked(value: &str) -> bool {
+    matches!(value.trim(), "true" | "TRUE" | "1" | "Y" | "y" | "X" | "x")
+}
+
 fn match_schedule_to_bands<'a>(
     data: &'a SheetData,
     sched: &OverflowSchedule,
@@ -834,12 +851,27 @@ fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCel
                     .and_then(|slot| slot.input.as_ref())
                     .or_else(|| cell.inputs.first()),
             ) {
-                let x = slot.x;
-                let y = slot.y;
+                let x = cell.x + 2.0;
+                let y = cell.y + 0.75;
+                let w = (cell.w - 3.0).max(1.0);
+                let h = (cell.h - 1.5).max(1.0);
+                let fitting_room = (cell.w - 4.0).max(1.0);
+                let width_at_style_size =
+                    crate::continuation::arimo_width_pt(value, input.style.size)
+                        + input.style.letter_spacing * value.chars().count() as f64;
+                let size = if width_at_style_size > fitting_room && width_at_style_size > 0.0 {
+                    ((input.style.size * fitting_room / width_at_style_size) * 100.0).floor()
+                        / 100.0
+                } else {
+                    input.style.size
+                };
+                let mut text = input_text_data(&cell, input, value.to_string(), x, y, w, h);
+                text.align = TextAlign::Left;
+                text.size = size;
                 runs.push(FilledTextRun {
                     input_id: Some(input.id.clone()),
                     slot_index: Some(slot.index),
-                    text: input_text_data(&cell, input, value.to_string(), x, y, slot.w, slot.h),
+                    text,
                 });
             }
         } else {
@@ -870,10 +902,10 @@ fn filled_cell(cell: CellData, value: &str, right_align_comb: bool) -> FilledCel
     } else if !value.is_empty()
         && let Some(input) = cell.inputs.first()
     {
-        let x = cell.x + input.inset[0];
-        let y = cell.y + input.inset[1];
-        let w = (cell.w - input.inset[0] - input.inset[2]).max(0.0);
-        let h = (cell.h - input.inset[1] - input.inset[3]).max(0.0);
+        let x = cell.x + input.inset[3];
+        let y = cell.y + input.inset[0];
+        let w = (cell.w - input.inset[3] - input.inset[1]).max(0.0);
+        let h = (cell.h - input.inset[0] - input.inset[2]).max(0.0);
         runs.push(FilledTextRun {
             input_id: Some(input.id.clone()),
             slot_index: None,
@@ -1115,6 +1147,102 @@ fn header_ranges(
     ranges
 }
 
+fn copied_header_has_identity(page: &FormPageData, header_bottom_y: f64) -> bool {
+    page.captions.iter().any(|text| {
+        text.y < header_bottom_y - 1.0
+            && (text.text.trim().eq_ignore_ascii_case("TIN")
+                || text.text.contains("Taxpayer")
+                || text.text.contains("Donor")
+                || text.text.contains("Decedent"))
+    })
+}
+
+fn identity_caption(id: String, value: String, x: f64, y: f64, w: f64) -> TextData {
+    let size = 7.5;
+    let line_height = size * 1.2;
+    TextData {
+        id,
+        text: value,
+        x,
+        y,
+        w,
+        h: line_height,
+        face: "Arimo".to_string(),
+        size,
+        weight: 700,
+        italic: false,
+        colour: "#000000".to_string(),
+        align: TextAlign::Left,
+        anchor: TextAnchor::Baseline,
+        anchor_y: crate::model::baseline_y_for_middle("Arimo", size, y + line_height / 2.0),
+        pivot: [w / 2.0, line_height / 2.0],
+        transform: IDENTITY_MATRIX,
+        letter_spacing: 0.0,
+        word_spacing: 0.0,
+        line_height,
+        wrap: false,
+        clip: false,
+    }
+}
+
+fn emit_identity_strip(
+    strip: &mut FlowStrip,
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    cursor_y: f64,
+) -> f64 {
+    let meta = crate::continuation::extract_header_meta_pub(&data.slug, fields);
+    let strip_y = cursor_y;
+    let strip_h = 15.0;
+    let strip_x = 22.0;
+    let strip_w = strip.width - 44.0;
+    strip.rules.push(RuleData::Rect(RectRule {
+        x: strip_x,
+        y: strip_y,
+        w: strip_w,
+        h: strip_h,
+        fill: "#e6e6e6".to_string(),
+        stroke: String::new(),
+        stroke_width: 0.0,
+        matrix: IDENTITY_MATRIX,
+    }));
+    for (x, y, w, h) in [
+        (strip_x, strip_y, strip_w, 0.75),
+        (strip_x, strip_y + strip_h - 0.75, strip_w, 0.75),
+        (strip_x, strip_y, 0.75, strip_h),
+        (strip_x + strip_w - 0.75, strip_y, 0.75, strip_h),
+    ] {
+        strip.rules.push(RuleData::Rect(RectRule {
+            x,
+            y,
+            w,
+            h,
+            fill: "#000000".to_string(),
+            stroke: String::new(),
+            stroke_width: 0.0,
+            matrix: IDENTITY_MATRIX,
+        }));
+    }
+    let mut parts = Vec::new();
+    if !meta.tin.is_empty() {
+        parts.push(format!("TIN: {}", meta.tin));
+    }
+    if !meta.taxpayer_name.is_empty() {
+        parts.push(format!("Taxpayer: {}", meta.taxpayer_name));
+    }
+    if !meta.period.is_empty() {
+        parts.push(format!("Period: {}", meta.period));
+    }
+    strip.captions.push(identity_caption(
+        format!("{}-identity", strip.id),
+        parts.join("   |   "),
+        strip_x + 4.0,
+        strip_y + 3.0,
+        strip_w - 8.0,
+    ));
+    strip_y + strip_h + 6.0
+}
+
 fn copy_header(
     strip: &mut FlowStrip,
     data: &SheetData,
@@ -1142,13 +1270,31 @@ fn copy_header(
             continue;
         }
         let cloned = clone_cell(cell, format!("{}-band-header-{}", strip.id, cell.id), 0.0);
-        let key = if cell.writer_key.is_empty() {
-            cell_writer_key(data, &cell.id).unwrap_or_default()
+        let xbox = xbox_join_for_cell(data, cell);
+        let value = if let Some(join) = xbox {
+            let checked = fields
+                .get(&join.writer_key)
+                .is_some_and(|value| writer_is_checked(value));
+            if checked {
+                "X".to_string()
+            } else {
+                String::new()
+            }
         } else {
-            cell.writer_key.clone()
+            let key = if cell.writer_key.is_empty() {
+                cell_writer_key(data, &cell.id).unwrap_or_default()
+            } else {
+                cell.writer_key.clone()
+            };
+            fields.get(&key).cloned().unwrap_or_default()
         };
-        let value = fields.get(&key).cloned().unwrap_or_default();
-        strip.cells.push(filled_cell(cloned, &value, false));
+        let mut filled = filled_cell(cloned, &value, false);
+        if xbox.is_some() {
+            for run in &mut filled.runs {
+                run.text.align = TextAlign::Center;
+            }
+        }
+        strip.cells.push(filled);
     }
 }
 
@@ -1375,7 +1521,10 @@ fn render_band_schedule_strips(
     let first_band_y = plan.bands[0].band.row_y.first().copied().unwrap_or(160.0);
     let header_bottom_y = detect_page_header_bottom(page, first_band_y);
     let ranges = header_ranges(page, header_bottom_y, &plan.bands);
-    let usable_height = page.height - PAGE_BOTTOM_MARGIN_PT - (header_bottom_y + 6.0);
+    let header_has_identity = copied_header_has_identity(page, header_bottom_y);
+    let identity_height = if header_has_identity { 0.0 } else { 21.0 };
+    let usable_height =
+        page.height - PAGE_BOTTOM_MARGIN_PT - (header_bottom_y + 6.0 + identity_height);
     let fixed_headers_height: f64 = ranges
         .iter()
         .map(|(top, bottom)| (bottom - top).max(0.0) + SECTION_GAP_PT)
@@ -1419,6 +1568,9 @@ fn render_band_schedule_strips(
         };
         copy_header(&mut strip, data, page, fields, header_bottom_y);
         let mut cursor_y = header_bottom_y + 6.0;
+        if !header_has_identity {
+            cursor_y = emit_identity_strip(&mut strip, data, fields, cursor_y);
+        }
         for (band_index, (matched, (header_top, header_bottom))) in
             plan.bands.iter().zip(&ranges).enumerate()
         {
