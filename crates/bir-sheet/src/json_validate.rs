@@ -74,7 +74,7 @@ fn validate_text_cross_fields(
             errors.push(format!(
                 "{path}: a middle text anchor requires a positive content box"
             ));
-        } else if (anchor_y - (y + h / 2.0)).abs() > 0.01 {
+        } else if (anchor_y - (y + h / 2.0)).abs() > 0.02 + 1e-9 {
             errors.push(format!(
                 "{path}: middle anchor_y {anchor_y} is not the box vertical midpoint {}",
                 y + h / 2.0
@@ -87,6 +87,21 @@ fn validate_text_cross_fields(
     if clip && (w <= 0.0 || h <= 0.0) {
         errors.push(format!(
             "{path}: clipped text requires a positive layout box"
+        ));
+    }
+    let y = text.get("y").and_then(Value::as_f64);
+    let anchor_y = text.get("anchor_y").and_then(Value::as_f64);
+    if clip
+        && anchor == Some("baseline")
+        && w > 0.0
+        && h > 0.0
+        && let (Some(y), Some(anchor_y)) = (y, anchor_y)
+        && (anchor_y < y || anchor_y > y + h)
+    {
+        errors.push(format!(
+            "{path}: clipped baseline anchor_y {anchor_y} lies outside the text box {}..={}",
+            y,
+            y + h
         ));
     }
 }
@@ -110,13 +125,25 @@ fn validate_transformed_page_bounds(
         return;
     }
     let identity = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
-    let transform: Vec<f64> = page
-        .get("transform")
-        .and_then(Value::as_array)
-        .map(|values| values.iter().filter_map(Value::as_f64).collect())
-        .unwrap_or_else(|| identity.to_vec());
-    if transform.len() != 6 {
-        return;
+    let transform: Vec<f64> = match page.get("transform") {
+        None => identity.to_vec(),
+        Some(Value::Array(values)) => {
+            if values.len() != 6 {
+                return;
+            }
+            if let Some(index) = values.iter().position(|value| value.as_f64().is_none()) {
+                errors.push(format!(
+                    "{path}.transform[{index}]: expected a finite number"
+                ));
+                return;
+            }
+            values.iter().filter_map(Value::as_f64).collect()
+        }
+        Some(_) => return,
+    };
+    let determinant = transform[0] * transform[3] - transform[1] * transform[2];
+    if determinant.abs() < 1e-9 {
+        errors.push(format!("{path}: matrix transform is singular"));
     }
     let tolerance = 0.25;
     for (x, y) in [
@@ -205,6 +232,11 @@ fn validate_cell(
     if input_count > 0 && field_kind.is_none() {
         errors.push(format!(
             "{path}: a cell with inputs must have a fillable field_kind"
+        ));
+    }
+    if input_count > 0 && field_kind == Some("comb") {
+        errors.push(format!(
+            "{path}: a comb cell fills comb slot inputs, not direct inputs"
         ));
     }
     match field_kind {

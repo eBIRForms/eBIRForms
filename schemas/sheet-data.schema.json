@@ -87,7 +87,31 @@
             "$ref": "#/$defs/page"
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "flow": {
+                "const": true
+              }
+            },
+            "required": [
+              "flow"
+            ]
+          },
+          "then": {
+            "properties": {
+              "content_bottom": {
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "content_bottom"
+            ]
+          }
+        }
+      ]
     },
     "page": {
       "type": "object",
@@ -416,7 +440,143 @@
         "clip": {
           "type": "boolean"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "w": {
+                "const": 0
+              }
+            },
+            "required": [
+              "w"
+            ]
+          },
+          "then": {
+            "properties": {
+              "h": {
+                "const": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "h": {
+                "const": 0
+              }
+            },
+            "required": [
+              "h"
+            ]
+          },
+          "then": {
+            "properties": {
+              "w": {
+                "const": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "w": {
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "w"
+            ]
+          },
+          "then": {
+            "properties": {
+              "h": {
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "h"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "h": {
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "h"
+            ]
+          },
+          "then": {
+            "properties": {
+              "w": {
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "w"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clip": {
+                "const": true
+              }
+            },
+            "required": [
+              "clip"
+            ]
+          },
+          "then": {
+            "properties": {
+              "w": {
+                "exclusiveMinimum": 0
+              },
+              "h": {
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "w",
+              "h"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "anchor": {
+                "const": "middle"
+              }
+            },
+            "required": [
+              "anchor"
+            ]
+          },
+          "then": {
+            "properties": {
+              "w": {
+                "exclusiveMinimum": 0
+              },
+              "h": {
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "w",
+              "h"
+            ]
+          }
+        }
+      ]
     },
     "inputStyle": {
       "type": "object",
@@ -669,7 +829,40 @@
           },
           "default": []
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "field_kind": {
+                "const": "comb"
+              }
+            },
+            "required": [
+              "field_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "comb": {
+                "type": "object"
+              },
+              "comb_slots": {
+                "type": "array",
+                "minItems": 1
+              },
+              "inputs": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "comb",
+              "comb_slots"
+            ]
+          }
+        }
+      ]
     },
     "writerCells": {
       "type": "object",
@@ -753,7 +946,7 @@
         "html_ids": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/targetId"
           },
           "minItems": 1
         },
@@ -788,19 +981,27 @@
       ],
       "properties": {
         "peso_html_id": {
-          "type": "string"
+          "$ref": "#/$defs/targetId"
         },
         "cent_html_id": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/targetId"
+            },
+            {
+              "type": "null"
+            }
           ],
           "default": null
         },
         "decimal_html_id": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/targetId"
+            },
+            {
+              "type": "null"
+            }
           ],
           "default": null
         },
@@ -874,7 +1075,7 @@
         "html_ids": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/targetId"
           },
           "minItems": 1
         },
@@ -908,17 +1109,21 @@
           "minLength": 1
         },
         "mm_html_id": {
-          "type": "string"
+          "$ref": "#/$defs/targetId"
         },
         "dd_html_id": {
-          "type": [
-            "string",
-            "null"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/targetId"
+            },
+            {
+              "type": "null"
+            }
           ],
           "default": null
         },
         "yyyy_html_id": {
-          "type": "string"
+          "$ref": "#/$defs/targetId"
         },
         "printed": {
           "type": [
@@ -951,7 +1156,7 @@
         "html_ids": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/targetId"
           },
           "minItems": 1
         },
@@ -1008,12 +1213,17 @@
       ],
       "properties": {
         "html_id": {
-          "type": "string"
+          "$ref": "#/$defs/targetId"
         },
         "reason": {
           "type": "string"
         }
       }
+    },
+    "targetId": {
+      "type": "string",
+      "minLength": 1
     }
-  }
+  },
+  "$comment": "Serde validation still owns rules JSON Schema cannot express here: target-id existence, duplicate ids and writer keys, comb count/order/pitch agreement, comb geometry without a comb field_kind, content_bottom <= paper height, transformed page bounds, singular transforms, Middle anchor_y equality, clipped baseline anchor_y containment, and overlay page indices. JSON Schema default annotations do not instantiate missing members; these conditionals explicitly mirror serde's zero defaults for omitted w/h members."
 }

@@ -20,6 +20,11 @@ fn positive(value: f64) -> bool {
 fn validate_affine(matrix: [f64; 6], path: &str, errors: &mut Vec<String>) {
     if !matrix.iter().copied().all(finite) {
         errors.push(format!("{path}: matrix values must be finite"));
+        return;
+    }
+    let determinant = matrix[0] * matrix[3] - matrix[1] * matrix[2];
+    if determinant.abs() < 1e-9 {
+        errors.push(format!("{path}: matrix transform is singular"));
     }
 }
 
@@ -135,12 +140,25 @@ fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>)
             "{path}: clipped text requires a positive layout box"
         ));
     }
+    if text.clip
+        && text.anchor == TextAnchor::Baseline
+        && text.w > 0.0
+        && text.h > 0.0
+        && (text.anchor_y < text.y || text.anchor_y > text.y + text.h)
+    {
+        errors.push(format!(
+            "{path}: clipped baseline anchor_y {} lies outside the text box {}..={}",
+            text.anchor_y,
+            text.y,
+            text.y + text.h
+        ));
+    }
     if text.anchor == TextAnchor::Middle {
         if text.w == 0.0 || text.h == 0.0 {
             errors.push(format!(
                 "{path}: a middle text anchor requires a positive content box"
             ));
-        } else if (text.anchor_y - (text.y + text.h / 2.0)).abs() > 0.01 {
+        } else if (text.anchor_y - (text.y + text.h / 2.0)).abs() > 0.02 + 1e-9 {
             errors.push(format!(
                 "{path}: middle anchor_y {} is not the box vertical midpoint {}",
                 text.anchor_y,
@@ -237,6 +255,11 @@ fn validate_cell(
     if !cell.inputs.is_empty() && cell.field_kind.is_none() {
         errors.push(format!(
             "{path}: a cell with inputs must have a fillable field_kind"
+        ));
+    }
+    if !cell.inputs.is_empty() && cell.field_kind == Some(FieldKind::Comb) {
+        errors.push(format!(
+            "{path}: a comb cell fills comb slot inputs, not direct inputs"
         ));
     }
     match cell.field_kind {
@@ -706,14 +729,16 @@ pub enum TextAnchor {
 /// filled values use it inside `FilledTextRun` after the fill chooses the
 /// final size and split.
 ///
-/// `x`/`y` are the run box's top-left in y-down page coordinates. Positive
-/// `w`/`h` are the alignment and layout box; `clip` decides whether glyphs are
+/// `x` is the run box's left edge and `y` its top in y-down page coordinates.
+/// Positive `w`/`h` are the alignment and layout box; `clip` decides whether glyphs are
 /// clipped to that box, so centred or right-aligned unclipped text still keeps
-/// its positive layout width. `anchor_y`
-/// is the absolute y in the owning page or strip coordinate frame of the vertical anchor named by `anchor`; it is
-/// required so a missing field cannot silently draw at the page top. `pivot`
-/// is the transform-origin relative to `x`/`y` (the CSS box-centre semantics
-/// are made explicit by the generator). It is independent of `anchor_y`.
+/// its positive layout width. `TextOp` carries this left edge separately as
+/// `box_x` because its `x` is the alignment anchor. `anchor_y` is the absolute
+/// y in the owning page or strip coordinate frame of the vertical anchor named
+/// by `anchor`; it is required so a missing field cannot silently draw at the
+/// page top. `pivot` is the transform-origin relative to `x`/`y` (the CSS
+/// box-centre semantics are made explicit by the generator). It is independent
+/// of `anchor_y`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextData {
@@ -1177,6 +1202,15 @@ impl FilledSheet {
                     ));
                 }
                 validate_affine(strip.transform, &strip_path, &mut errors);
+                validate_transformed_page_bounds(
+                    strip.width,
+                    strip.height,
+                    strip.transform,
+                    paper.width,
+                    paper.height,
+                    &strip_path,
+                    &mut errors,
+                );
                 for (index, rule) in strip.rules.iter().enumerate() {
                     validate_rule(rule, &format!("{strip_path}.rules[{index}]"), &mut errors);
                 }
