@@ -58,6 +58,8 @@ struct ProfileSeed {
     birth_date: Option<NaiveDate>,
     line_of_business: Option<String>,
     facts: BranchFacts,
+    /// The row's Buwiz address exactly as the account gives it, or none.
+    confirmation_email: Option<String>,
 }
 
 fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
@@ -72,6 +74,7 @@ fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
         birth_date: details.birth_date,
         line_of_business: details.line_of_business,
         facts: details.facts,
+        confirmation_email: row.confirmation_email.clone(),
     })
 }
 
@@ -81,6 +84,9 @@ pub struct AccountProfileSyncReport {
     pub branches_created: usize,
     pub branches_renamed: usize,
     pub branches_type_confirmed: usize,
+    /// Branches whose stored Buwiz address this read wrote or cleared. Counted
+    /// in the change total: a screen holding the old address must reload.
+    pub confirmation_emails_changed: usize,
     pub branches_unchanged: usize,
     pub rows_skipped: usize,
 }
@@ -107,6 +113,7 @@ fn profile_json(
         "zip_code": seed.facts.zip_code,
         "phone": seed.facts.phone,
         "email": seed.facts.email,
+        "confirmation_email": seed.confirmation_email,
         "default_form_type": "",
         "taxpayer_type": taxpayer_type,
         "birth_date": seed.birth_date,
@@ -240,8 +247,9 @@ fn write_server_owned_facts(
     root: &str,
     registered_name: &str,
     branch_names: &BTreeMap<String, String>,
+    branch_emails: &BTreeMap<String, Option<String>>,
     type_decision: &ServerTypeDecision,
-) -> Result<(usize, usize, usize), DbError> {
+) -> Result<(usize, usize, usize, usize), DbError> {
     let rows: Vec<(String, String)> = conn
         .prepare(
             "SELECT tin, data_json FROM profiles
@@ -252,6 +260,7 @@ fn write_server_owned_facts(
     let mut renamed = 0;
     let mut unchanged = 0;
     let mut type_confirmed = 0;
+    let mut emails_changed = 0;
     let encoded_type = &type_decision.encoded_type;
     let apply_server_type = type_decision.apply;
     for (tin, data_json) in rows {
@@ -291,6 +300,27 @@ fn write_server_owned_facts(
                 changed = true;
             }
         }
+        // The row's Buwiz address, set or cleared on this successful read
+        // exactly as the account gives it; rows of branches the list does not
+        // carry keep what they have.
+        if let Some(branch_code) = branch_code.as_deref()
+            && let Some(email) = branch_emails.get(branch_code)
+        {
+            let written = object
+                .get("confirmation_email")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            if written.as_deref() != email.as_deref() {
+                match email {
+                    Some(email) => {
+                        object.insert("confirmation_email".into(), Value::from(email.clone()))
+                    }
+                    None => object.remove("confirmation_email"),
+                };
+                emails_changed += 1;
+                changed = true;
+            }
+        }
         if changed {
             conn.execute(
                 "UPDATE profiles SET data_json = ?2 WHERE tin = ?1",
@@ -318,7 +348,7 @@ fn write_server_owned_facts(
             params![root, type_name],
         )?;
     }
-    Ok((renamed, unchanged, type_confirmed))
+    Ok((renamed, unchanged, type_confirmed, emails_changed))
 }
 
 /// Apply the account's `include=all` rows to this open room only. A row that
@@ -432,10 +462,21 @@ pub fn sync_account_profiles(
                     .map(|seed| (row.key.branch().to_owned(), seed.registered_name.clone()))
             })
             .collect();
-        let (renamed, _, type_confirmed) =
-            write_server_owned_facts(&tx, &root, &registered_name, &branch_names, &type_decision)?;
+        let branch_emails: BTreeMap<String, Option<String>> = branches
+            .values()
+            .map(|row| (row.key.branch().to_owned(), row.confirmation_email.clone()))
+            .collect();
+        let (renamed, _, type_confirmed, emails_changed) = write_server_owned_facts(
+            &tx,
+            &root,
+            &registered_name,
+            &branch_names,
+            &branch_emails,
+            &type_decision,
+        )?;
         report.branches_renamed += renamed;
         report.branches_type_confirmed += type_confirmed;
+        report.confirmation_emails_changed += emails_changed;
 
         // A8: the details of every row merge three-way against what this
         // device last agreed with the account; a write the merge cannot
@@ -444,6 +485,43 @@ pub fn sync_account_profiles(
         // and never queue a write.
         let branch_rows: Vec<&AccountTin> = branches.values().copied().collect();
         crate::account_details_sync::merge_rows_for_root(&tx, &branch_rows)?;
+    }
+
+    // `include=all` is the complete list. A stored profile whose key the read
+    // does not carry lost its lent Buwiz address with the row: the TIN was
+    // removed, revoked or contested away, or its share ended. Clear the
+    // address so no new draft or queue re-resolve sends to it; the profile
+    // itself and the person's own email stay exactly as they are. Only a
+    // successful read reaches here — a failed or cached one changes nothing.
+    let carried: BTreeSet<String> = rows
+        .iter()
+        .filter(|row| seed_of(row).is_some())
+        .map(|row| format!("{}{}", row.key.root(), row.key.branch()))
+        .collect();
+    let stored: Vec<(String, String)> = tx
+        .prepare("SELECT tin, data_json FROM profiles WHERE length(tin) >= 9")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    for (tin, data_json) in stored {
+        let (Some(root), Some(branch)) = (tin.get(..9), normalized_stored_code(&tin)) else {
+            continue;
+        };
+        if carried.contains(&format!("{root}{branch}")) {
+            continue;
+        }
+        let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
+            continue;
+        };
+        let Some(object) = data.as_object_mut() else {
+            continue;
+        };
+        if object.remove("confirmation_email").is_some() {
+            tx.execute(
+                "UPDATE profiles SET data_json = ?2 WHERE tin = ?1",
+                params![tin, serde_json::to_string(&data)?],
+            )?;
+            report.confirmation_emails_changed += 1;
+        }
     }
     tx.commit()?;
     Ok(report)
@@ -473,7 +551,176 @@ mod tests {
             details: None,
             details_version: None,
             details_updated_at: None,
+            confirmation_email: None,
         }
+    }
+
+    fn row_with_email(
+        root: &str,
+        branch: &str,
+        name: &str,
+        confirmation_email: Option<&str>,
+    ) -> AccountTin {
+        let mut row = row(root, branch, name);
+        row.confirmation_email = confirmation_email.map(str::to_owned);
+        row
+    }
+
+    #[test]
+    fn the_rows_buwiz_address_is_written_and_cleared_with_the_read() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        // A successful read that carries the address writes it onto the branch's profile.
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(
+            profile.confirmation_email.as_deref(),
+            Some("123456789@buwiz.com")
+        );
+        assert_eq!(profile.confirmation_email(), "123456789@buwiz.com");
+        // The account stopping to return it clears it; the profile's own email stays.
+        let rows = vec![row("123456789", "00000", "Juan Dela Cruz")];
+        sync_account_profiles(&db, &rows).unwrap();
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+        assert_eq!(profile.confirmation_email(), profile.email);
+    }
+
+    #[test]
+    fn a_row_the_list_stops_carrying_loses_its_address_and_the_persons_email_is_never_touched() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![
+            row_with_email(
+                "123456789",
+                "00000",
+                "Juan Dela Cruz",
+                Some("123456789@buwiz.com"),
+            ),
+            row_with_email(
+                "223456789",
+                "00000",
+                "Maria Santos",
+                Some("223456789@buwiz.com"),
+            ),
+        ];
+        sync_account_profiles(&db, &rows).unwrap();
+        // Give the dropped profile its own typed email before the read that
+        // drops its row: the profile and the email survive the clear.
+        db.conn
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.email', 'maria@example.test') WHERE tin = '22345678900000'",
+                [],
+            )
+            .unwrap();
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        let report = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(report.confirmation_emails_changed, 1);
+        let dropped = db.get_profile("22345678900000").unwrap().unwrap();
+        assert_eq!(dropped.confirmation_email, None);
+        assert_eq!(dropped.email, "maria@example.test");
+        assert_eq!(dropped.full_name, "Maria Santos");
+        // The carried row keeps its address untouched.
+        let kept = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(
+            kept.confirmation_email.as_deref(),
+            Some("123456789@buwiz.com")
+        );
+    }
+
+    #[test]
+    fn an_approved_row_that_disappears_clears_the_address_and_the_next_draft_takes_the_own_email() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        db.conn
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.email', 'juan@example.test') WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+        // The next successful read carries nothing: the TIN was removed.
+        let report = sync_account_profiles(&db, &[]).unwrap();
+        assert_eq!(report.confirmation_emails_changed, 1);
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+        // The draft's lent address re-resolves to the profile's own email.
+        assert_eq!(
+            profile.reresolve_confirmation_email("123456789@buwiz.com"),
+            "juan@example.test"
+        );
+    }
+
+    #[test]
+    fn a_legacy_key_on_a_carried_row_holds_its_address_and_a_second_read_changes_nothing() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        // A profile stored under a legacy 12-digit key (branch 000, not
+        // zero-padded) is the carried head office as much as the 14-digit one.
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        db.conn
+            .execute(
+                "UPDATE profiles SET tin = '123456789000' WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+        sync_account_profiles(&db, &rows).unwrap();
+        let profile = db.get_profile("123456789000").unwrap().unwrap();
+        assert_eq!(
+            profile.confirmation_email.as_deref(),
+            Some("123456789@buwiz.com"),
+            "the address the loop wrote must survive the sweep"
+        );
+        let second = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(
+            second.confirmation_emails_changed, 0,
+            "an identical second read changes nothing"
+        );
+    }
+
+    #[test]
+    fn a_carried_row_the_seed_skips_loses_its_stored_address() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        // The next read carries the same row, but with an empty registered
+        // name: the seed skips it, the per-root loop never applies it, and
+        // its stale address must not survive.
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "",
+            Some("123456789@buwiz.com"),
+        )];
+        let report = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(report.rows_skipped, 1);
+        assert_eq!(report.confirmation_emails_changed, 1);
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
     }
 
     #[test]

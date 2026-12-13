@@ -276,6 +276,12 @@ export function cloud_account_session_opened(): null;
 export function cloud_account_session_closed(): null;
 /** Counts server-ended sign-ins whose close ran in this process; the shell compares generations so the gate returns on every platform. */
 export function cloud_account_server_ended_notice(): number;
+/** Counts server-ended sign-ins after the end is known but before the room closes. Reading it under a watcher key is that shell watch's heartbeat for the bounded pre-close save wait. */
+export function cloud_account_server_ending_notice(watcher: string): number;
+/** The shell finished its non-blurring pre-close save for exactly one server-ending generation. */
+export function cloud_account_server_ending_save_done(watcher: string, generation: number): null;
+/** The shell's server-ending watch unmounted: its watcher registration goes with it. */
+export function cloud_account_server_ending_unwatch(watcher: string): null;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 
@@ -339,6 +345,8 @@ export interface Branch {
     code: string;
     name: string;
     is_head_office: boolean;
+    /** The TIN's Buwiz address the account gives for this branch's row: the BIR's confirmations arrive there. Read-only; null while the account carries none. */
+    confirmation_email: string | null;
     facts: BranchFacts;
     inherited: BranchFieldName[];
 }
@@ -824,6 +832,8 @@ export interface ScreenFormOpened {
     period: number;
     status: ScreenFormStatus;
     editable: boolean;
+    /** A certificate never filed with the BIR (2307): the page draws no queue or submit control. */
+    never_filed?: boolean;
     /** Missing profile context, decided by the form's own rules; advisory, not new Queue blocks. */
     profile_prerequisites?: ScreenFormProfilePrerequisite[];
     /** The period column the draft is stored under: pass it to queue and print. */
@@ -1032,9 +1042,9 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { path: string };
+export function screen_form_print(form_code: string, draft: object): { path: string; preview_key: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string; preview_key: string };
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */

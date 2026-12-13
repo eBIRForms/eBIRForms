@@ -1,0 +1,120 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1707-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "win",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "win"
+   ]
+  },
+  {
+   "id": "after-on",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "press-p2-stock",
+   "op": "press",
+   "target": "print-sheet-2",
+   "within": {
+    "x": 405,
+    "y": 427
+   },
+   "needs": [
+    "after-on"
+   ]
+  },
+  {
+   "id": "lit-p2-stock",
+   "op": "wait_until",
+   "target": "fp-row-frm1707:txtPg2P4Sch2NameOfCorpStock1-0-highlight",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-p2-stock"
+   ]
+  },
+  {
+   "id": "scroll-top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -1200,
+   "needs": [
+    "lit-p2-stock"
+   ]
+  },
+  {
+   "id": "settle-top",
+   "op": "wait",
+   "timeout_ms": 800,
+   "needs": [
+    "scroll-top"
+   ]
+  },
+  {
+   "id": "press-sheets",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 683,
+    "y": 166
+   },
+   "needs": [
+    "settle-top"
+   ]
+  },
+  {
+   "id": "lit-sheets",
+   "op": "wait_until",
+   "target": "fp-highlight-0:3",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-sheets"
+   ]
+  },
+  {
+   "id": "press-taxbase",
+   "op": "press",
+   "target": "print-sheet-1",
+   "within": {
+    "x": 582,
+    "y": 468
+   },
+   "needs": [
+    "lit-sheets"
+   ]
+  },
+  {
+   "id": "lit-taxbase",
+   "op": "wait_until",
+   "target": "fp-highlight-2:0",
+   "timeout_ms": 4000,
+   "screenshot": true,
+   "needs": [
+    "press-taxbase"
+   ]
+  },
+  {
+   "id": "guide-off",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "lit-taxbase"
+   ]
+  }
+ ]
+}

@@ -507,7 +507,7 @@ impl Form1600PtDraft {
             zip_code: profile.zip_code.clone().into(),
             contact_number: profile.phone.clone().into(),
             agent_category: None,
-            email: profile.email.clone().into(),
+            email: profile.confirmation_email().to_owned().into(),
             tax_relief: false,
             tax_relief_specify: String::new(),
             line_of_business: profile.line_of_business.clone(),
@@ -1210,6 +1210,9 @@ impl QueueableForm for Form1600PtDraft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

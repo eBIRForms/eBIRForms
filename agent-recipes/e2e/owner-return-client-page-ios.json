@@ -1,5 +1,6 @@
 {
   "v": 1,
+  "accounts": "mock",
   "description": "On the phone, the owner locks the app from a client session, opens Client sign-in on the lock page, goes back to the owner PIN page with Back to owner PIN, and the owner's PIN opens the owner's Home with the owner's rows. The client-page control sits in its own sign_in recipe because the recipe checker allows sign-in-screen controls only there.",
   "params": {
     "tin": "12345678800000",

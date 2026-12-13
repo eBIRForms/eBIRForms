@@ -1,5 +1,6 @@
 {
  "v": 1,
+ "accounts": "mock",
  "description": "#1043 macOS mock-account proof: client hand-off is enabled, a second taxpayer signs in with its invented client PIN, and the owner returns. One correct owner PIN must clear the client record and open the owner room directly; on main this same recipe stops at the Wrong PIN state.",
  "params": {
   "tin": "12345678800000",

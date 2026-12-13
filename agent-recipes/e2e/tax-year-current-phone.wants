@@ -1,0 +1,21 @@
+# Phone variant of tax-year.wants for a flow that has already selected the taxpayer it means to file for: unlike
+# tax-year-narrow.wants it does not search for $name, so it cannot switch back to the person's own taxpayer after a
+# synced test TIN was selected. The rest is the narrow tax-year path: no forms-search typing, because the software
+# keyboard covers the forms list on a phone; the Quarterly frequency chip filters without raising it.
+click tp-tabs-forms
+wait_until tp-add-year-select-trigger --timeout-ms 5000
+click tp-add-year-select-trigger
+wait_until tp-add-year-select-opt-$year --timeout-ms 5000
+click tp-add-year-select-opt-$year
+wait_until tp-add-year-add --timeout-ms 5000
+click tp-add-year-add
+wait_until tp-years-$year --timeout-ms 5000
+wait_until tp-forms-edit --timeout-ms 5000
+click tp-forms-edit
+wait_until tp-forms-freq-Quarterly --timeout-ms 5000
+click tp-forms-freq-Quarterly
+wait_until tp-form-2551Q --timeout-ms 5000
+click tp-form-2551Q
+click tp-forms-save
+wait_until tp-forms-save --absent --timeout-ms 5000
+wait_until tp-form-2551Q --timeout-ms 5000 --screenshot

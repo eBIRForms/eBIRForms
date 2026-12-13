@@ -3244,6 +3244,25 @@ fn list_queued() -> HostResult {
     })
 }
 
+/// Re-resolve a queueing return's confirmation email against the current
+/// profile. A drafted email that IS the TIN root's Buwiz address was
+/// profile-derived and follows the row: the profile's own email once the
+/// account no longer carries the address. A typed email is never overwritten.
+fn reresolve_queue_email(
+    db: &bir_core::db::Database,
+    tin: &str,
+    year: u16,
+    email: &mut String,
+) -> Result<(), HostError> {
+    if let Some(profile) = db
+        .get_profile_for_year(tin, year)
+        .map_err(|error| HostError::new(error.to_string()))?
+    {
+        *email = profile.reresolve_confirmation_email(email);
+    }
+    Ok(())
+}
+
 /// Move a saved draft into the queue. Generic forms go through
 /// `QueueableKind` + `save_queued_queueable`; the two engine-guarded forms
 /// use their dedicated transition + persistence, mirroring the shell form screens.
@@ -3252,6 +3271,11 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
     let form_code = arguments.string(1)?.to_owned();
     let year = arguments.integer(2)? as u16;
     let quarter = optional_quarter(arguments, 3)?;
+    if bir_core::forms::never_filed(&form_code) {
+        return Err(HostError::new(
+            bir_core::forms::form_2307::NEVER_FILED_REASON,
+        ));
+    }
     if !bir_core::forms::can_queue_for_submission(&form_code) {
         return Err(HostError::new(format!(
             "{form_code} cannot be queued for submission yet"
@@ -3276,6 +3300,7 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     // Validate (`filing_errors`).
                     let _ = draft.reconcile_with_effective_profile(&profile);
                 }
+                reresolve_queue_email(db, &tin, year, &mut draft.email)?;
                 // A tax fact not set that changes what it files (decision 3).
                 crate::screen_form_module::refuse_unset_facts_of(db, "2551Q", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
@@ -3297,6 +3322,7 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     .get_1601c_draft(&tin, year, month)
                     .map_err(|error| HostError::new(error.to_string()))?
                     .ok_or_else(|| HostError::new("No saved 1601C draft for that period"))?;
+                reresolve_queue_email(db, &tin, year, &mut draft.email_address)?;
                 crate::screen_form_module::refuse_unset_facts_of(db, "1601C", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
                     HostError::new(
@@ -3321,6 +3347,14 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                         .ok_or_else(|| {
                             HostError::new(format!("No saved {form_code} draft for that period"))
                         })?;
+                    {
+                        let current = draft.submission_email().to_owned();
+                        let mut resolved = current.clone();
+                        reresolve_queue_email(db, &tin, year, &mut resolved)?;
+                        if resolved != current {
+                            *draft.submission_email_mut() = resolved;
+                        }
+                    }
                     crate::screen_form_module::refuse_unset_facts_of(db, &form_code, &draft)?;
                     draft
                         .queue(bir_core::filing_queue::QueueAuthSource::Gui)
@@ -3351,6 +3385,11 @@ fn cancel_queued(arguments: &gpui_shell::HostArguments) -> HostResult {
     let form_code = arguments.string(1)?.to_owned();
     let year = arguments.integer(2)? as u16;
     let quarter = optional_quarter(arguments, 3)?;
+    if bir_core::forms::never_filed(&form_code) {
+        return Err(HostError::new(
+            bir_core::forms::form_2307::NEVER_FILED_REASON,
+        ));
+    }
     let cancelled = with_database(|db| {
         let result: Result<(), HostError> = (|| match form_code.as_str() {
             "2551Q" => crate::screen_form_module::out_of_line(|| {
@@ -3691,7 +3730,7 @@ pub(crate) fn job_log_tail() -> HostResult {
 }
 
 /// The frozen print-sheet slug each form's painted `PRINT_SLUG` names.
-pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
+pub fn print_slug_for(form_code: &str) -> Option<&'static str> {
     Some(match form_code {
         "0605" => "0605-1999",
         "0619E" => "0619e-2018",
@@ -3731,6 +3770,7 @@ pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
         "2200P" => "2200p-2020",
         "2200S" => "2200s-2018",
         "2200T" => "2200t-2020",
+        "2307" => "2307-2018",
         "2550M" => "2550m-2007",
         "2550Q" => "2550q-2024",
         "2551Q" => "2551q-2018",
@@ -4086,8 +4126,9 @@ fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Resul
     options.open(path)?.write_all(bytes)
 }
 
-/// `{ path }`. The file is transient: the host reads it synchronously and this
-/// function removes anything still left when the host returns.
+/// `{ path, preview_key }`. The file is transient: the host reads it synchronously and this
+/// function removes anything still left when the host returns. The privacy-safe key lets the
+/// form page recognize the preview window it just opened without putting taxpayer identity in it.
 pub(crate) fn open_print_preview(
     slug: &str,
     form_code: &str,
@@ -4115,7 +4156,12 @@ pub(crate) fn open_print_preview(
     // form number only: a taxpayer's name stays inside the sheet, never in a
     // window or print string that can reach a log.
     let title = print_preview_title(form_code);
-    crate::hooks::hooks().print_preview_request(path.clone(), title, preview_key.to_string());
+    crate::hooks::hooks().print_preview_request(
+        path.clone(),
+        title,
+        preview_key.to_string(),
+        form_code,
+    );
     if let Err(error) = std::fs::remove_file(&path)
         && error.kind() != std::io::ErrorKind::NotFound
     {
@@ -4123,6 +4169,7 @@ pub(crate) fn open_print_preview(
     }
     Ok(HostObject::new()
         .field("path", path.display().to_string())
+        .field("preview_key", preview_key)
         .into())
 }
 
@@ -6635,6 +6682,42 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    /// 2307 is a certificate handed to the payee and never filed with the BIR:
+    /// every filing entry point a form code can reach refuses it with the
+    /// certificate's own reason, never the "not yet" wording of the other forms.
+    #[test]
+    fn every_filing_entry_point_refuses_2307_with_the_certificate_reason() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let host = module();
+        let reason = bir_core::forms::form_2307::NEVER_FILED_REASON;
+        for (name, arguments) in [
+            (
+                "queue_form_draft",
+                args(vec![
+                    s("12345678800000"),
+                    s("2307"),
+                    HostValue::Number(2026.0),
+                    HostValue::Number(1.0),
+                ]),
+            ),
+            (
+                "cancel_queued",
+                args(vec![
+                    s("12345678800000"),
+                    s("2307"),
+                    HostValue::Number(2026.0),
+                    HostValue::Number(1.0),
+                ]),
+            ),
+        ] {
+            let error = host.call(name, &arguments).unwrap_err();
+            assert_eq!(error.message(), reason, "{name}");
+        }
     }
 
     /// An amendment is a new send generation even when its filename is the original's.

@@ -1,0 +1,59 @@
+{
+ "suite": "canvas-2000ot-suite",
+ "target": "macos",
+ "started": "20261211-171149",
+ "out": "~/BuwizNsh/evidence/e2e/macos-20261211-171149",
+ "cli_version": "0.5.0",
+ "app_commit": "24f53526",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2000ot",
+   "status": "pass",
+   "ms": 222,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "fill-2000ot",
+   "status": "pass",
+   "ms": 137086,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2000ot-fill.json"
+  },
+  {
+   "name": "sheet-2000ot",
+   "status": "pass",
+   "ms": 4125,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2000ot-sheet.json"
+  },
+  {
+   "name": "guide-2000ot",
+   "status": "pass",
+   "ms": 24041,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2000ot-guide.json"
+  }
+ ]
+}

@@ -331,6 +331,7 @@ mod tests {
 
     fn sample_draft() -> Form2551QDraft {
         let profile = TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Uriah Galang".into(),
             tin: Tin {
