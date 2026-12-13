@@ -1910,9 +1910,7 @@ fn finish_sent_queueable<F: QueueableForm>(
                     &notice_body,
                 );
                 if !skip_email_poll {
-                    if crate::confirmations::feed_path_submission_filename(&submitted_file)
-                        && !session_source.is_relay()
-                    {
+                    if crate::confirmations::feed_path_submission_filename(&submitted_file) {
                         schedule_account_confirmation_poll(&db_guard);
                     } else {
                         let (month, quarter) = match draft.filing_period() {
@@ -2513,9 +2511,7 @@ fn finish_sent_2551q(
                 );
                 if skip_email_poll {
                     info!("Cron: 2551Q dry-run PUT succeeded; skipping IMAP poll (source=dry-run)");
-                } else if crate::confirmations::feed_path_submission_filename(&filename)
-                    && !session_source.is_relay()
-                {
+                } else if crate::confirmations::feed_path_submission_filename(&filename) {
                     schedule_account_confirmation_poll(&db_guard);
                 } else {
                     schedule_email_poll(
@@ -3380,9 +3376,7 @@ fn finish_sent_1601c(
                 );
                 if skip_email_poll {
                     info!("Cron: 1601C dry-run PUT succeeded; skipping IMAP poll (source=dry-run)");
-                } else if crate::confirmations::feed_path_submission_filename(&submitted_file)
-                    && !session_source.is_relay()
-                {
+                } else if crate::confirmations::feed_path_submission_filename(&submitted_file) {
                     schedule_account_confirmation_poll(&db_guard);
                 } else {
                     schedule_email_poll(

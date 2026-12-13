@@ -8,7 +8,7 @@ use crate::db::{Claim2551QSubmissionResult, Database, DbError};
 use crate::forms::FilingStatus;
 use crate::forms::form_2551q::Form2551QDraft;
 
-/// Stage one already-sent, non-dry-run relay 2551Q for a feed recipe. The caller first queues a
+/// Stage one already-sent, non-dry-run feed-path 2551Q for a feed recipe. The caller first queues a
 /// valid return through the ordinary draft path. This fixture claims that exact queue generation,
 /// marks the network PUT started, finishes it through the worker's compare-and-swap path, and
 /// stores the relay evidence the worker would have stored after a verified send.
@@ -55,7 +55,7 @@ pub fn stage_submitted_2551q_for_test(
     }
     let mut finished = draft;
     finished.transition_to_submitted(filename, false);
-    finished.submitted_via_relay = true;
+    finished.submitted_via_relay = false;
     finished.relay_receipt = Some(relay_receipt);
     finished.relay_ticket_jti = Some(relay_ticket_jti);
     db.finish_claimed_2551q_submission(&finished, &token)?;
