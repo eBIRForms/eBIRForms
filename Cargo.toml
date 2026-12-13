@@ -10,6 +10,7 @@ members = [
     "crates/bir-rules",
     "crates/bir-rules-codegen",
     "crates/bir-rules-platform",
+    "crates/bir-sheet",
     "crates/bir-submit",
 ]
 
