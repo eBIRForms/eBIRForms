@@ -535,3 +535,15 @@ fn truncated_entries_produce_plain_pages_even_without_row_overflow() {
     assert!(text.contains("Registered Name"));
     assert!(text.contains("VERY LONG REGISTERED NAME FOR TEST"));
 }
+
+#[test]
+fn form_2550m_header_period_includes_the_filing_month() {
+    let fields = BTreeMap::from([
+        ("frm2550m:RtnYear".to_string(), "06".to_string()),
+        ("frm2550m:txtYear".to_string(), "2026".to_string()),
+    ]);
+    assert_eq!(
+        extract_header_meta_pub("2550m-2007", &fields).period,
+        "06/2026"
+    );
+}

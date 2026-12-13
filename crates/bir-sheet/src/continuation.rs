@@ -3041,6 +3041,7 @@ fn extract_return_period(
             "txtMonth1",
             "txtMonth",
             "rtnMonth",
+            "RtnYear",
         ],
     )
     .filter(|v| is_valid_date_part(v));
