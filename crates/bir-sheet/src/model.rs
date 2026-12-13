@@ -732,6 +732,18 @@ pub enum TextAnchor {
     Middle,
 }
 
+/// The alphabetic baseline corresponding to a middle-anchored run in one of
+/// the frozen print faces. The factors are the hhea ascent/descent metrics of
+/// the committed Arimo and Tinos fonts; the HTML canvas path used the same
+/// centre-of-line-box contract.
+pub(crate) fn baseline_y_for_middle(face: &str, size: f64, middle_y: f64) -> f64 {
+    let (ascent, descent, units) = match face {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    };
+    middle_y + size * (ascent - descent) / (2.0 * units)
+}
+
 /// A resolved text run in form-page points. Captions use this statically;
 /// filled values use it inside `FilledTextRun` after the fill chooses the
 /// final size and split.

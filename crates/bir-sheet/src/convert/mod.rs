@@ -323,17 +323,6 @@ fn legacy_rule(rule: &RuleData) -> sheetdoc::Rule {
     }
 }
 
-/// Half the ascent-minus-descent gap of the frozen print fonts, in points.
-/// The HTML canvas path centred the em box at `mid_y`; this is the resulting
-/// alphabetic baseline offset stated in the sheetdoc contract notes.
-fn baseline_delta(face: &str, size: f64) -> f64 {
-    let (ascent, descent, units) = match face {
-        "Tinos" => (1825.0, 443.0, 2048.0),
-        _ => (1854.0, 434.0, 2048.0),
-    };
-    size * (ascent - descent) / (2.0 * units)
-}
-
 fn text_data(text: &sheetdoc::Text) -> TextData {
     TextData {
         id: text.id.clone(),
@@ -353,7 +342,7 @@ fn text_data(text: &sheetdoc::Text) -> TextData {
             _ => TextAlign::Left,
         },
         anchor: TextAnchor::Baseline,
-        anchor_y: text.mid_y + baseline_delta(&text.family, text.size),
+        anchor_y: crate::model::baseline_y_for_middle(&text.family, text.size, text.mid_y),
         pivot: text.origin,
         transform: text.transform,
         letter_spacing: text.letter_spacing,

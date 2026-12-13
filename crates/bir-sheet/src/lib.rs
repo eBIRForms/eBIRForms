@@ -10,21 +10,30 @@
 //! it consumes `PageOps`; canvas-like targets normally use the contract's
 //! coordinates unchanged.
 
+pub mod band_continuation;
 pub mod bands;
+pub mod continuation;
 pub mod derived;
 mod error;
 pub mod fill;
+pub mod flow;
 mod json_validate;
 mod metrics;
 mod model;
 mod ops;
 pub mod validate;
 
+#[cfg(test)]
+mod p2b_safety_tests;
+
 #[cfg(feature = "convert")]
 pub mod convert;
 
+pub use band_continuation::*;
+pub use continuation::*;
 pub use error::SheetDataError;
 pub use fill::fill as fill_sheet;
+pub use flow::*;
 pub use model::*;
 pub use ops::*;
 pub use validate::*;
