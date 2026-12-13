@@ -53,6 +53,57 @@ fn text_pdf_at(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool, 
     write_pdf(&[page], &mut Fonts::default()).expect("write_pdf")
 }
 
+fn a4_test_page() -> PageOps {
+    PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: Vec::new(),
+    }
+}
+
+fn inherited_page_value<'a>(
+    document: &'a Document,
+    mut object_id: lopdf::ObjectId,
+    key: &[u8],
+) -> Option<&'a lopdf::Object> {
+    for _ in 0..64 {
+        let dictionary = document.get_dictionary(object_id).ok()?;
+        if let Ok(value) = dictionary.get(key) {
+            return Some(value);
+        }
+        object_id = dictionary.get(b"Parent").ok()?.as_reference().ok()?;
+    }
+    None
+}
+
+fn object_number(document: &Document, object: &lopdf::Object) -> Option<f64> {
+    match object {
+        lopdf::Object::Integer(value) => Some(*value as f64),
+        lopdf::Object::Real(value) => Some(f64::from(*value)),
+        lopdf::Object::Reference(reference) => {
+            object_number(document, document.get_object(*reference).ok()?)
+        }
+        _ => None,
+    }
+}
+
+fn media_box(document: &Document, page_id: lopdf::ObjectId) -> [f64; 4] {
+    let object = inherited_page_value(document, page_id, b"MediaBox").expect("inherited MediaBox");
+    let object = match object {
+        lopdf::Object::Reference(reference) => {
+            document.get_object(*reference).expect("MediaBox object")
+        }
+        object => object,
+    };
+    let array = object.as_array().expect("MediaBox array");
+    assert_eq!(array.len(), 4, "MediaBox coordinate count");
+    let mut coordinates = [0.0; 4];
+    for (index, coordinate) in array.iter().enumerate() {
+        coordinates[index] =
+            object_number(document, coordinate).expect("numeric MediaBox coordinate");
+    }
+    coordinates
+}
+
 fn content_and_document(bytes: &[u8]) -> (Document, String) {
     let document = Document::load_mem(bytes).expect("native PDF parses");
     let (_, page_id) = document.get_pages().into_iter().next().expect("one page");
@@ -93,6 +144,30 @@ fn the_native_pdf_is_a_pdf_with_one_exact_a4_page() {
         bytes.windows(6).any(|w| w == b"841.89"),
         "the A4 media box height is in the bytes"
     );
+}
+
+#[test]
+fn every_page_media_box_is_exact_a4_within_pdf_rounding() {
+    let bytes = write_pdf(
+        &[a4_test_page(), a4_test_page(), a4_test_page()],
+        &mut Fonts::default(),
+    )
+    .expect("write_pdf");
+    let document = Document::load_mem(&bytes).expect("native PDF parses");
+    assert_eq!(document.get_pages().len(), 3);
+    for (_, page_id) in document.get_pages() {
+        let coordinates = media_box(&document, page_id);
+        let width = coordinates[2] - coordinates[0];
+        let height = coordinates[3] - coordinates[1];
+        assert!(
+            (width - 595.28).abs() <= 0.01,
+            "MediaBox width {width} in {coordinates:?}"
+        );
+        assert!(
+            (height - 841.89).abs() <= 0.01,
+            "MediaBox height {height} in {coordinates:?}"
+        );
+    }
 }
 
 #[test]
