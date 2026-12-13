@@ -2540,7 +2540,7 @@ mod linux_print {
             dialog.set_page_setup(&page_setup());
             let answer_once = answer.clone();
             dialog.connect_response(move |dialog, response| {
-                if response != gtk::ResponseType::Accept {
+                if response != gtk::ResponseType::Ok {
                     dialog.close();
                     return answer_once(Ok(false));
                 }
