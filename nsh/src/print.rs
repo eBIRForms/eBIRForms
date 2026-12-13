@@ -1506,13 +1506,21 @@ fn attach_html_values(
                 let mut found = false;
                 for cell in &mut filled_page.cells {
                     let direct = cell.cell.inputs.iter().any(|input| input.id == input_id);
-                    let slot = cell.cell.comb_slots.iter().find_map(|slot| {
-                        slot.input
-                            .as_ref()
-                            .filter(|input| input.id == input_id)
-                            .map(|_| slot.index)
-                    });
-                    if direct || slot.is_some() {
+                    // A generated overflow rectangle names its owning cell rather than one
+                    // input inside it. It is one complete run over that cell, not one comb slot.
+                    let owner = cell.cell.id == input_id
+                        && (!cell.cell.inputs.is_empty() || !cell.cell.comb_slots.is_empty());
+                    let slot = if owner {
+                        None
+                    } else {
+                        cell.cell.comb_slots.iter().find_map(|slot| {
+                            slot.input
+                                .as_ref()
+                                .filter(|input| input.id == input_id)
+                                .map(|_| slot.index)
+                        })
+                    };
+                    if direct || owner || slot.is_some() {
                         cell.runs.push(bir_sheet::FilledTextRun {
                             input_id: Some(input_id.clone()),
                             slot_index: slot,
@@ -4450,6 +4458,28 @@ mod tests {
         let parsed = crate::sheetdoc::parse_with_writers(&html, &Default::default());
         let error = attach_html_values(&mut filled, parsed).expect_err("missing page refuses");
         assert!(error.contains("has no such page"), "{error}");
+    }
+
+    #[test]
+    fn attach_html_values_uses_a_generated_overflow_rectangle_owner_cell() {
+        let html = bir_print::print_html::staticize(
+            r##"<html><head></head><body><div class="page page-1" style="width:595.28pt;height:841.89pt"><div id="p1c57" class="c f" data-cell-kind="field" data-field-kind="text" data-field-name="p1c57" style="left:438.46pt;top:433.75pt;width:71.52pt;height:13.68pt"><input type="text" class="fi" readonly value="10,000.00" style="font-size:7.50pt;text-align:right" data-overflow-of="p1c57"></div></div></body></html>"##,
+        );
+        let parsed = crate::sheetdoc::parse_with_writers(&html, &Default::default());
+        assert!(
+            parsed
+                .sheets
+                .iter()
+                .flat_map(|sheet| &sheet.pages)
+                .flat_map(|page| &page.fields)
+                .any(|field| field.id == "p1c57"),
+            "the overflow rectangle must resolve to its owning cell"
+        );
+        let data = bir_sheet::embedded_sheet("2307-2018").expect("embedded sheet");
+        let mut filled = bir_sheet::FilledSheet::empty(&data);
+        let (attached, expected) =
+            attach_html_values(&mut filled, parsed).expect("overflow owner attaches");
+        assert_eq!((attached, expected), (1, 1));
     }
 
     #[test]
