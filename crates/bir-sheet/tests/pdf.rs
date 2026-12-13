@@ -305,6 +305,38 @@ fn arimo_and_tinos_are_embedded_as_subset_fonts() {
 }
 
 #[test]
+fn black_circle_falls_back_to_an_embedded_symbols_font() {
+    let bytes = text_pdf_result_at(
+        TextAnchor::Baseline,
+        TextAlign::Left,
+        700,
+        false,
+        120.0,
+        "0\u{25cf}00",
+    )
+    .expect("the vendored fallback covers U+25CF");
+    let document = Document::load_mem(&bytes).expect("fallback PDF parses");
+    let font_files = document
+        .objects
+        .values()
+        .filter(|object| {
+            object.as_dict().is_ok_and(|dictionary| {
+                dictionary.has(b"FontFile2") || dictionary.has(b"FontFile3")
+            })
+        })
+        .count();
+    assert!(
+        font_files >= 2,
+        "primary and fallback font programs are embedded in the PDF"
+    );
+    let (_, content) = content_and_document(&bytes);
+    assert!(
+        content.matches("BT").count() >= 2,
+        "primary and fallback glyphs are painted as separate same-baseline runs: {content:?}"
+    );
+}
+
+#[test]
 fn a_missing_glyph_is_an_error_not_dropped_text() {
     let error = text_pdf_result_at(
         TextAnchor::Baseline,

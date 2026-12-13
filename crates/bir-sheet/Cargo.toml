@@ -21,6 +21,7 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+skrifa = "0.42"
 
 [dev-dependencies]
 jsonschema = { version = "=0.26.1", default-features = false }

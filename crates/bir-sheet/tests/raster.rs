@@ -154,3 +154,73 @@ fn clip_box_x_is_the_left_edge_for_left_center_and_right() {
         );
     }
 }
+
+#[test]
+fn zero_six_one_nine_e_decimal_dots_render_through_the_fallback_font() {
+    // 0619E uses small BLACK CIRCLE placeholders at the decimal point of each
+    // amount comb. These positions are the sheet's own decimal rows, with
+    // the sheet page transform applied in each op.
+    let rows = [
+        338.017265625,
+        356.017265625,
+        374.767265625,
+        403.267265625,
+        422.017265625,
+        440.017265625,
+        458.017265625,
+        476.767265625,
+        635.767265625,
+        654.517265625,
+        672.517265625,
+        701.017265625,
+    ];
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: rows
+            .iter()
+            .map(|anchor_y| {
+                op(json!({
+                    "type": "text", "face": "Arimo", "size": 5.04,
+                    "weight": 700, "italic": false, "x": 556.18, "box_x": 556.18,
+                    "box_y": anchor_y - 5.04, "anchor_y": anchor_y,
+                    "anchor": "baseline", "pivot": [0.0, 3.645], "w": 0.0, "h": 0.0,
+                    "align": "left", "matrix": [0.94, 0.0, 0.0, 0.94, 10.0, 10.0],
+                    "spacing": {"letter": 0.0, "word": 0.0},
+                    "line_height": 5.04, "wrap": false, "clip": false, "colour": "#000000",
+                    "text": "\u{25cf}",
+                }))
+            })
+            .collect(),
+    };
+    let dpi = 300.0;
+    let image = rasterize_page(&page, dpi).expect("fallback dot raster");
+    let pixels = image.rgba.as_chunks::<4>().0;
+    let px_per_pt = dpi / 72.0;
+    let mut total_ink = 0usize;
+    for anchor_y in rows {
+        let center_x = ((0.94 * 556.18 + 10.0) * px_per_pt).round() as i32;
+        let baseline_y = ((0.94 * anchor_y + 10.0) * px_per_pt).round() as i32;
+        let x0 = center_x - (3.0 * px_per_pt) as i32;
+        let x1 = center_x + (3.0 * px_per_pt) as i32;
+        let y0 = baseline_y - (4.0 * px_per_pt) as i32;
+        let y1 = baseline_y + (2.0 * px_per_pt) as i32;
+        let mut ink = 0usize;
+        for y in y0.max(0)..y1.min(image.height_px as i32) {
+            for x in x0.max(0)..x1.min(image.width_px as i32) {
+                let px = pixels[y as usize * image.width_px as usize + x as usize];
+                if px[..3].iter().any(|channel| *channel < 200) {
+                    ink += 1;
+                }
+            }
+        }
+        total_ink += ink;
+        assert!(
+            ink >= 20,
+            "the decimal dot at anchor_y {anchor_y} is visible, got {ink} dark pixels"
+        );
+    }
+    assert!(
+        total_ink >= 12 * 20,
+        "all twelve decimal dots are visible at print resolution, got {total_ink} dark pixels"
+    );
+}

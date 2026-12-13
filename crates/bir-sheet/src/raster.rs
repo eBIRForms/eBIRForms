@@ -17,8 +17,8 @@ use vello_cpu::{
 
 use crate::ops::{Op, PageOps};
 use crate::pdf::{
-    self, Face, Measure, decode_data_url, horizontal_box_left, lay_out, layout_text_lines,
-    spaced_width, vertical_box_top,
+    self, Face, GlyphFace, TextMeasure, decode_data_url, horizontal_box_left, lay_out,
+    layout_text_lines, spaced_width, vertical_box_top,
 };
 use crate::{TextAlign, TextAnchor};
 
@@ -332,14 +332,24 @@ fn draw_text(
         weight: op.weight,
         italic: op.italic,
     };
+    let fallback_face = pdf::Fonts::fallback_face(&face);
     if fonts.load(&face).is_none() {
         return Err(RasterError::Paint(format!(
             "font family {:?} is not vendored",
             op.face
         )));
     }
+    if fonts.load(&fallback_face).is_none() {
+        return Err(RasterError::Paint(
+            "the vendored fallback font is unavailable".to_owned(),
+        ));
+    }
     let loaded = fonts.faces.get(&face).expect("loaded face");
-    let Some(measure) = Measure::new(loaded, op.size as f32) else {
+    let fallback_loaded = fonts
+        .faces
+        .get(&fallback_face)
+        .expect("loaded fallback face");
+    let Some(measure) = TextMeasure::new(loaded, fallback_loaded, op.size as f32) else {
         return Err(RasterError::Paint(format!(
             "font metrics for {:?} are unavailable",
             op.face
@@ -365,8 +375,14 @@ fn draw_text(
     };
     context.set_paint(paint);
 
-    let font_data = FontData::new(Blob::new(loaded.font_ref_data.clone()), 0);
-    let coords: Vec<i16> = loaded
+    let primary_font_data = FontData::new(Blob::new(loaded.font_ref_data.clone()), 0);
+    let fallback_font_data = FontData::new(Blob::new(fallback_loaded.font_ref_data.clone()), 0);
+    let primary_coords: Vec<i16> = loaded
+        .normalized_coords
+        .iter()
+        .map(|coord| coord.to_bits())
+        .collect();
+    let fallback_coords: Vec<i16> = fallback_loaded
         .normalized_coords
         .iter()
         .map(|coord| coord.to_bits())
@@ -402,22 +418,40 @@ fn draw_text(
         };
         let laid_out = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing)
             .map_err(|error| RasterError::Paint(error.to_string()))?;
-        let mut glyphs = Vec::with_capacity(laid_out.len());
+        let mut positioned = Vec::with_capacity(laid_out.len());
         for glyph in laid_out {
-            glyphs.push(Glyph {
-                id: glyph.id,
-                x,
-                y: baseline_y,
-            });
+            positioned.push((
+                glyph.face,
+                Glyph {
+                    id: glyph.id,
+                    x,
+                    y: baseline_y,
+                },
+            ));
             x += glyph.x_advance * op.size as f32;
         }
-        if !glyphs.is_empty() {
+        let mut segment_start = 0usize;
+        while segment_start < positioned.len() {
+            let segment_face = positioned[segment_start].0;
+            let mut segment_end = segment_start + 1;
+            while segment_end < positioned.len() && positioned[segment_end].0 == segment_face {
+                segment_end += 1;
+            }
+            let (font_data, coords) = match segment_face {
+                GlyphFace::Primary => (&primary_font_data, &primary_coords),
+                GlyphFace::Fallback => (&fallback_font_data, &fallback_coords),
+            };
             context
-                .glyph_run(resources, &font_data)
+                .glyph_run(resources, font_data)
                 .font_size(op.size as f32)
-                .normalized_coords(&coords)
-                .fill_glyphs(glyphs.into_iter())
+                .normalized_coords(coords)
+                .fill_glyphs(
+                    positioned[segment_start..segment_end]
+                        .iter()
+                        .map(|(_, glyph)| *glyph),
+                )
                 .map_err(|error| RasterError::Paint(error.to_string()))?;
+            segment_start = segment_end;
         }
     }
 

@@ -31,6 +31,9 @@ const ARIMO_NORMAL: &[u8] = include_bytes!("../fonts/arimo-latin-wght-normal.ttf
 const ARIMO_ITALIC: &[u8] = include_bytes!("../fonts/arimo-latin-wght-italic.ttf");
 const TINOS_400: &[u8] = include_bytes!("../fonts/tinos-latin-400-normal.ttf");
 const TINOS_700: &[u8] = include_bytes!("../fonts/tinos-latin-700-normal.ttf");
+const ARIMO_FALLBACK_NORMAL: &[u8] = include_bytes!("../fonts/arimo-symbols-fallback-normal.ttf");
+const ARIMO_FALLBACK_ITALIC: &[u8] = include_bytes!("../fonts/arimo-symbols-fallback-italic.ttf");
+const FALLBACK_FAMILY: &str = "Arimo Symbols Fallback";
 
 #[derive(Debug, thiserror::Error)]
 pub enum PdfError {
@@ -69,6 +72,13 @@ pub struct Fonts {
 
 impl Fonts {
     fn bytes_for(face: &Face) -> (&'static [u8], bool) {
+        if face.family.eq_ignore_ascii_case(FALLBACK_FAMILY) {
+            return if face.italic {
+                (ARIMO_FALLBACK_ITALIC, true)
+            } else {
+                (ARIMO_FALLBACK_NORMAL, true)
+            };
+        }
         let arimo = face.family.eq_ignore_ascii_case("arimo");
         let bold = face.weight >= 600;
         match (arimo, face.italic, bold) {
@@ -76,6 +86,14 @@ impl Fonts {
             (true, true, _) => (ARIMO_ITALIC, true),
             (false, _, false) => (TINOS_400, false),
             (false, _, true) => (TINOS_700, false),
+        }
+    }
+
+    pub(crate) fn fallback_face(primary: &Face) -> Face {
+        Face {
+            family: FALLBACK_FAMILY.to_owned(),
+            weight: primary.weight,
+            italic: primary.italic,
         }
     }
 
@@ -157,11 +175,67 @@ impl<'a> Measure<'a> {
     }
 }
 
+/// Which embedded font carries one glyph. Primary is the sheet face; fallback
+/// is the vendored Arimo symbols face used only for code points the primary lacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GlyphFace {
+    Primary,
+    Fallback,
+}
+
+/// Primary and fallback measurements at one point size. Baseline metrics stay
+/// those of the primary face; fallback supplies only uncovered glyphs and
+/// their advances, matching browser font fallback at a shared baseline.
+pub(crate) struct TextMeasure<'a> {
+    primary: Measure<'a>,
+    fallback: Measure<'a>,
+    pub(crate) ascent: f32,
+    pub(crate) descent: f32,
+}
+
+impl<'a> TextMeasure<'a> {
+    pub(crate) fn new(
+        primary: &'a LoadedFont,
+        fallback: &'a LoadedFont,
+        size: f32,
+    ) -> Option<Self> {
+        let primary_measure = Measure::new(primary, size)?;
+        let fallback_measure = Measure::new(fallback, size)?;
+        Some(TextMeasure {
+            ascent: primary_measure.ascent,
+            descent: primary_measure.descent,
+            primary: primary_measure,
+            fallback: fallback_measure,
+        })
+    }
+
+    pub(crate) fn size(&self) -> f32 {
+        self.primary.size
+    }
+
+    pub(crate) fn glyph(&self, ch: char) -> Option<(skrifa::GlyphId, GlyphFace)> {
+        if let Some(glyph) = self.primary.glyph(ch) {
+            return Some((glyph, GlyphFace::Primary));
+        }
+        self.fallback
+            .glyph(ch)
+            .map(|glyph| (glyph, GlyphFace::Fallback))
+    }
+
+    pub(crate) fn advance(&self, glyph: skrifa::GlyphId, face: GlyphFace) -> f32 {
+        match face {
+            GlyphFace::Primary => self.primary.advance(glyph),
+            GlyphFace::Fallback => self.fallback.advance(glyph),
+        }
+    }
+}
+
 /// One positioned glyph for krilla.
 pub(crate) struct SheetGlyph {
     pub(crate) id: u32,
     range: Range<usize>,
     pub(crate) x_advance: f32,
+    pub(crate) face: GlyphFace,
 }
 
 impl krilla::text::Glyph for SheetGlyph {
@@ -196,30 +270,32 @@ impl krilla::text::Glyph for SheetGlyph {
 /// the previous glyph's advance), each advance in units of the font size.
 pub(crate) fn lay_out(
     text: &str,
-    measure: &Measure,
+    measure: &TextMeasure,
     letter_spacing: f32,
     word_spacing: f32,
 ) -> Result<Vec<SheetGlyph>, PdfError> {
     let mut glyphs = Vec::new();
     let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let size = measure.size();
     for (index, (byte, ch)) in chars.iter().enumerate() {
-        let Some(glyph) = measure.glyph(*ch) else {
+        let Some((glyph, face)) = measure.glyph(*ch) else {
             return Err(PdfError::MissingGlyph {
                 character: *ch,
                 code: *ch as u32,
             });
         };
-        let mut advance = measure.advance(glyph) / measure.size;
+        let mut advance = measure.advance(glyph, face) / size;
         if ch.is_whitespace() {
-            advance += word_spacing / measure.size;
+            advance += word_spacing / size;
         }
         if index + 1 < chars.len() {
-            advance += letter_spacing / measure.size;
+            advance += letter_spacing / size;
         }
         glyphs.push(SheetGlyph {
             id: glyph.to_u32(),
             range: *byte..(*byte + ch.len_utf8()),
             x_advance: advance,
+            face,
         });
     }
     Ok(glyphs)
@@ -227,18 +303,19 @@ pub(crate) fn lay_out(
 
 /// The width of one single-line text with exactly the spacing rules `lay_out`
 /// uses: letter spacing after every character but the last, and word spacing
-/// after each word separator.
+/// after each word separator. Missing characters have no width here because
+/// `lay_out` is the fail-closed boundary before painting.
 pub(crate) fn spaced_width(
     text: &str,
-    measure: &Measure,
+    measure: &TextMeasure,
     letter_spacing: f32,
     word_spacing: f32,
 ) -> f32 {
     let chars: Vec<char> = text.chars().collect();
     let mut width = 0.0;
     for (index, ch) in chars.iter().enumerate() {
-        if let Some(glyph) = measure.glyph(*ch) {
-            width += measure.advance(glyph);
+        if let Some((glyph, face)) = measure.glyph(*ch) {
+            width += measure.advance(glyph, face);
         }
         if ch.is_whitespace() {
             width += word_spacing;
@@ -546,7 +623,7 @@ fn draw_image_op(surface: &mut krilla::surface::Surface, op: &crate::ImageOp) {
 pub(crate) fn wrap_line_by_width(
     line: &str,
     max_width: f32,
-    measure: &Measure,
+    measure: &TextMeasure,
     letter_spacing: f32,
     word_spacing: f32,
 ) -> Vec<String> {
@@ -605,7 +682,7 @@ pub(crate) fn wrap_line_by_width(
 /// For middle-anchored field text the block is centred on `anchor_y`; for a
 /// baseline anchor the first baseline is `anchor_y` and following lines step
 /// down by the line height.
-pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<(String, f64)> {
+pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &TextMeasure) -> Vec<(String, f64)> {
     let line_height = if op.line_height > 0.0 {
         op.line_height
     } else {
@@ -679,11 +756,16 @@ fn draw_text_op(
         weight: op.weight,
         italic: op.italic,
     };
-    if fonts.load(&face).is_none() {
+    let fallback_face = Fonts::fallback_face(&face);
+    if fonts.load(&face).is_none() || fonts.load(&fallback_face).is_none() {
         return Ok(());
     }
-    let scratch = fonts.faces.get(&face).unwrap();
-    let Some(measure) = Measure::new(scratch, op.size as f32) else {
+    let scratch = fonts.faces.get(&face).expect("loaded face");
+    let fallback = fonts
+        .faces
+        .get(&fallback_face)
+        .expect("loaded fallback face");
+    let Some(measure) = TextMeasure::new(scratch, fallback, op.size as f32) else {
         return Ok(());
     };
 
@@ -740,15 +822,32 @@ fn draw_text_op(
                 TextAnchor::Middle => anchor_y as f32 + (measure.ascent + measure.descent) / 2.0,
             };
             let glyphs = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing)?;
-            if !glyphs.is_empty() {
+            let mut pen_x = draw_x;
+            let mut segment_start = 0usize;
+            while segment_start < glyphs.len() {
+                let segment_face = glyphs[segment_start].face;
+                let mut segment_end = segment_start + 1;
+                while segment_end < glyphs.len() && glyphs[segment_end].face == segment_face {
+                    segment_end += 1;
+                }
+                let segment = &glyphs[segment_start..segment_end];
+                let font = match segment_face {
+                    GlyphFace::Primary => scratch.krilla.clone(),
+                    GlyphFace::Fallback => fallback.krilla.clone(),
+                };
                 surface.draw_glyphs(
-                    Point::from_xy(draw_x, baseline_y),
-                    &glyphs,
-                    scratch.krilla.clone(),
+                    Point::from_xy(pen_x, baseline_y),
+                    segment,
+                    font,
                     &line,
                     op.size as f32,
                     false,
                 );
+                pen_x += segment
+                    .iter()
+                    .map(|glyph| glyph.x_advance * op.size as f32)
+                    .sum::<f32>();
+                segment_start = segment_end;
             }
         }
         Ok(())
