@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "a4-seed-second-profile",
+ "app": "bir-shell",
+ "params": ["tin", "name"],
+ "steps": [
+  {
+   "id": "save",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "name": "$name",
+    "taxpayer_type": "Corporation",
+    "rdo_code": "040",
+    "registered_address": "2 TEST ST",
+    "zip_code": "1000"
+   }
+  },
+  {
+   "id": "select",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "$tin",
+    "view": "profile"
+   }
+  }
+ ]
+}

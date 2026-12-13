@@ -1,0 +1,69 @@
+{
+ "suite": "a4-owner-requests",
+ "target": "macos",
+ "started": "20261212-091120",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091120",
+ "cli_version": "0.6.0",
+ "app_commit": "4b32bdd2",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261212-091120-6d8f05ad",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261212-091120-6d8f05ad/rooms/ea65a07b773d070b5b16cd0f761fee27/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in",
+   "status": "pass",
+   "ms": 4682,
+   "note": null,
+   "file": "agent-recipes/e2e/a1-sign-in-mock.wants"
+  },
+  {
+   "name": "seeded-profiles",
+   "status": "pass",
+   "ms": 965,
+   "note": null,
+   "file": "agent-recipes/e2e/a1-account-profiles.wants"
+  },
+  {
+   "name": "requests-seed",
+   "status": "pass",
+   "ms": 160,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-owner-seed-data.wants"
+  },
+  {
+   "name": "requests-appear",
+   "status": "pass",
+   "ms": 318,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-owner-seed.wants"
+  },
+  {
+   "name": "answers",
+   "status": "pass",
+   "ms": 4440,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-owner-answer.wants"
+  }
+ ]
+}

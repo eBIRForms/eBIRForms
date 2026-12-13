@@ -1,0 +1,120 @@
+{
+ "v": 1,
+ "name": "a4-queue-view-phone",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s0a",
+   "op": "click",
+   "target": "tp-new-return"
+  },
+  {
+   "id": "s0b",
+   "op": "wait_until",
+   "target": "new-return-2551Q",
+   "timeout_ms": 8000,
+   "needs": [
+    "s0a"
+   ]
+  },
+  {
+   "id": "s0c",
+   "op": "click",
+   "target": "new-return-2551Q",
+   "needs": [
+    "s0b"
+   ]
+  },
+  {
+   "id": "s0d",
+   "op": "click",
+   "target": "new-return-period-trigger",
+   "needs": [
+    "s0c"
+   ]
+  },
+  {
+   "id": "s0e",
+   "op": "wait_until",
+   "target": "new-return-period-opt-3",
+   "timeout_ms": 8000,
+   "needs": [
+    "s0d"
+   ]
+  },
+  {
+   "id": "s0f",
+   "op": "click",
+   "target": "new-return-period-opt-3",
+   "needs": [
+    "s0e"
+   ]
+  },
+  {
+   "id": "s0g",
+   "op": "click",
+   "target": "new-return-open",
+   "needs": [
+    "s0f"
+   ]
+  },
+  {
+   "id": "s0h",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 10000,
+   "needs": [
+    "s0g"
+   ]
+  },
+  {
+   "id": "press",
+   "op": "click",
+   "target": "fp-queue",
+   "screenshot": true,
+   "needs": [
+    "s0h"
+   ]
+  },
+  {
+   "id": "title",
+   "op": "wait_until",
+   "target": "tin-blocked-title",
+   "name": "You can't file for this TIN",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "press"
+   ]
+  },
+  {
+   "id": "text",
+   "op": "wait_until",
+   "target": "tin-blocked-message",
+   "name": "You can view this TIN, but the owner did not allow filing for it.",
+   "timeout_ms": 5000,
+   "screenshot": true,
+   "needs": [
+    "title"
+   ]
+  },
+  {
+   "id": "close",
+   "op": "click",
+   "target": "tin-blocked-close",
+   "needs": [
+    "text"
+   ]
+  },
+  {
+   "id": "closed",
+   "op": "wait_until",
+   "target": "tin-blocked-close",
+   "timeout_ms": 5000,
+   "exists": false,
+   "needs": [
+    "close"
+   ]
+  }
+ ]
+}

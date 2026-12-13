@@ -1,0 +1,108 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-queue-view-phone",
+  "fingerprint": "fnv1a64:1c6b824eeae30284",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 943
+    },
+    {
+      "id": "s0b",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s0c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 403
+    },
+    {
+      "id": "s0d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 736
+    },
+    {
+      "id": "s0e",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "s0f",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 655
+    },
+    {
+      "id": "s0g",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 988
+    },
+    {
+      "id": "s0h",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "press",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 911,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/11-view-blocks/009-press.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "title",
+      "ok": true,
+      "elapsed_ms": 166,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/11-view-blocks/010-title.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "text",
+      "ok": true,
+      "elapsed_ms": 160,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/11-view-blocks/011-text.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "close",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 675
+    },
+    {
+      "id": "closed",
+      "ok": true,
+      "elapsed_ms": 13
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/11-view-blocks/009-press.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/11-view-blocks/010-title.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-091943/11-view-blocks/011-text.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5689
+}

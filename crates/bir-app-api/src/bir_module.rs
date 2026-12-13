@@ -3238,6 +3238,25 @@ fn list_queued() -> HostResult {
     })
 }
 
+/// Re-resolve a queueing return's confirmation email against the current
+/// profile. A drafted email that IS the TIN root's Buwiz address was
+/// profile-derived and follows the row: the profile's own email once the
+/// account no longer carries the address. A typed email is never overwritten.
+fn reresolve_queue_email(
+    db: &bir_core::db::Database,
+    tin: &str,
+    year: u16,
+    email: &mut String,
+) -> Result<(), HostError> {
+    if let Some(profile) = db
+        .get_profile_for_year(tin, year)
+        .map_err(|error| HostError::new(error.to_string()))?
+    {
+        *email = profile.reresolve_confirmation_email(email);
+    }
+    Ok(())
+}
+
 /// Move a saved draft into the queue. Generic forms go through
 /// `QueueableKind` + `save_queued_queueable`; the two engine-guarded forms
 /// use their dedicated transition + persistence, mirroring the shell form screens.
@@ -3275,6 +3294,7 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     // Validate (`filing_errors`).
                     let _ = draft.reconcile_with_effective_profile(&profile);
                 }
+                reresolve_queue_email(db, &tin, year, &mut draft.email)?;
                 // A tax fact not set that changes what it files (decision 3).
                 crate::screen_form_module::refuse_unset_facts_of(db, "2551Q", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
@@ -3296,6 +3316,7 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     .get_1601c_draft(&tin, year, month)
                     .map_err(|error| HostError::new(error.to_string()))?
                     .ok_or_else(|| HostError::new("No saved 1601C draft for that period"))?;
+                reresolve_queue_email(db, &tin, year, &mut draft.email_address)?;
                 crate::screen_form_module::refuse_unset_facts_of(db, "1601C", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
                     HostError::new(
@@ -3320,6 +3341,14 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                         .ok_or_else(|| {
                             HostError::new(format!("No saved {form_code} draft for that period"))
                         })?;
+                    {
+                        let current = draft.submission_email().to_owned();
+                        let mut resolved = current.clone();
+                        reresolve_queue_email(db, &tin, year, &mut resolved)?;
+                        if resolved != current {
+                            *draft.submission_email_mut() = resolved;
+                        }
+                    }
                     crate::screen_form_module::refuse_unset_facts_of(db, &form_code, &draft)?;
                     draft
                         .queue(bir_core::filing_queue::QueueAuthSource::Gui)

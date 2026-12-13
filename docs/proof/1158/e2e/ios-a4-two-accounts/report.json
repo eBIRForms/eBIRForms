@@ -1,0 +1,245 @@
+{
+ "suite": "a4-two-accounts",
+ "target": "ios",
+ "started": "20261212-092721",
+ "out": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721",
+ "cli_version": "0.6.0",
+ "app_commit": "4b32bdd2",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261212-092721-ec13caa6",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261212-092721-ec13caa6/rooms/a8fd4cb624230ac6c9b3c258a3baeb85/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-a",
+   "status": "pass",
+   "ms": 10096,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/01-sign-in-a/recording.mp4"
+  },
+  {
+   "name": "setup-a",
+   "status": "pass",
+   "ms": 1665,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/02-setup-a/recording.mp4"
+  },
+  {
+   "name": "taxpayer-one",
+   "status": "pass",
+   "ms": 21079,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/03-taxpayer-one/recording.mp4"
+  },
+  {
+   "name": "tax-year-one",
+   "status": "pass",
+   "ms": 12494,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/04-tax-year-one/recording.mp4"
+  },
+  {
+   "name": "facts-one",
+   "status": "pass",
+   "ms": 1315,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/05-facts-one/recording.mp4"
+  },
+  {
+   "name": "ask-one",
+   "status": "pass",
+   "ms": 3427,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-ask-start.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/06-ask-one/recording.mp4"
+  },
+  {
+   "name": "seed-two",
+   "status": "pass",
+   "ms": 1155,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-seed-second-profile.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/07-seed-two/recording.mp4"
+  },
+  {
+   "name": "tax-year-two",
+   "status": "pass",
+   "ms": 12635,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/08-tax-year-two/recording.mp4"
+  },
+  {
+   "name": "facts-two",
+   "status": "pass",
+   "ms": 1096,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/09-facts-two/recording.mp4"
+  },
+  {
+   "name": "ask-two",
+   "status": "pass",
+   "ms": 3469,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-ask-start.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/10-ask-two/recording.mp4"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "pass",
+   "ms": 4946,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/11-sign-out-a/recording.mp4"
+  },
+  {
+   "name": "sign-in-b",
+   "status": "pass",
+   "ms": 9919,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-sign-in-new-b.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/12-sign-in-b/recording.mp4"
+  },
+  {
+   "name": "setup-b",
+   "status": "pass",
+   "ms": 1702,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-finish-seeded-setup.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/13-setup-b/recording.mp4"
+  },
+  {
+   "name": "allow-view-one",
+   "status": "pass",
+   "ms": 2421,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-two-allow-view.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/14-allow-view-one/recording.mp4"
+  },
+  {
+   "name": "sign-out-b",
+   "status": "pass",
+   "ms": 5025,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/15-sign-out-b/recording.mp4"
+  },
+  {
+   "name": "return-a",
+   "status": "pass",
+   "ms": 8159,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-sign-in-return-a3.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/16-return-a/recording.mp4"
+  },
+  {
+   "name": "select-one",
+   "status": "pass",
+   "ms": 1131,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-select-profile.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/17-select-one/recording.mp4"
+  },
+  {
+   "name": "view-blocks",
+   "status": "pass",
+   "ms": 6445,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-queue-view-phone.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/18-view-blocks/recording.mp4"
+  },
+  {
+   "name": "sign-out-a-again",
+   "status": "pass",
+   "ms": 4959,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/19-sign-out-a-again/recording.mp4"
+  },
+  {
+   "name": "return-b",
+   "status": "pass",
+   "ms": 8199,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-sign-in-return-b4.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/20-return-b/recording.mp4"
+  },
+  {
+   "name": "allow-file-two",
+   "status": "pass",
+   "ms": 3396,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-two-allow-full.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/21-allow-file-two/recording.mp4"
+  },
+  {
+   "name": "sign-out-b-again",
+   "status": "pass",
+   "ms": 5109,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/22-sign-out-b-again/recording.mp4"
+  },
+  {
+   "name": "return-a-again",
+   "status": "pass",
+   "ms": 8155,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-sign-in-return-a5.wants",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/23-return-a-again/recording.mp4"
+  },
+  {
+   "name": "select-two",
+   "status": "pass",
+   "ms": 1114,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-select-profile.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/24-select-two/recording.mp4"
+  },
+  {
+   "name": "open-second-return",
+   "status": "pass",
+   "ms": 4900,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-open-2551q.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/25-open-second-return/recording.mp4"
+  },
+  {
+   "name": "full-goes",
+   "status": "pass",
+   "ms": 23275,
+   "note": null,
+   "file": "agent-recipes/e2e/a4-fill-queue-full-phone.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092721/26-full-goes/recording.mp4"
+  }
+ ]
+}

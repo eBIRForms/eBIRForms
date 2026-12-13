@@ -54,9 +54,12 @@
    "required": true,
    "needs_cli": "0.4.1",
    "needs_feature": {
-    "android": "system.background"
+    "android": [
+     "system.background",
+     "system.foreground"
+    ]
    },
-   "needs_host": "a host listing system.background (the app's pin does not)"
+   "needs_host": "a host listing system.background and system.foreground (the app's pin does not)"
   }
  ]
 }

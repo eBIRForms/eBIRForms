@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "gate-over-form-1044",
+  "fingerprint": "fnv1a64:afd808c6eea89c88",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 16506,
+      "screenshot": {
+        "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/ios-recorded-pass/11-gate-over-form/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 3
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/repos/ebirforms-1053/docs/proof/1057/ios-recorded-pass/11-gate-over-form/001-s1.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 16510
+}

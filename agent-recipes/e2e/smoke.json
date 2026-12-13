@@ -1,6 +1,7 @@
 {
  "v": 1,
- "description": "The flows this week's work touched, on a fresh scratch database: first-run sign-up with the ZIP and RDO pickers, a tax year with 2551Q, every screen, 2551Q money boxes (a zero box, a filled one, Item 16 with Amended Yes and No), a schedule row deleted, Queue in the dry-run test build, the birth date, Log out. Variants per target where a platform needs its own steps (the Linux window shows the narrow layout). Run with `just e2e <target> smoke` under EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1; see docs/proof/E2E.md.",
+ "mock_approve_added_tins": true,
+ "description": "The flows this week's work touched, on a fresh scratch database: first-run sign-up with the ZIP and RDO pickers, a tax year with 2551Q, every screen, 2551Q money boxes (a zero box, a filled one, Item 16 with Amended Yes and No), a schedule row deleted, Queue in the dry-run test build, the birth date, Log out. With mock accounts the mock approves the TIN the app adds in activate-own-tin, so queue-send can follow the real Activate press. Variants per target where a platform needs its own steps (the Linux window shows the narrow layout). Run with `just e2e <target> smoke` under EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1; see docs/proof/E2E.md.",
  "params": {
   "tin": "12345678800000",
   "name": "E2E SMOKE TAXPAYER",
@@ -58,6 +59,11 @@
    "name": "profile-facts",
    "file": "profile-facts.wants",
    "plane": "data",
+   "required": true
+  },
+  {
+   "name": "activate-own-tin",
+   "file": "activate-own-tin.wants",
    "required": true
   },
   {
