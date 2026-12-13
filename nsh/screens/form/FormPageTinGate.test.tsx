@@ -316,3 +316,82 @@ test("desktop: a press that stops before the account read still clears the old d
   expect(tinsCalls(app).filter((c) => c === "account_tins(0)").length).toBe(readsBefore);
   expect(app.shows("id:fp-queue-drop")).toBe(false);
 }, 40_000);
+
+
+test("desktop: a TIN another account verified says so, not that it is not activated", async () => {
+  const app = await pageAndQueue("share_can_ask");
+  await queueToGate(app);
+  await app.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(app.texts()).toContain("Verified by another account");
+  expect(app.texts()).toContain("Another Buwiz account verified this TIN. You can still prepare and print. To send returns, ask its owner.");
+  expect(app.texts()).not.toContain("This TIN is not activated");
+}, 40_000);
+
+test("desktop: an open or declined ask says what happened to it", async () => {
+  const asked = await pageAndQueue("share_asked");
+  await queueToGate(asked);
+  await asked.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(asked.texts()).toContain("Asked to file");
+  expect(asked.texts()).toContain("Waiting for the owner's answer.");
+  expect(asked.texts()).not.toContain("This TIN is not activated");
+
+  const declined = await pageAndQueue("share_declined");
+  await queueToGate(declined);
+  await declined.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(declined.texts()).toContain("The owner declined");
+  expect(declined.texts().some((line) => line.startsWith("You can ask again on "))).toBe(true);
+  expect(declined.texts()).not.toContain("This TIN is not activated");
+}, 60_000);
+
+test("desktop: an activated row that cannot send says so truthfully", async () => {
+  const app = await pageAndQueue("activated_cannot_send");
+  await queueToGate(app);
+  await app.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(app.texts()).toContain("You can't file for this TIN right now");
+  expect(app.texts()).not.toContain("This TIN is not activated");
+}, 40_000);
+
+test("desktop: view only blocks Queue with the share sentence and queues nothing", async () => {
+  const app = await pageAndQueue("share_view");
+  await queueToGate(app);
+  await app.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(app.texts()).toContain("You can't file for this TIN");
+  expect(app.texts()).toContain("You can view this TIN, but the owner did not allow filing for it.");
+  expect(app.shows("id:tin-blocked-action")).toBe(false);
+  expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
+}, 40_000);
+
+test("desktop: a file share that cannot send now blocks Queue with its neutral sentence", async () => {
+  const app = await pageAndQueue("share_held");
+  await queueToGate(app);
+  await app.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(app.texts()).toContain("You can't file for this TIN right now");
+  expect(app.texts()).toContain("Sending for this TIN is not available right now. Try again later.");
+  expect(app.shows("id:tin-blocked-action")).toBe(false);
+  expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
+}, 40_000);
+
+test("desktop: a file share that reads activated but cannot send still blocks Queue", async () => {
+  const app = await pageAndQueue("share_held_ready");
+  await queueToGate(app);
+  await app.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(app.texts()).toContain("You can't file for this TIN right now");
+  expect(app.texts()).toContain("Sending for this TIN is not available right now. Try again later.");
+  expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
+}, 40_000);
+
+test("desktop: a TIN that can be filed queues as an activated one", async () => {
+  const app = await pageAndQueue("share_full");
+  await queueToGate(app);
+  await app.waitUntil(() => tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue")), { timeout: 15000 });
+  expect(app.shows("id:tin-queue-blocked")).toBe(false);
+}, 40_000);
+
+test("desktop: an ended share blocks Queue with the ended sentence", async () => {
+  const app = await pageAndQueue("share_ended");
+  await queueToGate(app);
+  await app.waitFor("id:tin-queue-blocked", { timeout: 10000 });
+  expect(app.texts()).toContain("You can't file for this TIN");
+  expect(app.texts()).toContain("Sharing of this TIN with your account has ended.");
+  expect(app.shows("id:tin-blocked-action")).toBe(false);
+}, 40_000);

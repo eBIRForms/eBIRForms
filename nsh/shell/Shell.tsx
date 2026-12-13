@@ -8,6 +8,7 @@ import { Button } from "nsh/base";
 import { isAvailable as desktopAvailable, currentWindow, focusedWindow, titleBar } from "nsh/desktop";
 import { BackHandler, isAvailable as mobileAvailable } from "nsh/mobile";
 import { refreshTins, refreshTinsAfterAccountOpen, takeAccountSiteOpened } from "../screens/taxpayer/tins";
+import { refreshAccessRequests } from "../screens/home/requests";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
 import { systemProofPending } from "../lib/systemProof";
@@ -292,11 +293,15 @@ const isDevPage = () => app.view() === "kit" || app.view() === "theme";
 /** The app root. */
 const toastSpot = () => toastPlace(app.view(), app.layout.narrow(), TOUCH);
 
+function afterTinRead(read: Promise<unknown>): void {
+  void read.then(() => void refreshAccessRequests());
+}
+
 export function Shell(props: ShellProps) {
   // D2: the account's TINs are asked at start, each time the room's open is committed, and when the app becomes active (never on a timer).
-  cleanup(app.onAccountOpen(() => void refreshTinsAfterAccountOpen()));
+  cleanup(app.onAccountOpen(() => afterTinRead(refreshTinsAfterAccountOpen())));
   void boot(props.start, { firstRun: props.firstRun === true });
-  void refreshTins(0);
+  afterTinRead(refreshTins(0));
   let tinWasFocused = untracked(() => focusedWindow() !== null);
   let tinWasActive = untracked(() => lifecycle() === "active");
   // The startup read above is already fresh when the first window-focus notification arrives;
@@ -313,11 +318,11 @@ export function Shell(props: ShellProps) {
       // A return from the account site (the Fix or Verify link was opened) asks fresh once, however close the last read.
       if (takeAccountSiteOpened()) {
         lastFocusRead = Date.now();
-        void refreshTins(0);
+        afterTinRead(refreshTins(0));
       } else if (Date.now() - lastFocusRead >= 60_000) {
         lastFocusRead = Date.now();
-        void refreshTins(0);
-      } else void refreshTins(60);
+        afterTinRead(refreshTins(0));
+      } else afterTinRead(refreshTins(60));
     }
     tinWasFocused = focused;
   });

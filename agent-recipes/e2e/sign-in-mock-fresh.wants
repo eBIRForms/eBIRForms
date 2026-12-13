@@ -1,5 +1,8 @@
 # Mock-account sign-in for smoke's fresh scratch database: pass the gate, then stop at first-run setup.
 # setup-start.wants answers the non-secret setup choice; that write is outside the sign-in boundary.
+# 20000: a fresh Android boot's first paint of the gate measured 12.8 s in the emulator proofs; the margin covers
+# a cold build or a slow machine without making a regression wait forever.
+wait_until gate-start-continue --timeout-ms 20000
 click gate-start-continue
 wait_until gate-email --timeout-ms 5000
 type gate-email $account_a

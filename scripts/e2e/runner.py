@@ -43,6 +43,7 @@ import datetime as dt
 from contextlib import contextmanager
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -68,6 +69,7 @@ TARGETS = ("macos", "linux", "windows", "ios", "android")
 SKIPPED_ALLOW_SEND = "skipped (needs --allow-send)"
 SUCCESS_STATUSES = ("pass", "skipped", SKIPPED_ALLOW_SEND)
 DEFAULT_ADDR = "127.0.0.1:17421"
+LINUX_NARROW_WINDOW = (420, 844)
 # The NSH development host's id on Android and on the iOS Simulator.
 ANDROID_HOST = "com.longbridge.nsh.host"
 # The Android development build's guarded test database (EBIR_TEST_ENV): a fresh run removes it.
@@ -1388,6 +1390,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
                 any(not isinstance(value, int) or value < 0 for value in counts.values()):
             problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
+    if "mock_approve_added_tins" in suite and suite.get("mock_approve_added_tins") is not True:
+        problems.append('suite "mock_approve_added_tins" is true when present')
     seeds = suite.get("mock_seed_tins")
     if seeds is not None:
         def bad_seed(row):
@@ -1411,6 +1415,10 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                     problems.append(f'suite "launch_env" value for {name} must match {shape.pattern}')
     if "runner_mock_relay_failure" in suite and suite.get("runner_mock_relay_failure") not in ("none", "reject", "unavailable"):
         problems.append('suite "runner_mock_relay_failure" is none, reject or unavailable')
+    if "linux_window" in suite and suite.get("linux_window") != "wide":
+        problems.append('suite "linux_window" may only be "wide"')
+    if suite.get("linux_window") == "wide":
+        app_default_window_size()
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -2824,7 +2832,7 @@ def mock_count_problems(path, expected):
 
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, approve_added_tins=False):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -2842,6 +2850,8 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         command += ["--state", str(state_dir)]
     if practice:
         command += ["--practice", practice]
+    if approve_added_tins:
+        command += ["--approve-added-tins"]
     for email, tin, name in seed_tins or []:
         command += ["--seed-tin", email, tin, name]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
@@ -3115,6 +3125,104 @@ def wait_for(agent, proc, timeout_s, log, what, probe=None):
     return None
 
 
+def app_default_window_size():
+    """The app window's configured default desktop size, validated from nsh/nsh.json."""
+    path = ROOT / "nsh" / "nsh.json"
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+        size = config.get("window", {}).get("defaultSize", {})
+        width, height = size.get("width"), size.get("height")
+    except (OSError, json.JSONDecodeError, AttributeError) as error:
+        raise SuiteError(f"{path}: window.defaultSize must be an object with numeric width and height ({error})") from None
+    def valid(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) \
+            and math.isfinite(value) and value > 0 and int(value) == value
+    if not valid(width) or not valid(height):
+        raise SuiteError(f"{path}: window.defaultSize must have positive integer width and height")
+    return int(width), int(height)
+
+
+def linux_window_size(suite):
+    """The fixed Linux proof-window size for a suite: narrow unless it opts into the app's wide default."""
+    if suite.get("linux_window") == "wide":
+        return app_default_window_size()
+    return LINUX_NARROW_WINDOW
+
+
+def maybe_size_linux_window(args, suite, log, report):
+    """Size a launched Linux window for this suite; every other target and --no-launch is untouched."""
+    if args.target != "linux" or args.no_launch:
+        return False
+    width, height = linux_window_size(suite)
+    layout = "wide" if suite.get("linux_window") == "wide" else "narrow"
+    return size_linux_window(log, width=width, height=height, layout=layout, report=report)
+
+
+def size_linux_window(log, width=LINUX_NARROW_WINDOW[0], height=LINUX_NARROW_WINDOW[1], layout="narrow", report=None):
+    """Sizes the Linux window to `width` x `height` with xdotool, as a user dragging its edge would.
+
+    The app's `window.restoreBounds` keeps the size of its last run in the shared per-app storage
+    (~/.local/share/<app id>/storage.json), which no scratch profile resets, so a window once sized one way stays
+    that way on every later run. Each Linux run sizes the window itself before the first step that depends on
+    layout: narrow by default, or the app's wide default for a suite with `linux_window: "wide"`. xdotool speaks
+    X11 only: on Wayland, or without a DISPLAY, or without xdotool, the window keeps whatever size restoreBounds
+    stored and the report says the sizing did not happen. The window is matched by the app id's window class
+    (`--classname dev.goldcoders.bir`), visible windows only, never by a bare title a browser tab or helper window
+    can carry."""
+    def note(text):
+        log.line("window", f"{width}x{height}", text, (time.monotonic() - t0) * 1000)
+        if report is not None:
+            report["window_size"] = f"{width}x{height}"
+            report["window_layout"] = layout
+            report["window_sized"] = text if text != "resized" else True
+    t0 = time.monotonic()
+    if os.environ.get("WAYLAND_DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland":
+        note("skipped: Wayland has no xdotool sizing; the window keeps its restored size")
+        return False
+    display = os.environ.get("DISPLAY")
+    if not display:
+        note("skipped: DISPLAY is not set")
+        return False
+    if shutil.which("xdotool") is None:
+        note("skipped: xdotool is not installed; the window keeps its restored size")
+        return False
+    env = {**os.environ, "DISPLAY": display}
+    # The window is matched by the app id's window class, never by title: a browser tab or helper window
+    # titled "eBIRForms" must never be the one resized. A pid match would be closer still,
+    # but a Linux run launches through the nsh2404 container, where the X window carries the namespace pid
+    # (_NET_WM_PID 129 while the host process is in the hundred thousands), so --pid can never match there.
+    search = ["xdotool", "search", "--onlyvisible", "--classname", "dev.goldcoders.bir"]
+    deadline = t0 + 5
+    ids = []
+    while time.monotonic() < deadline:
+        found = subprocess.run(search, capture_output=True, text=True, env=env)
+        ids = [line for line in found.stdout.split() if line.strip()]
+        if ids:
+            break
+        time.sleep(0.5)
+    if not ids:
+        note(f"no window found to resize: the {layout} layout is not certain")
+        return False
+    verify_deadline = time.monotonic() + 10
+    while time.monotonic() < verify_deadline:
+        for window_id in ids:
+            sized = subprocess.run(["xdotool", "windowsize", window_id, str(width), str(height)],
+                                   capture_output=True, text=True, env=env)
+            if sized.returncode != 0:
+                continue
+            geometry = subprocess.run(["xdotool", "getwindowgeometry", window_id], capture_output=True,
+                                      text=True, env=env)
+            match = re.search(r"Geometry:\s*(\d+)x(\d+)", geometry.stdout)
+            # The X frame reads wider than the client size the window was asked for (the GTK client-side
+            # shadow pads the width: 420 asked, 448 read): accept the target size plus the frame padding.
+            if match and width <= int(match.group(1)) <= width + 48 and height <= int(match.group(2)) <= height + 48:
+                note("resized")
+                return True
+        time.sleep(0.5)
+    note(f"the window would not take the size: the {layout} layout is not certain")
+    return False
+
+
 # --- Reports ------------------------------------------------------------------------------------------------------
 
 def redact_evidence_value(value, log):
@@ -3150,6 +3258,16 @@ def write_report(out, header, results):
         lines.append(f"| {index} | {r['name']} | {r['status']} | {r.get('ms', 0)} | {step} | "
                      f"{' '.join(str(detail).split()).replace('|', '/')} |")
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def window_summary_note(header):
+    """The console-summary form of the report's Linux window sizing fields."""
+    sized = header.get("window_sized")
+    size = header.get("window_size")
+    if header.get("window_layout") != "wide":
+        return "" if sized in (None, True) else f". Window sizing: {sized}"
+    detail = "" if sized in (None, True) else f" sizing: {sized}"
+    return f". Window {size}{detail}"
 
 
 def summary(results):
@@ -3551,7 +3669,8 @@ def run(args):
             mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout,
                                            state_dir=args.mock_state,
                                            practice=MOCK_REVIEW_ACCOUNT if mock_relay else None,
-                                           seed_tins=suite.get("mock_seed_tins"))
+                                           seed_tins=suite.get("mock_seed_tins"),
+                                           approve_added_tins=suite.get("mock_approve_added_tins") is True)
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if suite.get("runner_mock_relay"):
@@ -3619,6 +3738,7 @@ def run(args):
         hello = wait_for(window, proc, args.launch_timeout if proc else 30, log, "window plane")
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
+        maybe_size_linux_window(args, suite, log, header)
         if args.accounts in ("mock", "test"):
             if args.target == "android":
                 wait_for_android_device_marker(env, mock_device_dir, proc, out / "app.log", log, timeout_s=10)
@@ -3875,7 +3995,7 @@ def run(args):
                                                   f"{evidence_secret_leak}", file=sys.stderr)
     if evidence_secret_leak:
         raise SuiteError(f"--accounts test evidence file contains the verification code: {evidence_secret_leak}")
-    print(f"e2e {header['suite']} on {args.target}: {summary(results)}. Report: {out / 'report.md'}")
+    print(f"e2e {header['suite']} on {args.target}: {summary(results)}{window_summary_note(header)}. Report: {out / 'report.md'}")
     return 0 if all(r["status"] in SUCCESS_STATUSES for r in results) else 1
 
 

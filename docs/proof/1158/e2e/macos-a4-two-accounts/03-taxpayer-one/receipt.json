@@ -1,0 +1,174 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:b88869a4b43789c3",
+ "session_reused": true,
+ "elapsed_ms": 7961,
+ "screenshots": [
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/03-taxpayer-one/slice-2-shots/011-s11.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/03-taxpayer-one/slice-2-shots/016-s16.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/03-taxpayer-one/slice-2-shots/017-s17.png",
+   "ok": true
+  },
+  {
+   "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/03-taxpayer-one/slice-2-shots/019-s19.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 495
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "elapsed_ms": 25
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 386
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 349
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 377
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 378
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 383
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 381
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 376
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 461
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "elapsed_ms": 37
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 408
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "elapsed_ms": 22
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 448,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/03-taxpayer-one/slice-2-shots/011-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 442
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "elapsed_ms": 30
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 407
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "elapsed_ms": 26
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 444,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/03-taxpayer-one/slice-2-shots/016-s16.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1971,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/03-taxpayer-one/slice-2-shots/017-s17.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 16
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "elapsed_ms": 89,
+   "screenshot": {
+    "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/03-taxpayer-one/slice-2-shots/019-s19.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:93f8d21e81fecb8c",
+  "fnv1a64:b88869a4b43789c3"
+ ],
+ "split": true,
+ "ok": true
+}

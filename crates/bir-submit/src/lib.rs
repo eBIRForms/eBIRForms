@@ -45,7 +45,9 @@ pub use client::{
     Registered, SendError, Sent, Settled, SubmitConfig, Submitter, TokenSource,
 };
 pub use confirmations::{BirConfirmation, BirConfirmationPage, RAW_CONFIRMATION_LIMIT};
-pub use sharing::{AccountInvite, AccountInvites};
+pub use sharing::{
+    AccountAccessRequest, AccountInvite, AccountInvites, ShareAnswer, ShareError, ShareRequest,
+};
 pub use tins::{
     AccountTin, AccountTins, AddTinError, Next, TinKind, TinStatus, TinsError, TinsRead,
 };

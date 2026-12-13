@@ -737,6 +737,66 @@
       ]
     },
     {
+      "name": "sharing.test_state",
+      "kind": "invoke",
+      "description": "Test-only: move one mock-account TIN through a sharing state.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "tin",
+        "state"
+      ],
+      "args": {
+        "tin": {
+          "type": "string",
+          "required": true
+        },
+        "state": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "keywords": [
+        "sharing",
+        "state",
+        "mock",
+        "test"
+      ]
+    },
+    {
+      "name": "sharing.test_ask",
+      "kind": "invoke",
+      "description": "Test-only: add an open Ask-to-file request for one mock-account TIN.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "tin",
+        "email"
+      ],
+      "args": {
+        "tin": {
+          "type": "string",
+          "required": true
+        },
+        "email": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "keywords": [
+        "sharing",
+        "ask",
+        "mock",
+        "test"
+      ]
+    },
+    {
       "name": "test.pause_submission",
       "kind": "invoke",
       "description": "Test-environment evidence fixture: pause the submission worker so queue evidence cannot race it. Refused outside the test environment.",

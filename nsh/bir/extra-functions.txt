@@ -89,3 +89,9 @@ account_invites
 fetch_account_confirmation
 list_account_confirmations
 open_account_confirmation
+
+# A4: shared TIN rows, Ask to file, and the owner's open requests.
+ask_to_file
+account_access_requests
+answer_access_request
+test_sharing
