@@ -100,12 +100,20 @@
    ]
   },
   {
-   "id": "shot-guide-payee-tin",
+   "id": "shot-main-payee-tin",
    "op": "screenshot",
-   "path": "guide-payee-tin.png",
+   "path": "guide-main-payee-tin.png",
    "screenshot": true,
    "needs": [
     "lit-payee-tin"
+   ]
+  },
+  {
+   "id": "refore-payee-name",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-main-payee-tin"
    ]
   },
   {
@@ -117,7 +125,7 @@
     "y": 208
    },
    "needs": [
-    "shot-guide-payee-tin"
+    "refore-payee-name"
    ]
   },
   {
@@ -130,12 +138,20 @@
    ]
   },
   {
-   "id": "shot-guide-payee-name",
+   "id": "shot-main-payee-name",
    "op": "screenshot",
-   "path": "guide-payee-name.png",
+   "path": "guide-main-payee-name.png",
    "screenshot": true,
    "needs": [
     "lit-payee-name"
+   ]
+  },
+  {
+   "id": "refore-payor-tin",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-main-payee-name"
    ]
   },
   {
@@ -147,7 +163,7 @@
     "y": 314
    },
    "needs": [
-    "shot-guide-payee-name"
+    "refore-payor-tin"
    ]
   },
   {
@@ -160,12 +176,20 @@
    ]
   },
   {
-   "id": "shot-guide-payor-tin",
+   "id": "shot-main-payor-tin",
    "op": "screenshot",
-   "path": "guide-payor-tin.png",
+   "path": "guide-main-payor-tin.png",
    "screenshot": true,
    "needs": [
     "lit-payor-tin"
+   ]
+  },
+  {
+   "id": "refore-payor-addr",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "shot-main-payor-tin"
    ]
   },
   {
@@ -177,7 +201,7 @@
     "y": 379
    },
    "needs": [
-    "shot-guide-payor-tin"
+    "refore-payor-addr"
    ]
   },
   {
@@ -190,9 +214,9 @@
    ]
   },
   {
-   "id": "shot-guide-payor-addr",
+   "id": "shot-main-payor-addr",
    "op": "screenshot",
-   "path": "guide-payor-addr.png",
+   "path": "guide-main-payor-addr.png",
    "screenshot": true,
    "needs": [
     "lit-payor-addr"
@@ -203,7 +227,7 @@
    "op": "click",
    "target": "print-form-guide",
    "needs": [
-    "shot-guide-payor-addr"
+    "shot-main-payor-addr"
    ]
   }
  ]
