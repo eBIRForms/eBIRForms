@@ -430,7 +430,7 @@ impl Form1700Draft {
                 .birth_date
                 .map(|d| d.format("%m/%d/%Y").to_string())
                 .unwrap_or_default(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             citizenship: String::new(),
             foreign_tax_credits: None,
             foreign_tax_number: String::new(),
@@ -1585,6 +1585,9 @@ impl QueueableForm for Form1700Draft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

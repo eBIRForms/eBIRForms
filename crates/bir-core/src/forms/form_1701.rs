@@ -717,7 +717,7 @@ impl Form1701Draft {
                 .birth_date
                 .map(|date| date.format("%m/%d/%Y").to_string())
                 .unwrap_or_default(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             contact_number: profile.phone.clone(),
             line_of_business: profile.line_of_business.clone(),
             penalty: PenaltySlot::new(PenaltyState::for_profile(profile)),

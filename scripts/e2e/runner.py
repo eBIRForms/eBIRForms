@@ -169,7 +169,8 @@ RUNNER_STEP_END_MOCK_SESSION = "end-mock-session"
 RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION = "await-mock-relay-submission"
 RUNNER_STEP_ASSERT_PIN_RESET_MAILS = "assert-mock-pin-reset-mails"
 RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT = "assert-mock-relay-count"
-RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT}
+RUNNER_STEP_MOCK_TIN_MAIL = "mock-tin-mail"
+RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, RUNNER_STEP_MOCK_TIN_MAIL}
 MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
@@ -1353,31 +1354,149 @@ def account_mode_applies(entry, accounts):
     return accounts in (wanted if isinstance(wanted, list) else [wanted])
 
 
-def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass"):
+def account_mode_list(value):
+    """The mode names in an `accounts` or `needs_accounts` value, whether it is one string or a list."""
+    return value if isinstance(value, list) else [value]
+
+
+def account_modes_only_mock(value):
+    """Whether an accounts mode value names mock and no non-mock mode."""
+    modes = [mode for mode in account_mode_list(value) if isinstance(mode, str)]
+    return bool(modes) and all(mode == "mock" for mode in modes)
+
+
+def valid_account_modes(value):
+    """Whether an `accounts` value is a mode name or non-empty list made only of the known modes."""
+    modes = account_mode_list(value)
+    return bool(modes) and all(mode in ("bypass", "mock", "test") for mode in modes)
+
+
+def suite_needs_mock_accounts(suite):
+    """Whether a suite-level key forces the loopback-mock mode for its recipes.
+
+    Only keys that make the runtime use mock state count: seeds, auto-approval and the relay failure shape are ignored
+    outside a mock run, so they cannot relax the secret-entry rule for the suite's plain entries. Null, false and
+    empty values are not markers.
+    """
+    return bool(account_modes_only_mock(suite.get("accounts")) or
+                suite.get("plant") or suite.get("mock_relay") is True or suite.get("runner_mock_relay") is True or
+                suite.get("mock_counts"))
+
+
+def entry_check_accounts(suite, entry):
+    """The strictest accounts mode an entry can run in for offline validation.
+
+    Suite-level mock keys apply to every entry. Without them, only an entry whose `accounts` filter and
+    `needs_accounts` note leave mock as its only runnable mode may use the runner's mock fixtures and their narrow
+    secret-entry exceptions; an entry restricted to test (or test plus mock) is judged by the production-account
+    gate-email rule, and an unmarked entry can run in bypass, so it is judged by the strict bypass rule even when
+    another entry of the suite is mock-only.
+    """
+    if suite_needs_mock_accounts(suite) or entry.get("runner") in RUNNER_STEPS:
+        return "mock"
+    modes = set(("bypass", "mock", "test"))
+    for key in ("accounts", "needs_accounts"):
+        if entry.get(key) is not None:
+            named = {mode for mode in account_mode_list(entry.get(key)) if isinstance(mode, str)}
+            modes &= named
+    if modes == {"mock"}:
+        return "mock"
+    if "test" in modes and "bypass" not in modes:
+        return "test"
+    return "bypass"
+
+
+def check_accounts_mode(suite, accounts):
+    """The accounts mode offline `check` validates suite-level keys as; runtime modes are unchanged."""
+    if accounts == "bypass" and suite_needs_mock_accounts(suite):
+        return "mock"
+    return accounts
+
+
+def accounts_filter_skip_reason(entry, accounts):
+    """The skip reason an `accounts` mode filter gives, or None."""
+    if account_mode_applies(entry, accounts):
+        return None
+    wanted = entry.get("accounts")
+    wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
+    return f"needs --accounts {wanted_text}"
+
+
+def entry_accounts_skip_reason(entry, accounts):
+    """The accounts-mode reason plan_entry would skip `entry`, or None. Invalid mode shapes are validated elsewhere."""
+    filtered = accounts_filter_skip_reason(entry, accounts)
+    if filtered:
+        return filtered
+    needed_accounts = entry.get("needs_accounts")
+    if isinstance(needed_accounts, str):
+        modes = [needed_accounts]
+    elif isinstance(needed_accounts, list):
+        modes = [mode for mode in needed_accounts if isinstance(mode, str)]
+    else:
+        modes = []
+    if any(mode not in ("bypass", "mock", "test") for mode in modes) or \
+            (isinstance(needed_accounts, list) and not modes):
+        return None
+    if modes and accounts not in modes:
+        return "needs --accounts " + " or --accounts ".join(modes)
+    return None
+
+
+def runtime_accounts_skip_reason(entry, accounts):
+    """The accounts-mode reason the runtime skips `entry`, including the runner steps' mock-only boundary."""
+    if entry.get("runner") and accounts != "mock":
+        return f"runner step {entry['runner']}: needs --accounts mock"
+    return entry_accounts_skip_reason(entry, accounts)
+
+
+def selected_accounts_skips(suite, accounts, only=()):
+    """The selected entries the accounts mode skips, when every entry selected after `--only` is one of them."""
+    selected = []
+    skipped = []
+    for index, entry in enumerate(suite.get("recipes", []), 1):
+        name = entry.get("name") or f"recipe {index}"
+        if only and entry.get("name") not in only:
+            continue
+        selected.append(name)
+        reason = runtime_accounts_skip_reason(entry, accounts)
+        if reason:
+            skipped.append(f"{name}: {reason}")
+    if selected and len(skipped) == len(selected):
+        return skipped
+    return []
+
+
+def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass",
+                infer_entry_modes=False):
     """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
 
     `feature_check` is the static pinned-plug target matrix by default, None when a run validates structure before
     launch, or a live context `{target, form_factor, features}` once the window's hello has answered.
     `indexed_entries` limits validation to `(zero-based index, entry)` pairs; a live run uses it for the entries
     plan_entry will actually run after --only. `extra_params` are supplied by the runner itself (the mock sign-in
-    fixtures), not by the suite.
+    fixtures), not by the suite. `infer_entry_modes` is the offline check command's per-entry mode judgment; a real
+    run keeps the mode its `--accounts` chose.
     """
     problems = []
+    validation_accounts = check_accounts_mode(suite, accounts) if infer_entry_modes else accounts
+    suite_accounts = suite.get("accounts")
+    if suite_accounts is not None and not valid_account_modes(suite_accounts):
+        problems.append('suite "accounts" is one of bypass, mock, test, or a non-empty list of them')
     base = suite["_dir"]
     plant = suite.get("plant")
     if plant is not None:
-        if accounts != "mock":
+        if validation_accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
         elif plant not in ("legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture",
                            "locked-recovery-fixture", "released-v020-lock"):
             problems.append('suite "plant" may name only "legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture", "locked-recovery-fixture" or "released-v020-lock"')
     runner_allowances = suite.get("runner_steps", [])
     if not isinstance(runner_allowances, list) or any(item not in RUNNER_STEPS for item in runner_allowances):
-        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count)')
+        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count, mock-tin-mail)')
         runner_allowances = []
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
-    if suite.get("mock_relay") is True and accounts != "mock":
+    if suite.get("mock_relay") is True and validation_accounts != "mock":
         problems.append('suite "mock_relay" needs --accounts mock')
     if "runner_mock_relay" in suite and not isinstance(suite.get("runner_mock_relay"), bool):
         problems.append('suite "runner_mock_relay" is true or false')
@@ -1390,6 +1509,13 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
                 any(not isinstance(value, int) or value < 0 for value in counts.values()):
             problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
+    tin_mail = suite.get("mock_tin_mail")
+    if tin_mail is not None and tin_mail not in ("off", "staff", "on"):
+        problems.append('suite "mock_tin_mail" is off, staff or on')
+    shares = suite.get("mock_seed_shares")
+    if shares is not None and (not isinstance(shares, list) or any(
+            not isinstance(row, list) or len(row) != 5 or row[3] not in ("file", "view") for row in shares)):
+        problems.append('suite "mock_seed_shares" is a list of [owner email, root, branch, file|view, grantee email]')
     if "mock_approve_added_tins" in suite and suite.get("mock_approve_added_tins") is not True:
         problems.append('suite "mock_approve_added_tins" is true when present')
     seeds = suite.get("mock_seed_tins")
@@ -1431,9 +1557,19 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         allowed_accounts = wanted_accounts if isinstance(wanted_accounts, list) else [wanted_accounts] if wanted_accounts else []
         if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
             problems.append(f"{where}: accounts names an unknown accounts mode")
+        if infer_entry_modes:
+            if accounts == "bypass":
+                entry_accounts = entry_check_accounts(suite, entry)
+                mode_skip = None
+            else:
+                entry_accounts = accounts
+                mode_skip = entry_accounts_skip_reason(entry, accounts)
+        else:
+            entry_accounts = accounts
+            mode_skip = entry_accounts_skip_reason(entry, accounts)
         runner_step = entry.get("runner")
         if runner_step is not None:
-            if not account_mode_applies(entry, accounts):
+            if mode_skip:
                 continue
             if not name or name in seen:
                 problems.append(f"{where}: needs a unique name")
@@ -1442,7 +1578,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 problems.append(f"{where}: unknown runner step {runner_step!r}")
             elif runner_step not in runner_allowances:
                 problems.append(f'{where}: runner step {runner_step!r} is not in the suite\'s "runner_steps" allowance')
-            if runner_step in RUNNER_STEPS and accounts != "mock":
+            if runner_step in RUNNER_STEPS and entry_accounts != "mock":
                 problems.append(f"{where}: {runner_step} needs --accounts mock")
             if runner_step in (RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT) \
                     and not suite.get("runner_mock_relay"):
@@ -1466,12 +1602,13 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 parsed[file] = recipe_steps(path)
             except SuiteError as error:
                 problems.append(f"{where}: {error}")
-        if not account_mode_applies(entry, accounts):
+        if mode_skip:
             continue
         if not name or name in seen:
             problems.append(f"{where}: needs a unique name")
         seen.add(name)
-        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(runner_params)
+        entry_runner_params = runner_params if entry_accounts == "mock" else {}
+        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(entry_runner_params)
         for file in dict.fromkeys(files):
             if file not in parsed:
                 continue
@@ -1488,7 +1625,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                                     f"(write $${param} for a literal)")
                 for param in sorted(recipe_declared_params(path) - used_placeholders):
                     problems.append(f"{where}: {file}: param `{param}` is declared but no step uses ${param}")
-            bound = {**params, **(entry.get("set") or {}), **runner_params}
+            bound = {**params, **(entry.get("set") or {}), **entry_runner_params}
             if entry.get("observe") and entry.get("sign_in"):
                 problems.append(f"{where}: observe and sign_in are mutually exclusive")
             for step in steps:
@@ -1544,7 +1681,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                         problems.append(f"{where}: {file}: ${param} resolves after {after!r}, cutting the needs edge "
                                         f"{needed} -> {dependent}")
             problems += [f"{where}: {problem}" for problem in step_problems(steps, bound, file, entry,
-                                                                            accounts=accounts)]
+                                                                            accounts=entry_accounts)]
             if any(step.get("key_delay_ms") is not None for step in steps) and not file_needs_cli(entry, file):
                 send_variants = entry.get("send_variants")
                 send_files = [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)] \
@@ -2425,6 +2562,27 @@ def assert_mock_relay_count_now(entry, context, log):
             "a send escaped after the end")
 
 
+def mock_tin_mail_now(entry, context, log):
+    """Flip the mock account server's TIN_MAIL setting through its loopback-only test seam."""
+    setting = entry.get("setting")
+    if setting not in ("off", "staff", "on"):
+        return f"mock-tin-mail needs a setting of off, staff or on, not {setting!r}"
+    request = urllib.request.Request(
+        f"{MOCK_ACCOUNT_URL}/mock-settings", data=json.dumps({"tin_mail": setting}).encode("utf-8"), method="POST",
+        headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            status = response.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+    except (OSError, urllib.error.URLError) as error:
+        return f"the mock account settings route did not answer: {error}"
+    if status != 200:
+        return f"the mock account settings route answered HTTP {status}"
+    log.line("runner", RUNNER_STEP_MOCK_TIN_MAIL, f"mock TIN_MAIL now {setting}", 0)
+    return None
+
+
 def run_runner_entry(entry, context, log):
     """Run one runner-owned suite step."""
     started = time.monotonic()
@@ -2437,6 +2595,8 @@ def run_runner_entry(entry, context, log):
         error = assert_mock_pin_reset_mails_now(context, log)
     elif entry.get("runner") == RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT:
         error = assert_mock_relay_count_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_MOCK_TIN_MAIL:
+        error = mock_tin_mail_now(entry, context, log)
     else:
         error = f"unknown runner step {entry.get('runner')!r}"
     result["status"] = "fail" if error else "pass"
@@ -2832,7 +2992,7 @@ def mock_count_problems(path, expected):
 
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, approve_added_tins=False):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None, seed_tins=None, tin_mail=None, seed_shares=None, approve_added_tins=False):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -2854,6 +3014,10 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         command += ["--approve-added-tins"]
     for email, tin, name in seed_tins or []:
         command += ["--seed-tin", email, tin, name]
+    if tin_mail:
+        command += ["--tin-mail", tin_mail]
+    for owner, root, branch, role, grantee in seed_shares or []:
+        command += ["--share", owner, root, branch, role, grantee]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -3315,8 +3479,7 @@ def check(suite_name, cli, accounts="bypass"):
             worst = max(worst, check(str(path), cli, accounts))
         return worst
     suite = load_suite(suite_name)
-    problems = check_suite(suite, extra_params=mock_account_params() if accounts == "mock" else None,
-                           accounts=accounts)
+    problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
     cli_version = installed_cli_version(cli)
     validated = 0
     if shutil.which(cli) or Path(cli).exists():
@@ -3590,6 +3753,14 @@ def run(args):
     if not hasattr(args, "accounts"):
         args.accounts = "bypass"
     account_params = mock_account_params() if args.accounts == "mock" else {}
+    suite_mode_skip = accounts_filter_skip_reason(suite, args.accounts) \
+        if suite.get("accounts") is None or valid_account_modes(suite.get("accounts")) else None
+    if suite_mode_skip:
+        raise SuiteError(f"the suite cannot run in --accounts {args.accounts}: it {suite_mode_skip}")
+    mode_skips = selected_accounts_skips(suite, args.accounts, only=args.only)
+    if mode_skips:
+        raise SuiteError(f"every selected entry would be skipped in --accounts {args.accounts}: " +
+                         "; ".join(mode_skips))
     problems = check_suite(suite, feature_check=None, extra_params=account_params, accounts=args.accounts)
     if problems:
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
@@ -3670,7 +3841,9 @@ def run(args):
                                            state_dir=args.mock_state,
                                            practice=MOCK_REVIEW_ACCOUNT if mock_relay else None,
                                            seed_tins=suite.get("mock_seed_tins"),
-                                           approve_added_tins=suite.get("mock_approve_added_tins") is True)
+                                           tin_mail=suite.get("mock_tin_mail"),
+                                           seed_shares=suite.get("mock_seed_shares"),
+                                           approve_added_tins=suite.get("mock_approve_added_tins"))
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if suite.get("runner_mock_relay"):

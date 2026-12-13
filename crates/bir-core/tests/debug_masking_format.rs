@@ -520,6 +520,7 @@ fn core_data_debug_output_masks_invented_taxpayer_values() {
             name: NAME.to_string(),
             is_head_office: true,
             facts: BTreeMap::new(),
+            confirmation_email: None,
         },
     );
     assert_masked(

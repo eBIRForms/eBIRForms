@@ -8771,6 +8771,50 @@ mod tests {
         ("/transaction_year", "2026"),
     ];
 
+    /// Queueing re-resolves a profile-derived confirmation email against the
+    /// current profile: a draft made while the row carried the TIN's Buwiz
+    /// address, queued after the row stopped carrying it, carries the
+    /// profile's own email instead — never the cleared address.
+    #[test]
+    fn a_cleared_rows_buwiz_address_does_not_follow_the_draft_into_the_queue() {
+        setup();
+        let mut draft = open("0619E", 7)["draft"].clone();
+        draft["email"] = json!("123456788@buwiz.com");
+        let saved = save("0619E", &draft);
+        set_eopt_tier_for_a_late_queue(&saved["draft"]);
+        call(
+            "queue_form_draft",
+            vec![TIN.into(), "0619E".into(), YEAR.into(), 7i64.into()],
+        )
+        .unwrap_or_else(|error| panic!("queue_form_draft: {}", error.message()));
+        assert_eq!(
+            open("0619E", 7)["draft"]["email"],
+            json!("books@example.com"),
+            "the row cleared, so the queue re-resolved to the profile's own email"
+        );
+    }
+
+    /// A typed confirmation email is the person's own: queueing never
+    /// overwrites it, even while the row still carries the Buwiz address.
+    #[test]
+    fn a_typed_confirmation_email_survives_the_queue() {
+        setup();
+        let mut draft = open("0619E", 7)["draft"].clone();
+        draft["email"] = json!("person@example.com");
+        let saved = save("0619E", &draft);
+        set_eopt_tier_for_a_late_queue(&saved["draft"]);
+        call(
+            "queue_form_draft",
+            vec![TIN.into(), "0619E".into(), YEAR.into(), 7i64.into()],
+        )
+        .unwrap_or_else(|error| panic!("queue_form_draft: {}", error.message()));
+        assert_eq!(
+            open("0619E", 7)["draft"]["email"],
+            json!("person@example.com"),
+            "a typed email is never overwritten"
+        );
+    }
+
     /// Round 5, finding 1: a dated 1606 or 1706, after a restart, keeps its
     /// date when one part is edited: the stored row's typed parts are
     /// durable (`trigger_parts_typed`, and the flag), so the new day joins

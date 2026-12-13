@@ -1,0 +1,9 @@
+# #1057 phone: the narrow form has no desktop part tabs. Open part II with its toggle, scroll to the amount,
+# and leave the keys in the box before the mock server ends the session.
+scroll form-scroll --dy 300
+click fp-part-2-toggle
+scroll form-scroll --dy 600
+wait_until fp-frm2551Qv2018:txt15 --timeout-ms 5000
+click fp-frm2551Qv2018:txt15
+type fp-frm2551Qv2018:txt15 1234567.895
+assert fp-frm2551Qv2018:txt15 value=1234567.895 --screenshot

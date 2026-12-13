@@ -406,7 +406,7 @@ impl Form1801Draft {
             administrator_tin: String::new(),
             administrator_branch_code: String::new(),
             contact_number: profile.phone.clone(),
-            email: profile.email.clone(),
+            email: profile.confirmation_email().to_owned(),
             tax_relief: None,
             extension_to_file: false,
             settled_judicially: false,
@@ -1400,6 +1400,9 @@ impl QueueableForm for Form1801Draft {
     }
     fn submission_email(&self) -> &str {
         self.email.trim()
+    }
+    fn submission_email_mut(&mut self) -> &mut String {
+        &mut self.email
     }
     fn compute(&mut self) {
         self.recompute();

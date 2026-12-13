@@ -48,6 +48,8 @@ export interface Branch {
     code: string;
     name: string;
     is_head_office: boolean;
+    /** The TIN's Buwiz address the account gives for this branch's row: the BIR's confirmations arrive there. Read-only; null while the account carries none. */
+    confirmation_email: string | null;
     facts: BranchFacts;
     inherited: BranchFieldName[];
 }
@@ -719,6 +721,13 @@ fn branch_record(branch: &ResolvedBranch) -> HostValue {
         .field("code", branch.branch_code.as_str())
         .field("name", branch.name.as_str())
         .field("is_head_office", branch.is_head_office)
+        .field(
+            "confirmation_email",
+            branch
+                .confirmation_email
+                .clone()
+                .map_or(HostValue::Null, HostValue::Str),
+        )
         .field("facts", facts)
         .field("inherited", strings(inherited))
         .into()
@@ -2617,6 +2626,7 @@ fn account_tins(
                                     sync_changed = report.branches_created
                                         + report.branches_renamed
                                         + report.branches_type_confirmed
+                                        + report.confirmation_emails_changed
                                         > 0;
                                     if last_sync_failed {
                                         match room
@@ -3812,6 +3822,7 @@ mod tests {
             details: None,
             details_version: None,
             details_updated_at: None,
+            confirmation_email: None,
         }
     }
 
@@ -6209,6 +6220,64 @@ mod tests {
             .unwrap();
             let second = call_verb("account_tins", vec![json!(0)]).unwrap();
             assert_eq!(second["sync_changed"], false);
+        });
+    }
+
+    /// A fresh row that no longer carries `confirmation_email` clears the
+    /// stored Buwiz address on this read: absent means cleared, never "keep
+    /// the old one". The unit layer proves the write; this proves the verb's
+    /// live path runs it on a fresh read.
+    #[test]
+    fn a_fresh_row_without_confirmation_email_clears_the_stored_address() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::{TinMail, TinState};
+        setup();
+        against_the_account(|mock| {
+            mock.set_tin_mail(TinMail::On);
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            let first = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(first["stale"], false);
+            with_database(|db| {
+                let stored: Option<String> = db
+                    .conn_for_tests()
+                    .query_row(
+                        "SELECT json_extract(data_json, '$.confirmation_email') FROM profiles WHERE tin = '00022233300000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                assert_eq!(stored.as_deref(), Some("000222333@buwiz.com"));
+                Ok(())
+            })
+            .unwrap();
+
+            mock.set_tin_mail(TinMail::Off);
+            let second = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(second["stale"], false);
+            assert_eq!(
+                second["sync_changed"], true,
+                "the email clear alone must mark the answer changed so screens reload"
+            );
+            with_database(|db| {
+                let stored: Option<String> = db
+                    .conn_for_tests()
+                    .query_row(
+                        "SELECT json_extract(data_json, '$.confirmation_email') FROM profiles WHERE tin = '00022233300000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                assert_eq!(
+                    stored, None,
+                    "a fresh row without confirmation_email must clear the stored address"
+                );
+                Ok(())
+            })
+            .unwrap();
         });
     }
 

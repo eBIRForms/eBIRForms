@@ -252,14 +252,30 @@ pub struct AccountTin {
     pub access_request: Option<AccessRequest>,
     /// A live share on this row, or null (D29).
     pub shared: Option<SharedAccess>,
-    /// The TIN's Buwiz confirmation address, when this account may use it.
-    pub confirmation_email: Option<String>,
     /// S2's one-call details carrier (`include=all,details`), unparsed here;
     /// bir-core's details mapper interprets only the fields it owns.
     pub details: Option<Value>,
     pub details_version: Option<u64>,
     /// Unix seconds when the details were last written.
     pub details_updated_at: Option<i64>,
+    /// The TIN's Buwiz address the row carries (`<root>@buwiz.com`): where the
+    /// BIR's confirmations arrive for a return written with it. `None` on any
+    /// row the account does not mark with it; the app never builds one itself.
+    pub confirmation_email: Option<String>,
+}
+
+/// The row's `confirmation_email` when it is exactly the Buwiz address of the
+/// row's TIN root — nine digits at buwiz.com — and nothing else. Anything else
+/// is ignored and logged without the address itself.
+fn confirmation_email_of(row: &Value, root: &str) -> Option<String> {
+    let raw = row["confirmation_email"].as_str()?.trim().to_owned();
+    let expected = format!("{root}@buwiz.com");
+    if raw.eq_ignore_ascii_case(&expected) {
+        Some(expected)
+    } else {
+        tracing::warn!("account TIN row: confirmation_email ignored: not the TIN's Buwiz address");
+        None
+    }
 }
 
 impl AccountTin {
@@ -283,6 +299,7 @@ impl AccountTin {
                 asked_at: request.get("asked_at").and_then(Value::as_i64),
                 answered_at: request.get("answered_at").and_then(Value::as_i64),
             });
+        let confirmation_email = confirmation_email_of(row, key.root());
         let shared = row["shared"].as_object().map(|shared| SharedAccess {
             role: ShareRole::parse(shared.get("role").and_then(Value::as_str)),
             since: shared.get("since").and_then(Value::as_i64),
@@ -307,10 +324,10 @@ impl AccountTin {
             owned_elsewhere: row["owned_elsewhere"].as_bool().unwrap_or(false),
             access_request,
             shared,
-            confirmation_email: text(&row["confirmation_email"]),
             details: (!row["details"].is_null()).then(|| row["details"].clone()),
             details_version: row["details_version"].as_u64(),
             details_updated_at: row["details_updated_at"].as_i64(),
+            confirmation_email,
         })
     }
 
@@ -346,6 +363,7 @@ impl std::fmt::Debug for AccountTin {
             .field("access_request", &self.access_request.is_some())
             .field("shared", &self.shared.is_some())
             .field("details", &self.details.is_some())
+            .field("confirmation_email", &self.confirmation_email.is_some())
             .finish_non_exhaustive()
     }
 }

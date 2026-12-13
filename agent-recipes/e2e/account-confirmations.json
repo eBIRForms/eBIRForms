@@ -1,6 +1,7 @@
 {
  "v": 1,
  "description": "A6 proof on a fresh scratch database and the local mock account server: type an invented non-test TIN, fill a valid 2551Q without sending it, stage only its already-sent test state, insert account-server confirmation fixture rows, run the real feed read and exact-ticket match, then show Confirmed, unmatched and shared rows and open the raw mail. Windows proof; the recipes remain platform-shaped for iOS and Android runs.",
+ "mock_tin_mail": "on",
  "params": {
   "account_a": "account-a@example.com",
   "tin": "12345678800000",
