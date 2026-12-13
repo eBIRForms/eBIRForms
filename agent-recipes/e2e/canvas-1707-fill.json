@@ -1,0 +1,224 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-1707-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "amended-yes",
+   "op": "click",
+   "target": "fp-frm1707:rdoPg1I2AmendedYes",
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "atc-indiv",
+   "op": "click",
+   "target": "fp-frm1707:rdoPg1I3ATCIndiv",
+   "needs": [
+    "amended-yes"
+   ]
+  },
+  {
+   "id": "sheets",
+   "op": "type",
+   "target": "fp-frm1707:txtPg1I4NoOfSheets",
+   "text": "4",
+   "key_delay_ms": 60,
+   "needs": [
+    "atc-indiv"
+   ]
+  },
+  {
+   "id": "go-part1",
+   "op": "click",
+   "target": "fp-nav-1",
+   "needs": [
+    "sheets"
+   ]
+  },
+  {
+   "id": "part1-ready",
+   "op": "wait_until",
+   "target": "fp-frm1707:rdoPg1I8TaxReliefNo",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-part1"
+   ]
+  },
+  {
+   "id": "relief-no",
+   "op": "click",
+   "target": "fp-frm1707:rdoPg1I8TaxReliefNo",
+   "needs": [
+    "part1-ready"
+   ]
+  },
+  {
+   "id": "trans-cash",
+   "op": "click",
+   "target": "fp-frm1707:rdoPg1I9TransDescCash",
+   "needs": [
+    "relief-no"
+   ]
+  },
+  {
+   "id": "go-sched2",
+   "op": "click",
+   "target": "fp-nav-5",
+   "needs": [
+    "trans-cash"
+   ]
+  },
+  {
+   "id": "s2-add-ready",
+   "op": "wait_until",
+   "target": "fp-table-frm1707:txtPg2P4Sch2NameOfCorpStock1-add",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-sched2"
+   ]
+  },
+  {
+   "id": "s2-add",
+   "op": "click",
+   "target": "fp-table-frm1707:txtPg2P4Sch2NameOfCorpStock1-add",
+   "needs": [
+    "s2-add-ready"
+   ]
+  },
+  {
+   "id": "s2-ready",
+   "op": "wait_until",
+   "target": "fp-frm1707:txtPg2P4Sch2NameOfCorpStock1",
+   "timeout_ms": 10000,
+   "needs": [
+    "s2-add"
+   ]
+  },
+  {
+   "id": "s2-stock",
+   "op": "type",
+   "target": "fp-frm1707:txtPg2P4Sch2NameOfCorpStock1",
+   "text": "AYALA LAND INC.",
+   "key_delay_ms": 30,
+   "needs": [
+    "s2-ready"
+   ]
+  },
+  {
+   "id": "s2-shares",
+   "op": "type",
+   "target": "fp-frm1707:txtPg2P4Sch2NoOfShares1",
+   "text": "1000",
+   "key_delay_ms": 30,
+   "needs": [
+    "s2-stock"
+   ]
+  },
+  {
+   "id": "s2-cert",
+   "op": "type",
+   "target": "fp-frm1707:txtPg2P4Sch2StockCertNo1",
+   "text": "CERT-001",
+   "key_delay_ms": 30,
+   "needs": [
+    "s2-shares"
+   ]
+  },
+  {
+   "id": "s2-price",
+   "op": "type",
+   "target": "fp-frm1707:txtPg2P4Sch2TaxBaseSellPrice1",
+   "text": "2345678.90",
+   "key_delay_ms": 30,
+   "needs": [
+    "s2-cert"
+   ]
+  },
+  {
+   "id": "s2-done",
+   "op": "click",
+   "target": "fp-table-frm1707:txtPg2P4Sch2NameOfCorpStock1-done",
+   "needs": [
+    "s2-price"
+   ]
+  },
+  {
+   "id": "go-sched3",
+   "op": "click",
+   "target": "fp-nav-6",
+   "needs": [
+    "s2-done"
+   ]
+  },
+  {
+   "id": "s3-add-ready",
+   "op": "wait_until",
+   "target": "fp-table-frm1707:txtPg2P4Sch3Particulars1-add",
+   "timeout_ms": 10000,
+   "needs": [
+    "go-sched3"
+   ]
+  },
+  {
+   "id": "s3-add",
+   "op": "click",
+   "target": "fp-table-frm1707:txtPg2P4Sch3Particulars1-add",
+   "needs": [
+    "s3-add-ready"
+   ]
+  },
+  {
+   "id": "s3-ready",
+   "op": "wait_until",
+   "target": "fp-frm1707:txtPg2P4Sch3Particulars1",
+   "timeout_ms": 10000,
+   "needs": [
+    "s3-add"
+   ]
+  },
+  {
+   "id": "s3-part",
+   "op": "type",
+   "target": "fp-frm1707:txtPg2P4Sch3Particulars1",
+   "text": "ACQUISITION COST",
+   "key_delay_ms": 30,
+   "needs": [
+    "s3-ready"
+   ]
+  },
+  {
+   "id": "s3-amt",
+   "op": "type",
+   "target": "fp-frm1707:txtPg2P4Sch3Amount1",
+   "text": "1111111.01",
+   "key_delay_ms": 30,
+   "needs": [
+    "s3-part"
+   ]
+  },
+  {
+   "id": "s3-done",
+   "op": "click",
+   "target": "fp-table-frm1707:txtPg2P4Sch3Particulars1-done",
+   "needs": [
+    "s3-amt"
+   ]
+  },
+  {
+   "id": "settle-fill",
+   "op": "wait",
+   "timeout_ms": 400,
+   "needs": [
+    "s3-done"
+   ]
+  }
+ ]
+}

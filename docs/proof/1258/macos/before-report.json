@@ -1,0 +1,72 @@
+{
+ "suite": "canvas-2307-before-suite",
+ "target": "macos",
+ "started": "20261212-181601",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-181601",
+ "cli_version": "0.5.0",
+ "app_commit": "bbd8515e",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "skipped",
+   "ms": 0,
+   "note": "needs --accounts mock",
+   "file": null
+  },
+  {
+   "name": "setup-2307",
+   "status": "pass",
+   "ms": 259,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json"
+  },
+  {
+   "name": "sheet-open-2307",
+   "status": "pass",
+   "ms": 3728,
+   "note": null,
+   "file": "agent-recipes/e2e/x2307-open.json"
+  },
+  {
+   "name": "fill-2307",
+   "status": "pass",
+   "ms": 140853,
+   "note": null,
+   "file": "agent-recipes/e2e/canvas-2307-fill-macos.json"
+  },
+  {
+   "name": "sheet-2307",
+   "status": "fail",
+   "ms": 1854,
+   "note": null,
+   "file": "agent-recipes/e2e/x2307-shots.json",
+   "step": "scroll-p1-bottom",
+   "error": "node 1868 is not scrollable",
+   "error_code": "host_error",
+   "line": null,
+   "screenshot": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-181601/05-sheet-2307/failure.png",
+   "tree": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-181601/05-sheet-2307/failure-tree.json"
+  }
+ ]
+}

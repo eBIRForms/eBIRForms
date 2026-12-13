@@ -258,6 +258,11 @@ pub(super) const DATE_RANGES: &[DateRange] = &[
         derived_to: true,
     },
     DateRange {
+        form: "2307",
+        ends: ["frm2307:txtPeriodFromMonth", "frm2307:txtPeriodToMonth"],
+        derived_to: false,
+    },
+    DateRange {
         form: "2550Q",
         ends: [
             "frm2550qv2024:RtnPeriodFromNo4",
@@ -502,6 +507,27 @@ pub(super) const ONE_DATES: &[OneDate] = &[
             "frm1600WP:DateWithholdingToYear",
         ],
     ),
+    // 2307 item 1's from-to pair, like 1600WP's: two triples the range row
+    // draws as its two ends. The parts are nullable whole numbers, so each
+    // is validated as a date part and a blank one stays null.
+    OneDate::new(
+        "2307",
+        [
+            "frm2307:txtPeriodFromMonth",
+            "frm2307:txtPeriodFromDay",
+            "frm2307:txtPeriodFromYear",
+        ],
+    )
+    .writer(DateWriter::Parts),
+    OneDate::new(
+        "2307",
+        [
+            "frm2307:txtPeriodToMonth",
+            "frm2307:txtPeriodToDay",
+            "frm2307:txtPeriodToYear",
+        ],
+    )
+    .writer(DateWriter::Parts),
 ];
 
 fn registered_date(code: &str, key: &str) -> Option<&'static OneDate> {

@@ -4,6 +4,8 @@ Scope: study and porting plan only. No forms were built and no app code was chan
 
 ## 1. How draft PR #718 works end to end for 2551Q
 
+> **As landed.** Pull request #1160 carries #718's parser and canvas and #784's form guide, for 2551Q only. The draft's other 2551Q changes described in sections 1 and 2 did not land, and today's app stands for each: Schedule 1 has six rows on the form page and in the print, with main's refusal to queue or send more, main's ATC list and main's rate text (more rows is issue #1166); a negative amount prints by the print layer's own rule, with no separate minus sign; a pair of radios keeps one answer (issue #1163). Where a sentence below says otherwise, it describes the draft.
+
 ### Pipeline
 
 #718 does not redesign the sheet data. It reuses the exact static HTML the current preview already generates:

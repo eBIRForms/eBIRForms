@@ -1,0 +1,45 @@
+{
+ "v": 1,
+ "ok": true,
+ "recipe": "e2e-p716-info",
+ "fingerprint": "fnv1a64:ee78c647f0c86672",
+ "session_reused": true,
+ "steps": [
+  {
+   "id": "win",
+   "ok": true,
+   "elapsed_ms": 93
+  },
+  {
+   "id": "zoom-100",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 408
+  },
+  {
+   "id": "settle-100",
+   "ok": true,
+   "elapsed_ms": 3
+  },
+  {
+   "id": "info",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 431
+  },
+  {
+   "id": "info-shown",
+   "ok": true,
+   "elapsed_ms": 96
+  },
+  {
+   "id": "shot-info",
+   "ok": true,
+   "elapsed_ms": 288,
+   "result": {
+    "path": "<home>\\proof-logs\\zip1151\\w8-r1-evidence\\05-info\\shot-info-explicit.png"
+   }
+  }
+ ],
+ "elapsed_ms": 1321
+}

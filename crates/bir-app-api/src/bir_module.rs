@@ -3268,6 +3268,11 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
     let form_code = arguments.string(1)?.to_owned();
     let year = arguments.integer(2)? as u16;
     let quarter = optional_quarter(arguments, 3)?;
+    if bir_core::forms::never_filed(&form_code) {
+        return Err(HostError::new(
+            bir_core::forms::form_2307::NEVER_FILED_REASON,
+        ));
+    }
     if !bir_core::forms::can_queue_for_submission(&form_code) {
         return Err(HostError::new(format!(
             "{form_code} cannot be queued for submission yet"
@@ -3377,6 +3382,11 @@ fn cancel_queued(arguments: &gpui_shell::HostArguments) -> HostResult {
     let form_code = arguments.string(1)?.to_owned();
     let year = arguments.integer(2)? as u16;
     let quarter = optional_quarter(arguments, 3)?;
+    if bir_core::forms::never_filed(&form_code) {
+        return Err(HostError::new(
+            bir_core::forms::form_2307::NEVER_FILED_REASON,
+        ));
+    }
     let cancelled = with_database(|db| {
         let result: Result<(), HostError> = (|| match form_code.as_str() {
             "2551Q" => crate::screen_form_module::out_of_line(|| {
@@ -3717,7 +3727,7 @@ pub(crate) fn job_log_tail() -> HostResult {
 }
 
 /// The frozen print-sheet slug each form's painted `PRINT_SLUG` names.
-pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
+pub fn print_slug_for(form_code: &str) -> Option<&'static str> {
     Some(match form_code {
         "0605" => "0605-1999",
         "0619E" => "0619e-2018",
@@ -3757,6 +3767,7 @@ pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
         "2200P" => "2200p-2020",
         "2200S" => "2200s-2018",
         "2200T" => "2200t-2020",
+        "2307" => "2307-2018",
         "2550M" => "2550m-2007",
         "2550Q" => "2550q-2024",
         "2551Q" => "2551q-2018",
@@ -4112,9 +4123,11 @@ pub(crate) fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std
     options.open(path)?.write_all(bytes)
 }
 
-/// Nothing is returned. The source file is transient: the host reads it
+/// `{ preview_key }`. The source file is transient: the host reads it
 /// synchronously and this function removes anything still left when the host
-/// returns, so a returned path would already name a deleted file.
+/// returns, so no path is returned to name a file already gone. The
+/// privacy-safe key lets the form page recognize the preview window it just
+/// opened without putting taxpayer identity in it.
 pub(crate) fn open_print_preview(
     slug: &str,
     form_code: &str,
@@ -4142,13 +4155,18 @@ pub(crate) fn open_print_preview(
     // form number only: a taxpayer's name stays inside the sheet, never in a
     // window or print string that can reach a log.
     let title = print_preview_title(form_code);
-    crate::hooks::hooks().print_preview_request(path.clone(), title, preview_key.to_string());
+    crate::hooks::hooks().print_preview_request(
+        path.clone(),
+        title,
+        preview_key.to_string(),
+        form_code,
+    );
     if let Err(error) = std::fs::remove_file(&path)
         && error.kind() != std::io::ErrorKind::NotFound
     {
         tracing::warn!(path = %path.display(), %error, "print preview source not removed");
     }
-    Ok(HostValue::Null)
+    Ok(HostObject::new().field("preview_key", preview_key).into())
 }
 
 /// Launch the platform's default HTML viewer on `path` — detached, so the
@@ -6661,6 +6679,42 @@ mod tests {
         .unwrap();
     }
 
+    /// 2307 is a certificate handed to the payee and never filed with the BIR:
+    /// every filing entry point a form code can reach refuses it with the
+    /// certificate's own reason, never the "not yet" wording of the other forms.
+    #[test]
+    fn every_filing_entry_point_refuses_2307_with_the_certificate_reason() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let host = module();
+        let reason = bir_core::forms::form_2307::NEVER_FILED_REASON;
+        for (name, arguments) in [
+            (
+                "queue_form_draft",
+                args(vec![
+                    s("12345678800000"),
+                    s("2307"),
+                    HostValue::Number(2026.0),
+                    HostValue::Number(1.0),
+                ]),
+            ),
+            (
+                "cancel_queued",
+                args(vec![
+                    s("12345678800000"),
+                    s("2307"),
+                    HostValue::Number(2026.0),
+                    HostValue::Number(1.0),
+                ]),
+            ),
+        ] {
+            let error = host.call(name, &arguments).unwrap_err();
+            assert_eq!(error.message(), reason, "{name}");
+        }
+    }
+
     /// An amendment is a new send generation even when its filename is the original's.
     /// The original's confirmation mail is evidence of the original send, never a receipt
     /// page for the amendment that has no receipt of its own yet.
@@ -6790,8 +6844,12 @@ mod tests {
             false,
         )
         .expect("preview two");
-        assert_eq!(one, HostValue::Null);
-        assert_eq!(two, HostValue::Null);
+        let one_answer = to_json(&one);
+        let two_answer = to_json(&two);
+        assert!(one_answer["path"].is_null(), "{one_answer}");
+        assert!(two_answer["path"].is_null(), "{two_answer}");
+        assert_eq!(one_answer["preview_key"], "draft-test");
+        assert_eq!(two_answer["preview_key"], "draft-test");
         let paths = crate::hooks::take_default_print_preview_paths();
         assert_eq!(paths.len(), 2, "{paths:?}");
         let (one, two) = (paths[0].clone(), paths[1].clone());
@@ -6843,7 +6901,9 @@ mod tests {
             false,
         )
         .expect("preview");
-        assert_eq!(opened, HostValue::Null);
+        let opened_answer = to_json(&opened);
+        assert!(opened_answer["path"].is_null(), "{opened_answer}");
+        assert_eq!(opened_answer["preview_key"], "draft-test");
         let paths = crate::hooks::take_default_print_preview_paths();
         assert_eq!(paths.len(), 1, "{paths:?}");
         let path = paths[0].clone();

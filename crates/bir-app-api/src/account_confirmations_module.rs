@@ -269,7 +269,12 @@ fn write_confirmation_preview(row: &AccountConfirmation, raw: &[u8]) -> HostResu
     let path = root.join(format!("bir-confirmation-{unique}.html"));
     crate::bir_module::write_preview_private(&path, html.as_bytes()).map_err(host_error)?;
     let key = format!("account-confirmation-{}", row.id);
-    crate::hooks::hooks().print_preview_request(path.clone(), "BIR confirmation".to_owned(), key);
+    crate::hooks::hooks().print_preview_request(
+        path.clone(),
+        "BIR confirmation".to_owned(),
+        key,
+        "confirmation",
+    );
     if let Err(error) = std::fs::remove_file(&path)
         && error.kind() != std::io::ErrorKind::NotFound
     {
