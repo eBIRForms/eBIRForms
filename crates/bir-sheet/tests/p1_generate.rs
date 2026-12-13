@@ -88,6 +88,17 @@ fn generated_sheets_match_or_check() {
 }
 
 #[test]
+fn embedded_form_layouts_to_physical_a4() {
+    let data = bir_sheet::embedded_sheet("1707-2021").expect("embedded sheet");
+    let filled = bir_sheet::FilledSheet::empty(&data);
+    let pages = bir_sheet::layout(&filled).expect("layout");
+    assert_eq!(
+        pages[0].size_pt,
+        [bir_sheet::PAPER_WIDTH_PT, bir_sheet::PAPER_HEIGHT_PT]
+    );
+}
+
+#[test]
 fn sheet_digest_inventory_matches() {
     let regenerate = std::env::var_os("BIR_SHEET_GENERATE").is_some();
     let mut lines = String::new();
