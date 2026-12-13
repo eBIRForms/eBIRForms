@@ -8065,6 +8065,15 @@ fn imported_official_draft(kind: AgentFormKind, xml: &str) -> Option<Result<Valu
     Some(imported)
 }
 
+/// Upload-only text transforms that cannot be inverted into the typed input.
+/// These forms uppercase the email only for submission; print uses the typed draft value.
+fn lossy_upload_transform_key(key: &str) -> bool {
+    matches!(
+        key,
+        "frm1700:txtPg1I10Email" | "frm1800v2018:txtEmail" | "frm1801v2018:txtEmail"
+    )
+}
+
 fn upload_metadata_key(key: &str) -> bool {
     matches!(
         key,
@@ -8126,6 +8135,13 @@ pub fn official_print_document(
         for (key, value) in fields {
             if upload_metadata_key(&key) {
                 skipped.insert(key, "upload metadata".to_string());
+                continue;
+            }
+            if lossy_upload_transform_key(&key) {
+                skipped.insert(
+                    key,
+                    "lossy upload-only capitalization; typed case retained".to_string(),
+                );
                 continue;
             }
             if let Some(entry) = def.box_def(&key) {

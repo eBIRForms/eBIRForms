@@ -777,7 +777,7 @@ mod tests {
         };
         assert_eq!(
             document("1700-2025").fields["frm1700:txtPg1I10Email"],
-            "SAMPLE.TAXPAYER@EXAMPLE.COM"
+            "sample.taxpayer@example.com"
         );
         assert_eq!(
             document("1606-06152025_T123456").fields["frm1606:txtTotalN"],
