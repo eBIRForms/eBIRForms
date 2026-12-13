@@ -68,42 +68,24 @@ mod proof {
         ))
     }
 
-    /// Rasterize the proof PDF as a person-visible fallback input. This is only the proof harness's
-    /// stand-in for lane C's raster painter; the print path under test is the GTK draw-page fallback.
-    fn raster_images(pdf: &str) -> Result<Vec<nsh_app_ebirforms::SheetImage>, String> {
-        let dir =
-            std::env::temp_dir().join(format!("linux-print-proof-raster-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir)
-            .map_err(|error| format!("Could not make {}: {error}", dir.display()))?;
-        let prefix = dir.join("page");
-        let output = std::process::Command::new("pdftoppm")
-            .arg("-png")
-            .arg("-r")
-            .arg("144")
-            .arg(pdf)
-            .arg(&prefix)
-            .output()
-            .map_err(|error| format!("Could not start pdftoppm: {error}"))?;
-        if !output.status.success() {
-            return Err(format!(
-                "pdftoppm could not rasterize {pdf}: {}",
-                String::from_utf8_lossy(&output.stderr)
-            ));
-        }
-        let mut files = std::fs::read_dir(&dir)
-            .map_err(|error| format!("Could not read {}: {error}", dir.display()))?
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|path| path.extension().is_some_and(|ext| ext == "png"))
-            .collect::<Vec<_>>();
-        files.sort();
-        images_from_pngs(files).and_then(|images| {
-            if images.is_empty() {
-                Err(format!("pdftoppm made no pages for {pdf}"))
-            } else {
-                Ok(images)
-            }
-        })
+    /// Rasterize the same empty committed 2307 sheet through lane C's native raster painter.
+    /// The input path still names the native PDF being compared; the output itself is not
+    /// re-rendered here, so this proof exercises the real production fallback input.
+    fn native_raster_images() -> Result<Vec<nsh_app_ebirforms::SheetImage>, String> {
+        const RASTER_PRINT_DPI: f64 = 192.0;
+        let data = bir_sheet::embedded_sheet("2307-2018")
+            .map_err(|error| format!("The committed sheet could not be read: {error}"))?;
+        let filled = bir_sheet::FilledSheet::empty(&data);
+        let pages = bir_sheet::layout(&filled)
+            .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
+        pages
+            .iter()
+            .map(|page| {
+                bir_sheet::raster::rasterize_page(page, RASTER_PRINT_DPI)
+                    .map_err(|error| format!("The native raster page could not be painted: {error}"))
+                    .and_then(nsh_app_ebirforms::raster_sheet_image_for_test)
+            })
+            .collect()
     }
 
     /// Makes the fallback input from PNG pages already rendered outside the container. The container
@@ -157,7 +139,8 @@ mod proof {
             let data = bir_sheet::embedded_sheet("2307-2018")
                 .map_err(|error| format!("The committed sheet could not be read: {error}"))?;
             let filled = bir_sheet::FilledSheet::empty(&data);
-            let pages = bir_sheet::layout(&filled);
+            let pages = bir_sheet::layout(&filled)
+                .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
             let mut fonts = bir_sheet::pdf::Fonts::default();
             let pdf = bir_sheet::pdf::write_pdf(&pages, &mut fonts)
                 .map_err(|error| format!("The native PDF could not be written: {error}"))?;
@@ -200,7 +183,7 @@ mod proof {
             && (mode == "--raster-printer" || mode == "--raster-printer-dir")
         {
             let images = match if mode == "--raster-printer" {
-                raster_images(input)
+                native_raster_images()
             } else {
                 raster_images_from_dir(input)
             } {

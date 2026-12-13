@@ -20,18 +20,17 @@
 //!    the key window, so the file has the pages the printer gets. Windows: the system print dialog (printer, copies,
 //!    pages, sides, colour), then WebView2 prints the sheet there by the same page rule as its PDF.
 //!
-//! **What the window shows.** macOS: the sheet's page in a web view, which the live update patches by script. Windows
-//! and Linux: one picture per sheet, drawn on the CPU by Blitz and vello_cpu (`sheets.rs`), asked again at every
-//! revision. No web view and no GPU are involved there: WebView2's page never reaches the screen on a computer
-//! without a GPU, and a browser process is slow to start. The PDF and the printout still come from the web engine.
+//! **What the window shows.** The committed sheet's `PageOps` on native canvases, on every system. No preview web
+//! view, Blitz layout, or screen raster is involved; the press-to-field guide uses the same committed sheet cells.
+//! Until lane A lands, today's HTML remains the interim value oracle inside `filled_sheet_for`; it is not painted.
 //!
 //! **The page rule** (kept from the old shell): paper is always A4, 595.28 x 841.89 pt, zero margins. A sheet
 //! whose own `@page` size is another (the frozen BIR forms are Folio, 612 x 936 pt) is scaled by
 //! min((595.28 - 20) / w, (841.89 - 20) / h, 1) with 10 pt of safety above it: down to fit, never up. One printed
 //! page per form page (`.sheet`).
 //!
-//! Linux: WebKitGTK's print operation makes the PDF (GTK's "Print to File" printer, the same page rule, checked as
-//! Windows' is) and prints after GTK's print dialog. Other systems answer "not available" honestly.
+//! Linux: the same committed-sheet layout makes the native PDF. GTK's Unix print dialog sends that file directly to
+//! printers that accept PDF; other printers paint lane C's raster pages in draw-page. Other systems answer honestly.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -45,6 +44,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
+#[cfg(target_os = "linux")]
+use base64::Engine;
 use bir_app_api::hooks::PreviewProducer;
 use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 use bir_print::html_output::{
@@ -1071,7 +1072,8 @@ pub(crate) fn assemble_pdf(pages: &[Vec<u8>]) -> Result<Vec<u8>, String> {
     merge_single_page_pdfs(&normalized).map_err(|error| error.to_string())
 }
 
-/// One sheet of a preview as a picture (where the app draws the sheets itself: [`Print::draws_sheets`]).
+/// One lane-C raster page as a PNG data URL, the input GTK's draw-page fallback paints.
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetImage {
     /// The picture: a PNG in a `data:` URI.
@@ -1283,10 +1285,13 @@ pub struct SheetOp {
     pub size: f64,
     pub weight: u16,
     pub italic: bool,
-    /// The text baseline (`TextOp::baseline_y`): a true alphabetic baseline for captions, the
-    /// centred field line position for a field run in today's contract.
-    pub baseline_y: f64,
-    /// 0 left, 1 centre, 2 right; `x` is already that anchor.
+    /// The text box's untransformed top (`TextOp::box_y`), independent of the vertical anchor.
+    pub box_y: f64,
+    /// The vertical anchor position (`TextOp::anchor_y`).
+    pub anchor_y: f64,
+    /// 0 alphabetic baseline, 1 content-box middle.
+    pub anchor: u32,
+    /// 0 left, 1 centre, 2 right, 3 justified; `x` is already that anchor.
     pub align: u32,
     pub letter_spacing: f64,
     pub word_spacing: f64,
@@ -1294,6 +1299,8 @@ pub struct SheetOp {
     pub line_height: f64,
     /// Whether the field wraps at its content width.
     pub wrap: bool,
+    /// Whether glyphs are clipped to the positive `w`/`h` layout box.
+    pub clip: bool,
     /// CSS colour (`#000000`).
     pub colour: String,
     pub text: String,
@@ -1318,12 +1325,15 @@ impl Default for SheetOp {
             size: 0.0,
             weight: 400,
             italic: false,
-            baseline_y: 0.0,
+            box_y: 0.0,
+            anchor_y: 0.0,
+            anchor: 0,
             align: 0,
             letter_spacing: 0.0,
             word_spacing: 0.0,
             line_height: 0.0,
             wrap: false,
+            clip: false,
             colour: String::new(),
             text: String::new(),
         }
@@ -1335,6 +1345,16 @@ fn align_number(align: bir_sheet::TextAlign) -> u32 {
         bir_sheet::TextAlign::Left => 0,
         bir_sheet::TextAlign::Center => 1,
         bir_sheet::TextAlign::Right => 2,
+        bir_sheet::TextAlign::Justify => 3,
+        _ => 0,
+    }
+}
+
+fn anchor_number(anchor: bir_sheet::TextAnchor) -> u32 {
+    match anchor {
+        bir_sheet::TextAnchor::Baseline => 0,
+        bir_sheet::TextAnchor::Middle => 1,
+        _ => 0,
     }
 }
 
@@ -1379,16 +1399,20 @@ fn flat_op(op: &bir_sheet::Op) -> SheetOp {
             flat.size = op.size;
             flat.weight = op.weight;
             flat.italic = op.italic;
-            flat.baseline_y = op.baseline_y;
+            flat.box_y = op.box_y;
+            flat.anchor_y = op.anchor_y;
+            flat.anchor = anchor_number(op.anchor);
             flat.align = align_number(op.align);
             flat.letter_spacing = op.spacing.letter;
             flat.word_spacing = op.spacing.word;
             flat.line_height = op.line_height;
             flat.wrap = op.wrap;
+            flat.clip = op.clip;
             flat.colour = op.colour.clone();
             flat.text = op.text.clone();
             flat.matrix = op.matrix.to_vec();
         }
+        _ => unreachable!("PageOps added a kind this canvas bridge does not know"),
     }
     flat
 }
@@ -1422,7 +1446,7 @@ fn affine_box(matrix: [f64; 6], x: f64, y: f64, w: f64, h: f64) -> (f64, f64, f6
 fn hit_cells(cells: &[bir_sheet::FilledCell], transform: [f64; 6]) -> Vec<SheetCell> {
     cells
         .iter()
-        .filter(|cell| cell.cell.fillable && !cell.cell.writer_key.is_empty())
+        .filter(|cell| cell.cell.fillable() && !cell.cell.writer_key.is_empty())
         .map(|cell| {
             let hit = cell.cell.hit_box();
             let (x, y, w, h) = affine_box(transform, hit.x, hit.y, hit.w, hit.h);
@@ -1456,13 +1480,17 @@ fn text_data_of_html(field: crate::sheetdoc::Text) -> bir_sheet::TextData {
             2 => bir_sheet::TextAlign::Right,
             _ => bir_sheet::TextAlign::Left,
         },
-        mid_y: field.mid_y,
-        origin: field.origin,
+        // The oracle's field text is centred in its content box. Its `mid_y` is
+        // therefore the contract's middle anchor, not an alphabetic baseline.
+        anchor: bir_sheet::TextAnchor::Middle,
+        anchor_y: field.mid_y,
+        pivot: field.origin,
         transform: field.transform,
         letter_spacing: field.letter_spacing,
         word_spacing: field.word_spacing,
         line_height: field.line_height,
         wrap: field.wrap,
+        clip: true,
     }
 }
 
@@ -1551,6 +1579,7 @@ fn page_metas(filled: &bir_sheet::FilledSheet) -> Vec<PageMeta> {
                         meta.cells.extend(cells);
                     }
                 }
+                _ => unreachable!("sheet flow added a placement this preview does not know"),
             }
         }
     }
@@ -1562,7 +1591,8 @@ fn page_metas(filled: &bir_sheet::FilledSheet) -> Vec<PageMeta> {
 /// today's HTML oracle through `attach_html_values`; the geometry and paint order never do.
 fn sheet_ops_document_for(form: &str, html: &str) -> Result<SheetOpsDocument, String> {
     let filled = filled_sheet_for(form, html)?;
-    let pages = bir_sheet::layout(&filled);
+    let pages = bir_sheet::layout(&filled)
+        .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
     let metas = page_metas(&filled);
     if pages.len() != metas.len() {
         return Err(format!(
@@ -1590,7 +1620,8 @@ fn sheet_ops_document_for(form: &str, html: &str) -> Result<SheetOpsDocument, St
 /// The native PDF bytes of the same committed-sheet fill the canvas draws.
 fn native_pdf_for(form: &str, html: &str) -> Result<Vec<u8>, String> {
     let filled = filled_sheet_for(form, html)?;
-    let pages = bir_sheet::layout(&filled);
+    let pages = bir_sheet::layout(&filled)
+        .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
     let mut fonts = bir_sheet::pdf::Fonts::default();
     let bytes = bir_sheet::pdf::write_pdf(&pages, &mut fonts)
         .map_err(|error| format!("The native PDF could not be written: {error}"))?;
@@ -1605,6 +1636,65 @@ fn native_pdf_for(form: &str, html: &str) -> Result<Vec<u8>, String> {
     let (stamped, _) = bir_print::pdf_output::finalize_native_pdf(&bytes, &expectation)
         .map_err(|error| format!("The native PDF did not validate: {error}"))?;
     Ok(stamped)
+}
+
+/// Encode one lane-C RGBA raster page as the PNG data URL GTK's draw-page fallback consumes.
+/// vello_cpu returns premultiplied alpha; PNG carries straight alpha, so colour channels are
+/// unpremultiplied here before encoding.
+#[cfg(target_os = "linux")]
+fn raster_png_image(image: bir_sheet::raster::RasterImage) -> Result<SheetImage, String> {
+    let mut rgba = image.rgba;
+    for pixel in rgba.chunks_exact_mut(4) {
+        let alpha = u32::from(pixel[3]);
+        if alpha == 0 {
+            pixel[0] = 0;
+            pixel[1] = 0;
+            pixel[2] = 0;
+        } else if alpha != 255 {
+            for channel in 0..3 {
+                pixel[channel] = ((u32::from(pixel[channel]) * 255 + alpha / 2) / alpha).min(255) as u8;
+            }
+        }
+    }
+    let mut png = Vec::with_capacity(rgba.len() / 8);
+    {
+        let mut encoder = png::Encoder::new(&mut png, image.width_px, image.height_px);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|error| format!("The native raster page could not be encoded: {error}"))?;
+        writer
+            .write_image_data(&rgba)
+            .map_err(|error| format!("The native raster page could not be encoded: {error}"))?;
+    }
+    let mut src = String::with_capacity(png.len() * 4 / 3 + 32);
+    src.push_str("data:image/png;base64,");
+    base64::engine::general_purpose::STANDARD.encode_string(&png, &mut src);
+    Ok(SheetImage {
+        src,
+        width: f64::from(image.width_px) * 96.0 / image.dpi,
+        height: f64::from(image.height_px) * 96.0 / image.dpi,
+    })
+}
+
+/// The raster pages of the same committed-sheet fill the canvas and native PDF use.
+/// This is lane C's raster painter, used by Linux printers that cannot accept the PDF.
+#[cfg(target_os = "linux")]
+fn native_raster_for(form: &str, html: &str) -> Result<Vec<SheetImage>, String> {
+    const RASTER_PRINT_DPI: f64 = 192.0;
+    let filled = filled_sheet_for(form, html)?;
+    let pages = bir_sheet::layout(&filled)
+        .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
+    pages
+        .iter()
+        .map(|page| {
+            bir_sheet::raster::rasterize_page(page, RASTER_PRINT_DPI)
+                .map_err(|error| format!("The native raster page could not be painted: {error}"))
+                .and_then(raster_png_image)
+        })
+        .collect()
 }
 
 // The forms the preview window's canvases draw: assembled at build time by `nsh/build.rs` from
@@ -2079,13 +2169,11 @@ mod engine_print {
     }
 }
 
-/// The Linux half: WebKitGTK's print operation, on GTK's main thread, where WebKit and GTK live. Each job loads the
-/// sheet into a hidden web view of its own (never shown, so nsh's web views are never touched) and prints it by the
-/// page rule: A4, no margins, scale 1. Save as PDF prints to GTK's own "Print to File" printer (built into GTK 4, as
-/// is CUPS), which writes a vector PDF that is then checked as Windows' is; Print shows GTK's print dialog (the
-/// printers CUPS knows, copies, pages, sides) over the preview window and prints there. Callers are worker threads
-/// (`blocking`), never the main thread, which would wait on itself. A run without GTK (headless tests) answers with a
-/// sentence instead of waiting.
+/// The Linux half: GTK printing on GTK's main thread. Print shows GTK's Unix print dialog over the preview window.
+/// A printer that accepts PDF receives the committed sheet's native PDF file directly; one that does not receives
+/// lane C's raster pages through GtkPrintOperation draw-page. The direct seams used by the proof binary choose the
+/// same two paths without a dialog. Callers are worker threads (`blocking`), never the main thread, which would wait
+/// on itself. A run without GTK (headless tests) answers with a sentence instead of waiting.
 #[cfg(target_os = "linux")]
 mod linux_print {
     use std::cell::RefCell;
@@ -2424,9 +2512,8 @@ mod linux_print {
 
     /// Prints the PDF at `path` through GTK's Unix print dialog. A printer that accepts PDF (including GTK's Print to
     /// File and a CUPS PDF queue) gets the file itself through GtkPrintJob, so vector text survives unchanged. Other
-    /// printers get the raster pages in the same print choice, painted by draw-page. Until the native raster lane
-    /// lands, those pages are the preview's existing CPU-painted sheets, prepared before the dialog because GTK
-    /// chooses the printer only after the person accepts it.
+    /// printers get the raster pages in the same print choice, painted by draw-page. Those pages come from lane C's
+    /// native raster painter, prepared before the dialog because GTK chooses the printer only after the person accepts it.
     #[allow(deprecated)] // gtk4-rs gives PrintUnixDialog no non-deprecated response signal replacement.
     pub(super) fn print_pdf(
         path: PathBuf,
@@ -2509,6 +2596,14 @@ mod linux_print {
 #[doc(hidden)]
 pub fn linux_printers_for_test() -> Result<Vec<String>, String> {
     linux_print::printer_lines()
+}
+
+#[cfg(target_os = "linux")]
+#[doc(hidden)]
+pub fn raster_sheet_image_for_test(
+    image: bir_sheet::raster::RasterImage,
+) -> Result<SheetImage, String> {
+    raster_png_image(image)
 }
 
 #[cfg(target_os = "linux")]
@@ -4002,29 +4097,6 @@ impl Print {
         ios_print::dismiss();
     }
 
-    /// Whether this system draws the preview's sheets itself, as pictures (Windows and Linux: on the CPU, see
-    /// `sheets.rs`), in place of a web view showing the sheet's page (macOS).
-    pub fn draws_sheets() -> bool {
-        cfg!(any(windows, target_os = "linux"))
-    }
-
-    /// The sheets of `key`'s document as pictures, one per printed page, where [`Print::draws_sheets`] says so. Asked
-    /// again after every change of the document: only the sheets that changed are drawn again.
-    pub async fn sheets(key: String) -> Result<Vec<SheetImage>, String> {
-        let (html, _, _, _) = snapshot(&key).ok_or("The preview is closed.")?;
-        #[cfg(any(windows, target_os = "linux"))]
-        {
-            blocking(move || crate::sheets::images(&key, &html))
-                .await
-                .map_err(|error| error.to_string())?
-        }
-        #[cfg(not(any(windows, target_os = "linux")))]
-        {
-            let _ = html;
-            Err("This system shows the sheet in a web view.".to_owned())
-        }
-    }
-
     /// The sheets of `key`'s document parsed for native drawing: rules, captions
     /// and field values in points, for the window's canvas (the HTML->NSH spike).
     /// Every platform — it is pure parsing of the same static HTML, no web view.
@@ -4118,7 +4190,11 @@ async fn print_now(key: String) -> Result<(), String> {
             .map_err(|error| error.to_string())??;
         let path = write_pdf(&job_dir, &key, &pdf)
             .map_err(|error| format!("Could not write the PDF: {error}"))?;
-        let raster = Print::sheets(key.clone()).await;
+        let raster_form = sheet_form.clone();
+        let raster_html = html.clone();
+        let raster = blocking(move || native_raster_for(&raster_form, &raster_html))
+            .await
+            .map_err(|error| error.to_string())?;
         let printed = blocking(move || linux_print::print_pdf(path, &form, raster))
             .await
             .map_err(|error| error.to_string())?;
@@ -4183,8 +4259,6 @@ fn logged<T>(what: &str, result: Result<T, String>) -> Result<T, String> {
 
 fn forget(key: &str) {
     STATE.with(|state| state.borrow_mut().close(key));
-    #[cfg(any(windows, target_os = "linux"))]
-    crate::sheets::forget(key);
 }
 
 /// The app quits: every preview of this engine thread is forgotten and its folder (`ebirforms-print-<pid>`) deleted. The door's
@@ -4192,8 +4266,6 @@ fn forget(key: &str) {
 pub(crate) fn remove_all() {
     #[cfg(target_os = "android")]
     crate::print_android::invalidate();
-    #[cfg(any(windows, target_os = "linux"))]
-    crate::sheets::forget_all();
     let _ = STATE.try_with(|state| state.borrow_mut().close_all());
 }
 
@@ -4324,7 +4396,7 @@ mod tests {
             let data =
                 bir_sheet::embedded_sheet(slug).unwrap_or_else(|error| panic!("{slug}: {error}"));
             let filled = bir_sheet::FilledSheet::empty(&data);
-            let pages = bir_sheet::layout(&filled);
+            let pages = bir_sheet::layout(&filled).unwrap_or_else(|error| panic!("{slug}: {error}"));
             assert!(!pages.is_empty(), "{slug} has no pages");
             for page in &pages {
                 assert_eq!(
@@ -4441,61 +4513,6 @@ mod tests {
         };
         assert_eq!(read(&[0x37, 0x48, 0x5B, 0x57]), "Text");
         assert_eq!(read(&[0x33, 0x34, 0x35, 0x03, 0x60, 0x61]), "PQR AB");
-    }
-
-    /// Windows and Linux: the sheets of a real document come out as one picture each, drawn on the CPU, and an edit
-    /// draws only the sheet it changed again.
-    #[cfg(any(windows, target_os = "linux"))]
-    #[test]
-    fn the_sheets_are_drawn_as_pictures_and_an_edit_redraws_only_its_sheet() {
-        let html = sheet_doc(&["Juana Santos", "000-123-453-00000"]);
-        let started = std::time::Instant::now();
-        let first = crate::sheets::images("pictures-test", &html).expect("pictures");
-        let opened = started.elapsed();
-        assert_eq!(first.len() as u32, page_info(&html).pages);
-        for image in &first {
-            assert!(
-                image.src.starts_with("data:image/png;base64,"),
-                "{}",
-                &image.src[..40.min(image.src.len())]
-            );
-            // A4 at 96 CSS pixels per inch, the paper style's 1 pt under the page aside.
-            assert!(
-                (image.width - 793.7).abs() < 2.0 && (image.height - 1122.5).abs() < 14.0,
-                "{} x {}",
-                image.width,
-                image.height
-            );
-            assert!(
-                image.src.len() > 20_000,
-                "a blank picture: {} bytes",
-                image.src.len()
-            );
-        }
-        // The same document again: nothing is drawn, the pictures are the same.
-        assert_eq!(
-            crate::sheets::images("pictures-test", &html).expect("again"),
-            first
-        );
-        // An edit on the first sheet: its picture changes, the second sheet's does not.
-        let edited = html.replacen("Juana Santos", "Maria Clara", 1);
-        assert_ne!(edited, html, "the fixture holds the name");
-        let started = std::time::Instant::now();
-        let second = crate::sheets::images("pictures-test", &edited).expect("edited");
-        eprintln!(
-            "sheets: opened in {opened:?}, edit redrawn in {:?}",
-            started.elapsed()
-        );
-        assert_eq!(second.len(), first.len());
-        assert_eq!(
-            second
-                .iter()
-                .zip(&first)
-                .filter(|(now, before)| now.src != before.src)
-                .count(),
-            1
-        );
-        crate::sheets::forget("pictures-test");
     }
 
     #[test]

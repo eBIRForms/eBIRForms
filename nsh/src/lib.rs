@@ -38,14 +38,12 @@ mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
 mod sheetdoc;
-#[cfg(any(windows, target_os = "linux"))]
-mod sheets;
 
 #[cfg(target_os = "linux")]
 #[doc(hidden)]
 pub use print::{
     linux_print_pdf_to_file_for_test, linux_print_pdf_to_printer_for_test, linux_printers_for_test,
-    linux_print_raster_to_printer_for_test,
+    linux_print_raster_to_printer_for_test, raster_sheet_image_for_test,
 };
 #[cfg(target_os = "linux")]
 #[doc(hidden)]

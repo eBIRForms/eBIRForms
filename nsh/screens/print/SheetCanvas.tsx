@@ -198,29 +198,62 @@ function drawSpacedText(cx: CanvasRenderingContext2D, text: string, x: number, y
   for (const run of runs) drawOne(run.word, x + run.xOffset);
 }
 
+/** Explicit and width-wrapped lines of a baseline-anchored run, starting at `anchorY`. */
+function layoutBaselineLines(
+  text: string,
+  anchorY: number,
+  maxWidth: number,
+  lineHeight: number,
+  wrap: boolean,
+  measureWidth: (s: string) => number,
+): FieldLine[] {
+  const paragraphs = text.replace(/\r\n?/g, "\n").split("\n");
+  const lines = wrap && maxWidth > 0 ? paragraphs.flatMap((p) => wrapLineByWidth(p, maxWidth, measureWidth)) : paragraphs;
+  const lh = lineHeight > 0 ? lineHeight : 0;
+  return lines.map((line, index) => ({ text: line, y: anchorY + index * lh }));
+}
+
 function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   // Use "px" so CanvasFont does not multiply by 4/3: the canvas's scale already scales sheet points to display units.
   cx.font = `${op.italic ? "italic " : ""}${op.weight} ${op.size}px "${canvasFamily(op.face, platform.os)}"`;
   cx.fillStyle = op.colour;
   cx.textAlign = op.align === 1 ? "center" : op.align === 2 ? "right" : "left";
-  if (op.w > 0 && op.h > 0) {
-    // A field run: `baselineY` is the centred field-line position in the current contract, and `x` the aligned
-    // anchor, so recover the content box's left/top only for clipping and wrapping.
-    const boxX = op.align === 1 ? op.x - op.w / 2 : op.align === 2 ? op.x - op.w : op.x;
-    const boxY = op.baselineY - op.h / 2;
+  // `x` is the horizontal anchor the contract names; the box's left edge is recovered from it.
+  // `boxY` is carried separately because a baseline-anchored boxed run can still need clipping.
+  const boxX = op.align === 1 ? op.x - op.w / 2 : op.align === 2 ? op.x - op.w : op.x;
+  if (op.clip && op.w > 0 && op.h > 0) {
     cx.beginPath();
-    cx.rect(boxX, boxY, op.w + (op.align === 2 ? 2 : 0), op.h);
+    cx.rect(boxX, op.boxY, op.w, op.h);
     cx.clip();
+  }
+  const lineHeight = op.lineHeight || op.size * 1.2;
+  if (op.anchor === 1) {
+    // A middle-anchored field line: canvas's own middle baseline is the contract's anchor.
     cx.textBaseline = "middle";
-    const lines = layoutFieldLines(op.text, boxY, op.h, op.baselineY, op.w, op.lineHeight || op.size * 1.2, op.wrap, (s) => cx.measureText(s).width);
+    // Vertical dropping is clipping too: an unclipped run keeps every overflow line.
+    const lines = layoutFieldLines(op.text, op.boxY, op.clip ? op.h : 0, op.anchorY, op.w, lineHeight, op.wrap, (s) => cx.measureText(s).width);
     for (const line of lines) {
       if (line.text) drawSpacedText(cx, line.text, op.x, line.y, op.letterSpacing || 0, 0);
     }
     return;
   }
-  // A caption: alphabetic baseline, normally left-aligned; matrix and spacing come from PageOps unchanged.
+  // Alphabetic baseline: captions and any explicitly baseline-anchored box text.
   cx.textBaseline = "alphabetic";
-  drawSpacedText(cx, op.text, op.x, op.baselineY, op.letterSpacing || 0, op.wordSpacing || 0);
+  const lines = layoutBaselineLines(op.text, op.anchorY, op.wrap ? op.w : 0, lineHeight, op.wrap, (s) => cx.measureText(s).width);
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    if (!line.text) continue;
+    let wordSpacing = op.wordSpacing || 0;
+    if (op.align === 3 && op.w > 0 && index + 1 < lines.length) {
+      const spaces = line.text.split(" ").length - 1;
+      if (spaces > 0) {
+        const letter = op.letterSpacing || 0;
+        const natural = cx.measureText(line.text).width + Math.max(0, line.text.length - 1) * letter + spaces * wordSpacing;
+        wordSpacing += Math.max(0, (op.w - natural) / spaces);
+      }
+    }
+    drawSpacedText(cx, line.text, op.x, line.y, op.letterSpacing || 0, wordSpacing);
+  }
 }
 
 function drawOp(cx: CanvasRenderingContext2D, op: SheetOp) {

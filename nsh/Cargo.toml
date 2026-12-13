@@ -59,23 +59,12 @@ nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", re
 # The database guard on Windows: the account's profile folder from its token (GetUserProfileDirectoryW), never
 # USERPROFILE, and a file or folder known by volume and file index (GetFileInformationByHandle). The version the lock
 # already holds.
-# The print preview's sheets as pictures (src/sheets.rs): Blitz lays the static sheet HTML out and vello_cpu paints it
-# on the CPU, so the preview needs no web view and no GPU. The versions the retired app used.
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-blitz-dom = "=0.3.0-beta.3"
-blitz-html = "=0.3.0-beta.3"
-blitz-paint = "=0.3.0-beta.3"
-blitz-traits = "=0.3.0-beta.3"
-anyrender = "0.14"
-anyrender_vello_cpu = { version = "0.18", features = ["multithreading"] }
-peniko = "0.6"
-base64 = "0.22"
-png = "0.17"
-
 # Print and Save as PDF on Linux (src/print.rs): GTK's Unix print dialog/jobs on GTK's main thread,
 # the GTK nsh's Linux backend links (the version of nsh's workspace, so one copy is built).
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk4 = { version = "0.11", features = ["v4_14"] }
+base64 = "0.22"
+png = "0.17"
 # The window's own control plane on Linux is the plug's, in nsh-gpui-agent-linux: the same surface hook as the
 # macOS crate, a development listener gated on GPUI_AGENT=1 (there is no in-process server feature on this crate).
 # Every platform dep must name the same rev or the plug's shared crates (nsh-gpui-agent, nsh-agent-actions)
