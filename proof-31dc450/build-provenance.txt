@@ -1,0 +1,9 @@
+Android proof build provenance
+app: eBIRForms/eBIRForms 31dc45025cd9e3cc3cc499d57bacab0528406319 (fix/e2e-phone-sign-up), clean committed tree
+plug: hexuria/nsh-gpui-agent d0e281840b5436f51224ae090ea228089ac853c2, committed as plug_ref in nsh/kit-pins.toml and as the five nsh/Cargo.toml revs (no local override)
+kit: hexuria/nsh 901ad805c25074359b7b6566e8bb9232aa72794f, the committed kit_ref beside the app
+tool: nsh 0.8.1+hexuria.1 (901ad80)
+cargo: 1.99.0 pinned rustup cargo, kache bypassed shell-locally with empty RUSTC_WRAPPER and CARGO_BUILD_RUSTC_WRAPPER
+target: fresh job-owned CARGO_TARGET_DIR /home/ubuntu/jobs/1262/target-ebir31dc-v1
+runtime: Android dev/release runtime pin 901ad80, classes.dex sha256 0bb55507bc79dc2d5e9a2c637a03b0498cf716e6c7b306f8f65d0fd860f7a5f0
+mode: emulator-5554, Pixel 7 API 35 AVD, loopback mock accounts over adb reverse, EBIR_TEST_ENV=1 BUWIZ_NO_KEYCHAIN=1 BIR_SFTP_DRY_RUN=1
