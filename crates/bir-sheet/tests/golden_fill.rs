@@ -476,7 +476,9 @@ fn html_oracle_goldens_are_current() {
 fn comparable_sheet_cell_id(id: &str) -> Option<String> {
     // Plain continuation tables are ordinary text in the HTML oracle, not
     // input cells, so the per-cell golden comparison cannot key them. Their
-    // values are covered by the independent WKWebView comparison.
+    // row values, oracle overflow shape and page counts are covered against
+    // the HTML oracle by the gate harness test
+    // `p2b_safety_tests::every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips`.
     if id.starts_with("continuation-") {
         return None;
     }

@@ -78,6 +78,7 @@ fn header_and_band_output_debug_mask_values() {
     let output = bir_sheet::BandContinuationOutput {
         strips: Vec::new(),
         fallback_schedules: Vec::new(),
+        truncated_entries: Vec::new(),
     };
     let debug = format!("{output:?}");
     assert!(debug.contains("strips_len"));

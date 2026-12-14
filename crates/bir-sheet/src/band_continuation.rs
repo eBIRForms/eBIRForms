@@ -28,6 +28,7 @@ const SECTION_GAP_PT: f64 = 10.0;
 pub struct BandContinuationOutput {
     pub strips: Vec<FlowStrip>,
     pub fallback_schedules: Vec<OverflowSchedule>,
+    pub truncated_entries: Vec<crate::continuation::TruncatedEntry>,
 }
 
 impl fmt::Debug for BandContinuationOutput {
@@ -69,6 +70,64 @@ enum CellJoinKind {
     Ordinal {
         writer_key: String,
     },
+}
+
+#[derive(Clone)]
+struct BandFitEvent {
+    cell_id: String,
+    writer_key: String,
+    original_text: String,
+    rendered_text: String,
+    kind: crate::continuation::TruncationKind,
+    font_size_pt: f64,
+}
+
+fn record_band_fit(
+    events: &mut Vec<BandFitEvent>,
+    cell_id: &str,
+    writer_key: &str,
+    original_text: &str,
+    rendered_text: &str,
+    kind: crate::continuation::TruncationKind,
+    font_size_pt: f64,
+) {
+    if original_text.trim().is_empty() {
+        return;
+    }
+    events.retain(|event| event.cell_id != cell_id);
+    events.push(BandFitEvent {
+        cell_id: cell_id.to_string(),
+        writer_key: writer_key.to_string(),
+        original_text: original_text.to_string(),
+        rendered_text: rendered_text.to_string(),
+        kind,
+        font_size_pt,
+    });
+}
+
+fn record_plain_fit(
+    events: &mut Vec<BandFitEvent>,
+    cell_id: &str,
+    writer_key: &str,
+    original_text: &str,
+    fit: &crate::fill::PlainTextFit,
+) {
+    let kind = if fit.truncated {
+        crate::continuation::TruncationKind::Truncated
+    } else if fit.two_lines {
+        crate::continuation::TruncationKind::Wrapped
+    } else {
+        crate::continuation::TruncationKind::Shrunk
+    };
+    record_band_fit(
+        events,
+        cell_id,
+        writer_key,
+        original_text,
+        &fit.text,
+        kind,
+        html_font_size(fit.font_size_pt),
+    );
 }
 
 type MoneyPartsByCol = BTreeMap<usize, (Option<(CellData, String)>, Option<CellData>)>;
@@ -672,6 +731,7 @@ fn find_schedule_total_join(
     best_exact.or(best_same_ns).or(best_mentions)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn copy_total_strip(
     strip: &mut FlowStrip,
     data: &SheetData,
@@ -680,6 +740,7 @@ fn copy_total_strip(
     total: &TotalJoinInfo,
     cursor_y: f64,
     official_page_number: usize,
+    events: &mut Vec<BandFitEvent>,
 ) {
     let Some(total_cell) = page.cells.iter().find(|cell| cell.id == total.html_id) else {
         return;
@@ -729,7 +790,7 @@ fn copy_total_strip(
         if let Some((peso_text, cents_text)) = parts {
             strip
                 .cells
-                .push(filled_cell(data, cloned_total, &peso_text, true));
+                .push(filled_cell(data, cloned_total, &peso_text, true, events));
             if let Some(cents_id) = &total.cents_html_id
                 && let Some(cents_cell) = page.cells.iter().find(|cell| cell.id == *cents_id)
             {
@@ -738,6 +799,7 @@ fn copy_total_strip(
                     clone_cell(cents_cell, format!("{}-total-{}", strip.id, cents_id), dy),
                     &cents_text,
                     true,
+                    events,
                 ));
             }
         } else {
@@ -750,11 +812,11 @@ fn copy_total_strip(
         let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
         strip
             .cells
-            .push(filled_cell(data, cloned_total, &print, true));
+            .push(filled_cell(data, cloned_total, &print, true, events));
     } else {
         strip
             .cells
-            .push(filled_cell(data, cloned_total, &value, false));
+            .push(filled_cell(data, cloned_total, &value, false, events));
     }
 }
 
@@ -881,11 +943,17 @@ fn filled_cell(
     cell: CellData,
     value: &str,
     right_align_comb: bool,
+    events: &mut Vec<BandFitEvent>,
 ) -> FilledCell {
-    filled_cell_with_format_key(data, cell, value, right_align_comb, None)
+    filled_cell_with_format_key(data, cell, value, right_align_comb, None, events)
 }
 
-fn filled_amount_rect_cell(data: &SheetData, cell: &CellData, value: &str) -> FilledCell {
+fn filled_amount_rect_cell(
+    data: &SheetData,
+    cell: &CellData,
+    value: &str,
+    events: &mut Vec<BandFitEvent>,
+) -> FilledCell {
     let input = cell
         .comb_slots
         .first()
@@ -903,6 +971,17 @@ fn filled_amount_rect_cell(data: &SheetData, cell: &CellData, value: &str) -> Fi
         letter_spacing_pt: input.style.letter_spacing,
     };
     let size = measure.fit((cell.w - 4.0).max(1.0), value, 9.0);
+    if size + crate::fill::FIT_EPSILON_PT < 9.0 {
+        record_band_fit(
+            events,
+            &cell.id,
+            &cell.writer_key,
+            value,
+            value,
+            crate::continuation::TruncationKind::Shrunk,
+            html_font_size(size),
+        );
+    }
     let x = cell.x + 1.0;
     let y = cell.y + 0.75;
     let w = (cell.w - 2.0).max(1.0);
@@ -927,6 +1006,7 @@ fn filled_cell_with_format_key(
     value: &str,
     right_align_comb: bool,
     format_key: Option<&str>,
+    events: &mut Vec<BandFitEvent>,
 ) -> FilledCell {
     let mut runs = Vec::new();
     let key = format_key.unwrap_or(&cell.writer_key);
@@ -951,7 +1031,7 @@ fn filled_cell_with_format_key(
         let centavos_in_peso_comb = is_amount_comb_key(key) && value.contains('.');
         if amount_comb && (chars.len() > slots || centavos_in_peso_comb) {
             let formatted = format_comb_amount_for_rect(value, data.negative_style);
-            return filled_amount_rect_cell(data, &cell, &formatted);
+            return filled_amount_rect_cell(data, &cell, &formatted, events);
         }
         if chars.len() > slots {
             // The HTML engine moves an over-capacity value out of the comb and
@@ -976,6 +1056,17 @@ fn filled_cell_with_format_key(
                 } else {
                     default_size
                 };
+                if size + crate::fill::FIT_EPSILON_PT < default_size {
+                    record_band_fit(
+                        events,
+                        &cell.id,
+                        key,
+                        value,
+                        value,
+                        crate::continuation::TruncationKind::Shrunk,
+                        size,
+                    );
+                }
                 let mut text = input_text_data(data, &cell, input, value.to_string(), x, y, w, h);
                 text.align = TextAlign::Left;
                 text.size = size;
@@ -1019,6 +1110,7 @@ fn filled_cell_with_format_key(
         let fit = fit_plain_text_for_input(data, cell.w, cell.h, input, value, !amount, amount);
         let mut text = input_text_data(data, &cell, input, value.to_string(), x, y, w, h);
         if let Some(fit) = fit {
+            record_plain_fit(events, &cell.id, key, value, &fit);
             text.text = fit.text;
             text.size = html_font_size(fit.font_size_pt);
             text.line_height = if fit.two_lines {
@@ -1043,17 +1135,22 @@ fn fill_whole_peso_continuation_cell(
     cell: CellData,
     value: &str,
     format_key: &str,
+    events: &mut Vec<BandFitEvent>,
 ) -> FilledCell {
-    match peso_print(value, data.negative_style) {
+    let cell_id = cell.id.clone();
+    let filled = match peso_print(value, data.negative_style) {
         crate::fill::PesoPrint::Boxes(pesos) if pesos.chars().count() <= cell.comb_slots.len() => {
-            filled_cell_with_format_key(data, cell, &pesos, true, Some(format_key))
+            filled_cell_with_format_key(data, cell, &pesos, true, Some(format_key), events)
         }
         crate::fill::PesoPrint::Boxes(pesos) => {
             let formatted = format_comb_amount_for_rect(&pesos, data.negative_style);
-            filled_amount_rect_cell(data, &cell, &formatted)
+            filled_amount_rect_cell(data, &cell, &formatted, events)
         }
-        crate::fill::PesoPrint::Rect(text) => filled_amount_rect_cell(data, &cell, &text),
-    }
+        crate::fill::PesoPrint::Rect(text) => filled_amount_rect_cell(data, &cell, &text, events),
+    };
+    let logical = format_comb_amount_for_rect(value, data.negative_style);
+    reconcile_money_fit_events(events, std::slice::from_ref(&cell_id), &logical);
+    filled
 }
 
 fn split_writer_date(value: &str) -> Option<(String, Option<String>, String)> {
@@ -1112,6 +1209,24 @@ fn continuation_writer_key(
         .get(col_idx)
         .cloned()
         .unwrap_or_else(|| fallback.to_string())
+}
+
+fn reconcile_money_fit_events(
+    events: &mut Vec<BandFitEvent>,
+    cell_ids: &[String],
+    logical_text: &str,
+) {
+    let Some(first) = cell_ids
+        .iter()
+        .filter_map(|id| events.iter().position(|event| event.cell_id == *id))
+        .min()
+    else {
+        return;
+    };
+    events[first].original_text = logical_text.to_string();
+    events[first].rendered_text = logical_text.to_string();
+    let keep = events[first].cell_id.clone();
+    events.retain(|event| !cell_ids.contains(&event.cell_id) || event.cell_id == keep);
 }
 
 fn money_parts(value: &str) -> Option<(String, String)> {
@@ -1390,6 +1505,7 @@ fn copy_header(
     page: &FormPageData,
     fields: &BTreeMap<String, String>,
     header_bottom_y: f64,
+    events: &mut Vec<BandFitEvent>,
 ) {
     for rule in &page.rules {
         let (_, y, _, h) = rule_bounds(rule);
@@ -1432,7 +1548,7 @@ fn copy_header(
         if xbox.is_none() {
             cloned.writer_key = cell_writer_key(data, &cell.id).unwrap_or_default();
         }
-        let mut filled = filled_cell(data, cloned, &value, false);
+        let mut filled = filled_cell(data, cloned, &value, false, events);
         if xbox.is_some() {
             for run in &mut filled.runs {
                 run.text.align = TextAlign::Center;
@@ -1453,6 +1569,7 @@ fn emit_band_rows(
     band_index: usize,
     schedule_index: usize,
     continuation_page_index: usize,
+    events: &mut Vec<BandFitEvent>,
 ) {
     let band = matched.band;
     let template_row = &band.rows[band.template_row as usize];
@@ -1602,13 +1719,14 @@ fn emit_band_rows(
                             };
                             strip
                                 .cells
-                                .push(filled_amount_rect_cell(data, &cloned, &text));
+                                .push(filled_amount_rect_cell(data, &cloned, &text, events));
                         } else {
                             strip.cells.push(fill_whole_peso_continuation_cell(
                                 data,
                                 cloned,
                                 &value,
                                 &format_key,
+                                events,
                             ));
                         }
                     } else {
@@ -1618,6 +1736,7 @@ fn emit_band_rows(
                             &value,
                             false,
                             Some(&format_key),
+                            events,
                         ));
                     }
                 }
@@ -1637,13 +1756,14 @@ fn emit_band_rows(
                         };
                         strip
                             .cells
-                            .push(filled_amount_rect_cell(data, &cloned, &text));
+                            .push(filled_amount_rect_cell(data, &cloned, &text, events));
                     } else {
                         strip.cells.push(fill_whole_peso_continuation_cell(
                             data,
                             cloned,
                             &value,
                             &format_key,
+                            events,
                         ));
                     }
                 }
@@ -1688,6 +1808,7 @@ fn emit_band_rows(
                         cloned,
                         &row.row_number.to_string(),
                         false,
+                        events,
                     ));
                 }
             }
@@ -1697,18 +1818,25 @@ fn emit_band_rows(
             let Some((peso_cell, value)) = peso else {
                 continue;
             };
+            let peso_id = peso_cell.id.clone();
+            let cents_id = cents.as_ref().map(|cell| cell.id.clone());
             let parts = money_parts(&value);
             if let Some((peso_text, cents_text)) = parts {
                 strip
                     .cells
-                    .push(filled_cell(data, peso_cell, &peso_text, true));
+                    .push(filled_cell(data, peso_cell, &peso_text, true, events));
                 if let Some(cents_cell) = cents {
                     strip
                         .cells
-                        .push(filled_cell(data, cents_cell, &cents_text, true));
+                        .push(filled_cell(data, cents_cell, &cents_text, true, events));
                 }
+                let logical = format_comb_amount_for_rect(&value, data.negative_style);
+                let ids: Vec<String> = std::iter::once(peso_id).chain(cents_id).collect();
+                reconcile_money_fit_events(events, &ids, &logical);
             } else {
-                strip.cells.push(filled_cell(data, peso_cell, &value, true));
+                strip
+                    .cells
+                    .push(filled_cell(data, peso_cell, &value, true, events));
                 if let Some(cents_cell) = cents {
                     strip.cells.push(FilledCell {
                         cell: cents_cell,
@@ -1724,16 +1852,16 @@ fn emit_band_rows(
             if let Some((month_text, day_text, year_text)) = split_writer_date(&value) {
                 strip
                     .cells
-                    .push(filled_cell(data, month_cell, &month_text, false));
+                    .push(filled_cell(data, month_cell, &month_text, false, events));
                 if let (Some(day_cell), Some(day_text)) = (day, day_text) {
                     strip
                         .cells
-                        .push(filled_cell(data, day_cell, &day_text, false));
+                        .push(filled_cell(data, day_cell, &day_text, false, events));
                 }
                 if let Some(year_cell) = year {
                     strip
                         .cells
-                        .push(filled_cell(data, year_cell, &year_text, false));
+                        .push(filled_cell(data, year_cell, &year_text, false, events));
                 }
             } else {
                 strip.cells.push(FilledCell {
@@ -1751,6 +1879,7 @@ fn render_band_schedule_strips(
     sched: &OverflowSchedule,
     schedule_index: usize,
     plan: &ScheduleBandPlan<'_>,
+    events: &mut Vec<BandFitEvent>,
 ) -> Result<Vec<FlowStrip>, String> {
     let Some((_, page)) = form_pages(data)
         .into_iter()
@@ -1810,7 +1939,7 @@ fn render_band_schedule_strips(
             captions: Vec::new(),
             cells: Vec::new(),
         };
-        copy_header(&mut strip, data, page, fields, header_bottom_y);
+        copy_header(&mut strip, data, page, fields, header_bottom_y, events);
         let mut cursor_y = header_bottom_y + 4.0;
         if !header_has_identity {
             cursor_y = emit_identity_strip(&mut strip, data, fields, cursor_y);
@@ -1883,6 +2012,7 @@ fn render_band_schedule_strips(
                 band_index,
                 schedule_index,
                 continuation_page_index,
+                events,
             );
             cursor_y = band_top_y + rows.len() as f64 * matched.band.row_pitch + SECTION_GAP_PT;
         }
@@ -1895,6 +2025,7 @@ fn render_band_schedule_strips(
                 total,
                 cursor_y,
                 plan.page_index + 1,
+                events,
             );
         }
         strips.push(strip);
@@ -1933,15 +2064,73 @@ pub fn continuation_flow_strips_for_report(
         schedules: band_output.fallback_schedules,
     };
     let mut strips = band_output.strips;
+    let mut all_truncated_entries = truncated_entries.to_vec();
+    all_truncated_entries.extend(band_output.truncated_entries);
     strips.extend(crate::continuation::plain_continuation_strips(
         data,
         fields,
         &fallback_report,
-        truncated_entries,
+        &all_truncated_entries,
         width,
         height,
     ));
     Ok(strips)
+}
+
+fn printed_label_for_writer_key(data: &SheetData, writer_key: &str) -> Option<String> {
+    let mut found = None;
+    let mut consider = |key: &str, printed: Option<&String>| {
+        if found.is_none() && key == writer_key {
+            found = printed
+                .filter(|printed| !printed.trim().is_empty())
+                .map(|printed| crate::fill::format_printed_label(printed));
+        }
+    };
+    for join in &data.writer_cells.joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    for join in &data.writer_cells.money_joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    for join in &data.writer_cells.peso_joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    for join in &data.writer_cells.date_joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    for join in &data.writer_cells.derived_joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    found
+}
+
+fn band_fit_entries(
+    data: &SheetData,
+    strips: &[FlowStrip],
+    events: Vec<BandFitEvent>,
+) -> Vec<crate::continuation::TruncatedEntry> {
+    let official_pages: usize = data.papers.iter().map(|paper| paper.pages.len()).sum();
+    let mut entries = Vec::new();
+    for (strip_index, strip) in strips.iter().enumerate() {
+        for cell in &strip.cells {
+            let Some(event) = events.iter().find(|event| event.cell_id == cell.cell.id) else {
+                continue;
+            };
+            let label = printed_label_for_writer_key(data, &event.writer_key)
+                .or_else(|| crate::fill::nearest_printed_caption(&strip.captions, &cell.cell))
+                .unwrap_or_else(|| "Form entry".to_string());
+            entries.push(crate::continuation::TruncatedEntry {
+                writer_key: event.writer_key.clone(),
+                page_number: official_pages + strip_index + 1,
+                label,
+                original_text: event.original_text.clone(),
+                rendered_text: event.rendered_text.clone(),
+                kind: event.kind,
+                font_size_pt: event.font_size_pt,
+            });
+        }
+    }
+    entries
 }
 
 /// Build official-grid continuation strips for every schedule whose columns
@@ -1953,10 +2142,12 @@ pub fn build_band_continuation_strips(
 ) -> Result<BandContinuationOutput, String> {
     let mut strips = Vec::new();
     let mut fallback_schedules = Vec::new();
+    let mut fit_events = Vec::new();
     if report.is_empty() {
         return Ok(BandContinuationOutput {
             strips,
             fallback_schedules,
+            truncated_entries: Vec::new(),
         });
     }
     for (schedule_index, sched) in report.schedules.iter().enumerate() {
@@ -1967,13 +2158,16 @@ pub fn build_band_continuation_strips(
                 sched,
                 schedule_index,
                 &plan,
+                &mut fit_events,
             )?);
         } else {
             fallback_schedules.push(sched.clone());
         }
     }
+    let truncated_entries = band_fit_entries(data, &strips, fit_events);
     Ok(BandContinuationOutput {
         strips,
         fallback_schedules,
+        truncated_entries,
     })
 }
