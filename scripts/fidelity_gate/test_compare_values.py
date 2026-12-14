@@ -121,6 +121,28 @@ class CompareValuesTest(unittest.TestCase):
         segment = compare_values.alnum_view(self.spaced_segment(text))
         self.assertTrue(compare_values.printed_form_token(segment, 9, 5, "00000"))
 
+    def test_date_comb_components_match_inside_a_continuous_date(self):
+        segment = compare_values.alnum_view(self.spaced_segment("07102025"))
+        self.assertTrue(compare_values.printed_form_token(segment, 0, 2, "07"))
+        self.assertTrue(compare_values.printed_form_token(segment, 2, 2, "10"))
+        segment = compare_values.alnum_view(self.spaced_segment("062025"))
+        self.assertTrue(compare_values.printed_form_token(segment, 0, 2, "06"))
+        segment = compare_values.alnum_view(self.spaced_segment("0620252"))
+        self.assertTrue(compare_values.printed_form_token(segment, 0, 2, "06"))
+
+    def test_two_digit_year_suffix_matches_a_split_year_comb(self):
+        segment = compare_values.alnum_view(self.spaced_segment("20252"))
+        self.assertTrue(compare_values.printed_form_token(segment, 2, 2, "25"))
+
+    def test_zero_matches_a_money_comb_with_an_unextracted_decimal(self):
+        chars = [
+            {"c": "0", "bbox": (0.0, 0.0, 4.6, 10.0), "source_index": 0},
+            {"c": "0", "bbox": (9.5, 0.0, 14.1, 10.0), "source_index": 2},
+            {"c": "0", "bbox": (14.1, 0.0, 18.7, 10.0), "source_index": 3},
+        ]
+        segment = compare_values.alnum_view({"seq": "000", "chars": chars})
+        self.assertTrue(compare_values.printed_form_token(segment, 0, 1, "0"))
+
     def test_short_amount_is_not_a_comb_component(self):
         segment = compare_values.alnum_view(self.spaced_segment("123456"))
         self.assertFalse(compare_values.printed_form_token(segment, 0, 3, "123"))

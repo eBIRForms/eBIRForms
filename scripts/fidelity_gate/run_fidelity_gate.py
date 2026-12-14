@@ -148,7 +148,7 @@ def load_json(path):
         return json.load(handle)
 
 
-def write_report(out, pixel, values, blank_captions, verification, cargo_statuses):
+def write_report(out, pixel, value_reports, blank_captions, blank_zero_glyphs, verification, cargo_statuses):
     samples = pixel.get("samples", [])
     pages = [
         {**page, "stem": sample["stem"], "kind": sample["kind"]}
@@ -203,8 +203,12 @@ def write_report(out, pixel, values, blank_captions, verification, cargo_statuse
             "failing_samples": failing_samples,
             "worst_pages": worst,
         },
-        "values_informational": values.get("summary") if values else None,
+        "values": {
+            kind: report.get("summary") if report else None
+            for kind, report in value_reports.items()
+        },
         "blank_captions": blank_captions.get("summary") if blank_captions else None,
+        "blank_zero_glyphs": blank_zero_glyphs,
     }
     with open(out / "fidelity-gate-report.json", "w", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2)
@@ -235,11 +239,22 @@ def write_report(out, pixel, values, blank_captions, verification, cargo_statuse
             f"missing tokens {caption_summary['missing_tokens']}, "
             f"extra tokens {caption_summary['extra_tokens']}"
         )
-    if values and values.get("summary"):
+    if blank_zero_glyphs:
+        zero_totals = blank_zero_glyphs.get("totals", {})
+        lines.append(
+            "- blank positioned zero glyphs (missing fatal): "
+            f"matched {zero_totals.get('matched', 0)}/{zero_totals.get('oracle_zero_glyphs', 0)}, "
+            f"missing {zero_totals.get('missing', 0)}, extra {zero_totals.get('extra', 0)}, "
+            f"median delta {blank_zero_glyphs.get('median_match_distance', 0.0):.3f} pt"
+        )
+    for kind in ("blank", "filled"):
+        values = value_reports.get(kind)
+        if not (values and values.get("summary")):
+            continue
         value_summary = values["summary"]
         totals = value_summary["totals"]
         lines.append(
-            "- values (missing fatal, misplaced informational, PyMuPDF "
+            f"- {kind} values (missing fatal, misplaced informational, PyMuPDF "
             f"{value_summary.get('extractor', {}).get('pymupdf', 'unknown')}): "
             f"pass {totals['pass']}, misplaced {totals['misplaced']}, "
             f"missing {totals['missing']}, oracle-unmatched {totals['oracle_unmatched']}"
@@ -247,7 +262,7 @@ def write_report(out, pixel, values, blank_captions, verification, cargo_statuse
         for zone in ("base", "strip"):
             zone_summary = value_summary["zones"][zone]
             lines.append(
-                f"- misplaced {zone} median dx/dy: "
+                f"- misplaced {kind} {zone} median dx/dy: "
                 f"{zone_summary['median_dx']} / {zone_summary['median_dy']} pt"
             )
     lines.extend(
@@ -346,24 +361,46 @@ def main():
         ]
     )
     run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_compare_values.py"])
+    run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_compare_blank_zero_glyphs.py"])
+    for kind, oracle_dir in (("blank", blank_oracle), ("filled", filled_oracle)):
+        run(
+            [
+                venv_python,
+                ROOT / "scripts" / "fidelity_gate" / "test_oracle_self_compare.py",
+                oracle_dir,
+                blank_oracle / "manifest.json",
+                "--json",
+                out / f"{kind}-oracle-self-values.json",
+                "--workers",
+                args.workers,
+            ]
+        )
+    blank_zero_self_json = out / "blank-zero-oracle-self.json"
     run(
         [
             venv_python,
-            ROOT / "scripts" / "fidelity_gate" / "test_oracle_self_compare.py",
-            filled_oracle,
-            blank_oracle / "manifest.json",
+            ROOT / "scripts" / "fidelity_gate" / "compare_blank_zero_glyphs.py",
+            blank_oracle,
+            blank_oracle,
             "--json",
-            out / "oracle-self-values.json",
+            blank_zero_self_json,
             "--workers",
             args.workers,
         ]
     )
     run([sys.executable, ROOT / "scripts" / "fidelity_gate" / "test_run_fidelity_gate.py"])
+    run(
+        [
+            sys.executable,
+            ROOT / "scripts" / "fidelity_gate" / "test_blank_print_input_fixtures.py",
+        ]
+    )
 
     generator = ROOT / "target" / "release" / "fidelity_gate_harness"
     batch = ROOT / "target" / "release" / "fidelity_pixel_batch"
     native = out / "native"
-    run([generator, "blank", native / "blank"])
+    blank_inputs = ROOT / "scripts" / "fidelity_gate" / "blank-print-input"
+    run([generator, "blank", blank_inputs, native / "blank"])
     run([generator, "filled", filled_oracle, native / "filled"])
 
     pixel_json = out / "pixel-report.json"
@@ -381,26 +418,48 @@ def main():
     cargo_statuses["pixel comparison"] = pixel_run.returncode
     pixel = load_json(pixel_json) if pixel_json.exists() else {"samples": []}
 
-    values_json = out / "values.json"
-    values_csv = out / "values.csv"
-    values_run = run(
+    value_reports = {}
+    value_statuses = {}
+    for kind, oracle_dir in (("blank", blank_oracle), ("filled", filled_oracle)):
+        values_json = out / f"{kind}-values.json"
+        values_csv = out / f"{kind}-values.csv"
+        values_run = run(
+            [
+                venv_python,
+                ROOT / "scripts" / "fidelity_gate" / "compare_values.py",
+                oracle_dir,
+                native / kind,
+                blank_oracle / "manifest.json",
+                "--csv",
+                values_csv,
+                "--json",
+                values_json,
+                "--workers",
+                args.workers,
+            ],
+            check=False,
+        )
+        value_statuses[kind] = values_run.returncode
+        value_reports[kind] = load_json(values_json) if values_json.exists() else None
+    cargo_statuses["blank value comparison"] = value_statuses["blank"]
+    cargo_statuses["filled value comparison"] = value_statuses["filled"]
+
+    blank_zero_json = out / "blank-zero-glyphs.json"
+    blank_zero_run = run(
         [
             venv_python,
-            ROOT / "scripts" / "fidelity_gate" / "compare_values.py",
-            filled_oracle,
-            native / "filled",
-            blank_oracle / "manifest.json",
-            "--csv",
-            values_csv,
+            ROOT / "scripts" / "fidelity_gate" / "compare_blank_zero_glyphs.py",
+            blank_oracle,
+            native / "blank",
             "--json",
-            values_json,
+            blank_zero_json,
             "--workers",
             args.workers,
         ],
         check=False,
     )
-    cargo_statuses["value report generation"] = values_run.returncode
-    values = load_json(values_json) if values_json.exists() else None
+    cargo_statuses["blank positioned zero glyphs"] = blank_zero_run.returncode
+    blank_zero_glyphs = load_json(blank_zero_json) if blank_zero_json.exists() else None
 
     blank_captions_json = out / "blank-captions.json"
     blank_captions_run = run(
@@ -417,9 +476,15 @@ def main():
     cargo_statuses["blank caption extraction"] = blank_captions_run.returncode
     blank_captions = load_json(blank_captions_json) if blank_captions_json.exists() else None
 
-    write_report(out, pixel, values, blank_captions, verification, cargo_statuses)
+    write_report(out, pixel, value_reports, blank_captions, blank_zero_glyphs, verification, cargo_statuses)
     print(f"gate report: {out / 'fidelity-gate-report.md'}")
-    if pixel_run.returncode or values_run.returncode or blank_captions_run.returncode:
+    if (
+        pixel_run.returncode
+        or value_statuses["blank"]
+        or value_statuses["filled"]
+        or blank_zero_run.returncode
+        or blank_captions_run.returncode
+    ):
         return 1
     return 0
 

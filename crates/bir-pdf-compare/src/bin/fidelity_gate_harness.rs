@@ -1,7 +1,7 @@
 //! Native PDF generator for the committed oracle fidelity gate.
 //!
 //! Usage:
-//!   fidelity_gate_harness blank OUTPUT_DIR
+//!   fidelity_gate_harness blank PRINT_INPUT_DIR OUTPUT_DIR
 //!   fidelity_gate_harness filled PRINT_INPUT_DIR OUTPUT_DIR
 //!
 //! The path is exactly committed sheet -> fill -> layout -> PDF, with no
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use bir_sheet::pdf::{Fonts, write_pdf};
-use bir_sheet::{FilledSheet, embedded_sheet, embedded_slugs, fill_sheet, layout};
+use bir_sheet::{embedded_sheet, fill_sheet, layout};
 
 fn write_pages(stem: &str, pages: &[bir_sheet::PageOps], out: &Path) {
     let pdf = write_pdf(pages, &mut Fonts::default()).expect("pdf");
@@ -22,19 +22,7 @@ fn write_pages(stem: &str, pages: &[bir_sheet::PageOps], out: &Path) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.as_slice() {
-        [mode, out] if mode == "blank" => {
-            std::fs::create_dir_all(out).expect("output directory");
-            let out = Path::new(out);
-            let mut slugs: Vec<_> = embedded_slugs();
-            slugs.sort_unstable();
-            for slug in slugs {
-                let data = embedded_sheet(slug).expect("embedded sheet");
-                let filled = FilledSheet::empty(&data);
-                let pages = layout(&filled).expect("layout");
-                write_pages(slug, &pages, out);
-            }
-        }
-        [mode, input_dir, out] if mode == "filled" => {
+        [mode, input_dir, out] if mode == "blank" || mode == "filled" => {
             std::fs::create_dir_all(out).expect("output directory");
             let out = Path::new(out);
             let mut inputs: Vec<_> = std::fs::read_dir(input_dir)
@@ -47,6 +35,10 @@ fn main() {
                 })
                 .collect();
             inputs.sort();
+            assert!(
+                !inputs.is_empty(),
+                "{mode} print-input directory must not be empty"
+            );
             for input in inputs {
                 let stem = input
                     .file_name()
@@ -81,7 +73,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: fidelity_gate_harness blank OUTPUT_DIR | fidelity_gate_harness filled PRINT_INPUT_DIR OUTPUT_DIR"
+                "usage: fidelity_gate_harness blank PRINT_INPUT_DIR OUTPUT_DIR | fidelity_gate_harness filled PRINT_INPUT_DIR OUTPUT_DIR"
             );
             std::process::exit(2);
         }

@@ -297,6 +297,49 @@ def printed_form_token(segment, start, length, needle):
             return True
         if uniform_comb and date_or_year_text(needle):
             return True
+        if uniform_comb and len(needle) <= 2:
+            relative = start - run_start
+            run_text = sequence[run_start:run_end]
+            # Date combs are one printed unit even when the manifest carries
+            # their month/day atomic inputs separately (MM/DD/YYYY or MM/YYYY).
+            if run_length in {6, 8} and relative in {0, 2, 4, 6}:
+                return True
+            # Extraction can append the following item number to an MM/YYYY
+            # comb without a separating space; the date prefix is still the
+            # printed unit.
+            if (
+                len(needle) == 2
+                and relative == 0
+                and len(run_text) >= 6
+                and run_text[:6].isdigit()
+                and 1 <= int(run_text[:2]) <= 12
+                and 1900 <= int(run_text[2:6]) <= 2199
+            ):
+                return True
+            # Some annual forms preprint or split the century digits, so the
+            # two-digit year input is the suffix of a four-digit year comb.
+            if (
+                len(needle) == 2
+                and len(run_text) >= 4
+                and relative == 2
+                and run_text[:4].isdigit()
+                and 1900 <= int(run_text[:4]) <= 2199
+                and needle == run_text[2:4]
+            ):
+                return True
+        # Some money combs lose the decimal glyph in extraction but retain a
+        # gap in the source character indexes where that glyph belongs. Their
+        # integer zero is still a printed form of the atomic zero input.
+        if needle == "0" and run_length >= 3:
+            run_chars = chars[run_start:run_end]
+            indexes = [char.get("source_index") for char in run_chars]
+            if all(
+                isinstance(index, int)
+                for index in indexes
+            ) and any(
+                right - left > 1 for left, right in zip(indexes, indexes[1:])
+            ):
+                return True
         if inner_gaps and positive_gaps:
             median_gap = sorted(positive_gaps)[len(positive_gaps) // 2]
             if max(inner_gaps) >= 8.0 and max(inner_gaps) - median_gap >= 4.0:
