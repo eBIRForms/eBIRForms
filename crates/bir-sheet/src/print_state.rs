@@ -194,6 +194,9 @@ impl PrintState {
     }
 }
 
+/// Hash the exact UTF-8 input bytes as serde_json writes them. There is no
+/// Unicode or whitespace normalization: equal inputs are produced by the same
+/// print-map code path, and today's HTML writer does not normalize them either.
 fn envelope_hash(
     schema_version: u32,
     slug: &str,
@@ -322,6 +325,21 @@ mod tests {
             ),
             "tampered JSON must not round trip"
         );
+    }
+
+    #[test]
+    fn print_state_rejects_unknown_receipt_fields() {
+        let mut state = state();
+        state.receipt = Some(ReceiptPage {
+            filename: "receipt.xml".to_owned(),
+            ..ReceiptPage::default()
+        });
+        let mut json: serde_json::Value =
+            serde_json::from_str(&state.to_json().expect("serialize")).expect("json");
+        json["receipt"]["unexpected"] = serde_json::Value::String("ignored".to_owned());
+        let error = PrintState::from_json(&serde_json::to_string(&json).expect("json"))
+            .expect_err("unknown receipt field");
+        assert!(matches!(error, PrintStateError::Json(_)));
     }
 
     #[test]

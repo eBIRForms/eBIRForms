@@ -4,10 +4,10 @@
 //! `print_preview_has_live`, `print_preview_live_update`: see `hooks.rs`, which only delegates here) and what the
 //! preview window (TSX, `screens/print/`) needs are answered in four parts:
 //!
-//! 1. **The document.** The filled sheet arrives as static HTML (bir-app-api's `print_sheet` + `static_html`,
-//!    script-free). macOS and Windows still write it atomically into a private preview folder because their current
-//!    web/picture preview paths read it there. Linux and Android keep it only in memory: their preview, PDF, raster
-//!    and print paths read committed sheet data, with the HTML used only as the interim value oracle until lane A.
+//! 1. **The document.** The app hands this module a structured `PrintState`: the form slug, exact print writer
+//!    map, revision, envelope hash, and receipt/test-send facts. No filled HTML, script, sheet file, or raw writer
+//!    map crosses the preview transport. macOS and Windows reconstruct the legacy HTML only downstream for their
+//!    current oracle preview and web-engine output paths.
 //! 2. **The live update.** macOS and Windows receive a page patch script as before. Linux and Android receive only
 //!    a new revision: the canvas asks for freshly laid-out `PageOps`, so no values travel in an executable patch.
 //! 3. **The PDF.** Linux and Android write it with bir-sheet's native painter and validate/stamp it through
@@ -18,8 +18,7 @@
 //!
 //! **What the window shows.** Linux and Android draw the committed sheet's `PageOps` on native canvases; the
 //! press-to-field guide uses the same committed sheet cells. macOS and Windows keep today's preview path until their
-//! own canvas runs pass. Until lane A lands, today's HTML remains the interim value oracle inside
-//! `filled_sheet_for`; on Linux and Android it is held in memory rather than written as `sheet.html`.
+//! own canvas runs pass.
 //!
 //! **The page rule** comes from the committed sheet's paper. For the 44 frozen forms that is A4,
 //! 595.28 x 841.89 pt, zero margins; `PageOps::size_pt` is what the PDF, raster and print setup use.
@@ -31,6 +30,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 #[cfg(target_os = "ios")]
 use std::collections::HashSet;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -42,10 +42,10 @@ use std::time::Instant;
 #[cfg(target_os = "linux")]
 use base64::Engine;
 use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
-use bir_sheet::PrintState;
 use bir_print::html_output::{
     PdfExpectation, merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels,
 };
+use bir_sheet::PrintState;
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
 use sha2::Digest;
@@ -98,7 +98,7 @@ fn native_shown(request_id: &str) -> bool {
 pub enum PrintEventKind {
     /// A preview was asked for: open its window, or focus the one that is open (the title may have changed).
     Open,
-    /// The open preview has a newer document: run the event's script in its page.
+    /// The open preview has a newer structured input revision.
     Update,
     /// This device cannot open a preview window: say the event's message.
     Unavailable,
@@ -782,7 +782,7 @@ impl State {
         let Some(open) = self.previews.get_mut(key) else {
             return Vec::new();
         };
-        if input == open.state {
+        if input.envelope_hash() == open.state.envelope_hash() {
             return Vec::new();
         }
         let info = match page_info_for_state(&input) {
@@ -1389,7 +1389,7 @@ pub struct SheetCell {
 /// The committed sheet as the preview canvas takes it: pages of bir-sheet `PageOps`, plus the
 /// hit boxes the form guide needs (the ops themselves carry no cells). Coordinates are paper
 /// points; every operation's matrix is already the final one `layout` produced.
-#[derive(Debug, Clone, PartialEq, JsObject)]
+#[derive(Clone, PartialEq, JsObject)]
 pub struct SheetOpsDocument {
     /// One printed A4 page, in print order.
     pub pages: Vec<SheetOpsPage>,
@@ -1398,7 +1398,7 @@ pub struct SheetOpsDocument {
 }
 
 /// One printed page of a [`SheetOpsDocument`].
-#[derive(Debug, Clone, PartialEq, JsObject)]
+#[derive(Clone, PartialEq, JsObject)]
 pub struct SheetOpsPage {
     /// The paper's label ("Page 1 of 2").
     pub label: String,
@@ -1414,7 +1414,7 @@ pub struct SheetOpsPage {
 
 /// One drawing operation. `kind` is `rect`, `path`, `image` or `text`; fields of the other kinds
 /// are empty or zero. Keeping one flat object preserves the operation order without a JS enum.
-#[derive(Debug, Clone, PartialEq, JsObject)]
+#[derive(Clone, PartialEq, JsObject)]
 pub struct SheetOp {
     /// `rect`, `path`, `image` or `text`.
     pub kind: String,
@@ -1458,6 +1458,40 @@ pub struct SheetOp {
     /// CSS colour (`#000000`).
     pub colour: String,
     pub text: String,
+}
+
+impl fmt::Debug for SheetOpsDocument {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SheetOpsDocument")
+            .field("pages_len", &self.pages.len())
+            .field("form", &self.form)
+            .finish()
+    }
+}
+
+impl fmt::Debug for SheetOpsPage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SheetOpsPage")
+            .field("label", &self.label)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("ops_len", &self.ops.len())
+            .field("cells_len", &self.cells.len())
+            .finish()
+    }
+}
+
+impl fmt::Debug for SheetOp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SheetOp")
+            .field("kind", &self.kind)
+            .field("x", &self.x)
+            .field("y", &self.y)
+            .field("w", &self.w)
+            .field("h", &self.h)
+            .field("text", &"<redacted>")
+            .finish()
+    }
 }
 
 impl Default for SheetOp {
@@ -1684,10 +1718,7 @@ fn strip_overflow_rect_rules(filled_page: &mut bir_sheet::FilledPage, boxes: &[[
                 let mut modified = false;
                 for &[bl, bt, br, bb] in boxes {
                     let box_w = br - bl;
-                    if rect.x > bl + 1.2
-                        && rect.x + rect.w < br - 1.2
-                        && rect.w < box_w * 0.5
-                    {
+                    if rect.x > bl + 1.2 && rect.x + rect.w < br - 1.2 && rect.w < box_w * 0.5 {
                         let mut next = Vec::new();
                         for (sy0, sy1) in segments {
                             if sy1 <= bt - 1.5 || sy0 >= bb + 2.5 {
@@ -1946,8 +1977,8 @@ fn raster_png_image(image: bir_sheet::raster::RasterImage) -> Result<SheetImage,
     base64::engine::general_purpose::STANDARD.encode_string(&png, &mut src);
     Ok(SheetImage {
         src,
-        width: f64::from(image.width_px) * 96.0 / image.dpi,
-        height: f64::from(image.height_px) * 96.0 / image.dpi,
+        width: f64::from(image.width_px) * 96.0 / image.dpi_x,
+        height: f64::from(image.height_px) * 96.0 / image.dpi_y,
     })
 }
 
@@ -4429,14 +4460,15 @@ impl Print {
     /// The live-update script the legacy web fallback applies for the current revision. It is empty
     /// for the first document and on systems that draw the committed canvas.
     pub fn sheet_script(key: String) -> Result<String, String> {
-        STATE.with(|state| {
-            state
-                .borrow()
-                .previews
-                .get(&key)
-                .map(|open| open.legacy_script.clone())
-        })
-        .ok_or_else(|| "The preview is closed.".to_owned())
+        STATE
+            .with(|state| {
+                state
+                    .borrow()
+                    .previews
+                    .get(&key)
+                    .map(|open| open.legacy_script.clone())
+            })
+            .ok_or_else(|| "The preview is closed.".to_owned())
     }
 
     /// Prints the preview of `key`. macOS: makes the PDF of its document, then shows the system print panel (A4, no
@@ -4637,1747 +4669,185 @@ pub(crate) fn remove_all() {
     let _ = STATE.try_with(|state| state.borrow_mut().close_all());
 }
 
-#[cfg(all(test, feature = "legacy-print-tests"))]
-mod tests {
-    use std::sync::atomic::{AtomicU32, Ordering};
+#[cfg(test)]
+mod print_state_tests {
+    use std::collections::BTreeMap;
 
     use super::*;
 
-    /// A filled sheet as the host functions hand it over: a Folio form of two pages, prepared and made static.
-    fn sheet_doc(fields: &[&str]) -> String {
-        sheet_doc_with(fields, |_, input| input)
-    }
-
-    /// A real frozen sheet filled through the oracle path, then prepared and staticized exactly as
-    /// today's print preview is. Lane A replaces the value source; the geometry oracle never changes.
-    fn oracle_sheet(slug: &str, fields: &[(&str, &str)]) -> String {
-        let fields = fields
+    fn print_state(revision: u32, values: &[(&str, &str)]) -> PrintState {
+        let fields = values
             .iter()
             .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
-            .collect();
-        let html =
-            bir_print::frozen_html::filled_document(slug, &fields).expect("filled frozen sheet");
-        bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            slug, &html, true,
-        ))
-    }
-
-    /// The sheet of `fields`, each value's input where `place` puts it on the first page.
-    fn sheet_doc_with(fields: &[&str], place: impl Fn(usize, String) -> String) -> String {
-        let inputs: String = fields
-            .iter()
-            .enumerate()
-            .map(|(i, value)| {
-                place(
-                    i,
-                    format!("<input type=\"text\" class=\"fi fh4\" id=\"f{i}\" value=\"{value}\">"),
-                )
-            })
-            .collect();
-        let raw = format!(
-            "<html><head><style>@page {{ size: 612pt 936pt; }}</style></head><body><div class=\"page page-1\">{inputs}</div><div class=\"page page-2\"></div></body></html>"
-        );
-        bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html(&raw))
-    }
-
-    /// A key no other test uses (every test thread has its own state, but the folders are shared).
-    fn key() -> String {
-        static NEXT: AtomicU32 = AtomicU32::new(1);
-        format!(
-            "T{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        )
-    }
-
-    /// Hears events.
-    #[derive(Default)]
-    struct Recorder {
-        events: RefCell<Vec<PrintEvent>>,
-    }
-
-    impl Backend for Recorder {
-        fn emit(&self, event: PrintEvent) {
-            self.events.borrow_mut().push(event);
-        }
-    }
-
-    fn kinds(recorder: &Recorder) -> Vec<PrintEventKind> {
-        recorder
-            .events
-            .borrow()
-            .iter()
-            .map(|event| event.kind)
-            .collect()
-    }
-
-    // The page rule ----------------------------------------------------------------------------------------------
-
-    #[test]
-    fn committed_sheet_ops_carry_paint_ops_the_fill_and_form_guide_cells() {
-        let html = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "JUANA SANTOS")]);
-        let doc = sheet_ops_document_for("2307", &html).expect("committed sheet ops");
-        assert_eq!(doc.form, "2307");
-        assert_eq!(doc.pages.len(), 1);
-        let page = &doc.pages[0];
-        assert!((page.width - bir_sheet::PAPER_WIDTH_PT).abs() < 0.01);
-        assert!((page.height - bir_sheet::PAPER_HEIGHT_PT).abs() < 0.01);
-        assert!(
-            page.ops
-                .iter()
-                .any(|op| op.kind == "rect" || op.kind == "path")
-        );
-        assert!(
-            page.ops
-                .iter()
-                .any(|op| op.kind == "text" && op.text == "JUANA SANTOS")
-        );
-        assert!(
-            page.cells
-                .iter()
-                .any(|cell| cell.id == "p1c17" && cell.writer_key == "frm2307:txtPayeeName")
-        );
-        assert!(page.cells.iter().all(|cell| {
-            cell.x >= -0.01
-                && cell.y >= -0.01
-                && cell.x + cell.w <= page.width + 0.01
-                && cell.y + cell.h <= page.height + 0.01
-        }));
+            .collect::<BTreeMap<_, _>>();
+        PrintState::new("2551q-2018", revision, fields, None, false).expect("print state")
     }
 
     #[test]
-    fn attach_html_values_refuses_a_field_with_no_committed_slot() {
-        let html = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "JUANA SANTOS")]);
-        let data = bir_sheet::embedded_sheet("2307-2018").expect("embedded sheet");
-        let mut filled = bir_sheet::FilledSheet::empty(&data);
-        let cell = filled.papers[0].pages[0]
-            .cells
-            .iter_mut()
-            .find(|cell| cell.cell.id == "p1c17")
-            .expect("payee cell");
-        cell.cell.inputs.clear();
-        cell.cell.comb_slots.clear();
-        let parsed = crate::sheetdoc::parse_with_writers(&html, &Default::default());
-        let error = attach_html_values(&mut filled, parsed).expect_err("missing slot refuses");
-        assert!(error.contains("no input or comb slot"), "{error}");
-    }
-
-    #[test]
-    fn attach_html_values_refuses_a_field_on_a_missing_committed_page() {
-        let html = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "JUANA SANTOS")]);
-        let data = bir_sheet::embedded_sheet("2307-2018").expect("embedded sheet");
-        let mut filled = bir_sheet::FilledSheet::empty(&data);
-        filled.papers[0].pages.clear();
-        let parsed = crate::sheetdoc::parse_with_writers(&html, &Default::default());
-        let error = attach_html_values(&mut filled, parsed).expect_err("missing page refuses");
-        assert!(error.contains("has no such page"), "{error}");
-    }
-
-    fn narrow_rules_inside(page: &bir_sheet::FilledPage, rect: [f64; 4]) -> usize {
-        let [bl, bt, br, bb] = rect;
-        page.rules
-            .iter()
-            .filter(|rule| {
-                let bir_sheet::RuleData::Rect(rule) = rule else {
-                    return false;
-                };
-                rule.x > bl + 1.2
-                    && rule.x + rule.w < br - 1.2
-                    && rule.w < (br - bl) * 0.5
-                    && rule.y + rule.h > bt
-                    && rule.y < bb
-            })
-            .count()
-    }
-
-    #[test]
-    fn attach_html_values_uses_an_overflow_owner_and_strips_its_comb_separators() {
-        let html = oracle_sheet(
-            "1601c-2018",
-            &[("frm1601c:txtTax14", "12345678901234.00")],
-        );
-        assert!(
-            html.contains("data-overflow-of=\"p1c56\""),
-            "the 1601C amount fixture must exercise the generated overflow rectangle path"
-        );
-        let parsed = crate::sheetdoc::parse_with_writers(&html, &Default::default());
-        let rect = parsed
-            .sheets
-            .iter()
-            .flat_map(|sheet| &sheet.pages)
-            .flat_map(|page| &page.fields)
-            .find(|field| field.id == "p1c56")
-            .and_then(|field| field.overflow_rect_box)
-            .expect("the overflow rectangle carries its sheet box");
-        let blank_rect = parsed
-            .sheets
-            .iter()
-            .flat_map(|sheet| &sheet.pages)
-            .flat_map(|page| &page.overflow_rects)
-            .copied()
-            .find(|rect| (rect[1] - 319.37).abs() < 1.0)
-            .expect("the blank column mate keeps its overflow rectangle");
-
-        let data = bir_sheet::embedded_sheet("1601c-2018").expect("embedded sheet");
-        let mut filled = bir_sheet::FilledSheet::empty(&data);
-        let before = narrow_rules_inside(&filled.papers[0].pages[0], rect);
-        let blank_before = narrow_rules_inside(&filled.papers[0].pages[0], blank_rect);
-        assert!(before > 10, "the fixture must start with comb separators");
-        assert!(blank_before > 10, "the blank row must start with comb separators");
-        let caption_dots_before = filled.papers[0].pages[0]
-            .captions
-            .iter()
-            .filter(|caption| {
-                caption.text.trim() == "●"
-                    && caption.x > rect[0]
-                    && caption.x < rect[2]
-                    && caption.y > rect[1]
-                    && caption.y < rect[3]
-            })
-            .count();
-        assert!(caption_dots_before > 0, "the fixture must start with a decimal dot");
-
-        let (attached, expected) =
-            attach_html_values(&mut filled, parsed).expect("overflow owner attaches");
-        assert_eq!((attached, expected), (1, 1));
-        let page = &filled.papers[0].pages[0];
-        assert_eq!(
-            narrow_rules_inside(page, rect),
-            0,
-            "the overflow rectangle must not leave comb separators under its whole value"
-        );
-        assert_eq!(
-            narrow_rules_inside(page, blank_rect),
-            0,
-            "a blank row converted with the column must not keep its comb separators either"
-        );
-        assert!(
-            page.rules.iter().any(|rule| {
-                let bir_sheet::RuleData::Rect(rule) = rule else {
-                    return false;
-                };
-                rule.w > 500.0 && rule.h < 1.0 && rule.y > rect[1] && rule.y < rect[3] + 1.0
-            }),
-            "the sheet's horizontal grid rules must survive the separator strip"
-        );
-        assert!(
-            !page.captions.iter().any(|caption| {
-                caption.text.trim() == "●"
-                    && caption.x > rect[0]
-                    && caption.x < rect[2]
-                    && caption.y > rect[1]
-                    && caption.y < rect[3]
-            }),
-            "the preprinted decimal dot inside the overflow box must be stripped"
-        );
-        let cell = page
-            .cells
-            .iter()
-            .find(|cell| cell.cell.id == "p1c56")
-            .expect("the owning comb cell");
-        assert!(
-            cell.runs.iter().any(|run| run.input_id.as_deref() == Some("p1c56")
-                && run.slot_index.is_none()
-                && run.text.text.contains("12,345,678,901,234")),
-            "the whole amount attaches to its owning cell, not to one digit slot"
-        );
-    }
-
-    #[test]
-    fn sheet_ops_strip_an_amount_overflow_rectangle_before_its_value() {
-        let html = oracle_sheet(
-            "1601c-2018",
-            &[("frm1601c:txtTax14", "12345678901234.00")],
-        );
-        let rect = crate::sheetdoc::parse_with_writers(&html, &Default::default())
-            .sheets
-            .iter()
-            .flat_map(|sheet| &sheet.pages)
-            .flat_map(|page| &page.fields)
-            .find(|field| field.id == "p1c56")
-            .and_then(|field| field.overflow_rect_box)
-            .expect("the overflow rectangle carries its sheet box");
-        let doc = sheet_ops_document_for("1601C", &html).expect("committed sheet ops");
-        let page = &doc.pages[0];
-        let value_at = page
-            .ops
-            .iter()
-            .position(|op| op.kind == "text" && op.text.contains("12,345,678,901,234"))
-            .expect("the amount value is drawn");
-        let separators_before_value: Vec<_> = page
-            .ops
-            .iter()
-            .take(value_at)
-            .filter(|op| {
-                op.kind == "rect"
-                    && op.x > rect[0] + 1.2
-                    && op.x + op.w < rect[2] - 1.2
-                    && op.w < (rect[2] - rect[0]) * 0.5
-                    && !(op.y + op.h <= rect[1] - 1.5 || op.y >= rect[3] + 2.5)
-            })
-            .collect();
-        assert!(
-            separators_before_value.is_empty(),
-            "no digit divider may be painted before the whole overflow amount: {separators_before_value:?}"
-        );
-    }
-
-    #[test]
-    fn the_pdf_expectation_uses_the_revision_and_the_print_document_hash() {
-        let one = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "JUANA SANTOS")]);
-        let two = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "MARIA CLARA")]);
-        let first = print_pdf_expectation(&one, "2307", 1, 595.28, 841.89).expect("expectation");
-        let second = print_pdf_expectation(&two, "2307", 1, 595.28, 841.89).expect("expectation");
-        assert_eq!(first.revision, "2018");
-        assert_eq!(first.envelope_hash.len(), 64);
-        assert_ne!(first.envelope_hash, "0".repeat(64));
-        assert_ne!(
-            first.envelope_hash, second.envelope_hash,
-            "the evidence hash binds the exact filled print document"
-        );
-        let expected = sha2::Sha256::digest(one.as_bytes())
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        assert_eq!(first.envelope_hash, expected);
-    }
-
-    #[test]
-    fn the_print_job_dir_is_removed_on_drop() {
+    fn a_preview_request_carries_a_render_key_and_writes_no_sheet_file() {
         let folder = tempfile::tempdir().expect("temp");
-        let path = folder.path().join("job");
-        std::fs::create_dir(&path).expect("job dir");
-        std::fs::write(path.join("print.pdf"), b"%PDF").expect("pdf");
-        {
-            let _cleanup = PrintJobDir(path.clone());
-        }
-        assert!(
-            !path.exists(),
-            "the taxpayer PDF's job folder must not survive the print path"
-        );
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn print_now_removes_the_job_folder_when_the_dialog_cannot_open() {
-        let folder = tempfile::tempdir().expect("temp");
-        let _recorder = host(folder.path());
-        let key = key();
-        let html = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "JUANA SANTOS")]);
-        let source = folder.path().join("source.html");
-        std::fs::write(&source, html).expect("source");
-        request(source, "BIR Form 2307".to_owned(), key.clone(), "2307");
-        let work = print_work_dir();
-        std::fs::create_dir_all(&work).expect("print work dir");
-        let mut before: Vec<_> = std::fs::read_dir(&work)
-            .expect("read print work dir")
-            .map(|entry| entry.expect("entry").file_name())
-            .collect();
-        before.sort();
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .build()
-            .expect("test runtime");
-        let error = runtime
-            .block_on(print_now(key.clone()))
-            .expect_err("a test process has no preview window for GTK's dialog");
-        assert!(
-            error.contains("window") || error.contains("display") || error.contains("GTK"),
-            "unexpected print error: {error}"
-        );
-        let mut after: Vec<_> = std::fs::read_dir(&work)
-            .expect("read print work dir")
-            .map(|entry| entry.expect("entry").file_name())
-            .collect();
-        after.sort();
-        assert_eq!(after, before, "the failed print left its job folder behind");
-        forget(&key);
-    }
-
-    #[test]
-    fn committed_sheet_ops_refuse_running_html_the_data_does_not_carry() {
-        let html = oracle_sheet("2307-2018", &[]).replacen(
-            "<div class=\"page",
-            "<div class=\"test-send-warning\">Test send: not filed.</div><div class=\"page",
-            1,
-        );
-        let error = sheet_ops_document_for("2307", &html).expect_err("running HTML refuses");
-        assert!(error.contains("does not carry yet"), "{error}");
-    }
-
-    #[test]
-    fn every_committed_sheet_lays_out_a4_page_ops() {
-        let slugs = bir_sheet::embedded_slugs();
-        assert_eq!(slugs.len(), 44, "the committed corpus is the 44 forms");
-        for slug in slugs {
-            let data =
-                bir_sheet::embedded_sheet(slug).unwrap_or_else(|error| panic!("{slug}: {error}"));
-            let filled = bir_sheet::FilledSheet::empty(&data);
-            let pages =
-                bir_sheet::layout(&filled).unwrap_or_else(|error| panic!("{slug}: {error}"));
-            assert!(!pages.is_empty(), "{slug} has no pages");
-            for page in &pages {
-                assert_eq!(
-                    page.size_pt,
-                    [bir_sheet::PAPER_WIDTH_PT, bir_sheet::PAPER_HEIGHT_PT],
-                    "{slug}"
-                );
-                assert!(!page.ops.is_empty(), "{slug} has a blank page");
-            }
-        }
-    }
-
-    #[test]
-    fn the_native_pdf_is_a4_and_pdf_output_validates_it() {
-        let html = oracle_sheet("2307-2018", &[("frm2307:txtPayeeName", "JUANA SANTOS")]);
-        let (pdf, width, height, page_count) = native_pdf_for("2307", &html).expect("native PDF");
-        assert_eq!(page_count, 1);
-        assert!((width - bir_sheet::PAPER_WIDTH_PT).abs() < 0.01);
-        assert!((height - bir_sheet::PAPER_HEIGHT_PT).abs() < 0.01);
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("native.pdf");
-        std::fs::write(&path, &pdf).unwrap();
-        let probe = probe_pdf(&path).expect("probe");
-        assert_eq!(probe.pages, 1, "{probe:?}");
-        assert!(
-            (probe.width_pt - bir_sheet::PAPER_WIDTH_PT).abs() < 0.01,
-            "{probe:?}"
-        );
-        assert!(
-            (probe.height_pt - bir_sheet::PAPER_HEIGHT_PT).abs() < 0.01,
-            "{probe:?}"
-        );
-        assert!(probe.content_bytes > 0, "blank pages: {probe:?}");
-        assert!(
-            probe.text.contains("JUANA SANTOS"),
-            "the native PDF carries the fill as selectable text: {probe:?}"
-        );
-    }
-
-    /// Windows: WebView2 makes the PDF of a real sheet document (two Folio form pages scaled onto A4 papers): one A4
-    /// page per sheet, with drawing on them.
-    #[cfg(all(windows, target_env = "msvc"))]
-    #[test]
-    fn windows_makes_the_pdf_one_a4_page_per_sheet() {
-        if windows_print::in_session_zero() {
-            eprintln!("session 0 has no desktop for WebView2: run this test in a desktop session");
-            return;
-        }
-        let html = sheet_doc(&["Juana Santos", "000-123-453-00000"]);
-        let folder = tempfile::tempdir().expect("temp");
-        let shared_temp = tempfile::tempdir().expect("shared temp");
-        let temp = shared_temp.path().to_str().unwrap().to_owned();
-        let pdf = bir_core::test_env::with_vars_scoped(
-            [("TEMP", Some(temp.as_str())), ("TMP", Some(temp.as_str()))],
-            || platform_pdf("2551Q", &html, folder.path().join("print")),
-        )
-        .expect("the PDF");
-        assert!(
-            !shared_temp.path().join("ebirforms-print-webview2").exists(),
-            "the print browser writes no profile in the shared temporary folder"
-        );
-        let path = folder.path().join("preview.pdf");
-        std::fs::write(&path, &pdf).expect("write");
-        let probe = probe_pdf(&path).expect("probe");
-        assert_eq!(probe.pages, page_info(&html).pages, "{probe:?}");
-        assert!(
-            (probe.width_pt - 595.28).abs() < 1.5 && (probe.height_pt - 841.89).abs() < 1.5,
-            "{probe:?}"
-        );
-        assert!(probe.content_bytes > 0, "blank pages: {probe:?}");
-        assert!(
-            probe.text.contains("Juana Santos"),
-            "the form's text: {probe:?}"
-        );
-    }
-
-    /// Windows: a PDF that is not one A4 page per sheet is refused, as the macOS capture refuses one.
-    #[cfg(all(windows, target_env = "msvc"))]
-    #[test]
-    fn windows_refuses_a_pdf_that_is_not_one_a4_page_per_sheet() {
-        let not_a4 = captured_page("x");
-        assert!(
-            windows_print::check_a4(&not_a4, 1).is_err(),
-            "a CSS-pixel page is not A4"
-        );
-        let two = assemble_pdf(&[captured_page("a"), captured_page("b")]).expect("two A4 pages");
-        assert_eq!(windows_print::check_a4(&two, 2), Ok(()));
-        let why = windows_print::check_a4(&two, 3).expect_err("three sheets, two pages");
-        assert!(why.contains("2 pages for 3 sheets"), "{why}");
-    }
-
-    /// Windows: the sweep of stale preview folders can tell a running process from a gone one.
-    #[cfg(all(windows, target_env = "msvc"))]
-    #[test]
-    fn windows_tells_a_running_process_from_a_gone_one() {
-        assert!(process_alive(std::process::id()));
-        // Windows process ids are multiples of four: this one never names a process.
-        assert!(!process_alive(4_000_001));
-    }
-
-    /// The ToUnicode maps WebView2 writes for its Type3 fonts (one-byte codes, single codes and ranges) read back.
-    #[cfg(not(target_os = "macos"))]
-    #[test]
-    fn a_type3_fonts_unicode_map_is_read() {
-        let map = parse_unicode_map(
-            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <00> <FF> endcodespacerange \
-             9 beginbfchar <03> <0020> <37> <0054> <44> <0061> <46> <0063> <48> <0065> <4A> <0067> <4F> <006C> <51> <006E> \
-             <55> <0072> endbfchar 3 beginbfrange <33> <35> <0050> <57> <58> <0074> <5B> <5C> <0078> \
-             <60> <61> [<0041> <0042>] endbfrange endcmap",
-        );
-        assert_eq!(map.width, 1);
-        let read = |codes: &[u32]| {
-            codes
-                .iter()
-                .filter_map(|c| map.codes.get(c).cloned())
-                .collect::<String>()
-        };
-        assert_eq!(read(&[0x37, 0x48, 0x5B, 0x57]), "Text");
-        assert_eq!(read(&[0x33, 0x34, 0x35, 0x03, 0x60, 0x61]), "PQR AB");
-    }
-
-    #[test]
-    fn a_folio_sheet_prints_on_a4_scaled_down_to_fit() {
-        let info = page_info(&sheet_doc(&["x"]));
-        assert_eq!(info.paper, "A4");
-        assert_eq!(info.paper_width, 595.28);
-        assert_eq!(info.sheet, "Folio");
-        assert_eq!(info.pages, 2);
-        // min((595.28 - 20) / 612, (841.89 - 20) / 936) = 0.8782: the height decides.
-        assert!(
-            (info.zoom - (841.89 - 20.0) / 936.0).abs() < 1e-3,
-            "zoom {}",
-            info.zoom
-        );
-    }
-
-    #[test]
-    fn a_sheet_that_fits_is_never_scaled_up() {
-        let raw = "<html><head><style>@page{size:400pt 500pt}</style></head><body><div class=\"page\"></div></body></html>";
-        let info = page_info(&bir_app_api::static_html::staticize(
-            &bir_app_api::print_sheet::prepare_html(raw),
-        ));
-        assert_eq!(
-            (
-                info.paper.as_str(),
-                info.sheet.as_str(),
-                info.zoom,
-                info.pages
-            ),
-            ("A4", "Custom", 1.0, 1)
-        );
-    }
-
-    #[test]
-    fn a_document_without_the_paper_style_is_a4_at_scale_one() {
-        let info = page_info("<html><body><div class=\"sheet\"></div></body></html>");
-        assert_eq!(
-            (
-                info.paper.as_str(),
-                info.sheet.as_str(),
-                info.zoom,
-                info.pages
-            ),
-            ("A4", "A4", 1.0, 1)
-        );
-    }
-
-    #[test]
-    fn size_names() {
-        assert_eq!(size_name(595.28, 841.89), "A4");
-        assert_eq!(size_name(612.0, 936.0), "Folio");
-        assert_eq!(size_name(612.0, 792.0), "Letter");
-        assert_eq!(size_name(612.0, 1008.0), "Legal");
-        assert_eq!(size_name(100.0, 100.0), "Custom");
-    }
-
-    // The document ------------------------------------------------------------------------------------------------
-
-    #[test]
-    fn the_field_texts_come_out_of_the_shape() {
-        let a = parse_doc(&sheet_doc(&["Juana", "Santos"]));
-        let b = parse_doc(&sheet_doc(&["Maria", ""]));
-        assert_eq!(a.texts, vec!["Juana", "Santos"]);
-        assert_eq!(b.texts, vec!["Maria", ""]);
-        assert_eq!(a.shape, b.shape, "two fills of one sheet have one shape");
-        let c = parse_doc(&sheet_doc(&["Juana", "Santos", "extra"]));
-        assert_ne!(a.shape, c.shape, "another field is another shape");
-        assert!(!a.shape.contains("Juana"));
-        assert!(a.body.contains("Juana") && a.body.contains("page-2"));
-    }
-
-    #[test]
-    fn an_escaped_text_stays_escaped() {
-        let doc = parse_doc(&sheet_doc(&["A&amp;B"]));
-        assert_eq!(doc.texts, vec!["A&amp;B"]);
-        assert!(patch_script(&doc.texts, 3).contains("A&amp;B"));
-    }
-
-    #[test]
-    fn the_patch_script_sets_every_box_and_marks_the_revision() {
-        let script = patch_script(&["a".to_owned(), "\"q\"".to_owned()], 7);
-        assert!(script.contains("span.fs"));
-        assert!(script.ends_with("([\"a\",\"\\\"q\\\"\"],7);"), "{script}");
-        let body = body_script("<div class=\"sheet\">\"x\"</div>", 2);
-        assert!(body.contains("document.body.innerHTML=h"));
-        assert!(
-            body.ends_with("(\"<div class=\\\"sheet\\\">\\\"x\\\"</div>\",2);"),
-            "{body}"
-        );
-    }
-
-    #[test]
-    fn urls_names_and_stems() {
-        assert_eq!(
-            url_for(Path::new("/tmp/a b/é.html")),
-            "file:///tmp/a%20b/%C3%A9.html"
-        );
-        assert_eq!(sanitize("2551Q"), "2551Q");
-        assert_eq!(sanitize("../x y"), "---x-y");
-        assert_eq!(sanitize(""), "preview");
-        assert_eq!(
-            file_stem("BIR Form 1701Q \u{2014} Juana Santos"),
-            "BIR Form 1701Q - Juana Santos"
-        );
-        assert_eq!(
-            file_stem("BIR Form 1701Q – Juana Santos"),
-            "BIR Form 1701Q - Juana Santos"
-        );
-        assert_eq!(
-            file_stem("BIR Form 1701Q - Juana Santos"),
-            "BIR Form 1701Q - Juana Santos"
-        );
-        assert_eq!(file_stem("a/b:c"), "a-b-c");
-        assert_eq!(file_stem("  "), "Print preview");
-    }
-
-    /// Repeated Print presses reuse the one PDF path inside the preview's already random private folder instead
-    /// of leaving one random PDF copy per press until the window closes.
-    #[test]
-    fn repeated_prints_reuse_one_private_pdf_path() {
-        let scratch = tempfile::tempdir().unwrap();
-        let folder = scratch.path().join("2551Q-deadbeefcafebabe");
-        let first = write_pdf(&folder, "2551Q", b"%PDF-one").unwrap();
-        let second = write_pdf(&folder, "2551Q", b"%PDF-two").unwrap();
-        assert_eq!(first, second);
-        assert_eq!(first.file_name().unwrap(), "2551Q-deadbeefcafebabe.pdf");
-        let pdfs: Vec<_> = std::fs::read_dir(&folder)
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-            .filter(|name| name.ends_with(".pdf"))
-            .collect();
-        assert_eq!(pdfs.len(), 1, "{pdfs:?}");
-        assert_eq!(std::fs::read(&second).unwrap(), b"%PDF-two");
-    }
-
-    #[test]
-    fn windows_paths_become_file_urls_webview2_loads() {
-        let owner = concat!("x", "");
-        let short_owner = concat!("ADMINI", "~1");
-        assert_eq!(
-            file_url(
-                &format!(r"C:\Users\{owner}\AppData\Local\Temp\ebirforms-print-1\2551Q\sheet.html"),
-                true
-            ),
-            format!(
-                "file:///C:/Users/{owner}/AppData/Local/Temp/ebirforms-print-1/2551Q/sheet.html"
-            )
-        );
-        assert_eq!(
-            file_url(&format!(r"C:\Users\{short_owner}\a b\é.html"), true),
-            format!("file:///C:/Users/{short_owner}/a%20b/%C3%A9.html")
-        );
-        assert_eq!(
-            file_url(r"\\?\D:\x\sheet.html", true),
-            "file:///D:/x/sheet.html"
-        );
-        assert_eq!(
-            file_url(r"\\server\share\x\sheet.html", true),
-            "file://server/share/x/sheet.html"
-        );
-        assert_eq!(
-            file_url(r"\\?\UNC\server\share\sheet.html", true),
-            "file://server/share/sheet.html"
-        );
-        // Not on Windows: a backslash is part of a name, and a path is not rewritten.
-        assert_eq!(file_url(r"/tmp/a\b.html", false), "file:///tmp/a%5Cb.html");
-        assert_eq!(
-            file_url("/tmp/a b/é.html", false),
-            "file:///tmp/a%20b/%C3%A9.html"
-        );
-    }
-
-    /// The folder previews are written to, as this system names it, is a URL with nothing of the path encoded but
-    /// what a URL needs.
-    #[cfg(windows)]
-    #[test]
-    fn the_preview_folder_is_a_loadable_file_url_here() {
-        let url = url_for(
-            &std::env::temp_dir()
-                .join("ebirforms-print-1")
-                .join("sheet.html"),
-        );
-        assert!(
-            url.starts_with("file:///") && url.as_bytes().get(9) == Some(&b':'),
-            "{url}"
-        );
-        assert!(!url.contains("%5C") && !url.contains("%3A"), "{url}");
-    }
-
-    #[test]
-    fn the_folders_of_gone_processes_are_swept_and_nothing_else() {
-        let parent = tempfile::tempdir().unwrap();
-        let make = |name: &str| {
-            let folder = parent.path().join(name);
-            std::fs::create_dir_all(&folder).unwrap();
-            std::fs::write(folder.join(SHEET), "x").unwrap();
-            folder
-        };
-        let gone = make("ebirforms-print-4000001");
-        let running = make("ebirforms-print-4000002");
-        let mine = make(&format!("ebirforms-print-{}", std::process::id()));
-        let other = make("ebirforms-print-notapid");
-        let unrelated = make("something-else");
-        sweep_stale(parent.path(), |pid| pid == 4_000_002);
-        assert!(!gone.exists(), "a gone process's folder is deleted");
-        assert!(running.exists() && mine.exists() && other.exists() && unrelated.exists());
-        assert!(process_alive(std::process::id()));
-        sweep_stale(Path::new("/no/such/folder"), |_| false);
-    }
-
-    #[cfg(unix)]
-    fn mode_of(path: &Path) -> u32 {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(path).unwrap().permissions().mode() & 0o777
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_folders_and_files_of_a_preview_are_this_users_only() {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path().join("ebirforms-print-1");
+        let root = folder.path().join("print");
         let mut state = State::new(root.clone());
-        state
-            .request(
-                "2551Q",
-                "BIR Form 2551Q — Juana".to_owned(),
-                sheet_doc(&["Juana"]),
-                "2551Q",
-            )
-            .unwrap();
-        assert_eq!(mode_of(&root), 0o700, "the folder of the run");
-        let preview_dir = state.previews["2551Q"].dir.clone();
-        let sheet = state.previews["2551Q"].sheet.clone();
-        if writes_preview_sheet_file() {
-            assert_eq!(mode_of(&preview_dir), 0o700, "the folder of the preview");
-            assert_eq!(mode_of(&sheet), 0o600, "the sheet");
-        } else {
-            assert!(!sheet.exists(), "no sheet.html is written");
-        }
-        state.update("2551Q", sheet_doc(&["Santos"]));
-        if writes_preview_sheet_file() {
-            assert_eq!(mode_of(&sheet), 0o600, "the sheet rewritten by an edit");
-        }
-        let pdf = write_pdf(&preview_dir, "2551Q", b"%PDF-1.4").unwrap();
-        assert_eq!(mode_of(&preview_dir), 0o700, "the folder of the preview");
-        let pdf_name = pdf.file_name().unwrap().to_string_lossy();
-        assert!(
-            pdf_name.starts_with("2551Q-") && pdf_name.ends_with(".pdf"),
-            "{pdf_name}"
-        );
-        assert!(pdf.parent() == Some(preview_dir.as_path()));
-        assert_eq!(mode_of(&pdf), 0o600, "the PDF Print writes");
-        // A folder left at the predictable name by someone else's umask is made private; a link there is refused.
-        let open = folder.path().join("open");
-        std::fs::create_dir(&open).unwrap();
-        std::fs::set_permissions(&open, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .unwrap();
-        private_dir(&open).unwrap();
-        assert_eq!(mode_of(&open), 0o700);
-        let link = folder.path().join("link");
-        std::os::unix::fs::symlink(&open, &link).unwrap();
-        assert!(
-            private_dir(&link).is_err(),
-            "a link at the folder's name is not followed"
-        );
-        assert!(
-            State::new(link.clone())
-                .request("2551Q", "t".to_owned(), sheet_doc(&["a"]), "2551Q")
-                .is_err()
-        );
-    }
-
-    /// A listener that starts before the door names a scratch database must
-    /// still put the first artifact beside that database, never in the real
-    /// installed app's folder.
-    #[test]
-    fn the_live_preview_root_is_chosen_when_the_first_artifact_is_written() {
-        let scratch = tempfile::tempdir().unwrap();
-        let database = scratch.path().join("room").join("bir_data.db");
-        bir_core::db::set_database_path_override(Some(database));
-        let mut state = State::new(PathBuf::new());
-        state
-            .request("2551Q", "t".to_owned(), sheet_doc(&["a"]), "2551Q")
-            .unwrap();
-        let sheet = state.previews["2551Q"].sheet.clone();
-        assert!(
-            sheet.starts_with(scratch.path().join("room").join("previews").join("print")),
-            "{sheet:?}"
-        );
-        bir_core::db::set_database_path_override(None);
-        state.close_all();
-    }
-
-    #[test]
-    fn preview_and_pdf_file_names_use_the_form_and_a_random_id_never_the_taxpayer() {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path().join("previews").join("print");
-        let mut state = State::new(root.clone());
-        state
-            .request(
-                "2551Q",
-                "BIR Form 2551Q — Juana Santos".to_owned(),
-                sheet_doc(&["Juana Santos"]),
-                "2551Q",
-            )
-            .unwrap();
-        let entries: Vec<_> = std::fs::read_dir(&root)
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .collect();
-        if writes_preview_sheet_file() {
-            assert_eq!(entries.len(), 1);
-        } else {
-            assert!(
-                entries.is_empty(),
-                "no preview artifact directory is written"
-            );
-        }
-        let preview_dir = state.previews["2551Q"].dir.clone();
-        let dir_name = preview_dir.file_name().unwrap().to_string_lossy();
-        assert!(dir_name.starts_with("2551Q-"), "{dir_name}");
-        assert_ne!(dir_name, "2551Q");
-        assert!(!dir_name.contains("Juana"), "{dir_name}");
-        if writes_preview_sheet_file() {
-            let sheets: Vec<_> = std::fs::read_dir(&preview_dir)
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
-                .collect();
-            assert_eq!(sheets.len(), 1);
-            assert!(sheets[0].starts_with("2551Q-"), "{}", sheets[0]);
-            assert!(sheets[0].ends_with("-sheet.html"), "{}", sheets[0]);
-            assert!(!sheets[0].contains("Juana"), "{}", sheets[0]);
-        } else {
-            assert!(!preview_dir.exists(), "no sheet.html directory is written");
-        }
-
-        let pdf = write_pdf(&preview_dir, "2551Q", b"%PDF-1.4").unwrap();
-        let pdf_name = pdf.file_name().unwrap().to_string_lossy();
-        assert!(pdf_name.starts_with("2551Q-"), "{pdf_name}");
-        assert!(pdf_name.ends_with(".pdf"), "{pdf_name}");
-        assert!(!pdf_name.contains("Juana"), "{pdf_name}");
-        assert!(!pdf_name.contains("Santos"), "{pdf_name}");
-        assert_eq!(
-            print_job_name("2551Q"),
-            "2551Q",
-            "the OS print job name carries no taxpayer text or TIN"
-        );
-    }
-
-    #[cfg(all(windows, target_env = "msvc"))]
-    #[test]
-    fn print_job_files_live_under_previews_and_use_the_form_and_a_random_id() {
-        assert_eq!(
-            print_work_dir()
-                .parent()
-                .and_then(|path| path.file_name())
-                .unwrap(),
-            "previews"
-        );
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().join("previews").join("print");
-        let titled = sheet_doc(&["Juana Santos"]).replace(
-            "<head>",
-            "<head><title>BIR Form 2551Q — Juana Santos 00012345300000</title>",
-        );
-        let (folder, sheet) = engine_print::job_folder_in(&root, "2551Q", &titled).unwrap();
-        let folder_name = folder.file_name().unwrap().to_string_lossy();
-        assert!(folder_name.starts_with("job-2551Q-"), "{folder_name}");
-        let sheet_name = sheet.file_name().unwrap().to_string_lossy();
-        assert!(sheet_name.starts_with("2551Q-"), "{sheet_name}");
-        assert!(sheet_name.ends_with("-sheet.html"), "{sheet_name}");
-        assert!(!sheet_name.contains("Juana"), "{sheet_name}");
-        let owner = std::fs::read_to_string(folder.join(".ebirforms-print-job")).unwrap();
-        assert_eq!(owner, format!("ebirforms-print-job-v1\n{folder_name}\n"));
-        let printed = std::fs::read_to_string(&sheet).unwrap();
-        assert!(
-            printed.contains("<title>2551Q</title>"),
-            "browser print job names use the form only"
-        );
-        assert!(
-            printed.contains(bir_print::print_html::PRINT_CSS),
-            "the print document uses the shared browser-print stylesheet"
-        );
-        assert!(
-            printed.find(bir_print::print_html::PRINT_CSS).unwrap()
-                < printed.find("<title>2551Q</title>").unwrap(),
-            "the print stylesheet stays ahead of the form-only job title"
-        );
-        assert!(
-            !printed.contains("<title>BIR Form 2551Q"),
-            "a taxpayer-bearing sheet title does not reach the print document"
-        );
-        assert_eq!(printed.matches("<title>").count(), 1);
-        #[cfg(unix)]
-        {
-            assert_eq!(mode_of(&folder), 0o700, "the print-job folder is private");
-            assert_eq!(mode_of(&sheet), 0o600, "the print-job sheet is private");
-        }
-        #[cfg(all(windows, target_env = "msvc"))]
-        {
-            let profile = windows_print::profile_folder_in(&folder);
-            assert_eq!(profile.parent(), Some(folder.as_path()));
-            assert!(profile.starts_with(&root), "{profile:?}");
-            std::fs::create_dir_all(&profile).unwrap();
-            std::fs::write(profile.join("history"), "x").unwrap();
-            std::fs::remove_dir_all(&folder).unwrap();
-            assert!(
-                !profile.exists(),
-                "removing the job removes the browser profile"
-            );
-        }
-        #[cfg(not(all(windows, target_env = "msvc")))]
-        let _ = std::fs::remove_dir_all(&folder);
-    }
-
-    #[test]
-    fn quitting_deletes_every_preview_folder() {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path().join("root");
-        let mut state = State::new(root.clone());
-        state
-            .request("2551Q", "t".to_owned(), sheet_doc(&["a"]), "2551Q")
-            .unwrap();
-        state
-            .request("1601C", "t".to_owned(), sheet_doc(&["a"]), "2551Q")
-            .unwrap();
-        let pdf_dir = state.previews["1601C"].dir.clone();
-        write_pdf(&pdf_dir, "1601C", b"%PDF").unwrap();
-        state.close_all();
-        assert!(
-            !root.exists(),
-            "the run's folder, every preview and PDF in it"
-        );
-        assert!(state.previews.is_empty());
-        // The hook's thread state too, through what the door's shutdown calls.
-        let _recorder = host(folder.path());
-        let key = key();
-        request(
-            sheet_file(folder.path(), &["a"]),
-            "t".to_owned(),
-            key.clone(),
-            "2551Q",
-        );
-        if writes_preview_sheet_file() {
-            assert!(
-                std::fs::read_dir(folder.path()).unwrap().next().is_some(),
-                "the preview artifact folder exists"
-            );
-        } else {
-            assert!(folder.path().exists(), "the preview root exists");
-        }
-        remove_all();
-        assert!(!has_live(&key));
-        assert!(!folder.path().exists(), "the thread's folder is gone");
-    }
-
-    #[test]
-    fn the_hook_deletes_the_source_sheet_once_it_is_read() {
-        let folder = tempfile::tempdir().unwrap();
-        let recorder = host(&folder.path().join("previews"));
-        let key = key();
-        let source = sheet_file(folder.path(), &["Juana", ""]);
-        request(source.clone(), "BIR Form".to_owned(), key.clone(), "2551Q");
-        assert!(
-            !source.exists(),
-            "the filled return is not left in the previews folder"
-        );
-        assert_eq!(kinds(&recorder), vec![PrintEventKind::Open]);
-        // With no host listening the file is not kept either.
-        STATE.with(|state| state.borrow_mut().backend = None);
-        let unread = sheet_file(folder.path(), &["b"]);
-        request(unread.clone(), "t".to_owned(), key.clone(), "2551Q");
-        assert!(!unread.exists());
-        forget(&key);
-    }
-
-    #[test]
-    fn the_sheet_is_written_whole_and_replaced_whole() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("deep").join(SHEET);
-        write_atomic(&path, "one").unwrap();
-        write_atomic(&path, "two").unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "two");
-        let names: Vec<_> = std::fs::read_dir(path.parent().unwrap())
-            .unwrap()
-            .map(|e| e.unwrap().file_name())
-            .collect();
-        assert_eq!(
-            names,
-            vec![std::ffi::OsString::from(SHEET)],
-            "no half-written file is left"
-        );
-    }
-
-    // The previews ------------------------------------------------------------------------------------------------
-
-    #[test]
-    fn a_pdf_in_flight_never_survives_a_session_change_or_same_form_replacement() {
-        for session_change in [false, true] {
-            let folder = tempfile::tempdir().unwrap();
-            STATE.with(|state| {
-                *state.borrow_mut() = State::new(folder.path().to_path_buf());
-                state
-                    .borrow_mut()
-                    .request("2551Q", "Old taxpayer".into(), sheet_doc(&["old"]), "2551Q")
-                    .unwrap();
-            });
-            futures::executor::block_on(async {
-                let (send, receive) = futures::channel::oneshot::channel();
-                let mut pending = Box::pin(pdf_with("2551Q", |html, _form| async move {
-                    assert!(html.contains("old"));
-                    receive.await.unwrap();
-                    Ok(vec![1, 2, 3])
-                }));
-                assert!(futures::poll!(pending.as_mut()).is_pending());
-                let old = STATE.with(|state| state.borrow().previews["2551Q"].request.clone());
-                STATE.with(|state| {
-                    let mut state = state.borrow_mut();
-                    if session_change {
-                        state.close_all();
-                    }
-                    state
-                        .request("2551Q", "New taxpayer".into(), sheet_doc(&["new"]), "2551Q")
-                        .unwrap();
-                    assert_ne!(old.id, state.previews["2551Q"].request.id);
-                });
-                send.send(()).unwrap();
-                assert!(
-                    pending
-                        .await
-                        .unwrap_err()
-                        .contains("closed or was replaced")
-                );
-                assert!(
-                    !old.is_live(),
-                    "a queued main-thread presentation also refuses the old request"
-                );
-                let (pdf, title, _, current) = pdf_with("2551Q", |_, _| async { Ok(vec![4]) })
-                    .await
-                    .unwrap();
-                assert_eq!(pdf, vec![4]);
-                assert_eq!(title, "New taxpayer");
-                assert!(current.is_live());
-                STATE.with(|state| state.borrow_mut().close_all());
-                assert!(
-                    current.check().is_err(),
-                    "revocation after PDF completion still prevents presentation"
-                );
-            });
-        }
-    }
-
-    #[test]
-    fn missing_previews_and_failed_pdf_generation_do_not_produce_a_document() {
-        let folder = tempfile::tempdir().unwrap();
-        STATE.with(|state| *state.borrow_mut() = State::new(folder.path().to_path_buf()));
-        futures::executor::block_on(async {
-            assert!(
-                pdf_with("2551Q", |_, _| async {
-                    panic!("a missing preview must not be rendered")
-                })
-                .await
-                .is_err()
-            );
-            STATE.with(|state| {
-                state
-                    .borrow_mut()
-                    .request("2551Q", "t".into(), sheet_doc(&["x"]), "2551Q")
-                    .unwrap();
-            });
-            assert_eq!(
-                pdf_with("2551Q", |_, _| async { Err("PDF failed".into()) })
-                    .await
-                    .unwrap_err(),
-                "PDF failed"
-            );
-            STATE.with(|state| state.borrow_mut().close_all());
-        });
-    }
-
-    #[test]
-    fn a_request_writes_the_sheet_and_opens_the_window_once() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut state = State::new(folder.path().to_path_buf());
-        let html = sheet_doc(&["Juana"]);
+        let input = print_state(1, &[("planted", "TIN 123-456-789")]);
+        let render_key = input.render_key();
         let events = state
-            .request(
-                "2551Q",
-                "BIR Form 2551Q \u{2014} Juana".to_owned(),
-                html.clone(),
-                "2551Q",
-            )
-            .unwrap();
+            .request("draft-1", "BIR Form 2551Q".to_owned(), input, "2551Q")
+            .expect("request");
         assert_eq!(events.len(), 1);
-        let open = &events[0];
-        assert_eq!(
-            (open.kind, open.key.as_str(), open.revision, open.pages),
-            (PrintEventKind::Open, "2551Q", 1, 2)
+        assert_eq!(events[0].kind, PrintEventKind::Open);
+        assert_eq!(events[0].render_key, render_key);
+        assert_eq!(events[0].revision, 1);
+        assert!(events[0].pages > 0);
+        let artifact = artifact_paths(&root, &artifact_stem("2551Q")).1;
+        assert!(
+            !artifact.exists(),
+            "the preview request itself wrote a sheet artifact"
         );
-        assert_eq!((open.paper.as_str(), open.sheet.as_str()), ("A4", "Folio"));
-        assert_eq!(open.paper_width, 595.28);
-        let file = state.previews["2551Q"].sheet.clone();
-        if writes_preview_sheet_file() {
-            assert_eq!(open.url, url_for(&file));
-            assert_eq!(std::fs::read_to_string(&file).unwrap(), html);
-            assert_eq!(open.html, html);
-        } else {
-            assert!(open.url.is_empty(), "no preview file URL without a file");
-            assert!(!file.exists(), "no sheet.html is written");
-            assert!(
-                open.html.is_empty(),
-                "the open event carries no taxpayer HTML"
-            );
-        }
-        assert!(open.script.is_empty() && open.message.is_none());
+        let shown = format!("{:?}", events[0]);
+        assert!(!shown.contains("123-456-789"), "{shown}");
     }
 
     #[test]
-    fn asking_again_refreshes_in_place_with_a_patch_or_a_new_body() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut state = State::new(folder.path().to_path_buf());
+    fn an_update_uses_the_structured_input_revision_and_equal_input_is_not_sent() {
+        let folder = tempfile::tempdir().expect("temp");
+        let mut state = State::new(folder.path().join("print"));
+        let input = print_state(1, &[]);
         state
-            .request("2551Q", "t".to_owned(), sheet_doc(&["Juana", ""]), "2551Q")
-            .unwrap();
-        let same = state
             .request(
-                "2551Q",
-                "t2".to_owned(),
-                sheet_doc(&["Juana", "Santos"]),
+                "draft-1",
+                "BIR Form 2551Q".to_owned(),
+                input.clone(),
                 "2551Q",
             )
-            .unwrap();
-        assert_eq!(
-            same.iter().map(|e| e.kind).collect::<Vec<_>>(),
-            vec![PrintEventKind::Open, PrintEventKind::Update]
+            .expect("request");
+        assert!(state.update("draft-1", input).is_empty());
+        let same_input_new_revision = print_state(2, &[]);
+        assert!(
+            state.update("draft-1", same_input_new_revision).is_empty(),
+            "an unchanged input is not repainted only because its revision moved"
         );
-        assert_eq!((same[0].revision, same[0].title.as_str()), (2, "t2"));
-        if writes_preview_sheet_file() {
-            assert!(
-                same[1].script.contains("span.fs") && same[1].script.contains("Santos"),
-                "{}",
-                same[1].script
-            );
-        } else {
-            assert!(
-                same[1].script.is_empty(),
-                "the committed-canvas preview carries no executable value patch"
-            );
-        }
-        let other = state
-            .request(
-                "2551Q",
-                "t2".to_owned(),
-                sheet_doc(&["Juana", "Santos", "More"]),
-                "2551Q",
-            )
-            .unwrap();
-        if writes_preview_sheet_file() {
-            assert!(
-                other[1].script.contains("document.body.innerHTML"),
-                "a new shape replaces the body"
-            );
-        } else {
-            assert!(other[1].script.is_empty());
-        }
-        assert_eq!(other[1].revision, 3);
-    }
 
-    #[test]
-    fn an_edit_patches_the_open_preview_and_writes_the_new_document() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut state = State::new(folder.path().to_path_buf());
-        state
-            .request("2551Q", "t".to_owned(), sheet_doc(&["a", ""]), "2551Q")
-            .unwrap();
-        let events = state.update("2551Q", sheet_doc(&["a", "typed"]));
+        let newer = print_state(3, &[("planted", "changed")]);
+        let events = state.update("draft-1", newer);
         assert_eq!(events.len(), 1);
-        assert_eq!(
-            (events[0].kind, events[0].revision),
-            (PrintEventKind::Update, 2)
-        );
-        if writes_preview_sheet_file() {
-            assert!(
-                events[0].script.contains("\"typed\""),
-                "{}",
-                events[0].script
-            );
-        } else {
-            assert!(events[0].script.is_empty());
-        }
-        if writes_preview_sheet_file() {
-            let on_disk = std::fs::read_to_string(&state.previews["2551Q"].sheet).unwrap();
-            assert_eq!(
-                parse_doc(&on_disk).texts,
-                vec!["a", "typed"],
-                "the file holds what the window shows"
-            );
-        } else {
-            assert!(
-                !state.previews["2551Q"].sheet.exists(),
-                "no sheet.html is written"
-            );
-            assert_eq!(
-                parse_doc(&state.previews["2551Q"].html).texts,
-                vec!["a", "typed"],
-                "the in-memory document holds what the window shows"
-            );
-        }
+        assert_eq!(events[0].kind, PrintEventKind::Update);
+        assert_eq!(events[0].revision, 3);
     }
 
     #[test]
-    fn a_failed_or_unchanged_fill_changes_nothing() {
-        let folder = tempfile::tempdir().unwrap();
-        let mut state = State::new(folder.path().to_path_buf());
-        let html = sheet_doc(&["a"]);
+    fn a_second_request_reloads_changed_text_in_the_canvas_operations() {
+        let folder = tempfile::tempdir().expect("temp");
+        let mut state = State::new(folder.path().join("print"));
+        let writer_key = "frm1601c:txtTaxpayerName";
+        let first = PrintState::new(
+            "1601c-2018",
+            1,
+            BTreeMap::from([(writer_key.to_owned(), "FIRST NAME".to_owned())]),
+            None,
+            false,
+        )
+        .expect("first print state");
         state
-            .request("2551Q", "t".to_owned(), html.clone(), "2551Q")
-            .unwrap();
+            .request("draft-1", "BIR Form 1601C".to_owned(), first, "1601C")
+            .expect("first request");
+        let second = PrintState::new(
+            "1601c-2018",
+            2,
+            BTreeMap::from([(writer_key.to_owned(), "SECOND NAME".to_owned())]),
+            None,
+            false,
+        )
+        .expect("second print state");
+        let events = state
+            .request("draft-1", "BIR Form 1601C".to_owned(), second, "1601C")
+            .expect("second request");
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].kind, PrintEventKind::Update);
+        assert_eq!(events[0].revision, 2);
+
+        let input = state.previews["draft-1"].state.clone();
+        let document = sheet_ops_document_for(&input, "1601C").expect("canvas operations");
+        let condensed_pages: Vec<String> = document
+            .pages
+            .iter()
+            .map(|page| {
+                page.ops
+                    .iter()
+                    .map(|op| op.text.as_str())
+                    .collect::<String>()
+                    .chars()
+                    .filter(|character| !character.is_whitespace())
+                    .collect()
+            })
+            .collect();
         assert!(
-            state.update("2551Q", String::new()).is_empty(),
-            "an empty fill is a failed fill"
+            condensed_pages
+                .iter()
+                .any(|text| text.contains("SECONDNAME")),
+            "the new revision's text is visible in the canvas data"
         );
         assert!(
-            state.update("2551Q", html).is_empty(),
-            "the same document is no news"
-        );
-        assert_eq!(state.previews["2551Q"].revision, 1);
-        assert!(
-            state.update("1601C", sheet_doc(&["x"])).is_empty(),
-            "no window for another form"
+            !condensed_pages
+                .iter()
+                .any(|text| text.contains("FIRSTNAME")),
+            "the old revision's text is not still visible"
         );
     }
 
     #[test]
-    fn closing_deletes_the_files() {
-        let folder = tempfile::tempdir().unwrap();
-        let root = folder.path().join("root");
+    fn closing_removes_only_the_preview_artifact_folder() {
+        let folder = tempfile::tempdir().expect("temp");
+        let root = folder.path().join("print");
         let mut state = State::new(root.clone());
         state
-            .request("2551Q", "t".to_owned(), sheet_doc(&["a"]), "2551Q")
-            .unwrap();
-        state
-            .request("1601C", "t".to_owned(), sheet_doc(&["a"]), "2551Q")
-            .unwrap();
-        let first_dir = state.previews["2551Q"].dir.clone();
-        let second_dir = state.previews["1601C"].dir.clone();
-        state.close("2551Q");
-        if writes_preview_sheet_file() {
-            assert!(!first_dir.exists() && second_dir.exists());
-        } else {
-            assert!(
-                !first_dir.exists() && !second_dir.exists(),
-                "no preview files were written"
-            );
-            assert!(root.exists(), "the still-open preview keeps the run folder");
-        }
-        state.close("1601C");
-        assert!(!root.exists(), "the last one takes the folder");
-        state.close("1601C");
-    }
-
-    // What the hooks do ------------------------------------------------------------------------------------------
-
-    /// A thread's state with a recorder as its host and its folders in a temp folder.
-    fn host(folder: &Path) -> Rc<Recorder> {
-        STATE.with(|state| state.borrow_mut().root = folder.to_path_buf());
-        let recorder = Rc::new(Recorder::default());
-        install(recorder.clone());
-        recorder
-    }
-
-    fn sheet_file(folder: &Path, fields: &[&str]) -> PathBuf {
-        let path = folder.join(format!("bir-{}-preview.html", fields.join("-")));
-        std::fs::write(&path, sheet_doc(fields)).unwrap();
-        path
-    }
-
-    #[cfg(not(target_os = "android"))]
-    #[test]
-    fn the_hooks_open_one_preview_and_follow_edits() {
-        let folder = tempfile::tempdir().unwrap();
-        let recorder = host(folder.path());
-        let key = key();
-        assert!(!has_live(&key));
-        request(
-            sheet_file(folder.path(), &["a", ""]),
-            "BIR Form".to_owned(),
-            key.clone(),
-            "2551Q",
-        );
-        assert!(has_live(&key));
-        assert_eq!(kinds(&recorder), vec![PrintEventKind::Open]);
-
-        let fill = sheet_doc(&["a", "typed"]);
-        live_update(&key, Box::new(move || fill), Instant::now());
-        assert_eq!(
-            kinds(&recorder),
-            vec![PrintEventKind::Open, PrintEventKind::Update]
-        );
-        if writes_preview_sheet_file() {
-            assert!(recorder.events.borrow()[1].script.contains("typed"));
-        } else {
-            assert!(recorder.events.borrow()[1].script.is_empty());
-        }
-
-        // Another form has no window: nothing to follow.
-        live_update("other", Box::new(|| sheet_doc(&["x"])), Instant::now());
-        assert_eq!(recorder.events.borrow().len(), 2);
-
-        // Pressing the button again refreshes and focuses (an Open and an Update, no second window of ours).
-        request(
-            sheet_file(folder.path(), &["b", ""]),
-            "BIR Form".to_owned(),
-            key.clone(),
-            "2551Q",
-        );
-        assert_eq!(recorder.events.borrow().len(), 4);
-
-        forget(&key);
-        assert!(!has_live(&key));
-        assert!(!folder.path().join(sanitize(&key)).exists());
-    }
-
-    #[test]
-    fn a_fill_is_not_made_for_a_form_with_no_window() {
-        use std::sync::Arc;
-        use std::sync::atomic::AtomicBool;
-        let folder = tempfile::tempdir().unwrap();
-        let recorder = host(folder.path());
-        let made = Arc::new(AtomicBool::new(false));
-        let flag = Arc::clone(&made);
-        live_update(
-            "nobody",
-            Box::new(move || {
-                flag.store(true, Ordering::Relaxed);
-                String::new()
-            }),
-            Instant::now(),
-        );
-        assert!(!made.load(Ordering::Relaxed), "the fill is not even made");
-        assert!(recorder.events.borrow().is_empty());
-    }
-
-    #[test]
-    fn without_a_host_nothing_counts_as_open() {
-        let folder = tempfile::tempdir().unwrap();
-        let key = key();
-        STATE.with(|state| {
-            let mut state = state.borrow_mut();
-            state.root = folder.path().to_path_buf();
-            state.backend = None;
-        });
-        request(
-            sheet_file(folder.path(), &["a"]),
-            "t".to_owned(),
-            key.clone(),
-            "2551Q",
-        );
-        assert!(!has_live(&key));
-        live_update(&key, Box::new(|| sheet_doc(&["x"])), Instant::now());
-        // A host that stops listening (the Stop) takes the preview's liveness with it.
-        let recorder = host(folder.path());
-        request(
-            sheet_file(folder.path(), &["a"]),
-            "t".to_owned(),
-            key.clone(),
-            "2551Q",
-        );
-        assert_eq!(has_live(&key), !cfg!(target_os = "android"));
-        let id = STATE.with(|state| state.borrow().backend.as_ref().unwrap().0);
-        uninstall(id);
-        assert!(!has_live(&key));
-        assert_eq!(kinds(&recorder).len(), 1);
-        STATE.with(|state| state.borrow_mut().close(&key));
-    }
-
-    #[test]
-    fn a_newer_host_is_not_stopped_by_an_older_stop() {
-        let folder = tempfile::tempdir().unwrap();
-        let _first = host(folder.path());
-        let older = STATE.with(|state| state.borrow().backend.as_ref().unwrap().0);
-        let _second = host(folder.path());
-        uninstall(older);
-        assert!(backend().is_some());
-    }
-
-    #[cfg(not(target_os = "android"))]
-    #[test]
-    fn the_hooks_of_the_app_reach_this_module() {
-        use bir_app_api::hooks::Hooks;
-        let folder = tempfile::tempdir().unwrap();
-        let recorder = host(folder.path());
-        let hooks = crate::hooks::NshHooks;
-        let key = key();
-        hooks.print_preview_request(
-            sheet_file(folder.path(), &["a"]),
-            "t".to_owned(),
-            key.clone(),
-            "2551Q",
-        );
-        assert!(hooks.print_preview_has_live(&key));
-        let fill = sheet_doc(&["z"]);
-        hooks.print_preview_live_update(&key, Box::new(move || fill), Instant::now());
-        assert_eq!(
-            kinds(&recorder),
-            vec![PrintEventKind::Open, PrintEventKind::Update]
-        );
-        forget(&key);
-        assert!(!hooks.print_preview_has_live(&key));
-    }
-
-    // Saving ------------------------------------------------------------------------------------------------------
-
-    #[cfg(target_os = "android")]
-    #[test]
-    fn android_keeps_a_snapshot_until_closed_the_next_request_or_shutdown() {
-        let folder = tempfile::tempdir().unwrap();
-        let recorder = host(&folder.path().join("previews"));
-        let first = key();
-        request(
-            sheet_file(folder.path(), &["a"]),
-            "First".into(),
-            first.clone(),
-            "2551Q",
-        );
-        let first_path = STATE.with(|state| state.borrow().sheet_path(&first));
-        assert!(first_path.exists());
-        assert!(!has_live(&first));
-        let generation = crate::print_android::generation();
-        let cleanup = crate::print_android::close();
-        forget(&first);
-        assert_ne!(
-            crate::print_android::generation(),
-            generation,
-            "revoked before Java cleanup runs"
-        );
-        assert!(!first_path.exists());
-        assert!(
-            futures::executor::block_on(Print::open_native(
-                first,
-                "Closed".into(),
-                "closed-request".into()
-            ))
-            .is_err()
-        );
-        futures::executor::block_on(cleanup);
-
-        let second = key();
-        request(
-            sheet_file(folder.path(), &["b"]),
-            "Second".into(),
-            second.clone(),
-            "2551Q",
-        );
-        assert!(!first_path.exists());
-        let second_path = STATE.with(|state| state.borrow().sheet_path(&second));
-        assert!(second_path.exists());
-        assert_eq!(
-            kinds(&recorder),
-            vec![PrintEventKind::Open, PrintEventKind::Open]
-        );
-
-        let empty = folder.path().join("empty.html");
-        std::fs::write(&empty, "").unwrap();
-        request(empty, "Empty".into(), key(), "2551Q");
-        assert_eq!(
-            recorder.events.borrow().last().unwrap().kind,
-            PrintEventKind::Unavailable
-        );
-        request(
-            folder.path().join("missing.html"),
-            "Missing".into(),
-            key(),
-            "2551Q",
-        );
-        assert_eq!(
-            recorder.events.borrow().last().unwrap().kind,
-            PrintEventKind::Unavailable
-        );
-        assert!(
-            futures::executor::block_on(Print::open_native(
-                key(),
-                "Missing".into(),
-                "missing-request".into()
-            ))
-            .is_err()
-        );
-        remove_all();
-        assert!(!second_path.exists());
-    }
-
-    /// Windows pins the preview as its save panel's owner: another app's foreground window and the main window are
-    /// rejected, and the one visible unowned preview whose title names the form owns the panel.
-    #[cfg(all(windows, target_env = "msvc"))]
-    #[test]
-    fn the_save_panel_owner_is_the_preview_window() {
-        use windows_print::WindowRecord;
-        let main = crate::os_login::APP_WINDOW_TITLE;
-        let preview =
-            || WindowRecord::for_test(44, 7, "NshWindow", true, false, "BIR Form 2551Q · Q4 2026");
-        let chrome = WindowRecord::for_test(10, 8, "Chrome_WidgetWin_1", true, false, "");
-        let app_main = WindowRecord::for_test(11, 7, "NshWindow", true, false, main);
-        assert_eq!(
-            windows_print::pick_preview_owner(
-                Some(&chrome),
-                &[app_main.clone(), preview()],
-                7,
+            .request(
+                "draft-1",
+                "BIR Form 2551Q".to_owned(),
+                print_state(1, &[]),
                 "2551Q",
-                main
-            ),
-            Some(44)
-        );
-        assert_eq!(
-            windows_print::pick_preview_owner(Some(&preview()), &[], 7, "2551Q", main),
-            Some(44),
-            "the foreground preview wins"
-        );
-        assert_eq!(
-            windows_print::pick_preview_owner(Some(&chrome), &[app_main], 7, "2551Q", main),
-            None,
-            "the main window is never the owner"
-        );
+            )
+            .expect("request");
+        let artifact = state.previews["draft-1"].dir.clone();
+        std::fs::create_dir_all(&artifact).expect("artifact folder");
+        std::fs::write(artifact.join("print.pdf"), b"pdf").expect("artifact");
+        state.close("draft-1");
+        assert!(!artifact.exists());
     }
 
     #[test]
-    fn a_save_path_is_only_honoured_in_a_test_environment() {
-        assert_eq!(
-            save_target(true, Some("/tmp/x.pdf")),
-            Some(PathBuf::from("/tmp/x.pdf"))
-        );
-        assert_eq!(
-            save_target(false, Some("/tmp/x.pdf")),
-            None,
-            "outside a test the person is asked"
-        );
-        assert_eq!(save_target(true, Some("")), None);
-        assert_eq!(save_target(true, None), None);
-        assert_eq!(
-            with_pdf_extension(PathBuf::from("/a/b")),
-            PathBuf::from("/a/b.pdf")
-        );
-        assert_eq!(
-            with_pdf_extension(PathBuf::from("/a/b.PDF")),
-            PathBuf::from("/a/b.PDF")
-        );
-    }
-
-    #[test]
-    fn the_capture_style_goes_last_in_the_head() {
-        let doc = for_capture("<html><head><style>a{}</style></head><body></body></html>");
-        assert!(doc.find("pdf-capture").unwrap() > doc.find("a{}").unwrap());
-        assert!(doc.find("pdf-capture").unwrap() < doc.find("</head>").unwrap());
-        assert!(for_capture("<p>x</p>").starts_with("<style id=\"pdf-capture\">"));
-    }
-
-    // The PDF -----------------------------------------------------------------------------------------------------
-
-    /// What WebKit's createPDF gives for one sheet: a single page of 793 x 1122 CSS pixels.
-    fn captured_page(content: &str) -> Vec<u8> {
-        use lopdf::{Document, Object, Stream, dictionary};
-        let mut document = Document::with_version("1.7");
-        let pages = document.new_object_id();
-        let font = document.add_object(
-            dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" },
-        );
-        let contents =
-            document.add_object(Stream::new(dictionary! {}, content.as_bytes().to_vec()));
-        let page = document.add_object(dictionary! {
-            "Type" => "Page",
-            "Parent" => pages,
-            "MediaBox" => vec![0.into(), 0.into(), 793.into(), 1122.into()],
-            "Contents" => contents,
-            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
-        });
-        document.objects.insert(
-            pages,
-            Object::Dictionary(
-                dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
-            ),
-        );
-        let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
-        document.trailer.set("Root", catalog);
-        let mut out = Vec::new();
-        document.save_to(&mut out).unwrap();
-        out
-    }
-
-    #[test]
-    fn one_capture_per_sheet_becomes_one_a4_page_each() {
-        let pages: Vec<Vec<u8>> = ["Juana Santos", "TIN 000-123-453", "Page three"]
-            .iter()
-            .map(|text| captured_page(&format!("BT /F1 18 Tf 72 700 Td ({text}) Tj ET")))
-            .collect();
-        let html = oracle_sheet("2307-2018", &[]);
-        let pdf = assemble_pdf(&pages, &html).expect("assembled");
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("sheet.pdf");
-        std::fs::write(&path, &pdf).unwrap();
-        let probe = probe_pdf(&path).unwrap();
-        assert_eq!(probe.pages, 3, "a page per sheet");
-        assert!(
-            (probe.width_pt - 594.75).abs() < 0.01 && (probe.height_pt - 841.5).abs() < 0.01,
-            "{probe:?}"
-        );
-        assert!(probe.content_bytes > 0 && probe.bytes as usize == pdf.len());
-        #[cfg(target_os = "macos")]
-        assert!(
-            probe.text.contains("Juana Santos") && probe.text.contains("Page three"),
-            "text: {:?}",
-            probe.text
-        );
-    }
-
-    /// What the system print panel is asked for: PDFKit's operation for the PDF, A4 with no margins, with the panel. The
-    /// panel itself is never opened here (a test never shows the real print dialog).
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn the_print_operation_is_a4_with_no_margins_and_the_panel() {
-        use objc2::msg_send;
-        use objc2::rc::Retained;
-        use objc2::runtime::{AnyObject, Bool};
-        use objc2_foundation::NSSize;
-        let html = oracle_sheet("2307-2018", &[]);
-        let pdf = assemble_pdf(
-            &[captured_page("BT /F1 18 Tf 72 700 Td (Page) Tj ET")],
-            &html,
-        )
-        .expect("assembled");
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("sheet.pdf");
-        std::fs::write(&path, pdf).unwrap();
-        let operation =
-            mac::print_operation(&path.display().to_string(), "2551Q").expect("an operation");
-        // SAFETY: reading the operation's settings; nothing is shown.
-        unsafe {
-            let info: Retained<AnyObject> = msg_send![&operation, printInfo];
-            let paper: NSSize = msg_send![&info, paperSize];
-            let (top, left): (f64, f64) =
-                (msg_send![&info, topMargin], msg_send![&info, leftMargin]);
-            let panel: Bool = msg_send![&operation, showsPrintPanel];
-            // A4 to the point: a machine with no printer (a CI runner) reports the sheet in whole points, 595 x 842.
-            assert!(
-                (paper.width - 595.28).abs() < 1.0 && (paper.height - 841.89).abs() < 1.0,
-                "paper {paper:?}"
-            );
-            assert_eq!((top, left), (0.0, 0.0));
-            assert!(panel.as_bool());
-        }
-        assert!(mac::print_operation("/no/such/file.pdf", "2551Q").is_err());
-    }
-
-    #[test]
-    fn a_capture_that_is_not_one_a4_sheet_is_refused() {
-        let html = oracle_sheet("2307-2018", &[]);
-        assert!(assemble_pdf(&[], &html).is_err());
-        assert!(assemble_pdf(&[b"not a pdf".to_vec()], &html).is_err());
-    }
-
-    #[test]
-    fn a_blank_pdf_is_seen_as_blank() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("blank.pdf");
-        std::fs::write(&path, captured_page("")).unwrap();
-        let probe = probe_pdf(&path).unwrap();
-        assert_eq!((probe.pages, probe.content_bytes), (1, 0));
-        assert!(probe_pdf(&folder.path().join("missing.pdf")).is_err());
-        std::fs::write(folder.path().join("junk.pdf"), "junk").unwrap();
-        assert!(probe_pdf(&folder.path().join("junk.pdf")).is_err());
-    }
-
-    #[test]
-    fn a_failed_print_or_save_is_written_to_the_log_and_a_cancel_is_not() {
-        let folder = tempfile::tempdir().unwrap();
-        #[cfg(all(windows, target_env = "msvc"))]
-        let (unremoved_job, held_open, _job_root) = {
-            let root = tempfile::tempdir().unwrap();
-            let job = root.path().join("job-2551Q-test");
-            std::fs::create_dir_all(&job).unwrap();
-            std::fs::write(job.join("webview2-profile"), "locked").unwrap();
-            let held = windows_print::hold_folder_open_for_test(&job);
-            (job, held, root)
+    fn sheet_ops_debug_masks_field_text() {
+        let op = SheetOp {
+            kind: "text".to_owned(),
+            text: "TIN 123-456-789".to_owned(),
+            ..SheetOp::default()
         };
-        // The app's own default filter (door.rs install_logging): this crate at info.
-        let options = bir_core::logging::InstallOptions {
-            stdout: false,
-            developer_mode: false,
-            default_filter: "nsh_app_ebirforms=info,bir_app_api=info,bir_core=info,panic=error",
+        let op_debug = format!("{op:?}");
+        assert!(!op_debug.contains("123-456-789"), "{op_debug}");
+        assert!(op_debug.contains("<redacted>"), "{op_debug}");
+        let page = SheetOpsPage {
+            label: "Page".to_owned(),
+            width: 1.0,
+            height: 1.0,
+            ops: vec![op],
+            cells: Vec::new(),
         };
-        bir_core::test_env::with_vars_scoped(
-            [
-                ("BIR_LOG_DIR", Some(folder.path().as_os_str())),
-                ("RUST_LOG", None),
-            ],
-            || {
-                bir_core::logging::with_thread_subscriber(options, || {
-                    let failed: Result<(), String> =
-                        logged("Print", Err("The printer Office is not available.".into()));
-                    assert_eq!(
-                        failed,
-                        Err("The printer Office is not available.".to_owned())
-                    );
-                    let cancelled: Result<Option<String>, String> = logged("Save as PDF", Ok(None));
-                    assert_eq!(cancelled, Ok(None));
-                    let saved = logged("Save as PDF", Ok(Some("C:/x.pdf".to_owned())));
-                    assert_eq!(saved, Ok(Some("C:/x.pdf".to_owned())));
-                    let _: Result<Option<String>, String> = logged(
-                        "Save as PDF",
-                        Err("The save panel could not open: no owner window".into()),
-                    );
-                    Print::stopped_waiting("Save as PDF".to_owned());
-                    #[cfg(all(windows, target_env = "msvc"))]
-                    windows_print::remove_job_folder_quick_for_test(&unremoved_job);
-                });
-            },
-        );
-        #[cfg(all(windows, target_env = "msvc"))]
-        drop(held_open);
-        let log: String = std::fs::read_dir(folder.path())
-            .unwrap()
-            .filter_map(|entry| std::fs::read_to_string(entry.ok()?.path()).ok())
-            .collect();
-        let line = |needle: &str| {
-            log.lines()
-                .find(|line| line.contains(needle))
-                .unwrap_or_else(|| panic!("{needle:?} not in {log}"))
+        let document = SheetOpsDocument {
+            pages: vec![page],
+            form: "2551Q".to_owned(),
         };
-        assert!(line("Print failed: The printer Office is not available.").contains("WARN"));
-        assert!(
-            line("Save as PDF failed: The save panel could not open: no owner window")
-                .contains("WARN")
-        );
-        assert!(line("Save as PDF: the person stopped waiting for it to finish").contains("WARN"));
-        assert_eq!(log.matches(" failed: ").count(), 2, "{log}");
-        #[cfg(all(windows, target_env = "msvc"))]
-        {
-            let warning = line("print job folder could not be removed; launch sweep will retry it");
-            assert!(warning.contains("WARN"), "{warning}");
-            assert!(warning.contains("job-2551Q-test"), "{warning}");
-            let parent = unremoved_job.parent().unwrap().display().to_string();
-            assert!(
-                !warning.contains(&parent),
-                "the warning carries the folder name, not its home-bearing path: {warning}"
-            );
-        }
+        let shown = format!("{document:?}");
+        assert!(!shown.contains("123-456-789"), "{shown}");
+    }
+
+    #[test]
+    fn sheet_ops_are_derived_from_the_structured_print_state() {
+        let input = print_state(1, &[]);
+        let document = sheet_ops_document_for(&input, "2551Q").expect("sheet operations");
+        assert_eq!(document.form, "2551Q");
+        assert!(!document.pages.is_empty());
+        assert!(document.pages[0].width > 0.0);
+        assert!(document.pages[0].height > 0.0);
+        assert!(!document.pages[0].ops.is_empty());
     }
 
     #[test]
@@ -6440,8 +4910,6 @@ mod tests {
                 "{form} is not in the frozen-sheet form set"
             );
         }
-        // TODO: in the final clean-up PR that deletes the HTML preview path, flip this subset
-        // check to `assert_eq!(CANVAS_FORMS.len(), frozen_forms.len())`.
     }
 
     /// Sorted, validated form codes of every `nsh/canvas-form-tests/<form>.rs` file.

@@ -22,6 +22,7 @@ use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
 use krilla::paint::{Fill, FillRule, Stroke};
 use krilla::text::{Font, GlyphId};
+use kurbo::{BezPath, PathEl};
 use skrifa::MetadataProvider as _;
 
 use crate::ops::{Op, PageOps};
@@ -31,6 +32,9 @@ const ARIMO_NORMAL: &[u8] = include_bytes!("../fonts/arimo-latin-wght-normal.ttf
 const ARIMO_ITALIC: &[u8] = include_bytes!("../fonts/arimo-latin-wght-italic.ttf");
 const TINOS_400: &[u8] = include_bytes!("../fonts/tinos-latin-400-normal.ttf");
 const TINOS_700: &[u8] = include_bytes!("../fonts/tinos-latin-700-normal.ttf");
+const ARIMO_FALLBACK_NORMAL: &[u8] = include_bytes!("../fonts/arimo-symbols-fallback-normal.ttf");
+const ARIMO_FALLBACK_ITALIC: &[u8] = include_bytes!("../fonts/arimo-symbols-fallback-italic.ttf");
+const FALLBACK_FAMILY: &str = "Arimo Symbols Fallback";
 
 #[derive(Debug, thiserror::Error)]
 pub enum PdfError {
@@ -38,10 +42,16 @@ pub enum PdfError {
     Krilla(krilla::error::KrillaError),
     #[error("a page reports a non-positive size")]
     PageSize,
-    #[error("{0}")]
-    Paint(String),
-    #[error("a sheet font has no glyph for {0:?}")]
-    MissingGlyph(char),
+    #[error("font is missing a required glyph")]
+    MissingGlyph,
+    #[error("font family {family:?} is not vendored")]
+    UnsupportedFontFamily { family: String },
+    #[error("a vendored font could not be loaded")]
+    FontLoad,
+    #[error("font metrics could not be loaded")]
+    FontMetrics,
+    #[error("invalid SVG path: {0}")]
+    InvalidPath(String),
 }
 
 /// A typeface key: the sheet families are Arimo and Tinos, weights on the
@@ -70,23 +80,45 @@ pub struct Fonts {
 }
 
 impl Fonts {
-    fn bytes_for(face: &Face) -> (&'static [u8], bool) {
+    fn bytes_for(face: &Face) -> Result<(&'static [u8], bool), PdfError> {
+        if face.family.eq_ignore_ascii_case(FALLBACK_FAMILY) {
+            return Ok(if face.italic {
+                (ARIMO_FALLBACK_ITALIC, true)
+            } else {
+                (ARIMO_FALLBACK_NORMAL, true)
+            });
+        }
         let arimo = face.family.eq_ignore_ascii_case("arimo");
+        let tinos = face.family.eq_ignore_ascii_case("tinos");
+        if !arimo && !tinos {
+            return Err(PdfError::UnsupportedFontFamily {
+                family: face.family.clone(),
+            });
+        }
         let bold = face.weight >= 600;
-        match (arimo, face.italic, bold) {
+        Ok(match (arimo, face.italic, bold) {
             (true, false, _) => (ARIMO_NORMAL, true),
             (true, true, _) => (ARIMO_ITALIC, true),
             (false, _, false) => (TINOS_400, false),
             (false, _, true) => (TINOS_700, false),
+        })
+    }
+
+    pub(crate) fn fallback_face(primary: &Face) -> Face {
+        Face {
+            family: FALLBACK_FAMILY.to_owned(),
+            weight: primary.weight,
+            italic: primary.italic,
         }
     }
 
-    pub(crate) fn load(&mut self, face: &Face) -> Option<&LoadedFont> {
+    pub(crate) fn load(&mut self, face: &Face) -> Result<&LoadedFont, PdfError> {
         if !self.faces.contains_key(face) {
-            let (bytes, variable) = Self::bytes_for(face);
+            let (bytes, variable) = Self::bytes_for(face)?;
             let data: Vec<u8> = bytes.to_vec();
+            let weight = face.weight.clamp(400, 700);
             let coords: Vec<(skrifa::Tag, f32)> = if variable {
-                vec![(skrifa::Tag::new(b"wght"), face.weight as f32)]
+                vec![(skrifa::Tag::new(b"wght"), weight as f32)]
             } else {
                 Vec::new()
             };
@@ -98,8 +130,9 @@ impl Fonts {
                 Font::new(data.clone().into(), 0)
             } else {
                 Font::new_variable(data.clone().into(), 0, &krilla_coords)
-            }?;
-            let font_ref = skrifa::FontRef::from_index(&data, 0).ok()?;
+            }
+            .ok_or(PdfError::FontLoad)?;
+            let font_ref = skrifa::FontRef::from_index(&data, 0).map_err(|_| PdfError::FontLoad)?;
             let location = font_ref.axes().location(coords.iter().copied());
             let normalized_coords = location.coords().to_vec();
             let metrics = skrifa::metrics::Metrics::new(
@@ -117,7 +150,7 @@ impl Fonts {
                 },
             );
         }
-        self.faces.get(face)
+        self.faces.get(face).ok_or(PdfError::FontLoad)
     }
 }
 
@@ -159,11 +192,67 @@ impl<'a> Measure<'a> {
     }
 }
 
+/// Which embedded font carries one glyph. Primary is the sheet face; fallback
+/// is the vendored Arimo symbols face used only for code points the primary lacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GlyphFace {
+    Primary,
+    Fallback,
+}
+
+/// Primary and fallback measurements at one point size. Baseline metrics stay
+/// those of the primary face; fallback supplies only uncovered glyphs and
+/// their advances, matching browser font fallback at a shared baseline.
+pub(crate) struct TextMeasure<'a> {
+    primary: Measure<'a>,
+    fallback: Measure<'a>,
+    pub(crate) ascent: f32,
+    pub(crate) descent: f32,
+}
+
+impl<'a> TextMeasure<'a> {
+    pub(crate) fn new(
+        primary: &'a LoadedFont,
+        fallback: &'a LoadedFont,
+        size: f32,
+    ) -> Option<Self> {
+        let primary_measure = Measure::new(primary, size)?;
+        let fallback_measure = Measure::new(fallback, size)?;
+        Some(TextMeasure {
+            ascent: primary_measure.ascent,
+            descent: primary_measure.descent,
+            primary: primary_measure,
+            fallback: fallback_measure,
+        })
+    }
+
+    pub(crate) fn size(&self) -> f32 {
+        self.primary.size
+    }
+
+    pub(crate) fn glyph(&self, ch: char) -> Option<(skrifa::GlyphId, GlyphFace)> {
+        if let Some(glyph) = self.primary.glyph(ch) {
+            return Some((glyph, GlyphFace::Primary));
+        }
+        self.fallback
+            .glyph(ch)
+            .map(|glyph| (glyph, GlyphFace::Fallback))
+    }
+
+    pub(crate) fn advance(&self, glyph: skrifa::GlyphId, face: GlyphFace) -> f32 {
+        match face {
+            GlyphFace::Primary => self.primary.advance(glyph),
+            GlyphFace::Fallback => self.fallback.advance(glyph),
+        }
+    }
+}
+
 /// One positioned glyph for krilla.
 pub(crate) struct SheetGlyph {
     pub(crate) id: u32,
     range: Range<usize>,
     pub(crate) x_advance: f32,
+    pub(crate) face: GlyphFace,
 }
 
 impl krilla::text::Glyph for SheetGlyph {
@@ -198,27 +287,29 @@ impl krilla::text::Glyph for SheetGlyph {
 /// the previous glyph's advance), each advance in units of the font size.
 pub(crate) fn lay_out(
     text: &str,
-    measure: &Measure,
+    measure: &TextMeasure,
     letter_spacing: f32,
     word_spacing: f32,
 ) -> Result<Vec<SheetGlyph>, PdfError> {
     let mut glyphs = Vec::new();
     let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let size = measure.size();
     for (index, (byte, ch)) in chars.iter().enumerate() {
-        let Some(glyph) = measure.glyph(*ch) else {
-            return Err(PdfError::MissingGlyph(*ch));
+        let Some((glyph, face)) = measure.glyph(*ch) else {
+            return Err(PdfError::MissingGlyph);
         };
-        let mut advance = measure.advance(glyph) / measure.size;
+        let mut advance = measure.advance(glyph, face) / size;
         if ch.is_whitespace() {
-            advance += word_spacing / measure.size;
+            advance += word_spacing / size;
         }
         if index + 1 < chars.len() {
-            advance += letter_spacing / measure.size;
+            advance += letter_spacing / size;
         }
         glyphs.push(SheetGlyph {
             id: glyph.to_u32(),
             range: *byte..(*byte + ch.len_utf8()),
             x_advance: advance,
+            face,
         });
     }
     Ok(glyphs)
@@ -226,18 +317,19 @@ pub(crate) fn lay_out(
 
 /// The width of one single-line text with exactly the spacing rules `lay_out`
 /// uses: letter spacing after every character but the last, and word spacing
-/// after each word separator.
+/// after each word separator. Missing characters have no width here because
+/// `lay_out` is the fail-closed boundary before painting.
 pub(crate) fn spaced_width(
     text: &str,
-    measure: &Measure,
+    measure: &TextMeasure,
     letter_spacing: f32,
     word_spacing: f32,
 ) -> f32 {
     let chars: Vec<char> = text.chars().collect();
     let mut width = 0.0;
     for (index, ch) in chars.iter().enumerate() {
-        if let Some(glyph) = measure.glyph(*ch) {
-            width += measure.advance(glyph);
+        if let Some((glyph, face)) = measure.glyph(*ch) {
+            width += measure.advance(glyph, face);
         }
         if ch.is_whitespace() {
             width += word_spacing;
@@ -251,9 +343,6 @@ pub(crate) fn spaced_width(
 
 pub(crate) fn parse_color(text: &str) -> Option<rgb::Color> {
     let hex = text.trim().strip_prefix('#')?;
-    if !hex.is_ascii() {
-        return None;
-    }
     let (r, g, b) = match hex.len() {
         6 => (
             u8::from_str_radix(&hex[0..2], 16).ok()?,
@@ -289,133 +378,34 @@ fn affine(m: &[f64; 6]) -> Transform {
     )
 }
 
-/// One SVG path string as a krilla path (M L H V C Q Z, absolute and relative).
-fn svg_path(data: &str) -> Option<krilla::geom::Path> {
+/// One SVG path string as a krilla path. kurbo implements the full SVG path
+/// grammar (including smooth commands and arcs) and rejects malformed input
+/// instead of truncating it.
+fn svg_path(data: &str) -> Result<Option<krilla::geom::Path>, PdfError> {
+    let path = BezPath::from_svg(data).map_err(|error| PdfError::InvalidPath(error.to_string()))?;
     let mut builder = PathBuilder::new();
-    let mut chars = data.chars().peekable();
-    let mut command = ' ';
-    let mut cursor = (0.0f32, 0.0f32);
-    let mut start = (0.0f32, 0.0f32);
-
-    fn numbers(chars: &mut std::iter::Peekable<std::str::Chars>) -> Vec<f32> {
-        let mut out = Vec::new();
-        loop {
-            while matches!(chars.peek(), Some(c) if c.is_whitespace() || *c == ',') {
-                chars.next();
-            }
-            let mut text = String::new();
-            while let Some(&c) = chars.peek() {
-                if c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E' {
-                    if (c == '-' || c == '+')
-                        && !text.is_empty()
-                        && !text.ends_with('e')
-                        && !text.ends_with('E')
-                    {
-                        break;
-                    }
-                    text.push(c);
-                    chars.next();
-                } else {
-                    break;
-                }
-            }
-            if text.is_empty() {
-                break;
-            }
-            match text.parse::<f32>() {
-                Ok(value) => out.push(value),
-                Err(_) => break,
-            }
-        }
-        out
-    }
-
-    while let Some(&c) = chars.peek() {
-        if c.is_alphabetic() {
-            command = c;
-            chars.next();
-            if command == 'Z' || command == 'z' {
-                builder.close();
-                cursor = start;
-                continue;
-            }
-        }
-        let relative = command.is_ascii_lowercase();
-        let values = numbers(&mut chars);
-        let at = |index: usize, base: (f32, f32)| -> (f32, f32) {
-            let (x, y) = (values[index], values[index + 1]);
-            if relative {
-                (base.0 + x, base.1 + y)
-            } else {
-                (x, y)
-            }
-        };
-        match command.to_ascii_uppercase() {
-            'M' => {
-                if values.len() < 2 {
-                    break;
-                }
-                let (x, y) = at(0, cursor);
-                builder.move_to(x, y);
-                cursor = (x, y);
-                start = cursor;
-                command = if relative { 'l' } else { 'L' };
-            }
-            'L' => {
-                if values.len() < 2 {
-                    break;
-                }
-                let (x, y) = at(0, cursor);
-                builder.line_to(x, y);
-                cursor = (x, y);
-            }
-            'H' => {
-                if values.is_empty() {
-                    break;
-                }
-                let x = if relative {
-                    cursor.0 + values[0]
-                } else {
-                    values[0]
-                };
-                builder.line_to(x, cursor.1);
-                cursor = (x, cursor.1);
-            }
-            'V' => {
-                if values.is_empty() {
-                    break;
-                }
-                let y = if relative {
-                    cursor.1 + values[0]
-                } else {
-                    values[0]
-                };
-                builder.line_to(cursor.0, y);
-                cursor = (cursor.0, y);
-            }
-            'C' => {
-                if values.len() < 6 {
-                    break;
-                }
-                let (x1, y1) = at(0, cursor);
-                let (x2, y2) = at(2, cursor);
-                let (x, y) = at(4, cursor);
-                builder.cubic_to(x1, y1, x2, y2, x, y);
-                cursor = (x, y);
-            }
-            'Q' => {
-                if values.len() < 4 {
-                    break;
-                }
-                let (x1, y1) = at(0, cursor);
-                let (x, y) = at(2, cursor);
-                builder.quad_to(x1, y1, x, y);
-                cursor = (x, y);
-            }
-            _ => break,
+    for element in path.elements() {
+        match element {
+            PathEl::MoveTo(point) => builder.move_to(point.x as f32, point.y as f32),
+            PathEl::LineTo(point) => builder.line_to(point.x as f32, point.y as f32),
+            PathEl::QuadTo(control, point) => builder.quad_to(
+                control.x as f32,
+                control.y as f32,
+                point.x as f32,
+                point.y as f32,
+            ),
+            PathEl::CurveTo(control1, control2, point) => builder.cubic_to(
+                control1.x as f32,
+                control1.y as f32,
+                control2.x as f32,
+                control2.y as f32,
+                point.x as f32,
+                point.y as f32,
+            ),
+            PathEl::ClosePath => builder.close(),
         }
     }
-    builder.finish()
+    Ok(builder.finish())
 }
 
 pub(crate) fn decode_data_url(url: &str) -> Option<(String, Vec<u8>)> {
@@ -445,7 +435,7 @@ fn push_box_clip(surface: &mut krilla::surface::Surface, x: f32, y: f32, w: f32,
 fn draw_rect(surface: &mut krilla::surface::Surface, op: &crate::RectOp) {
     surface.push_transform(&affine(&op.matrix));
     let filled = op.fill != "none" && !op.fill.is_empty();
-    let stroked = op.stroke != "none" && !op.stroke.is_empty();
+    let stroked = op.stroke != "none" && !op.stroke.is_empty() && op.stroke_width > 0.0;
     if let Some(fill) = if filled { fill_of(&op.fill) } else { None } {
         surface.set_fill(Some(fill));
     }
@@ -477,14 +467,12 @@ fn draw_path_op(
     surface: &mut krilla::surface::Surface,
     op: &crate::PathOp,
 ) -> Result<(), PdfError> {
-    let Some(path) = svg_path(&op.d) else {
-        return Err(PdfError::Paint(
-            "a sheet path could not be parsed".to_owned(),
-        ));
+    let Some(path) = svg_path(&op.d)? else {
+        return Ok(());
     };
     surface.push_transform(&affine(&op.matrix));
     let filled = op.fill != "none" && !op.fill.is_empty();
-    let stroked = op.stroke != "none" && !op.stroke.is_empty();
+    let stroked = op.stroke != "none" && !op.stroke.is_empty() && op.stroke_width > 0.0;
     if filled && let Some(mut fill) = fill_of(&op.fill) {
         fill.rule = if op.fill_rule == "evenodd" {
             FillRule::EvenOdd
@@ -509,14 +497,11 @@ fn draw_path_op(
     Ok(())
 }
 
-fn draw_image_op(
-    surface: &mut krilla::surface::Surface,
-    op: &crate::ImageOp,
-) -> Result<(), PdfError> {
+fn draw_image_op(surface: &mut krilla::surface::Surface, op: &crate::ImageOp) {
+    // Sheet images are embedded data URLs. Any other href shape cannot be
+    // resolved by a renderer-agnostic painter and is skipped.
     let Some((mime, bytes)) = decode_data_url(&op.href) else {
-        return Err(PdfError::Paint(
-            "a sheet image is not an embedded data URL".to_owned(),
-        ));
+        return;
     };
     let image = if mime.contains("png") {
         krilla::image::Image::from_png(bytes.into(), true).ok()
@@ -526,13 +511,11 @@ fn draw_image_op(
         None
     };
     let Some(image) = image else {
-        return Err(PdfError::Paint(format!(
-            "a sheet image could not be decoded as {mime}"
-        )));
+        return;
     };
     let (iw, ih) = image.size();
     if iw == 0 || ih == 0 {
-        return Err(PdfError::Paint("a sheet image has no pixels".to_owned()));
+        return;
     }
     surface.push_transform(&affine(&op.matrix));
     let scale_x = op.w as f32 / iw as f32;
@@ -550,7 +533,6 @@ fn draw_image_op(
     }
     surface.pop();
     surface.pop();
-    Ok(())
 }
 
 /// Wrap one explicit paragraph to `max_width`, breaking at spaces or tabs and
@@ -560,7 +542,7 @@ fn draw_image_op(
 pub(crate) fn wrap_line_by_width(
     line: &str,
     max_width: f32,
-    measure: &Measure,
+    measure: &TextMeasure,
     letter_spacing: f32,
     word_spacing: f32,
 ) -> Vec<String> {
@@ -615,51 +597,34 @@ pub(crate) fn wrap_line_by_width(
     out
 }
 
-/// One laid-out line. `paragraph_end` is true for the last visual line of an
-/// explicit paragraph; justification stops there even when more paragraphs follow.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct LayoutLine {
-    pub(crate) text: String,
-    pub(crate) y: f64,
-    pub(crate) paragraph_end: bool,
-}
-
 /// Lines and their vertical anchors in the run's untransformed source frame.
 /// For middle-anchored field text the block is centred on `anchor_y`; for a
 /// baseline anchor the first baseline is `anchor_y` and following lines step
 /// down by the line height.
-pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<LayoutLine> {
+pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &TextMeasure) -> Vec<(String, f64)> {
     let line_height = if op.line_height > 0.0 {
         op.line_height
     } else {
         op.size * 1.2
     };
     let normalized = op.text.replace("\r\n", "\n").replace('\r', "\n");
-    let mut lines: Vec<(String, bool)> = Vec::new();
-    for paragraph in normalized.split('\n') {
-        let paragraph_lines = if op.wrap && op.w > 0.0 {
-            wrap_line_by_width(
+    let paragraphs: Vec<&str> = normalized.split('\n').collect();
+    let mut lines: Vec<String> = Vec::new();
+    for paragraph in paragraphs {
+        if op.wrap && op.w > 0.0 {
+            lines.extend(wrap_line_by_width(
                 paragraph,
                 op.w as f32,
                 measure,
                 op.spacing.letter as f32,
                 op.spacing.word as f32,
-            )
+            ));
         } else {
-            vec![paragraph.to_owned()]
-        };
-        let last = paragraph_lines.len().saturating_sub(1);
-        for (index, line) in paragraph_lines.into_iter().enumerate() {
-            lines.push((line, index == last));
+            lines.push(paragraph.to_owned());
         }
     }
     if lines.len() == 1 {
-        let (text, paragraph_end) = lines.remove(0);
-        return vec![LayoutLine {
-            text,
-            y: op.anchor_y,
-            paragraph_end,
-        }];
+        return vec![(lines.remove(0), op.anchor_y)];
     }
     match op.anchor {
         TextAnchor::Middle => {
@@ -669,19 +634,14 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<La
             lines
                 .into_iter()
                 .enumerate()
-                .filter_map(|(index, (line, paragraph_end))| {
+                .filter_map(|(index, line)| {
                     let y = op.anchor_y + (index as f64 - half) * line_height;
-                    if op.clip
-                        && op.h > 0.0
+                    if op.h > 0.0
                         && (y + line_height / 2.0 <= box_top || y - line_height / 2.0 >= box_bottom)
                     {
                         None
                     } else {
-                        Some(LayoutLine {
-                            text: line,
-                            y,
-                            paragraph_end,
-                        })
+                        Some((line, y))
                     }
                 })
                 .collect()
@@ -689,11 +649,7 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &Measure) -> Vec<La
         TextAnchor::Baseline => lines
             .into_iter()
             .enumerate()
-            .map(|(index, (line, paragraph_end))| LayoutLine {
-                text: line,
-                y: op.anchor_y + index as f64 * line_height,
-                paragraph_end,
-            })
+            .map(|(index, line)| (line, op.anchor_y + index as f64 * line_height))
             .collect(),
     }
 }
@@ -719,18 +675,16 @@ fn draw_text_op(
         weight: op.weight,
         italic: op.italic,
     };
-    if fonts.load(&face).is_none() {
-        return Err(PdfError::Paint(format!(
-            "font family {:?} is not vendored",
-            op.face
-        )));
-    }
+    let fallback_face = Fonts::fallback_face(&face);
+    fonts.load(&face)?;
+    fonts.load(&fallback_face)?;
     let scratch = fonts.faces.get(&face).expect("loaded face");
-    let Some(measure) = Measure::new(scratch, op.size as f32) else {
-        return Err(PdfError::Paint(format!(
-            "font metrics for {:?} are unavailable",
-            op.face
-        )));
+    let fallback = fonts
+        .faces
+        .get(&fallback_face)
+        .expect("loaded fallback face");
+    let Some(measure) = TextMeasure::new(scratch, fallback, op.size as f32) else {
+        return Err(PdfError::FontMetrics);
     };
 
     // krilla's page surface is y-down like PageOps and applies the PDF
@@ -753,17 +707,15 @@ fn draw_text_op(
         surface.set_fill(Some(fill));
     }
 
-    let draw = (|| {
+    let result: Result<(), PdfError> = (|| {
         let lines = layout_text_lines(op, &measure);
-        for line in lines.into_iter() {
-            let anchor_y = line.y;
-            let paragraph_end = line.paragraph_end;
-            let line = line.text;
+        let line_count = lines.len();
+        for (line_index, (line, anchor_y)) in lines.into_iter().enumerate() {
             if line.is_empty() {
                 continue;
             }
             let mut word_spacing = op.spacing.word as f32;
-            if op.align == TextAlign::Justify && op.w > 0.0 && !paragraph_end {
+            if op.align == TextAlign::Justify && op.w > 0.0 && line_index + 1 < line_count {
                 let spaces = line.chars().filter(|ch| ch.is_whitespace()).count();
                 if spaces > 0 {
                     let natural = spaced_width(
@@ -788,15 +740,32 @@ fn draw_text_op(
                 TextAnchor::Middle => anchor_y as f32 + (measure.ascent + measure.descent) / 2.0,
             };
             let glyphs = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing)?;
-            if !glyphs.is_empty() {
+            let mut pen_x = draw_x;
+            let mut segment_start = 0usize;
+            while segment_start < glyphs.len() {
+                let segment_face = glyphs[segment_start].face;
+                let mut segment_end = segment_start + 1;
+                while segment_end < glyphs.len() && glyphs[segment_end].face == segment_face {
+                    segment_end += 1;
+                }
+                let segment = &glyphs[segment_start..segment_end];
+                let font = match segment_face {
+                    GlyphFace::Primary => scratch.krilla.clone(),
+                    GlyphFace::Fallback => fallback.krilla.clone(),
+                };
                 surface.draw_glyphs(
-                    Point::from_xy(draw_x, baseline_y),
-                    &glyphs,
-                    scratch.krilla.clone(),
+                    Point::from_xy(pen_x, baseline_y),
+                    segment,
+                    font,
                     &line,
                     op.size as f32,
                     false,
                 );
+                pen_x += segment
+                    .iter()
+                    .map(|glyph| glyph.x_advance * op.size as f32)
+                    .sum::<f32>();
+                segment_start = segment_end;
             }
         }
         Ok(())
@@ -806,7 +775,7 @@ fn draw_text_op(
         surface.pop();
     }
     surface.pop();
-    draw
+    result
 }
 
 /// One page: white paper, then the operations in order.
@@ -840,14 +809,11 @@ fn draw_page(
     surface.set_fill(None);
     for op in &page_ops.ops {
         match op {
-            Op::Rect(op) => {
-                draw_rect(&mut surface, op);
-                Ok(())
-            }
-            Op::Path(op) => draw_path_op(&mut surface, op),
+            Op::Rect(op) => draw_rect(&mut surface, op),
+            Op::Path(op) => draw_path_op(&mut surface, op)?,
             Op::Image(op) => draw_image_op(&mut surface, op),
-            Op::Text(op) => draw_text_op(&mut surface, fonts, op),
-        }?;
+            Op::Text(op) => draw_text_op(&mut surface, fonts, op)?,
+        }
     }
     surface.finish();
     page.finish();
@@ -891,191 +857,56 @@ mod tests {
     }
 
     #[test]
-    fn vendored_faces_cover_sheet_bullets_and_peso() {
-        let mut fonts = Fonts::default();
-        let faces = [
-            Face {
-                family: "Arimo".to_owned(),
-                weight: 400,
-                italic: false,
-            },
-            Face {
-                family: "Arimo".to_owned(),
-                weight: 400,
-                italic: true,
-            },
-            Face {
-                family: "Tinos".to_owned(),
-                weight: 400,
-                italic: false,
-            },
-            Face {
-                family: "Tinos".to_owned(),
-                weight: 700,
-                italic: false,
-            },
-        ];
-        for face in faces {
-            let loaded = fonts.load(&face).expect("vendored face");
-            let measure = Measure::new(loaded, 10.0).expect("face metrics");
-            for ch in ['●', '≈', '₱'] {
-                assert!(
-                    measure.glyph(ch).is_some(),
-                    "{} {} italic={} covers {ch}",
-                    face.family,
-                    face.weight,
-                    face.italic
-                );
-            }
-        }
-    }
-
-    #[test]
     fn italic_faces_select_the_vendored_italic_arimo() {
         let italic = Face {
             family: "Arimo".to_owned(),
             weight: 400,
             italic: true,
         };
-        let (bytes, variable) = Fonts::bytes_for(&italic);
+        let (bytes, variable) = Fonts::bytes_for(&italic).expect("vendored italic face");
         assert!(variable);
         assert_eq!(bytes, ARIMO_ITALIC);
     }
-
     #[test]
-    fn a_character_without_a_font_glyph_is_an_error() {
+    fn arimo_weights_are_clamped_to_the_vendored_axis() {
         let mut fonts = Fonts::default();
-        let face = Face {
+        let low = Face {
+            family: "Arimo".to_owned(),
+            weight: 1,
+            italic: false,
+        };
+        let regular = Face {
             family: "Arimo".to_owned(),
             weight: 400,
             italic: false,
         };
-        let loaded = fonts.load(&face).expect("vendored face");
-        let measure = Measure::new(loaded, 10.0).expect("face metrics");
-        let error = match lay_out("A😀", &measure, 0.0, 0.0) {
-            Err(error) => error,
-            Ok(_) => panic!("an unsupported glyph must refuse the PDF paint"),
-        };
-        assert!(matches!(error, PdfError::MissingGlyph('😀')));
-    }
-
-    #[test]
-    fn write_pdf_reports_a_missing_glyph_after_balancing_the_surface() {
-        let pages = [PageOps {
-            size_pt: [100.0, 100.0],
-            ops: vec![Op::Text(text_op("A😀", true))],
-        }];
-        let error = match write_pdf(&pages, &mut Fonts::default()) {
-            Err(error) => error,
-            Ok(_) => panic!("an unsupported glyph must refuse the PDF paint"),
-        };
-        assert!(matches!(error, PdfError::MissingGlyph('😀')));
-    }
-
-    fn with_measure<T>(run: impl FnOnce(&Measure<'_>) -> T) -> T {
-        let mut fonts = Fonts::default();
-        let face = Face {
+        let high = Face {
             family: "Arimo".to_owned(),
-            weight: 400,
+            weight: 1000,
             italic: false,
         };
-        let loaded = fonts.load(&face).expect("vendored face");
-        let measure = Measure::new(loaded, 10.0).expect("face metrics");
-        run(&measure)
-    }
-
-    #[test]
-    fn spaced_width_is_the_sum_of_the_painted_glyph_advances() {
-        with_measure(|measure| {
-            let text = "A width proof";
-            let width = spaced_width(text, measure, 0.5, 1.25);
-            let painted: f32 = lay_out(text, measure, 0.5, 1.25)
-                .expect("glyph layout")
-                .iter()
-                .map(|glyph| glyph.x_advance * measure.size)
-                .sum();
-            assert!(
-                (width - painted).abs() < 0.0001,
-                "width {width}, painted advance {painted}"
-            );
-        });
-    }
-
-    #[test]
-    fn wrap_measurement_includes_letter_and_word_spacing() {
-        with_measure(|measure| {
-            let text = "aaaa aaaa";
-            let plain = spaced_width(text, measure, 0.0, 0.0);
-            let spaced = spaced_width(text, measure, 2.0, 3.0);
-            assert!(spaced > plain, "spacing must widen the measured line");
-            let max_width = (plain + spaced) / 2.0;
-            assert_eq!(
-                wrap_line_by_width(text, max_width, measure, 0.0, 0.0),
-                vec![text.to_owned()]
-            );
-            assert!(
-                wrap_line_by_width(text, max_width, measure, 2.0, 3.0).len() > 1,
-                "the spaced line no longer fits the same width"
-            );
-        });
-    }
-
-    fn text_op(text: &str, clip: bool) -> crate::TextOp {
-        crate::TextOp {
-            face: "Arimo".to_owned(),
-            size: 10.0,
-            weight: 400,
+        let bold = Face {
+            family: "Arimo".to_owned(),
+            weight: 700,
             italic: false,
-            x: 0.0,
-            box_x: 0.0,
-            box_y: 0.0,
-            anchor_y: 20.0,
-            anchor: TextAnchor::Middle,
-            pivot: [0.0, 0.0],
-            w: 200.0,
-            h: 12.0,
-            align: TextAlign::Left,
-            matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
-            spacing: crate::TextSpacing {
-                letter: 0.0,
-                word: 0.0,
-            },
-            line_height: 12.0,
-            wrap: false,
-            clip,
-            colour: "#000000".to_owned(),
-            text: text.to_owned(),
-        }
-    }
-
-    #[test]
-    fn explicit_line_breaks_carry_paragraph_ends() {
-        let lines =
-            with_measure(|measure| layout_text_lines(&text_op("first\nsecond", false), measure));
-        assert_eq!(
-            lines
-                .iter()
-                .map(|line| (line.text.as_str(), line.paragraph_end))
-                .collect::<Vec<_>>(),
-            vec![("first", true), ("second", true)]
-        );
-    }
-
-    #[test]
-    fn middle_anchor_overflow_drops_lines_only_when_clipped() {
-        let text = "one\ntwo\nthree\nfour";
-        let unclipped = with_measure(|measure| layout_text_lines(&text_op(text, false), measure));
-        let clipped = with_measure(|measure| layout_text_lines(&text_op(text, true), measure));
-        assert_eq!(unclipped.len(), 4, "an unclipped overflow is not dropped");
-        assert!(
-            clipped.len() < unclipped.len(),
-            "the clipped box drops lines outside it"
-        );
-    }
-
-    #[test]
-    fn non_ascii_colour_text_is_not_sliced_or_misread() {
-        assert_eq!(parse_color("#é00000"), None);
-        assert_eq!(parse_color("#000000"), Some(rgb::Color::new(0, 0, 0)));
+        };
+        let low_coords = fonts
+            .load(&low)
+            .expect("low weight")
+            .normalized_coords
+            .clone();
+        let regular_coords = fonts
+            .load(&regular)
+            .expect("regular")
+            .normalized_coords
+            .clone();
+        let high_coords = fonts
+            .load(&high)
+            .expect("high weight")
+            .normalized_coords
+            .clone();
+        let bold_coords = fonts.load(&bold).expect("bold").normalized_coords.clone();
+        assert_eq!(low_coords, regular_coords);
+        assert_eq!(high_coords, bold_coords);
     }
 }

@@ -1,6 +1,8 @@
 //! The banded raster seam used by native print backends.
 
-use bir_sheet::raster::{RasterError, rasterize_page, rasterize_page_band};
+use bir_sheet::raster::{
+    PageRasterizer, RasterError, rasterize_page, rasterize_page_band, rasterize_page_band_xy,
+};
 use bir_sheet::*;
 use serde_json::json;
 
@@ -37,22 +39,85 @@ fn page() -> PageOps {
 
 #[test]
 fn banded_rasters_stitch_to_the_whole_page_byte_for_byte() {
-    let page = page();
-    let dpi = 150.0;
+    let mut page = page();
+    // Deep fractional edges reproduce the large-coordinate cancellation that
+    // banding must not introduce; 64-row bands at 300 dpi are the print case.
+    page.ops.extend([
+        op(json!({
+            "type": "rect", "x": 10.37, "y": 790.19, "w": 500.0, "h": 0.37,
+            "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
+            "matrix": IDENTITY_MATRIX,
+        })),
+        op(json!({
+            "type": "path", "d": "M 20.31 805.73 L 520.31 805.73 L 520.31 806.10 L 20.31 806.10 Z",
+            "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
+            "fill_rule": "nonzero", "matrix": IDENTITY_MATRIX,
+        })),
+        op(json!({
+            "type": "text", "face": "Arimo", "size": 9.0,
+            "weight": 400, "italic": false, "x": 30.17, "box_x": 30.17, "box_y": 810.13, "anchor_y": 820.37,
+            "anchor": "baseline", "pivot": [0.0, 0.0], "w": 200.0, "h": 10.0,
+            "align": "left", "matrix": IDENTITY_MATRIX,
+            "spacing": {"letter": 0.0, "word": 0.0},
+            "line_height": 10.0, "wrap": false, "clip": false, "colour": "#000000",
+            "text": "DEEP BAND EDGE",
+        })),
+    ]);
+    let dpi = 300.0;
+    let band_rows = 64;
     let whole = rasterize_page(&page, dpi).expect("whole page");
     assert_eq!(whole.rgba.len(), whole.byte_len());
     assert!(whole.rgba.as_chunks::<4>().0.iter().all(|px| px[3] == 255));
 
-    let third = whole.height_px / 3;
-    let cuts = [0, third, third * 2, whole.height_px];
     let mut stitched = Vec::new();
-    for band in cuts.windows(2) {
-        let part = rasterize_page_band(&page, dpi, band[0], band[1]).expect("band");
+    let mut bands = PageRasterizer::new(&page, dpi).expect("band rasterizer");
+    let mut y0 = 0;
+    while y0 < whole.height_px {
+        let y1 = (y0 + band_rows).min(whole.height_px);
+        let part = bands.rasterize_band(y0, y1).expect("band");
         assert_eq!(part.width_px, whole.width_px);
-        assert_eq!(part.band_y0_px, band[0]);
+        assert_eq!(part.band_y0_px, y0);
         stitched.extend_from_slice(&part.rgba);
+        y0 = y1;
     }
     assert_eq!(stitched, whole.rgba);
+}
+
+#[test]
+fn non_square_dpi_scales_x_and_y_independently() {
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op(json!({
+            "type": "rect", "x": 72.0, "y": 72.0, "w": 72.0, "h": 72.0,
+            "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
+            "matrix": IDENTITY_MATRIX,
+        }))],
+    };
+    let dpi_x = 72.0;
+    let dpi_y = 144.0;
+    let height_px = (PAPER_HEIGHT_PT * dpi_y / 72.0).ceil() as u32;
+    let raster = rasterize_page_band_xy(&page, dpi_x, dpi_y, 0, height_px).expect("raster");
+    assert_eq!(
+        raster.width_px,
+        (PAPER_WIDTH_PT * dpi_x / 72.0).ceil() as u32
+    );
+    assert_eq!(raster.height_px, height_px);
+    assert_eq!(raster.dpi_x, dpi_x);
+    assert_eq!(raster.dpi_y, dpi_y);
+
+    let px = |x: usize, y: usize| {
+        let at = (y * raster.width_px as usize + x) * 4;
+        raster.rgba[at..at + 3].iter().all(|channel| *channel < 10)
+    };
+    assert!(px(100, 200), "the 72pt square reaches x=100,y=200");
+    assert!(
+        !px(100, 100),
+        "vertical scaling is independent, not the horizontal DPI"
+    );
+    assert!(
+        !px(150, 200),
+        "horizontal scaling is independent, not the vertical DPI"
+    );
 }
 
 #[test]
@@ -128,4 +193,74 @@ fn clip_box_x_is_the_left_edge_for_left_center_and_right() {
             "{align}: moving box_x away clips the whole run independently of the alignment anchor"
         );
     }
+}
+
+#[test]
+fn zero_six_one_nine_e_decimal_dots_render_through_the_fallback_font() {
+    // 0619E uses small BLACK CIRCLE placeholders at the decimal point of each
+    // amount comb. These positions are the sheet's own decimal rows, with
+    // the sheet page transform applied in each op.
+    let rows = [
+        338.017265625,
+        356.017265625,
+        374.767265625,
+        403.267265625,
+        422.017265625,
+        440.017265625,
+        458.017265625,
+        476.767265625,
+        635.767265625,
+        654.517265625,
+        672.517265625,
+        701.017265625,
+    ];
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: rows
+            .iter()
+            .map(|anchor_y| {
+                op(json!({
+                    "type": "text", "face": "Arimo", "size": 5.04,
+                    "weight": 700, "italic": false, "x": 556.18, "box_x": 556.18,
+                    "box_y": anchor_y - 5.04, "anchor_y": anchor_y,
+                    "anchor": "baseline", "pivot": [0.0, 3.645], "w": 0.0, "h": 0.0,
+                    "align": "left", "matrix": [0.94, 0.0, 0.0, 0.94, 10.0, 10.0],
+                    "spacing": {"letter": 0.0, "word": 0.0},
+                    "line_height": 5.04, "wrap": false, "clip": false, "colour": "#000000",
+                    "text": "\u{25cf}",
+                }))
+            })
+            .collect(),
+    };
+    let dpi = 300.0;
+    let image = rasterize_page(&page, dpi).expect("fallback dot raster");
+    let pixels = image.rgba.as_chunks::<4>().0;
+    let px_per_pt = dpi / 72.0;
+    let mut total_ink = 0usize;
+    for anchor_y in rows {
+        let center_x = ((0.94 * 556.18 + 10.0) * px_per_pt).round() as i32;
+        let baseline_y = ((0.94 * anchor_y + 10.0) * px_per_pt).round() as i32;
+        let x0 = center_x - (3.0 * px_per_pt) as i32;
+        let x1 = center_x + (3.0 * px_per_pt) as i32;
+        let y0 = baseline_y - (4.0 * px_per_pt) as i32;
+        let y1 = baseline_y + (2.0 * px_per_pt) as i32;
+        let mut ink = 0usize;
+        for y in y0.max(0)..y1.min(image.height_px as i32) {
+            for x in x0.max(0)..x1.min(image.width_px as i32) {
+                let px = pixels[y as usize * image.width_px as usize + x as usize];
+                if px[..3].iter().any(|channel| *channel < 200) {
+                    ink += 1;
+                }
+            }
+        }
+        total_ink += ink;
+        assert!(
+            ink >= 20,
+            "the decimal dot at anchor_y {anchor_y} is visible, got {ink} dark pixels"
+        );
+    }
+    assert!(
+        total_ink >= 12 * 20,
+        "all twelve decimal dots are visible at print resolution, got {total_ink} dark pixels"
+    );
 }

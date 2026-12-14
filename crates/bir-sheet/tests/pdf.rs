@@ -1,6 +1,6 @@
 //! The native PDF painter: bytes, pages, geometry, text and embedded fonts.
 
-use bir_sheet::pdf::{Fonts, write_pdf};
+use bir_sheet::pdf::{Fonts, PdfError, write_pdf};
 use bir_sheet::*;
 use lopdf::Document;
 use serde_json::json;
@@ -10,6 +10,29 @@ fn text_pdf(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool) -> 
 }
 
 fn text_pdf_at(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool, x: f64) -> Vec<u8> {
+    text_pdf_result_at(anchor, align, weight, italic, x, "SAMPLE VALUE").expect("write_pdf")
+}
+
+fn text_pdf_result_at(
+    anchor: TextAnchor,
+    align: TextAlign,
+    weight: u16,
+    italic: bool,
+    x: f64,
+    text: &str,
+) -> Result<Vec<u8>, PdfError> {
+    text_pdf_result_with_face(anchor, align, weight, italic, x, "Arimo", text)
+}
+
+fn text_pdf_result_with_face(
+    anchor: TextAnchor,
+    align: TextAlign,
+    weight: u16,
+    italic: bool,
+    x: f64,
+    face: &str,
+    text: &str,
+) -> Result<Vec<u8>, PdfError> {
     let align = match align {
         TextAlign::Left => "left",
         TextAlign::Center => "center",
@@ -24,7 +47,7 @@ fn text_pdf_at(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool, 
     };
     let op: Op = serde_json::from_value(json!({
         "type": "text",
-        "face": "Arimo",
+        "face": face,
         "size": 10.0,
         "weight": weight,
         "italic": italic,
@@ -43,14 +66,65 @@ fn text_pdf_at(anchor: TextAnchor, align: TextAlign, weight: u16, italic: bool, 
         "wrap": false,
         "clip": true,
         "colour": "#000000",
-        "text": "SAMPLE VALUE",
+        "text": text,
     }))
     .expect("text op");
     let page = PageOps {
         size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
         ops: vec![op],
     };
-    write_pdf(&[page], &mut Fonts::default()).expect("write_pdf")
+    write_pdf(&[page], &mut Fonts::default())
+}
+
+fn a4_test_page() -> PageOps {
+    PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: Vec::new(),
+    }
+}
+
+fn inherited_page_value<'a>(
+    document: &'a Document,
+    mut object_id: lopdf::ObjectId,
+    key: &[u8],
+) -> Option<&'a lopdf::Object> {
+    for _ in 0..64 {
+        let dictionary = document.get_dictionary(object_id).ok()?;
+        if let Ok(value) = dictionary.get(key) {
+            return Some(value);
+        }
+        object_id = dictionary.get(b"Parent").ok()?.as_reference().ok()?;
+    }
+    None
+}
+
+fn object_number(document: &Document, object: &lopdf::Object) -> Option<f64> {
+    match object {
+        lopdf::Object::Integer(value) => Some(*value as f64),
+        lopdf::Object::Real(value) => Some(f64::from(*value)),
+        lopdf::Object::Reference(reference) => {
+            object_number(document, document.get_object(*reference).ok()?)
+        }
+        _ => None,
+    }
+}
+
+fn media_box(document: &Document, page_id: lopdf::ObjectId) -> [f64; 4] {
+    let object = inherited_page_value(document, page_id, b"MediaBox").expect("inherited MediaBox");
+    let object = match object {
+        lopdf::Object::Reference(reference) => {
+            document.get_object(*reference).expect("MediaBox object")
+        }
+        object => object,
+    };
+    let array = object.as_array().expect("MediaBox array");
+    assert_eq!(array.len(), 4, "MediaBox coordinate count");
+    let mut coordinates = [0.0; 4];
+    for (index, coordinate) in array.iter().enumerate() {
+        coordinates[index] =
+            object_number(document, coordinate).expect("numeric MediaBox coordinate");
+    }
+    coordinates
 }
 
 fn content_and_document(bytes: &[u8]) -> (Document, String) {
@@ -93,6 +167,39 @@ fn the_native_pdf_is_a_pdf_with_one_exact_a4_page() {
         bytes.windows(6).any(|w| w == b"841.89"),
         "the A4 media box height is in the bytes"
     );
+}
+
+#[test]
+fn every_page_media_box_is_exact_a4() {
+    let bytes = write_pdf(
+        &[a4_test_page(), a4_test_page(), a4_test_page()],
+        &mut Fonts::default(),
+    )
+    .expect("write_pdf");
+    let exact_box = b"/MediaBox[0 0 595.28 841.89]";
+    let serialized_boxes = bytes
+        .windows(exact_box.len())
+        .filter(|part| *part == exact_box)
+        .count();
+    assert_eq!(
+        serialized_boxes, 3,
+        "every serialized page MediaBox uses the exact A4 decimal dimensions"
+    );
+    let document = Document::load_mem(&bytes).expect("native PDF parses");
+    assert_eq!(document.get_pages().len(), 3);
+    for (_, page_id) in document.get_pages() {
+        let coordinates = media_box(&document, page_id);
+        let width = coordinates[2] - coordinates[0];
+        let height = coordinates[3] - coordinates[1];
+        assert!(
+            (width - 595.28).abs() <= 0.00005,
+            "MediaBox width {width} in {coordinates:?}"
+        );
+        assert!(
+            (height - 841.89).abs() <= 0.00005,
+            "MediaBox height {height} in {coordinates:?}"
+        );
+    }
 }
 
 #[test]
@@ -164,6 +271,91 @@ fn text_is_selectable_and_fonts_are_embedded() {
 }
 
 #[test]
+fn arimo_and_tinos_are_embedded_as_subset_fonts() {
+    for (face, expected_name) in [("Arimo", b"Arimo-Regular"), ("Tinos", b"Tinos-Regular")] {
+        let bytes = text_pdf_result_with_face(
+            TextAnchor::Baseline,
+            TextAlign::Left,
+            400,
+            false,
+            120.0,
+            face,
+            "SAMPLE VALUE",
+        )
+        .expect("write_pdf");
+        let (document, _) = content_and_document(&bytes);
+        let mut found_subset = false;
+        for object in document.objects.values() {
+            let Ok(dictionary) = object.as_dict() else {
+                continue;
+            };
+            let Ok(name) = dictionary.get(b"BaseFont").and_then(|name| name.as_name()) else {
+                continue;
+            };
+            let Some(split) = name.iter().position(|byte| *byte == b'+') else {
+                continue;
+            };
+            let (subset, base) = name.split_at(split);
+            found_subset |= subset.len() == 6
+                && subset.iter().all(u8::is_ascii_uppercase)
+                && base[1..] == expected_name[..];
+        }
+        assert!(found_subset, "{face} is embedded as a subset font");
+    }
+}
+
+#[test]
+fn black_circle_falls_back_to_an_embedded_symbols_font() {
+    let bytes = text_pdf_result_at(
+        TextAnchor::Baseline,
+        TextAlign::Left,
+        700,
+        false,
+        120.0,
+        "0\u{25cf}00",
+    )
+    .expect("the vendored fallback covers U+25CF");
+    let document = Document::load_mem(&bytes).expect("fallback PDF parses");
+    let font_files = document
+        .objects
+        .values()
+        .filter(|object| {
+            object.as_dict().is_ok_and(|dictionary| {
+                dictionary.has(b"FontFile2") || dictionary.has(b"FontFile3")
+            })
+        })
+        .count();
+    assert!(
+        font_files >= 2,
+        "primary and fallback font programs are embedded in the PDF"
+    );
+    let (_, content) = content_and_document(&bytes);
+    assert!(
+        content.matches("BT").count() >= 2,
+        "primary and fallback glyphs are painted as separate same-baseline runs: {content:?}"
+    );
+}
+
+#[test]
+fn a_missing_glyph_is_an_error_not_dropped_text() {
+    let error = text_pdf_result_at(
+        TextAnchor::Baseline,
+        TextAlign::Left,
+        400,
+        false,
+        120.0,
+        "VALUE \u{4e2d}",
+    )
+    .expect_err("the vendored Latin faces do not contain this glyph");
+    assert!(matches!(error, PdfError::MissingGlyph));
+    let debug = format!("{error:?}");
+    assert!(
+        !debug.contains('\u{4e2d}') && !debug.contains("4e2d") && !debug.contains("4E2D"),
+        "missing-glyph diagnostics do not carry taxpayer characters: {debug}"
+    );
+}
+
+#[test]
 fn clip_is_explicit_in_the_pdf_content_stream() {
     let clipped = text_pdf(TextAnchor::Baseline, TextAlign::Left, 400, false);
     let (_, clipped_content) = content_and_document(&clipped);
@@ -221,5 +413,151 @@ fn clip_box_x_is_the_left_edge_for_left_center_and_right() {
             content.contains("20 801.89 m 220 801.89 l"),
             "{align:?} clips at [box_x, box_y, w, h], not at the alignment anchor: {content:?}"
         );
+    }
+}
+
+#[test]
+fn unknown_font_families_are_errors() {
+    let error = text_pdf_result_with_face(
+        TextAnchor::Baseline,
+        TextAlign::Left,
+        400,
+        false,
+        120.0,
+        "Arial",
+        "SAMPLE VALUE",
+    )
+    .expect_err("only the vendored Arimo and Tinos families are supported");
+    assert!(matches!(error, PdfError::UnsupportedFontFamily { .. }));
+}
+
+fn one_path_pdf(d: &str) -> Result<Vec<u8>, PdfError> {
+    let op: Op = serde_json::from_value(json!({
+        "type": "path",
+        "d": d,
+        "fill": "#000000",
+        "stroke": "",
+        "stroke_width": 0.0,
+        "fill_rule": "nonzero",
+        "matrix": IDENTITY_MATRIX,
+    }))
+    .expect("path op");
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op],
+    };
+    write_pdf(&[page], &mut Fonts::default())
+}
+
+#[test]
+fn svg_smooth_and_arc_commands_are_supported_and_malformed_paths_error() {
+    one_path_pdf("M 10 10 C 20 10 20 20 30 20 S 40 30 50 30 T 60 40 Z")
+        .expect("smooth cubic and quadratic commands are supported");
+    one_path_pdf("M 10 10 A 5 5 0 0 1 30 30 Z").expect("SVG arcs are supported");
+    let error = one_path_pdf("M 10 10 L 20").expect_err("short line data is malformed");
+    assert!(matches!(error, PdfError::InvalidPath(_)));
+    let error = one_path_pdf("M 10 10 X 20 20").expect_err("unknown commands are rejected");
+    assert!(matches!(error, PdfError::InvalidPath(_)));
+}
+
+fn rect_pdf(stroke: &str, stroke_width: f64) -> Vec<u8> {
+    let op: Op = serde_json::from_value(json!({
+        "type": "rect",
+        "x": 20.0,
+        "y": 20.0,
+        "w": 40.0,
+        "h": 20.0,
+        "fill": "#000000",
+        "stroke": stroke,
+        "stroke_width": stroke_width,
+        "matrix": IDENTITY_MATRIX,
+    }))
+    .expect("rect op");
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op],
+    };
+    write_pdf(&[page], &mut Fonts::default()).expect("rect PDF")
+}
+
+#[test]
+fn zero_width_stroke_is_not_a_pdf_hairline() {
+    let zero = rect_pdf("#ff0000", 0.0);
+    let none = rect_pdf("", 0.0);
+    assert_eq!(
+        content_and_document(&zero).1,
+        content_and_document(&none).1,
+        "stroke_width 0 paints no stroke, as CSS does"
+    );
+}
+
+#[test]
+fn every_representative_filled_value_is_extractable_text() {
+    let values = [
+        "123456789012",
+        "JUANA D. DELA CRUZ",
+        "1234 SAMPLE STREET, BARANGAY CENTRAL, MAKATI CITY",
+        "juana.delacruz@example.com",
+        "1,234,567.89",
+        "02/29/2024",
+        "EXPENSE 2",
+        "DEDUCTION 2",
+        "OTHER CREDIT 2",
+        "0\u{25cf}00",
+        "Ñandú Latin-letters 0123456789",
+        "AŸB",
+        "A\u{39c}B",
+    ];
+    let ops = values
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            let y = 20.0 + index as f64 * 14.0;
+            serde_json::from_value(json!({
+                "type": "text",
+                "face": "Arimo",
+                "size": 8.0,
+                "weight": 400,
+                "italic": false,
+                "x": 20.0,
+                "box_x": 20.0,
+                "box_y": y - 8.0,
+                "anchor_y": y,
+                "anchor": "baseline",
+                "pivot": [0.0, 0.0],
+                "w": 550.0,
+                "h": 10.0,
+                "align": "left",
+                "matrix": IDENTITY_MATRIX,
+                "spacing": {"letter": 0.0, "word": 0.0},
+                "line_height": 10.0,
+                "wrap": false,
+                "clip": false,
+                "colour": "#000000",
+                "text": value,
+            }))
+            .expect("filled value text op")
+        })
+        .collect();
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops,
+    };
+    let bytes = write_pdf(&[page], &mut Fonts::default()).expect("filled value PDF");
+    let extracted = pdf_extract::extract_text_from_mem(&bytes).expect("extract PDF text");
+    let compact_extracted: String = extracted.chars().filter(|ch| !ch.is_whitespace()).collect();
+    for value in values {
+        if value.contains('\u{25cf}') || value.contains('Ÿ') || value.contains('\u{39c}') {
+            let compact_value: String = value.chars().filter(|ch| !ch.is_whitespace()).collect();
+            assert!(
+                compact_extracted.contains(&compact_value),
+                "filled value {value:?} is missing from extracted text: {extracted:?}"
+            );
+        } else {
+            assert!(
+                extracted.contains(value),
+                "filled value {value:?} is missing from extracted text: {extracted:?}"
+            );
+        }
     }
 }

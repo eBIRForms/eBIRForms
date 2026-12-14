@@ -22,9 +22,9 @@ mod metrics;
 mod model;
 mod ops;
 pub mod pdf;
-pub mod raster;
 mod print_keys;
 mod print_state;
+pub mod raster;
 pub mod validate;
 
 #[cfg(test)]
