@@ -4649,7 +4649,7 @@ fn logged<T>(what: &str, result: Result<T, String>) -> Result<T, String> {
 
 fn forget(key: &str) {
     STATE.with(|state| state.borrow_mut().close(key));
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(windows)]
     crate::sheets::forget(key);
 }
 
@@ -4658,7 +4658,7 @@ fn forget(key: &str) {
 pub(crate) fn remove_all() {
     #[cfg(target_os = "android")]
     crate::print_android::invalidate();
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(windows)]
     crate::sheets::forget_all();
     let _ = STATE.try_with(|state| state.borrow_mut().close_all());
 }
