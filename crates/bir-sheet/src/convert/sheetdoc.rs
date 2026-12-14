@@ -158,19 +158,49 @@ pub struct Text {
     /// Whether CSS `white-space` wraps by box width (`normal`, `pre-wrap`,
     /// `pre-line`, `break-spaces`); false for `pre` / `nowrap`.
     pub wrap: bool,
+    /// Whether the frozen HTML marked the family unresolved and relied on
+    /// browser font fallback (`data-unresolved="true"`), or the text carries a
+    /// glyph outside the nominal embedded face.
+    pub font_fallback: bool,
 }
 
 // ------------------------------------------------------------------------------------------------ small parsers
 
-/// `237.17pt`, `8.04`, `-114.11pt` -> the number. The sheets only write `pt`.
+fn parse_css_number(value: &str) -> f64 {
+    value.trim().parse().unwrap_or_else(|_| {
+        panic!("invalid CSS number {value:?}");
+    })
+}
+
+/// `237.17pt`, `8.04`, `-114.11pt` -> points. Unitless values are already
+/// points in the frozen sheets; `px` converts at the CSS 96 px/in grid. Units
+/// whose meaning depends on context (`em`, `%`, keywords) are rejected rather
+/// than silently read as zero or points.
 pub(crate) fn pt(value: &str) -> f64 {
     let value = value.trim();
+    if let Some(number) = value.strip_suffix("pt") {
+        return parse_css_number(number);
+    }
+    if let Some(number) = value.strip_suffix("px") {
+        return parse_css_number(number) * 0.75;
+    }
+    if value.contains('%')
+        || value
+            .chars()
+            .any(|c| c.is_ascii_alphabetic() && !matches!(c, 'e' | 'E'))
+    {
+        panic!("unsupported CSS unit in {value:?}");
+    }
+    parse_css_number(value)
+}
+
+fn line_height_number(value: &str) -> f64 {
     let end = value
         .find(|c: char| {
             !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E')
         })
         .unwrap_or(value.len());
-    value[..end].parse().unwrap_or(0.0)
+    parse_css_number(&value[..end])
 }
 
 /// Resolve a CSS `line-height` declaration against `size` (pt).
@@ -181,7 +211,7 @@ pub(crate) fn parse_line_height(value: &str, size: f64) -> f64 {
     if v.is_empty() || v.eq_ignore_ascii_case("normal") {
         return 0.0;
     }
-    let n = pt(v);
+    let n = line_height_number(v);
     if n <= 0.0 {
         return 0.0;
     }
@@ -193,6 +223,11 @@ pub(crate) fn parse_line_height(value: &str, size: f64) -> f64 {
         n * size
     } else if v.ends_with('%') {
         n * size / 100.0
+    } else if v
+        .chars()
+        .any(|c| c.is_ascii_alphabetic() && !matches!(c, 'e' | 'E'))
+    {
+        panic!("unsupported CSS line-height unit in {value:?}");
     } else {
         n * size
     }
@@ -750,6 +785,8 @@ struct Frame {
     /// A label cell's input inset `[top, right, bottom, left]` (the specify
     /// input region inside the caption's box).
     label_inset: Option<[f64; 4]>,
+    /// `data-unresolved="true"`: the frozen HTML used browser font fallback.
+    font_fallback: bool,
     /// A Rule 6 band's child span union, cell-relative `(x, y, w, h)`.
     band_box: Option<(f64, f64, f64, f64)>,
 }
@@ -777,6 +814,7 @@ impl Frame {
             rule6_of: String::new(),
             stamped_writer_key: String::new(),
             label_inset: None,
+            font_fallback: false,
             band_box: None,
         }
     }
@@ -1054,6 +1092,7 @@ fn open_div(
         id: attr(list, "id").unwrap_or("").to_owned(),
         classes,
         style: decls(attr(list, "style").unwrap_or("")),
+        font_fallback: attr(list, "data-unresolved").is_some_and(|v| v == "true"),
         ..Frame::blank(Kind::Other, sheet, page)
     };
     let style_pt = |f: &Frame, name: &str| f.style.get(name).map(|v| pt(v)).unwrap_or(0.0);
@@ -1529,6 +1568,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
     let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let word_spacing = style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let font_fallback = frame.font_fallback || text.contains('●');
     let Some(form) = painting_page(doc, &frame, stack) else {
         return unplaced(doc, stack, &text);
     };
@@ -1552,6 +1592,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         word_spacing,
         line_height,
         wrap: false,
+        font_fallback,
     });
 }
 
@@ -1738,5 +1779,6 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         word_spacing,
         line_height,
         wrap,
+        font_fallback: frame.font_fallback,
     });
 }

@@ -39,6 +39,7 @@ fn caption() -> TextData {
         line_height: 9.6,
         wrap: false,
         clip: false,
+        font_fallback: false,
     }
 }
 
@@ -156,6 +157,7 @@ fn value_run() -> TextData {
         line_height: 9.0,
         wrap: true,
         clip: true,
+        font_fallback: false,
     }
 }
 
@@ -346,7 +348,7 @@ fn paper_size_is_honoured_by_layout() {
 }
 
 #[test]
-fn page_rule_scale_and_placement_match_print_html_numbers() {
+fn page_rule_scale_and_placement_match_the_webkit_css_pixel_grid() {
     let folio = fit_scale(612.0, 936.0).expect("folio scale");
     assert!((folio - 0.8780876068376068).abs() < 1e-12);
     assert_eq!(fit_scale(400.0, 500.0).expect("small scale"), 1.0);
@@ -486,6 +488,7 @@ fn strip_text() -> TextData {
         line_height: 9.0,
         wrap: false,
         clip: false,
+        font_fallback: false,
     }
 }
 
@@ -1004,8 +1007,12 @@ fn flow_content_bottom_cross_field_rules_are_validated() {
 fn field_kind_agrees_with_comb_slots_and_inputs() {
     let mut sheet = tiny_sheet();
     sheet.papers[0].pages[0].cells[0].field_kind = None;
-    let error = expect_sheet_validation_error(&sheet);
-    assert!(error.contains("cell with inputs"), "{error}");
+    let sheet = SheetData::from_json(&sheet.to_json().expect("serialize promoted input"))
+        .expect("a joined label cell can carry a promoted input");
+    assert!(
+        !sheet.papers[0].pages[0].cells[0].fillable(),
+        "input carriage alone must not create a hit-testable field"
+    );
 
     let mut sheet = tiny_sheet();
     sheet.papers[0].pages[0].cells.push(comb_cell());
@@ -1150,6 +1157,41 @@ fn schema_validator(path: &str) -> jsonschema::Validator {
     let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("schema file"))
         .expect("schema json");
     jsonschema::validator_for(&schema).expect("valid schema")
+}
+
+#[test]
+fn validation_rejects_text_outside_the_embedded_print_alphabet() {
+    assert!(
+        validate_sheet(&tiny_sheet()).is_ok(),
+        "the tiny fixture is inside the alphabet"
+    );
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].text = "BAD 😀".to_owned();
+    let error = validate_sheet(&sheet)
+        .expect_err("emoji is outside the alphabet")
+        .to_string();
+    assert!(
+        error.contains("U+1F600"),
+        "the rejection names the offending scalar: {error}"
+    );
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].text = "PERCENT ●".to_owned();
+    assert!(
+        validate_sheet(&sheet).is_ok(),
+        "U+25CF is covered by the vendored fallback font"
+    );
+}
+
+#[test]
+fn committed_sheets_pass_structural_validation_without_convert() {
+    let mut failures = Vec::new();
+    for slug in bir_sheet::embedded_slugs() {
+        let data = bir_sheet::embedded_sheet(slug).expect("embedded sheet parses");
+        if let Err(error) = bir_sheet::validate_sheet(&data) {
+            failures.push(format!("{slug}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
@@ -1373,4 +1415,68 @@ fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     )
     .validate(&run_value)
     .expect("filled text run matches schema");
+}
+
+#[test]
+fn malformed_paint_colours_are_rejected_at_validation() {
+    for (field, value) in [
+        ("caption", "black"),
+        ("caption", "#12"),
+        ("caption", "#12345g"),
+        ("caption", "#11223344"),
+        ("rect", "rgb(0,0,0)"),
+        ("input", "transparent"),
+    ] {
+        let mut sheet = tiny_sheet();
+        match field {
+            "caption" => sheet.papers[0].pages[0].captions[0].colour = value.to_owned(),
+            "rect" => {
+                let RuleData::Rect(rule) = &mut sheet.papers[0].pages[0].rules[0] else {
+                    panic!("first rule is a rect")
+                };
+                rule.fill = value.to_owned();
+            }
+            "input" => sheet.papers[0].pages[0].cells[0].inputs[0].style.colour = value.to_owned(),
+            _ => unreachable!(),
+        }
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("hexadecimal"),
+            "{field} value {value:?} should be rejected: {error}"
+        );
+    }
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].colour = "#123".to_owned();
+    SheetData::from_json(&sheet.to_json().expect("serialize shorthand colour"))
+        .expect("#RGB shorthand is valid hexadecimal CSS");
+}
+
+#[test]
+fn font_weights_are_limited_to_the_vendored_variable_axis() {
+    for weight in [0, 1, 399, 701, 1000] {
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].captions[0].weight = weight;
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("400..=700"),
+            "caption weight {weight} should be rejected: {error}"
+        );
+
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].cells[0].inputs[0].style.weight = weight;
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("400..=700"),
+            "input weight {weight} should be rejected: {error}"
+        );
+    }
+
+    for weight in [400, 500, 700] {
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].captions[0].weight = weight;
+        sheet.papers[0].pages[0].cells[0].inputs[0].style.weight = weight;
+        SheetData::from_json(&sheet.to_json().expect("serialize weight"))
+            .expect("weight inside the vendored axis is valid");
+    }
 }

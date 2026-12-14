@@ -347,13 +347,12 @@ fn a_missing_glyph_is_an_error_not_dropped_text() {
         "VALUE \u{4e2d}",
     )
     .expect_err("the vendored Latin faces do not contain this glyph");
-    assert!(matches!(
-        error,
-        PdfError::MissingGlyph {
-            character: '\u{4e2d}',
-            code: 0x4e2d
-        }
-    ));
+    assert!(matches!(error, PdfError::MissingGlyph));
+    let debug = format!("{error:?}");
+    assert!(
+        !debug.contains('\u{4e2d}') && !debug.contains("4e2d") && !debug.contains("4E2D"),
+        "missing-glyph diagnostics do not carry taxpayer characters: {debug}"
+    );
 }
 
 #[test]
@@ -414,5 +413,226 @@ fn clip_box_x_is_the_left_edge_for_left_center_and_right() {
             content.contains("20 801.89 m 220 801.89 l"),
             "{align:?} clips at [box_x, box_y, w, h], not at the alignment anchor: {content:?}"
         );
+    }
+}
+
+#[test]
+fn unknown_font_families_are_errors() {
+    let error = text_pdf_result_with_face(
+        TextAnchor::Baseline,
+        TextAlign::Left,
+        400,
+        false,
+        120.0,
+        "Arial",
+        "SAMPLE VALUE",
+    )
+    .expect_err("only the vendored Arimo and Tinos families are supported");
+    assert!(matches!(error, PdfError::UnsupportedFontFamily { .. }));
+}
+
+fn one_path_pdf(d: &str) -> Result<Vec<u8>, PdfError> {
+    let op: Op = serde_json::from_value(json!({
+        "type": "path",
+        "d": d,
+        "fill": "#000000",
+        "stroke": "",
+        "stroke_width": 0.0,
+        "fill_rule": "nonzero",
+        "matrix": IDENTITY_MATRIX,
+    }))
+    .expect("path op");
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op],
+    };
+    write_pdf(&[page], &mut Fonts::default())
+}
+
+#[test]
+fn svg_smooth_and_arc_commands_are_supported_and_malformed_paths_error() {
+    one_path_pdf("M 10 10 C 20 10 20 20 30 20 S 40 30 50 30 T 60 40 Z")
+        .expect("smooth cubic and quadratic commands are supported");
+    one_path_pdf("M 10 10 A 5 5 0 0 1 30 30 Z").expect("SVG arcs are supported");
+    let error = one_path_pdf("M 10 10 L 20").expect_err("short line data is malformed");
+    assert!(matches!(error, PdfError::InvalidPath(_)));
+    let error = one_path_pdf("M 10 10 X 20 20").expect_err("unknown commands are rejected");
+    assert!(matches!(error, PdfError::InvalidPath(_)));
+}
+
+fn rect_pdf(stroke: &str, stroke_width: f64) -> Vec<u8> {
+    let op: Op = serde_json::from_value(json!({
+        "type": "rect",
+        "x": 20.0,
+        "y": 20.0,
+        "w": 40.0,
+        "h": 20.0,
+        "fill": "#000000",
+        "stroke": stroke,
+        "stroke_width": stroke_width,
+        "matrix": IDENTITY_MATRIX,
+    }))
+    .expect("rect op");
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op],
+    };
+    write_pdf(&[page], &mut Fonts::default()).expect("rect PDF")
+}
+
+#[test]
+fn zero_width_stroke_is_not_a_pdf_hairline() {
+    let zero = rect_pdf("#ff0000", 0.0);
+    let none = rect_pdf("", 0.0);
+    assert_eq!(
+        content_and_document(&zero).1,
+        content_and_document(&none).1,
+        "stroke_width 0 paints no stroke, as CSS does"
+    );
+}
+
+fn one_op_pdf(value: serde_json::Value) -> Result<Vec<u8>, PdfError> {
+    let op: Op = serde_json::from_value(value).expect("op");
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op],
+    };
+    write_pdf(&[page], &mut Fonts::default())
+}
+
+#[test]
+fn malformed_colours_are_pdf_errors_even_without_paint() {
+    for (kind, field) in [
+        ("rect", "fill"),
+        ("rect", "stroke"),
+        ("path", "fill"),
+        ("text", "colour"),
+    ] {
+        let mut value = if kind == "rect" {
+            json!({
+                "type": "rect", "x": 20.0, "y": 20.0, "w": 40.0, "h": 20.0,
+                "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
+                "matrix": IDENTITY_MATRIX,
+            })
+        } else if kind == "path" {
+            json!({
+                "type": "path", "d": "M 0 0 L 10 10", "fill": "#000000",
+                "stroke": "none", "stroke_width": 0.0, "fill_rule": "nonzero",
+                "matrix": IDENTITY_MATRIX,
+            })
+        } else {
+            json!({
+                "type": "text", "face": "Arimo", "size": 10.0, "weight": 400,
+                "italic": false, "x": 20.0, "box_x": 20.0, "box_y": 40.0,
+                "anchor_y": 50.0, "anchor": "baseline", "pivot": [0.0, 0.0],
+                "w": 200.0, "h": 20.0, "align": "left", "matrix": IDENTITY_MATRIX,
+                "spacing": {"letter": 0.0, "word": 0.0}, "line_height": 12.0,
+                "wrap": false, "clip": false, "colour": "#000000", "text": "SAMPLE",
+            })
+        };
+        value[field] = json!("not-a-colour");
+        let error = one_op_pdf(value).expect_err("malformed colour");
+        assert!(
+            matches!(error, PdfError::InvalidColour),
+            "{kind}.{field}: {error}"
+        );
+    }
+
+    let mut zero_width = json!({
+        "type": "rect", "x": 20.0, "y": 20.0, "w": 40.0, "h": 20.0,
+        "fill": "none", "stroke": "not-a-colour", "stroke_width": 0.0,
+        "matrix": IDENTITY_MATRIX,
+    });
+    let error = one_op_pdf(zero_width.clone()).expect_err("invalid zero-width stroke colour");
+    assert!(matches!(error, PdfError::InvalidColour));
+    zero_width["stroke"] = json!("#0000");
+    let error = one_op_pdf(zero_width).expect_err("alpha hex is invalid");
+    assert!(matches!(error, PdfError::InvalidColour));
+}
+
+#[test]
+fn unusable_pdf_images_are_errors() {
+    for href in [
+        "https://example.invalid/image.png",
+        "data:image/gif;base64,AAAA",
+        "data:image/png;base64,AAAA",
+    ] {
+        let error = one_op_pdf(json!({
+            "type": "image", "href": href, "x": 20.0, "y": 20.0, "w": 10.0, "h": 10.0,
+            "matrix": IDENTITY_MATRIX,
+        }))
+        .expect_err("unusable image");
+        assert!(matches!(error, PdfError::Image(_)), "{href}: {error}");
+    }
+}
+
+#[test]
+fn every_representative_filled_value_is_extractable_text() {
+    let values = [
+        "123456789012",
+        "JUANA D. DELA CRUZ",
+        "1234 SAMPLE STREET, BARANGAY CENTRAL, MAKATI CITY",
+        "juana.delacruz@example.com",
+        "1,234,567.89",
+        "02/29/2024",
+        "EXPENSE 2",
+        "DEDUCTION 2",
+        "OTHER CREDIT 2",
+        "0\u{25cf}00",
+        "Ñandú Latin-letters 0123456789",
+        "AŸB",
+        "A\u{39c}B",
+    ];
+    let ops = values
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            let y = 20.0 + index as f64 * 14.0;
+            serde_json::from_value(json!({
+                "type": "text",
+                "face": "Arimo",
+                "size": 8.0,
+                "weight": 400,
+                "italic": false,
+                "x": 20.0,
+                "box_x": 20.0,
+                "box_y": y - 8.0,
+                "anchor_y": y,
+                "anchor": "baseline",
+                "pivot": [0.0, 0.0],
+                "w": 550.0,
+                "h": 10.0,
+                "align": "left",
+                "matrix": IDENTITY_MATRIX,
+                "spacing": {"letter": 0.0, "word": 0.0},
+                "line_height": 10.0,
+                "wrap": false,
+                "clip": false,
+                "colour": "#000000",
+                "text": value,
+            }))
+            .expect("filled value text op")
+        })
+        .collect();
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops,
+    };
+    let bytes = write_pdf(&[page], &mut Fonts::default()).expect("filled value PDF");
+    let extracted = pdf_extract::extract_text_from_mem(&bytes).expect("extract PDF text");
+    let compact_extracted: String = extracted.chars().filter(|ch| !ch.is_whitespace()).collect();
+    for value in values {
+        if value.contains('\u{25cf}') || value.contains('Ÿ') || value.contains('\u{39c}') {
+            let compact_value: String = value.chars().filter(|ch| !ch.is_whitespace()).collect();
+            assert!(
+                compact_extracted.contains(&compact_value),
+                "filled value {value:?} is missing from extracted text: {extracted:?}"
+            );
+        } else {
+            assert!(
+                extracted.contains(value),
+                "filled value {value:?} is missing from extracted text: {extracted:?}"
+            );
+        }
     }
 }

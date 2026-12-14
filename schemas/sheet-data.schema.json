@@ -118,8 +118,7 @@
       "additionalProperties": false,
       "required": [
         "width",
-        "height",
-        "bands"
+        "height"
       ],
       "properties": {
         "width": {
@@ -166,7 +165,8 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/bandTemplate"
-          }
+          },
+          "default": []
         }
       }
     },
@@ -446,6 +446,10 @@
         },
         "clip": {
           "type": "boolean"
+        },
+        "font_fallback": {
+          "type": "boolean",
+          "default": false
         }
       },
       "allOf": [
@@ -940,19 +944,17 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/derivedJoin"
-          }
+          },
+          "default": []
         },
         "rewrites": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/writerRewriteRow"
-          }
+          },
+          "default": []
         }
-      },
-      "required": [
-        "derived_joins",
-        "rewrites"
-      ]
+      }
     },
     "textJoin": {
       "type": "object",
