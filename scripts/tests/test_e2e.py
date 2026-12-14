@@ -6409,6 +6409,24 @@ class ExternalSystemTests(unittest.TestCase):
             waited.assert_called_once()
             self.assertEqual(waited.call_args.args[2], 1)
 
+    def test_external_foreground_wait_ignores_a_read_started_before_the_return_finished(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            log_path = out / "mock-account.log"
+            log_path.write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
+            context = {"target": "windows", "accounts": "mock", "out": out}
+
+            def during_return(*_args):
+                with log_path.open("a", encoding="utf-8") as log:
+                    log.write("[mock-account] GET /api/tax-profiles\n")
+                return None
+
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=during_return), \
+                    mock.patch.object(E2E, "wait_for_mock_tin_read", return_value=None) as waited:
+                self.assertIsNone(E2E.perform_external_system(
+                    "foreground", context, FakeLog(), foreground_wait="tin-read"))
+            self.assertEqual(waited.call_args.args[2], 2)
+
     def test_external_foreground_wait_is_a_mock_foreground_contract_only(self):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
@@ -6541,7 +6559,7 @@ class ExternalSystemTests(unittest.TestCase):
                 mock.patch.object(E2E, "run_child", side_effect=fake_run):
             failure = E2E.macos_system_foreground(FakeLog())
         self.assertIsNotNone(failure)
-        self.assertIn("no running eBIRForms host process", failure)
+        self.assertIn("no running app host process", failure)
 
     def test_macos_foreground_with_several_host_processes_is_a_clear_failure(self):
         def fake_run(command, **kwargs):

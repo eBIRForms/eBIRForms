@@ -2220,7 +2220,7 @@ def wait_for_mock_tin_read(context, log, before, verb, timeout=10):
 
 
 def windows_system_foreground(log, timeout=10):
-    """Bring the visible eBIRForms window back to the Windows foreground; answer an error string or None.
+    """Bring the visible app window back to the Windows foreground; answer an error string or None.
 
     The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
     operating-system focus transition this recipe is proving. The runner first minimizes the real window, then
@@ -2292,7 +2292,7 @@ def windows_system_foreground(log, timeout=10):
 
 
 def macos_host_pids():
-    """The pids of the running eBIRForms macOS host binaries.
+    """The pids of the running macOS host binaries.
 
     A full-command match (pgrep -f) cannot serve here: the launch chain's shells carry the binary's
     path inside their own command text, so they match beside the app itself and the runner can no
@@ -2329,7 +2329,7 @@ def macos_system_foreground(log, timeout=10):
     except (OSError, subprocess.SubprocessError) as error:
         return f"macos foreground could not scan the host processes: {error}"
     if not pids:
-        return "no running eBIRForms host process is present to foreground"
+        return "no running app host process is present to foreground"
     if len(pids) > 1:
         return (f"several host processes are running ({', '.join(str(pid) for pid in pids)}):"
                 " the runner cannot tell the test app apart")
@@ -2385,7 +2385,7 @@ def macos_system_foreground(log, timeout=10):
             osascript(defocus)
             time.sleep(0.2)
         else:
-            return f"macOS did not defocus the already-frontmost eBIRForms process {pid} within {timeout}s"
+            return f"macOS did not defocus the already-frontmost app process {pid} within {timeout}s"
 
     first = osascript(activate)
     if not isinstance(first, subprocess.CompletedProcess):
@@ -2400,7 +2400,7 @@ def macos_system_foreground(log, timeout=10):
             return None
         osascript(activate)
         time.sleep(0.2)
-    return f"macOS did not foreground the eBIRForms process {pid} within {timeout}s"
+    return f"macOS did not foreground the app process {pid} within {timeout}s"
 
 
 def android_system_foreground(log, timeout=10):
@@ -2431,15 +2431,11 @@ def android_system_foreground(log, timeout=10):
 
 def perform_external_system(action, context, log, foreground_wait=None):
     """Perform one externally sliced system transition for the current target."""
-    before = None
     if foreground_wait is not None:
         if action != "foreground" or foreground_wait != "tin-read":
             return f"system.{action} cannot use foreground_wait {foreground_wait!r}"
         if context.get("accounts") != "mock":
             return "foreground_wait tin-read needs the loopback mock account server"
-        before = mock_tax_profile_reads(Path(context.get("out") or "") / "mock-account.log")
-        if before is None:
-            return "foreground_wait tin-read cannot read the mock account log"
     if context.get("target") == "ios":
         error = ios_system_simctl(action, context.get("ios_udid") or booted_simulator(),
                                   log, relaunch=context.get("ios_relaunch"))
@@ -2454,6 +2450,13 @@ def perform_external_system(action, context, log, foreground_wait=None):
     if error:
         return error
     if foreground_wait == "tin-read":
+        # The mock writes its request line when the read starts. Count only a
+        # line that was not already there when the return step finished: a
+        # read started before or during the return is not proof that the
+        # unfocused-to-focused transition caused it.
+        before = mock_tax_profile_reads(Path(context.get("out") or "") / "mock-account.log")
+        if before is None:
+            return "foreground_wait tin-read cannot read the mock account log"
         return wait_for_mock_tin_read(context, log, before, f"{context.get('target')}-system")
     return None
 

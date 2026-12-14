@@ -565,6 +565,25 @@ fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
             outcome.worker_close_tracked = false;
         }
     }
+    if outcome.owner_ended
+        && let Some(room) = outcome.dropped.as_ref()
+    {
+        // The account's lent addresses and copy states are account facts, not
+        // taxpayer facts. Once this owner ends — sign-out, server-ended or a
+        // different owner replacing it — no return in this room may keep
+        // filing through them. This runs outside SESSION and after the
+        // owner's worker stopped, before the room handle drops.
+        let cleared = {
+            let db = lock(&room.handle);
+            bir_core::account_profile_sync::clear_lent_profile_facts(&db)
+        };
+        match cleared {
+            Ok(count) => tracing::info!("cleared lent account facts from {count} stored profiles"),
+            Err(error) => {
+                tracing::warn!("lent account facts could not be cleared at owner end: {error}")
+            }
+        }
+    }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
     // re-checked INSIDE the lock by forget_device_key_at_epoch itself: a newer epoch means a

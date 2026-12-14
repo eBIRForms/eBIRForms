@@ -376,6 +376,39 @@ fn write_server_owned_facts(
     Ok((renamed, unchanged, type_confirmed, server_facts_changed))
 }
 
+/// Clear every account-lent confirmation address and copy state in this room.
+/// Sign-out and an owner change use this before the room handle drops: those
+/// facts belong to the account row that lent them, never to the taxpayer
+/// profile itself. The profile and the person's own email stay untouched.
+/// Returns how many stored profiles changed.
+pub fn clear_lent_profile_facts(db: &Database) -> Result<usize, DbError> {
+    let tx = db.conn.unchecked_transaction()?;
+    let stored: Vec<(String, String)> = tx
+        .prepare("SELECT tin, data_json FROM profiles")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut changed = 0;
+    for (tin, data_json) in stored {
+        let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
+            continue;
+        };
+        let Some(object) = data.as_object_mut() else {
+            continue;
+        };
+        let email_removed = object.remove("confirmation_email").is_some();
+        let copy_removed = object.remove("copy").is_some();
+        if email_removed || copy_removed {
+            tx.execute(
+                "UPDATE profiles SET data_json = ?2 WHERE tin = ?1",
+                params![tin, serde_json::to_string(&data)?],
+            )?;
+            changed += 1;
+        }
+    }
+    tx.commit()?;
+    Ok(changed)
+}
+
 /// Apply the account's `include=all` rows to this open room only. A row that
 /// disappears from the server never deletes a local profile; a server row
 /// that already exists locally updates only server-owned facts. Fields the
@@ -673,6 +706,35 @@ mod tests {
             kept.confirmation_email.as_deref(),
             Some("123456789@buwiz.com")
         );
+    }
+
+    #[test]
+    fn clearing_every_lent_fact_keeps_the_profile_and_the_persons_own_email() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut row = row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        );
+        row.copy = Some(bir_submit::TinCopy::On {
+            hint: "r***@example.com".to_owned(),
+        });
+        sync_account_profiles(&db, &[row]).unwrap();
+        db.conn
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.email', 'juan@example.test') WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+
+        assert_eq!(clear_lent_profile_facts(&db).unwrap(), 1);
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+        assert_eq!(profile.copy, None);
+        assert_eq!(profile.email, "juan@example.test");
+        assert_eq!(profile.full_name, "Juan Dela Cruz");
+        assert_eq!(clear_lent_profile_facts(&db).unwrap(), 0);
     }
 
     #[test]

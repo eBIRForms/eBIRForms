@@ -1844,7 +1844,12 @@ mod tests {
         /// The machine-native open for the rewritten safety-table tests: the production
         /// begin_open, its open completed through the machine's own commit as session's tests
         /// drive it.
-        fn open_machine_room(owner: &crate::session::Owner) {
+        fn open_machine_room(
+            owner: &crate::session::Owner,
+        ) -> (
+            std::sync::Arc<std::sync::Mutex<bir_core::db::Database>>,
+            PathBuf,
+        ) {
             crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
             let epoch = crate::session::snapshot().epoch;
             let folder = tempfile::tempdir().unwrap();
@@ -1852,6 +1857,7 @@ mod tests {
             let handle = std::sync::Arc::new(std::sync::Mutex::new(
                 bir_core::db::Database::open(&path).unwrap(),
             ));
+            let answer = (handle.clone(), path.clone());
             crate::session::commit(
                 epoch,
                 crate::session::Target::Room {
@@ -1861,6 +1867,7 @@ mod tests {
                 },
                 Some((handle, path)),
             );
+            answer
         }
 
         /// Row 1/2, rewritten against the machine: sign out through the REAL sign_out_with —
@@ -1943,6 +1950,88 @@ mod tests {
                     crate::session::PhaseKind::Open,
                     "the same-owner re-sign-in did not reopen the room"
                 );
+            });
+        }
+
+        #[test]
+        fn real_sign_out_clears_lent_addresses_and_copy_states_from_the_room() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
+            let _turn = crate::open_room::room_test_turn();
+            crate::session::reset_for_tests();
+            let device = tempfile::tempdir().unwrap();
+            bir_core::platform::set_device_dir_override(Some(device.path().to_path_buf()));
+            signed_in(|file| {
+                let stored = stored("access-a", "refresh-a");
+                save_stored(&stored).unwrap();
+                bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(
+                    &stored,
+                ));
+                let owner = crate::session::Owner::of_stored(&stored).expect("a room owner");
+                let (handle, _path) = open_machine_room(&owner);
+                {
+                    let db = handle
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                        tin_root: "123-456-789".into(),
+                        name: "Juan Dela Cruz".into(),
+                        taxpayer_type: bir_core::profile::TaxpayerType::Individual,
+                        birth_date: None,
+                        head_office: bir_core::tax_profile::BranchFacts {
+                            rdo_code: "039".into(),
+                            registered_address: "Quezon City".into(),
+                            zip_code: "1100".into(),
+                            phone: "09170000000".into(),
+                            email: "juan@example.test".into(),
+                        },
+                    })
+                    .unwrap();
+                    bir_core::account_profile_sync::sync_account_profiles(
+                        &db,
+                        &[bir_core::bir_submit::AccountTin {
+                            id: "claim-1".into(),
+                            key: bir_core::bir_submit::TinKey::parse("12345678900000").unwrap(),
+                            registered_name: "Juan Dela Cruz".into(),
+                            status: bir_core::bir_submit::TinStatus::Approved,
+                            can_send: true,
+                            next: bir_core::bir_submit::Next::Send,
+                            message: None,
+                            test_only: false,
+                            reasons: Vec::new(),
+                            note: None,
+                            action_url: None,
+                            owned_elsewhere: false,
+                            access_request: None,
+                            shared: None,
+                            details: None,
+                            details_version: None,
+                            details_updated_at: None,
+                            confirmation_email: Some("123456789@buwiz.com".into()),
+                            copy: Some(bir_core::bir_submit::TinCopy::On {
+                                hint: "r***@example.com".into(),
+                            }),
+                        }],
+                    )
+                    .unwrap();
+                }
+
+                let (seen_tx, _seen_rx) = mpsc::channel::<Seen>();
+                sign_out_with(Box::new(Logout {
+                    seen: seen_tx,
+                    release: None,
+                    file,
+                    answer: answered,
+                }))
+                .expect("the sign-out answers");
+                let db = handle
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let profile = db.get_profile("12345678900000").unwrap().unwrap();
+                assert_eq!(profile.confirmation_email, None);
+                assert_eq!(profile.copy, None);
+                assert_eq!(profile.email, "juan@example.test");
             });
         }
 

@@ -2702,19 +2702,22 @@ impl Database {
             params![old, new],
         )?;
 
-        // Branch profiles: the key and the top-level `tin` record. Nothing
-        // else in `data_json` (COR versions included) is touched.
+        // Branch profiles: the key and the top-level `tin` record. Apart from
+        // the lent account facts called out below, nothing else in `data_json`
+        // (COR versions included) is touched.
         for row in load_branch_rows(&tx, &old)? {
             let new_tin = format!("{new}{}", &row.tin[9..]);
-            // `json_set` edits only the three segments in place, so every
-            // other stored byte (COR versions included) stays as it was.
+            // `json_set` edits only the three segments in place; COR versions
+            // stay as they were. The old row's lent address and copy do not
+            // move: they belong to the old TIN's account row, and the next
+            // account read fills the new row's own.
             let has_tin_record = row.data.get("tin").is_some_and(Value::is_object);
             tx.execute(
                 "UPDATE profiles
                  SET tin = ?2,
-                     data_json = CASE WHEN ?6 THEN json_set(data_json,
+                     data_json = json_remove(CASE WHEN ?6 THEN json_set(data_json,
                          '$.tin.segment1', ?3, '$.tin.segment2', ?4, '$.tin.segment3', ?5)
-                       ELSE data_json END
+                       ELSE data_json END, '$.confirmation_email', '$.copy')
                  WHERE id = ?1",
                 params![
                     row.id,
@@ -2778,13 +2781,14 @@ impl Database {
         ensure_target_is_free(&tx, &mv, &format!("{}-{new_code}", format_tin_root(&root)))?;
         ensure_nothing_queued(&tx, &mv, "branch code")?;
 
-        // The key and `$.tin.branch` only; COR versions stay as stored.
+        // The key and `$.tin.branch`, with the old row's lent account facts
+        // cleared; COR versions stay as stored.
         let has_tin_record = row.data.get("tin").is_some_and(Value::is_object);
         tx.execute(
             "UPDATE profiles
              SET tin = ?2,
-                 data_json = CASE WHEN ?4 THEN json_set(data_json, '$.tin.branch', ?3)
-                   ELSE data_json END
+                 data_json = json_remove(CASE WHEN ?4 THEN json_set(data_json, '$.tin.branch', ?3)
+                   ELSE data_json END, '$.confirmation_email', '$.copy')
              WHERE id = ?1",
             params![row.id, new_tin, new_code, has_tin_record],
         )?;
@@ -4084,6 +4088,47 @@ mod tests {
     }
 
     #[test]
+    fn moving_clears_the_old_rows_lent_address_and_copy_and_queue_email_recovers_the_own_email() {
+        let db = db_with_taxpayer(TaxpayerType::Individual);
+        let branch = add_branch(&db, "00001", &[]);
+        db.conn
+            .execute_batch(
+                "UPDATE profiles
+                 SET data_json = json_set(data_json,
+                     '$.confirmation_email', '123456789@buwiz.com',
+                     '$.copy', json('{\"state\":\"on\",\"hint\":\"r***@example.com\"}'))
+                 WHERE tin IN ('12345678900000', '12345678900001')",
+            )
+            .unwrap();
+
+        db.move_taxpayer_tin(ROOT, NEW_ROOT).unwrap();
+        let new_branch = format!("{NEW_ROOT}{}", &branch[9..]);
+        for tin in [NEW_HEAD, new_branch.as_str()] {
+            let (email_kind, copy_kind): (Option<String>, Option<String>) = db
+                .conn
+                .query_row(
+                    "SELECT json_type(data_json, '$.confirmation_email'),
+                            json_type(data_json, '$.copy')
+                     FROM profiles WHERE tin = ?1",
+                    [tin],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(email_kind, None, "{tin} kept the old row's lent address");
+            assert_eq!(copy_kind, None, "{tin} kept the old row's copy state");
+        }
+
+        let profile = db.get_profile(NEW_HEAD).unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+        assert_eq!(profile.copy, None);
+        assert_eq!(
+            profile.reresolve_confirmation_email("123456789@buwiz.com"),
+            "head@example.com",
+            "an old root's lent address on a queueing draft re-resolves to the person's own email"
+        );
+    }
+
+    #[test]
     fn moving_to_the_same_root_is_a_no_op() {
         let (db, _, draft, _) = populated_taxpayer();
         let before = rows_under(&db, ROOT);
@@ -4263,6 +4308,16 @@ mod tests {
         let cor_before = cor(&branch);
         let head_before = rows_at(&db, HEAD);
         let branch_before = rows_at(&db, &branch);
+        db.conn
+            .execute(
+                "UPDATE profiles
+                 SET data_json = json_set(data_json,
+                     '$.confirmation_email', '123456789@buwiz.com',
+                     '$.copy', json('{\"state\":\"off\"}'))
+                 WHERE tin = ?1",
+                [&branch],
+            )
+            .unwrap();
 
         let moved = db.move_branch_code(&branch, "00007").unwrap();
         let new_tin = "12345678900007";
@@ -4300,6 +4355,18 @@ mod tests {
             )
             .unwrap();
         assert_eq!(branch_field, "00007");
+        let (email_kind, copy_kind): (Option<String>, Option<String>) = db
+            .conn
+            .query_row(
+                "SELECT json_type(data_json, '$.confirmation_email'),
+                        json_type(data_json, '$.copy')
+                 FROM profiles WHERE tin = ?1",
+                [new_tin],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(email_kind, None);
+        assert_eq!(copy_kind, None);
         assert!(
             db.get_setting(&format!("google_calendar_form_selection:{new_tin}"))
                 .unwrap()
