@@ -711,3 +711,43 @@ fn band_plain_text_uses_writer_fit_and_ellipsis_truncation() {
         "the additional sheet carries the full location"
     );
 }
+
+#[test]
+fn literal_ellipsis_in_a_wrapped_band_value_is_not_mistaken_for_truncation() {
+    let mut data = sheet("1801-2018");
+    for cell in data
+        .papers
+        .iter_mut()
+        .flat_map(|paper| paper.pages.iter_mut())
+        .flat_map(|page| page.cells.iter_mut())
+    {
+        if cell.id == "p2c99" {
+            cell.h = 30.0;
+        }
+    }
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".into(), "00012345300000".into());
+    fields.insert("frm1801v2018:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    fields.insert("frm1801v2018:sched1Area_3".into(), "120000".into());
+    fields.insert(
+        "frm1801v2018:sched1Loc_3".into(),
+        "AAAAAAAAAAAAAAAAAAAAAAAAA ... BBBBBBBBBBBBBBBBBBBBBBBBB".into(),
+    );
+    let report = detect_overflow(&data, &fields).unwrap();
+    let output = build_band_continuation_strips(&data, &fields, &report).unwrap();
+    let entry = output
+        .truncated_entries
+        .iter()
+        .find(|entry| entry.writer_key == "frm1801v2018:sched1Loc_3")
+        .expect("wrapped band fit emits an entry");
+    assert_eq!(entry.kind, TruncationKind::Wrapped, "{entry:?}");
+    assert!(entry.rendered_text.contains('\n'), "{entry:?}");
+    assert_eq!(
+        entry.rendered_text.replace('\n', " "),
+        "AAAAAAAAAAAAAAAAAAAAAAAAA ... BBBBBBBBBBBBBBBBBBBBBBBBB"
+    );
+    assert!(
+        !entry.prints_on_additional_sheet(),
+        "an intact wrapped value must stay off the additional sheet"
+    );
+}

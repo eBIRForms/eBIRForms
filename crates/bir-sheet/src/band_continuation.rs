@@ -901,6 +901,7 @@ struct PlainTextFit {
     text: String,
     font_size_pt: f64,
     two_lines: bool,
+    truncated: bool,
 }
 
 impl fmt::Debug for PlainTextFit {
@@ -1017,6 +1018,7 @@ fn fit_plain_text_for_input(
             text: text.to_string(),
             font_size_pt: measure.fit(shrunk, text, default_size),
             two_lines: false,
+            truncated: false,
         });
     }
     let min_pt = a4_min_text_pt_for_sheet(data).min(default_size.max(PLAIN_TEXT_MIN_PT));
@@ -1040,6 +1042,7 @@ fn fit_plain_text_for_input(
                 text: format!("{l1}\n{l2}"),
                 font_size_pt: sz,
                 two_lines: true,
+                truncated: false,
             });
         }
         if let Some((l1, l2)) =
@@ -1049,6 +1052,7 @@ fn fit_plain_text_for_input(
                 text: format!("{l1}\n{l2}"),
                 font_size_pt: min_pt,
                 two_lines: true,
+                truncated: true,
             });
         }
     }
@@ -1058,6 +1062,7 @@ fn fit_plain_text_for_input(
             text: text.to_string(),
             font_size_pt: single_size,
             two_lines: false,
+            truncated: false,
         });
     }
     if let Some(truncated) = truncate_with_ellipsis_mode(&measure, shrunk, text, min_pt, true) {
@@ -1065,12 +1070,14 @@ fn fit_plain_text_for_input(
             text: truncated,
             font_size_pt: min_pt,
             two_lines: false,
+            truncated: true,
         });
     }
     Some(PlainTextFit {
         text: "...".to_string(),
         font_size_pt: min_pt,
         two_lines: false,
+        truncated: true,
     })
 }
 
@@ -1995,7 +2002,7 @@ fn filled_cell_formatted_with_fit(
             ),
         };
         if let Some(fit) = &fit {
-            let kind = if fit.text != value && fit.text.contains("...") {
+            let kind = if fit.truncated {
                 crate::continuation::TruncationKind::Truncated
             } else if fit.two_lines {
                 crate::continuation::TruncationKind::Wrapped
