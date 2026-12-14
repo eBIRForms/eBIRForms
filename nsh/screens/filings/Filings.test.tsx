@@ -132,6 +132,19 @@ test("desktop: a test-sends selection with no test send left reads as unfiltered
   expect(app.shows("id:filings-legacy")).toBe(true);
 });
 
+test("desktop: a taxpayer session keeps the confirmation line but hides owner-only opening", async () => {
+  const owner = await board({ confirmation: true });
+  await owner.waitFor(`id:return-${IDS.confirmed}-open-confirmation`, { timeout: 20000 });
+  expect(owner.shows(`id:return-${IDS.confirmed}-account-confirmation-line`)).toBe(true);
+  expect(owner.shows("id:account-confirmations")).toBe(true);
+
+  const client = await board({ confirmation: true, taxpayerScope: "000123453" });
+  await client.waitFor(count("6 returns"), { timeout: 20000 });
+  expect(client.shows(`id:return-${IDS.confirmed}-account-confirmation-line`)).toBe(true);
+  expect(client.shows(`id:return-${IDS.confirmed}-open-confirmation`)).toBe(false);
+  expect(client.shows("id:account-confirmations")).toBe(false);
+});
+
 test("desktop: a card opens its return, selects its branch, and Back finds the filters as they were", async () => {
   const app = await board();
   await app.type("id:filings-search", "cebu");

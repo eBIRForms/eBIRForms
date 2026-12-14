@@ -370,6 +370,17 @@ pub struct Form2551QDraft {
     /// it. Absent (false) on every other send.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub submitted_via_relay: bool,
+    /// This send went feed-path through a live file grant, so its BIR
+    /// confirmation belongs to the TIN owner's Buwiz account, never this
+    /// account's feed or mailbox. Written by the worker at submission from
+    /// the TIN-list row then in use; cleared when the return is queued again
+    /// or goes back to Draft.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_only: bool,
+    /// The send is feed-path but the account TIN list could not be read at
+    /// send time; a later successful list read resolves `confirmation_owner_only`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_unknown: bool,
     /// The signed receipt (a compact JWS) the Buwiz relay gave for the send
     /// that made this return Submitted. Written by the worker alone, at that
     /// moment; cleared when the return goes back to Draft or is queued again.
@@ -377,6 +388,12 @@ pub struct Form2551QDraft {
     /// printed or part of the queued fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_receipt: Option<String>,
+    /// The `jti` inside that verified receipt, kept in plaintext so the
+    /// account confirmation feed can find this return without decoding every
+    /// row. Written and cleared with `relay_receipt`; never filed, printed or
+    /// part of the queued fingerprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_ticket_jti: Option<String>,
     /// The Buwiz relay send of this claimed return that may still be under
     /// way, or whose end this app did not see: the client's
     /// `bir_submit::PendingSend` as JSON (a submission id, a ticket id, the
@@ -588,7 +605,10 @@ impl Form2551QDraft {
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
+            confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
             relay_receipt: None,
+            relay_ticket_jti: None,
             relay_pending: None,
             restored_send_hold: false,
             confirmed_at: None,
@@ -1314,7 +1334,10 @@ impl Form2551QDraft {
         ));
         self.submitted_dry_run = false;
         self.submitted_via_relay = false;
+        self.confirmation_owner_only = false;
+        self.confirmation_owner_unknown = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.submission_claim_token = None;
         self.submission_claimed_at = None;
         self.submission_claim_lease_until = None;
@@ -1351,7 +1374,10 @@ impl Form2551QDraft {
         self.submission_filename = Some(filename);
         self.submitted_dry_run = dry_run;
         self.submitted_via_relay = false;
+        self.confirmation_owner_only = false;
+        self.confirmation_owner_unknown = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.submission_attempts = 0;
         self.next_retry_at = None;
         self.last_error = None;
@@ -1417,7 +1443,10 @@ impl Form2551QDraft {
         self.submitted_at = None;
         self.submitted_dry_run = false;
         self.submitted_via_relay = false;
+        self.confirmation_owner_only = false;
+        self.confirmation_owner_unknown = false;
         self.relay_receipt = None;
+        self.relay_ticket_jti = None;
         self.confirmed_at = None;
         self.receipt_id = None;
         self.submission_filename = None;

@@ -543,6 +543,52 @@ pub fn join_device_forget_threads() {
     }
 }
 
+fn clear_account_close_facts_now_or_after_the_room_write(
+    handle: &Arc<Mutex<Database>>,
+    clear_lent_facts: bool,
+) {
+    fn clear(db: &Database, clear_lent_facts: bool) {
+        if let Err(error) = db.clear_account_confirmation_walks() {
+            tracing::warn!("account confirmation walks survived the session close: {error}");
+        }
+        if clear_lent_facts {
+            // The account's lent addresses and copy states are account facts,
+            // not taxpayer facts. Once this owner ends, no return in this room
+            // may keep filing through them.
+            match bir_core::account_profile_sync::clear_lent_profile_facts(db) {
+                Ok(count) => {
+                    tracing::info!("cleared lent account facts from {count} stored profiles")
+                }
+                Err(error) => {
+                    tracing::warn!("lent account facts could not be cleared at owner end: {error}")
+                }
+            }
+        }
+    }
+
+    match handle.try_lock() {
+        Ok(db) => clear(&db, clear_lent_facts),
+        Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+            clear(&poisoned.into_inner(), clear_lent_facts)
+        }
+        Err(std::sync::TryLockError::WouldBlock) => {
+            // A close can run inside a database hook whose caller still holds
+            // the room write. Blocking here deadlocks that same thread, so the
+            // clear finishes as soon as the writer lets go.
+            let handle = handle.clone();
+            let spawned = std::thread::Builder::new()
+                .name("buwiz-confirmation-walk-close".into())
+                .spawn(move || {
+                    let db = lock(&handle);
+                    clear(&db, clear_lent_facts);
+                });
+            if let Err(error) = spawned {
+                tracing::warn!("account confirmation walk close cleanup did not start: {error}");
+            }
+        }
+    }
+}
+
 fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
     if outcome.owner_ended {
         bir_core::notification::withdraw_delivered_notifications();
@@ -565,24 +611,16 @@ fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
             outcome.worker_close_tracked = false;
         }
     }
-    if outcome.owner_ended
-        && let Some(room) = outcome.dropped.as_ref()
-    {
-        // The account's lent addresses and copy states are account facts, not
-        // taxpayer facts. Once this owner ends — sign-out, server-ended or a
-        // different owner replacing it — no return in this room may keep
-        // filing through them. This runs outside SESSION and after the
-        // owner's worker stopped, before the room handle drops.
-        let cleared = {
-            let db = lock(&room.handle);
-            bir_core::account_profile_sync::clear_lent_profile_facts(&db)
-        };
-        match cleared {
-            Ok(count) => tracing::info!("cleared lent account facts from {count} stored profiles"),
-            Err(error) => {
-                tracing::warn!("lent account facts could not be cleared at owner end: {error}")
-            }
-        }
+    // Outside SESSION and after the worker-stop handoff: a feed write may hold
+    // the room database lock and wait on the session binding, so this cleanup
+    // never nests the two in reverse, and an already-ending feed walk is not
+    // simply rewritten after the close cleared it. The same deferred room-write
+    // path carries the owner-end lent-fact cleanup.
+    if let Some(room) = &outcome.dropped {
+        clear_account_close_facts_now_or_after_the_room_write(
+            &room.handle,
+            outcome.owner_ended,
+        );
     }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
@@ -3148,6 +3186,42 @@ mod tests {
     }
 
     // ---------- the machine's own tests ----------
+
+    #[test]
+    fn a_sign_out_close_clears_an_account_confirmation_walk() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        commit(epoch, room_target(&owner_a), Some((handle.clone(), path)));
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        {
+            let db = lock(&handle);
+            let mut state = bir_core::db::AccountConfirmationFeedState::new(
+                "https://account.example",
+                "user-a",
+            );
+            state.walk_in_progress = true;
+            state.walk_cursor = Some("cursor-1".into());
+            db.save_account_confirmation_feed_state(&state)
+                .expect("feed state");
+        }
+
+        close(Reason::SignOut);
+
+        let db = lock(&handle);
+        let state = db
+            .account_confirmation_feed_state("https://account.example", "user-a")
+            .expect("feed state")
+            .expect("saved feed state");
+        assert!(!state.walk_in_progress);
+        assert_eq!(state.walk_cursor, None);
+    }
 
     #[cfg(feature = "agent")]
     #[test]

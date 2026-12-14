@@ -36,7 +36,7 @@ if [ "$1" = "build" ]; then
                 if [ "${NSH_AGENT_PATCH_ONLY:-}" = 1 ]; then
                     exit 0
                 fi
-                exec "$real" build "$@" --features app_nsh_app_ebirforms/agent
+                exec "$real" build "$@" --features app_nsh_app_ebirforms/agent,app_nsh_app_ebirforms/test-support
                 ;;
         esac
     done

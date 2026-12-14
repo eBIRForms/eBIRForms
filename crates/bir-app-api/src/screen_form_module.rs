@@ -137,9 +137,13 @@ export interface ScreenFormOpened {
     submitted_dry_run: boolean;
     /** That send went to the local mock relay (docs/relay.md), not to BIR. False for every other send. */
     submitted_via_relay: boolean;
+    /** That send went feed-path through a file grant: the BIR's confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     confirmed_at: string | null;
     /** What the page says about the stored return's send (refused, held, waiting, needs attention, sent ...); null for a sample, a new return, and where the status says it all. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation?: AccountConfirmationRow | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -305,9 +309,9 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { path: string; preview_key: string };
+export function screen_form_print(form_code: string, draft: object): { preview_key: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string; preview_key: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { preview_key: string };
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
@@ -3949,6 +3953,20 @@ fn open_screen_form(
         }),
         _ => Value::Null,
     };
+    let account_confirmation = match draft["id"].as_i64() {
+        Some(id) if !sample => with_database(|db| {
+            crate::account_confirmations_module::confirmation_json_for_draft_id(db, id)
+                .map_err(|error| host_error(error.to_string()))
+        })
+        .unwrap_or_else(|error| {
+            tracing::warn!(
+                "{code}: reading the account confirmation failed: {}",
+                error.message()
+            );
+            Value::Null
+        }),
+        _ => Value::Null,
+    };
     Ok(async move {
         let mut opened = on_large_stack(move || {
             opened_json(kind, year, period, draft, from_profile, build, checked)
@@ -3963,6 +3981,7 @@ fn open_screen_form(
         opened["profile_updates"] = json!(followed);
         opened["notes"] = json!(notes);
         opened["send"] = send;
+        opened["account_confirmation"] = account_confirmation;
         for (field, value) in carried {
             opened[field] = value;
         }
@@ -4410,6 +4429,7 @@ fn opened_json(
         "submitted_dry_run": lifecycle_flag(&draft, "submitted_dry_run"),
         // ...and it went to the mock relay, as the worker recorded it then (not how this run sends).
         "submitted_via_relay": lifecycle_flag(&draft, "submitted_via_relay"),
+        "confirmation_owner_only": lifecycle_flag(&draft, "confirmation_owner_only"),
         "confirmed_at": lifecycle_text(&draft, "confirmed_at"),
         "errors": errors,
         "quiet": quiet,
@@ -9455,10 +9475,14 @@ mod tests {
         )
         .expect("2307 prints its sheet");
         assert!(
-            printed["path"]
+            printed["preview_key"]
                 .as_str()
-                .expect("a print path")
-                .ends_with("-preview.html")
+                .is_some_and(|key| !key.is_empty()),
+            "the print answer carries the preview key"
+        );
+        assert!(
+            printed["path"].is_null(),
+            "no deleted preview path is returned"
         );
     }
 
@@ -17167,13 +17191,16 @@ mod tests {
             draft.as_object_mut().unwrap().remove(SAMPLE_MARK);
             draft["submitted_dry_run"] = json!(true);
             draft["submitted_via_relay"] = json!(true);
+            draft["confirmation_owner_only"] = json!(true);
             if draft["lifecycle"].is_object() {
                 draft["lifecycle"]["submitted_dry_run"] = json!(true);
                 draft["lifecycle"]["submitted_via_relay"] = json!(true);
+                draft["lifecycle"]["confirmation_owner_only"] = json!(true);
             }
             let id = save(code, &draft)["id"].as_i64().unwrap();
             assert!(!raw_row(id).1.contains("submitted_dry_run"), "{code}");
             assert!(!raw_row(id).1.contains("submitted_via_relay"), "{code}");
+            assert!(!raw_row(id).1.contains("confirmation_owner_only"), "{code}");
             assert_eq!(
                 open_for(TIN, code, 2024, period)["submitted_dry_run"],
                 false,
@@ -17236,6 +17263,36 @@ mod tests {
             assert_eq!(offered(), true, "{code}");
             // A dry run reached nobody: there is nothing to amend.
             assert!(!amend_offered(), "{code}: a dry run is not amended");
+        }
+    }
+
+    #[test]
+    fn open_says_when_the_confirmation_belongs_to_the_tin_owner() {
+        setup();
+        for (code, period) in [("0619E", 6i64), ("1601C", 6), ("2551Q", 2)] {
+            let opened = open_for(TIN, code, 2024, period);
+            let id = store_filed(code, &opened["draft"], "Submitted");
+            assert_eq!(
+                open_for(TIN, code, 2024, period)["confirmation_owner_only"],
+                false,
+                "{code}: an own send"
+            );
+            let (_, raw) = raw_row(id);
+            let mut sent: Value = serde_json::from_str(&raw).unwrap();
+            if sent["lifecycle"].is_object() {
+                sent["lifecycle"]["confirmation_owner_only"] = json!(true);
+            } else {
+                sent["confirmation_owner_only"] = json!(true);
+            }
+            raw_exec(
+                &format!("UPDATE form_drafts SET data_json = ?1 WHERE id = {id}"),
+                &[&serde_json::to_string(&sent).unwrap()],
+            );
+            assert_eq!(
+                open_for(TIN, code, 2024, period)["confirmation_owner_only"],
+                true,
+                "{code}: the worker's file-grant fact reaches the page"
+            );
         }
     }
 
@@ -17383,7 +17440,19 @@ mod tests {
         )
         .unwrap();
         assert!(
-            !std::path::PathBuf::from(printed["path"].as_str().unwrap()).exists(),
+            printed["path"].is_null(),
+            "no deleted preview path is returned"
+        );
+        assert!(
+            printed["preview_key"]
+                .as_str()
+                .is_some_and(|key| !key.is_empty()),
+            "the print answer carries the preview key"
+        );
+        let paths = crate::hooks::take_default_print_preview_paths();
+        assert_eq!(paths.len(), 1, "{paths:?}");
+        assert!(
+            !paths[0].exists(),
             "the preview source is deleted once read"
         );
         let html = captured_preview_html();
@@ -18101,24 +18170,38 @@ mod tests {
                 continue;
             }
             let shown = sample(code);
-            let path = call(
+            let printed = call(
                 "screen_form_print_sample",
                 vec![code.into(), json(shown["draft"].clone()), json(json!({}))],
             )
             .unwrap_or_else(|error| panic!("{code} previews as a sample: {error}"));
-            let path = path["path"].as_str().expect("a preview path");
             assert!(
-                !std::path::Path::new(path).exists(),
-                "{code}: the filled preview is deleted once read: {path}"
+                printed["path"].is_null(),
+                "{code}: no deleted preview path is returned"
+            );
+            assert!(
+                printed["preview_key"]
+                    .as_str()
+                    .is_some_and(|key| !key.is_empty()),
+                "{code}: the print answer carries the preview key"
+            );
+            let paths = crate::hooks::take_default_print_preview_paths();
+            assert_eq!(paths.len(), 1, "{code}: {paths:?}");
+            let path = paths[0].as_path();
+            assert!(
+                !path.exists(),
+                "{code}: the filled preview is deleted once read: {}",
+                path.display()
             );
             assert_eq!(
-                std::path::Path::new(path).parent(),
+                path.parent(),
                 Some(
                     bir_core::platform::data_dir()
                         .join(bir_core::rooms::PREVIEWS_DIR)
                         .as_path()
                 ),
-                "{code}: the preview is in the app's previews folder: {path}"
+                "{code}: the preview is in the app's previews folder: {}",
+                path.display()
             );
             assert_eq!(
                 stored(),

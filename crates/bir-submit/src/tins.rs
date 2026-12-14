@@ -467,6 +467,21 @@ impl AccountTin {
             copy,
         })
     }
+
+    /// Whether this row's send standing comes through a live file grant from
+    /// another owner's approved row. The list reads such a row as approved
+    /// because the grant supplies that standing, so `shared.role` and
+    /// `owned_elsewhere` are the client-visible facts that mark it. An own
+    /// approved row with a grant is not owner-only: this account's feed gets
+    /// its confirmation through the row it owns.
+    pub fn standing_through_file_share(&self) -> bool {
+        self.can_send
+            && self.owned_elsewhere
+            && self
+                .shared
+                .as_ref()
+                .is_some_and(|shared| matches!(shared.role, ShareRole::File))
+    }
 }
 
 impl std::fmt::Debug for AccountTin {
@@ -1055,6 +1070,7 @@ fn add_error(error: ClientError) -> AddTinError {
             status,
             code,
             message,
+            ..
         } => match code.as_str() {
             "bad_tin" => AddTinError::BadTin,
             "name_missing" => AddTinError::NameMissing,
@@ -1157,6 +1173,36 @@ mod tests {
         assert_eq!(parsed.shared.as_ref().unwrap().since, Some(1767220200));
         assert_eq!(parsed.details_version, Some(3));
         assert_eq!(parsed.details_updated_at, Some(1767220300));
+        assert!(parsed.standing_through_file_share());
+    }
+
+    #[test]
+    fn only_a_live_file_grant_is_send_standing_through_a_share() {
+        let row = |shared: serde_json::Value| {
+            AccountTin::parse(&json!({
+                "tin": "12345678900000",
+                "registered_name": "Juan Dela Cruz",
+                "status": "approved",
+                "can_send": true,
+                "shared": shared,
+            }))
+            .unwrap()
+        };
+        let owned = |shared: serde_json::Value| {
+            AccountTin::parse(&json!({
+                "tin": "12345678900000",
+                "registered_name": "Juan Dela Cruz",
+                "status": "approved",
+                "can_send": true,
+                "owned_elsewhere": true,
+                "shared": shared,
+            }))
+            .unwrap()
+        };
+        assert!(owned(json!({"role":"file","since":1})).standing_through_file_share());
+        assert!(!row(json!({"role":"file","since":1})).standing_through_file_share());
+        assert!(!owned(json!({"role":"view","since":1})).standing_through_file_share());
+        assert!(!owned(serde_json::Value::Null).standing_through_file_share());
     }
 
     fn copy_row(copy: Value) -> Value {
@@ -1436,7 +1482,7 @@ mod tests {
     async fn account_tins_reads_today_servers_list() {
         let (url, seen) = fake_server(0, |_, _| {
             ok(
-                json!({"profiles":[{"id":"p1","tin":"000-123-453-00000","registered_name":"X","permissions":["filing.submit"]}]}),
+                json!({"profiles":[{"id":"p1","tin":"000-123-453-00000","registered_name":"X","permissions":["filing.submit"],"confirmation_email":"000123453@buwiz.com"}]}),
             )
         });
         let list = submitter(&url, true).account_tins(60).await.unwrap();
@@ -1445,6 +1491,10 @@ mod tests {
         assert_eq!(row.key, key("000123453"));
         assert_eq!(row.status, TinStatus::Approved);
         assert!(row.can_send);
+        assert_eq!(
+            row.confirmation_email.as_deref(),
+            Some("000123453@buwiz.com")
+        );
         assert!(!list.complete);
         assert!(!list.stale);
         assert_eq!(

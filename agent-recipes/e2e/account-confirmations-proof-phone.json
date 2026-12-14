@@ -1,0 +1,79 @@
+{
+ "v": 1,
+ "name": "e2e-account-confirmations-proof-phone",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "confirmed-line",
+   "op": "wait_until",
+   "target": "return-1-account-confirmation-line",
+   "timeout_ms": 20000,
+   "screenshot": true
+  },
+  {
+   "id": "scroll-unmatched",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 650,
+   "needs": [
+    "confirmed-line"
+   ]
+  },
+  {
+   "id": "unmatched-line",
+   "op": "wait_until",
+   "target": "account-confirmation-018c2f7e-1000-7000-8000-000000000002-line",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "scroll-unmatched"
+   ]
+  },
+  {
+   "id": "shared-line",
+   "op": "wait_until",
+   "target": "account-confirmation-018c2f7e-1000-7000-8000-000000000003-line",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "unmatched-line"
+   ]
+  },
+  {
+   "id": "back-top",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": -650,
+   "needs": [
+    "shared-line"
+   ]
+  },
+  {
+   "id": "open-raw",
+   "op": "click",
+   "target": "return-1-open-confirmation",
+   "needs": [
+    "back-top"
+   ]
+  },
+  {
+   "id": "raw-native",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": [
+    "open-raw"
+   ]
+  },
+  {
+   "id": "raw-hold",
+   "op": "wait",
+   "timeout_ms": 900,
+   "needs": [
+    "raw-native"
+   ]
+  }
+ ]
+}
