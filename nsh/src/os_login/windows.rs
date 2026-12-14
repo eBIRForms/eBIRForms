@@ -159,11 +159,16 @@ pub(crate) fn install_session_watch_on_main_thread() {
 
 /// One counted transition. The first read is the baseline, as `screenLockLocks` answers on the TypeScript side.
 fn screen_lock_count_step(count: u64, before: Option<bool>, locked: bool) -> (u64, bool) {
-    (count + u64::from(before.is_some_and(|was| was != locked)), locked)
+    (
+        count + u64::from(before.is_some_and(|was| was != locked)),
+        locked,
+    )
 }
 
+#[cfg(windows)]
 static SCREEN_LOCK_STATE: std::sync::Mutex<(Option<bool>, u64)> = std::sync::Mutex::new((None, 0));
 
+#[cfg(windows)]
 fn note_screen_lock_query(locked: bool) -> u64 {
     let mut state = SCREEN_LOCK_STATE
         .lock()
@@ -177,6 +182,7 @@ fn screen_lock_event_step(count: u64, locked: bool) -> (u64, bool) {
     (count + 1, locked)
 }
 
+#[cfg(windows)]
 fn note_screen_lock_event(locked: bool) -> u64 {
     let mut state = SCREEN_LOCK_STATE
         .lock()
@@ -186,6 +192,7 @@ fn note_screen_lock_event(locked: bool) -> u64 {
     count
 }
 
+#[cfg(windows)]
 fn current_screen_lock_count() -> u64 {
     SCREEN_LOCK_STATE
         .lock()
@@ -221,8 +228,8 @@ mod os {
         GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible, KillTimer, SetTimer,
         WM_NCDESTROY, WM_WTSSESSION_CHANGE,
     };
-    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicUsize, Ordering};
     use ::windows::core::{BOOL, HSTRING, PWSTR, factory};
+    use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicUsize, Ordering};
     use windows_future::IAsyncOperation;
 
     use super::{
@@ -318,7 +325,8 @@ mod os {
             let outcome = try_install(crate::os_login::APP_WINDOW_TITLE);
             if outcome != WatchInstall::OnTheWindow {
                 let failures = SESSION_WATCH_FAILURES.fetch_add(1, Ordering::SeqCst) + 1;
-                if super::silence_warn_due(failures) && !SESSION_WATCH_WARNED.swap(true, Ordering::SeqCst)
+                if super::silence_warn_due(failures)
+                    && !SESSION_WATCH_WARNED.swap(true, Ordering::SeqCst)
                 {
                     let reason = match outcome {
                         WatchInstall::NoWindow => "there is no eBIRForms window yet",

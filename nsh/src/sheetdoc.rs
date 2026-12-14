@@ -540,10 +540,10 @@ fn sheet_css(html: &str) -> SheetCss {
                 for (k, v) in decls {
                     css.page_fit.insert(k, v);
                 }
-            } else if selector.contains("data-overflow-of") {
-                if let Some(inset) = decls.get("inset") {
-                    css.overflow_inset = Some(parse_box(inset));
-                }
+            } else if selector.contains("data-overflow-of")
+                && let Some(inset) = decls.get("inset")
+            {
+                css.overflow_inset = Some(parse_box(inset));
             }
         }
     }
@@ -729,7 +729,7 @@ fn current_page(stack: &[Frame]) -> usize {
     stack.iter().rev().find(|f| f.kind == Kind::Page).map(|f| f.page).unwrap_or(0)
 }
 
-fn page_mut<'a>(doc: &'a mut SheetDoc, sheet: usize, page: usize) -> Option<&'a mut FormPage> {
+fn page_mut(doc: &mut SheetDoc, sheet: usize, page: usize) -> Option<&mut FormPage> {
     doc.sheets.get_mut(sheet)?.pages.get_mut(page)
 }
 
@@ -1012,10 +1012,10 @@ fn push_cell_chrome(
     if w <= 0.0 || h <= 0.0 {
         return;
     }
-    if let Some(bg) = style.get("background").map(|s| s.trim()) {
-        if bg.starts_with('#') && !bg.contains(char::is_whitespace) {
-            rules.push(solid_rect(x, y, w, h, bg.to_owned()));
-        }
+    if let Some(bg) = style.get("background").map(|s| s.trim())
+        && bg.starts_with('#') && !bg.contains(char::is_whitespace)
+    {
+        rules.push(solid_rect(x, y, w, h, bg.to_owned()));
     }
     if let Some(bs) = style.get("box-shadow").map(|s| s.trim()) {
         let tokens: Vec<&str> = bs.split_whitespace().collect();
@@ -1120,16 +1120,15 @@ fn open_span(stack: &mut Vec<Frame>, list: &[(String, String)]) {
             if cell.is_fillable {
                 if cell.stamped_writer_key.is_empty()
                     && let Some(name) = attr(list, "data-name")
+                    && !name.is_empty() && name != id && !looks_like_cell_id(name)
                 {
-                    if !name.is_empty() && name != id && !looks_like_cell_id(name) {
-                        cell.stamped_writer_key = name.to_owned();
-                    }
+                    cell.stamped_writer_key = name.to_owned();
                 }
                 if !in_slot {
-                    if cell.cell_kind == "label" && cell.label_inset.is_none() {
-                        if let Some(inset) = style.get("inset") {
-                            cell.label_inset = Some(parse_box(inset));
-                        }
+                    if cell.cell_kind == "label" && cell.label_inset.is_none()
+                        && let Some(inset) = style.get("inset")
+                    {
+                        cell.label_inset = Some(parse_box(inset));
                     }
                     if !cell.rule6_of.is_empty() {
                         let sx = style.get("left").map(|v| pt(v)).unwrap_or(0.0);
@@ -1243,11 +1242,13 @@ fn close_cell(doc: &mut SheetDoc, writers: &BTreeMap<String, String>, frame: Fra
     } else {
         frame.id.clone()
     };
-    let (x, y, w, h) = if !frame.rule6_of.is_empty() && frame.band_box.is_some() {
-        let (bx, by, bw, bh) = frame.band_box.unwrap();
+    let (x, y, w, h) = if !frame.rule6_of.is_empty()
+        && let Some((bx, by, bw, bh)) = frame.band_box
+    {
         (frame.bx + bx, frame.by + by, bw, bh)
-    } else if frame.cell_kind == "label" && frame.label_inset.is_some() {
-        let [t, r, b, l] = frame.label_inset.unwrap();
+    } else if frame.cell_kind == "label"
+        && let Some([t, r, b, l]) = frame.label_inset
+    {
         (
             frame.bx + l,
             frame.by + t,
@@ -1262,17 +1263,17 @@ fn close_cell(doc: &mut SheetDoc, writers: &BTreeMap<String, String>, frame: Fra
     } else {
         writers.get(&cell_id).cloned().unwrap_or_default()
     };
-    if w > 0.0 && h > 0.0 && !cell_id.is_empty() {
-        if let Some(form) = page_mut(doc, frame.sheet, frame.page) {
-            form.cells.push(CellBox {
-                id: cell_id,
-                writer_key,
-                x,
-                y,
-                w,
-                h,
-            });
-        }
+    if w > 0.0 && h > 0.0 && !cell_id.is_empty()
+        && let Some(form) = page_mut(doc, frame.sheet, frame.page)
+    {
+        form.cells.push(CellBox {
+            id: cell_id,
+            writer_key,
+            x,
+            y,
+            w,
+            h,
+        });
     }
 }
 
@@ -1345,15 +1346,15 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     let (mut bx, mut by, mut bw, mut bh) = box_of(stack, anchor);
     let has_explicit_w = frame.style.get("width").is_some_and(|v| !v.contains('%'));
     let has_explicit_h = frame.style.get("height").is_some_and(|v| !v.contains('%'));
-    if has_explicit_w {
-        if let Some(w) = frame.style.get("width").map(|v| pt(v)).filter(|v| *v > 0.0) {
-            bw = w;
-        }
+    if has_explicit_w
+        && let Some(w) = frame.style.get("width").map(|v| pt(v)).filter(|v| *v > 0.0)
+    {
+        bw = w;
     }
-    if has_explicit_h {
-        if let Some(h) = frame.style.get("height").map(|v| pt(v)).filter(|v| *v > 0.0) {
-            bh = h;
-        }
+    if has_explicit_h
+        && let Some(h) = frame.style.get("height").map(|v| pt(v)).filter(|v| *v > 0.0)
+    {
+        bh = h;
     }
     let inset = if frame.overflow && !has_explicit_w {
         css.overflow_inset.unwrap_or([0.75, 1.0, 0.75, 1.0])

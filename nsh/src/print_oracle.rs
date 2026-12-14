@@ -21,9 +21,15 @@ const SAMPLE_DIR: &str = concat!(
     "/../crates/bir-core/tests/sample-payloads"
 );
 const EXPECTED_FORM_COUNT: usize = 44;
-const ORACLE_WIDTH_PT: f64 = 594.75;
-const ORACLE_HEIGHT_PT: f64 = 841.5;
+// Print's paper is exact A4: PDFKit's print operation uses the same constants as the native sheet.
+// The WK capture rectangle is fractional CSS geometry, not a floored whole-pixel clip.
+const ORACLE_WIDTH_PT: f64 = bir_app_api::print_sheet::PAPER_WIDTH_PT as f64;
+const ORACLE_HEIGHT_PT: f64 = bir_app_api::print_sheet::PAPER_HEIGHT_PT as f64;
 const PAGE_TOLERANCE_PT: f64 = 0.05;
+// Bitmaps need integer dimensions. The pin rasterizes exact-A4 pages into the smallest whole
+// CSS-pixel grid that covers the page, so container metadata and producer timestamps cannot affect it.
+const RASTER_WIDTH_PX: usize = 794;
+const RASTER_HEIGHT_PX: usize = 1123;
 
 /// One print oracle input. Filled samples use their payload stem; blank samples use the print slug.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +42,10 @@ pub struct OracleSample {
     pub slug: String,
     /// The print writer keys and values.
     pub fields: BTreeMap<String, String>,
+    /// The sample tax year used to build its draft.
+    pub year: u16,
+    /// The sample filing period used to build its draft.
+    pub period: u8,
 }
 
 /// What the WKWebView capture of one sample proved.
@@ -53,8 +63,14 @@ pub struct OracleArtifact {
     pub html_file: String,
     /// SHA-256 of the exact HTML handed to WKWebView.
     pub html_sha256: String,
-    /// SHA-256 of the captured PDF.
+    /// SHA-256 of the captured PDF. WebKit does not make this byte-stable across identical captures.
     pub pdf_sha256: String,
+    /// SHA-256 of the pages rasterized onto the fixed CSS-pixel grid; this is the enforceable PDF pin.
+    pub normalized_raster_sha256: String,
+    /// Normalized raster width in pixels.
+    pub raster_width_px: usize,
+    /// Normalized raster height in pixels.
+    pub raster_height_px: usize,
     /// Captured pages.
     pub pages: usize,
     /// First-page width in PDF points.
@@ -65,7 +81,7 @@ pub struct OracleArtifact {
     pub pdf_bytes: u64,
     /// Drawing instructions in all pages.
     pub content_bytes: u32,
-    /// Nonempty visible input values of at least three characters in the filled HTML.
+    /// Nonempty visible input values, short ones included, in the filled HTML.
     pub text_values: Vec<String>,
     /// Count of `text_values`.
     pub text_values_total: usize,
@@ -86,7 +102,9 @@ pub struct OracleValidation {
     pub height_pt: f64,
     /// Drawing instructions in all pages.
     pub content_bytes: u32,
-    /// Nonempty visible input values of at least three characters in the filled HTML.
+    /// SHA-256 of the pages rasterized onto the fixed CSS-pixel grid.
+    pub normalized_raster_sha256: String,
+    /// Nonempty visible input values, short ones included, in the filled HTML.
     pub text_values: Vec<String>,
     /// Count of `text_values`.
     pub text_values_total: usize,
@@ -118,12 +136,18 @@ pub fn samples() -> Result<Vec<OracleSample>, String> {
             .to_owned();
         let xml = std::fs::read_to_string(entry.path())
             .map_err(|error| format!("Cannot read {}: {error}", entry.path().display()))?;
-        samples.push(OracleSample {
+        let mut sample = OracleSample {
             stem: stem.to_owned(),
             form_code,
             slug,
             fields: parse_official_xml(&xml),
-        });
+            year: 2025,
+            period: 1,
+        };
+        let (year, period) = sample_year_period(&sample);
+        sample.year = year;
+        sample.period = period;
+        samples.push(sample);
     }
     samples.push(sample_2307());
     samples.sort_by(|left, right| left.stem.cmp(&right.stem));
@@ -147,7 +171,9 @@ pub fn samples() -> Result<Vec<OracleSample>, String> {
 pub fn blank_samples() -> Result<Vec<OracleSample>, String> {
     let mut slugs = BTreeMap::new();
     for sample in samples()? {
-        slugs.entry(sample.form_code).or_insert(sample.slug);
+        slugs
+            .entry(sample.form_code)
+            .or_insert((sample.slug, sample.year, sample.period));
     }
     if slugs.len() != EXPECTED_FORM_COUNT {
         return Err(format!(
@@ -157,52 +183,15 @@ pub fn blank_samples() -> Result<Vec<OracleSample>, String> {
     }
     Ok(slugs
         .into_iter()
-        .map(|(form_code, slug)| OracleSample {
+        .map(|(form_code, (slug, year, period))| OracleSample {
             stem: slug.clone(),
             form_code,
             slug,
             fields: BTreeMap::new(),
+            year,
+            period,
         })
         .collect())
-}
-
-/// Today's filled print HTML, before and after the static-print transform.
-#[derive(Debug, Clone, PartialEq)]
-pub struct OracleHtml {
-    /// The filled editable document: input values before staticize turns them into spans.
-    pub editable: String,
-    /// The exact static HTML today's hidden web view receives.
-    pub static_html: String,
-}
-
-/// Today's filled print HTML, before and after the static-print transform.
-pub fn filled_html_parts(sample: &OracleSample) -> Result<OracleHtml, String> {
-    let filled = bir_print::frozen_html::filled_document(&sample.slug, &sample.fields)
-        .map_err(|error| format!("{} does not fill: {error}", sample.stem))?;
-    let prepared = bir_app_api::print_sheet::prepare_html_for(&sample.slug, &filled, true);
-    let static_html = bir_app_api::static_html::staticize(&prepared);
-    Ok(OracleHtml {
-        editable: prepared,
-        static_html,
-    })
-}
-
-/// The exact static HTML today's hidden web view receives for `sample`.
-pub fn filled_html(sample: &OracleSample) -> Result<String, String> {
-    filled_html_parts(sample).map(|html| html.static_html)
-}
-
-/// Today's print HTML for the empty form, before and after the static-print transform.
-pub fn blank_html_parts(sample: &OracleSample) -> Result<OracleHtml, String> {
-    let empty = BTreeMap::new();
-    let filled = bir_print::frozen_html::filled_document(&sample.slug, &empty)
-        .map_err(|error| format!("{} does not build blank: {error}", sample.stem))?;
-    let prepared = bir_app_api::print_sheet::prepare_html_for(&sample.slug, &filled, true);
-    let static_html = bir_app_api::static_html::staticize(&prepared);
-    Ok(OracleHtml {
-        editable: prepared,
-        static_html,
-    })
 }
 
 /// Capture `html` through the same hidden WKWebView production printing uses.
@@ -215,6 +204,115 @@ pub fn capture_pdf(html: &str) -> Result<Vec<u8>, String> {
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 pub fn capture_pdf(_html: &str) -> Result<Vec<u8>, String> {
     Err("The WKWebView print oracle runs on macOS or iOS only.".to_owned())
+}
+
+/// Rasterize every PDF page onto the fixed CSS-pixel print grid and hash the RGBA bytes. The PDF
+/// container hash is informational only: WKWebView changes timestamps/ids between byte-identical captures.
+#[cfg(target_os = "macos")]
+fn normalized_raster_hash(path: &Path) -> Result<String, String> {
+    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+    use objc2_foundation::{NSString, NSURL};
+    use std::ffi::c_void;
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGPDFDocumentCreateWithURL(url: *mut c_void) -> *mut c_void;
+        fn CGPDFDocumentGetNumberOfPages(document: *mut c_void) -> usize;
+        fn CGPDFDocumentGetPage(document: *mut c_void, page: usize) -> *mut c_void;
+        fn CGPDFPageGetBoxRect(page: *mut c_void, box_type: i32) -> CGRect;
+        fn CGColorSpaceCreateDeviceRGB() -> *mut c_void;
+        fn CGBitmapContextCreate(
+            data: *mut c_void,
+            width: usize,
+            height: usize,
+            bits_per_component: usize,
+            bytes_per_row: usize,
+            color_space: *mut c_void,
+            bitmap_info: u32,
+        ) -> *mut c_void;
+        fn CGContextSetRGBFillColor(
+            context: *mut c_void,
+            red: f64,
+            green: f64,
+            blue: f64,
+            alpha: f64,
+        );
+        fn CGContextFillRect(context: *mut c_void, rect: CGRect);
+        fn CGContextScaleCTM(context: *mut c_void, sx: f64, sy: f64);
+        fn CGContextDrawPDFPage(context: *mut c_void, page: *mut c_void);
+        fn CGContextFlush(context: *mut c_void);
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(object: *mut c_void);
+    }
+
+    let path = path.display().to_string();
+    // SAFETY: CoreGraphics' documented C API. The NSURL outlives document creation; Core
+    // Foundation objects returned by Create functions are released exactly once. Each bitmap
+    // context writes only inside its owned RGBA buffer and is flushed before that buffer is hashed.
+    unsafe {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(&path));
+        let document = CGPDFDocumentCreateWithURL((&*url as *const NSURL).cast_mut().cast());
+        if document.is_null() {
+            return Err(format!("CoreGraphics cannot open the oracle PDF {path}"));
+        }
+        let color_space = CGColorSpaceCreateDeviceRGB();
+        if color_space.is_null() {
+            CFRelease(document);
+            return Err("CoreGraphics has no device RGB color space".to_owned());
+        }
+        let pages = CGPDFDocumentGetNumberOfPages(document);
+        let mut digest = Sha256::new();
+        for page_number in 1..=pages {
+            let page = CGPDFDocumentGetPage(document, page_number);
+            if page.is_null() {
+                CFRelease(color_space);
+                CFRelease(document);
+                return Err(format!("CoreGraphics cannot read PDF page {page_number}"));
+            }
+            let media = CGPDFPageGetBoxRect(page, 0);
+            let width = RASTER_WIDTH_PX;
+            let height = RASTER_HEIGHT_PX;
+            let mut rgba = vec![0u8; width * height * 4];
+            // kCGImageAlphaPremultipliedLast. The byte order is fixed by this bitmap, not by PDF metadata.
+            let context = CGBitmapContextCreate(
+                rgba.as_mut_ptr().cast(),
+                width,
+                height,
+                8,
+                width * 4,
+                color_space,
+                1,
+            );
+            if context.is_null() {
+                CFRelease(color_space);
+                CFRelease(document);
+                return Err("CoreGraphics cannot create the normalized raster context".to_owned());
+            }
+            CGContextSetRGBFillColor(context, 1.0, 1.0, 1.0, 1.0);
+            CGContextFillRect(
+                context,
+                CGRect::new(
+                    CGPoint::new(0.0, 0.0),
+                    CGSize::new(width as f64, height as f64),
+                ),
+            );
+            CGContextScaleCTM(
+                context,
+                width as f64 / media.size.width,
+                height as f64 / media.size.height,
+            );
+            CGContextDrawPDFPage(context, page);
+            CGContextFlush(context);
+            digest.update(&rgba);
+            CFRelease(context);
+        }
+        CFRelease(color_space);
+        CFRelease(document);
+        let digest = digest.finalize();
+        Ok(digest.iter().map(|byte| format!("{byte:02x}")).collect())
+    }
 }
 
 /// Validate the captured PDF against the filled HTML and the values visible in it.
@@ -278,14 +376,11 @@ fn validate_oracle_pdf_inner(
     if probe.content_bytes == 0 {
         return Err("The oracle PDF has blank pages".to_owned());
     }
+    let normalized_raster_sha256 = normalized_raster_hash(path)?;
     let text = crate::print::pdf_text_for_oracle(path);
     let values = visible_values(values_html);
     let compact_text = compact(&text);
-    let missing: Vec<String> = values
-        .iter()
-        .filter(|value| !compact_text.contains(&compact(value)))
-        .cloned()
-        .collect();
+    let (checked, missing) = split_carried_values(&values, &compact_text)?;
     if values.is_empty() {
         if require_values {
             return Err("The filled oracle HTML has no visible values to check".to_owned());
@@ -295,7 +390,6 @@ fn validate_oracle_pdf_inner(
             "PDFKit's text extraction carries none of the visible oracle values".to_owned(),
         );
     }
-    let checked = values.len() - missing.len();
     let total = values.len();
     let (width_pt, height_pt) = sizes
         .first()
@@ -306,6 +400,7 @@ fn validate_oracle_pdf_inner(
         width_pt,
         height_pt,
         content_bytes: probe.content_bytes,
+        normalized_raster_sha256,
         text_values: values,
         text_values_total: total,
         text_values_checked: checked,
@@ -350,6 +445,9 @@ pub fn artifact(
         html_file: format!("{}.html", sample.stem),
         html_sha256: sha256_hex(html.as_bytes()),
         pdf_sha256: sha256_hex(pdf),
+        normalized_raster_sha256: validation.normalized_raster_sha256.clone(),
+        raster_width_px: RASTER_WIDTH_PX,
+        raster_height_px: RASTER_HEIGHT_PX,
         pages: validation.pages,
         width_pt: validation.width_pt,
         height_pt: validation.height_pt,
@@ -369,7 +467,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn sheet_count(html: &str) -> usize {
-    html.matches("<div class=\"sheet").count()
+    html.matches("<div class=\"sheet\"").count()
 }
 
 fn page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64, usize)>, String> {
@@ -399,6 +497,32 @@ fn page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64, usize)>, String> {
         .collect()
 }
 
+/// Split exact carried values from PDFKit extraction misses. A value that appears only with different
+/// casing is a real print mismatch, not an extraction gap: it must fail even though extraction itself
+/// cannot reliably carry every comb glyph in order.
+fn split_carried_values(
+    values: &[String],
+    compact_text: &str,
+) -> Result<(usize, Vec<String>), String> {
+    let folded_text = compact_text.to_lowercase();
+    let mut checked = 0;
+    let mut missing = Vec::new();
+    for value in values {
+        let exact = compact(value);
+        if compact_text.contains(&exact) {
+            checked += 1;
+        } else if folded_text.contains(&exact.to_lowercase()) {
+            return Err(
+                "PDFKit's text extraction carries a visible oracle value only in a different case"
+                    .to_owned(),
+            );
+        } else {
+            missing.push(value.clone());
+        }
+    }
+    Ok((checked, missing))
+}
+
 fn visible_values(html: &str) -> Vec<String> {
     let mut values = BTreeSet::new();
     let mut slots: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
@@ -416,13 +540,13 @@ fn visible_values(html: &str) -> Vec<String> {
                 .or_else(|| attribute(tag, "id"))
                 .unwrap_or_default();
             slots.entry(name).or_default().insert(slot, value);
-        } else if value.trim().chars().count() >= 3 {
+        } else if !value.trim().is_empty() {
             values.insert(value);
         }
     }
     for chars in slots.values() {
         let value: String = chars.values().map(String::as_str).collect();
-        if value.trim().chars().count() >= 3 {
+        if !value.trim().is_empty() {
             values.insert(value);
         }
     }
@@ -437,10 +561,8 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
 }
 
 fn compact(text: &str) -> String {
-    text.chars()
-        .filter(|ch| !ch.is_whitespace())
-        .flat_map(char::to_uppercase)
-        .collect()
+    // Extraction differs in whitespace, never in case: the oracle compares the exact printed value.
+    text.chars().filter(|ch| !ch.is_whitespace()).collect()
 }
 
 fn decode_entities(text: &str) -> String {
@@ -509,31 +631,7 @@ fn parse_official_xml(xml: &str) -> BTreeMap<String, String> {
 }
 
 fn js_unescape_official(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = String::with_capacity(text.len());
-    let mut at = 0usize;
-    while at < bytes.len() {
-        if bytes[at] == b'%' {
-            if at + 5 < bytes.len()
-                && bytes[at + 1] == b'u'
-                && let Ok(code) = u32::from_str_radix(&text[at + 2..at + 6], 16)
-                && let Some(ch) = char::from_u32(code)
-            {
-                out.push(ch);
-                at += 6;
-                continue;
-            } else if at + 2 < bytes.len()
-                && let Ok(byte) = u8::from_str_radix(&text[at + 1..at + 3], 16)
-            {
-                out.push(byte as char);
-                at += 3;
-                continue;
-            }
-        }
-        out.push(bytes[at] as char);
-        at += 1;
-    }
-    out
+    bir_core::official_xml::js_unescape(text).unwrap_or_else(|| text.to_owned())
 }
 
 fn dummy_profile(form_code: &str, taxpayer_type: &str) -> bir_core::profile::TaxpayerProfile {
@@ -575,6 +673,9 @@ fn sample_taxpayer_type(form_code: &str) -> &'static str {
 }
 
 fn sample_year_period(sample: &OracleSample) -> (u16, u8) {
+    if sample.year != 2025 || sample.period != 1 {
+        return (sample.year, sample.period);
+    }
     let suffix = sample
         .stem
         .split_once('-')
@@ -630,8 +731,45 @@ fn sample_year_period(sample: &OracleSample) -> (u16, u8) {
     if annual {
         return (year, 0);
     }
-    let month = digits[..2].parse::<u8>().unwrap_or(1).clamp(1, 12);
+    let month = digits
+        .get(..2)
+        .and_then(|month| month.parse::<u8>().ok())
+        .unwrap_or(1)
+        .clamp(1, 12);
     (year, month)
+}
+
+/// Today's Print-button document for a blank return of one form: the fresh draft production opens,
+/// then `print_map` (including its official zero defaults) and `preview_document_parts`.
+pub fn blank_print_document(
+    db: &bir_core::db::Database,
+    sample: &OracleSample,
+) -> Result<bir_app_api::screen_form_module::OfficialPrintDocument, String> {
+    let kind = bir_core::forms::agent::AgentFormKind::from_code(&sample.form_code)
+        .ok_or_else(|| format!("{} names unknown form {}", sample.stem, sample.form_code))?;
+    let profile = dummy_profile(&sample.form_code, sample_taxpayer_type(&sample.form_code));
+    let draft = bir_app_api::screen_form_module::load_draft(
+        db,
+        kind,
+        &profile,
+        sample.year,
+        sample.period,
+        true,
+        None,
+    )?;
+    bir_app_api::screen_form_module::print_document_for_draft(
+        db,
+        kind,
+        &draft,
+        bir_app_api::screen_form_module::OfficialPrintImportReport {
+            importer: "blank profile draft".to_string(),
+            applied_keys: Vec::new(),
+            skipped_keys: BTreeMap::new(),
+            refused_keys: BTreeMap::new(),
+            normalized_enrollment_metadata: false,
+            importer_error: None,
+        },
+    )
 }
 
 /// Today's real Print-button document for one oracle sample.
@@ -663,6 +801,44 @@ pub fn real_print_document(
     let profile = dummy_profile(&sample.form_code, sample_taxpayer_type(&sample.form_code));
     let (year, period) = sample_year_period(sample);
     bir_app_api::screen_form_module::official_print_document(db, kind, &profile, year, period, &xml)
+}
+
+/// The v2 print document of the sample as a dry-run test send. Production decides the warning in
+/// `print_map` from the stored lifecycle facts; this mutates those facts before the same print call.
+pub fn test_send_print_document(
+    db: &bir_core::db::Database,
+    sample: &OracleSample,
+) -> Result<bir_app_api::screen_form_module::OfficialPrintDocument, String> {
+    let kind = bir_core::forms::agent::AgentFormKind::from_code(&sample.form_code)
+        .ok_or_else(|| format!("{} names unknown form {}", sample.stem, sample.form_code))?;
+    let base = real_print_document(db, sample)?;
+    let mut draft = base.draft.clone();
+    let lifecycle = if draft["lifecycle"].is_object() {
+        &mut draft["lifecycle"]
+    } else {
+        &mut draft
+    };
+    lifecycle["status"] = serde_json::json!("Submitted");
+    lifecycle["submitted_dry_run"] = serde_json::json!(true);
+    bir_app_api::screen_form_module::print_document_for_draft(db, kind, &draft, base.import)
+}
+
+/// The v2 print document of the sample with `held_keys` blank, as a Form library sample prints them.
+pub fn held_box_sample_print_document(
+    db: &bir_core::db::Database,
+    sample: &OracleSample,
+    held_keys: &[String],
+) -> Result<bir_app_api::screen_form_module::OfficialPrintDocument, String> {
+    let kind = bir_core::forms::agent::AgentFormKind::from_code(&sample.form_code)
+        .ok_or_else(|| format!("{} names unknown form {}", sample.stem, sample.form_code))?;
+    let base = real_print_document(db, sample)?;
+    bir_app_api::screen_form_module::print_document_for_sample_draft(
+        db,
+        kind,
+        &base.draft,
+        held_keys,
+        base.import,
+    )
 }
 
 fn draft_2307() -> bir_core::forms::form_2307::Form2307Draft {
@@ -719,6 +895,8 @@ fn sample_2307() -> OracleSample {
             .expect("2307 has a print slug")
             .to_owned(),
         fields: draft.to_print_field_map(),
+        year: 2025,
+        period: 1,
     }
 }
 
@@ -727,41 +905,46 @@ mod tests {
     use super::*;
 
     #[test]
-    fn official_samples_cover_every_form_and_fill_static_html() {
+    fn official_samples_cover_every_form() {
         let samples = samples().expect("samples");
         assert_eq!(samples.len(), 80);
-        for sample in &samples {
-            let html = filled_html(sample).unwrap_or_else(|error| {
-                panic!("{} must fill the frozen HTML: {error}", sample.stem)
-            });
-            assert!(sheet_count(&html) > 0, "{} has no sheets", sample.stem);
-            if sample.stem == "2551Q-122025Q1" {
-                let documents = filled_html_parts(sample).expect("2551Q fills");
-                assert!(
-                    !visible_values(&documents.editable).is_empty(),
-                    "2551Q editable HTML has no visible values"
-                );
-            }
-        }
+        let forms: BTreeSet<&str> = samples
+            .iter()
+            .map(|sample| sample.form_code.as_str())
+            .collect();
+        assert_eq!(forms.len(), 44);
+        assert!(samples.iter().all(|sample| !sample.fields.is_empty()));
     }
 
     #[test]
-    fn blank_samples_cover_every_form_once_and_build_static_html() {
+    fn blank_v2_documents_use_the_print_map_and_zero_defaults() {
+        let db = bir_core::db::Database::open_ephemeral().expect("scratch database");
         let samples = blank_samples().expect("blank samples");
         assert_eq!(samples.len(), 44);
         let slugs: BTreeSet<&str> = samples.iter().map(|sample| sample.slug.as_str()).collect();
         assert_eq!(slugs.len(), 44);
         assert!(samples.iter().all(|sample| sample.fields.is_empty()));
-        for sample in &samples {
-            let html = blank_html_parts(sample).unwrap_or_else(|error| {
-                panic!("{} must build the blank frozen HTML: {error}", sample.stem)
-            });
-            assert!(
-                sheet_count(&html.static_html) > 0,
-                "{} has no sheets",
-                sample.stem
-            );
-        }
+        let sample = samples
+            .iter()
+            .find(|sample| sample.stem == "2551q-2018")
+            .expect("2551Q blank sample");
+        let document = blank_print_document(&db, sample).expect("2551Q blank print document");
+        assert_eq!(
+            document.writer,
+            "screen_form_module::print_map + bir_module::preview_document"
+        );
+        assert!(sheet_count(&document.html) > 0);
+        assert!(
+            document
+                .fields
+                .values()
+                .any(|value| matches!(value.as_str(), "0" | "0.00")),
+            "print_map must apply at least one official zero default on a blank form"
+        );
+        assert!(
+            !visible_values(&document.editable_html).is_empty(),
+            "the blank profile draft still prints visible profile and zero-default values"
+        );
     }
 
     #[test]
@@ -799,9 +982,94 @@ mod tests {
     }
 
     #[test]
+    fn v2_covers_test_send_and_held_box_sample_printing() {
+        let db = bir_core::db::Database::open_ephemeral().expect("scratch database");
+        let samples = samples().expect("samples");
+        let sample = samples
+            .iter()
+            .find(|sample| sample.stem == "1601C-062025")
+            .expect("1601C sample");
+
+        let test_send = test_send_print_document(&db, sample).expect("test-send print document");
+        assert!(test_send.test_send);
+        assert!(
+            test_send
+                .html
+                .contains("Test send: not filed. Nothing reached the BIR."),
+            "the v2 document carries the dry-run test-send sheet marking"
+        );
+
+        let base = real_print_document(&db, sample).expect("1601C print document");
+        let held = base
+            .fields
+            .iter()
+            .find(|(_, value)| matches!(value.as_str(), "0" | "0.00"))
+            .map(|(key, _)| key.clone())
+            .expect("1601C has an official zero-default printed box");
+        let document = held_box_sample_print_document(&db, sample, std::slice::from_ref(&held))
+            .expect("held-box sample print document");
+        assert_eq!(
+            document.fields.get(&held).map(String::as_str),
+            Some(""),
+            "the v2 sample path clears held boxes after print_map's zero defaults"
+        );
+    }
+
+    #[test]
+    fn oracle_page_size_matches_print_a4() {
+        let width_css = f64::from(bir_app_api::print_sheet::PAPER_WIDTH_PT) * (96.0 / 72.0);
+        let height_css = f64::from(bir_app_api::print_sheet::PAPER_HEIGHT_PT) * (96.0 / 72.0);
+        assert!((width_css - 793.7067).abs() < 0.001);
+        assert!((height_css - 1122.52).abs() < 0.001);
+        assert_eq!(
+            ORACLE_WIDTH_PT,
+            f64::from(bir_app_api::print_sheet::PAPER_WIDTH_PT)
+        );
+        assert_eq!(
+            ORACLE_HEIGHT_PT,
+            f64::from(bir_app_api::print_sheet::PAPER_HEIGHT_PT)
+        );
+        assert_eq!(RASTER_WIDTH_PX, width_css.ceil() as usize);
+        assert_eq!(RASTER_HEIGHT_PX, height_css.ceil() as usize);
+    }
+
+    #[test]
+    fn carried_text_requires_exact_case_but_allows_extraction_gaps() {
+        let values = vec!["Mc".to_owned(), "039".to_owned()];
+        let error = split_carried_values(&values, "mc398")
+            .expect_err("a case-folded carried value is a print mismatch");
+        assert!(error.contains("different case"));
+        assert!(
+            split_carried_values(&["mc".to_owned()], "MC").is_err(),
+            "the case check is symmetric"
+        );
+        assert_eq!(
+            split_carried_values(&values, "Mc398").expect("exact value plus one extraction gap"),
+            (1, vec!["039".to_owned()])
+        );
+    }
+
+    #[test]
+    fn digitless_stems_fall_back_without_panicking() {
+        let sample = OracleSample {
+            stem: "entry-certificate".to_owned(),
+            form_code: "2307".to_owned(),
+            slug: "2307-2018".to_owned(),
+            fields: BTreeMap::new(),
+            year: 2025,
+            period: 1,
+        };
+        assert_eq!(sample_year_period(&sample), (2025, 1));
+    }
+
+    #[test]
     fn input_values_decode_entities() {
-        let html = r#"<input name="a" value="A &amp; B&#10;C"><input name="b" value="">"#;
-        assert_eq!(visible_values(html), vec!["A & B\nC".to_owned()]);
+        let html = r#"<input name="a" value="A &amp; B&#10;C"><input name="b" value=""><input name="short" value="Y"><input name="case" value="Mc">"#;
+        assert_eq!(
+            visible_values(html),
+            vec!["A & B\nC".to_owned(), "Mc".to_owned(), "Y".to_owned()]
+        );
+        assert_eq!(compact("McCase"), "McCase");
     }
 
     #[test]

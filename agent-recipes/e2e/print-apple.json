@@ -38,6 +38,12 @@
    "required": true
   },
   {
+   "name": "print-mac-panel-cancel",
+   "file": "print-mac-panel-cancel.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "print-ios-sheet",
    "ios": "store-ios-06-print.json",
    "required": true

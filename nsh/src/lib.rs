@@ -33,12 +33,12 @@ mod phone_android;
 #[cfg(target_os = "ios")]
 mod phone_ios;
 mod print;
-#[cfg(any(test, target_os = "macos"))]
-pub mod print_oracle;
 #[cfg(target_os = "android")]
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
+#[cfg(feature = "print-oracle")]
+pub mod print_oracle;
 mod sheetdoc;
 #[cfg(any(windows, target_os = "linux"))]
 mod sheets;
@@ -79,6 +79,8 @@ fn native(registry: &mut Registry) {
     // The plug's window control plane: `native()` runs before the host opens any surface, so this is
     // where the platform crate's surface hook is installed (see agent.rs, "Agent remote control").
     agent::install_window_plane();
+    bir_app_api::print_control::register_cancel_print_panel(print::cancel_print_panel);
+    bir_app_api::print_control::register_print_panel_shown(print::print_panel_shown);
     // Desktop hosts register before NSH starts. Android waits for injected System.data_dir and
     // uses in-process configuration rather than changing the environment (see `door::process`).
     #[cfg(not(target_os = "android"))]
@@ -280,7 +282,12 @@ impl Door {
     }
 
     /// Writes a recovery notice beside a test database (`EBIR_TEST_ENV` only), so shell tests read it from disk.
-    pub fn write_recovery_notice(database: String, copy: String, unreadable: bool, system: System) -> Result<(), String> {
+    pub fn write_recovery_notice(
+        database: String,
+        copy: String,
+        unreadable: bool,
+        system: System,
+    ) -> Result<(), String> {
         door::enter(&system.locals)?;
         #[cfg(target_os = "android")]
         door::prepare_android(system.data_dir)?;

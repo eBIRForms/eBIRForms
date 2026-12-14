@@ -2076,6 +2076,36 @@ const INVOKES: &[Invoke] = &[
         }));
         Ok(DispatchResult::json(json!({"queued": true})))
     }),
+    invoke("test.cancel_print_panel", |_, _| {
+        if !bir_core::db::test_environment() {
+            return Err("test.cancel_print_panel exists only in the test environment".into());
+        }
+        let cancelled = crate::print_control::cancel_print_panel();
+        Ok(DispatchResult::json(json!({"cancelled": cancelled})))
+    }),
+    invoke("test.assert_print_panel", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err("test.assert_print_panel exists only in the test environment".into());
+        }
+        let expected = args
+            .get("shown")
+            .and_then(Value::as_bool)
+            .ok_or("test.assert_print_panel requires args.shown as a boolean")?;
+        let mut shown = crate::print_control::print_panel_shown();
+        for _ in 0..50 {
+            if shown == expected {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            shown = crate::print_control::print_panel_shown();
+        }
+        if shown != expected {
+            return Err(format!(
+                "the system print panel shown state is {shown}, expected {expected}"
+            ));
+        }
+        Ok(DispatchResult::json(json!({"shown": shown})))
+    }),
     invoke("test.pause_submission", |_, _| {
         if !bir_core::db::test_environment() {
             return Err("test.pause_submission exists only in the test environment".into());
@@ -2959,6 +2989,8 @@ mod tests {
         ),
         ("sharing.test_state", &["tin", "state"]),
         ("sharing.test_ask", &["tin", "email"]),
+        ("test.cancel_print_panel", &[]),
+        ("test.assert_print_panel", &["shown"]),
         ("test.pause_submission", &[]),
         ("test.restore_hold", &["hold", "claimed", "started"]),
         (

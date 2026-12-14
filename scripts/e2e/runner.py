@@ -3734,6 +3734,10 @@ def sign_in_mock_account(agent, log):
         ("continue", ("click", "gate-continue"), None),
         ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), mock_account_params()["code_1"]),
+        ("set PIN page", ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"), None),
+        ("set PIN", ("type", "set-pin-first", "--stdin", "--no-read-back"), mock_account_params()["owner_pin"]),
+        ("set PIN again", ("type", "set-pin-again", "--stdin", "--no-read-back"), mock_account_params()["owner_pin"]),
+        ("set PIN done", ("click", "set-pin-done"), None),
         ("signed in", ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:

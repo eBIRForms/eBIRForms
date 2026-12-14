@@ -7943,6 +7943,7 @@ fn flattened_lifecycle_for_print(draft: &Value) -> Value {
 }
 
 /// How an official-XML sample became form state for the print oracle.
+#[cfg(feature = "print-oracle")]
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct OfficialPrintImportReport {
     /// `official-xml importer` for a form with a reviewed typed importer, otherwise `screen fill`.
@@ -7960,6 +7961,7 @@ pub struct OfficialPrintImportReport {
 }
 
 /// The exact static print HTML and the print-map inputs that produced it.
+#[cfg(feature = "print-oracle")]
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct OfficialPrintDocument {
     pub html: String,
@@ -7977,6 +7979,7 @@ pub struct OfficialPrintDocument {
 /// The official submit plaintext as BIR's own writer emits it: field IDs are
 /// opaque text, so quirks such as an apostrophe in 1801 schedule keys do not
 /// reject the payload. Values keep JavaScript escape() decoding.
+#[cfg(feature = "print-oracle")]
 fn parse_official_payload_compat(xml: &str) -> Result<BTreeMap<String, String>, String> {
     let mut map = BTreeMap::new();
     let mut rest = xml;
@@ -8003,6 +8006,7 @@ fn parse_official_payload_compat(xml: &str) -> Result<BTreeMap<String, String>, 
     Ok(map)
 }
 
+#[cfg(feature = "print-oracle")]
 fn official_import_value<T: serde::Serialize>(
     result: Result<T, impl std::fmt::Debug>,
     form: &str,
@@ -8012,14 +8016,15 @@ fn official_import_value<T: serde::Serialize>(
         .and_then(|draft| serde_json::to_value(draft).map_err(|error| error.to_string()))
 }
 
+#[cfg(feature = "print-oracle")]
 fn imported_official_draft(kind: AgentFormKind, xml: &str) -> Option<Result<Value, String>> {
     use bir_core::forms::*;
     let mut normalized = None;
-    if let Ok(mut fields) = bir_core::bir_xml::parse_bir_xml_checked(xml) {
-        if fields.get("txtEnroll").is_some_and(|value| value != "Y") {
-            fields.insert("txtEnroll".to_string(), "Y".to_string());
-            normalized = Some(bir_core::bir_xml::generate_bir_xml(&fields));
-        }
+    if let Ok(mut fields) = bir_core::bir_xml::parse_bir_xml_checked(xml)
+        && fields.get("txtEnroll").is_some_and(|value| value != "Y")
+    {
+        fields.insert("txtEnroll".to_string(), "Y".to_string());
+        normalized = Some(bir_core::bir_xml::generate_bir_xml(&fields));
     }
     let xml = normalized.as_deref().unwrap_or(xml);
     let imported = match kind {
@@ -8067,6 +8072,7 @@ fn imported_official_draft(kind: AgentFormKind, xml: &str) -> Option<Result<Valu
 
 /// Upload-only text transforms that cannot be inverted into the typed input.
 /// These forms uppercase the email only for submission; print uses the typed draft value.
+#[cfg(feature = "print-oracle")]
 fn lossy_upload_transform_key(key: &str) -> bool {
     matches!(
         key,
@@ -8074,6 +8080,7 @@ fn lossy_upload_transform_key(key: &str) -> bool {
     )
 }
 
+#[cfg(feature = "print-oracle")]
 fn upload_metadata_key(key: &str) -> bool {
     matches!(
         key,
@@ -8092,6 +8099,7 @@ fn upload_metadata_key(key: &str) -> bool {
 /// Forms with a reviewed typed XML importer use it. The other forms start from the same draft a page
 /// opens, write the payload's user-editable keys through the screen-edit pipeline, compute, then use
 /// `print_map` and `bir_module::preview_document` exactly as printing does.
+#[cfg(feature = "print-oracle")]
 pub fn official_print_document(
     db: &Database,
     kind: AgentFormKind,
@@ -8210,16 +8218,46 @@ pub fn official_print_document(
 }
 
 /// Build the exact static print document for form state already loaded as a draft.
+#[cfg(feature = "print-oracle")]
 pub fn print_document_for_draft(
     db: &Database,
     kind: AgentFormKind,
     draft: &Value,
     import: OfficialPrintImportReport,
 ) -> Result<OfficialPrintDocument, String> {
+    print_document_for_draft_inner(db, kind, draft, &[], import)
+}
+
+/// Build the print document for a Form library sample whose held boxes print blank. The keys are
+/// cleared after `print_map`, exactly where `page_print_map` clears a sample's held boxes.
+#[cfg(feature = "print-oracle")]
+pub fn print_document_for_sample_draft(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+    held_keys: &[String],
+    import: OfficialPrintImportReport,
+) -> Result<OfficialPrintDocument, String> {
+    print_document_for_draft_inner(db, kind, draft, held_keys, import)
+}
+
+#[cfg(feature = "print-oracle")]
+fn print_document_for_draft_inner(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+    held_keys: &[String],
+    import: OfficialPrintImportReport,
+) -> Result<OfficialPrintDocument, String> {
     let slug = crate::bir_module::print_slug_for(kind.form_code())
         .ok_or_else(|| format!("{} has no print sheet", kind.form_code()))?;
-    let (fields, receipt, test_send) =
+    let (mut fields, receipt, test_send) =
         print_map(db, kind, draft).map_err(|error| error.message().to_string())?;
+    for key in held_keys {
+        if let Some(value) = fields.get_mut(key) {
+            value.clear();
+        }
+    }
     let receipt_page = receipt.is_some();
     let (editable_html, html) =
         crate::bir_module::preview_document_parts(slug, &fields, receipt.as_ref(), test_send)

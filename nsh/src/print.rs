@@ -40,9 +40,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(target_os = "ios")]
 use std::sync::{LazyLock, Mutex};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 use bir_app_api::hooks::PreviewProducer;
@@ -61,7 +61,8 @@ pub const UNAVAILABLE: &str = "Print preview is not available on this device.";
 const SHEET: &str = "sheet.html";
 
 #[cfg(target_os = "ios")]
-static NATIVE_SHOWN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+static NATIVE_SHOWN: LazyLock<Mutex<HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
 
 /// Marks this request's system print sheet as up (iOS only).
 #[cfg(target_os = "ios")]
@@ -445,7 +446,8 @@ fn file_stem(title: &str) -> String {
         .map(|c| {
             if matches!(
                 c,
-                '/' | ':' | '\\' | '-' | '\u{2010}'..='\u{2015}' | '\u{2212}' | '\u{fe58}' | '\u{fe63}' | '\u{ff0d}'
+                '/' | ':' | '\\' | '-' | '\u{2010}'
+                    ..='\u{2015}' | '\u{2212}' | '\u{fe58}' | '\u{fe63}' | '\u{ff0d}'
             ) {
                 '-'
             } else {
@@ -1013,16 +1015,29 @@ fn snapshot(key: &str) -> Option<(String, String, PathBuf, String)> {
 )]
 const CSS_PER_PT: f64 = 96.0 / 72.0;
 
-/// The capture rectangle of one sheet in CSS pixels: A4, rounded down to whole pixels as WebKit emits it.
+/// The capture rectangle of one sheet in CSS pixels: exact A4. `NSRect` and PDF geometry are fractional,
+/// so rounding this down would clip the sheet's right and bottom edges and drift a little more on every page.
 #[cfg_attr(
     not(any(test, target_os = "macos", target_os = "ios")),
     allow(dead_code)
 )]
 fn capture_size() -> (f64, f64) {
     (
-        (f64::from(PAPER_WIDTH_PT) * CSS_PER_PT).floor(),
-        (f64::from(PAPER_HEIGHT_PT) * CSS_PER_PT).floor(),
+        f64::from(PAPER_WIDTH_PT) * CSS_PER_PT,
+        f64::from(PAPER_HEIGHT_PT) * CSS_PER_PT,
     )
+}
+
+/// The rectangle handed to `createPDF`: whole CSS pixels at least as large as exact A4. WebKit rounds
+/// fractional output geometry down, so requesting the exact size clips the sheet; the normalizer crops
+/// this slight overshoot back to exact A4.
+#[cfg_attr(
+    not(any(test, target_os = "macos", target_os = "ios")),
+    allow(dead_code)
+)]
+fn capture_rect_size() -> (f64, f64) {
+    let (width, height) = capture_size();
+    (width.ceil(), height.ceil())
 }
 
 /// Pins every sheet to A4 with no screen gaps, so that sheet i starts at i times the paper height and each
@@ -1389,12 +1404,13 @@ fn probe_pdf(path: &Path) -> Result<PdfProbe, String> {
 }
 
 /// `probe_pdf` for the print oracle helper.
+#[cfg(feature = "print-oracle")]
 pub(crate) fn probe_pdf_for_oracle(path: &Path) -> Result<PdfProbe, String> {
     probe_pdf(path)
 }
 
 /// The whole text of the PDF at `path` as PDFKit reads it, for the print oracle helper.
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "print-oracle"))]
 pub(crate) fn pdf_text_for_oracle(path: &Path) -> String {
     mac::pdf_text(path)
 }
@@ -1573,7 +1589,7 @@ fn platform_pdf(_form: &str, html: &str, _root: PathBuf) -> Result<Vec<u8>, Stri
 }
 
 /// The WKWebView PDF of `html`, for the print oracle helper that services the main queue itself.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(all(any(target_os = "macos", target_os = "ios"), feature = "print-oracle"))]
 pub(crate) fn wkwebview_oracle_pdf(html: &str) -> Result<Vec<u8>, String> {
     mac::make_pdf(html)
 }
@@ -2967,7 +2983,7 @@ mod mac {
     use objc2_foundation::{NSPoint, NSRect, NSSize};
 
     use super::{
-        CSS_PER_PT, PAPER_HEIGHT_PT, PAPER_WIDTH_PT, assemble_pdf, capture_size, for_capture,
+        CSS_PER_PT, PAPER_HEIGHT_PT, PAPER_WIDTH_PT, assemble_pdf, capture_rect_size, for_capture,
     };
 
     #[link(name = "WebKit", kind = "framework")]
@@ -3067,7 +3083,7 @@ mod mac {
             }
         }
         let count = eval_number("document.querySelectorAll('.sheet').length")?.max(1.0) as usize;
-        let (capture_width, capture_height) = capture_size();
+        let (capture_width, capture_height) = capture_rect_size();
         let mut pages = Vec::with_capacity(count);
         for index in 0..count {
             let (tx, rx) = mpsc::channel::<Result<Vec<u8>, String>>();
@@ -3086,7 +3102,7 @@ mod mac {
                         };
                         let config: Retained<AnyObject> = msg_send![class, new];
                         let rect = NSRect::new(
-                            NSPoint::new(0.0, (height * index as f64).round()),
+                            NSPoint::new(0.0, height * index as f64),
                             NSSize::new(capture_width, capture_height),
                         );
                         let _: () = msg_send![&config, setRect: rect];
@@ -3228,7 +3244,67 @@ mod mac {
             };
             let _ = tx.send(answer);
         });
-        rx.recv_timeout(Duration::from_secs(10)).unwrap_or(Ok(()))
+        rx.recv_timeout(Duration::from_secs(10))
+            .unwrap_or_else(|_| Err("The print panel did not open.".to_owned()))
+    }
+
+    /// Whether any app window currently carries an attached sheet. The print panel is the only sheet this
+    /// preview flow opens; the probe is registered only in the test environment's agent path.
+    #[cfg(target_os = "macos")]
+    pub(super) fn print_panel_shown() -> bool {
+        let (tx, rx) = mpsc::channel();
+        DispatchQueue::main().exec_async(move || {
+            // SAFETY: AppKit's documented window/sheet API, on the main thread.
+            let shown = unsafe {
+                let mut shown = false;
+                if let Some(app_class) = AnyClass::get(c"NSApplication") {
+                    let app: Retained<AnyObject> = msg_send![app_class, sharedApplication];
+                    let windows: Retained<AnyObject> = msg_send![&app, windows];
+                    let count: usize = msg_send![&windows, count];
+                    for index in 0..count {
+                        let window: Retained<AnyObject> = msg_send![&windows, objectAtIndex: index];
+                        let sheet: Option<Retained<AnyObject>> = msg_send![&window, attachedSheet];
+                        if sheet.is_some() {
+                            shown = true;
+                            break;
+                        }
+                    }
+                }
+                shown
+            };
+            let _ = tx.send(shown);
+        });
+        rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false)
+    }
+
+    /// Ends the system's print sheet as cancelled. The agent cannot reach the sheet's own Cancel button:
+    /// it is AppKit's panel, outside the app's semantic tree.
+    #[cfg(target_os = "macos")]
+    pub(super) fn cancel_print_panel() -> bool {
+        let (tx, rx) = mpsc::channel();
+        DispatchQueue::main().exec_async(move || {
+            // SAFETY: AppKit's documented window/sheet API, on the main thread.
+            let cancelled = unsafe {
+                let mut cancelled = false;
+                if let Some(app_class) = AnyClass::get(c"NSApplication") {
+                    let app: Retained<AnyObject> = msg_send![app_class, sharedApplication];
+                    let windows: Retained<AnyObject> = msg_send![&app, windows];
+                    let count: usize = msg_send![&windows, count];
+                    for index in 0..count {
+                        let window: Retained<AnyObject> = msg_send![&windows, objectAtIndex: index];
+                        let sheet: Option<Retained<AnyObject>> = msg_send![&window, attachedSheet];
+                        if let Some(sheet) = sheet {
+                            // NSModalResponseCancel = 0.
+                            let _: () = msg_send![&window, endSheet: &*sheet, returnCode: 0isize];
+                            cancelled = true;
+                        }
+                    }
+                }
+                cancelled
+            };
+            let _ = tx.send(cancelled);
+        });
+        rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false)
     }
 
     /// The text of the PDF at `path` as PDFKit reads it; empty when it cannot.
@@ -3306,7 +3382,7 @@ fn with_pdf_extension(path: PathBuf) -> PathBuf {
 /// window has: edits are applied as they come, in order).
 async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
     key: &str,
-    render: impl FnOnce(String, String) -> F,
+    render: impl FnOnce(String, String, String) -> F,
 ) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest, String), String> {
     let (html, title, dir, request, form) = STATE
         .with(|state| {
@@ -3321,7 +3397,7 @@ async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
             ))
         })
         .ok_or("The preview is closed.")?;
-    let pdf = render(html, form.clone()).await?;
+    let pdf = render(html, form.clone(), key.to_owned()).await?;
     request.check()?;
     Ok((pdf, title, dir, request, form))
 }
@@ -3330,8 +3406,9 @@ async fn pdf_bytes_of(
     key: &str,
 ) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest, String), String> {
     let print_root = print_work_dir();
-    pdf_with(key, |html, form| async move {
-        blocking(move || platform_pdf(&form, &html, print_root))
+    pdf_with(key, |html, _form, key| async move {
+        // Keep the platform input and spooler job on the preview key main uses, not the bare form code.
+        blocking(move || platform_pdf(&key, &html, print_root))
             .await
             .map_err(|error| error.to_string())?
     })
@@ -3342,20 +3419,18 @@ async fn pdf_bytes_of(
 /// native painter lands, this function is the one place that changes.
 struct PrintPdf {
     path: PathBuf,
-    title: String,
-    form: String,
+    job_name: String,
     request: PreviewRequest,
 }
 
 /// Make the preview's current PDF and write it in its private print-artifact folder.
 async fn pdf_for(key: &str) -> Result<PrintPdf, String> {
-    let (pdf, title, dir, request, form) = pdf_bytes_of(key).await?;
-    let path = write_pdf(&dir, &form, &pdf)
-        .map_err(|error| format!("Could not write the PDF: {error}"))?;
+    let (pdf, _title, dir, request, _form) = pdf_bytes_of(key).await?;
+    let path =
+        write_pdf(&dir, key, &pdf).map_err(|error| format!("Could not write the PDF: {error}"))?;
     Ok(PrintPdf {
         path,
-        title,
-        form,
+        job_name: key.to_owned(),
         request,
     })
 }
@@ -3564,6 +3639,31 @@ impl Print {
     }
 }
 
+/// Cancels the system's print sheet on macOS and answers whether a sheet was ended. Other platforms have no
+/// such sheet here and answer false. Registered for the agent because AppKit's print panel is outside its semantic tree.
+pub(crate) fn cancel_print_panel() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::cancel_print_panel()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// Whether the system's print sheet is up. The panel itself is AppKit's, outside the app's semantic tree.
+pub(crate) fn print_panel_shown() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::print_panel_shown()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 /// [`Print::print`]'s work.
 async fn print_now(key: String) -> Result<(), String> {
     #[cfg(all(windows, target_env = "msvc"))]
@@ -3587,7 +3687,7 @@ async fn print_now(key: String) -> Result<(), String> {
     #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
     {
         let pdf = pdf_for(&key).await?;
-        blocking(move || platform_print(&pdf.path, &pdf.form, pdf.request))
+        blocking(move || platform_print(&pdf.path, &pdf.job_name, pdf.request))
             .await
             .map_err(|error| error.to_string())?
     }
@@ -3595,12 +3695,13 @@ async fn print_now(key: String) -> Result<(), String> {
 
 /// [`Print::save_pdf`]'s work.
 async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<String>, String> {
-    let pdf = pdf_for(&key).await?;
+    // Choose the target before any PDF reaches disk: cancelling the panel must leave no copy behind.
+    let (pdf, title, _dir, request, _form) = pdf_bytes_of(&key).await?;
     let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
         Some(path) => path,
         None => {
             let mut dialog = SaveDialog::new()
-                .file_name(format!("{}.pdf", file_stem(&pdf.title)))
+                .file_name(format!("{}.pdf", file_stem(&title)))
                 .filter(FileFilter::new("PDF", ["pdf"]))
                 .title("Save as PDF")
                 .button_label("Save");
@@ -3623,10 +3724,8 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
             }
         }
     };
-    pdf.request.check()?;
-    let bytes =
-        std::fs::read(&pdf.path).map_err(|error| format!("Could not read the PDF: {error}"))?;
-    std::fs::write(&target, bytes).map_err(|error| format!("Could not save the PDF: {error}"))?;
+    request.check()?;
+    std::fs::write(&target, pdf).map_err(|error| format!("Could not save the PDF: {error}"))?;
     Ok(Some(target.display().to_string()))
 }
 
@@ -3661,6 +3760,20 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn capture_rect_covers_exact_a4_without_clipping() {
+        let (width, height) = capture_size();
+        assert_eq!(width, f64::from(PAPER_WIDTH_PT) * CSS_PER_PT);
+        assert_eq!(height, f64::from(PAPER_HEIGHT_PT) * CSS_PER_PT);
+        let (rect_width, rect_height) = capture_rect_size();
+        assert_eq!(rect_width, width.ceil());
+        assert_eq!(rect_height, height.ceil());
+        assert!(rect_width >= width);
+        assert!(rect_height >= height);
+        assert!(rect_width - width < 1.0);
+        assert!(rect_height - height < 1.0);
+    }
+
     /// A filled sheet as the host functions hand it over: a Folio form of two pages, prepared and made static.
     fn sheet_doc(fields: &[&str]) -> String {
         sheet_doc_with(fields, |_, input| input)
@@ -3683,7 +3796,10 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(i, value)| {
-                place(i, format!("<input type=\"text\" class=\"fi fh4\" id=\"f{i}\" value=\"{value}\">"))
+                place(
+                    i,
+                    format!("<input type=\"text\" class=\"fi fh4\" id=\"f{i}\" value=\"{value}\">"),
+                )
             })
             .collect();
         let raw = format!(
@@ -3965,8 +4081,14 @@ mod tests {
             file_stem("BIR Form 1701Q \u{2014} Juana Santos"),
             "BIR Form 1701Q - Juana Santos"
         );
-        assert_eq!(file_stem("BIR Form 1701Q – Juana Santos"), "BIR Form 1701Q - Juana Santos");
-        assert_eq!(file_stem("BIR Form 1701Q - Juana Santos"), "BIR Form 1701Q - Juana Santos");
+        assert_eq!(
+            file_stem("BIR Form 1701Q – Juana Santos"),
+            "BIR Form 1701Q - Juana Santos"
+        );
+        assert_eq!(
+            file_stem("BIR Form 1701Q - Juana Santos"),
+            "BIR Form 1701Q - Juana Santos"
+        );
         assert_eq!(file_stem("a/b:c"), "a-b-c");
         assert_eq!(file_stem("  "), "Print preview");
     }
@@ -4082,7 +4204,8 @@ mod tests {
                 "2551Q",
                 "BIR Form 2551Q — Juana".to_owned(),
                 sheet_doc(&["Juana"]),
-            "2551Q")
+                "2551Q",
+            )
             .unwrap();
         assert_eq!(mode_of(&root), 0o700, "the folder of the run");
         let preview_dir = state.previews["2551Q"].dir.clone();
@@ -4150,7 +4273,8 @@ mod tests {
                 "2551Q",
                 "BIR Form 2551Q — Juana Santos".to_owned(),
                 sheet_doc(&["Juana Santos"]),
-            "2551Q")
+                "2551Q",
+            )
             .unwrap();
         let entries: Vec<_> = std::fs::read_dir(&root)
             .unwrap()
@@ -4219,9 +4343,7 @@ mod tests {
             "the print document uses the shared browser-print stylesheet"
         );
         assert!(
-            printed
-                .find(bir_print::print_html::PRINT_CSS)
-                .unwrap()
+            printed.find(bir_print::print_html::PRINT_CSS).unwrap()
                 < printed.find("<title>2551Q</title>").unwrap(),
             "the print stylesheet stays ahead of the form-only job title"
         );
@@ -4278,7 +4400,8 @@ mod tests {
             sheet_file(folder.path(), &["a"]),
             "t".to_owned(),
             key.clone(),
-        "2551Q");
+            "2551Q",
+        );
         assert!(
             std::fs::read_dir(folder.path()).unwrap().next().is_some(),
             "the preview artifact folder exists"
@@ -4341,7 +4464,7 @@ mod tests {
             });
             futures::executor::block_on(async {
                 let (send, receive) = futures::channel::oneshot::channel();
-                let mut pending = Box::pin(pdf_with("2551Q", |html, _form| async move {
+                let mut pending = Box::pin(pdf_with("2551Q", |html, _form, _key| async move {
                     assert!(html.contains("old"));
                     receive.await.unwrap();
                     Ok(vec![1, 2, 3])
@@ -4370,7 +4493,9 @@ mod tests {
                     "a queued main-thread presentation also refuses the old request"
                 );
                 let (pdf, title, _, current, form) =
-                    pdf_with("2551Q", |_, _| async { Ok(vec![4]) }).await.unwrap();
+                    pdf_with("2551Q", |_, _, _| async { Ok(vec![4]) })
+                        .await
+                        .unwrap();
                 assert_eq!(pdf, vec![4]);
                 assert_eq!(title, "New taxpayer");
                 assert_eq!(form, "2551Q");
@@ -4390,7 +4515,7 @@ mod tests {
         STATE.with(|state| *state.borrow_mut() = State::new(folder.path().to_path_buf()));
         futures::executor::block_on(async {
             assert!(
-                pdf_with("2551Q", |_, _| async {
+                pdf_with("2551Q", |_, _, _| async {
                     panic!("a missing preview must not be rendered")
                 })
                 .await
@@ -4403,7 +4528,7 @@ mod tests {
                     .unwrap();
             });
             assert_eq!(
-                pdf_with("2551Q", |_, _| async { Err("PDF failed".into()) })
+                pdf_with("2551Q", |_, _, _| async { Err("PDF failed".into()) })
                     .await
                     .unwrap_err(),
                 "PDF failed"
@@ -4422,7 +4547,8 @@ mod tests {
                 "2551Q",
                 "BIR Form 2551Q \u{2014} Juana".to_owned(),
                 html.clone(),
-            "2551Q")
+                "2551Q",
+            )
             .unwrap();
         assert_eq!(events.len(), 1);
         let open = &events[0];
@@ -4446,7 +4572,12 @@ mod tests {
             .request("2551Q", "t".to_owned(), sheet_doc(&["Juana", ""]), "2551Q")
             .unwrap();
         let same = state
-            .request("2551Q", "t2".to_owned(), sheet_doc(&["Juana", "Santos"]), "2551Q")
+            .request(
+                "2551Q",
+                "t2".to_owned(),
+                sheet_doc(&["Juana", "Santos"]),
+                "2551Q",
+            )
             .unwrap();
         assert_eq!(
             same.iter().map(|e| e.kind).collect::<Vec<_>>(),
@@ -4463,7 +4594,8 @@ mod tests {
                 "2551Q",
                 "t2".to_owned(),
                 sheet_doc(&["Juana", "Santos", "More"]),
-            "2551Q")
+                "2551Q",
+            )
             .unwrap();
         assert!(
             other[1].script.contains("document.body.innerHTML"),
@@ -4575,8 +4707,8 @@ mod tests {
         // Forms with no marker in nsh/canvas-forms/ are not drawn: their document has no sheets,
         // so the window keeps the web view's page or the pictures. Deriving the cases from the
         // frozen-sheet inventory means a form branch adds only its marker, never an entry here.
-        let schema_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../forms/forms-schema.json");
+        let schema_path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../forms/forms-schema.json");
         let raw = std::fs::read_to_string(&schema_path).unwrap();
         let entries: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
         let mut undrawn: Vec<String> = entries
@@ -4598,7 +4730,10 @@ mod tests {
         }
         let kept = sheet_document_for("", &html);
         assert_eq!(kept.form, "");
-        assert!(kept.sheets.is_empty(), "an empty form code is not drawn on canvases");
+        assert!(
+            kept.sheets.is_empty(),
+            "an empty form code is not drawn on canvases"
+        );
     }
 
     #[test]
@@ -4607,7 +4742,10 @@ mod tests {
         assert!(!sheet_document_for("2551Q", &html).sheets.is_empty());
         // A value outside any cell has no box on its page: the canvases would leave it out.
         let loose = sheet_doc(&["Juana Santos"]);
-        assert!(sheet_document_for("2551Q", &loose).sheets.is_empty(), "a value with no place on its page");
+        assert!(
+            sheet_document_for("2551Q", &loose).sheets.is_empty(),
+            "a value with no place on its page"
+        );
         // The "Test send: not filed" strip is no caption and no field: the canvases would leave it out.
         let strip = html.replacen(
             "<div class=\"page",
@@ -4621,7 +4759,10 @@ mod tests {
         // A flow sheet (a receipt page, a continuation table) grows with running HTML.
         let flow = html.replacen("<div class=\"sheet\"", "<div class=\"sheet sheet-flow\"", 1);
         assert_ne!(flow, html);
-        assert!(sheet_document_for("2551Q", &flow).sheets.is_empty(), "a flow sheet");
+        assert!(
+            sheet_document_for("2551Q", &flow).sheets.is_empty(),
+            "a flow sheet"
+        );
     }
 
     #[cfg(not(target_os = "android"))]
@@ -4635,7 +4776,8 @@ mod tests {
             sheet_file(folder.path(), &["a", ""]),
             "BIR Form".to_owned(),
             key.clone(),
-        "2551Q");
+            "2551Q",
+        );
         assert!(has_live(&key));
         assert_eq!(kinds(&recorder), vec![PrintEventKind::Open]);
 
@@ -4656,7 +4798,8 @@ mod tests {
             sheet_file(folder.path(), &["b", ""]),
             "BIR Form".to_owned(),
             key.clone(),
-        "2551Q");
+            "2551Q",
+        );
         assert_eq!(recorder.events.borrow().len(), 4);
 
         forget(&key);
@@ -4697,7 +4840,8 @@ mod tests {
             sheet_file(folder.path(), &["a"]),
             "t".to_owned(),
             key.clone(),
-        "2551Q");
+            "2551Q",
+        );
         assert!(!has_live(&key));
         live_update(&key, Box::new(|| sheet_doc(&["x"])), Instant::now());
         // A host that stops listening (the Stop) takes the preview's liveness with it.
@@ -4706,7 +4850,8 @@ mod tests {
             sheet_file(folder.path(), &["a"]),
             "t".to_owned(),
             key.clone(),
-        "2551Q");
+            "2551Q",
+        );
         assert_eq!(has_live(&key), !cfg!(target_os = "android"));
         let id = STATE.with(|state| state.borrow().backend.as_ref().unwrap().0);
         uninstall(id);
@@ -4762,7 +4907,8 @@ mod tests {
             sheet_file(folder.path(), &["a"]),
             "First".into(),
             first.clone(),
-        "2551Q");
+            "2551Q",
+        );
         let first_path = STATE.with(|state| state.borrow().sheet_path(&first));
         assert!(first_path.exists());
         assert!(!has_live(&first));
@@ -4790,7 +4936,8 @@ mod tests {
             sheet_file(folder.path(), &["b"]),
             "Second".into(),
             second.clone(),
-        "2551Q");
+            "2551Q",
+        );
         assert!(!first_path.exists());
         let second_path = STATE.with(|state| state.borrow().sheet_path(&second));
         assert!(second_path.exists());
@@ -4806,7 +4953,12 @@ mod tests {
             recorder.events.borrow().last().unwrap().kind,
             PrintEventKind::Unavailable
         );
-        request(folder.path().join("missing.html"), "Missing".into(), key(), "2551Q");
+        request(
+            folder.path().join("missing.html"),
+            "Missing".into(),
+            key(),
+            "2551Q",
+        );
         assert_eq!(
             recorder.events.borrow().last().unwrap().kind,
             PrintEventKind::Unavailable
@@ -4903,7 +5055,7 @@ mod tests {
 
     // The PDF -----------------------------------------------------------------------------------------------------
 
-    /// What WebKit's createPDF gives for one sheet: a single page of 793 x 1122 CSS pixels.
+    /// What WebKit's createPDF gives for one sheet: a single page of 794 x 1123 whole CSS pixels.
     fn captured_page(content: &str) -> Vec<u8> {
         use lopdf::{Document, Object, Stream, dictionary};
         let mut document = Document::with_version("1.7");
@@ -4916,7 +5068,7 @@ mod tests {
         let page = document.add_object(dictionary! {
             "Type" => "Page",
             "Parent" => pages,
-            "MediaBox" => vec![0.into(), 0.into(), 793.into(), 1122.into()],
+            "MediaBox" => vec![0.into(), 0.into(), 794.into(), 1123.into()],
             "Contents" => contents,
             "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
         });
@@ -4946,7 +5098,8 @@ mod tests {
         let probe = probe_pdf(&path).unwrap();
         assert_eq!(probe.pages, 3, "a page per sheet");
         assert!(
-            (probe.width_pt - 594.75).abs() < 0.01 && (probe.height_pt - 841.5).abs() < 0.01,
+            (probe.width_pt - f64::from(PAPER_WIDTH_PT)).abs() < 0.01
+                && (probe.height_pt - f64::from(PAPER_HEIGHT_PT)).abs() < 0.01,
             "{probe:?}"
         );
         assert!(probe.content_bytes > 0 && probe.bytes as usize == pdf.len());
@@ -5118,8 +5271,8 @@ mod tests {
 
     #[test]
     fn canvas_forms_every_entry_has_a_frozen_sheet_and_is_subset_of_frozen_forms() {
-        let schema_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../forms/forms-schema.json");
+        let schema_path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../forms/forms-schema.json");
         let raw = std::fs::read_to_string(&schema_path).unwrap();
         let entries: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
         let mut frozen_forms: Vec<String> = entries
@@ -5160,7 +5313,11 @@ mod tests {
             if file.starts_with('.') {
                 continue;
             }
-            assert!(entry.path().is_file(), "{} must be a regular file", entry.path().display());
+            assert!(
+                entry.path().is_file(),
+                "{} must be a regular file",
+                entry.path().display()
+            );
             let stem = file
                 .strip_suffix(".rs")
                 .unwrap_or_else(|| panic!("canvas form test {file} is not <form>.rs"));
@@ -5198,9 +5355,15 @@ mod tests {
             vec!["0619F", "2551Q"]
         );
         let collision = validate_canvas_form_names(["2551Q", "2551q"]).unwrap_err();
-        assert!(collision.contains("collision"), "unexpected err: {collision}");
+        assert!(
+            collision.contains("collision"),
+            "unexpected err: {collision}"
+        );
         let lowercase = validate_canvas_form_names(["2551q"]).unwrap_err();
-        assert!(lowercase.contains("uppercase"), "unexpected err: {lowercase}");
+        assert!(
+            lowercase.contains("uppercase"),
+            "unexpected err: {lowercase}"
+        );
         let symbol = validate_canvas_form_names(["2551-Q"]).unwrap_err();
         assert!(symbol.contains("uppercase"), "unexpected err: {symbol}");
     }

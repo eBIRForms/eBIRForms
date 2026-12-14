@@ -1,8 +1,8 @@
 //! Capture the WKWebView print oracle.
 //!
-//! Usage: `print-oracle [--blank|--v2] OUTPUT_DIR [STEM]`. The main thread runs its CoreFoundation run loop
-//! (which services the main dispatch queue with main-thread identity) while a worker fills and
-//! captures each HTML sheet, then writes `<stem>.html`, `<stem>.pdf` and `manifest.json`.
+//! Usage: `print-oracle [--v2] [--blank] OUTPUT_DIR [STEM]`. Filled and blank captures both use the
+//! production `print_map -> preview_document_parts` path; `--v2` remains accepted for the original
+//! harness name. The main thread runs its CoreFoundation run loop while a worker captures each sheet.
 
 #[cfg(target_os = "macos")]
 use nsh_app_ebirforms::print_oracle;
@@ -12,16 +12,6 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 #[cfg(target_os = "macos")]
 use std::path::{Path, PathBuf};
-
-#[cfg(target_os = "macos")]
-#[derive(Serialize)]
-struct Manifest {
-    oracle: &'static str,
-    artifact_version: u32,
-    samples: usize,
-    forms: usize,
-    artifacts: Vec<print_oracle::OracleArtifact>,
-}
 
 #[cfg(target_os = "macos")]
 #[derive(Serialize)]
@@ -36,6 +26,7 @@ struct V2Artifact {
     refused_keys: usize,
     receipt_page: bool,
     test_send: bool,
+    zero_default_values: usize,
 }
 
 #[cfg(target_os = "macos")]
@@ -70,23 +61,24 @@ fn main() {
 
 #[cfg(target_os = "macos")]
 fn run(args: &[String]) -> Result<String, String> {
-    let usage = "usage: print-oracle [--blank|--v2] OUTPUT_DIR [STEM]";
-    let blank = args.get(1).is_some_and(|arg| arg == "--blank");
-    let v2 = args.get(1).is_some_and(|arg| arg == "--v2");
-    if blank && v2 {
-        return Err(usage.to_owned());
+    let usage = "usage: print-oracle [--v2] [--blank] OUTPUT_DIR [STEM]";
+    let mut blank = false;
+    let mut positional = Vec::new();
+    for arg in args.iter().skip(1) {
+        match arg.as_str() {
+            "--blank" => blank = true,
+            "--v2" => {}
+            "--help" | "-h" => return Err(usage.to_owned()),
+            _ => positional.push(arg.as_str()),
+        }
     }
-    let output_index = if blank || v2 { 2 } else { 1 };
-    let Some(output) = args.get(output_index) else {
+    let Some(output) = positional.first() else {
         return Err(usage.to_owned());
     };
-    if output == "--help" || output == "-h" {
-        return Err(usage.to_owned());
-    }
     let output = PathBuf::from(output);
     std::fs::create_dir_all(&output)
         .map_err(|error| format!("cannot create {}: {error}", output.display()))?;
-    let filter = args.get(output_index + 1).map(String::as_str);
+    let filter = positional.get(1).copied();
     let samples = if blank {
         print_oracle::blank_samples()?
     } else {
@@ -102,76 +94,14 @@ fn run(args: &[String]) -> Result<String, String> {
             None => "no oracle samples".to_owned(),
         });
     }
-    if v2 {
-        return run_v2(&output, filter, &samples, &selected);
-    }
-    let mut artifacts = Vec::new();
-    for (index, sample) in selected.iter().enumerate() {
-        eprintln!(
-            "print-oracle: {}/{} {}",
-            index + 1,
-            selected.len(),
-            sample.stem
-        );
-        let documents = if blank {
-            print_oracle::blank_html_parts(sample)?
-        } else {
-            print_oracle::filled_html_parts(sample)?
-        };
-        let html = documents.static_html.clone();
-        eprintln!(
-            "print-oracle: {} {}",
-            if blank { "blank" } else { "filled" },
-            sample.stem
-        );
-        let pdf = print_oracle::capture_pdf(&html)?;
-        eprintln!("print-oracle: captured {}", sample.stem);
-        let pdf_path = output.join(format!("{}.pdf", sample.stem));
-        std::fs::write(&pdf_path, &pdf).map_err(|error| write_error(&pdf_path, error))?;
-        std::fs::write(output.join(format!("{}.html", sample.stem)), &html)
-            .map_err(|error| write_error(&output.join(format!("{}.html", sample.stem)), error))?;
-        let validation = if blank {
-            print_oracle::validate_blank_oracle_pdf(&pdf_path, &pdf, &html, &documents.editable)
-        } else {
-            print_oracle::validate_oracle_pdf(&pdf_path, &pdf, &html, &documents.editable)
-        }
-        .map_err(|error| format!("{}: {error}", sample.stem))?;
-        artifacts.push(print_oracle::artifact(sample, &validation, &html, &pdf));
-    }
-    let forms: BTreeSet<&str> = artifacts
-        .iter()
-        .map(|artifact| artifact.form_code.as_str())
-        .collect();
-    let manifest = Manifest {
-        oracle: if blank {
-            "wkwebview-blank"
-        } else {
-            "wkwebview"
-        },
-        artifact_version: 1,
-        samples: artifacts.len(),
-        forms: forms.len(),
-        artifacts,
-    };
-    let manifest_path = output.join("manifest.json");
-    let manifest_json = serde_json::to_string_pretty(&manifest)
-        .map_err(|error| format!("cannot encode the oracle manifest: {error}"))?;
-    std::fs::write(&manifest_path, manifest_json)
-        .map_err(|error| write_error(&manifest_path, error))?;
-    Ok(format!(
-        "print-oracle: {} {} samples across {} forms in {}",
-        manifest.samples,
-        if blank { "blank" } else { "filled" },
-        manifest.forms,
-        output.display()
-    ))
+    run_v2(&output, filter, blank, &selected)
 }
 
 #[cfg(target_os = "macos")]
 fn run_v2(
     output: &Path,
     filter: Option<&str>,
-    _samples: &[print_oracle::OracleSample],
+    blank: bool,
     selected: &[&print_oracle::OracleSample],
 ) -> Result<String, String> {
     let db = bir_core::db::Database::open_ephemeral()
@@ -184,17 +114,24 @@ fn run_v2(
             selected.len(),
             sample.stem
         );
-        let document = print_oracle::real_print_document(&db, sample)
-            .map_err(|error| format!("{}: {error}", sample.stem))?;
+        let document = if blank {
+            print_oracle::blank_print_document(&db, sample)
+        } else {
+            print_oracle::real_print_document(&db, sample)
+        }
+        .map_err(|error| format!("{}: {error}", sample.stem))?;
         let html = document.html.clone();
         let pdf = print_oracle::capture_pdf(&html)?;
         let pdf_path = output.join(format!("{}.pdf", sample.stem));
         std::fs::write(&pdf_path, &pdf).map_err(|error| write_error(&pdf_path, error))?;
         let html_path = output.join(format!("{}.html", sample.stem));
         std::fs::write(&html_path, &html).map_err(|error| write_error(&html_path, error))?;
-        let validation =
+        let validation = if blank {
+            print_oracle::validate_blank_oracle_pdf(&pdf_path, &pdf, &html, &document.editable_html)
+        } else {
             print_oracle::validate_oracle_pdf(&pdf_path, &pdf, &html, &document.editable_html)
-                .map_err(|error| format!("{}: {error}", sample.stem))?;
+        }
+        .map_err(|error| format!("{}: {error}", sample.stem))?;
         let input_file = format!("{}.print-input.json", sample.stem);
         let input_path = output.join(&input_file);
         let input = serde_json::json!({
@@ -214,6 +151,11 @@ fn run_v2(
                 .map_err(|error| format!("cannot encode {}: {error}", input_path.display()))?,
         )
         .map_err(|error| write_error(&input_path, error))?;
+        let zero_default_values = document
+            .fields
+            .values()
+            .filter(|value| matches!(value.as_str(), "0" | "0.00"))
+            .count();
         let artifact = print_oracle::artifact(sample, &validation, &html, &pdf);
         artifacts.push(V2Artifact {
             applied_keys: document.import.applied_keys.len(),
@@ -224,6 +166,7 @@ fn run_v2(
             input_file,
             receipt_page: document.receipt_page,
             test_send: document.test_send,
+            zero_default_values,
             artifact,
         });
     }
@@ -232,7 +175,11 @@ fn run_v2(
         .map(|artifact| artifact.artifact.form_code.as_str())
         .collect();
     let manifest = V2Manifest {
-        oracle: "wkwebview-filled-v2",
+        oracle: if blank {
+            "wkwebview-blank-v2"
+        } else {
+            "wkwebview-filled-v2"
+        },
         artifact_version: 2,
         samples: artifacts.len(),
         forms: forms.len(),
@@ -244,8 +191,9 @@ fn run_v2(
     std::fs::write(&manifest_path, manifest_json)
         .map_err(|error| write_error(&manifest_path, error))?;
     Ok(format!(
-        "print-oracle-v2: {} samples across {} forms in {} (filter {})",
+        "print-oracle-v2: {} {} samples across {} forms in {} (filter {})",
         manifest.samples,
+        if blank { "blank" } else { "filled" },
         manifest.forms,
         output.display(),
         filter.unwrap_or("all")

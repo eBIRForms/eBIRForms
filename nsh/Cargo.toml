@@ -25,7 +25,7 @@ bir-core = { path = "../crates/bir-core", default-features = false }
 # Object keys keep their order (the host functions rely on it); bir-app-api turns it on, this states it.
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-sha2 = "0.10"
+sha2 = { version = "0.10", optional = true }
 tracing = "0.1"
 log = "0.4"
 tracing-log = "0.2"
@@ -135,8 +135,15 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 # [patch] below.
 nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
 
+[[bin]]
+name = "print-oracle"
+path = "src/bin/print-oracle.rs"
+required-features = ["print-oracle"]
+
 [features]
 default = []
+# WKWebView print-oracle capture tooling. This is evidence tooling only; release builds leave it and its fixtures out.
+print-oracle = ["bir-app-api/print-oracle", "dep:sha2"]
 mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # Agent remote control, as the old app (`bir --features agent`): the shared gpui-agent session over a loopback listener,
 # and the plug's window control plane on every native platform. Compiled in only here; the listener still needs GPUI_AGENT=1 (see src/agent.rs).

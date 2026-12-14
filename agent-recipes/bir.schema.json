@@ -797,6 +797,49 @@
       ]
     },
     {
+      "name": "test.cancel_print_panel",
+      "kind": "invoke",
+      "description": "Test environment only: cancel the system print panel, which is outside the app's semantic tree.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {},
+      "keywords": [
+        "print",
+        "panel",
+        "cancel",
+        "test"
+      ]
+    },
+    {
+      "name": "test.assert_print_panel",
+      "kind": "invoke",
+      "description": "Test environment only: assert whether the system print panel is shown.",
+      "effects": [
+        "read"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "shown"
+      ],
+      "args": {
+        "shown": {
+          "type": "boolean",
+          "required": true
+        }
+      },
+      "keywords": [
+        "print",
+        "panel",
+        "assert",
+        "test"
+      ]
+    },
+    {
       "name": "test.pause_submission",
       "kind": "invoke",
       "description": "Test-environment evidence fixture: pause the submission worker so queue evidence cannot race it. Refused outside the test environment.",

@@ -26,6 +26,7 @@ pub mod logging;
 pub mod open_room;
 pub mod owner_lock_module;
 pub mod packaged;
+pub mod print_control;
 pub mod print_fonts;
 pub mod print_sheet;
 pub mod room_session;
