@@ -16,6 +16,7 @@
 //   page is made again while its preview stays), `Test: Form guide` asks the form page what the open preview's canvases
 //   ask on a hover and a click of the TIN's first box (screens/print/focusBridge), and says which press and which move's
 //   page answered (`guide 2 at move 3: hover 1:1, click true`, or `... no page answers`).
+import { Buffer } from "buffer";
 import { host, mount, signal, Text, View, windowSize } from "nsh";
 import { Button } from "nsh/base";
 import "./theme/fonts";
@@ -25,6 +26,7 @@ import { createDemoTaxpayer, DEMO, warmForms } from "./bir/testing";
 import { focusPreviewTarget, resolvePreviewCell } from "./screens/print/focusBridge";
 import { Print, REAL_ACTIONS, testing } from "./screens/print/native";
 import { previews } from "./screens/print/store";
+import { compareRasterParity, decodeBase64Png, renderOpsPagePng } from "./shots/rendered-parity";
 import "./screens/print/host";
 import { app, go, store } from "./shell";
 import { Shell } from "./shell/Shell";
@@ -44,6 +46,7 @@ const OTHER_ROOT = "000111225";
 
 const saved = signal("no pdf yet");
 const read = signal("pdf not read");
+const parity = signal("rendered parity not asked");
 const guide = signal("guide: not asked");
 /** How many times `Test: Form guide` was pressed: its line says which press it answers. */
 let guideAsked = 0;
@@ -59,6 +62,37 @@ function seed(pin: boolean) {
     const year = new Date().getFullYear();
     bir.add_tax_year(head.tin, year, false);
     bir.set_yearly_forms(head.tin, year, ["1601C", "2551Q"]);
+  }
+}
+
+async function measureRenderedParity(key: string, pdfPath: string): Promise<void> {
+  try {
+    if (typeof Print.rasterPdfForTest !== "function") {
+      parity.set("rendered parity: skipped on this system");
+      return;
+    }
+    const ops = await Print.sheetOps(key);
+    let canvasCoverage = 1;
+    let pdfCoverage = 1;
+    let darknessLow = Infinity;
+    let darknessHigh = 0;
+    let box = 0;
+    for (const [index, page] of ops.pages.entries()) {
+      const rendered = await renderOpsPagePng(page);
+      const pdfBase64 = await Print.rasterPdfForTest(pdfPath, index + 1, 96);
+      const pdfRaster = decodeBase64Png(pdfBase64);
+      const result = compareRasterParity(rendered.raster, pdfRaster);
+      canvasCoverage = Math.min(canvasCoverage, result.canvasCoverage);
+      pdfCoverage = Math.min(pdfCoverage, result.pdfCoverage);
+      darknessLow = Math.min(darknessLow, result.darknessRatio);
+      darknessHigh = Math.max(darknessHigh, result.darknessRatio);
+      box = Math.max(box, result.maxBoxDelta);
+    }
+    parity.set(
+      `rendered parity: ${ops.pages.length} pages, canvas ${canvasCoverage.toFixed(4)}, pdf ${pdfCoverage.toFixed(4)}, darkness ${darknessLow.toFixed(4)}..${darknessHigh.toFixed(4)}, box ${box}`,
+    );
+  } catch (error) {
+    parity.set(`rendered parity failed: ${String((error as Error).message ?? error)}`);
   }
 }
 
@@ -85,6 +119,7 @@ function Demo() {
         <Text testID="px-key">{`key: ${current()?.key ?? "none"}`}</Text>
         <Text testID="px-saved">{saved()}</Text>
         <Text testID="px-read">{read()}</Text>
+        <Text testID="px-rendered-parity-line">{parity()}</Text>
         <View class="flex-row gap-2">
           <Button testID="px-home" onPress={() => go("home")}>
             <Text>Test: go Home</Text>
@@ -129,6 +164,14 @@ function Demo() {
             }}
           >
             <Text>Test: read PDF</Text>
+          </Button>
+          <Button
+            testID="px-rendered-parity"
+            onPress={() => {
+              void measureRenderedParity(current()?.key ?? "2551Q", p.savePath ?? "");
+            }}
+          >
+            <Text>Test: rendered parity</Text>
           </Button>
         </View>
         <View class="flex-row items-center gap-2">

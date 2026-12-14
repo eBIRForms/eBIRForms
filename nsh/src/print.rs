@@ -4465,6 +4465,63 @@ impl Print {
         tracing::warn!("{what}: the person stopped waiting for it to finish");
     }
 
+    /// One page of the PDF at `path` rasterized by Poppler as base64 PNG, for rendered
+    /// parity checks in the test environment. Release builds do not expose arbitrary
+    /// file reads to the UI, and even debug builds refuse this outside `EBIR_TEST_ENV`.
+    #[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+    pub async fn raster_pdf_for_test(path: String, page: u32, dpi: f64) -> Result<String, String> {
+        if !crate::door::test_environment() {
+            return Err("PDF raster probes are available only in the test environment.".to_owned());
+        }
+        blocking(move || {
+            let pdf_path = PathBuf::from(&path);
+            if !pdf_path.is_file() {
+                return Err("The PDF to rasterize does not exist.".to_owned());
+            }
+            if page == 0 || page > 1000 {
+                return Err("The PDF page is outside the probe's range.".to_owned());
+            }
+            if !dpi.is_finite() || !(24.0..=300.0).contains(&dpi) {
+                return Err("The PDF raster resolution is outside the probe's range.".to_owned());
+            }
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0);
+            let dir = print_work_dir().join(format!("raster-probe-{}-{stamp}", std::process::id()));
+            private_dir(&dir).map_err(|error| error.to_string())?;
+            let _cleanup = PrintJobDir(dir.clone());
+            let prefix = dir.join("page");
+            let page_text = page.to_string();
+            let dpi_text = format!("{dpi}");
+            let output = std::process::Command::new("pdftoppm")
+                .arg("-f")
+                .arg(&page_text)
+                .arg("-l")
+                .arg(&page_text)
+                .arg("-singlefile")
+                .arg("-r")
+                .arg(&dpi_text)
+                .arg("-png")
+                .arg(&pdf_path)
+                .arg(&prefix)
+                .output()
+                .map_err(|error| format!("Poppler could not start: {error}"))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "Poppler could not rasterize the PDF: {}",
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+            let png = std::fs::read(dir.join("page.png"))
+                .map_err(|error| format!("Poppler wrote no raster: {error}"))?;
+            use base64::Engine as _;
+            Ok(base64::engine::general_purpose::STANDARD.encode(png))
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
     /// What the PDF at `path` holds: pages, size, bytes of drawing, and (macOS) the text the system reads in it.
     /// A probe for tests and checks; release builds do not expose arbitrary file reads to the UI.
     #[cfg(any(test, debug_assertions))]
