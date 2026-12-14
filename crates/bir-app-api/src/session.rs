@@ -14,6 +14,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use bir_core::db::Database;
 use bir_core::rooms::RoomId;
@@ -601,25 +602,56 @@ fn finish_close_cleanup(completion: &Arc<CloseCleanupCompletion>) {
 /// Reuse of a still-live room connection waits for every close cleanup already
 /// registered for that connection. Otherwise the deferred owner-end cleanup
 /// can take the room write after the new session has lent its account facts
-/// again and clear those new facts as if they were the old session's.
-pub(crate) fn wait_for_close_cleanup_before_room_reuse(handle: &Arc<Mutex<Database>>) {
+/// again and clear those new facts as if they were the old session's. The wait
+/// is bounded: a room write that never lets go must fail this open as a
+/// transient refusal, not park sign-in and every later room open behind it.
+pub(crate) fn wait_for_close_cleanup_before_room_reuse(
+    handle: &Arc<Mutex<Database>>,
+) -> Result<(), String> {
+    fn timeout_error() -> String {
+        "the room database is still closing; try again in a moment".to_string()
+    }
+
+    let deadline = Instant::now() + close_cleanup_wait_limit();
     let key = close_cleanup_key(handle);
     loop {
         let completions = lock(&CLOSE_CLEANUPS).get(&key).cloned().unwrap_or_default();
         if completions.is_empty() {
-            return;
+            return Ok(());
         }
         hooks::at("close_cleanup.waiting");
         for completion in completions {
             let mut done = lock(&completion.done);
             while !*done {
-                done = completion
+                let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                    hooks::at("close_cleanup.timeout");
+                    tracing::warn!("room close cleanup did not finish before the open timeout");
+                    return Err(timeout_error());
+                };
+                let (next_done, timeout) = completion
                     .condvar
-                    .wait(done)
+                    .wait_timeout(done, remaining)
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
+                done = next_done;
+                if !*done && timeout.timed_out() {
+                    hooks::at("close_cleanup.timeout");
+                    tracing::warn!("room close cleanup did not finish before the open timeout");
+                    return Err(timeout_error());
+                }
             }
         }
     }
+}
+
+#[cfg(test)]
+static CLOSE_CLEANUP_WAIT_FOR_TEST: Mutex<Option<Duration>> = Mutex::new(None);
+
+fn close_cleanup_wait_limit() -> Duration {
+    #[cfg(test)]
+    if let Some(limit) = *lock(&CLOSE_CLEANUP_WAIT_FOR_TEST) {
+        return limit;
+    }
+    Duration::from_secs(30)
 }
 
 fn clear_account_close_facts_now_or_after_the_room_write(
@@ -3139,6 +3171,7 @@ pub fn test_turn() -> bir_core::db::RoomPathTestTurn {
 #[cfg(test)]
 pub(crate) fn reset_for_tests() {
     hooks::reset();
+    lock(&CLOSE_CLEANUP_WAIT_FOR_TEST).take();
     lock(&LIVE_CLAIMS).clear();
     // A test that drove prepare_launch (item 3's) set BYPASSED through the bypass branch —
     // process-wide, so every later check_invariants in the process would step aside. Tests
@@ -3358,7 +3391,7 @@ mod tests {
         }
 
         let _turn = test_turn();
-        let scratch = scratch();
+        let _scratch = scratch();
         let owner_a = seed_stored("user-a", false);
         permit_claim_threads();
         begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
@@ -3366,8 +3399,9 @@ mod tests {
         assert_eq!(snapshot().phase_kind, PhaseKind::Open);
         CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
         let room_id = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
-        let path = scratch.layout.room_database(&room_id);
-        let handle = crate::open_room::open_path(&path, Some(&room_id)).unwrap();
+        let (handle, _, opened_room, path) =
+            snapshot().room.expect("the initial sign-in opened a room");
+        assert_eq!(opened_room.as_ref(), Some(&room_id));
         {
             let db = lock(&handle);
             bir_core::account_profile_sync::sync_account_profiles(&db, &[lent_row()]).unwrap();
@@ -3423,6 +3457,88 @@ mod tests {
             Some("123456788@buwiz.com"),
             "the deferred close cleanup must already be finished before the new session lends the address again"
         );
+    }
+
+    /// A room write that never lets go must not park sign-in forever, and it
+    /// must not park unrelated room opens behind OPEN_SERIAL. The first open
+    /// is held at the test-only waiting hook while the second owner's room
+    /// opens; only then is the wait released into its short test timeout.
+    #[test]
+    fn unfinished_close_cleanup_times_out_and_a_different_room_still_opens() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        *lock(&CLOSE_CLEANUP_WAIT_FOR_TEST) = Some(Duration::from_millis(150));
+        let owner_a = seed_stored("user-a", false);
+        permit_claim_threads();
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        let room_a = bir_core::rooms::room_id_for(&owner_a.origin, &owner_a.user_id);
+        let (handle, _, opened_room, path_a) =
+            snapshot().room.expect("the initial sign-in opened a room");
+        assert_eq!(opened_room.as_ref(), Some(&room_a));
+
+        // The writer never releases in time: the close defers, and its cleanup
+        // stays unfinished until after the re-open has timed out.
+        let busy_write = lock(&handle);
+        close(Reason::SignOut);
+        assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+
+        let cleanup_gate = hooks::pause("close_cleanup.after_room_lock");
+        let reuse_gate = hooks::pause("open_room.reuse");
+        let waiting_gate = hooks::pause("close_cleanup.waiting");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let reopen_path = path_a.clone();
+        let reopen_room = room_a.clone();
+        let reacquire = std::thread::spawn(move || {
+            let result = crate::open_room::open_path(&reopen_path, Some(&reopen_room));
+            sender.send(result).unwrap();
+        });
+        reuse_gate.reached();
+        reuse_gate.release();
+        waiting_gate.reached();
+
+        // While the first open is inside its bounded wait, a different owner's
+        // open must not queue behind OPEN_SERIAL.
+        let owner_b = owner("user-b");
+        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+        let room_b = bir_core::rooms::room_id_for(&owner_b.origin, &owner_b.user_id);
+        let path_b = scratch.layout.room_database(&room_b);
+        let (other_sender, other_receiver) = std::sync::mpsc::channel();
+        let other = std::thread::spawn(move || {
+            let result = crate::open_room::open_path(&path_b, Some(&room_b));
+            other_sender.send(result).unwrap();
+        });
+        let opened_other = other_receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("the different room did not open while the first cleanup wait was blocked");
+        other.join().unwrap();
+        if let Err(error) = opened_other {
+            panic!("the different room open failed: {error}");
+        }
+
+        waiting_gate.release();
+        let timed_out = receiver
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the unfinished cleanup wait never returned");
+        reacquire.join().unwrap();
+        let error = match timed_out {
+            Ok(_) => panic!("the unfinished cleanup reuse opened"),
+            Err(error) => error,
+        };
+        assert!(
+            error.contains("still closing") && error.contains("try again in a moment"),
+            "{error}"
+        );
+
+        drop(busy_write);
+        cleanup_gate.reached();
+        cleanup_gate.release();
     }
 
     #[cfg(feature = "agent")]

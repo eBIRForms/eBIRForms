@@ -140,26 +140,27 @@ fn open_path_with_recovery(
         registry.retain(|_, (weak, _)| weak.strong_count() > 0);
         registry.get(path).and_then(|(weak, _)| Weak::upgrade(weak))
     };
-    match reuse {
-        Some(live) => {
-            crate::session::hooks::at("open_room.reuse");
-            crate::session::wait_for_close_cleanup_before_room_reuse(&live);
-            Ok(live)
-        }
-        None => {
-            let owner_lock = bir_core::db::hold_owner_lock(path)
-                .map_err(|error| owner_lock_error(path, error))?;
-            let database = if is_room || !allow_recovery {
-                Database::open(path)
-            } else {
-                Database::open_or_recreate(path).map(|(database, _)| database)
-            }
-            .map_err(database_open_error)?;
-            let handle = Arc::new(Mutex::new(database));
-            lock(&REGISTRY).insert(path.to_path_buf(), (Arc::downgrade(&handle), owner_lock));
-            Ok(handle)
-        }
+    if let Some(live) = reuse {
+        crate::session::hooks::at("open_room.reuse");
+        // The close-cleanup wait can take real time and has its own timeout. The
+        // serial guard is only for the registry check-insert: holding it here
+        // would park every unrelated room open behind one stuck room write.
+        drop(_opening);
+        crate::session::wait_for_close_cleanup_before_room_reuse(&live)?;
+        return Ok(live);
     }
+
+    let owner_lock =
+        bir_core::db::hold_owner_lock(path).map_err(|error| owner_lock_error(path, error))?;
+    let database = if is_room || !allow_recovery {
+        Database::open(path)
+    } else {
+        Database::open_or_recreate(path).map(|(database, _)| database)
+    }
+    .map_err(database_open_error)?;
+    let handle = Arc::new(Mutex::new(database));
+    lock(&REGISTRY).insert(path.to_path_buf(), (Arc::downgrade(&handle), owner_lock));
+    Ok(handle)
 }
 
 /// Reopen `path` fresh — a new connection, never the registry's reuse — installing nothing. For
