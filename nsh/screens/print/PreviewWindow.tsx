@@ -29,6 +29,8 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   const loaded = signal(false);
   const loadedRevision = signal(0);
   const width = signal(0);
+  const height = signal(0);
+  const scrollY = signal(0);
   // The zoom: null is Fit width, a number the percent (the buttons and the keys step it by 5).
   const zoomPct = signal<number | null>(null);
   const busy = signal<"" | "print" | "save">("");
@@ -100,6 +102,25 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const pct = zoomPct();
     const w = pct !== null ? (sheet.width * pct) / 100 : fitWidth(sheet.width);
     return { width: w, height: (w * sheet.height) / sheet.width };
+  };
+
+  /** Whether half or more of a page is inside the scroll viewport. The semantic markers let the e2e proof
+   * distinguish the page on screen from the later pages that are always mounted in the scroll content. */
+  const visiblePage = (pageNumber: number) => {
+    const pages = doc()?.pages ?? [];
+    const viewport = height();
+    if (!viewport) return false;
+    let top = DESK_PAD;
+    for (const [index, page] of pages.entries()) {
+      const pageHeight = shownPage(page).height;
+      const bottom = top + pageHeight;
+      if (index + 1 === pageNumber) {
+        const overlap = Math.min(bottom, scrollY() + viewport) - Math.max(top, scrollY());
+        return overlap >= pageHeight * 0.5;
+      }
+      top = bottom + DESK_PAD;
+    }
+    return false;
   };
 
   const summary = () => {
@@ -249,7 +270,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
           onPress={() => void run("print")}
         />
       </View>
-      <View class="flex-1 bg-selected" onLayout={(e) => width.set(Math.round(e.bounds.size.width))}>
+      <View class="flex-1 bg-selected" onLayout={(e) => { width.set(Math.round(e.bounds.size.width)); height.set(Math.round(e.bounds.size.height)); }}>
         <If when={loaded()}>
           <View testID="print-sheet-loaded" class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         </If>
@@ -259,7 +280,14 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         <If when={loadedRevision() > 0 && loadedRevision() === info()?.revision}>
           <View testID={`print-doc-revision-${loadedRevision()}`} class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         </If>
-        <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
+        <Each of={(doc()?.pages ?? []).map((_, at) => at + 1)} key={(page) => page}>
+          {(page) => (
+            <If when={visiblePage(page())}>
+              <View testID={`print-sheet-${page()}-visible`} class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+            </If>
+          )}
+        </Each>
+        <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }} onScroll={(e) => scrollY.set(e.offset.y)}>
           <Each of={(doc()?.pages ?? []).map((page, at) => ({ ...page, page: at + 1 }))} key={(page) => page.page}>
             {(page) => (
               <SheetCanvas

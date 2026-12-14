@@ -114,6 +114,15 @@ test("the canvas path mounts the sheet's canvases", async () => {
   await app.waitFor("id:print-sheet-1");
 });
 
+test("the page visibility markers follow the scroll viewport", async () => {
+  const app = await open(DEMO, { width: 560, height: 900, platform: "macos" });
+  await app.waitFor("id:print-sheet-1-visible");
+  expect(app.shows("id:print-sheet-2-visible")).toBe(false);
+  await app.scroll("id:print-sheet", 763);
+  await app.waitFor("id:print-sheet-2-visible");
+  expect(app.shows("id:print-sheet-1-visible")).toBe(false);
+});
+
 test("the preview asks for PageOps at every revision, and its first page load is counted once", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-sheet-1");

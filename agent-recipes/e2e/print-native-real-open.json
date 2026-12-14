@@ -38,9 +38,8 @@
   {
    "id": "page",
    "op": "wait_until",
-   "target": "print-sheet-1",
+   "target": "print-sheet-1-visible",
    "timeout_ms": 30000,
-   "in_viewport": true,
    "needs": [
     "loaded"
    ]
@@ -52,6 +51,24 @@
    "screenshot": true,
    "needs": [
     "page"
+   ]
+  },
+  {
+   "id": "close-preview",
+   "op": "click",
+   "target": "nav-home",
+   "needs": [
+    "shot-real"
+   ]
+  },
+  {
+   "id": "closed",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 10000,
+   "exists": false,
+   "needs": [
+    "close-preview"
    ]
   }
  ]

@@ -19,7 +19,7 @@
  "recipes": [
   {
    "name": "setup-2551q",
-   "file": "p716-other-setup.json",
+   "file": "print-native-setup-2551q.json",
    "plane": "data",
    "required": true
   },
