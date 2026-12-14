@@ -894,9 +894,11 @@ fn input_text_data(
     h: f64,
 ) -> TextData {
     let style = &input.style;
+    let value = value.into();
+    let font_fallback = crate::metrics::needs_font_fallback(&style.face, &value);
     TextData {
         id: format!("{}-run", input.id),
-        text: value.into(),
+        text: value,
         x,
         y,
         w,
@@ -916,6 +918,7 @@ fn input_text_data(
         line_height: style.line_height,
         wrap: style.wrap,
         clip: true,
+        font_fallback,
     }
 }
 
@@ -1418,6 +1421,7 @@ fn copied_header_has_identity(page: &FormPageData, header_bottom_y: f64) -> bool
 fn identity_caption(id: String, value: String, x: f64, y: f64, w: f64) -> TextData {
     let size = 7.5;
     let line_height = size * 1.2;
+    let font_fallback = crate::metrics::needs_font_fallback("Arimo", &value);
     TextData {
         id,
         text: value,
@@ -1440,6 +1444,7 @@ fn identity_caption(id: String, value: String, x: f64, y: f64, w: f64) -> TextDa
         line_height,
         wrap: false,
         clip: false,
+        font_fallback,
     }
 }
 

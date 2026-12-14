@@ -65,9 +65,11 @@ fn text(
     colour: &str,
     align: TextAlign,
 ) -> TextData {
+    let value = value.into();
+    let font_fallback = crate::metrics::needs_font_fallback("Arimo", &value);
     TextData {
         id: id.into(),
-        text: value.into(),
+        text: value,
         x,
         y,
         w,
@@ -87,6 +89,7 @@ fn text(
         line_height: size * 1.35,
         wrap: true,
         clip: false,
+        font_fallback,
     }
 }
 
