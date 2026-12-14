@@ -1062,36 +1062,16 @@ fn estimated_rendered_chunk_height(
     height
 }
 
-fn measured_anywhere_line_count(text: &str, width: f64, font_size: f64) -> usize {
-    let measure = crate::metrics::TextMeasure {
-        face: crate::metrics::Face::Arimo,
-        word_spacing_pt: 0.0,
-        letter_spacing_pt: 0.0,
-    };
-    let available = width.max(font_size * 0.8);
-    let mut lines = 0usize;
-    for source_line in text.lines() {
-        let mut line_count = 1usize;
-        let mut line_width = 0.0f64;
-        for ch in source_line.chars() {
-            let ch_width = measure.width(&ch.to_string(), font_size);
-            if line_width > 0.0 && line_width + ch_width > available {
-                line_count += 1;
-                line_width = ch_width;
-            } else {
-                line_width += ch_width;
-            }
-        }
-        lines += line_count;
-    }
-    lines.max(1)
-}
-
 fn truncated_entry_line_count(entry: &TruncatedEntry) -> usize {
-    measured_anywhere_line_count(
+    // Browser `overflow-wrap` packing uses word boundaries first and splits
+    // only an unbreakable run. Greedy per-character packing underestimates
+    // spaced text because it can start the next word on the previous line.
+    estimated_wrapped_lines(
         &entry.original_text,
-        TRUNCATED_FULL_ENTRY_COLUMN_PT - TRUNCATED_CELL_HORIZONTAL_PADDING_PT,
+        TRUNCATED_FULL_ENTRY_COLUMN_PT,
         TRUNCATED_ENTRY_FONT_PT,
+        TRUNCATED_CELL_HORIZONTAL_PADDING_PT,
+        400,
     )
 }
 
@@ -1109,7 +1089,7 @@ fn paginate_plain_pages<'a>(
     max_rows_per_page: usize,
     max_rendered_height: f64,
     slug: &str,
-) -> Vec<PlainPagePlan<'a>> {
+) -> Result<Vec<PlainPagePlan<'a>>, String> {
     let mut pages: Vec<PlainPagePlan<'a>> = Vec::new();
     let mut current_scheds: Vec<ScheduleChunk<'a>> = Vec::new();
     let mut used_rows = 0usize;
@@ -1176,9 +1156,9 @@ fn paginate_plain_pages<'a>(
                     && used_height + estimated_height + row_height > max_rendered_height
                 {
                     if current_scheds.is_empty() {
-                        // One pathological row can be taller than a sheet; it cannot
-                        // be split without losing the row boundary, so keep it whole.
-                        end += 1;
+                        return Err(
+                            "plain continuation row exceeds the page body budget".to_owned()
+                        );
                     }
                     break;
                 }
@@ -1197,10 +1177,7 @@ fn paginate_plain_pages<'a>(
                     used_height = 0.0;
                     continue;
                 }
-                // The row loop keeps one over-tall row whole on an empty page;
-                // force the same termination guarantee if future fitting logic
-                // reaches this branch.
-                end = offset + 1;
+                return Err("plain continuation row cannot fit on a fresh page".to_owned());
             }
             // Re-fit the selected rows with the column widths this chunk will
             // actually render. Automatic table columns are content-dependent:
@@ -1216,10 +1193,17 @@ fn paginate_plain_pages<'a>(
                         fitted_end == sched.rows.len(),
                         slug,
                     );
-                    if fitted_end == offset + 1
-                        || used_height + rendered_height <= max_rendered_height
-                    {
+                    if used_height + rendered_height <= max_rendered_height {
                         break (fitted_end, rendered_height);
+                    }
+                    if fitted_end == offset + 1 {
+                        if !current_scheds.is_empty() {
+                            break (fitted_end, f64::INFINITY);
+                        }
+                        return Err(
+                            "rendered plain continuation row exceeds the page body budget"
+                                .to_owned(),
+                        );
                     }
                     fitted_end -= 1;
                 }
@@ -1255,7 +1239,7 @@ fn paginate_plain_pages<'a>(
                 truncated_is_continuation: false,
             });
         }
-        return pages;
+        return Ok(pages);
     }
 
     let mut current_truncated: Vec<&'a TruncatedEntry> = Vec::new();
@@ -1289,6 +1273,13 @@ fn paginate_plain_pages<'a>(
             current_is_cont = started_truncated;
         }
         if current_truncated.is_empty() {
+            let fresh_rows = 2 + entry_cost;
+            let fresh_height = truncated_section_header_height() + entry_height;
+            if fresh_rows > max_rows_per_page || fresh_height > max_rendered_height {
+                return Err(
+                    "truncated-entry row cannot fit on a fresh continuation page".to_owned(),
+                );
+            }
             used_rows += 2;
             used_height += truncated_section_header_height();
         }
@@ -1306,7 +1297,7 @@ fn paginate_plain_pages<'a>(
         });
     }
 
-    pages
+    Ok(pages)
 }
 
 struct ScheduleChunk<'a> {
@@ -2659,29 +2650,28 @@ pub fn plain_continuation_strips(
     truncated_entries: &[TruncatedEntry],
     width: f64,
     height: f64,
-) -> Vec<FlowStrip> {
+) -> Result<Vec<FlowStrip>, String> {
     let truncated_entries = truncated_entries
         .iter()
         .filter(|entry| entry.prints_on_additional_sheet())
         .collect::<Vec<_>>();
     if report.is_empty() && truncated_entries.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let slug = data.slug.as_str();
     let meta = extract_header_meta(slug, fields);
     let content_bottom_y = continuation_content_bottom_y(data, width, height);
-    let page_body_budget = (content_bottom_y
+    let page_body_budget = content_bottom_y
         - CONTINUATION_PAGE_VERTICAL_PADDING_PT / 2.0
         - CONTINUATION_HEADER_HEIGHT_PT
-        - CONTINUATION_BOTTOM_SAFETY_PT)
-        .max(240.0);
+        - CONTINUATION_BOTTOM_SAFETY_PT;
     let pages = paginate_plain_pages(
         &report.schedules,
         &truncated_entries,
         MAX_ROWS_PER_PAGE,
         page_body_budget,
         slug,
-    );
+    )?;
     let total_pages = pages.len();
     let mut out = Vec::new();
 
@@ -2967,7 +2957,7 @@ pub fn plain_continuation_strips(
         }
         out.push(strip);
     }
-    out
+    Ok(out)
 }
 
 /// Detect and render every plain continuation page for one draft.
@@ -2979,14 +2969,7 @@ pub fn continuation_strips(
     height: f64,
 ) -> Result<Vec<FlowStrip>, String> {
     let report = detect_overflow(data, fields)?;
-    Ok(plain_continuation_strips(
-        data,
-        fields,
-        &report,
-        truncated_entries,
-        width,
-        height,
-    ))
+    plain_continuation_strips(data, fields, &report, truncated_entries, width, height)
 }
 
 /// Whether the explicit runtime-row continuation registry prints this writer key.
@@ -3783,7 +3766,7 @@ mod tests {
         let max_height = (wide_height + narrow_height) / 2.0;
 
         let schedules = [sched.clone()];
-        let pages = paginate_plain_pages(&schedules, &[], 20, max_height, "1702ex-2018");
+        let pages = paginate_plain_pages(&schedules, &[], 20, max_height, "1702ex-2018").unwrap();
         assert!(!pages.is_empty());
         assert!(
             pages[0].schedule_chunks[0].rows.len() < 18,
@@ -3798,11 +3781,47 @@ mod tests {
                     "1702ex-2018",
                 );
                 assert!(
-                    height <= max_height || chunk.rows.len() == 1,
+                    height <= max_height,
                     "chunk of {} rows renders at {height}, above {max_height}",
                     chunk.rows.len()
                 );
             }
         }
+    }
+    #[test]
+    fn full_entry_measurement_breaks_at_word_boundaries() {
+        let words = (0..10).map(|_| "W".repeat(25)).collect::<Vec<_>>();
+        let entry = TruncatedEntry {
+            writer_key: "fixture".into(),
+            page_number: 1,
+            label: "Fixture".into(),
+            original_text: words.join(" "),
+            rendered_text: "truncated...".into(),
+            kind: TruncationKind::Truncated,
+            font_size_pt: TRUNCATED_ENTRY_FONT_PT,
+        };
+        assert_eq!(truncated_entry_line_count(&entry), 10);
+    }
+
+    #[test]
+    fn pagination_rejects_a_row_that_cannot_fit_a_fresh_page() {
+        let sched = OverflowSchedule {
+            heading: "Schedule".into(),
+            printed_capacity: 1,
+            columns: vec![continuation_column("Description", false)],
+            rows: vec![continuation_row(
+                2,
+                &[&"very long wrapping text\n".repeat(80)],
+            )],
+            has_total: false,
+        };
+        let error = match paginate_plain_pages(&[sched], &[], 20, 120.0, "fixture") {
+            Err(error) => error,
+            Ok(_) => panic!("an impossible row must not overflow the page"),
+        };
+        assert!(
+            error.contains("cannot fit") || error.contains("exceeds"),
+            "{error}"
+        );
     }
 }

@@ -725,7 +725,14 @@ fn copy_total_strip(
         dy,
     );
     if total.is_money {
-        let parts = money_parts(&value);
+        let parts = money_parts(
+            &value,
+            if total.cents_html_id.is_some() {
+                data.negative_style
+            } else {
+                NegativeStyle::Minus
+            },
+        );
         if let Some((peso_text, cents_text)) = parts {
             strip.cells.push(filled_cell_formatted(
                 data,
@@ -756,7 +763,9 @@ fn copy_total_strip(
             });
         }
     } else if total.is_peso {
-        let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
+        let print = money_parts(&value, NegativeStyle::Minus)
+            .map(|(peso, _)| peso)
+            .unwrap_or(value);
         strip.cells.push(filled_cell_formatted(
             data,
             cloned_total,
@@ -2117,7 +2126,7 @@ fn continuation_writer_key(
         .unwrap_or_else(|| fallback.to_string())
 }
 
-fn money_parts(value: &str) -> Option<(String, String)> {
+fn money_parts(value: &str, negative_style: NegativeStyle) -> Option<(String, String)> {
     let cleaned: String = value
         .chars()
         .filter(|ch| *ch != ',' && !ch.is_whitespace())
@@ -2148,12 +2157,14 @@ fn money_parts(value: &str) -> Option<(String, String)> {
         return None;
     }
     let zero = peso.chars().chain(cents.chars()).all(|ch| ch == '0');
-    let peso = if negative && !zero {
-        format!("-{peso}")
-    } else {
-        peso.to_string()
-    };
-    Some((peso, format!("{cents:0<2}")))
+    let cents = format!("{cents:0<2}");
+    if negative && !zero {
+        return Some(match negative_style {
+            NegativeStyle::Parentheses => (format!("({peso}"), format!("{cents})")),
+            NegativeStyle::Minus => (format!("-{peso}"), cents),
+        });
+    }
+    Some((peso.to_string(), cents))
 }
 
 fn ordinal_text_data(template: &TextData, row_number: usize, dy: f64) -> TextData {
@@ -2597,7 +2608,10 @@ fn emit_band_rows(
 
         for cell_ref in &template_row.cells {
             let Some(source_cell) = page.cells.iter().find(|cell| cell.id == cell_ref.id) else {
-                continue;
+                return Err(format!(
+                    "band row cell {} has no static cell data",
+                    cell_ref.id
+                ));
             };
             let synthetic_id = format!(
                 "cont_s{schedule_index}_p{continuation_page_index}_b{band_index}_r{row_index}_{}",
@@ -2623,7 +2637,9 @@ fn emit_band_rows(
                     let print = if whole_peso_comb && is_numeric_zero(&value) {
                         String::new()
                     } else if whole_peso_comb {
-                        money_parts(&value).map(|(peso, _)| peso).unwrap_or(value)
+                        money_parts(&value, NegativeStyle::Minus)
+                            .map(|(peso, _)| peso)
+                            .unwrap_or(value)
                     } else {
                         value
                     };
@@ -2679,7 +2695,9 @@ fn emit_band_rows(
                 } => {
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
-                    let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
+                    let print = money_parts(&value, NegativeStyle::Minus)
+                        .map(|(peso, _)| peso)
+                        .unwrap_or(value);
                     push_band_cell!(
                         cloned,
                         &print,
@@ -2744,7 +2762,14 @@ fn emit_band_rows(
                 continue;
             };
             let entry_writer_key = peso_cell.writer_key.clone();
-            let parts = money_parts(&value);
+            let parts = money_parts(
+                &value,
+                if cents.is_some() {
+                    data.negative_style
+                } else {
+                    NegativeStyle::Minus
+                },
+            );
             let (peso_fitted, cents_fitted) = if let Some((peso_text, cents_text)) = parts {
                 let peso_fitted = filled_cell_formatted_with_fit(
                     data, peso_cell, &peso_text, true, false, false, false,
@@ -3050,7 +3075,7 @@ pub fn continuation_flow_strips_for_report(
         &all_truncated_entries,
         width,
         height,
-    ));
+    )?);
     Ok(strips)
 }
 
@@ -3099,4 +3124,25 @@ pub fn build_band_continuation_strips(
         fallback_schedules,
         truncated_entries,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parentheses_negative_money_parts_match_the_writer() {
+        assert_eq!(
+            money_parts("-1234.50", NegativeStyle::Parentheses),
+            Some(("(1234".to_owned(), "50)".to_owned()))
+        );
+        assert_eq!(
+            money_parts("(1234.50)", NegativeStyle::Parentheses),
+            Some(("(1234".to_owned(), "50)".to_owned()))
+        );
+        assert_eq!(
+            money_parts("-1234.50", NegativeStyle::Minus),
+            Some(("-1234".to_owned(), "50".to_owned()))
+        );
+    }
 }

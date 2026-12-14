@@ -1436,3 +1436,17 @@ fn sheet_load_validates_band_row_positions() {
     let error = expect_sheet_validation_error(&sheet);
     assert!(error.contains("row_y"), "{error}");
 }
+
+#[test]
+fn sheet_load_rejects_a_band_row_cell_without_static_cell_data() {
+    let json = embedded_sheet_json("1601-fq-2020").expect("embedded sheet json");
+    let mut value: Value = serde_json::from_str(json).expect("sheet json");
+    let cell = &mut value["papers"][0]["pages"][0]["bands"][0]["rows"][0]["cells"][0]["id"];
+    *cell = Value::String("missing-static-cell".to_owned());
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("missing static row cell data must reject the sheet");
+    assert!(
+        error.to_string().contains("has no static cell data"),
+        "{error}"
+    );
+}

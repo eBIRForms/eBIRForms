@@ -444,6 +444,8 @@ impl SheetData {
             .map_err(crate::SheetDataError::Validation)?;
         let data: Self = serde_json::from_value(value)?;
         data.validate()?;
+        crate::validate::validate_sheet(&data)
+            .map_err(|error| crate::SheetDataError::Validation(error.to_string()))?;
         Ok(data)
     }
 

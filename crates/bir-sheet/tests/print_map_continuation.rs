@@ -1,4 +1,18 @@
+use std::collections::BTreeMap;
+
 use bir_sheet::*;
+
+fn plain_continuation_strips(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    report: &OverflowReport,
+    truncated_entries: &[TruncatedEntry],
+    width: f64,
+    height: f64,
+) -> Vec<FlowStrip> {
+    bir_sheet::plain_continuation_strips(data, fields, report, truncated_entries, width, height)
+        .expect("plain continuation pages")
+}
 
 fn alnum(text: &str) -> String {
     text.chars()

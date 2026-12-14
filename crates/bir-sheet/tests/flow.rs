@@ -13,7 +13,10 @@ fn receipt_strip_is_a_page_and_carries_the_receipt_text() {
         body_text: "fallback must not print".to_string(),
         body_html: Some("<p>This confirms <b>receipt</b>.</p><p>Second paragraph.</p>".to_string()),
     };
-    let strip = receipt_strip(&receipt, 612.0, 936.0);
+    let strip = receipt_strips(&receipt, 612.0, 936.0)
+        .into_iter()
+        .next()
+        .expect("one receipt page");
     assert_eq!(strip.kind, FlowStripKind::Receipt);
     assert_eq!(strip.placement, FlowPlacement::Page);
     let text = strip
@@ -49,7 +52,7 @@ fn test_send_warns_every_base_and_flow_page() {
     };
     filled.papers[0]
         .strips
-        .push(receipt_strip(&receipt, 612.0, 936.0));
+        .extend(receipt_strips(&receipt, 612.0, 936.0));
     apply_test_send_strips(&mut filled);
 
     let warning = "Test send: not filed. Nothing reached the BIR.";

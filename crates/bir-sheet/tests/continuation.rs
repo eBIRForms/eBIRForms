@@ -2,6 +2,18 @@ use std::collections::BTreeMap;
 
 use bir_sheet::*;
 
+fn plain_continuation_strips(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    report: &OverflowReport,
+    truncated_entries: &[TruncatedEntry],
+    width: f64,
+    height: f64,
+) -> Vec<FlowStrip> {
+    bir_sheet::plain_continuation_strips(data, fields, report, truncated_entries, width, height)
+        .expect("plain continuation pages")
+}
+
 fn sheet(slug: &str) -> SheetData {
     embedded_sheet(slug).expect("embedded sheet")
 }
@@ -390,7 +402,7 @@ fn one_column_schedule(
 #[test]
 fn a_last_rows_subtotal_counts_against_the_remaining_page_height() {
     let short_schedule = one_column_schedule("Schedule A", 13, |row| format!("SHORT {row}"), None);
-    let tall_text = "x ".repeat(7000);
+    let tall_text = "x ".repeat(3500);
     let total_schedule = OverflowSchedule {
         heading: "Schedule B".into(),
         printed_capacity: 5,
@@ -819,5 +831,29 @@ fn truncated_entries_are_measured_and_repaginated_with_real_widths() {
         first_row.text.h > 20.0,
         "measured row height {:?}",
         first_row
+    );
+}
+
+#[test]
+fn low_committed_content_bottom_is_not_clamped_and_errors_instead_of_overflowing() {
+    let mut data = sheet("2000-ot-2018");
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".into(), "00012345300000".into());
+    fields.insert("frm2000OT:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    for i in 0..=5 {
+        fields.insert(format!("frm2000OT:sched1A:txtOCTNo{i}"), format!("TCT-{i}"));
+        fields.insert(
+            format!("frm2000OT:sched1A:txtFMVSubTot{i}"),
+            "1000000.00".into(),
+        );
+    }
+    let report = detect_overflow(&data, &fields).unwrap();
+    assert_eq!(report.schedules[0].rows.len(), 1);
+    data.papers[0].content_bottom = 150.0;
+    let error = bir_sheet::plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0)
+        .expect_err("a valid low content_bottom leaves no room for the row");
+    assert!(
+        error.contains("exceeds") || error.contains("cannot fit"),
+        "{error}"
     );
 }

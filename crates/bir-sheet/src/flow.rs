@@ -405,16 +405,6 @@ pub fn receipt_strips(receipt: &ReceiptPage, width: f64, height: f64) -> Vec<Flo
     strips
 }
 
-/// Produce the first receipt confirmation page. Integrations that can carry
-/// more than one flow strip should use `receipt_strips` so long receipts do
-/// not lose their tail.
-pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStrip {
-    receipt_strips(receipt, width, height)
-        .into_iter()
-        .next()
-        .expect("one receipt strip")
-}
-
 fn test_send_rule(width: f64) -> RuleData {
     RuleData::Rect(RectRule {
         x: 0.0,
