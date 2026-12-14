@@ -611,6 +611,7 @@ pub(crate) fn write_owned_profile_keys_pub(
     for (key, _) in updates {
         if let Some(field) = branch_field_for_profile_key(key) {
             settings_changed |= settings.inherited.remove(&field);
+            settings_changed |= settings.explicit_inherited.remove(&field);
         }
     }
     if data_changed || settings_changed {
@@ -998,14 +999,26 @@ fn load_branch_settings(conn: &Connection, tin: &str) -> Result<BranchSettings> 
         .unwrap_or_default())
 }
 
+/// The profile keys this branch inherits from its head office, split into
+/// every inherited key and the subset whose inheritance was explicitly
+/// chosen. Legacy rows with no branch settings inherit nothing: every key is
+/// their own.
+pub(crate) fn inheritance_profile_keys_on(
+    conn: &Connection,
+    tin: &str,
+) -> Result<(BTreeSet<String>, BTreeSet<String>)> {
+    let settings = load_branch_settings(conn, tin)?;
+    let key = |field: &BranchField| profile_key(*field).to_owned();
+    Ok((
+        settings.inherited.iter().map(key).collect(),
+        settings.explicit_inherited.iter().map(key).collect(),
+    ))
+}
+
 /// The profile keys this branch inherits from its head office. Legacy rows
 /// with no branch settings inherit nothing: every key is their own.
 pub(crate) fn inherited_profile_keys_on(conn: &Connection, tin: &str) -> Result<BTreeSet<String>> {
-    Ok(load_branch_settings(conn, tin)?
-        .inherited
-        .iter()
-        .map(|field| profile_key(*field).to_owned())
-        .collect())
+    Ok(inheritance_profile_keys_on(conn, tin)?.0)
 }
 
 /// The branch's local display label, when the branch settings carry one.
@@ -2597,18 +2610,22 @@ impl Database {
 
         let mut facts = BranchFacts::default();
         let mut inherited = BTreeSet::new();
+        let mut explicit_inherited = BTreeSet::new();
         for field in BranchField::ALL {
-            match new.fields.get(&field).unwrap_or(&FieldSetting::Inherit) {
-                FieldSetting::Override(value) => facts.set(field, value.clone()),
-                FieldSetting::Inherit => {
-                    let head = head_facts.as_ref().ok_or_else(|| {
-                        TaxProfileError::Invalid(format!(
-                            "{field:?} needs a value: there is no head office to inherit from"
-                        ))
-                    })?;
-                    facts.set(field, head.get(field).to_string());
-                    inherited.insert(field);
-                }
+            let setting = new.fields.get(&field);
+            if let Some(FieldSetting::Override(value)) = setting {
+                facts.set(field, value.clone());
+                continue;
+            }
+            let head = head_facts.as_ref().ok_or_else(|| {
+                TaxProfileError::Invalid(format!(
+                    "{field:?} needs a value: there is no head office to inherit from"
+                ))
+            })?;
+            facts.set(field, head.get(field).to_string());
+            inherited.insert(field);
+            if setting == Some(&FieldSetting::Inherit) {
+                explicit_inherited.insert(field);
             }
         }
         let tin = format!("{root}{code}");
@@ -2619,6 +2636,7 @@ impl Database {
             // edit, so it cannot by itself be a registered-name write.
             name_edit_pending: false,
             inherited,
+            explicit_inherited,
             tax_years: BTreeSet::new(),
         };
         tx.execute(
@@ -2669,6 +2687,7 @@ impl Database {
             match setting {
                 FieldSetting::Override(value) => {
                     settings.inherited.remove(field);
+                    settings.explicit_inherited.remove(field);
                     writes.push((profile_key(*field), Value::from(value.clone())));
                 }
                 FieldSetting::Inherit => {
@@ -2679,7 +2698,14 @@ impl Database {
                             "There is no head office to inherit from".to_string()
                         })
                     })?;
+                    // Re-saving an already inherited field is not a new
+                    // Inherit choice: an inferred field stays inferred, while
+                    // switching back from an override is explicit.
+                    let was_inherited = settings.inherited.contains(field);
                     settings.inherited.insert(*field);
+                    if !was_inherited {
+                        settings.explicit_inherited.insert(*field);
+                    }
                     writes.push((profile_key(*field), Value::from(head.get(*field))));
                 }
             }

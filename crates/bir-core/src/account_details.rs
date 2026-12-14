@@ -13,8 +13,10 @@ use serde_json::{Value, json};
 
 use crate::db::DbError;
 
-/// The details fields, non-name. `None` is absent: the server stores an empty
-/// optional text as absent, so absence and empty are the same value here.
+/// The details fields, non-name. `None` is absent. For the branch facts an
+/// empty string is different: it is the branch's deliberate blank override,
+/// while an omitted key is what inheritance means. Taxpayer-level optional
+/// text still treats empty as absent.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct DetailsValues {
     pub taxpayer_type: Option<String>,
@@ -45,7 +47,7 @@ pub const DETAILS_VALUE_FIELDS: [&str; 8] = [
 ];
 
 /// Trimming exactly as the server does: surrounding whitespace goes, an
-/// empty optional text is absent.
+/// empty optional taxpayer-level text is absent.
 pub fn normalize_text(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
@@ -55,22 +57,31 @@ fn normalized(value: &Value) -> Option<String> {
     value.as_str().and_then(normalize_text)
 }
 
+/// A branch fact keeps its deliberate blank: trimming can produce an empty
+/// string, but the key's presence is the override. Only absence or null is
+/// no answer from the branch.
+fn normalized_branch_fact(value: &Value) -> Option<String> {
+    value.as_str().map(|raw| raw.trim().to_owned())
+}
+
 /// Parse a details object as the account carries it. Names are the row's and
 /// never read here; unknown fields are ignored (the server's list can grow).
 pub fn values_from_json(details: &Value) -> DetailsValues {
     DetailsValues {
         taxpayer_type: normalized(&details["taxpayer_type"]),
-        registered_address: normalized(&details["registered_address"]),
-        zip_code: normalized(&details["zip_code"]),
-        rdo_code: normalized(&details["rdo_code"]),
-        phone: normalized(&details["phone"]),
-        email: normalized(&details["email"]),
+        registered_address: normalized_branch_fact(&details["registered_address"]),
+        zip_code: normalized_branch_fact(&details["zip_code"]),
+        rdo_code: normalized_branch_fact(&details["rdo_code"]),
+        phone: normalized_branch_fact(&details["phone"]),
+        email: normalized_branch_fact(&details["email"]),
         line_of_business: normalized(&details["line_of_business"]),
         birth_date: normalized(&details["birth_date"]),
     }
 }
 
 /// The whole-object payload a PUT sends: every present field, nothing absent.
+/// A present branch blank travels as an empty string so it cannot be mistaken
+/// for inheritance on another device.
 pub fn values_to_json(values: &DetailsValues) -> Value {
     let mut object = serde_json::Map::new();
     let mut put = |field: &str, value: &Option<String>| {
@@ -633,9 +644,9 @@ mod tests {
     }
 
     #[test]
-    fn empty_and_absent_are_the_same_value() {
+    fn branch_blanks_are_distinct_from_absent_inheritance() {
         let parsed = values_from_json(&json!({"zip_code": "  ", "email": null}));
-        assert_eq!(parsed.zip_code, None);
+        assert_eq!(parsed.zip_code.as_deref(), Some(""));
         assert_eq!(parsed.email, None);
         let parsed = values_from_json(&json!({"zip_code": " 1600 "}));
         assert_eq!(

@@ -19,15 +19,20 @@ use crate::tax_profile::{
 };
 
 /// Details as S2 carries them. `None` means the server did not say the
-/// field, so a first branch import can inherit it instead of owning an empty
-/// value. Empty strings in `facts` here mean "not said", not "clear the
-/// local value".
+/// field, so a first branch import can inherit it. An empty branch-fact
+/// string is different: the account row names it as the branch's deliberate
+/// blank override, and `facts_present` keeps that distinction after the text
+/// lands in `BranchFacts`.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct DetailsMapping {
     taxpayer_type: Option<TaxpayerType>,
     birth_date: Option<NaiveDate>,
     line_of_business: Option<String>,
     facts: BranchFacts,
+    /// Branch facts the account row names, including a deliberate blank.
+    /// `BranchFacts` itself holds only text, so an empty string would
+    /// otherwise look exactly like an omitted field.
+    facts_present: BTreeSet<BranchField>,
 }
 
 /// The details mapper. Only fields the server actually carries become seed
@@ -48,6 +53,7 @@ pub(crate) fn details_of(row: &AccountTin) -> DetailsMapping {
         .as_deref()
         .and_then(|raw| NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok());
     let mut facts = BranchFacts::default();
+    let mut facts_present = BTreeSet::new();
     for (field, value) in [
         (
             BranchField::RegisteredAddress,
@@ -59,6 +65,7 @@ pub(crate) fn details_of(row: &AccountTin) -> DetailsMapping {
         (BranchField::Email, values.email.clone()),
     ] {
         if let Some(value) = value {
+            facts_present.insert(field);
             facts.set(field, value);
         }
     }
@@ -67,6 +74,7 @@ pub(crate) fn details_of(row: &AccountTin) -> DetailsMapping {
         birth_date,
         line_of_business: values.line_of_business,
         facts,
+        facts_present,
     }
 }
 
@@ -78,6 +86,7 @@ struct ProfileSeed {
     birth_date: Option<NaiveDate>,
     line_of_business: Option<String>,
     facts: BranchFacts,
+    facts_present: BTreeSet<BranchField>,
     /// The row's Buwiz address exactly as the account gives it, or none.
     confirmation_email: Option<String>,
 }
@@ -94,6 +103,7 @@ fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
         birth_date: details.birth_date,
         line_of_business: details.line_of_business,
         facts: details.facts,
+        facts_present: details.facts_present,
         confirmation_email: row.confirmation_email.clone(),
     })
 }
@@ -255,13 +265,14 @@ fn insert_branch(
     } else {
         BranchField::ALL
             .into_iter()
-            .filter(|field| seed.facts.get(*field).is_empty())
+            .filter(|field| !seed.facts_present.contains(field))
             .collect()
     };
     let branch_json = if inherited.is_empty() {
         None
     } else {
         Some(serde_json::to_string(&BranchSettings {
+            explicit_inherited: BTreeSet::new(),
             inherited,
             ..BranchSettings::default()
         })?)
@@ -652,6 +663,40 @@ mod tests {
                 .unwrap()
                 .is_empty(),
             "inherited values are not queued back as branch edits"
+        );
+    }
+
+    /// The fresh-import probe: the head-office account row carries the
+    /// taxpayer's birth date and the branch row omits it. Even though the
+    /// taxpayer row is seeded from the head office before the branch merge,
+    /// the merge still copies the canonical date into the branch's flat
+    /// profile copy, which return forms read.
+    #[test]
+    fn fresh_import_copies_head_office_birth_date_to_branch_profiles() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut head = row("123456789", "00000", "Juan Dela Cruz");
+        head.details = Some(serde_json::json!({
+            "taxpayer_type": "individual",
+            "birth_date": "1990-01-15"
+        }));
+        head.details_version = Some(3);
+        let mut branch = row("123456789", "00001", "Juan Branch");
+        branch.details = Some(serde_json::json!({}));
+        branch.details_version = Some(3);
+
+        sync_account_profiles(&db, &[head, branch]).unwrap();
+
+        let (_, taxpayer_birth) =
+            crate::db::taxpayers::type_birth_on(db.connection(), "123456789").unwrap();
+        assert_eq!(
+            taxpayer_birth,
+            Some(chrono::NaiveDate::from_ymd_opt(1990, 1, 15).unwrap())
+        );
+        let imported = db.get_profile("12345678900001").unwrap().unwrap();
+        assert_eq!(
+            imported.birth_date,
+            Some(chrono::NaiveDate::from_ymd_opt(1990, 1, 15).unwrap()),
+            "the branch copy forms read must carry the canonical date"
         );
     }
 

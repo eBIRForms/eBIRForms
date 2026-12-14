@@ -5053,7 +5053,7 @@ mod tests {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 30);
+        assert_eq!(version, CURRENT_MIGRATION_VERSION);
         let introduced: i64 = conn
             .query_row(
                 "SELECT introduced_version FROM schema_feature_gates WHERE feature = 'restore_held_sends'",

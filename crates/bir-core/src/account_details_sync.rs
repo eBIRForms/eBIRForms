@@ -99,7 +99,16 @@ pub fn local_details_values(
     };
     let data: Value = serde_json::from_str(&data_json).unwrap_or_default();
     let facts = conv(crate::db::taxpayers::resolved_facts_on(conn, tin))?.unwrap_or_default();
-    let fact = |value: &str| normalize_text(value);
+    let inherited_keys = conv(crate::db::taxpayers::inherited_profile_keys_on(conn, tin))?;
+    let head = head_office_tin(tin);
+    let fact = |key: &str, value: &str| {
+        let trimmed = value.trim();
+        if trimmed.is_empty() && (head || inherited_keys.contains(key)) {
+            None
+        } else {
+            Some(trimmed.to_owned())
+        }
+    };
     let (mut taxpayer_type, birth_date) =
         conv(crate::db::taxpayers::type_birth_on(conn, root_of_tin(tin)))?;
     // A type the person never confirmed is the default, not a typed value:
@@ -114,11 +123,11 @@ pub fn local_details_values(
     let line_of_business = local_line_of_business(conn, tin, &data)?;
     Ok(Some(DetailsValues {
         taxpayer_type: taxpayer_type.as_ref().map(type_to_server),
-        registered_address: fact(&facts.registered_address),
-        zip_code: fact(&facts.zip_code),
-        rdo_code: fact(&facts.rdo_code),
-        phone: fact(&facts.phone),
-        email: fact(&facts.email),
+        registered_address: fact("registered_address", &facts.registered_address),
+        zip_code: fact("zip_code", &facts.zip_code),
+        rdo_code: fact("rdo_code", &facts.rdo_code),
+        phone: fact("phone", &facts.phone),
+        email: fact("email", &facts.email),
         line_of_business,
         birth_date: birth_date.map(|date| date.to_string()),
     }))
@@ -162,19 +171,25 @@ pub fn local_account_name(
 }
 
 /// Inherited branch facts are a view of the head office, not this branch's
-/// answer. For merge and write comparison they stand at the account's last
-/// agreed value: otherwise a resolved head-office value would be uploaded as
-/// though the branch had overridden the account row with it.
+/// answer. Inferred inheritance is passive: for merge and write comparison it
+/// stands at the account's last agreed value, so a resolved head-office value
+/// is not uploaded as though the branch had overridden the account row with
+/// it. An explicit Inherit choice is different: it is the branch having no
+/// account answer at all, so the merge can clear an account override.
 fn neutralize_inherited_values(
     conn: &rusqlite::Connection,
     tin: &str,
     local: &mut DetailsValues,
     base: &DetailsValues,
 ) -> Result<(), DbError> {
-    let inherited = conv(crate::db::taxpayers::inherited_profile_keys_on(conn, tin))?;
+    let (inherited, explicit) = conv(crate::db::taxpayers::inheritance_profile_keys_on(conn, tin))?;
     for key in inherited {
         if crate::account_details::DETAILS_VALUE_FIELDS.contains(&key.as_str()) {
-            let value = get(base, &key).clone();
+            let value = if explicit.contains(&key) {
+                None
+            } else {
+                get(base, &key).clone()
+            };
             match key.as_str() {
                 "registered_address" => local.registered_address = value,
                 "zip_code" => local.zip_code = value,
@@ -264,7 +279,26 @@ pub fn apply_details_values(
         .birth_date
         .as_deref()
         .and_then(|raw| chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok());
-    if local_type != merged_type || local_birth != merged_birth {
+    let profile_birth_json: Option<String> = conn
+        .query_row(
+            "SELECT data_json FROM profiles WHERE tin = ?1",
+            [tin],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let profile_birth = profile_birth_json
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|data| {
+            data.get("birth_date")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .and_then(|raw| chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d").ok());
+    // Type and birth live once on the taxpayer row, but every profile keeps
+    // the flat copy forms read. A fresh import can seed the taxpayer from the
+    // head office before this branch merges, leaving the root value already
+    // correct while this branch copy is still empty. Copy it anyway.
+    if local_type != merged_type || local_birth != merged_birth || profile_birth != merged_birth {
         conv(crate::db::taxpayers::write_type_birth_on(
             conn,
             root_of_tin(tin),
@@ -1093,7 +1127,7 @@ mod tests {
     }
 
     /// Correction C: two devices in step exchange no writes on a second sync.
-    /// Values compare trimmed, the empty the same as absent.
+    /// Values compare trimmed; a branch blank remains a value of its own.
     #[test]
     fn second_sync_in_step_queues_no_write() {
         let db = open();
@@ -1181,6 +1215,21 @@ mod tests {
             "the imported branch cache starts empty"
         );
 
+        // Saving the branch form sends the visible Inherit state again. That
+        // is not a new Inherit choice, so the inferred inheritance must still
+        // follow the account value when one arrives.
+        db.update_branch(
+            branch,
+            crate::tax_profile::BranchUpdate {
+                name: None,
+                fields: std::collections::BTreeMap::from([(
+                    crate::tax_profile::BranchField::Email,
+                    crate::tax_profile::FieldSetting::Inherit,
+                )]),
+            },
+        )
+        .unwrap();
+
         let second = head_and_branch_rows(
             "Acme North Store",
             json!({"email": "branch@example.com"}),
@@ -1216,6 +1265,141 @@ mod tests {
             outbox_list(db.connection()).unwrap().is_empty(),
             "adopting the server's value is not a local edit to write back"
         );
+    }
+
+    /// The exact re-enable probe: after an account override exists, choosing
+    /// Inherit is the local decision that the branch has no account answer.
+    /// A refresh that still carries the old override must not adopt it back;
+    /// the queued whole-object write omits the key, and once the account is
+    /// clear the branch remains inherited.
+    #[test]
+    fn explicit_inherit_clears_an_account_override_and_survives_refresh() {
+        let db = open();
+        let branch = "12345678900001";
+        let rows = head_and_branch_rows(
+            "Acme North Store",
+            json!({"email": "branch@example.com"}),
+            3,
+        );
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(
+            !crate::db::taxpayers::inherited_profile_keys_on(db.connection(), branch)
+                .unwrap()
+                .contains("email"),
+            "the imported account override starts owned"
+        );
+
+        db.update_branch(
+            branch,
+            crate::tax_profile::BranchUpdate {
+                name: None,
+                fields: std::collections::BTreeMap::from([(
+                    crate::tax_profile::BranchField::Email,
+                    crate::tax_profile::FieldSetting::Inherit,
+                )]),
+            },
+        )
+        .unwrap();
+        assert!(enqueue_details_write(db.connection(), branch).unwrap());
+        let queued = outbox_list(db.connection()).unwrap();
+        let row = queued
+            .iter()
+            .find(|(tin, _, _, _, _)| tin == branch)
+            .expect("the Inherit choice queues its write");
+        assert_eq!(row.1.email, None);
+        assert!(
+            !row.3.contains("\"email\""),
+            "omitting email is what clears the account override: {}",
+            row.3
+        );
+
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(
+            crate::db::taxpayers::inherited_profile_keys_on(db.connection(), branch)
+                .unwrap()
+                .contains("email"),
+            "the refresh must not adopt the stale override back"
+        );
+        assert_eq!(
+            profile_facts(&db, branch)["email"].as_str(),
+            Some("head@example.com")
+        );
+        assert_eq!(
+            outbox_list(db.connection()).unwrap().len(),
+            1,
+            "the clear write is still queued until the account converges"
+        );
+
+        let cleared = head_and_branch_rows("Acme North Store", json!({}), 4);
+        crate::account_profile_sync::sync_account_profiles(&db, &cleared).unwrap();
+        assert!(
+            crate::db::taxpayers::inherited_profile_keys_on(db.connection(), branch)
+                .unwrap()
+                .contains("email")
+        );
+        assert_eq!(
+            db.get_branch(branch).unwrap().unwrap().facts[&crate::tax_profile::BranchField::Email]
+                .value,
+            "head@example.com"
+        );
+        assert!(outbox_list(db.connection()).unwrap().is_empty());
+        let memory = memory_read(db.connection(), branch).unwrap().unwrap();
+        assert_eq!(memory.base.email, None);
+    }
+
+    /// A blank override is present on the wire as an empty string, not as an
+    /// omitted inherited key. The fresh import therefore owns the blank while
+    /// the fields the account does not name still infer inheritance.
+    #[test]
+    fn deliberate_blank_branch_override_round_trips_to_a_fresh_import() {
+        let db = open();
+        let branch = "12345678900001";
+        let rows = head_and_branch_rows("Acme North Store", json!({}), 3);
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(
+            crate::db::taxpayers::inherited_profile_keys_on(db.connection(), branch)
+                .unwrap()
+                .contains("email")
+        );
+
+        db.update_branch(
+            branch,
+            crate::tax_profile::BranchUpdate {
+                name: None,
+                fields: std::collections::BTreeMap::from([(
+                    crate::tax_profile::BranchField::Email,
+                    crate::tax_profile::FieldSetting::Override(String::new()),
+                )]),
+            },
+        )
+        .unwrap();
+        assert!(enqueue_details_write(db.connection(), branch).unwrap());
+        let queued = outbox_list(db.connection()).unwrap();
+        let row = queued
+            .iter()
+            .find(|(tin, _, _, _, _)| tin == branch)
+            .expect("the blank override queues its write");
+        assert_eq!(row.1.email.as_deref(), Some(""));
+        let wire = crate::account_details::values_to_json(&row.1);
+        assert_eq!(wire["email"], json!(""));
+
+        let fresh = open();
+        let imported_rows = head_and_branch_rows("Acme North Store", wire, 4);
+        crate::account_profile_sync::sync_account_profiles(&fresh, &imported_rows).unwrap();
+        let imported = fresh.get_branch(branch).unwrap().unwrap();
+        assert_eq!(
+            imported.facts[&crate::tax_profile::BranchField::Email].value,
+            ""
+        );
+        assert!(
+            !imported.facts[&crate::tax_profile::BranchField::Email].inherited,
+            "the empty string is the branch's own blank, not inheritance"
+        );
+        assert!(
+            imported.facts[&crate::tax_profile::BranchField::ZipCode].inherited,
+            "a genuinely omitted field still infers inheritance"
+        );
+        assert!(outbox_list(fresh.connection()).unwrap().is_empty());
     }
 
     /// A taxpayer-level save copies the taxpayer's name into every profile for

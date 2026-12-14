@@ -2902,9 +2902,10 @@ fn bad_field(field: &str, message: &str) -> Response {
 }
 
 /// Validate one details value against section 9's rules. `Ok(None)` means the
-/// field is absent after trimming (an empty optional text is stored as
-/// absent); `Ok(Some)` is the normalized value. `taxpayer_type` is the type
-/// the write leaves behind, for the birth-date rule.
+/// field is absent after trimming; `Ok(Some)` is the normalized value. The
+/// branch facts keep an empty string because it is a deliberate blank override,
+/// distinct from an omitted inherited field. `taxpayer_type` is the type the
+/// write leaves behind, for the birth-date rule.
 fn validate_details_field(
     field: &str,
     value: &Value,
@@ -2950,11 +2951,13 @@ fn validate_details_field(
             if text.len() > 500 {
                 return Err(too_long(500));
             }
-            Ok((!text.is_empty()).then(|| json!(text)))
+            // A branch can deliberately override its inherited address with
+            // a blank; unlike omission, that blank is a value of its own.
+            Ok(Some(json!(text)))
         }
         "zip_code" => {
             if text.is_empty() {
-                return Ok(None);
+                return Ok(Some(json!(text)));
             }
             if text.len() != 4 || !text.bytes().all(|b| b.is_ascii_digit()) {
                 return Err(bad_field(field, "The ZIP code must be exactly 4 digits."));
@@ -2963,7 +2966,7 @@ fn validate_details_field(
         }
         "rdo_code" => {
             if text.is_empty() {
-                return Ok(None);
+                return Ok(Some(json!(text)));
             }
             if crate::reference::get_rdo(&text).is_none() {
                 return Err(bad_field(
@@ -2975,7 +2978,7 @@ fn validate_details_field(
         }
         "phone" => {
             if text.is_empty() {
-                return Ok(None);
+                return Ok(Some(json!(text)));
             }
             if text.len() > 32 {
                 return Err(bad_field(
@@ -2997,7 +3000,7 @@ fn validate_details_field(
         }
         "email" => {
             if text.is_empty() {
-                return Ok(None);
+                return Ok(Some(json!(text)));
             }
             if text.len() > 254 {
                 return Err(too_long(254));
@@ -7788,13 +7791,28 @@ mod tests {
             assert!(body["details"]["registered_address"].is_null());
             assert!(body["details"]["email"].is_null());
 
+            // A present empty branch fact is a deliberate blank, not an
+            // omitted inherited field: it round-trips as an empty string.
+            let blank = json!({
+                "version": 2,
+                "details": {
+                    "taxpayer_type": "individual",
+                    "zip_code": "",
+                    "birth_date": "1990-01-15"
+                }
+            });
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(blank)).await;
+            assert_eq!(status, 200, "{body}");
+            assert_eq!(body["version"], 3);
+            assert_eq!(body["details"]["zip_code"], "");
+
             // A stale version is 409 with `current`.
-            let stale = json!({"version": 1, "details": {"zip_code": "1601"}});
+            let stale = json!({"version": 2, "details": {"zip_code": "1601"}});
             let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(stale)).await;
             assert_eq!(status, 409, "{body}");
             assert_eq!(body["error"]["code"], "version_conflict");
-            assert_eq!(body["current"]["version"], 2);
-            assert_eq!(body["current"]["details"]["zip_code"], "1100");
+            assert_eq!(body["current"]["version"], 3);
+            assert_eq!(body["current"]["details"]["zip_code"], "");
         }
 
         /// Section 9's refusals: unknown field, bad values, the birth-date
