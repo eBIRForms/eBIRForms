@@ -268,12 +268,12 @@ export interface InboxState {
     last_check_at: string | null;
     last_check_status: string | null;
     last_check_log: string | null;
-    /** A return whose filename carried its own TIN root at buwiz.com still waits for the account feed. */
-    feed_pending: boolean;
-    /** Last run of the account-wide `bir_poll_confirmations` job, when one exists. */
-    feed_last_check_at: string | null;
-    feed_last_check_status: string | null;
-    feed_last_check_log: string | null;
+    /** A return whose filename carried its own TIN root at buwiz.com still waits for the account feed; omitted in a taxpayer client session. */
+    feed_pending?: boolean;
+    /** Last run of the account-wide `bir_poll_confirmations` job, when one exists; omitted in a taxpayer client session. */
+    feed_last_check_at?: string | null;
+    feed_last_check_status?: string | null;
+    feed_last_check_log?: string | null;
 }
 export interface InboxCredentialsInput {
     imap_email: string;
@@ -1431,6 +1431,7 @@ fn load_inbox_profile(db: &Database, tin: &str) -> Result<TaxpayerProfile, HostE
 /// passwords and tokens are reported as booleans only.
 fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
     let profile = load_inbox_profile(db, tin)?;
+    let client_session = crate::client_session::client_scope(db)?.is_some();
     let inbox = profile.inbox_email().to_string();
     let tokens = if inbox.is_empty() {
         None
@@ -1455,18 +1456,23 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
         .filter(|job| job.command.as_deref() == Some(poll_command.as_str()))
         .max_by_key(|job| job.last_run_at.clone().unwrap_or_default())
         .cloned();
-    let feed_job = jobs
-        .iter()
-        .filter(|job| {
-            job.command.as_deref()
-                == Some(bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
-        })
-        .max_by_key(|job| job.last_run_at.clone().unwrap_or_default())
-        .cloned();
-    let feed_pending = db
-        .returns_awaiting_account_confirmation(chrono::Utc::now())
-        .map(|rows| !rows.is_empty())
-        .unwrap_or(false);
+    let (feed_job, feed_pending) = if client_session {
+        (None, false)
+    } else {
+        let feed_job = jobs
+            .iter()
+            .filter(|job| {
+                job.command.as_deref()
+                    == Some(bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
+            })
+            .max_by_key(|job| job.last_run_at.clone().unwrap_or_default())
+            .cloned();
+        let feed_pending = db
+            .returns_awaiting_account_confirmation(chrono::Utc::now())
+            .map(|rows| !rows.is_empty())
+            .unwrap_or(false);
+        (feed_job, feed_pending)
+    };
     let verification_needed = profile.email_tracking_enabled
         && profile.email_auth_method == EmailAuthMethod::AppPassword
         && profile
@@ -1477,7 +1483,7 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
     let (skipped_too_large, skipped_size_unknown) = db
         .receipt_mail_skip_counts(&inbox)
         .map_err(|error| HostError::new(error.to_string()))?;
-    Ok(HostObject::new()
+    let state = HostObject::new()
         .field("tin", tin)
         .field("inbox_email", inbox.clone())
         .field(
@@ -1561,29 +1567,34 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
             poll_job
                 .and_then(|job| job.output_log)
                 .map_or(HostValue::Null, HostValue::Str),
-        )
-        .field("feed_pending", feed_pending)
-        .field(
-            "feed_last_check_at",
-            feed_job
-                .as_ref()
-                .and_then(|job| job.last_run_at.clone())
-                .map_or(HostValue::Null, HostValue::Str),
-        )
-        .field(
-            "feed_last_check_status",
-            feed_job
-                .as_ref()
-                .map(|job| job.status.clone())
-                .map_or(HostValue::Null, HostValue::Str),
-        )
-        .field(
-            "feed_last_check_log",
-            feed_job
-                .and_then(|job| job.output_log)
-                .map_or(HostValue::Null, HostValue::Str),
-        )
-        .into())
+        );
+    if client_session {
+        Ok(state.into())
+    } else {
+        Ok(state
+            .field("feed_pending", feed_pending)
+            .field(
+                "feed_last_check_at",
+                feed_job
+                    .as_ref()
+                    .and_then(|job| job.last_run_at.clone())
+                    .map_or(HostValue::Null, HostValue::Str),
+            )
+            .field(
+                "feed_last_check_status",
+                feed_job
+                    .as_ref()
+                    .map(|job| job.status.clone())
+                    .map_or(HostValue::Null, HostValue::Str),
+            )
+            .field(
+                "feed_last_check_log",
+                feed_job
+                    .and_then(|job| job.output_log)
+                    .map_or(HostValue::Null, HostValue::Str),
+            )
+            .into())
+    }
 }
 
 fn inbox_state(arguments: &HostArguments) -> HostResult {
@@ -2081,7 +2092,7 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
                 bir_core::confirmation_sync::AccountConfirmationSyncOutcome::NoConfirmationAddress
             ));
 
-    if email.trim().is_empty() && (!feed_relevant || client_session) {
+    if email.trim().is_empty() && !feed_relevant {
         return Err(HostError::new(
             "No inbox email is set on this profile. Save App Password credentials or connect Google first.",
         ));
@@ -3721,6 +3732,47 @@ mod tests {
         .unwrap()
     }
 
+    /// A non-dry-run Submitted 2551Q for the head office with `email` in its
+    /// submission filename.
+    fn stage_submitted_return(quarter: u8, email: String) -> String {
+        with_database(|db| {
+            let mut profile = db.get_profile(HEAD).unwrap().expect("profile");
+            profile.email = email.clone();
+            let profile = db.save_profile(profile).expect("fixture profile");
+            let mut typed =
+                bir_core::forms::Form2551QDraft::new_from_profile(&profile, 2026, quarter);
+            typed.item_13_election = bir_core::forms::form_2551q::Item13Election::NotApplicable;
+            typed.transition_to_queued().unwrap_or_else(|errors| {
+                panic!("the fixture return should queue: {errors:?}");
+            });
+            let id = db
+                .save_queued_2551q_draft_and_election(&typed)
+                .expect("queued fixture return");
+            typed.id = Some(id);
+            let filename = typed.default_submission_filename();
+            bir_core::test_fixtures::stage_submitted_2551q_for_test(
+                db,
+                &typed.tin,
+                typed.taxable_year,
+                typed.quarter,
+                filename.clone(),
+                "receipt".into(),
+                format!("ticket-{quarter}"),
+            )
+            .expect("submitted fixture return");
+            Ok(filename)
+        })
+        .unwrap()
+    }
+
+    /// A non-dry-run feed-path Submitted 2551Q for the head office.
+    fn stage_feed_path_return() {
+        let filename = stage_submitted_return(2, format!("{ROOT}@buwiz.com"));
+        assert!(bir_core::confirmations::feed_path_submission_filename(
+            &filename
+        ));
+    }
+
     fn create_with(tin_root: &str) -> Result<Value, String> {
         use_ephemeral_database();
         call(
@@ -5246,7 +5298,129 @@ mod tests {
             result.get("feed").is_none(),
             "a client session gets no account-wide feed state or counts: {result}"
         );
+        for key in [
+            "feed_pending",
+            "feed_last_check_at",
+            "feed_last_check_status",
+            "feed_last_check_log",
+        ] {
+            assert!(
+                result["state"].get(key).is_none(),
+                "Check Now leaks {key} to a client session: {result}"
+            );
+        }
         assert_eq!(result["state"]["inbox_email"], "receipts@example.com");
+
+        let state = ok(inbox_state, vec![json!(HEAD)]);
+        for key in [
+            "feed_pending",
+            "feed_last_check_at",
+            "feed_last_check_status",
+            "feed_last_check_log",
+        ] {
+            assert!(
+                state.get(key).is_none(),
+                "inbox_state leaks {key} to a client session: {state}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_client_feed_only_check_stamps_the_feed_job_without_an_inbox_email() {
+        setup();
+        stage_feed_path_return();
+        with_database(|db| {
+            let mut profile = db.get_profile(HEAD).unwrap().expect("profile");
+            profile.email.clear();
+            profile.imap_email = None;
+            db.save_profile(profile).unwrap();
+            crate::client_session::record_taxpayer_sign_in(db, ROOT).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        TEST_FEED_CHECK.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                bir_core::confirmation_sync::AccountConfirmationSyncOutcome::RateLimited {
+                    retry_after_unix: Some(123),
+                }
+            }));
+        });
+        let db = database_handle().unwrap();
+        {
+            let guard = db.lock().expect("database");
+            let mut state = bir_core::db::AccountConfirmationFeedState::new(
+                "https://account.example",
+                "user-1",
+            );
+            state.walk_in_progress = true;
+            state.walk_cursor = Some("cursor-1".into());
+            guard
+                .save_account_confirmation_feed_state(&state)
+                .expect("save feed state");
+        }
+
+        let result = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["looked"], false);
+        assert_eq!(result["error"], Value::Null);
+        let guard = db.lock().expect("database");
+        let job = guard
+            .list_jobs()
+            .unwrap_or_default()
+            .into_iter()
+            .find(|job| {
+                job.command.as_deref()
+                    == Some(bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
+            })
+            .expect("feed job");
+        assert!(job.last_run_at.is_some(), "the feed job is stamped");
+        assert_eq!(
+            job.output_log.as_deref(),
+            Some("The account confirmation feed is rate-limited; it will retry.")
+        );
+    }
+
+    #[test]
+    fn a_client_check_now_stays_mailbox_only_with_a_feed_path_return_pending() {
+        setup();
+        stage_submitted_return(1, "receipts@example.com".into());
+        stage_feed_path_return();
+        ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "app_password": "abcd efgh ijkl mnop"}),
+            ],
+        );
+        with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, ROOT).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        TEST_FEED_CHECK.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                bir_core::confirmation_sync::AccountConfirmationSyncOutcome::Synced {
+                    pages: 1,
+                    items: 0,
+                    skipped: 0,
+                    matches: bir_core::confirmations::ConfirmationMatchReport::default(),
+                }
+            }));
+        });
+        TEST_INBOX_POLL.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|_email, _db| (true, false, None)));
+        });
+
+        let db = database_handle().unwrap();
+        let result = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["looked"], true);
+        assert_eq!(
+            result["still_pending"], false,
+            "a client response is mailbox-only even while its Buwiz-tracked return remains pending"
+        );
+        assert!(result.get("feed").is_none());
+        assert!(result["state"].get("feed_pending").is_none());
     }
 
     #[test]

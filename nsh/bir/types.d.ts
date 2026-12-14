@@ -586,12 +586,12 @@ export interface InboxState {
     last_check_at: string | null;
     last_check_status: string | null;
     last_check_log: string | null;
-    /** A return whose filename carried its own TIN root at buwiz.com still waits for the account feed. */
-    feed_pending: boolean;
-    /** Last run of the account-wide `bir_poll_confirmations` job, when one exists. */
-    feed_last_check_at: string | null;
-    feed_last_check_status: string | null;
-    feed_last_check_log: string | null;
+    /** A return whose filename carried its own TIN root at buwiz.com still waits for the account feed; omitted in a taxpayer client session. */
+    feed_pending?: boolean;
+    /** Last run of the account-wide `bir_poll_confirmations` job, when one exists; omitted in a taxpayer client session. */
+    feed_last_check_at?: string | null;
+    feed_last_check_status?: string | null;
+    feed_last_check_log?: string | null;
 }
 export interface InboxCredentialsInput {
     imap_email: string;

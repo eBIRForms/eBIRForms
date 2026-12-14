@@ -472,7 +472,7 @@ pub(crate) async fn sync_account_confirmations_with(
                         Vec::new()
                     },
                     walk_cursor_failures: if resumable { cursor_failures } else { 0 },
-                    walk_unreadable_attempts: if resumable {
+                    walk_unreadable_attempts: if resumable || cursor.is_none() {
                         state.walk_unreadable_attempts
                     } else {
                         0
@@ -1116,6 +1116,66 @@ mod tests {
             .expect("saved state");
         assert!(!state.walk_in_progress);
         assert_eq!(state.walk_unreadable_attempts, 0);
+    }
+
+    #[tokio::test]
+    async fn first_page_errors_do_not_reset_the_unreadable_retry_count() {
+        let db = db_handle();
+        let mut malformed = page(Vec::new(), Some("cursor-two"));
+        malformed.skipped = 1;
+        let error = || bir_submit::ClientError::Network("offline".into());
+        let reader = FakeFeed::new(
+            true,
+            vec![
+                Ok(malformed.clone()),
+                Err(error()),
+                Ok(malformed.clone()),
+                Err(error()),
+                Ok(malformed),
+            ],
+        );
+
+        let first = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(matches!(
+            first,
+            AccountConfirmationSyncOutcome::Partial { .. }
+        ));
+        let second = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(matches!(second, AccountConfirmationSyncOutcome::Failed(_)));
+        {
+            let guard = db.lock().expect("database");
+            let state = guard
+                .account_confirmation_feed_state("https://account.example", "user-1")
+                .expect("state")
+                .expect("saved state");
+            assert_eq!(state.walk_unreadable_attempts, 1);
+        }
+
+        let third = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(matches!(
+            third,
+            AccountConfirmationSyncOutcome::Partial { .. }
+        ));
+        let fourth = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(matches!(fourth, AccountConfirmationSyncOutcome::Failed(_)));
+        {
+            let guard = db.lock().expect("database");
+            let state = guard
+                .account_confirmation_feed_state("https://account.example", "user-1")
+                .expect("state")
+                .expect("saved state");
+            assert_eq!(state.walk_unreadable_attempts, 2);
+        }
+
+        let fifth = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::Synced { skipped, .. } = fifth else {
+            panic!("the third malformed read still reaches its skip bound: {fifth:?}");
+        };
+        assert_eq!(skipped, 1);
+        assert_eq!(
+            *reader.calls.lock().expect("calls"),
+            vec![None, None, None, None, None, Some("cursor-two".to_owned())]
+        );
     }
 
     #[tokio::test]
