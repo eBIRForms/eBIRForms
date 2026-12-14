@@ -1686,17 +1686,18 @@ fn sheet_load_rejects_a_rule6_field_outside_its_page_layout() {
     field["band_id"] = Value::String("missing-band".to_owned());
     let error = SheetData::from_json(&value.to_string())
         .expect_err("a missing Rule 6 layout band must reject the sheet");
-    assert!(
-        error
-            .to_string()
-            .contains("not one of the page-layout bands"),
-        "{error}"
-    );
+    let SheetDataError::Validation(detail) = error else {
+        panic!("expected a structural validation error: {error}");
+    };
+    assert!(detail.contains("not one of the page-layout bands"), "{detail}");
 
     let mut value: Value = serde_json::from_str(json).expect("sheet json");
     let field = &mut value["papers"][0]["pages"][0]["rule6_layout"]["rule6_fields"][0];
     field["cell_id"] = Value::String("p2c1".to_owned());
     let error = SheetData::from_json(&value.to_string())
         .expect_err("a cell on another page must reject the sheet");
-    assert!(error.to_string().contains("missing page cell"), "{error}");
+    let SheetDataError::Validation(detail) = error else {
+        panic!("expected a structural validation error: {error}");
+    };
+    assert!(detail.contains("missing page cell"), "{detail}");
 }

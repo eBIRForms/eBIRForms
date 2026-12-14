@@ -63,9 +63,14 @@ def main():
 
     run([sys.executable, scripts / "merge_manifests.py", out])
     run([sys.executable, scripts / "pdfium600_batch.py", out])
-    run([sys.executable, scripts / "compare_gate.py", out])
+    try:
+        run([sys.executable, scripts / "compare_gate.py", out])
+    except subprocess.CalledProcessError as error:
+        print(f"windows gate comparison failed with exit {error.returncode}", file=sys.stderr)
+        return error.returncode or 1
     print(f"gate report: {out / 'windows-gate-report.md'}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -99,11 +99,21 @@ def main():
       by_slug={}
       for s in candidates:by_slug.setdefault(s['slug'],s['stem'])
       stems=[by_slug[slug] for slug in sorted(by_slug)]
-      for i,stem in enumerate(stems):
-        other=stems[(i+1)%len(stems)]
-        r=compare_images(base/'pdfium150'/f'{other}-page-01.png',base/'raster150'/f'{stem}-page-01.png')
-        r.update({'stem':stem,'other':other,'kind':kind,'expected_pass':False})
-        wrong_form.append(r)
+      if len(stems)>=2:
+        for i,stem in enumerate(stems):
+          other=stems[(i+1)%len(stems)]
+          r=compare_images(base/'pdfium150'/f'{other}-page-01.png',base/'raster150'/f'{stem}-page-01.png')
+          r.update({'stem':stem,'other':other,'kind':kind,'expected_pass':False})
+          wrong_form.append(r)
+    pdfium_manifest=base/'pdfium150-manifest.json'
+    pdfium_errors=[]
+    if pdfium_manifest.exists():
+      try:
+        pdfium_errors=json.load(open(pdfium_manifest,encoding='utf-8')).get('errors') or []
+      except (OSError,ValueError) as error:
+        pdfium_errors=[{'error':f'pdfium150-manifest.json could not be read: {error}'}]
+    else:
+      pdfium_errors=[{'error':'missing pdfium150-manifest.json'}]
     correct_pass=sum(1 for r in results if r.get('pass'))
     blank=[s for s in sample_rows if s['kind']=='blank'];filled=[s for s in sample_rows if s['kind']=='filled']
     worst=sorted([r for r in results if 'over16' in r],key=lambda r:(-r['over16'],-r['mean_diff']))[:15]
@@ -117,9 +127,30 @@ def main():
       'generation_errors':[{'stem':s['stem'],'kind':s['kind'],'error':s['error']} for s in sample_rows if s.get('error')],
       'wrong_page_controls_total':len(wrong_page),'wrong_page_controls_rejected':sum(1 for r in wrong_page if not r['pass']),
       'wrong_form_controls_total':len(wrong_form),'wrong_form_controls_rejected':sum(1 for r in wrong_form if not r['pass']),
+      'pdfium_errors':pdfium_errors,
       'worst_pages':worst,
       'samples':sample_rows,'pages':results,'wrong_page_controls':wrong_page,'wrong_form_controls':wrong_form,
     }
+    failures=[]
+    if not sample_rows:
+      failures.append('zero samples')
+    failed_samples=[s for s in sample_rows if not s['pass']]
+    if failed_samples:
+      failures.append(f"{len(failed_samples)} sample(s) failed")
+    failed_pages=[r for r in results if not r.get('pass')]
+    if failed_pages:
+      failures.append(f"{len(failed_pages)} page(s) failed")
+    if report['generation_errors']:
+      failures.append(f"{len(report['generation_errors'])} generation error(s)")
+    if pdfium_errors:
+      failures.append(f"{len(pdfium_errors)} pdfium error(s)")
+    wrong_page_passed=[r for r in wrong_page if r.get('pass')]
+    if wrong_page_passed:
+      failures.append(f"{len(wrong_page_passed)} wrong-page control(s) were not rejected")
+    wrong_form_passed=[r for r in wrong_form if r.get('pass')]
+    if wrong_form_passed:
+      failures.append(f"{len(wrong_form_passed)} wrong-form control(s) were not rejected")
+    report['fail_closed_errors']=failures
     json.dump(report,open(base/'windows-gate-report.json','w',encoding='utf-8'),indent=2)
     lines=['# Windows native print gate report\n']
     for key in ['samples_total','samples_pass','blank_total','blank_pass','filled_total','filled_pass','pages_total','pages_pass','pdf_equal_total','pdf_equal_pass','wrong_page_controls_total','wrong_page_controls_rejected','wrong_form_controls_total','wrong_form_controls_rejected']:
@@ -130,6 +161,14 @@ def main():
     for r in worst:lines.append(f"| {r['stem']} | {r['page']} | {r['over16']:.2f} | {r['mean_diff']:.2f} | ({r['shift_x']},{r['shift_y']}) | {r['pass']} |")
     lines.append('\n## Generation errors\n')
     for e in report['generation_errors'][:100]:lines.append(f"- {e['kind']} `{e['stem']}`: {e['error']}")
+    lines.append('\n## Pdfium errors\n')
+    for e in pdfium_errors[:100]:lines.append(f"- `{e.get('stem','pdfium')}`: {e.get('error')}")
+    lines.append('\n## Fail-closed errors\n')
+    for error in failures:lines.append(f'- {error}')
     (base/'windows-gate-report.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
     print(json.dumps({k:report[k] for k in ['samples_total','samples_pass','blank_total','blank_pass','filled_total','filled_pass','pages_total','pages_pass','pdf_equal_total','pdf_equal_pass','wrong_page_controls_total','wrong_page_controls_rejected','wrong_form_controls_total','wrong_form_controls_rejected']},indent=2))
-if __name__=='__main__':main()
+    if failures:
+      print('windows gate fail-closed: '+'; '.join(failures),file=sys.stderr)
+      return 1
+    return 0
+if __name__=='__main__':raise SystemExit(main())
