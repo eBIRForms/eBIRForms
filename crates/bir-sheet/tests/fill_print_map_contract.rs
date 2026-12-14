@@ -54,6 +54,47 @@ fn right_aligned_amounts_measure_before_encoded_value_padding() {
 }
 
 #[test]
+fn encoded_numeric_padding_is_dynamic_by_printed_value() {
+    let key = "frm1801v2018:sched1AArea_1";
+    let mut data = sheet_data("1801-2018");
+    for paper in &mut data.papers {
+        for page in &mut paper.pages {
+            for cell in &mut page.cells {
+                if cell.id == "p2c140" {
+                    for input in &mut cell.inputs {
+                        // Lane-A's padded conversion of this input is 0.96 + 2 pt.
+                        input.inset[1] = 2.96;
+                    }
+                }
+            }
+        }
+    }
+    let right_gap = |filled: &bir_sheet::FilledSheet| {
+        let cell = filled_cell(filled, "p2c140").expect("area cell");
+        let run = cell
+            .runs
+            .iter()
+            .find(|run| run.input_id.as_deref() == Some("p2c140-i"))
+            .expect("area input run");
+        cell.cell.x + cell.cell.w - run.text.x - run.text.w
+    };
+
+    let text = BTreeMap::from([(key.to_string(), "text".to_string())]);
+    let filled = bir_sheet::fill::fill(&data, &text).expect("fill nonnumeric quantity");
+    assert!(
+        (right_gap(&filled) - 0.96).abs() < 0.001,
+        "ordinary text takes the writer's unpadded left-aligned input box"
+    );
+
+    let numeric = BTreeMap::from([(key.to_string(), "123".to_string())]);
+    let filled = bir_sheet::fill::fill(&data, &numeric).expect("fill numeric quantity");
+    assert!(
+        (right_gap(&filled) - 2.96).abs() < 0.001,
+        "a numeric quantity keeps the writer's generated right value padding"
+    );
+}
+
+#[test]
 fn form_1600wp_schedule_totals_print_zeroes_through_fill_sheet() {
     let fields = BTreeMap::from([
         ("derived:sched_total_amount".to_string(), "0.00".to_string()),

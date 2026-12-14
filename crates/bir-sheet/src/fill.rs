@@ -732,13 +732,127 @@ impl fmt::Debug for FillPass<'_> {
     }
 }
 
+/// Whether lane-A conversion statically reserved the writer's right value
+/// padding for this key/cell. The runtime value branch is dynamic; this only
+/// says whether the committed inset contains padding that must be removed for
+/// a value taking the writer's ordinary left-aligned branch.
+pub(crate) fn writer_statically_right_aligned(key: &str, caption: Option<&str>) -> bool {
+    !is_rate_cell(key, caption)
+        && !is_non_numeric_writer_key(key)
+        && (is_amount_typed_cell(key, caption) || is_quantity_typed_key(key))
+}
+
+fn key_tokens(key: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut previous = None::<char>;
+    for ch in key.chars() {
+        if !ch.is_ascii_alphanumeric() {
+            if !current.is_empty() {
+                tokens.push(current.to_ascii_lowercase());
+                current.clear();
+            }
+            previous = None;
+            continue;
+        }
+        let boundary = previous.is_some_and(|prev| {
+            ((prev.is_ascii_lowercase() || prev.is_ascii_digit()) && ch.is_ascii_uppercase())
+                || (prev.is_ascii_alphabetic() && ch.is_ascii_digit())
+                || (prev.is_ascii_digit() && ch.is_ascii_alphabetic())
+        });
+        if boundary && !current.is_empty() {
+            tokens.push(current.to_ascii_lowercase());
+            current.clear();
+        }
+        current.push(ch);
+        previous = Some(ch);
+    }
+    if !current.is_empty() {
+        tokens.push(current.to_ascii_lowercase());
+    }
+    tokens
+}
+
+fn is_non_numeric_writer_key(key: &str) -> bool {
+    let tokens = key_tokens(key);
+    let lower = key.to_ascii_lowercase();
+    if lower
+        .rsplit(':')
+        .next()
+        .unwrap_or(&lower)
+        .starts_with("txtreceipt")
+    {
+        return true;
+    }
+    if lower.contains("officialreceiptnumber") {
+        return false;
+    }
+    let quantity = tokens.iter().any(|token| {
+        matches!(
+            token.as_str(),
+            "area"
+                | "share"
+                | "shares"
+                | "qty"
+                | "quantity"
+                | "volume"
+                | "metric"
+                | "liter"
+                | "gram"
+                | "kilo"
+                | "weight"
+                | "installment"
+                | "installments"
+        )
+    });
+    tokens.iter().any(|token| {
+        matches!(
+            token.as_str(),
+            "desc"
+                | "description"
+                | "nat"
+                | "nature"
+                | "name"
+                | "addr"
+                | "address"
+                | "email"
+                | "phone"
+                | "title"
+                | "taxpayer"
+                | "tin"
+                | "atc"
+                | "code"
+                | "zip"
+                | "rdo"
+                | "date"
+                | "status"
+                | "remarks"
+                | "class"
+                | "classification"
+                | "location"
+                | "particular"
+                | "particulars"
+                | "oct"
+                | "tct"
+                | "cct"
+                | "bank"
+                | "check"
+                | "ror"
+                | "drawee"
+                | "kind"
+                | "type"
+                | "cert"
+        ) || (!quantity && matches!(token.as_str(), "no" | "number"))
+    })
+}
+
 /// Whether this committed sheet comes from the lane-A conversion that folds
 /// the HTML writer's right value padding into input insets. That conversion is
 /// atomic for a sheet. The pre-padding frozen corpus never positions an
 /// ordinary input's right edge on the converted grid values this scans for;
 /// this compatibility test keeps pre-padding sheets measurable until the
 /// schema carries the padding as an explicit field.
-fn sheet_has_encoded_writer_value_padding(data: &SheetData) -> bool {
+pub(crate) fn sheet_has_encoded_writer_value_padding(data: &SheetData) -> bool {
     const GRID_FRACTION_HUNDREDTHS: [i32; 13] = [0, 24, 25, 44, 46, 47, 48, 50, 72, 75, 80, 92, 96];
     data.papers.iter().any(|paper| {
         paper.pages.iter().any(|page| {
@@ -754,6 +868,82 @@ fn sheet_has_encoded_writer_value_padding(data: &SheetData) -> bool {
             })
         })
     })
+}
+
+/// The preprinted decimal-point position for a committed cell, when the
+/// official sheet carries that dot. This is the runtime-data counterpart of
+/// the converter's scan and decides whether writer value padding is 1 pt.
+pub(crate) fn preprinted_decimal_mark_in_sheet(
+    data: &SheetData,
+    cell: &CellData,
+) -> Option<(f64, f64)> {
+    if cell.w < 30.0 {
+        return None;
+    }
+    let page = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .find(|page| page.cells.iter().any(|candidate| candidate.id == cell.id))?;
+    let in_decimal_zone = |cx: f64, cy: f64| -> bool {
+        let right_gap = (cell.x + cell.w) - cx;
+        cx >= cell.x + cell.w * 0.5
+            && cx <= cell.x + cell.w - 8.0
+            && (8.0..=38.0).contains(&right_gap)
+            && cy >= cell.y + cell.h * 0.35
+            && cy <= cell.y + cell.h + 1.0
+    };
+    for rule in &page.rules {
+        if let RuleData::Path(path) = rule {
+            for subpath in path.d.split('M').filter(|part| !part.is_empty()) {
+                if let Some((x0, x1, y0, y1)) = parse_svg_path_bbox(subpath) {
+                    let bw = x1 - x0;
+                    let bh = y1 - y0;
+                    if (0.4..=4.0).contains(&bw) && (0.4..=4.0).contains(&bh) {
+                        let cx = (x0 + x1) * 0.5;
+                        let cy = (y0 + y1) * 0.5;
+                        if in_decimal_zone(cx, cy) {
+                            return Some((cx - cell.x, cell.w));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for caption in &page.captions {
+        if caption.text.trim() == "." {
+            let cx = caption.x + 1.0;
+            let cy = caption.y + 3.0;
+            if in_decimal_zone(cx, cy) {
+                return Some((cx - cell.x, cell.w));
+            }
+        }
+    }
+    None
+}
+
+/// `input` with lane-A's statically encoded writer value padding removed.
+/// Returns `None` when this sheet/key pair has no such encoded padding.
+pub(crate) fn input_without_encoded_writer_value_padding(
+    data: &SheetData,
+    key: &str,
+    caption: Option<&str>,
+    input: &InputData,
+    cell: &CellData,
+) -> Option<InputData> {
+    if !sheet_has_encoded_writer_value_padding(data)
+        || !writer_statically_right_aligned(key, caption)
+    {
+        return None;
+    }
+    let value_padding = if preprinted_decimal_mark_in_sheet(data, cell).is_some() {
+        1.0
+    } else {
+        2.0
+    };
+    let mut unpadded = input.clone();
+    unpadded.inset[1] = (unpadded.inset[1] - value_padding).max(0.0);
+    Some(unpadded)
 }
 
 impl<'a> FillPass<'a> {
@@ -1876,17 +2066,10 @@ impl<'a> FillPass<'a> {
         // style. Lane-A sheet data encodes that padding in the input inset for
         // drawing; fitting must remove it again or every borderline amount is
         // smaller than the oracle.
-        let value_padding = if self.preprinted_decimal_mark(&cell).is_some() {
-            1.0
-        } else {
-            2.0
-        };
-        let padded_fit_input = self.fitting_input(&input, value_padding);
-        let fit_input = if right_align_numeric {
-            &padded_fit_input
-        } else {
-            &input
-        };
+        let unpadded_input =
+            input_without_encoded_writer_value_padding(self.data, key, caption, &input, &cell)
+                .unwrap_or_else(|| input.clone());
+        let fit_input = &unpadded_input;
         let fit = self.fit_plain_text(
             cell.w,
             cell.h,
@@ -1937,9 +2120,14 @@ impl<'a> FillPass<'a> {
         } else {
             input.style.align
         };
+        let draw_input = if right_align_numeric {
+            &input
+        } else {
+            &unpadded_input
+        };
         self.add_input_run_aligned(
             cell_id,
-            &input,
+            draw_input,
             (cell.x, cell.y, cell.w, cell.h),
             text,
             size,
@@ -3077,7 +3265,7 @@ fn conversion_money_amount(value: &str) -> bool {
     }
 }
 
-fn is_formatted_whole_peso_amount(value: &str) -> bool {
+pub(crate) fn is_formatted_whole_peso_amount(value: &str) -> bool {
     let s = value.trim();
     let s = if let Some(inner) = s.strip_prefix('(').and_then(|v| v.strip_suffix(')')) {
         inner.trim()
@@ -3154,7 +3342,7 @@ fn format_plain_whole_peso_with_commas(text: &str, style: NegativeStyle) -> Opti
     Some(format!("{prefix}{}{suffix}", group_thousands(inner)))
 }
 
-fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
+pub(crate) fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
     if let Some(caption) = caption {
         let pl = caption.to_ascii_lowercase();
         let words: Vec<&str> = pl
@@ -3403,7 +3591,7 @@ fn is_amount_typed_key(key: &str) -> bool {
     false
 }
 
-fn is_formatted_numeric_quantity(value: &str) -> bool {
+pub(crate) fn is_formatted_numeric_quantity(value: &str) -> bool {
     let s = value.trim();
     let s = s.strip_prefix('-').unwrap_or(s);
     if s.is_empty() {
@@ -3427,7 +3615,7 @@ fn is_formatted_numeric_quantity(value: &str) -> bool {
     true
 }
 
-fn is_quantity_typed_key(key: &str) -> bool {
+pub(crate) fn is_quantity_typed_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     let tail = lower.rsplit(':').next().unwrap_or(&lower);
     for excluded in [
@@ -3505,7 +3693,7 @@ fn is_quantity_typed_key(key: &str) -> bool {
     false
 }
 
-fn is_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
+pub(crate) fn is_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
     if writer_key.starts_with("derived:") {
         return false;
     }
