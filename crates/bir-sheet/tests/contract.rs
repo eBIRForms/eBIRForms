@@ -300,11 +300,22 @@ fn flow_text(sheet: &FilledSheet) -> String {
 #[test]
 fn short_prefix_truncation_still_carries_the_full_writer_value() {
     let mut sheet = tiny_sheet();
+    // Continuation rows use the print path's fixed additional-sheet table, so
+    // this artificial sheet needs ordinary A4 room even though its single
+    // input cell is tiny.
+    sheet.papers[0].content_bottom = 250.0;
+    sheet.papers[0].pages[0].width = PAPER_WIDTH_PT;
+    sheet.papers[0].pages[0].height = PAPER_HEIGHT_PT;
     sheet.papers[0].pages[0].cells[0].w = 8.0;
     let original = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     let fields = std::collections::BTreeMap::from([("tiny:name".to_owned(), original.to_owned())]);
 
-    let filled = bir_sheet::fill::fill(&sheet, &fields).expect("tiny fill");
+    let filled = bir_sheet::fill::fill(&sheet, &fields).unwrap_or_else(|error| {
+        if let SheetDataError::Validation(message) = error {
+            panic!("tiny fill validation: {message}");
+        }
+        panic!("tiny fill: {error}");
+    });
     let rendered = filled.papers[0].pages[0].cells[0]
         .runs
         .iter()
@@ -797,6 +808,10 @@ fn money_peso_date_and_xbox_join_targets_are_validated() {
             "html_id": html_id,
             "op": {"type": "key", "source": "tiny:zip"}
         }]);
+        value["writer_cells"]["not_joined"] = serde_json::json!([{
+            "writer_keys": ["tiny:zip"],
+            "reason": "derived source inventory"
+        }]);
         let result = SheetData::from_json(&value.to_string());
         assert_eq!(result.is_ok(), valid, "derived target {html_id}");
     }
@@ -820,6 +835,56 @@ fn money_peso_date_and_xbox_join_targets_are_validated() {
         let error = SheetData::from_json(&value.to_string()).expect_err("missing join target");
         assert!(matches!(error, SheetDataError::Validation(_)), "{list}");
     }
+
+    for (op, reason) in [
+        (
+            serde_json::json!({"type": "key", "source": ""}),
+            "empty source",
+        ),
+        (
+            serde_json::json!({"type": "concat", "sources": ["tiny:zip"]}),
+            "one-source concat",
+        ),
+        (
+            serde_json::json!({"type": "key", "source": "tiny:other"}),
+            "direct source differs from the derived key",
+        ),
+    ] {
+        let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+        value["writer_cells"]["derived_joins"] = serde_json::json!([{
+            "writer_key": "tiny:zip",
+            "html_id": "p1c0",
+            "op": op
+        }]);
+        value["writer_cells"]["not_joined"] = serde_json::json!([{
+            "writer_keys": ["tiny:zip", "tiny:other"],
+            "reason": "derived source inventory"
+        }]);
+        let error = SheetData::from_json(&value.to_string())
+            .expect_err("invalid derived op shape is rejected on load");
+        assert!(matches!(error, SheetDataError::Validation(_)), "{reason}");
+    }
+
+    let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+    value["writer_cells"]["derived_joins"] = serde_json::json!([
+        {
+            "writer_key": "tiny:zip",
+            "html_id": "p1c0",
+            "op": {"type": "key", "source": "tiny:zip"}
+        },
+        {
+            "writer_key": "tiny:zip-2",
+            "html_id": "p1c0",
+            "op": {"type": "key", "source": "tiny:zip-2"}
+        }
+    ]);
+    value["writer_cells"]["not_joined"] = serde_json::json!([{
+        "writer_keys": ["tiny:zip", "tiny:zip-2"],
+        "reason": "derived source inventory"
+    }]);
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("duplicate derived target cell is rejected on load");
+    assert!(matches!(error, SheetDataError::Validation(_)));
 
     let mut value = serde_json::to_value(&sheet).expect("join sheet value");
     value["writer_cells"]["money_joins"][0]["writer_key"] = Value::from("tiny:name");
@@ -1526,4 +1591,88 @@ fn malformed_paint_colours_are_rejected_at_validation() {
     sheet.papers[0].pages[0].captions[0].colour = "#123".to_owned();
     SheetData::from_json(&sheet.to_json().expect("serialize shorthand colour"))
         .expect("#RGB shorthand is valid hexadecimal CSS");
+}
+
+#[test]
+fn continuation_debug_masks_taxpayer_values() {
+    let row = OverflowRow {
+        row_number: 7,
+        values: vec![PLANTED_TIN.to_owned()],
+        keys: vec!["frm0000:txtTIN".to_owned()],
+    };
+    assert_debug_masks("OverflowRow", &row);
+
+    let entry = TruncatedEntry {
+        writer_key: "frm0000:txtTIN".to_owned(),
+        page_number: 1,
+        label: "TIN".to_owned(),
+        original_text: PLANTED_TIN.to_owned(),
+        rendered_text: PLANTED_TIN.to_owned(),
+        kind: TruncationKind::Truncated,
+        font_size_pt: 7.5,
+    };
+    assert_debug_masks("TruncatedEntry", &entry);
+
+    let schedule = OverflowSchedule {
+        heading: "Schedule A".to_owned(),
+        printed_capacity: 1,
+        columns: vec![OverflowColumn {
+            heading: "Amount".to_owned(),
+            is_amount: true,
+            subtotal: Some(PLANTED_TIN.to_owned()),
+        }],
+        rows: vec![row],
+        has_total: true,
+    };
+    assert_debug_masks("OverflowSchedule", &schedule);
+
+    let report = OverflowReport {
+        schedules: vec![schedule],
+    };
+    assert_debug_masks("OverflowReport", &report);
+}
+
+#[test]
+fn receipt_page_debug_masks_taxpayer_values() {
+    let receipt = ReceiptPage {
+        filename: PLANTED_TIN.to_owned(),
+        subject: PLANTED_TIN.to_owned(),
+        from: PLANTED_TIN.to_owned(),
+        to: PLANTED_TIN.to_owned(),
+        received_at: PLANTED_TIN.to_owned(),
+        email_received_at: Some(PLANTED_TIN.to_owned()),
+        authentication_line: Some(PLANTED_TIN.to_owned()),
+        body_text: PLANTED_TIN.to_owned(),
+        body_html: Some(PLANTED_TIN.to_owned()),
+    };
+    assert_debug_masks("ReceiptPage", &receipt);
+}
+
+#[test]
+fn sheet_load_validates_band_row_positions() {
+    let mut sheet = embedded_sheet("1801-2018").expect("embedded 1801");
+    let band = sheet
+        .papers
+        .iter_mut()
+        .flat_map(|paper| paper.pages.iter_mut())
+        .flat_map(|page| page.bands.iter_mut())
+        .next()
+        .expect("1801 band");
+    band.row_y.pop();
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("row_y"), "{error}");
+}
+
+#[test]
+fn sheet_load_rejects_a_band_row_cell_without_static_cell_data() {
+    let json = embedded_sheet_json("1601-fq-2020").expect("embedded sheet json");
+    let mut value: Value = serde_json::from_str(json).expect("sheet json");
+    let cell = &mut value["papers"][0]["pages"][0]["bands"][0]["rows"][0]["cells"][0]["id"];
+    *cell = Value::String("missing-static-cell".to_owned());
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("missing static row cell data must reject the sheet");
+    let SheetDataError::Validation(detail) = error else {
+        panic!("expected a structural validation error: {error}");
+    };
+    assert!(detail.contains("has no static cell data"), "{detail}");
 }

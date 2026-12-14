@@ -126,3 +126,152 @@ pub struct BandTemplateData {
     pub rows: Vec<BandRowData>,
     pub template: Option<RowTemplateData>,
 }
+
+fn finite(value: f64) -> bool {
+    value.is_finite()
+}
+
+fn validate_rect(rect: &BandRectData, path: &str, errors: &mut Vec<String>) {
+    if rect.id.as_deref().is_some_and(str::is_empty) {
+        errors.push(format!("{path}: id cannot be empty when present"));
+    }
+    if !finite(rect.x) || !finite(rect.y) || !finite(rect.w) || !finite(rect.h) {
+        errors.push(format!("{path}: geometry must be finite"));
+    }
+    if rect.w < 0.0 || rect.h < 0.0 {
+        errors.push(format!("{path}: width and height cannot be negative"));
+    }
+}
+
+impl BandTemplateData {
+    /// Validate the semantic shape continuation layout relies on before any
+    /// indexing. Serde checks field types, but not the row-position contract.
+    pub fn validate(&self, path: &str, errors: &mut Vec<String>) {
+        if self.id.is_empty() {
+            errors.push(format!("{path}: id is empty"));
+        }
+        if self.capacity == 0 {
+            errors.push(format!("{path}: capacity cannot be zero"));
+        }
+        if self.rendered_rows > self.capacity {
+            errors.push(format!(
+                "{path}: rendered_rows {} exceeds capacity {}",
+                self.rendered_rows, self.capacity
+            ));
+        }
+        if self.rows.len() != self.rendered_rows as usize {
+            errors.push(format!(
+                "{path}: rows length {} does not match rendered_rows {}",
+                self.rows.len(),
+                self.rendered_rows
+            ));
+        }
+        if self.row_y.len() != self.capacity as usize + 1 {
+            errors.push(format!(
+                "{path}: row_y length {} does not match capacity + 1 ({})",
+                self.row_y.len(),
+                self.capacity as usize + 1
+            ));
+        }
+        if !finite(self.row_pitch) || self.row_pitch <= 0.0 {
+            errors.push(format!("{path}: row_pitch must be positive and finite"));
+        }
+        if self.row_y.iter().any(|y| !finite(*y)) {
+            errors.push(format!("{path}: row_y entries must be finite"));
+        }
+        if self.row_y.windows(2).any(|pair| pair[1] <= pair[0]) {
+            errors.push(format!("{path}: row_y entries must strictly increase"));
+        }
+        if self.template_row as usize >= self.rows.len() {
+            errors.push(format!(
+                "{path}: template_row {} outside {} rows",
+                self.template_row,
+                self.rows.len()
+            ));
+        }
+        if let Some([x0, x1]) = self.ordinal_column
+            && (!finite(x0) || !finite(x1) || x1 <= x0)
+        {
+            errors.push(format!(
+                "{path}: ordinal_column must be finite and increasing"
+            ));
+        }
+        for (group_index, group) in self.boundaries.iter().enumerate() {
+            for (rect_index, rect) in group.iter().enumerate() {
+                validate_rect(
+                    rect,
+                    &format!("{path}.boundaries[{group_index}][{rect_index}]"),
+                    errors,
+                );
+            }
+        }
+        for (index, spanning) in self.spanning.iter().enumerate() {
+            let span_path = format!("{path}.spanning[{index}]");
+            validate_rect(&spanning.rect, &format!("{span_path}.rect"), errors);
+            if !finite(spanning.d_top) || !finite(spanning.d_bottom) {
+                errors.push(format!("{span_path}: offsets must be finite"));
+            }
+        }
+        let mut row_indices = std::collections::BTreeSet::new();
+        for (row_index, row) in self.rows.iter().enumerate() {
+            let row_path = format!("{path}.rows[{row_index}]");
+            if !row_indices.insert(row.index) {
+                errors.push(format!("{row_path}: duplicate row index {}", row.index));
+            }
+            if row.index as usize != row_index {
+                errors.push(format!(
+                    "{row_path}: index {} does not match row order",
+                    row.index
+                ));
+            }
+            if !finite(row.y) {
+                errors.push(format!("{row_path}: y must be finite"));
+            } else if self
+                .row_y
+                .get(row_index)
+                .is_some_and(|expected| (row.y - expected).abs() > 0.01)
+            {
+                errors.push(format!(
+                    "{row_path}: y {} does not match row_y[{row_index}]",
+                    row.y
+                ));
+            }
+            for (rect_index, rect) in row.rules.iter().enumerate() {
+                validate_rect(rect, &format!("{row_path}.rules[{rect_index}]"), errors);
+            }
+            for (cell_index, cell) in row.cells.iter().enumerate() {
+                let cell_path = format!("{row_path}.cells[{cell_index}]");
+                if cell.id.is_empty() {
+                    errors.push(format!("{cell_path}: id is empty"));
+                }
+                if !finite(cell.x)
+                    || !finite(cell.y)
+                    || !finite(cell.w)
+                    || !finite(cell.h)
+                    || cell.w <= 0.0
+                    || cell.h <= 0.0
+                {
+                    errors.push(format!(
+                        "{cell_path}: geometry must be finite with positive width and height"
+                    ));
+                }
+            }
+            for (text_index, text) in row.texts.iter().enumerate() {
+                let text_path = format!("{row_path}.texts[{text_index}]");
+                if text.id.is_empty() {
+                    errors.push(format!("{text_path}: id is empty"));
+                }
+                if !finite(text.x)
+                    || !finite(text.baseline_y)
+                    || !finite(text.baseline_offset_pt)
+                    || text.scale_x.is_some_and(|scale| !finite(scale))
+                {
+                    errors.push(format!("{text_path}: text geometry must be finite"));
+                }
+                if text.style.is_empty() {
+                    errors.push(format!("{text_path}: style is empty"));
+                }
+            }
+        }
+    }
+}

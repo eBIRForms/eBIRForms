@@ -54,6 +54,91 @@ fn right_aligned_amounts_measure_before_encoded_value_padding() {
 }
 
 #[test]
+fn encoded_numeric_padding_is_dynamic_by_printed_value() {
+    let key = "frm1801v2018:sched1AArea_1";
+    let mut data = sheet_data("1801-2018");
+    for paper in &mut data.papers {
+        for page in &mut paper.pages {
+            for cell in &mut page.cells {
+                if cell.id == "p2c140" {
+                    for input in &mut cell.inputs {
+                        // Lane-A's padded conversion of this input is 0.96 + 2 pt.
+                        input.inset[1] = 2.96;
+                    }
+                }
+            }
+        }
+    }
+    let right_gap = |filled: &bir_sheet::FilledSheet| {
+        let cell = filled_cell(filled, "p2c140").expect("area cell");
+        let run = cell
+            .runs
+            .iter()
+            .find(|run| run.input_id.as_deref() == Some("p2c140-i"))
+            .expect("area input run");
+        cell.cell.x + cell.cell.w - run.text.x - run.text.w
+    };
+
+    let text = BTreeMap::from([(key.to_string(), "text".to_string())]);
+    let filled = bir_sheet::fill::fill(&data, &text).expect("fill nonnumeric quantity");
+    assert!(
+        (right_gap(&filled) - 0.96).abs() < 0.001,
+        "ordinary text takes the writer's unpadded left-aligned input box"
+    );
+
+    let numeric = BTreeMap::from([(key.to_string(), "123".to_string())]);
+    let filled = bir_sheet::fill::fill(&data, &numeric).expect("fill numeric quantity");
+    assert!(
+        (right_gap(&filled) - 2.96).abs() < 0.001,
+        "a numeric quantity keeps the writer's generated right value padding"
+    );
+}
+
+#[test]
+fn xbox_targets_print_the_check_without_the_writer_bool() {
+    let fields = BTreeMap::from([("frm1701:rdoPg1I2AmendedYes".to_string(), "true".to_string())]);
+
+    let filled = fill_sheet("1701-2018", &fields).expect("fill xbox target");
+    assert_eq!(printed_cell(&filled, "p1c7").0, "X");
+
+    let unchecked = BTreeMap::from([(
+        "frm1701:rdoPg1I2AmendedYes".to_string(),
+        "false".to_string(),
+    )]);
+    let filled = fill_sheet("1701-2018", &unchecked).expect("fill unchecked xbox target");
+    assert_eq!(printed_cell(&filled, "p1c7").0, "");
+}
+
+#[test]
+fn form_1600wp_schedule_totals_print_zeroes_through_fill_sheet() {
+    let fields = BTreeMap::from([
+        ("derived:sched_total_amount".to_string(), "0.00".to_string()),
+        (
+            "frm1600WP:dtSched:TotaltaxWithheld".to_string(),
+            "0.00".to_string(),
+        ),
+    ]);
+
+    let filled = fill_sheet("1600wp-2010", &fields).expect("fill 1600WP totals");
+    assert_eq!(printed_cell(&filled, "p1c241").0, "0.00");
+    assert_eq!(printed_cell(&filled, "p1c243").0, "0.00");
+    for cell_id in ["p1c241", "p1c243"] {
+        let cell = filled_cell(&filled, cell_id).expect("total cell");
+        let run = cell
+            .runs
+            .iter()
+            .find(|run| run.text.text == "0.00")
+            .expect("total value run");
+        let content_right = run.text.x + run.text.w;
+        let cell_right = cell.cell.x + cell.cell.w;
+        assert!(
+            (cell_right - content_right - 3.92).abs() < 0.001,
+            "{cell_id} keeps the writer's 1.92 pt input inset and 2 pt right value padding"
+        );
+    }
+}
+
+#[test]
 fn money_join_targets_do_not_fill_twice_when_they_carry_writer_key_metadata() {
     let key = "frm1600PT:txtPg1P2I18TotTaxWithheld";
     let mut data = sheet_data("1600-pt-2018");
@@ -95,6 +180,20 @@ fn malformed_print_dates_are_fill_errors() {
         panic!("expected a validation error, got {error:?}")
     };
     assert!(message.contains("frm1801v2018:cashDate"), "{message}");
+}
+
+#[test]
+fn calendar_invalid_numeric_dates_print_their_digits_as_the_writer_does() {
+    let data = sheet_data("1801-2018");
+    let fields = BTreeMap::from([(
+        "frm1801v2018:cashDate".to_string(),
+        "13/45/2025".to_string(),
+    )]);
+
+    let filled = bir_sheet::fill::fill(&data, &fields).expect("numeric date digits print");
+    assert_eq!(printed_slots(&filled, "p1c133"), vec!["1", "3"]);
+    assert_eq!(printed_slots(&filled, "p1c134"), vec!["4", "5"]);
+    assert_eq!(printed_slots(&filled, "p1c135"), vec!["2", "0", "2", "5"]);
 }
 
 #[test]
@@ -141,6 +240,25 @@ fn strip_text(cell: &bir_sheet::FilledCell) -> String {
         .map(|run| run.text.text.as_str())
         .collect::<Vec<_>>()
         .join("")
+}
+
+#[test]
+fn multiline_input_uses_the_browsers_effective_pitch_and_centre_anchor() {
+    let filled = bir_sheet_test_fixtures::filled_print_map_sample("2200m-2018", "2200M-03142025")
+        .expect("2200M fixture fills");
+    let cell = filled_cell(&filled, "p2c197").expect("2200M description cell");
+    let run = cell
+        .runs
+        .iter()
+        .find(|run| run.text.text.contains('\n'))
+        .expect("two-line description run");
+
+    assert_eq!(run.text.text, "SAND AND\nGRAVEL");
+    assert_eq!(run.text.line_height, run.text.size);
+    assert!(
+        (run.text.anchor_y - (run.text.y + run.text.h / 2.0)).abs() < 0.001,
+        "multiline block is centred in its input content box"
+    );
 }
 
 #[test]

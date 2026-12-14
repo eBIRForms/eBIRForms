@@ -35,6 +35,7 @@ bir-sheet-test-fixtures = { path = "../bir-sheet-test-fixtures" }
 lopdf = "0.34"
 tempfile = "3.27.0"
 pdf-extract = "=0.12.1"
+sha2.workspace = true
 
 [features]
 default = []
