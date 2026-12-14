@@ -176,10 +176,11 @@ fn rule6_inventory_matches_the_writer_page_layout_metadata() {
                 *oracle_fields,
                 "{slug}: page {page_number} Rule 6 fields"
             );
-            let oracle_bands: BTreeMap<_, _> = oracle_page
+            let oracle_band_rows = oracle_page
                 .get("bands")
                 .and_then(|bands| bands.as_array())
-                .unwrap()
+                .unwrap();
+            let oracle_bands: BTreeMap<_, _> = oracle_band_rows
                 .iter()
                 .map(|band| (band.get("id").and_then(|id| id.as_str()).unwrap(), band))
                 .collect();
@@ -187,6 +188,18 @@ fn rule6_inventory_matches_the_writer_page_layout_metadata() {
                 layout.bands.len(),
                 oracle_bands.len(),
                 "{slug}: page {page_number} Rule 6 band inventory"
+            );
+            assert_eq!(
+                layout
+                    .bands
+                    .iter()
+                    .map(|band| band.id.as_str())
+                    .collect::<Vec<_>>(),
+                oracle_band_rows
+                    .iter()
+                    .map(|band| band.get("id").and_then(|id| id.as_str()).unwrap())
+                    .collect::<Vec<_>>(),
+                "{slug}: page {page_number} Rule 6 band order"
             );
             for band in &layout.bands {
                 let oracle_band = oracle_bands[band.id.as_str()];
