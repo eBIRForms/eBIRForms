@@ -11,6 +11,7 @@ Captured on Android emulator `emulator-5554` at exactly **1206 × 2412 portrait*
 - Safety: `BUWIZ_NO_KEYCHAIN=1`, `EBIR_TEST_ENV=1`, `BIR_SFTP_DRY_RUN=1`; no live-send variables were set. In this ordered test-account mode the runner intentionally uses `BIR_AUTH_BYPASS=0`; sign-in is limited to the fixed test account.
 - Synthetic taxpayer/form data only: `Sampaguita Trading (Sample)` and invented form values
 - Capture run log/report: `run.log`, `report.md`
+- Job-local runner hook: `runner-first-run.patch` adds only the `E2E_TEST_FIRST_RUN_SHOT` capture before test-account credentials are entered
 
 ## Screenshot files
 

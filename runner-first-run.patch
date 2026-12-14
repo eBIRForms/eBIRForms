@@ -1,0 +1,16 @@
+diff --git a/scripts/e2e/runner.py b/scripts/e2e/runner.py
+index 8b404339..2529034d 100644
+--- a/scripts/e2e/runner.py
++++ b/scripts/e2e/runner.py
+@@ -3740,6 +3740,11 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
+     """Sign the launched app in as the fixed production test account, through its real sign-in page. The fixed
+     verification code reaches gpui-agent only on stdin and is never a recipe parameter, command argument or log line."""
+     t0 = time.monotonic()
++    first_run_shot = os.environ.get("E2E_TEST_FIRST_RUN_SHOT")
++    if first_run_shot:
++        shot_t0 = time.monotonic()
++        sign_in_step(agent, "first-run screenshot", "screenshot", "--out", first_run_shot, "--inline", log=log)
++        log.line("sign-in-test", first_run_shot, "first-run screenshot", (time.monotonic() - shot_t0) * 1000)
+     steps = [
+         ("start", ("click", "gate-start-continue"), None),
+         ("email page", ("wait-until", "--id", "gate-email", "--timeout-ms", "10000"), None),
