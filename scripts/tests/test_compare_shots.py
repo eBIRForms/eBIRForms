@@ -8,6 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
+from datetime import date
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "e2e"))
@@ -27,6 +28,52 @@ def make_image(path, size=(8, 6), color=(10, 20, 30), changed=None):
     img.save(path)
 
 
+class GrandfatheredProofsListTests(unittest.TestCase):
+    def test_the_allowlist_can_only_shrink_after_this_pr(self):
+        repo = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        path = os.path.join(repo, "scripts", "e2e", "grandfathered-proofs.json")
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        entries = data.get("entries")
+        self.assertIsInstance(entries, list)
+        expected = {
+            ("docs/proof/451/windows/10-queue-send", "folder", "recipe drift"): ("s13", "s20", "s23", "s24"),
+            ("docs/proof/531/android/client-relaunch-return", "folder", "real gap"): ("s3",),
+            ("docs/proof/531/android/owner-return", "folder", "real gap"): ("s3",),
+            ("docs/proof/765/macos-after-c47/02-sign-up", "folder", "recipe drift"): ("s14", "s19"),
+            ("docs/proof/771/macos-smoke/02-sign-up", "folder", "recipe drift"): ("s14", "s19"),
+            ("docs/proof/771/macos-smoke/09-queue", "folder", "recipe drift"):
+                ("s1", "s3", "s6", "s7", "s8", "s11"),
+            ("docs/proof/531/android", "folder", "no report.json"): (),
+            ("docs/proof/734/windows", "folder", "no report.json"): (),
+            ("docs/proof/1041/after-receipt.json", "artifact", "recipe drift"): ("s15",),
+            ("docs/proof/530/lock-forgot/lock-forgot-receipt.json", "artifact", "recipe drift"): ("s5",),
+            ("docs/proof/e2e-recipes-refresh/windows/no-send-queue-receipt.json", "artifact", "recipe drift"):
+                ("s13", "s20", "s23"),
+            ("docs/proof/e2e-recipes-refresh/windows/queue-send-receipt.json", "artifact", "recipe drift"):
+                ("s13", "s20", "s23", "s24"),
+        }
+        expected_evidence_folders = {
+            "docs/proof/1041/after-receipt.json": "04-windows-hello-no-hardware",
+            "docs/proof/530/lock-forgot/lock-forgot-receipt.json": "02-lock-forgot-mock",
+            "docs/proof/e2e-recipes-refresh/windows/no-send-queue-receipt.json": "10-queue",
+            "docs/proof/e2e-recipes-refresh/windows/queue-send-receipt.json": "09-queue-send",
+        }
+        actual = set()
+        cutoff = date(2026, 12, 14)
+        for entry in entries:
+            key = (entry.get("path"), entry.get("kind"), entry.get("reason"))
+            actual.add(key)
+            self.assertIn(key, expected)
+            self.assertEqual(tuple(entry.get("steps") or ()), expected[key])
+            if key[1] == "artifact":
+                self.assertEqual(entry.get("evidence_folder"), expected_evidence_folders[key[0]])
+            self.assertLessEqual(date.fromisoformat(entry.get("added", "9999-01-01")), cutoff)
+            self.assertTrue(os.path.exists(os.path.join(repo, *key[0].split("/"))), key[0])
+        self.assertEqual(len(actual), len(entries))
+        self.assertLessEqual(len(entries), len(expected))
+
+
 @unittest.skipUnless(HAVE_PIL, "Pillow not installed")
 class CompareShotsTest(unittest.TestCase):
     def setUp(self):
@@ -35,6 +82,8 @@ class CompareShotsTest(unittest.TestCase):
         self.b = os.path.join(self.tmp, "run-b")
         for run in (self.a, self.b):
             os.makedirs(os.path.join(run, "01-recipe"))
+            with open(os.path.join(run, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump({"recipes": []}, fh)
 
     def test_identical_pair(self):
         make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
@@ -199,8 +248,8 @@ class CompareShotsTest(unittest.TestCase):
                 json.dump(report, fh)
         result = compare_shots.compare_runs(self.a, self.b, proof=[pair])
         self.assertEqual(len(result["proof_problems"]), 2)
-        self.assertTrue(any("capture-size warning in the before run" in p for p in result["proof_problems"]))
-        self.assertTrue(any("capture-size warning in the after run" in p for p in result["proof_problems"]))
+        self.assertTrue(any("capture warning in the before run" in p for p in result["proof_problems"]))
+        self.assertTrue(any("capture warning in the after run" in p for p in result["proof_problems"]))
 
     def test_proof_mode_escalates_a_pathless_missing_capture_warning_in_a_declared_folder(self):
         make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
@@ -212,11 +261,163 @@ class CompareShotsTest(unittest.TestCase):
                 json.dump(report, fh)
         result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
         self.assertEqual(len(result["proof_problems"]), 2)
-        self.assertTrue(any("01-recipe: capture-size warning in the before run" in p
+        self.assertTrue(any("01-recipe: capture warning in the before run" in p
                             for p in result["proof_problems"]))
-        self.assertTrue(any("01-recipe: capture-size warning in the after run" in p
+        self.assertTrue(any("01-recipe: capture warning in the after run" in p
                             for p in result["proof_problems"]))
         self.assertEqual(compare_shots.main([self.a, self.b, "--proof", "01-recipe"]), 1)
+
+    def test_a_grandfathered_capture_warning_reports_and_passes(self):
+        repo = os.path.join(self.tmp, "repo")
+        before = os.path.join(repo, "docs", "proof", "listed-run")
+        after = os.path.join(self.tmp, "after-listed-run")
+        for run in (before, after):
+            os.makedirs(os.path.join(run, "01-recipe"))
+        make_image(os.path.join(before, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(after, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        warning_report = {"recipes": [{"name": "recipe", "evidence_folder": "01-recipe", "capture_warnings": [
+            {"step": "s2", "capture": None, "warning": "capture is missing"}]}]}
+        with open(os.path.join(before, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump(warning_report, fh)
+        with open(os.path.join(after, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump({"recipes": []}, fh)
+        entry = {"path": "docs/proof/listed-run/01-recipe", "kind": "folder", "reason": "recipe drift",
+                 "steps": ["s2"]}
+        with mock.patch.object(compare_shots, "REPO_ROOT", repo):
+            strict = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[])
+            self.assertEqual(len(strict["proof_problems"]), 1)
+            wrong_step = compare_shots.compare_runs(before, after, proof=["01-recipe"],
+                                                    grandfathered=[dict(entry, steps=["s3"])])
+            self.assertEqual(len(wrong_step["proof_problems"]), 1)
+            result = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[entry])
+        self.assertEqual(result["proof_problems"], [])
+        self.assertEqual(result["proof_notes"], ["docs/proof/listed-run/01-recipe: grandfathered: recipe drift"])
+
+    def test_a_grandfathered_artifact_uses_its_recorded_evidence_folder(self):
+        repo = os.path.join(self.tmp, "repo")
+        before = os.path.join(repo, "docs", "proof", "artifact-proof")
+        after = os.path.join(self.tmp, "after-artifact-proof")
+        for run in (before, after):
+            os.makedirs(os.path.join(run, "04-thing"))
+        make_image(os.path.join(before, "04-thing", "001-s1.png"))
+        make_image(os.path.join(after, "04-thing", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        warning_report = {"recipes": [{"name": "thing", "evidence_folder": "04-thing", "capture_warnings": [
+            {"step": "s15", "capture": None, "warning": "capture is missing"}]}]}
+        with open(os.path.join(before, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump(warning_report, fh)
+        with open(os.path.join(after, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump({"recipes": []}, fh)
+        entry = {"path": "docs/proof/artifact-proof/after-receipt.json", "kind": "artifact",
+                 "reason": "recipe drift", "steps": ["s15"], "evidence_folder": "04-thing"}
+        with mock.patch.object(compare_shots, "REPO_ROOT", repo):
+            strict = compare_shots.compare_runs(before, after, proof=["04-thing"], grandfathered=[])
+            self.assertEqual(len(strict["proof_problems"]), 1)
+            result = compare_shots.compare_runs(before, after, proof=["04-thing"], grandfathered=[entry])
+        self.assertEqual(result["proof_problems"], [])
+        self.assertEqual(result["proof_notes"],
+                         ["docs/proof/artifact-proof/after-receipt.json: grandfathered: recipe drift"])
+
+    def test_a_grandfathered_missing_report_reports_and_passes(self):
+        repo = os.path.join(self.tmp, "repo")
+        before = os.path.join(repo, "docs", "proof", "no-report-run")
+        after = os.path.join(self.tmp, "after-no-report-run")
+        for run in (before, after):
+            os.makedirs(os.path.join(run, "01-recipe"))
+        make_image(os.path.join(before, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(after, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        with open(os.path.join(after, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump({"recipes": []}, fh)
+        entry = {"path": "docs/proof/no-report-run", "kind": "folder", "reason": "no report.json"}
+        with mock.patch.object(compare_shots, "REPO_ROOT", repo):
+            strict = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[])
+            self.assertEqual(len(strict["proof_problems"]), 1)
+            result = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[entry])
+        self.assertEqual(result["proof_problems"], [])
+        self.assertEqual(result["proof_notes"], ["docs/proof/no-report-run: grandfathered: no report.json"])
+
+    def test_proof_mode_missing_or_corrupt_report_fails(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        for run in (self.a, self.b):
+            os.remove(os.path.join(run, "report.json"))
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
+        self.assertEqual(len(result["proof_problems"]), 2)
+        self.assertTrue(any("before run" in p and "report.json is missing or unreadable" in p
+                            for p in result["proof_problems"]))
+        self.assertTrue(any("after run" in p and "report.json is missing or unreadable" in p
+                            for p in result["proof_problems"]))
+        with open(os.path.join(self.a, "report.json"), "w", encoding="utf-8") as fh:
+            fh.write("not json")
+        with open(os.path.join(self.b, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump({"recipes": []}, fh)
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("before run", result["proof_problems"][0])
+        self.assertIn("missing or unreadable", result["proof_problems"][0])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", "01-recipe"]), 1)
+
+    def test_proof_mode_reads_a_report_in_the_parent_folder(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        for run in (self.a, self.b):
+            os.remove(os.path.join(run, "report.json"))
+        report = {"recipes": [{"name": "recipe", "capture_warnings": [
+            {"step": "s2", "capture": None, "warning": "capture is missing"}]}]}
+        with open(os.path.join(self.tmp, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump(report, fh)
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
+        self.assertEqual(len(result["proof_problems"]), 2)
+        self.assertTrue(any("at s2" in p for p in result["proof_problems"]))
+
+    def test_proof_mode_rejects_a_non_object_report_cleanly(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        for root in (self.a, self.b):
+            with open(os.path.join(root, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump([], fh)
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
+        self.assertEqual(len(result["proof_problems"]), 2)
+        self.assertTrue(all("not a JSON object" in p for p in result["proof_problems"]))
+
+    def test_pathless_warning_in_an_undeclared_folder_stays_green(self):
+        for run in (self.a, self.b):
+            os.makedirs(os.path.join(run, "02-other"))
+        make_image(os.path.join(self.a, "02-other", "001-s1.png"))
+        make_image(os.path.join(self.b, "02-other", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        for run in (self.a, self.b):
+            report = {"recipes": [{"name": "recipe", "capture_warnings": [
+                {"step": "s2", "capture": None, "warning": "capture is missing"}]}]}
+            with open(os.path.join(run, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump(report, fh)
+        result = compare_shots.compare_runs(self.a, self.b, proof=["02-other"])
+        self.assertEqual(result["proof_problems"], [])
+        self.assertEqual(compare_shots.main([self.a, self.b, "--proof", "02-other"]), 0)
+
+    def test_an_empty_warning_still_fails_with_its_step_id(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        report = {"recipes": [{"name": "recipe", "capture_warnings": [
+            {"step": "s2", "capture": None, "warning": ""}]}]}
+        for root in (self.a, self.b):
+            with open(os.path.join(root, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump(report, fh)
+        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
+        self.assertEqual(len(result["proof_problems"]), 2)
+        self.assertTrue(all("at s2" in p and "without details" in p for p in result["proof_problems"]))
+
+    def test_an_ambiguous_legacy_folder_still_escalates_a_pathless_warning(self):
+        for run in (self.a, self.b):
+            os.makedirs(os.path.join(run, "02-recipe"))
+        make_image(os.path.join(self.a, "02-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "02-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        for run in (self.a, self.b):
+            report = {"recipes": [{"name": "recipe", "capture_warnings": [
+                {"step": "s2", "capture": None, "warning": "capture is missing"}]}]}
+            with open(os.path.join(run, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump(report, fh)
+        result = compare_shots.compare_runs(self.a, self.b, proof=["02-recipe"])
+        self.assertEqual(len(result["proof_problems"]), 2)
+        self.assertTrue(all(p.startswith("02-recipe:") for p in result["proof_problems"]))
 
     def test_proof_mode_fails_a_one_sided_capture_under_a_declared_folder(self):
         make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
