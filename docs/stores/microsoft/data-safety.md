@@ -19,13 +19,13 @@ Microsoft's exact Partner Center questions are account-specific. Answer them con
 
 ## Data types for Microsoft's collection questions
 
-- Name — taxpayer registration data entered in returns, synced with the account, visible inside an owner-approved share, and sent inside a filed return
-- Email address — Buwiz sign-in, profile sync/sharing, BIR confirmation address and the optional confirmation-copy address
-- Physical address — taxpayer registration address entered in returns, synced with the account, visible inside an owner-approved share, and sent inside a filed return
-- Phone number — taxpayer contact number entered in returns, synced with the account, visible inside an owner-approved share, and sent inside a filed return
+- Name — taxpayer registration data entered in returns, synced with the account, and sent inside a filed return; the registered name is visible inside an owner-approved share
+- Email address — Buwiz sign-in, profile sync, BIR confirmation address and the optional confirmation-copy address
+- Physical address — taxpayer registration address entered in returns, synced with the account, and sent inside a filed return
+- Phone number — taxpayer contact number entered in returns, synced with the account, and sent inside a filed return
 - User ID / account id — Buwiz account session and `/me` answer
 - Device ID — app-created install id, device public key, device name and platform registered with Buwiz
 - Financial information — amounts and other return fields in filed tax returns
-- Other data — the taxpayer identification number (TIN); optional birth date on forms/profiles that carry it, including account sync/sharing of the profile field; BIR confirmation mail opened in the app is account content used to show filing state
+- Other data — the taxpayer identification number (TIN); optional birth date on forms/profiles that carry it, including account sync of the profile field; BIR confirmation mail opened in the app is account content used to show filing state
 - Photos — the TIN verification photos: a TIN ID, government ID or Form 2303, and a selfie. Optional for the app (a tax profile can be made without them); required to verify a TIN, which sending a return needs. The person picks them; the app keeps them only in memory, never in its own disk storage; a failed send may keep them in memory for retry. A photo sent from a phone through the hand-off link goes straight from the phone's browser to the Buwiz account server and never passes through the app. The Buwiz account server stores them encrypted. Buwiz's own server reads the text on a TIN ID or Form 2303 automatically, to check it against what the person typed (no outside service reads them), and may approve the TIN at once when the text matches; Buwiz staff check the papers by eye. No computer reads or compares the selfie. No face recognition or face matching runs on the selfie, and the papers are deleted as `PRIVACY_POLICY.md` section 1 says.
 - Files and documents — the same papers sent as PDF files (never the selfie). Optional for the app; required to verify a TIN. The app keeps them only in memory, never in its own disk storage; a failed send may keep them in memory for retry. The Buwiz account server stores them encrypted. Buwiz's own server reads the text on a TIN ID or Form 2303 automatically, to check it against what the person typed (no outside service reads them), and may approve the TIN at once when the text matches; Buwiz staff check the papers by eye. The papers are deleted as `PRIVACY_POLICY.md` section 1 says.
