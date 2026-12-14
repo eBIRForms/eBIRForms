@@ -346,7 +346,7 @@ jobs:
     # Committed print sheets are generated data: CI must prove they are neither
     # stale nor structurally invalid, not merely that they deserialize.
     - name: Sheet generation proofs
-      if: ${{ success() && matrix.tests && runner.os == 'Linux' }}
+      if: ${{ success() && runner.os == 'Linux' }}
       shell: bash
       run: |
         set -o pipefail
