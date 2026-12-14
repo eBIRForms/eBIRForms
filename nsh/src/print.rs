@@ -1561,6 +1561,19 @@ fn platform_pdf(_form: &str, html: &str, _root: PathBuf) -> Result<Vec<u8>, Stri
     mac::make_pdf(html)
 }
 
+/// filled_for → layout → write_pdf for one print revision. This is the only macOS output source once the
+/// preview-state hook is wired; nothing here reads values back out of markup.
+#[cfg(target_os = "macos")]
+fn native_pdf(state: &bir_sheet::PrintState) -> Result<Vec<u8>, String> {
+    let filled = bir_sheet::filled_for(state)
+        .map_err(|error| format!("The native print sheet did not fill: {error}"))?;
+    let pages = bir_sheet::layout(&filled)
+        .map_err(|error| format!("The native print sheet did not lay out: {error}"))?;
+    let mut fonts = bir_sheet::pdf::Fonts::default();
+    bir_sheet::pdf::write_pdf(&pages, &mut fonts)
+        .map_err(|error| format!("The native print PDF did not write: {error}"))
+}
+
 #[cfg(all(windows, target_env = "msvc"))]
 fn platform_pdf(form: &str, html: &str, root: PathBuf) -> Result<Vec<u8>, String> {
     windows_print::make_pdf(form, html, root)
@@ -3133,6 +3146,10 @@ mod mac {
             let _: () = msg_send![&info, setBottomMargin: 0.0f64];
             let _: () = msg_send![&info, setLeftMargin: 0.0f64];
             let _: () = msg_send![&info, setRightMargin: 0.0f64];
+            // Today's print centers the sheet in the printer's imageable area. PDFKit moves every glyph and rule
+            // uniformly there without scaling them; pinning the default keeps that behavior explicit.
+            let _: () = msg_send![&info, setHorizontallyCentered: Bool::YES];
+            let _: () = msg_send![&info, setVerticallyCentered: Bool::YES];
             // kPDFPrintPageScaleNone = 0.
             let operation: Option<Retained<AnyObject>> = msg_send![
                 &document,
@@ -3194,7 +3211,38 @@ mod mac {
             };
             let _ = tx.send(answer);
         });
-        rx.recv_timeout(Duration::from_secs(10)).unwrap_or(Ok(()))
+        rx.recv_timeout(Duration::from_secs(10))
+            .unwrap_or_else(|_| Err("The print panel did not open.".to_owned()))
+    }
+
+    /// Ends the system's print sheet as cancelled. The agent cannot reach the sheet's own Cancel button:
+    /// it is AppKit's panel, outside the app's semantic tree.
+    #[cfg(target_os = "macos")]
+    pub(super) fn cancel_print_panel() -> bool {
+        let (tx, rx) = mpsc::channel();
+        DispatchQueue::main().exec_async(move || {
+            // SAFETY: AppKit's documented window/sheet API, on the main thread.
+            let cancelled = unsafe {
+                let mut cancelled = false;
+                if let Some(app_class) = AnyClass::get(c"NSApplication") {
+                    let app: Retained<AnyObject> = msg_send![app_class, sharedApplication];
+                    let windows: Retained<AnyObject> = msg_send![&app, windows];
+                    let count: usize = msg_send![&windows, count];
+                    for index in 0..count {
+                        let window: Retained<AnyObject> = msg_send![&windows, objectAtIndex: index];
+                        let sheet: Option<Retained<AnyObject>> = msg_send![&window, attachedSheet];
+                        if let Some(sheet) = sheet {
+                            // NSModalResponseCancel = 0.
+                            let _: () = msg_send![&window, endSheet: &*sheet, returnCode: 0isize];
+                            cancelled = true;
+                        }
+                    }
+                }
+                cancelled
+            };
+            let _ = tx.send(cancelled);
+        });
+        rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false)
     }
 
     /// The text of the PDF at `path` as PDFKit reads it; empty when it cannot.
@@ -3527,6 +3575,19 @@ impl Print {
     /// A probe for tests and checks.
     pub fn inspect_pdf(path: String) -> Result<PdfProbe, String> {
         probe_pdf(Path::new(&path))
+    }
+}
+
+/// Cancels the system's print sheet on macOS and answers whether a sheet was ended. Other platforms have no
+/// such sheet here and answer false. Registered for the agent because AppKit's print panel is outside its semantic tree.
+pub(crate) fn cancel_print_panel() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::cancel_print_panel()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
     }
 }
 
@@ -4924,6 +4985,26 @@ mod tests {
         );
     }
 
+    /// Save as PDF and Print start from bytes made by filled_for, layout and write_pdf, with no web capture.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_macos_pdf_is_the_native_write_pdf_output() {
+        let fields = std::collections::BTreeMap::from([(
+            "frm2551q:txtTIN1".to_owned(),
+            "000".to_owned(),
+        )]);
+        let state = bir_sheet::PrintState::new("2551q-2018", 1, fields, None, false);
+        let pdf = native_pdf(&state).expect("native PDF");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let filled = bir_sheet::filled_for(&state).expect("filled sheet");
+        let pages = bir_sheet::layout(&filled).expect("laid out sheet");
+        let mut fonts = bir_sheet::pdf::Fonts::default();
+        let expected = bir_sheet::pdf::write_pdf(&pages, &mut fonts).expect("write_pdf");
+        assert_eq!(pdf, expected, "the output is exactly write_pdf's bytes");
+        assert_eq!(native_pdf(&state).expect("repeat"), pdf, "write_pdf is deterministic");
+    }
+
     /// What the system print panel is asked for: PDFKit's operation for the PDF, A4 with no margins, with the panel. The
     /// panel itself is never opened here (a test never shows the real print dialog).
     #[cfg(target_os = "macos")]
@@ -4947,6 +5028,8 @@ mod tests {
             let (top, left): (f64, f64) =
                 (msg_send![&info, topMargin], msg_send![&info, leftMargin]);
             let panel: Bool = msg_send![&operation, showsPrintPanel];
+            let centered_h: Bool = msg_send![&info, isHorizontallyCentered];
+            let centered_v: Bool = msg_send![&info, isVerticallyCentered];
             // A4 to the point: a machine with no printer (a CI runner) reports the sheet in whole points, 595 x 842.
             assert!(
                 (paper.width - 595.28).abs() < 1.0 && (paper.height - 841.89).abs() < 1.0,
@@ -4954,6 +5037,7 @@ mod tests {
             );
             assert_eq!((top, left), (0.0, 0.0));
             assert!(panel.as_bool());
+            assert!(centered_h.as_bool() && centered_v.as_bool());
         }
         assert!(mac::print_operation("/no/such/file.pdf", "2551Q").is_err());
     }

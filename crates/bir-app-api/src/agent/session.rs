@@ -2076,6 +2076,13 @@ const INVOKES: &[Invoke] = &[
         }));
         Ok(DispatchResult::json(json!({"queued": true})))
     }),
+    invoke("test.cancel_print_panel", |_, _| {
+        if !bir_core::db::test_environment() {
+            return Err("test.cancel_print_panel exists only in the test environment".into());
+        }
+        let cancelled = crate::print_control::cancel_print_panel();
+        Ok(DispatchResult::json(json!({"cancelled": cancelled})))
+    }),
     invoke("test.pause_submission", |_, _| {
         if !bir_core::db::test_environment() {
             return Err("test.pause_submission exists only in the test environment".into());
@@ -2959,6 +2966,7 @@ mod tests {
         ),
         ("sharing.test_state", &["tin", "state"]),
         ("sharing.test_ask", &["tin", "email"]),
+        ("test.cancel_print_panel", &[]),
         ("test.pause_submission", &[]),
         ("test.restore_hold", &["hold", "claimed", "started"]),
         (

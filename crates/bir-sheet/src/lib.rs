@@ -22,6 +22,7 @@ mod metrics;
 mod model;
 mod ops;
 pub mod pdf;
+mod print_state;
 pub mod raster;
 pub mod validate;
 
@@ -38,6 +39,7 @@ pub use fill::fill as fill_sheet;
 pub use flow::*;
 pub use model::*;
 pub use ops::*;
+pub use print_state::{PrintState, filled_for};
 pub use validate::*;
 
 use std::collections::HashMap;

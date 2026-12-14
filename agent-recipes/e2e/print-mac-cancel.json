@@ -1,0 +1,12 @@
+{
+ "v": 1,
+ "name": "print-mac-cancel",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "cancel-panel",
+   "op": "invoke",
+   "name": "test.cancel_print_panel"
+  }
+ ]
+}

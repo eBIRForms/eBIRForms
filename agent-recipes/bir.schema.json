@@ -797,6 +797,18 @@
       ]
     },
     {
+      "name": "test.cancel_print_panel",
+      "kind": "invoke",
+      "description": "Test-environment macOS proof fixture: cancel the native system print sheet, which is outside the app's semantic tree. Refused outside the test environment.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {}
+    },
+    {
       "name": "test.pause_submission",
       "kind": "invoke",
       "description": "Test-environment evidence fixture: pause the submission worker so queue evidence cannot race it. Refused outside the test environment.",

@@ -38,6 +38,17 @@
    "required": true
   },
   {
+   "name": "print-mac-cancel",
+   "macos": "print-mac-cancel.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "print-mac-cancelled",
+   "macos": "print-mac-cancelled.json",
+   "required": true
+  },
+  {
    "name": "print-ios-sheet",
    "ios": "store-ios-06-print.json",
    "required": true

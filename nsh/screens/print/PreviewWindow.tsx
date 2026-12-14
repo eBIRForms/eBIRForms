@@ -36,6 +36,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // The zoom: null is Fit width, a number the percent (the buttons and the keys step it by 5).
   const zoomPct = signal<number | null>(null);
   const busy = signal<"" | "print" | "save">("");
+  const printPanelUp = signal(false);
   const note = signal<Note | null>(null);
   // The form guide (desktop only, OFF by default): hovering the preview draws the field's bounding
   // boxes, clicking scrolls the form page to it with a fading highlight.
@@ -198,6 +199,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const actions = props.actions ?? REAL_ACTIONS;
     const mine = ++ticket;
     busy.set(kind);
+    if (kind === "print") printPanelUp.set(false);
     note.set(null);
     try {
       // The document the Rust side prints is only as fresh as the last sync: a keystroke still inside the form's
@@ -206,6 +208,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       printFlush.run?.();
       if (kind === "print") {
         await actions.print(key);
+        if (mine === ticket) printPanelUp.set(true);
       } else {
         const path = await actions.savePdf(key);
         if (mine === ticket && path) note.set({ tone: "fg2", text: `Saved ${baseName(path)}` });
@@ -333,6 +336,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       <View class="flex-1 bg-selected" onLayout={(e) => width.set(Math.round(e.bounds.size.width))}>
         <If when={loaded()}>
           <View testID="print-sheet-loaded" style={{ width: 0, height: 0 }} />
+        </If>
+        <If when={printPanelUp()}>
+          <View testID="print-panel-up" style={{ width: 0, height: 0 }} />
         </If>
         <If when={native()}>
           <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>

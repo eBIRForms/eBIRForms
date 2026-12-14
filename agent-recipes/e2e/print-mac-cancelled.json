@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "name": "print-mac-cancelled",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "shot-cancelled",
+   "op": "screenshot",
+   "path": "print-mac-cancelled.png",
+   "screenshot": true,
+   "needs": [
+    "window"
+   ]
+  }
+ ]
+}
