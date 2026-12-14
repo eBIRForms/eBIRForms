@@ -1146,11 +1146,14 @@ impl Submitter {
                 cached
             }
         };
-        FeedShareStanding::Known(
-            tins.as_ref()
-                .and_then(|tins| tins.find(&key))
-                .is_some_and(crate::tins::AccountTin::standing_through_file_share),
-        )
+        let Some(tins) = tins else {
+            return FeedShareStanding::Unknown;
+        };
+        match tins.find(&key) {
+            Some(row) => FeedShareStanding::Known(row.standing_through_file_share()),
+            None if !tins.complete => FeedShareStanding::Unknown,
+            None => FeedShareStanding::Known(false),
+        }
     }
 
     async fn send_open(
@@ -3545,6 +3548,19 @@ mod tests {
             Answer::hang_up(),
         );
         assert!(!send_owner_flag(&client).await);
+    }
+
+    #[tokio::test]
+    async fn a_missing_row_in_an_incomplete_account_tin_list_leaves_the_owner_standing_unknown() {
+        let (host, _listener) = bir_host();
+        let (client, _seen, _) = filing_to_with_tins(
+            &[&host],
+            Answer::json(200, &json!({"include": "pending", "profiles": []})),
+            created(),
+            relay_to(&host),
+            Answer::hang_up(),
+        );
+        assert_eq!(send_owner_flags(&client).await, (false, true));
     }
 
     #[tokio::test]

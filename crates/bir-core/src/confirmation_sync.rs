@@ -99,6 +99,10 @@ const CONFIRMATION_FEED_PAGE_LIMIT: usize = 50;
 /// Consecutive failures of one stored cursor before its interrupted walk is
 /// forgotten. A rate limit is a wait, never a cursor failure.
 const CONFIRMATION_FEED_CURSOR_FAILURE_LIMIT: u32 = 3;
+/// Reads of one page whose unreadable items hold the walk before they are
+/// counted, skipped, and left behind. The count is durable because every try
+/// is its own check.
+const CONFIRMATION_FEED_UNREADABLE_PAGE_ATTEMPT_LIMIT: u32 = 3;
 
 fn forget_interrupted_walk(state: &mut crate::db::AccountConfirmationFeedState) {
     state.walk_in_progress = false;
@@ -107,6 +111,7 @@ fn forget_interrupted_walk(state: &mut crate::db::AccountConfirmationFeedState) 
     state.walk_max_stored_at = None;
     state.walk_seen_cursors = Vec::new();
     state.walk_cursor_failures = 0;
+    state.walk_unreadable_attempts = 0;
 }
 
 fn lock_database(
@@ -344,12 +349,23 @@ pub(crate) async fn sync_account_confirmations_with(
                 let repeated_cursor = next
                     .as_ref()
                     .is_some_and(|next| seen_cursors.contains(next));
-                if let Some(next) = &next
+                let unreadable_attempts = if page.skipped > 0 {
+                    state.walk_unreadable_attempts + 1
+                } else {
+                    0
+                };
+                let unreadable_retry_exhausted = page.skipped > 0
+                    && unreadable_attempts >= CONFIRMATION_FEED_UNREADABLE_PAGE_ATTEMPT_LIMIT;
+                let blocked_by_unreadable = page.skipped > 0 && !unreadable_retry_exhausted;
+                // A cursor the walk never follows while it holds this page is
+                // not "seen" yet. Recording it here made the recovered retry
+                // of the same page look like a server cursor cycle.
+                if !blocked_by_unreadable
+                    && let Some(next) = &next
                     && seen_cursors.insert(next.clone())
                 {
                     seen_cursor_list.push(next.clone());
                 }
-                let blocked_by_unreadable = page.skipped > 0;
                 let finished_walk = !blocked_by_unreadable && (next.is_none() || reached_floor);
                 let hit_page_cap = !finished_walk
                     && !blocked_by_unreadable
@@ -390,6 +406,11 @@ pub(crate) async fn sync_account_confirmations_with(
                         seen_cursor_list.clone()
                     },
                     walk_cursor_failures: 0,
+                    walk_unreadable_attempts: if blocked_by_unreadable {
+                        unreadable_attempts
+                    } else {
+                        0
+                    },
                     retry_after_unix: None,
                 };
                 let write = lock_database(&db).and_then(|guard| {
@@ -451,6 +472,11 @@ pub(crate) async fn sync_account_confirmations_with(
                         Vec::new()
                     },
                     walk_cursor_failures: if resumable { cursor_failures } else { 0 },
+                    walk_unreadable_attempts: if resumable {
+                        state.walk_unreadable_attempts
+                    } else {
+                        0
+                    },
                     retry_after_unix: rate_limit.flatten(),
                 };
                 if let Err(write_error) = lock_database(&db)
@@ -461,6 +487,17 @@ pub(crate) async fn sync_account_confirmations_with(
                 }
                 break;
             }
+        }
+    }
+
+    if partial && state.walk_in_progress {
+        // A startup walk can begin because sign-in/app-start asked for it while
+        // no return is waiting yet. Its continuation still needs the minute job,
+        // or the stored cursor is never read again.
+        if let Err(error) = lock_database(&db).map(|guard| {
+            crate::background_cron::schedule_account_confirmation_poll(&guard);
+        }) {
+            return AccountConfirmationSyncOutcome::Failed(error.to_string());
         }
     }
 
@@ -698,6 +735,35 @@ mod tests {
             next_cursor: next_cursor.map(str::to_owned),
             skipped: 0,
         }
+    }
+
+    fn submit_relay_1601c(db: &Database, jti: &str) -> crate::forms::form_1601c::Form1601CDraft {
+        use crate::db::Claim1601CSubmissionResult;
+
+        let profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        db.save_profile(profile).unwrap();
+        let mut queued = crate::filing_queue::mandatory_lab_1601c_draft();
+        queued.transition_to_queued().unwrap();
+        db.save_queued_1601c_draft(&queued).unwrap();
+        let claim = db
+            .claim_queued_1601c_submission(
+                &queued.tin,
+                queued.taxable_year,
+                queued.month,
+                &queued.queued_submission_fingerprint,
+                &queued.next_retry_at,
+                0,
+            )
+            .unwrap();
+        let Claim1601CSubmissionResult::Claimed { mut draft, token } = claim else {
+            panic!("expected claim");
+        };
+        draft.transition_to_submitted(queued.default_submission_filename(), false);
+        draft.relay_ticket_jti = Some(jti.to_string());
+        db.finish_claimed_1601c_submission(&draft, &token).unwrap();
+        db.get_1601c_draft(&queued.tin, queued.taxable_year, queued.month)
+            .unwrap()
+            .unwrap()
     }
 
     fn db_handle() -> Arc<Mutex<Database>> {
@@ -942,6 +1008,7 @@ mod tests {
                 .expect("saved state");
             assert!(state.walk_in_progress);
             assert_eq!(state.walk_cursor, None);
+            assert_eq!(state.walk_unreadable_attempts, 1);
             assert!(
                 guard
                     .account_confirmation("https://account.example", "user-1", "valid")
@@ -957,6 +1024,98 @@ mod tests {
             vec![None, None],
             "the retry asks for the same page instead of moving past the unreadable rows"
         );
+    }
+
+    #[tokio::test]
+    async fn a_recovered_page_does_not_report_its_own_next_cursor_as_repeated() {
+        let mut malformed = page(Vec::new(), Some("cursor-one"));
+        malformed.skipped = 1;
+        let reader = FakeFeed::new(
+            true,
+            vec![
+                Ok(malformed),
+                Ok(page(Vec::new(), Some("cursor-one"))),
+                Ok(page(Vec::new(), None)),
+            ],
+        );
+        let db = db_handle();
+        let first = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        assert!(
+            matches!(first, AccountConfirmationSyncOutcome::Partial { .. }),
+            "{first:?}"
+        );
+        let second = sync(&reader, db, AccountConfirmationSyncCause::Open).await;
+        assert!(
+            matches!(second, AccountConfirmationSyncOutcome::Synced { .. }),
+            "the recovered page's unchanged next cursor is the page's own cursor, not a repeat: {second:?}"
+        );
+        assert_eq!(
+            *reader.calls.lock().expect("calls"),
+            vec![None, None, Some("cursor-one".to_owned())]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_malformed_first_page_is_skipped_after_its_bound_and_a_later_exact_ticket_confirms() {
+        let db = db_handle();
+        let submitted = {
+            let guard = db.lock().expect("database");
+            submit_relay_1601c(&guard, "jti-after-malformed")
+        };
+        let unix = chrono::Utc::now().timestamp() + 120;
+        let mut confirmation = item("exact-after-malformed", unix);
+        confirmation.tin = submitted.tin.clone();
+        confirmation.file_name = submitted.submission_filename.clone();
+        confirmation.form_type = Some("1601Cv2018".into());
+        confirmation.period = Some("092026".into());
+        confirmation.ticket = Some("jti-after-malformed".into());
+        let mut malformed = page(Vec::new(), Some("cursor-two"));
+        malformed.skipped = 1;
+        let reader = FakeFeed::new(
+            true,
+            vec![
+                Ok(malformed.clone()),
+                Ok(malformed.clone()),
+                Ok(malformed),
+                Ok(page(vec![confirmation], None)),
+            ],
+        );
+
+        for attempt in 1..=2 {
+            let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+            assert!(
+                matches!(outcome, AccountConfirmationSyncOutcome::Partial { .. }),
+                "try {attempt} still holds the malformed page: {outcome:?}"
+            );
+        }
+        let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::Synced {
+            pages,
+            items,
+            skipped,
+            matches,
+        } = outcome
+        else {
+            panic!("the third malformed read is counted and skipped: {outcome:?}");
+        };
+        assert_eq!((pages, items, skipped), (2, 1, 1));
+        assert_eq!(matches.confirmed, 1);
+        assert_eq!(
+            *reader.calls.lock().expect("calls"),
+            vec![None, None, None, Some("cursor-two".to_owned())]
+        );
+        let guard = db.lock().expect("database");
+        let confirmed = guard
+            .get_1601c_draft(&submitted.tin, submitted.taxable_year, submitted.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(confirmed.status, crate::forms::FilingStatus::Confirmed);
+        let state = guard
+            .account_confirmation_feed_state("https://account.example", "user-1")
+            .expect("state")
+            .expect("saved state");
+        assert!(!state.walk_in_progress);
+        assert_eq!(state.walk_unreadable_attempts, 0);
     }
 
     #[tokio::test]
@@ -1020,6 +1179,16 @@ mod tests {
                     .walk_seen_cursors
                     .iter()
                     .any(|cursor| cursor == "cursor-49")
+            );
+            assert!(
+                guard
+                    .list_jobs()
+                    .expect("jobs")
+                    .iter()
+                    .any(|job| job.command.as_deref()
+                        == Some(crate::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
+                        && job.status == "Queued"),
+                "the capped walk leaves its continuation job queued"
             );
         }
 

@@ -704,6 +704,7 @@ fn migrate_v30_account_confirmations(conn: &Connection) -> Result<(), DbError> {
             walk_max_stored_at INTEGER,
             walk_seen_cursors TEXT NOT NULL DEFAULT '[]',
             walk_cursor_failures INTEGER NOT NULL DEFAULT 0,
+            walk_unreadable_attempts INTEGER NOT NULL DEFAULT 0,
             retry_after_unix INTEGER,
             updated_at TEXT NOT NULL DEFAULT (datetime('now')),
             PRIMARY KEY (server_url, account_key)
@@ -725,6 +726,16 @@ fn migrate_v30_account_confirmations(conn: &Connection) -> Result<(), DbError> {
             conn.execute_batch(
                 "ALTER TABLE account_confirmation_feed_state
                  ADD COLUMN walk_cursor_failures INTEGER NOT NULL DEFAULT 0;",
+            )?;
+        }
+        if !column_exists(
+            conn,
+            "account_confirmation_feed_state",
+            "walk_unreadable_attempts",
+        )? {
+            conn.execute_batch(
+                "ALTER TABLE account_confirmation_feed_state
+                 ADD COLUMN walk_unreadable_attempts INTEGER NOT NULL DEFAULT 0;",
             )?;
         }
     }

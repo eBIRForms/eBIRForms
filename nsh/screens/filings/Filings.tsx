@@ -201,8 +201,11 @@ export function Filings(): JSX.Element {
   // The form library's index names each form's frequency and title; it is not read while there is nothing to name.
   const index = computed<FormIndex>(() => (all().length ? store.screenIndex() : []));
   const rows = computed(() => filterRows(all(), index(), filters.values()));
-  const confirmations = computed<AccountConfirmationRow[]>(() => (app.isFresh() ? [] : store.accountConfirmations().filter((row) => store.canSee(row.tin.replace(/\D/g, "").slice(0, 9)))));
+  const clientScoped = () => store.scopeRoot() !== null;
+  const canOpenConfirmations = () => !clientScoped();
+  const confirmations = computed<AccountConfirmationRow[]>(() => (app.isFresh() || clientScoped() ? [] : store.accountConfirmations().filter((row) => store.canSee(row.tin.replace(/\D/g, "").slice(0, 9)))));
   const openConfirmation = (id: string) => {
+    if (!canOpenConfirmations()) return;
     void store
       .writeAsync("fetch_account_confirmation", id)
       .then(() => bir.open_account_confirmation(id))
@@ -241,7 +244,7 @@ export function Filings(): JSX.Element {
       <If when={all().length > 0} else={<Empty />}>
         <If when={wide()}>
           <If when={rows().length > 0} else={<NoMatch />}>
-            <Board rows={rows()} columns={cols()} index={index()} onOpen={open} onCancel={cancel} onOpenConfirmation={openConfirmation} />
+            <Board rows={rows()} columns={cols()} index={index()} onOpen={open} onCancel={cancel} onOpenConfirmation={openConfirmation} canOpenConfirmation={canOpenConfirmations()} />
           </If>
         </If>
         <If when={!wide()}>
@@ -256,7 +259,7 @@ export function Filings(): JSX.Element {
             </If>
           </View>
           <If when={rows().length > 0} else={<NoMatch />}>
-            <NarrowList rows={rows()} tab={tab()} index={index()} onOpen={open} onCancel={cancel} onOpenConfirmation={openConfirmation} />
+            <NarrowList rows={rows()} tab={tab()} index={index()} onOpen={open} onCancel={cancel} onOpenConfirmation={openConfirmation} canOpenConfirmation={canOpenConfirmations()} />
           </If>
         </If>
       </If>

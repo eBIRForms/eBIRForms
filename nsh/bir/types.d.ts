@@ -619,8 +619,8 @@ export interface InboxCheckResult {
     /** The inbox was searched: something was waiting for a BIR email. False: nothing was, so nothing was looked at. */
     looked: boolean;
     error: string | null;
-    /** The account feed leg of this manual check. */
-    feed: AccountFeedCheckState;
+    /** The account feed leg of this manual check; omitted in a taxpayer client session. */
+    feed?: AccountFeedCheckState;
     state: InboxState;
 }
 export function inbox_state(tin: string): InboxState;

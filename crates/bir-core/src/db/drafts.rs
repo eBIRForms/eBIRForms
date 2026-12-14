@@ -1496,6 +1496,8 @@ impl Database {
         existing.submission_filename = draft.submission_filename.clone();
         existing.submitted_dry_run = draft.submitted_dry_run;
         existing.submitted_via_relay = draft.submitted_via_relay;
+        existing.confirmation_owner_only = draft.confirmation_owner_only;
+        existing.confirmation_owner_unknown = draft.confirmation_owner_unknown;
         existing.relay_receipt = draft.relay_receipt.clone();
         existing.relay_ticket_jti = draft.relay_ticket_jti.clone();
         existing.submission_attempts = 0;
@@ -7083,6 +7085,52 @@ mod tests {
             Some("2026-04-25T12:30:00+08:00")
         );
         assert_eq!(persisted.submission_filename, submitted.submission_filename);
+    }
+
+    fn finished_2551q_feed_share_flags(owner_only: bool, owner_unknown: bool) -> (bool, bool) {
+        let db = test_db();
+        let profile = test_profile();
+        insert_test_profile(&db, &profile);
+        let queued = queued_graduated_draft(&profile);
+        db.save_queued_2551q_draft_and_election(&queued)
+            .expect("queued draft should persist before claiming");
+        let (mut claimed, token) = match db
+            .claim_queued_2551q_submission(
+                &queued.tin,
+                queued.taxable_year,
+                queued.quarter,
+                &queued.queued_submission_fingerprint,
+                &queued.next_retry_at,
+                queued.submission_attempts,
+            )
+            .unwrap()
+        {
+            Claim2551QSubmissionResult::Claimed { draft, token } => (draft, token),
+            _ => panic!("the exact queued generation should be claimed"),
+        };
+        claimed.transition_to_submitted(claimed.default_submission_filename(), false);
+        claimed.confirmation_owner_only = owner_only;
+        claimed.confirmation_owner_unknown = owner_unknown;
+        db.finish_claimed_2551q_submission(&claimed, &token)
+            .expect("the non-simulated completion should persist");
+        let saved = db
+            .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+            .unwrap()
+            .unwrap();
+        (
+            saved.confirmation_owner_only,
+            saved.confirmation_owner_unknown,
+        )
+    }
+
+    #[test]
+    fn a_finished_2551q_claim_keeps_a_file_grants_owner_only_confirmation_standing() {
+        assert_eq!(finished_2551q_feed_share_flags(true, false), (true, false));
+    }
+
+    #[test]
+    fn a_finished_2551q_claim_keeps_an_unknown_owner_standing() {
+        assert_eq!(finished_2551q_feed_share_flags(false, true), (false, true));
     }
 
     #[test]

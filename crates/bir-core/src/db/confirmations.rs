@@ -25,6 +25,9 @@ pub struct AccountConfirmationFeedState {
     /// Consecutive page-read failures on the walk's stored cursor. A page
     /// read that succeeds resets it; a rate limit does not count.
     pub walk_cursor_failures: u32,
+    /// Consecutive reads of this page that carried unreadable items. The
+    /// walk holds the page only until this reaches its small retry bound.
+    pub walk_unreadable_attempts: u32,
     pub retry_after_unix: Option<i64>,
 }
 
@@ -41,6 +44,7 @@ impl AccountConfirmationFeedState {
             walk_max_stored_at: None,
             walk_seen_cursors: Vec::new(),
             walk_cursor_failures: 0,
+            walk_unreadable_attempts: 0,
             retry_after_unix: None,
         }
     }
@@ -55,6 +59,7 @@ impl std::fmt::Debug for AccountConfirmationFeedState {
             .field("walk_max_stored_at", &self.walk_max_stored_at)
             .field("walk_seen_cursors", &self.walk_seen_cursors.len())
             .field("walk_cursor_failures", &self.walk_cursor_failures)
+            .field("walk_unreadable_attempts", &self.walk_unreadable_attempts)
             .field("retry_after_unix", &self.retry_after_unix)
             .finish_non_exhaustive()
     }
@@ -111,7 +116,8 @@ fn state_from_row(
         walk_max_stored_at: row.get(7)?,
         walk_seen_cursors: serde_json::from_str(&row.get::<_, String>(8)?).unwrap_or_default(),
         walk_cursor_failures: row.get::<_, i64>(9)? as u32,
-        retry_after_unix: row.get(10)?,
+        walk_unreadable_attempts: row.get::<_, i64>(10)? as u32,
+        retry_after_unix: row.get(11)?,
     })
 }
 
@@ -220,8 +226,8 @@ fn save_state_with(
             (server_url, account_key, newest_stored_at, last_completed_at,
              walk_in_progress, walk_cursor, walk_floor_stored_at,
              walk_max_stored_at, walk_seen_cursors, walk_cursor_failures,
-             retry_after_unix, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             walk_unreadable_attempts, retry_after_unix, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             state.server_url,
             state.account_key,
@@ -233,6 +239,7 @@ fn save_state_with(
             state.walk_max_stored_at,
             serde_json::to_string(&state.walk_seen_cursors).unwrap_or_else(|_| "[]".into()),
             state.walk_cursor_failures as i64,
+            state.walk_unreadable_attempts as i64,
             state.retry_after_unix,
             chrono::Utc::now().to_rfc3339(),
         ],
@@ -338,7 +345,8 @@ impl Database {
                 "SELECT server_url, account_key, newest_stored_at, last_completed_at,
                         walk_in_progress, walk_cursor, walk_floor_stored_at,
                         walk_max_stored_at, walk_seen_cursors,
-                        walk_cursor_failures, retry_after_unix
+                        walk_cursor_failures, walk_unreadable_attempts,
+                        retry_after_unix
                  FROM account_confirmation_feed_state
                  WHERE server_url = ?1 AND account_key = ?2",
                 params![server_url, account_key],
@@ -369,7 +377,8 @@ impl Database {
                  walk_floor_stored_at = NULL,
                  walk_max_stored_at = NULL,
                  walk_seen_cursors = '[]',
-                 walk_cursor_failures = 0
+                 walk_cursor_failures = 0,
+                 walk_unreadable_attempts = 0
              WHERE walk_in_progress != 0",
             [],
         )?;

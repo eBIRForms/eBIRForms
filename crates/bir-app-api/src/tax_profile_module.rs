@@ -301,8 +301,8 @@ export interface InboxCheckResult {
     /** The inbox was searched: something was waiting for a BIR email. False: nothing was, so nothing was looked at. */
     looked: boolean;
     error: string | null;
-    /** The account feed leg of this manual check. */
-    feed: AccountFeedCheckState;
+    /** The account feed leg of this manual check; omitted in a taxpayer client session. */
+    feed?: AccountFeedCheckState;
     state: InboxState;
 }
 export function inbox_state(tin: string): InboxState;
@@ -2054,14 +2054,15 @@ fn run_feed_check_now(
 /// One user-triggered "check now" — the same inline run the legacy Cron Tasks
 /// "Run now" performs, including stamping the job row with the outcome.
 fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>>) -> HostResult {
-    let (email, feed_waiting_before) = {
+    let (email, feed_waiting_before, client_session) = {
         let guard = lock_db(db)?;
         let email = load_inbox_profile(&guard, tin)?.inbox_email().to_string();
         let feed_waiting = guard
             .returns_awaiting_account_confirmation(chrono::Utc::now())
             .map(|rows| !rows.is_empty())
             .unwrap_or(false);
-        (email, feed_waiting)
+        let client_session = crate::client_session::client_scope(&guard)?.is_some();
+        (email, feed_waiting, client_session)
     };
 
     // The account feed is account-wide and exact-ticket based. It runs first:
@@ -2080,7 +2081,7 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
                 bir_core::confirmation_sync::AccountConfirmationSyncOutcome::NoConfirmationAddress
             ));
 
-    if email.trim().is_empty() && !feed_relevant {
+    if email.trim().is_empty() && (!feed_relevant || client_session) {
         return Err(HostError::new(
             "No inbox email is set on this profile. Save App Password credentials or connect Google first.",
         ));
@@ -2192,22 +2193,31 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
         let _ = guard.save_job(job);
     }
 
-    let feed_error = match &feed_outcome {
-        bir_core::confirmation_sync::AccountConfirmationSyncOutcome::Failed(error) => {
-            Some(error.clone())
+    let feed_error = if client_session {
+        None
+    } else {
+        match &feed_outcome {
+            bir_core::confirmation_sync::AccountConfirmationSyncOutcome::Failed(error) => {
+                Some(error.clone())
+            }
+            _ => feed_check_problem(&feed_outcome),
         }
-        _ => feed_check_problem(&feed_outcome),
     };
-    let feed_counts = feed_relevant && !feed_ok;
+    let feed_counts = !client_session && feed_relevant && !feed_ok;
     let ok = poll_success && (!feed_counts);
     let error = err_msg.or(if feed_counts { feed_error } else { None });
-    let still_pending = email_still_pending || feed_waiting_after;
-    Ok(HostObject::new()
+    let still_pending = email_still_pending || (!client_session && feed_waiting_after);
+    let result = HostObject::new()
         .field("ok", ok)
         .field("still_pending", still_pending)
         .field("looked", looked)
-        .field("error", error.map_or(HostValue::Null, HostValue::Str))
-        .field("feed", feed_check_value(&feed_outcome))
+        .field("error", error.map_or(HostValue::Null, HostValue::Str));
+    let result = if client_session {
+        result
+    } else {
+        result.field("feed", feed_check_value(&feed_outcome))
+    };
+    Ok(result
         .field("state", inbox_state_value(&guard, tin)?)
         .into())
 }
@@ -5200,6 +5210,43 @@ mod tests {
                     && job.status == "Queued"),
             "the unfinished walk still continues on the feed job"
         );
+    }
+
+    #[test]
+    fn a_client_sessions_check_now_returns_only_its_own_inbox_state() {
+        setup();
+        ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "app_password": "abcd efgh ijkl mnop"}),
+            ],
+        );
+        with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, ROOT).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        TEST_FEED_CHECK.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                bir_core::confirmation_sync::AccountConfirmationSyncOutcome::RateLimited {
+                    retry_after_unix: Some(123),
+                }
+            }));
+        });
+        TEST_INBOX_POLL.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|_email, _db| (true, false, None)));
+        });
+        let db = database_handle().unwrap();
+        let result = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["still_pending"], false);
+        assert_eq!(result["error"], Value::Null);
+        assert!(
+            result.get("feed").is_none(),
+            "a client session gets no account-wide feed state or counts: {result}"
+        );
+        assert_eq!(result["state"]["inbox_email"], "receipts@example.com");
     }
 
     #[test]

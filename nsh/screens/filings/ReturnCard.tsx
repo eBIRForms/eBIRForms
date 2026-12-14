@@ -16,6 +16,8 @@ export interface ReturnCardProps {
   onOpen: (row: ReturnRow) => void;
   onCancel: (row: ReturnRow) => void;
   onOpenConfirmation: (id: string) => void;
+  /** False in a taxpayer client session, where the owner-only confirmation mail verbs are refused. */
+  canOpenConfirmation: boolean;
 }
 
 /** A return as a card. */
@@ -45,7 +47,7 @@ export function ReturnCard(props: ReturnCardProps) {
       <If when={returnConfirmationLine(props.row)}>
         <View testID={`return-${props.row.id}-account-confirmation`} class="w-full gap-1.5">
           <Line testID={`return-${props.row.id}-account-confirmation-line`} variant="meta" tone="fg2">{returnConfirmationLine(props.row)}</Line>
-          <If when={props.row.account_confirmation?.id}>
+          <If when={props.canOpenConfirmation && props.row.account_confirmation?.id}>
             <View class="flex-row">
               <AppButton
                 testID={`return-${props.row.id}-open-confirmation`}

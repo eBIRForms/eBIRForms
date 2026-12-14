@@ -18,7 +18,7 @@
 // It sits at the nsh root because a real-window run serves assets (fonts, icons) from the entry's folder down.
 import { batch, effect, host, mount, untracked, View } from "nsh";
 import "./theme/fonts";
-import { bir, type LegacyFiledReturn, type ReturnRow, type SendState } from "./bir";
+import { bir, type AccountConfirmationRow, type LegacyFiledReturn, type ReturnRow, type SendState } from "./bir";
 import { createDemoTaxpayer, DEMO } from "./bir/testing";
 import { CEBU, IDS, SECOND, seedFilings } from "./screens/filings/seed";
 import { go, store } from "./shell";
@@ -33,6 +33,8 @@ interface Params {
   legacy?: "rows" | "second";
   send?: boolean;
   dry?: boolean;
+  confirmation?: boolean;
+  taxpayerScope?: string;
 }
 
 const sendOf = (stage: SendState["stage"], line: string, code: string | null = null): SendState => ({
@@ -59,6 +61,24 @@ function answerDryRun(): void {
   const table = bir as unknown as Record<string, typeof bir.list_returns>;
   const dry = sendOf("test_sent", "Test send: not filed. Nothing reached the BIR.");
   table.list_returns = (which) => real(which).map((r) => (r.id === IDS.submitted ? { ...r, send: dry } : r));
+}
+
+const CONFIRMATION: AccountConfirmationRow = {
+  id: "confirmation-demo", tin: DEMO.tin, file_name: "00012345300000-1701v2018-012026#000123453@buwiz.com#.xml", form_type: "1701v2018", period: "012026",
+  bir_received_at: 1792500000, received_at: 1792500030, stored_at: 1792500060, size_bytes: 1200,
+  sent_through_share: false, match_state: "matched", receipt_id: 1, raw_fetched: false,
+};
+const UNMATCHED_CONFIRMATION: AccountConfirmationRow = {
+  ...CONFIRMATION, id: "confirmation-unmatched", match_state: "unmatched", receipt_id: null,
+};
+
+/** bir.list_returns with a matched account confirmation, and one unmatched confirmation in the account list. */
+function answerConfirmation(): void {
+  const real = bir.list_returns;
+  const table = bir as unknown as Record<string, typeof bir.list_returns>;
+  table.list_returns = (which) => real(which).map((r) => (r.id === IDS.confirmed ? { ...r, account_confirmation: CONFIRMATION } : r));
+  const confirmations = bir as unknown as Record<string, typeof bir.list_account_confirmations>;
+  confirmations.list_account_confirmations = () => [UNMATCHED_CONFIRMATION];
 }
 
 /** What the host answers for a TIN once the old program's folder was imported (made up: the demo taxpayers, their branch). */
@@ -96,8 +116,16 @@ function Demo() {
   if (p.legacy) answerLegacy(p.legacy);
   if (p.send) answerSends();
   if (p.dry) answerDryRun();
+  if (p.confirmation) answerConfirmation();
   if (p.seed === "none") createDemoTaxpayer();
   else seedFilings();
+  if (p.taxpayerScope) {
+    const root = p.taxpayerScope;
+    effect(() => {
+      if (!app.booted()) return;
+      untracked(() => store.setScope(root));
+    });
+  }
   if (p.go) {
     const params = p.go;
     effect(() => {
