@@ -76,6 +76,29 @@ class OraclePinTest(unittest.TestCase):
         self.assertIn("| blank | form-a p2 | 123 | -2.000 / 3.000 |", report)
         self.assertIn("| blank | form-a | OMITTED |", report)
 
+    def test_cargo_build_failure_report_is_not_a_fixture_mismatch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            out = Path(temporary)
+            run_fidelity_gate.write_build_failure_report(
+                out,
+                "blank production PrintState fixture test",
+                {"blank production print-state fixture build": 101},
+            )
+            report_json = json.loads((out / "fidelity-gate-report.json").read_text(encoding="utf-8"))
+            report_md = (out / "fidelity-gate-report.md").read_text(encoding="utf-8")
+        self.assertEqual(report_json["failure_kind"], "cargo_build")
+        self.assertEqual(report_json["failed_step"], "blank production PrintState fixture test")
+        self.assertIn("cargo build failure", report_md)
+        self.assertIn("not an oracle or fixture mismatch", report_md)
+
+    def test_workflow_installs_linux_build_dependencies(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github" / "workflows" / "linux-print-fidelity-gate.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("libdbus-1-dev", workflow)
+        self.assertIn("pkg-config", workflow)
+
     def test_workflow_uploads_the_value_and_zero_reports_the_gate_writes(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github" / "workflows" / "linux-print-fidelity-gate.yml").read_text(

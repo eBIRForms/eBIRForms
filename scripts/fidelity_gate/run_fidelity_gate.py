@@ -389,6 +389,34 @@ def write_report(out, pixel, value_reports, blank_captions, blank_zero_glyphs, v
     (out / "fidelity-gate-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def write_build_failure_report(out, step, cargo_statuses):
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    report = {
+        "failure_kind": "cargo_build",
+        "failed_step": step,
+        "cargo": cargo_statuses,
+    }
+    with open(out / "fidelity-gate-report.json", "w", encoding="utf-8") as handle:
+        json.dump(report, handle, indent=2)
+    lines = [
+        "# Linux print fidelity gate report",
+        "",
+        "## Cargo build failure",
+        "",
+        f"- failed step: {step}",
+        "- classification: cargo build failure, not an oracle or fixture mismatch",
+    ]
+    for name, status in cargo_statuses.items():
+        lines.append(f"- {name}: {'pass' if status == 0 else f'fail ({status})'}")
+    (out / "fidelity-gate-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def cargo_build_failed(out, step, cargo_statuses):
+    write_build_failure_report(out, step, cargo_statuses)
+    raise RuntimeError(f"cargo build failed: {step}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("out_dir")
@@ -405,6 +433,22 @@ def main():
 
     cargo = os.environ.get("CARGO", "cargo")
     cargo_statuses = {}
+    control_build = run(
+        [
+            cargo,
+            "test",
+            "--locked",
+            "--release",
+            "-p",
+            "bir-pdf-compare",
+            "--lib",
+            "--no-run",
+        ],
+        check=False,
+    )
+    cargo_statuses["negative-control build"] = control_build.returncode
+    if control_build.returncode:
+        cargo_build_failed(out, "bir-pdf-compare negative-control tests", cargo_statuses)
     control = run(
         [cargo, "test", "--locked", "--release", "-p", "bir-pdf-compare", "--lib"],
         check=False,
@@ -413,6 +457,21 @@ def main():
     if control.returncode:
         raise RuntimeError("bir-pdf-compare negative-control tests failed")
 
+    blank_build = run(
+        [
+            cargo,
+            "test",
+            "--locked",
+            "-p",
+            "bir-app-api",
+            "--no-run",
+            "blank_print_input_fixtures_match_production_print_state",
+        ],
+        check=False,
+    )
+    cargo_statuses["blank production print-state fixture build"] = blank_build.returncode
+    if blank_build.returncode:
+        cargo_build_failed(out, "blank production PrintState fixture test", cargo_statuses)
     blank_production = run(
         [
             cargo,
@@ -428,7 +487,13 @@ def main():
     if blank_production.returncode:
         raise RuntimeError("blank print-input fixtures do not match the production PrintState path")
 
-    run([cargo, "build", "--locked", "--release", "-p", "bir-pdf-compare", "--bins"])
+    harness_build = run(
+        [cargo, "build", "--locked", "--release", "-p", "bir-pdf-compare", "--bins"],
+        check=False,
+    )
+    cargo_statuses["fidelity harness build"] = harness_build.returncode
+    if harness_build.returncode:
+        cargo_build_failed(out, "fidelity gate harness", cargo_statuses)
 
     # The text extractor is pinned too: use an isolated environment
     # instead of whatever PyMuPDF happens to be installed on the host.

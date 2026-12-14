@@ -98,6 +98,42 @@ class CompareValuesTest(unittest.TestCase):
 
         self.assertEqual([row["status"] for row in report["rows"]], ["pass", "pass"])
 
+    def test_a_nested_suffix_may_share_the_containing_oracle_occurrence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            for path in (oracle, native):
+                document = fitz.open()
+                page = document.new_page(width=595, height=842)
+                page.insert_text((50, 100), "SPECIAL DEDUCTION", fontsize=10)
+                document.save(path)
+                document.close()
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["SPECIAL DEDUCTION", "DEDUCTION"], oracle, native, 1)
+            )
+
+        self.assertEqual([row["status"] for row in report["rows"]], ["pass", "pass"])
+
+    def test_a_numeric_value_may_share_its_containing_punctuated_occurrence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            for path in (oracle, native):
+                document = fitz.open()
+                page = document.new_page(width=595, height=842)
+                page.insert_text((50, 100), "123-456-788-00000", fontsize=10)
+                document.save(path)
+                document.close()
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["123-456-788-00000", "123456788"], oracle, native, 1)
+            )
+
+        self.assertEqual([row["status"] for row in report["rows"]], ["pass", "pass"])
+
     def test_decimal_point_ends_an_integer_amount_token(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -183,6 +219,63 @@ class CompareValuesTest(unittest.TestCase):
             [row["status"] for row in report["rows"]],
             ["pass", "missing"],
         )
+
+    def test_every_duplicate_oracle_occurrence_must_be_printed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            for path, pages in ((oracle, 2), (native, 1)):
+                document = fitz.open()
+                for _ in range(pages):
+                    page = document.new_page(width=595, height=842)
+                    page.insert_text((50, 100), "123", fontsize=10)
+                document.save(path)
+                document.close()
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["123"], oracle, native, 2)
+            )
+
+        row = report["rows"][0]
+        self.assertEqual(row["oracle_occurrences"], 2)
+        self.assertEqual(row["native_occurrences"], 1)
+        self.assertEqual(row["status"], "missing")
+        self.assertEqual(row["missing_occurrences"], 1)
+        self.assertEqual(row["oracle_page"], 2)
+
+    def test_every_multiline_occurrence_line_is_scored(self):
+        def write_lines(path, second_x):
+            document = fitz.open()
+            page = document.new_page(width=595, height=842)
+            page.insert_text((50, 100), "SAMPLE CONSULTING", fontsize=10)
+            page.insert_text((second_x, 112), "SERVICES", fontsize=10)
+            document.save(path)
+            document.close()
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_lines(oracle, 50)
+            write_lines(native, 58)
+
+            report = compare_values.compare_sample(
+                (
+                    "planted",
+                    "planted",
+                    ["SAMPLE CONSULTING\nSERVICES"],
+                    oracle,
+                    native,
+                    1,
+                )
+            )
+
+        row = report["rows"][0]
+        self.assertEqual(row["status"], "misplaced")
+        self.assertEqual(row["distance"], 8.0)
+        self.assertEqual(row["oracle_y"], 112.0)
+        self.assertEqual(row["native_x"], 58.0)
 
     def test_misplaced_value_is_fatal_and_exclusions_are_listed(self):
         with tempfile.TemporaryDirectory() as temporary:

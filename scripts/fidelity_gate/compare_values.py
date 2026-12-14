@@ -2,11 +2,14 @@
 """Compare dynamic print values in oracle/native PDFs.
 
 Values are located in extracted PDF text runs, using visual baseline clustering
-and horizontal comb segmentation. The metric is per unique manifest value: pass
-when the closest same-page occurrence is within one point, misplaced when
-present elsewhere or farther away, missing when absent. Missing and misplaced
-values are fatal; the report names the oracle omissions and the misplaced
-form/page locations explicitly.
+and horizontal comb segmentation. The report row is per unique manifest value,
+but every oracle occurrence of that value must consume a distinct native
+occurrence position-wise. A multiline value scores every line, not only the
+first. The row passes when every occurrence is on the same page within one
+point, is misplaced when present elsewhere or farther away, and is missing when
+any expected occurrence is absent. Missing and misplaced values are fatal; the
+report names the oracle omissions and the misplaced form/page locations
+explicitly.
 """
 
 import argparse
@@ -124,6 +127,7 @@ def occurrence(segment, start, length):
         "ordinal": segment["ordinal"],
         "index": start,
         "x": selected[0]["x"],
+        "end_x": max(char["bbox"][2] for char in selected),
         "y": sum(char["y"] for char in selected) / len(selected),
         "segment": segment["seq"],
     }
@@ -441,6 +445,7 @@ def find_occurrences(segments, value):
     matches = []
     for candidate in first:
         current = candidate
+        chain = [candidate]
         complete = True
         for part in parts[1:]:
             continuations = [
@@ -458,36 +463,141 @@ def find_occurrences(segments, value):
                 key=lambda item: abs(item["x"] - current["x"])
                 + abs(item["y"] - current["y"]),
             )
+            chain.append(current)
         if complete:
-            matches.append(candidate)
+            matched = dict(candidate)
+            matched["line_occurrences"] = chain
+            matches.append(matched)
     return dedupe_occurrences(matches)
+
+
+def occurrence_lines(item):
+    return item.get("line_occurrences") or [item]
+
+
+def pair_metrics(left, right):
+    left_lines = occurrence_lines(left)
+    right_lines = occurrence_lines(right)
+    page_delta = 0
+    distance = 0.0
+    dx = dy = 0.0
+    oracle_page = left["page"] + 1
+    native_page = right["page"] + 1
+    oracle_x = left["x"]
+    oracle_y = left["y"]
+    native_x = right["x"]
+    native_y = right["y"]
+    for index in range(max(len(left_lines), len(right_lines))):
+        if index >= len(left_lines) or index >= len(right_lines):
+            page_delta += 1
+            distance = max(distance, 1000.0)
+            continue
+        left_line = left_lines[index]
+        right_line = right_lines[index]
+        line_page_delta = abs(left_line["page"] - right_line["page"])
+        page_delta = max(page_delta, line_page_delta)
+        if left_line["page"] == right_line["page"]:
+            line_dx = right_line["x"] - left_line["x"]
+            line_dy = right_line["y"] - left_line["y"]
+            line_distance = math.hypot(line_dx, line_dy)
+        else:
+            line_dx = line_dy = 0.0
+            line_distance = 1000.0
+        if line_distance >= distance:
+            distance = line_distance
+            dx = line_dx
+            dy = line_dy
+            oracle_page = left_line["page"] + 1
+            native_page = right_line["page"] + 1
+            oracle_x = left_line["x"]
+            oracle_y = left_line["y"]
+            native_x = right_line["x"]
+            native_y = right_line["y"]
+    cost = distance + page_delta * 1000.0
+    return {
+        "cost": cost,
+        "oracle_page": oracle_page,
+        "native_page": native_page,
+        "oracle_x": oracle_x,
+        "oracle_y": oracle_y,
+        "native_x": native_x,
+        "native_y": native_y,
+        "dx": dx,
+        "dy": dy,
+        "distance": distance,
+    }
 
 
 def choose_pair(oracle, native):
     best = None
     for left in oracle:
         for right in native:
-            page_delta = abs(left["page"] - right["page"])
-            dx = right["x"] - left["x"] if left["page"] == right["page"] else 0.0
-            dy = right["y"] - left["y"] if left["page"] == right["page"] else 0.0
-            distance = math.hypot(dx, dy) if left["page"] == right["page"] else 1000.0
-            cost = distance + page_delta * 1000.0
-            key = (cost, distance, abs(dx), abs(dy), left["ordinal"], right["ordinal"])
-            item = (key, distance, dx, dy, left, right)
+            pair = pair_metrics(left, right)
+            key = (
+                pair["cost"],
+                pair["distance"],
+                abs(pair["dx"]),
+                abs(pair["dy"]),
+                left["ordinal"],
+                right["ordinal"],
+            )
+            item = (key, pair, right, left)
             if best is None or key < best[0]:
                 best = item
-    _, distance, dx, dy, left, right = best
-    return {
-        "oracle_page": left["page"] + 1,
-        "native_page": right["page"] + 1,
-        "oracle_x": left["x"],
-        "oracle_y": left["y"],
-        "native_x": right["x"],
-        "native_y": right["y"],
-        "dx": dx,
-        "dy": dy,
-        "distance": distance,
-    }, right, left
+    _, pair, right, left = best
+    pair = dict(pair)
+    pair.pop("cost", None)
+    return pair, right, left
+
+
+def occurrence_contains(container, containee):
+    for container_line in occurrence_lines(container):
+        for containee_line in occurrence_lines(containee):
+            if (
+                container_line["page"] == containee_line["page"]
+                and abs(container_line["y"] - containee_line["y"]) <= 0.75
+                and container_line["x"] - 0.75 <= containee_line["x"]
+                and containee_line.get("end_x", containee_line["x"])
+                <= container_line.get("end_x", container_line["x"]) + 0.75
+            ):
+                return True
+    return False
+
+
+def greedy_position_matches(oracle, native):
+    candidates = []
+    for oracle_index, left in enumerate(oracle):
+        for native_index, right in enumerate(native):
+            pair = pair_metrics(left, right)
+            candidates.append(
+                (
+                    (
+                        pair["cost"],
+                        pair["distance"],
+                        abs(pair["dx"]),
+                        abs(pair["dy"]),
+                        left["ordinal"],
+                        right["ordinal"],
+                    ),
+                    oracle_index,
+                    native_index,
+                    pair,
+                )
+            )
+    candidates.sort(key=lambda item: item[0])
+    matched_oracle = set()
+    matched_native = set()
+    matches = {}
+    for _, oracle_index, native_index, pair in candidates:
+        if oracle_index in matched_oracle or native_index in matched_native:
+            continue
+        matched_oracle.add(oracle_index)
+        matched_native.add(native_index)
+        pair = dict(pair)
+        pair.pop("cost", None)
+        matches[oracle_index] = (pair, native[native_index], native_index)
+    unmatched = [index for index in range(len(oracle)) if index not in matches]
+    return matches, unmatched
 
 
 def occurrence_key(item):
@@ -533,49 +643,101 @@ def compare_sample(job):
         if not oracle_occurrences:
             row["status"] = "oracle_unmatched"
             counts["oracle_unmatched"] += 1
-        elif not available_native:
-            shared_pair = None
-            if native_occurrences:
-                pair, native_match, oracle_match = choose_pair(oracle_occurrences, native_occurrences)
-                consumer = consumed_native.get(occurrence_key(native_match))
-                value_norm = norm(value)
-                if consumer:
-                    consumer_norm, consumer_oracle_key = consumer
-                    nested = value_norm in consumer_norm or consumer_norm in value_norm
-                    if (
-                        consumer_norm != value_norm
-                        and nested
-                        and consumer_oracle_key == occurrence_key(oracle_match)
+        else:
+            value_norm = norm(value)
+            consumed_before = dict(consumed_native)
+            matches, unmatched = greedy_position_matches(oracle_occurrences, available_native)
+            matched_records = []
+            for oracle_index in sorted(matches):
+                pair, native_match, _ = matches[oracle_index]
+                oracle_match = oracle_occurrences[oracle_index]
+                consumed_native[occurrence_key(native_match)] = (
+                    value_norm,
+                    value,
+                    oracle_match,
+                )
+                matched_records.append((oracle_index, pair, native_match))
+
+            # Nested values can legitimately share one physical printed occurrence:
+            # for example SPECIAL inside SPECIAL DEDUCTION. Sharing is allowed only
+            # when the nested value consumed that occurrence for the same oracle
+            # position; exact duplicate values never share it.
+            for oracle_index in list(unmatched):
+                oracle_match = oracle_occurrences[oracle_index]
+                shared = None
+                for native_match in native_occurrences:
+                    consumer = consumed_before.get(occurrence_key(native_match))
+                    if not consumer:
+                        continue
+                    consumer_norm, consumer_value, consumer_oracle = consumer
+                    value_printed = alnum_text(value_norm) or value_norm
+                    consumer_printed = alnum_text(consumer_norm) or consumer_norm
+                    nested = (
+                        value_printed in consumer_printed
+                        or consumer_printed in value_printed
+                    )
+                    same_printed_form = consumer_printed == value_printed and consumer_value != value
+                    if not (
+                        nested
+                        and (consumer_printed != value_printed or same_printed_form)
+                        and occurrence_contains(consumer_oracle, oracle_match)
                     ):
-                        shared_pair = pair
-            if shared_pair is None:
+                        continue
+                    pair_with_cost = pair_metrics(oracle_match, native_match)
+                    key = (
+                        pair_with_cost["cost"],
+                        pair_with_cost["distance"],
+                        abs(pair_with_cost["dx"]),
+                        abs(pair_with_cost["dy"]),
+                    )
+                    pair = dict(pair_with_cost)
+                    pair.pop("cost", None)
+                    if shared is None or key < shared[0]:
+                        shared = (key, pair, native_match)
+                if shared is not None:
+                    _, pair, native_match = shared
+                    matched_records.append((oracle_index, pair, native_match))
+                    unmatched.remove(oracle_index)
+
+            matched_records.sort(key=lambda item: item[0])
+            row["matched_occurrences"] = len(matched_records)
+            row["missing_occurrences"] = len(unmatched)
+            row["occurrence_details"] = [
+                {
+                    "oracle_occurrence": oracle_index + 1,
+                    **pair,
+                }
+                for oracle_index, pair, _ in matched_records
+            ]
+            bad_pairs = [
+                pair
+                for _, pair, _ in matched_records
+                if pair["oracle_page"] != pair["native_page"] or pair["distance"] > PASS_DISTANCE_PT
+            ]
+            if unmatched:
                 row["status"] = "missing"
                 counts["missing"] += 1
-                row["oracle_page"] = oracle_occurrences[0]["page"] + 1
-                row["zone"] = "strip" if oracle_occurrences[0]["page"] >= base_pages else "base"
-            else:
-                row.update(shared_pair)
-                row["zone"] = "strip" if row["oracle_page"] - 1 >= base_pages else "base"
-                if row["oracle_page"] == row["native_page"] and row["distance"] <= PASS_DISTANCE_PT:
-                    row["status"] = "pass"
-                    counts["pass"] += 1
-                else:
-                    row["status"] = "misplaced"
-                    counts["misplaced"] += 1
-        else:
-            pair, native_match, oracle_match = choose_pair(oracle_occurrences, available_native)
-            consumed_native[occurrence_key(native_match)] = (
-                norm(value),
-                occurrence_key(oracle_match),
-            )
-            row.update(pair)
-            row["zone"] = "strip" if row["oracle_page"] - 1 >= base_pages else "base"
-            if row["oracle_page"] == row["native_page"] and row["distance"] <= PASS_DISTANCE_PT:
-                row["status"] = "pass"
-                counts["pass"] += 1
-            else:
+                row["oracle_page"] = oracle_occurrences[unmatched[0]]["page"] + 1
+            elif bad_pairs:
+                worst = max(
+                    bad_pairs,
+                    key=lambda pair: (pair["distance"], abs(pair["dx"]), abs(pair["dy"])),
+                )
+                row.update(worst)
                 row["status"] = "misplaced"
                 counts["misplaced"] += 1
+            else:
+                representative = max(
+                    (pair for _, pair, _ in matched_records),
+                    key=lambda pair: (pair["distance"], abs(pair["dx"]), abs(pair["dy"])),
+                    default=None,
+                )
+                if representative is not None:
+                    row.update(representative)
+                row["status"] = "pass"
+                counts["pass"] += 1
+            if "oracle_page" in row:
+                row["zone"] = "strip" if row["oracle_page"] - 1 >= base_pages else "base"
         rows_by_index[entry["index"]] = row
     rows = [rows_by_index[index] for index in range(len(values))]
     return {"stem": stem, "slug": slug, "rows": rows, "counts": counts}
