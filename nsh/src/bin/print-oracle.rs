@@ -140,6 +140,7 @@ fn run_v2(
             "slug": sample.slug,
             "writer": document.writer,
             "print_map_fields": document.fields,
+            "zero_default_keys": &document.zero_default_keys,
             "receipt_page": document.receipt_page,
             "test_send": document.test_send,
             "draft": document.draft,
@@ -151,11 +152,7 @@ fn run_v2(
                 .map_err(|error| format!("cannot encode {}: {error}", input_path.display()))?,
         )
         .map_err(|error| write_error(&input_path, error))?;
-        let zero_default_values = document
-            .fields
-            .values()
-            .filter(|value| matches!(value.as_str(), "0" | "0.00"))
-            .count();
+        let zero_default_values = document.zero_default_keys.len();
         let artifact = print_oracle::artifact(sample, &validation, &html, &pdf);
         artifacts.push(V2Artifact {
             applied_keys: document.import.applied_keys.len(),

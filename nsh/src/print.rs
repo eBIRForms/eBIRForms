@@ -3338,14 +3338,24 @@ fn documents() -> Option<PathBuf> {
 }
 
 /// A path given for a save is only honoured in a test environment (`EBIR_TEST_ENV`: every run, test and shot
-/// recipe sets it), where it stands in for the save panel; anywhere else the person is asked.
+/// recipe sets it), where it stands in for the save panel; anywhere else the person is asked. The launch-wide
+/// `BIR_PRINT_SAVE_PATH` redirect is evidence tooling: debug builds and the print-oracle feature carry it;
+/// plain release builds never read it merely because `EBIR_TEST_ENV` is set.
 fn save_target(test_environment: bool, given: Option<&str>) -> Option<PathBuf> {
-    let environment = if test_environment {
-        std::env::var("BIR_PRINT_SAVE_PATH").ok()
-    } else {
-        None
-    };
+    let environment = save_target_environment(test_environment);
     save_target_choice(test_environment, given, environment.as_deref())
+}
+
+#[cfg(any(debug_assertions, feature = "print-oracle"))]
+fn save_target_environment(test_environment: bool) -> Option<String> {
+    test_environment
+        .then(|| std::env::var("BIR_PRINT_SAVE_PATH").ok())
+        .flatten()
+}
+
+#[cfg(not(any(debug_assertions, feature = "print-oracle")))]
+fn save_target_environment(_test_environment: bool) -> Option<String> {
+    None
 }
 
 /// Save as PDF's test seam: the explicit fixture path first, then the e2e launch's absolute evidence path.

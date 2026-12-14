@@ -467,7 +467,19 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 fn sheet_count(html: &str) -> usize {
-    html.matches("<div class=\"sheet\"").count()
+    html.split('<')
+        .skip(1)
+        .filter(|piece| {
+            if piece.starts_with(['/', '!', '?']) {
+                return false;
+            }
+            let Some(end) = piece.find('>') else {
+                return false;
+            };
+            attribute(&piece[..end], "class")
+                .is_some_and(|class| class.split_ascii_whitespace().any(|name| name == "sheet"))
+        })
+        .count()
 }
 
 fn page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64, usize)>, String> {
@@ -689,12 +701,19 @@ fn sample_year_period(sample: &OracleSample) -> (u16, u8) {
     let quarter = suffix[digit_len..]
         .strip_prefix('Q')
         .and_then(|quarter| quarter.parse::<u8>().ok());
+    let four_digit_month_year = digits.len() == 4
+        && digits
+            .get(..2)
+            .and_then(|month| month.parse::<u8>().ok())
+            .is_some_and(|month| (1..=12).contains(&month));
     let year_digits = if quarter.is_some() {
         digits
     } else if digits.len() >= 8 {
         &digits[4..8]
     } else if digits.len() == 6 {
         &digits[2..6]
+    } else if four_digit_month_year {
+        &digits[2..4]
     } else {
         digits
     };
@@ -931,14 +950,11 @@ mod tests {
         let document = blank_print_document(&db, sample).expect("2551Q blank print document");
         assert_eq!(
             document.writer,
-            "screen_form_module::print_map + bir_module::preview_document"
+            "screen_form_module::print_map + bir_module::preview_document_parts"
         );
         assert!(sheet_count(&document.html) > 0);
         assert!(
-            document
-                .fields
-                .values()
-                .any(|value| matches!(value.as_str(), "0" | "0.00")),
+            !document.zero_default_keys.is_empty(),
             "print_map must apply at least one official zero default on a blank form"
         );
         assert!(
@@ -1047,6 +1063,52 @@ mod tests {
             split_carried_values(&values, "Mc398").expect("exact value plus one extraction gap"),
             (1, vec!["039".to_owned()])
         );
+    }
+
+    #[test]
+    fn blank_oracle_1702mx_uses_the_mmyy_year() {
+        let db = bir_core::db::Database::open_ephemeral().expect("scratch database");
+        let sample = blank_samples()
+            .expect("blank samples")
+            .into_iter()
+            .find(|sample| sample.stem == "1702mx-2018c")
+            .expect("1702MX blank sample");
+        let document = blank_print_document(&db, &sample).expect("1702MX blank print document");
+        assert_eq!(document.draft["taxable_year"].as_u64(), Some(2025));
+    }
+
+    #[test]
+    fn blank_oracle_1600wp_uses_the_pinned_day() {
+        let db = bir_core::db::Database::open_ephemeral().expect("scratch database");
+        let sample = blank_samples()
+            .expect("blank samples")
+            .into_iter()
+            .find(|sample| sample.stem == "1600wp-2010")
+            .expect("1600WP blank sample");
+        let document = blank_print_document(&db, &sample).expect("1600WP blank print document");
+        assert_eq!(document.fields["derived:att_from_dd"], "15");
+        assert_eq!(document.fields["derived:att_to_dd"], "15");
+    }
+
+    #[test]
+    fn mmyy_suffixes_parse_as_month_and_two_digit_year() {
+        let sample = |stem: &str| OracleSample {
+            stem: stem.to_owned(),
+            form_code: "1702MX".to_owned(),
+            slug: "1702mx-2018c".to_owned(),
+            fields: BTreeMap::new(),
+            year: 2025,
+            period: 1,
+        };
+        assert_eq!(sample_year_period(&sample("1702MX-0625-fiscal")), (2025, 0));
+        assert_eq!(sample_year_period(&sample("1702MX-1225")), (2025, 0));
+        assert_eq!(sample_year_period(&sample("1702MX-122025")), (2025, 0));
+    }
+
+    #[test]
+    fn sheet_count_includes_additional_sheet_classes() {
+        let html = r#"<div class="sheet">one</div><div class="sheet sheet-flow">two</div><section class="receipt sheet">three</section><div class="sheetish">no</div>"#;
+        assert_eq!(sheet_count(html), 3);
     }
 
     #[test]

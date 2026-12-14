@@ -7968,6 +7968,8 @@ pub struct OfficialPrintDocument {
     /// The editable print HTML before the static-print transform.
     pub editable_html: String,
     pub fields: BTreeMap<String, String>,
+    /// The exact printed official-zero keys `apply_print_zero_defaults` can set.
+    pub zero_default_keys: BTreeSet<String>,
     pub receipt_page: bool,
     pub test_send: bool,
     /// The form state `print_map` read, including modal and schedule rows.
@@ -8008,11 +8010,16 @@ fn parse_official_payload_compat(xml: &str) -> Result<BTreeMap<String, String>, 
 
 #[cfg(feature = "print-oracle")]
 fn official_import_value<T: serde::Serialize>(
-    result: Result<T, impl std::fmt::Debug>,
+    result: Result<T, Vec<(String, String)>>,
     form: &str,
 ) -> Result<Value, String> {
     result
-        .map_err(|errors| format!("{form} official XML does not import: {errors:?}"))
+        .map_err(|errors| {
+            format!(
+                "{form} official XML does not import: {} field(s) rejected",
+                errors.len()
+            )
+        })
         .and_then(|draft| serde_json::to_value(draft).map_err(|error| error.to_string()))
 }
 
@@ -8251,8 +8258,12 @@ fn print_document_for_draft_inner(
 ) -> Result<OfficialPrintDocument, String> {
     let slug = crate::bir_module::print_slug_for(kind.form_code())
         .ok_or_else(|| format!("{} has no print sheet", kind.form_code()))?;
-    let (mut fields, receipt, test_send) =
-        print_map(db, kind, draft).map_err(|error| error.message().to_string())?;
+    let print_map =
+        print_map_detailed(db, kind, draft).map_err(|error| error.message().to_string())?;
+    let mut fields = print_map.fields;
+    let receipt = print_map.receipt;
+    let test_send = print_map.test_send;
+    let zero_default_keys = print_map.zero_default_keys;
     for key in held_keys {
         if let Some(value) = fields.get_mut(key) {
             value.clear();
@@ -8266,11 +8277,12 @@ fn print_document_for_draft_inner(
         html,
         editable_html,
         fields,
+        zero_default_keys,
         receipt_page,
         test_send,
         draft: draft.clone(),
         import,
-        writer: "screen_form_module::print_map + bir_module::preview_document".to_string(),
+        writer: "screen_form_module::print_map + bir_module::preview_document_parts".to_string(),
     })
 }
 
@@ -8284,7 +8296,19 @@ type PrintMapResult = Result<
     HostError,
 >;
 
-pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> PrintMapResult {
+struct PrintMapOutput {
+    fields: BTreeMap<String, String>,
+    receipt: Option<bir_print::frozen_html::ReceiptPage>,
+    test_send: bool,
+    #[cfg(feature = "print-oracle")]
+    zero_default_keys: BTreeSet<String>,
+}
+
+fn print_map_detailed(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+) -> Result<PrintMapOutput, HostError> {
     fn typed<F: serde::de::DeserializeOwned>(draft: &Value) -> Result<F, HostError> {
         serde_json::from_value(draft.clone()).map_err(|error| host_error(error.to_string()))
     }
@@ -8322,15 +8346,35 @@ pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> Pr
         }
     };
     let (mut fields, page, test_send) = res?;
+    #[cfg(feature = "print-oracle")]
+    let mut zero_default_keys = BTreeSet::new();
     if let Some(slug) = crate::bir_module::print_slug_for(kind.form_code()) {
         let printed_keys = bir_print::frozen_html::printed_writer_keys(slug);
+        #[cfg(feature = "print-oracle")]
+        let zero_key_candidates =
+            bir_core::official_xml::print_zero_default_keys(kind.form_code(), &printed_keys);
         bir_core::official_xml::apply_print_zero_defaults(
             kind.form_code(),
             &printed_keys,
             &mut fields,
         );
+        #[cfg(feature = "print-oracle")]
+        {
+            zero_default_keys = zero_key_candidates;
+        }
     }
-    Ok((fields, page, test_send))
+    Ok(PrintMapOutput {
+        fields,
+        receipt: page,
+        test_send,
+        #[cfg(feature = "print-oracle")]
+        zero_default_keys,
+    })
+}
+
+pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> PrintMapResult {
+    print_map_detailed(db, kind, draft)
+        .map(|output| (output.fields, output.receipt, output.test_send))
 }
 
 /// One stable random key for an unsaved sample or draft copy. The random id, not taxpayer

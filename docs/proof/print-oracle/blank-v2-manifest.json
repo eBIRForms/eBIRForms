@@ -2,7 +2,7 @@
   "oracle": "wkwebview-blank-v2",
   "artifact_version": 2,
   "pin_kind": "normalized-raster",
-  "normalization": "CoreGraphics RGBA raster, fixed 794x1123 whole-pixel grid covering exact A4. WKWebView PDF bytes are not byte-stable across identical captures, so pdf_sha256/pdf_bytes are evidence metadata only and are not pins. text_values_missing is pinned because PDFKit extraction reordering is part of the oracle baseline; the raster hash still covers every rendered value.",
+  "normalization": "CoreGraphics RGBA raster, fixed 794x1123 whole-pixel grid covering exact A4. WKWebView PDF bytes are not byte-stable across identical captures, so pdf_sha256/pdf_bytes are evidence metadata only and are not pins. text_values_missing is pinned because PDFKit extraction reordering is part of the oracle baseline; the raster hash still covers every rendered value. Blank drafts pin 1600WP's current-day item to day 15 under the print-oracle feature so the gate is reproducible across dates.",
   "samples": 44,
   "forms": 44,
   "artifacts": [
@@ -17,7 +17,7 @@
       "pages": 1,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 8,
+      "zero_default_values": 7,
       "text_values_total": 15,
       "text_values_checked": 15,
       "text_values_missing": []
@@ -65,7 +65,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 33,
+      "zero_default_values": 32,
       "text_values_total": 19,
       "text_values_checked": 19,
       "text_values_missing": []
@@ -81,7 +81,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 33,
+      "zero_default_values": 32,
       "text_values_total": 19,
       "text_values_checked": 19,
       "text_values_missing": []
@@ -90,16 +90,16 @@
       "stem": "1600wp-2010",
       "form_code": "1600WP",
       "slug": "1600wp-2010",
-      "html_sha256": "b1180efc692823867cfcede0941dea9a08aae887962ed9a95d0d0fe22307a3f6",
-      "normalized_raster_sha256": "dd34364dea7bec0bd6ef4ff8c3ba3665c66ac4a0c54b1b19a376d83fdf8b7424",
+      "html_sha256": "c9344e453ec7e6adc3d66c61a92fb81a1b23bfdaf8168a7d693096d073ac058d",
+      "normalized_raster_sha256": "3262076af0fbad95defe3c1de391946e2e917a0f4a11402b02d3e14716230b9d",
       "raster_width_px": 794,
       "raster_height_px": 1123,
       "pages": 1,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 22,
-      "text_values_total": 21,
-      "text_values_checked": 21,
+      "zero_default_values": 16,
+      "text_values_total": 20,
+      "text_values_checked": 20,
       "text_values_missing": []
     },
     {
@@ -113,7 +113,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 35,
+      "zero_default_values": 34,
       "text_values_total": 17,
       "text_values_checked": 17,
       "text_values_missing": []
@@ -145,7 +145,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 37,
+      "zero_default_values": 36,
       "text_values_total": 19,
       "text_values_checked": 19,
       "text_values_missing": []
@@ -161,7 +161,7 @@
       "pages": 3,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 64,
+      "zero_default_values": 61,
       "text_values_total": 17,
       "text_values_checked": 17,
       "text_values_missing": []
@@ -177,7 +177,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 19,
+      "zero_default_values": 18,
       "text_values_total": 16,
       "text_values_checked": 16,
       "text_values_missing": []
@@ -193,7 +193,7 @@
       "pages": 1,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 54,
+      "zero_default_values": 53,
       "text_values_total": 15,
       "text_values_checked": 15,
       "text_values_missing": []
@@ -243,7 +243,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 17,
+      "zero_default_values": 13,
       "text_values_total": 11,
       "text_values_checked": 11,
       "text_values_missing": []
@@ -259,7 +259,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 75,
+      "zero_default_values": 0,
       "text_values_total": 13,
       "text_values_checked": 13,
       "text_values_missing": []
@@ -275,7 +275,7 @@
       "pages": 4,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 253,
+      "zero_default_values": 42,
       "text_values_total": 14,
       "text_values_checked": 14,
       "text_values_missing": []
@@ -291,7 +291,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 83,
+      "zero_default_values": 0,
       "text_values_total": 15,
       "text_values_checked": 15,
       "text_values_missing": []
@@ -307,7 +307,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 107,
+      "zero_default_values": 0,
       "text_values_total": 11,
       "text_values_checked": 11,
       "text_values_missing": []
@@ -323,7 +323,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 79,
+      "zero_default_values": 1,
       "text_values_total": 14,
       "text_values_checked": 14,
       "text_values_missing": []
@@ -339,7 +339,7 @@
       "pages": 3,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 75,
+      "zero_default_values": 0,
       "text_values_total": 20,
       "text_values_checked": 20,
       "text_values_missing": []
@@ -355,7 +355,7 @@
       "pages": 4,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 361,
+      "zero_default_values": 329,
       "text_values_total": 18,
       "text_values_checked": 18,
       "text_values_missing": []
@@ -371,7 +371,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 65,
+      "zero_default_values": 1,
       "text_values_total": 20,
       "text_values_checked": 20,
       "text_values_missing": []
@@ -387,7 +387,7 @@
       "pages": 4,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 151,
+      "zero_default_values": 0,
       "text_values_total": 21,
       "text_values_checked": 21,
       "text_values_missing": []
@@ -403,7 +403,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 17,
+      "zero_default_values": 12,
       "text_values_total": 12,
       "text_values_checked": 12,
       "text_values_missing": []
@@ -419,7 +419,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 35,
+      "zero_default_values": 34,
       "text_values_total": 8,
       "text_values_checked": 8,
       "text_values_missing": []
@@ -435,7 +435,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 49,
+      "zero_default_values": 45,
       "text_values_total": 17,
       "text_values_checked": 16,
       "text_values_missing": [
@@ -453,7 +453,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 32,
+      "zero_default_values": 37,
       "text_values_total": 18,
       "text_values_checked": 18,
       "text_values_missing": []
@@ -485,7 +485,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 33,
+      "zero_default_values": 28,
       "text_values_total": 18,
       "text_values_checked": 18,
       "text_values_missing": []
@@ -549,7 +549,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 118,
+      "zero_default_values": 88,
       "text_values_total": 18,
       "text_values_checked": 18,
       "text_values_missing": []
@@ -565,7 +565,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 18,
+      "zero_default_values": 17,
       "text_values_total": 18,
       "text_values_checked": 18,
       "text_values_missing": []
@@ -581,7 +581,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 18,
+      "zero_default_values": 17,
       "text_values_total": 17,
       "text_values_checked": 17,
       "text_values_missing": []
@@ -597,7 +597,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 53,
+      "zero_default_values": 52,
       "text_values_total": 19,
       "text_values_checked": 19,
       "text_values_missing": []
@@ -645,7 +645,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 82,
+      "zero_default_values": 75,
       "text_values_total": 17,
       "text_values_checked": 17,
       "text_values_missing": []
@@ -661,7 +661,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 91,
+      "zero_default_values": 78,
       "text_values_total": 20,
       "text_values_checked": 20,
       "text_values_missing": []
@@ -677,7 +677,7 @@
       "pages": 2,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 29,
+      "zero_default_values": 25,
       "text_values_total": 20,
       "text_values_checked": 20,
       "text_values_missing": []
@@ -709,7 +709,7 @@
       "pages": 1,
       "width_pt": 595.280029296875,
       "height_pt": 841.8900146484375,
-      "zero_default_values": 27,
+      "zero_default_values": 23,
       "text_values_total": 16,
       "text_values_checked": 16,
       "text_values_missing": []
