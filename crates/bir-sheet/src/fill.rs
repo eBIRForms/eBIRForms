@@ -487,7 +487,7 @@ fn remember_printed_label(map: &mut BTreeMap<String, String>, id: &str, printed:
     }
 }
 
-fn printed_label_map(data: &SheetData) -> BTreeMap<String, String> {
+pub(crate) fn printed_label_map(data: &SheetData) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     for join in &data.writer_cells.joins {
         for id in &join.html_ids {

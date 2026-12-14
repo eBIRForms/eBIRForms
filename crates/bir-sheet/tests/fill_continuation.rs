@@ -43,7 +43,11 @@ fn band_amount_fit_entry_carries_the_whole_logical_amount() {
     for index in 0..6 {
         fields.insert(
             format!("frm2000OT:sched1A:txtOCTNo{index}"),
-            format!("TCT-2026-{:03}", index + 1),
+            if index == 5 {
+                "TCT-2026-006-EXTRAORDINARILY-LONG-OVERFLOW-IDENTIFIER".into()
+            } else {
+                format!("TCT-2026-{:03}", index + 1)
+            },
         );
         fields.insert(
             format!("frm2000OT:sched1A:txtFMVSubTot{index}"),
@@ -79,6 +83,10 @@ fn band_amount_fit_entry_carries_the_whole_logical_amount() {
         .find(|entry| entry.font_size_pt < 5.0)
         .expect("the fitted band amount emits a very-small entry");
     assert_eq!(
+        entry.writer_key, "frm2000OT:sched1A:txtFMVSubTot5",
+        "the entry names the exact overflow-row writer key"
+    );
+    assert_eq!(
         entry.original_text,
         "123456789012345678901234567890123456789012345678901234567890.00"
     );
@@ -92,5 +100,20 @@ fn band_amount_fit_entry_carries_the_whole_logical_amount() {
             .count()
             >= 2,
         "additional sheet repeats the whole fitted amount rather than a peso-run prefix"
+    );
+    let text_entry = band_output
+        .truncated_entries
+        .iter()
+        .find(|entry| {
+            entry.original_text == "TCT-2026-006-EXTRAORDINARILY-LONG-OVERFLOW-IDENTIFIER"
+        })
+        .expect("the fitted band text emits an entry");
+    assert_eq!(
+        text_entry.writer_key, "frm2000OT:sched1A:txtOCTNo5",
+        "plain band entries also name the exact overflow-row writer key"
+    );
+    assert_eq!(
+        text_entry.label, "Schedule 1.A, row 6, OCT/TCT/CCT No.",
+        "band entries carry the oracle's official label with the overflow row number"
     );
 }

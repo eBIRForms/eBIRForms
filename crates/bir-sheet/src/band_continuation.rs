@@ -80,6 +80,7 @@ struct BandFitEvent {
     rendered_text: String,
     kind: crate::continuation::TruncationKind,
     font_size_pt: f64,
+    row_number: Option<usize>,
 }
 
 fn record_band_fit(
@@ -102,6 +103,7 @@ fn record_band_fit(
         rendered_text: rendered_text.to_string(),
         kind,
         font_size_pt,
+        row_number: None,
     });
 }
 
@@ -1060,7 +1062,7 @@ fn filled_cell_with_format_key(
                     record_band_fit(
                         events,
                         &cell.id,
-                        key,
+                        &cell.writer_key,
                         value,
                         value,
                         crate::continuation::TruncationKind::Shrunk,
@@ -1110,7 +1112,7 @@ fn filled_cell_with_format_key(
         let fit = fit_plain_text_for_input(data, cell.w, cell.h, input, value, !amount, amount);
         let mut text = input_text_data(data, &cell, input, value.to_string(), x, y, w, h);
         if let Some(fit) = fit {
-            record_plain_fit(events, &cell.id, key, value, &fit);
+            record_plain_fit(events, &cell.id, &cell.writer_key, value, &fit);
             text.text = fit.text;
             text.size = html_font_size(fit.font_size_pt);
             text.line_height = if fit.two_lines {
@@ -2104,19 +2106,51 @@ fn printed_label_for_writer_key(data: &SheetData, writer_key: &str) -> Option<St
     found
 }
 
+fn continuation_source_cell_id(cell_id: &str) -> Option<&str> {
+    let rest = cell_id.strip_prefix("cont_s")?;
+    let parts: Vec<&str> = rest.splitn(5, '_').collect();
+    (parts.len() == 5).then_some(parts[4])
+}
+
+fn replace_row_number_in_label(label: &str, row_number: usize) -> String {
+    let Some(pos) = label.find("row ") else {
+        return label.to_string();
+    };
+    let after = &label[pos + 4..];
+    let digits = after
+        .bytes()
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    if digits == 0 {
+        return label.to_string();
+    }
+    format!("{}row {row_number}{}", &label[..pos], &after[digits..])
+}
+
 fn band_fit_entries(
     data: &SheetData,
     strips: &[FlowStrip],
     events: Vec<BandFitEvent>,
 ) -> Vec<crate::continuation::TruncatedEntry> {
     let official_pages: usize = data.papers.iter().map(|paper| paper.pages.len()).sum();
+    let printed_labels = crate::fill::printed_label_map(data);
     let mut entries = Vec::new();
     for (strip_index, strip) in strips.iter().enumerate() {
         for cell in &strip.cells {
             let Some(event) = events.iter().find(|event| event.cell_id == cell.cell.id) else {
                 continue;
             };
-            let label = printed_label_for_writer_key(data, &event.writer_key)
+            let source_label = continuation_source_cell_id(&event.cell_id)
+                .and_then(|source_id| printed_labels.get(source_id))
+                .map(|printed| crate::fill::format_printed_label(printed))
+                .map(|label| {
+                    event
+                        .row_number
+                        .map(|row_number| replace_row_number_in_label(&label, row_number))
+                        .unwrap_or(label)
+                });
+            let label = source_label
+                .or_else(|| printed_label_for_writer_key(data, &event.writer_key))
                 .or_else(|| crate::fill::nearest_printed_caption(&strip.captions, &cell.cell))
                 .unwrap_or_else(|| "Form entry".to_string());
             entries.push(crate::continuation::TruncatedEntry {
@@ -2163,6 +2197,20 @@ pub fn build_band_continuation_strips(
         } else {
             fallback_schedules.push(sched.clone());
         }
+    }
+    let row_number_by_key: BTreeMap<&str, usize> = report
+        .schedules
+        .iter()
+        .flat_map(|schedule| {
+            schedule.rows.iter().flat_map(|row| {
+                row.keys
+                    .iter()
+                    .map(move |key| (key.as_str(), row.row_number))
+            })
+        })
+        .collect();
+    for event in &mut fit_events {
+        event.row_number = row_number_by_key.get(event.writer_key.as_str()).copied();
     }
     let truncated_entries = band_fit_entries(data, &strips, fit_events);
     Ok(BandContinuationOutput {
