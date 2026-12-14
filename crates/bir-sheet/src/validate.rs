@@ -72,6 +72,14 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
     for row in &data.writer_cells.not_joined {
         writer_keys.extend(row.writer_keys.iter().map(String::as_str));
     }
+    // Derived operations are themselves the committed declaration of writer
+    // sources that the HTML filler composed without a direct sheet join. Once
+    // a superseded not_joined audit row is removed, those source keys may exist
+    // nowhere else in the static sheet data.
+    for join in &data.writer_cells.derived_joins {
+        writer_keys.insert(join.writer_key.as_str());
+        writer_keys.extend(join.op.sources());
+    }
 
     let documented_writer_keys = writer_keys.clone();
     let mut derived_keys = BTreeSet::new();

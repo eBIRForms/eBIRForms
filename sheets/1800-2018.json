@@ -148028,18 +148028,6 @@
       },
       {
         "writer_keys": [
-          "frm1800v2018:txtZipCode"
-        ],
-        "reason": "8A ZIP cell p1c26 is mixed: the printed \"8A ZIP Code\" caption overlaps its slots"
-      },
-      {
-        "writer_keys": [
-          "frm1800v2018:TaxTreaty"
-        ],
-        "reason": "item 13A \"If yes, specify\": the writer holds an option code, not printable text (same rule as 2553 item 13)"
-      },
-      {
-        "writer_keys": [
           "frm1800v2018:txtAgency22"
         ],
         "reason": "the item 23 Tax Debit Memo row has no Agency cell on the sheet"
@@ -148337,16 +148325,8 @@
     ],
     "not_joined_cells": [
       {
-        "html_id": "p1c26",
-        "reason": "8A ZIP cell overlaps its printed caption; see txtZipCode"
-      },
-      {
         "html_id": "p1c33",
         "reason": "item 9B RDO Code: the layout has no residence RDO key"
-      },
-      {
-        "html_id": "p1c57",
-        "reason": "item 13A \"If yes, specify\": option code, not printable text (see TaxTreaty)"
       },
       {
         "html_id": "p1c68",

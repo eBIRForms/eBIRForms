@@ -157282,105 +157282,15 @@
     "not_joined": [
       {
         "writer_keys": [
-          "frm1801v2018:txtDateMonth"
-        ],
-        "reason": "item 1 Date of Death: one 6-slot comb (p1c4) for MMDDYY; three writer keys onto one cell is not a join"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtDateDay"
-        ],
-        "reason": "item 1 Date of Death: one 6-slot comb (p1c4) for MMDDYY; three writer keys onto one cell is not a join"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtDateYear"
-        ],
-        "reason": "item 1 Date of Death: one 6-slot comb (p1c4) for MMDDYY; three writer keys onto one cell is not a join"
-      },
-      {
-        "writer_keys": [
           "frm1801v2018:txtAtc"
         ],
         "reason": "no fillable cell on the frozen sheet for this key (ES 010 ATC is preprinted)"
       },
       {
         "writer_keys": [
-          "frm1801v2018:txtTINE1"
-        ],
-        "reason": "executor TIN (item 11): one mixed 11-slot comb (p1c31) with printed dashes inside; not split"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtTINE2"
-        ],
-        "reason": "executor TIN (item 11): one mixed 11-slot comb (p1c31) with printed dashes inside; not split"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtTINE3"
-        ],
-        "reason": "executor TIN (item 11): one mixed 11-slot comb (p1c31) with printed dashes inside; not split"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtBranchCodeE"
-        ],
-        "reason": "executor TIN (item 11): one mixed 11-slot comb (p1c31) with printed dashes inside; not split"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:telephoneNumber"
-        ],
-        "reason": "item 12 Contact Number comb (p1c33) is mixed: its printed caption sits inside the slots"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:treatyY"
-        ],
-        "reason": "item 14A \"If yes, specify\": the writer holds an option code, not printable text (same rule as 2553 item 13)"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freq_Mon"
-        ],
-        "reason": "frequency-of-payment options (p1c50 to p1c53): no printed option labels in the text layer, so not guessed"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freq_Qtr"
-        ],
-        "reason": "frequency-of-payment options (p1c50 to p1c53): no printed option labels in the text layer, so not guessed"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freq_Semi"
-        ],
-        "reason": "frequency-of-payment options (p1c50 to p1c53): no printed option labels in the text layer, so not guessed"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freq_Other"
-        ],
-        "reason": "frequency-of-payment options (p1c50 to p1c53): no printed option labels in the text layer, so not guessed"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freqOtherInput"
-        ],
-        "reason": "frequency-of-payment \"other\" specify: no matching labelled cell"
-      },
-      {
-        "writer_keys": [
           "frm1801v2018:txtTaxRate"
         ],
         "reason": "no fillable cell on the frozen sheet for this key (item 17 rate 6.0% is preprinted)"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtInstallmentYear"
-        ],
-        "reason": "no fillable cell on the frozen sheet for this key (installment year blank)"
       },
       {
         "writer_keys": [
@@ -158091,44 +158001,8 @@
     ],
     "not_joined_cells": [
       {
-        "html_id": "p1c4",
-        "reason": "item 1 Date of Death: one 6-slot comb for MMDDYY (see txtDateMonth)"
-      },
-      {
         "html_id": "p1c25",
         "reason": "item 8 address line 2: the layout has no second address key"
-      },
-      {
-        "html_id": "p1c31",
-        "reason": "executor TIN, mixed 11-slot comb (see txtTINE1)"
-      },
-      {
-        "html_id": "p1c32",
-        "reason": "executor TIN branch, mixed 5-slot comb (see txtBranchCodeE)"
-      },
-      {
-        "html_id": "p1c33",
-        "reason": "item 12 Contact Number, mixed, caption inside the slots (see telephoneNumber)"
-      },
-      {
-        "html_id": "p1c38",
-        "reason": "item 14A \"If yes, specify\" (see treatyY)"
-      },
-      {
-        "html_id": "p1c50",
-        "reason": "frequency-of-payment option box (see freq_Mon)"
-      },
-      {
-        "html_id": "p1c51",
-        "reason": "frequency-of-payment option box (see freq_Qtr)"
-      },
-      {
-        "html_id": "p1c52",
-        "reason": "frequency-of-payment option box (see freq_Semi)"
-      },
-      {
-        "html_id": "p1c53",
-        "reason": "frequency-of-payment option box (see freq_Other)"
       },
       {
         "html_id": "p1c116",

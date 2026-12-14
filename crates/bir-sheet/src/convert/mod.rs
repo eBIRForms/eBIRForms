@@ -1329,7 +1329,7 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
             })
         })
         .collect();
-    let data = WriterCellsData {
+    let mut data = WriterCellsData {
         form_id: text(writers, "form_id").unwrap_or_default(),
         html_slug: text(writers, "html_slug").unwrap_or_default(),
         rule: text(writers, "rule").unwrap_or_default(),
@@ -1427,6 +1427,7 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
             })
             .collect(),
     };
+    remove_donor_estate_exclusions(&mut data);
     Ok(data)
 }
 
@@ -1709,6 +1710,64 @@ fn derived_join(html_id: &str, writer_key: String, op: DerivedJoinOp) -> Derived
         printed: None,
         reason: None,
     }
+}
+
+/// Apply the same exclusion removal as the print engine's donor/estate merge.
+/// A derived join that would collide with an existing key or target is not
+/// active and does not remove the frozen audit entry.
+fn remove_donor_estate_exclusions(data: &mut WriterCellsData) {
+    let mut keys = BTreeSet::new();
+    let mut targets = BTreeSet::new();
+    for join in &data.joins {
+        keys.insert(join.writer_key.as_str());
+        targets.extend(join.html_ids.iter().map(String::as_str));
+    }
+    for join in &data.money_joins {
+        keys.insert(join.writer_key.as_str());
+        for cells in &join.cells {
+            targets.insert(cells.peso_html_id.as_str());
+            if let Some(id) = &cells.cent_html_id {
+                targets.insert(id.as_str());
+            }
+            if let Some(id) = &cells.decimal_html_id {
+                targets.insert(id.as_str());
+            }
+        }
+    }
+    for join in &data.peso_joins {
+        keys.insert(join.writer_key.as_str());
+        targets.extend(join.html_ids.iter().map(String::as_str));
+    }
+    for join in &data.date_joins {
+        keys.insert(join.writer_key.as_str());
+        targets.insert(join.mm_html_id.as_str());
+        if let Some(id) = &join.dd_html_id {
+            targets.insert(id.as_str());
+        }
+        targets.insert(join.yyyy_html_id.as_str());
+    }
+    for join in &data.xbox_joins {
+        keys.insert(join.writer_key.as_str());
+        targets.extend(join.html_ids.iter().map(String::as_str));
+    }
+
+    let mut removed_keys = BTreeSet::new();
+    let mut removed_cells = BTreeSet::new();
+    for join in &data.derived_joins {
+        if targets.contains(join.html_id.as_str()) || keys.contains(join.writer_key.as_str()) {
+            continue;
+        }
+        removed_keys.insert(join.writer_key.clone());
+        removed_keys.extend(join.op.sources().into_iter().map(str::to_string));
+        removed_cells.insert(join.html_id.clone());
+    }
+    for row in &mut data.not_joined {
+        row.writer_keys
+            .retain(|key| !removed_keys.contains(key));
+    }
+    data.not_joined.retain(|row| !row.writer_keys.is_empty());
+    data.not_joined_cells
+        .retain(|row| !removed_cells.contains(&row.html_id));
 }
 
 fn donor_estate_joins(slug: &str) -> Vec<DerivedJoinData> {

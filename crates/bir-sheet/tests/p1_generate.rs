@@ -224,6 +224,63 @@ fn empty_joined_schedule_total_cells_carry_promoted_inputs() {
 }
 
 #[test]
+fn donor_estate_derived_joins_remove_superseded_exclusions() {
+    for (slug, writer_keys, html_ids) in [
+        (
+            "1800-2018",
+            vec!["frm1800v2018:txtZipCode", "frm1800v2018:TaxTreaty"],
+            vec!["p1c26", "p1c57"],
+        ),
+        (
+            "1801-2018",
+            vec![
+                "frm1801v2018:txtDateMonth",
+                "frm1801v2018:txtDateDay",
+                "frm1801v2018:txtDateYear",
+                "frm1801v2018:txtTINE1",
+                "frm1801v2018:txtTINE2",
+                "frm1801v2018:txtTINE3",
+                "frm1801v2018:txtBranchCodeE",
+                "frm1801v2018:telephoneNumber",
+                "frm1801v2018:treatyY",
+                "frm1801v2018:freq_Mon",
+                "frm1801v2018:freq_Qtr",
+                "frm1801v2018:freq_Semi",
+                "frm1801v2018:freq_Other",
+                "frm1801v2018:freqOtherInput",
+                "frm1801v2018:txtInstallmentYear",
+            ],
+            vec![
+                "p1c4", "p1c31", "p1c32", "p1c33", "p1c38", "p1c50", "p1c51", "p1c52",
+                "p1c53", "p1c197", "p1c201",
+            ],
+        ),
+    ] {
+        let (data, _) = converted(slug);
+        for writer_key in writer_keys {
+            assert!(
+                !data
+                    .writer_cells
+                    .not_joined
+                    .iter()
+                    .any(|row| row.writer_keys.iter().any(|key| key == writer_key)),
+                "{slug}: superseded writer key {writer_key} remains not_joined"
+            );
+        }
+        for html_id in html_ids {
+            assert!(
+                !data
+                    .writer_cells
+                    .not_joined_cells
+                    .iter()
+                    .any(|row| row.html_id == html_id),
+                "{slug}: derived target {html_id} remains not_joined_cells"
+            );
+        }
+    }
+}
+
+#[test]
 fn writer_right_aligned_amounts_carry_print_value_padding() {
     let (data, _) = converted("1600-pt-2018");
     let cells: BTreeMap<_, _> = data
