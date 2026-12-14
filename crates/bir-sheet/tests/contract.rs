@@ -1539,7 +1539,6 @@ fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     .expect("filled text run matches schema");
 }
 
-
 #[test]
 fn malformed_paint_colours_are_rejected_at_validation() {
     for (field, value) in [
