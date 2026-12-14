@@ -381,7 +381,7 @@ impl std::fmt::Display for DeviceStoreError {
             }
             Self::Newer { path, version } => write!(
                 f,
-                "The device store {} was written by a newer version of eBIRForms (version {version}).",
+                "The device store {} was written by a newer version of Buwiz Forms (version {version}).",
                 path.display()
             ),
             Self::Sqlite(error) => write!(

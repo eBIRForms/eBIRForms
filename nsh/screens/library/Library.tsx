@@ -39,9 +39,9 @@ const year = () => app.year() ?? "this year";
 
 function lede(): string {
   const tp = app.taxpayer();
-  if (!tp) return "Every return eBIRForms can prepare. Add a taxpayer to fill one in.";
+  if (!tp) return "Every return Buwiz Forms can prepare. Add a taxpayer to fill one in.";
   const branch = tp.branches.length > 1 ? ` (${app.branch()?.name ?? ""})` : "";
-  return `Forms ${tp.name}${branch} files in ${year()}. Choose All forms to see every return eBIRForms can prepare.`;
+  return `Forms ${tp.name}${branch} files in ${year()}. Choose All forms to see every return Buwiz Forms can prepare.`;
 }
 
 function emptyText(): string {

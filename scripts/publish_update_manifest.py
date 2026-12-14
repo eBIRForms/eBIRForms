@@ -16,7 +16,7 @@ def run(args: list[str]) -> str:
 
 def is_archive(name: str, version: str) -> bool:
     return re.fullmatch(
-        rf"eBIRForms-{re.escape(version)}-(?:linux|macos|windows)-(?:x86_64|aarch64)\.(?:tar\.gz|zip)",
+        rf"(?:eBIRForms|Buwiz-Forms)-{re.escape(version)}-(?:linux|macos|windows)-(?:x86_64|aarch64)\.(?:tar\.gz|zip)",
         name,
     ) is not None
 

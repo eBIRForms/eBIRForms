@@ -139,7 +139,7 @@ function logLines(kind: "mixed" | "long"): string {
   const stamp = "2026-11-15T08:00:00Z";
   if (kind === "long") return Array.from({ length: 300 }, (_, i) => `${stamp}  INFO bir::app line ${i + 1}`).join("\n") + "\n";
   return [
-    `${stamp}  INFO bir::app started eBIRForms 0.2.0`,
+    `${stamp}  INFO bir::app started Buwiz Forms 0.2.0`,
     `${stamp}  INFO bir::db opened the database`,
     `${stamp}  WARN bir::inbox the mailbox did not answer`,
     `${stamp} ERROR bir::submit could not reach the BIR server`,

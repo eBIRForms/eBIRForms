@@ -2203,7 +2203,7 @@ fn check_restorable_database(path: &Path) -> Result<(), DbError> {
             .collect();
         if !missing.is_empty() {
             return Err(refuse(format!(
-                "is not an eBIRForms database (no {} table)",
+                "is not a Buwiz Forms database (no {} table)",
                 missing.join(", ")
             )));
         }
@@ -3795,7 +3795,7 @@ mod tests {
             (
                 "another program's database",
                 fs::read(&foreign).unwrap(),
-                "not an eBIRForms database",
+                "not a Buwiz Forms database",
             ),
             (
                 "a newer schema",

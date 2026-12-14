@@ -692,7 +692,7 @@ pub(crate) fn prepare_process_at(database: &Path) -> bool {
         }
         Claim::Running { notified } => {
             if !notified {
-                tracing::warn!("another eBIRForms holds this database and did not answer");
+                tracing::warn!("another Buwiz Forms holds this database and did not answer");
             }
             false
         }
@@ -898,7 +898,7 @@ mod screen_lock_notices {
             glib::MainLoop::new(Some(&context), false).run();
         });
         if run.is_err() {
-            eprintln!("eBIRForms: could not follow the logind session lock signals on this thread.");
+            eprintln!("Buwiz Forms: could not follow the logind session lock signals on this thread.");
         }
     }
 }
@@ -919,7 +919,7 @@ pub(crate) fn prepare_process() {
     };
     if !prepare_process_at(&database) {
         eprintln!(
-            "eBIRForms is already running on {}. It was asked to come to the front.",
+            "Buwiz Forms is already running on {}. It was asked to come to the front.",
             database.display()
         );
         std::process::exit(0);

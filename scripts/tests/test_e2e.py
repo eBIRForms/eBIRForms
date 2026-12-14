@@ -6138,17 +6138,17 @@ class KeybindingResolveTests(unittest.TestCase):
 
     def test_keybinding_catalog_resolves_a_listed_chord_to_its_binding_id(self):
         agent = self.CatalogAgent([
-            {"id": "menu.eBIRForms/Hide eBIRForms#57", "chord": "cmd-h"},
-            {"id": "menu.eBIRForms/Quit eBIRForms#56", "chord": "cmd-q"},
+            {"id": "menu.Buwiz Forms/Hide Buwiz Forms#57", "chord": "cmd-h"},
+            {"id": "menu.Buwiz Forms/Quit Buwiz Forms#56", "chord": "cmd-q"},
         ])
         value, node, why = E2E.resolve_param("quit_key", {"keybinding_chords": ["cmd-q", "ctrl-q"]}, agent,
                                              E2E.RunLog(None, echo=False))
-        self.assertEqual(value, "menu.eBIRForms/Quit eBIRForms#56")
+        self.assertEqual(value, "menu.Buwiz Forms/Quit Buwiz Forms#56")
         self.assertIsNone(node)
         self.assertEqual(why, "no keybinding has chord cmd-q/ctrl-q")
 
     def test_keybinding_catalog_miss_names_every_requested_chord(self):
-        agent = self.CatalogAgent([{"id": "menu.eBIRForms/Hide eBIRForms#57", "chord": "cmd-h"}])
+        agent = self.CatalogAgent([{"id": "menu.Buwiz Forms/Hide Buwiz Forms#57", "chord": "cmd-h"}])
         value, node, why = E2E.resolve_param("quit_key", {"keybinding_chords": ["cmd-q", "ctrl-q"]}, agent,
                                              E2E.RunLog(None, echo=False))
         self.assertIsNone(value)

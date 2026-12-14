@@ -333,7 +333,7 @@ pub fn default_profile_calendar_name(profile: &TaxpayerProfile) -> String {
         .chars()
         .rev()
         .collect::<String>();
-    format!("eBIRForms - {} (...{})", profile.full_name, suffix)
+    format!("Buwiz Forms - {} (...{})", profile.full_name, suffix)
 }
 
 /// Makes a Google calendar for the profile, links it, and syncs it once. Nothing calls it in the app today (the old
@@ -348,7 +348,7 @@ pub fn create_profile_calendar(
 ) -> Result<CalendarSyncReport, anyhow::Error> {
     if stop() {
         return Err(anyhow::anyhow!(
-            "Not linking the Google calendar: eBIRForms is ending"
+            "Not linking the Google calendar: Buwiz Forms is ending"
         ));
     }
     let profile = {
@@ -1015,7 +1015,7 @@ impl GoogleCalendarClient {
     fn create_calendar(&mut self, name: &str) -> Result<String, anyhow::Error> {
         let body = json!({
             "summary": name,
-            "description": "BIR filing deadlines managed by eBIRForms.",
+            "description": "BIR filing deadlines managed by Buwiz Forms.",
             "timeZone": "Asia/Manila"
         });
         let response = self.send("POST", &format!("{CALENDAR_API}/calendars"), Some(&body))?;
@@ -2104,7 +2104,10 @@ mod tests {
             let db = Arc::new(Mutex::new(db));
 
             let error = create_profile_calendar(db.clone(), &tin, None, &|| true).unwrap_err();
-            assert!(error.to_string().contains("eBIRForms is ending"), "{error}");
+            assert!(
+                error.to_string().contains("Buwiz Forms is ending"),
+                "{error}"
+            );
             assert!(
                 db.lock()
                     .unwrap()

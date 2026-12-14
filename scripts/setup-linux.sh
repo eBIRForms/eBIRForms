@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# setup-linux.sh — install everything needed to build and run E-BIRForms on Linux.
+# setup-linux.sh — install everything needed to build and run Buwiz Forms on Linux.
 #
 # Supported package managers / distro families:
 #   apt     Debian, Ubuntu, Linux Mint, Pop!_OS, ...

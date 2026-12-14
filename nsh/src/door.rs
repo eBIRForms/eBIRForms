@@ -119,7 +119,7 @@ pub(crate) fn install_logging() {
             bir_core::log_files::set_default_log_dir(bir_core::log_files::fresh_test_log_dir());
         }
         if bir_core::logging::install(logging_options()) {
-            tracing::info!("eBIRForms started");
+            tracing::info!("Buwiz Forms started");
         }
         // The launch storage step ran at registration, before there was a log: its outcome goes out now.
         bir_core::platform::log_app_storage();
@@ -431,11 +431,11 @@ pub struct Engine {
 impl nsh_core::element::Local for Engine {}
 
 /// What a door call made after `Door.shutdown` on the same engine answers.
-pub const QUITTING: &str = "eBIRForms is closing.";
+pub const QUITTING: &str = "Buwiz Forms is closing.";
 
 /// What an engine answers once a newer engine has booted on its thread while it was still alive. NSH runs one engine per
 /// thread at a time, so nobody should read it.
-pub const REPLACED: &str = "eBIRForms started again; this copy no longer answers.";
+pub const REPLACED: &str = "Buwiz Forms started again; this copy no longer answers.";
 
 thread_local! {
     /// The engine whose door call runs now on this thread ([`enter`] sets it): what a boot records as the module's owner.
@@ -594,7 +594,7 @@ fn kind_of(module: &HostModule, name: &str, wanted: FunctionKind) -> Result<(), 
 /// sign-in lock's card shows it above its Try again, so its last sentence says what to do there. The holder can also be
 /// an earlier engine of this same process that is still ending (a send or a calendar request it waits for), which is
 /// why the sentence offers waiting: its end closes the database, and Try again then opens it.
-pub const SECOND_COPY: &str = "eBIRForms still has this database open, in another window or one that is closing. Close it or wait a moment, then press Try again.";
+pub const SECOND_COPY: &str = "Buwiz Forms still has this database open, in another window or one that is closing. Close it or wait a moment, then press Try again.";
 
 /// Whether `message` is bir-core's own sentence for a database another process owns (`DbError::LiveDatabaseInUse`): the text
 /// is read back from core, with a marker where the path goes, so it follows core if core's words change.
@@ -1300,7 +1300,7 @@ mod tests {
         status
     }
 
-    /// The sign-in lock's card ("eBIRForms is locked", the host's sentence, Try again; `AccessError.tsx`) over a
+    /// The sign-in lock's card ("Buwiz Forms is locked", the host's sentence, Try again; `AccessError.tsx`) over a
     /// database the engine before this one still has open: the sentence while it does, and Try again (the page asks
     /// `auth_state` again) opens it once that engine has ended.
     #[test]
