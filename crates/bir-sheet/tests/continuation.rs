@@ -618,6 +618,45 @@ fn continuation_metadata_splits_bold_labels_from_regular_values() {
 }
 
 #[test]
+fn continuation_table_headers_bottom_align_their_wrapped_line_stacks() {
+    let sample = bir_sheet_test_fixtures::print_map_samples()
+        .into_iter()
+        .find(|sample| sample.sample == "1707A-12312023")
+        .expect("1707A print-map fixture");
+    let data = sheet(sample.slug);
+    let report = detect_overflow(&data, &sample.fields).unwrap();
+    let strips = plain_continuation_strips(&data, &sample.fields, &report, &[], 612.0, 936.0);
+    let strip = strips.first().expect("1707A continuation strip");
+    let header_rule = strip
+        .rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) => Some(rect),
+            _ => None,
+        })
+        .find(|rect| rect.x == 50.0 && rect.y > 100.0)
+        .expect("first generated table header rule");
+    for (id, lines) in [
+        ("continuation-schedule-0-number-heading", 1usize),
+        ("continuation-schedule-0-column-0", 2),
+        ("continuation-schedule-0-column-3", 1),
+    ] {
+        let caption = strip
+            .captions
+            .iter()
+            .find(|caption| caption.id == id)
+            .expect("header caption");
+        assert_eq!(caption.h, lines as f64 * 10.5, "{id}");
+        assert!(
+            (caption.y + caption.h - (header_rule.y + header_rule.h - 3.75)).abs() < 0.001,
+            "{id} bottom {} != cell content bottom {}",
+            caption.y + caption.h,
+            header_rule.y + header_rule.h - 3.75
+        );
+    }
+}
+
+#[test]
 fn popup_table_widths_use_bold_intrinsic_widths_and_webkit_distribution() {
     let data = sheet("1702ex-2018");
     let mut fields = BTreeMap::new();

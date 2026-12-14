@@ -2402,6 +2402,31 @@ fn border_rect(x: f64, y: f64, w: f64, h: f64) -> RuleData {
     })
 }
 
+/// Place a generated table header caption as the browser does for
+/// `vertical-align: bottom`: the wrapped line stack ends inside the cell's
+/// bottom padding rather than starting at the cell's top padding.
+#[allow(clippy::too_many_arguments)]
+fn bottom_aligned_header_text(
+    id: String,
+    value: String,
+    x: f64,
+    cell_y: f64,
+    cell_height: f64,
+    w: f64,
+    font_size: f64,
+    align: TextAlign,
+    lines: usize,
+) -> TextData {
+    let line_height = print_line_height(font_size);
+    // Three points of bottom padding plus the collapsed bottom border's
+    // three-quarter point frame. The top padding is only spare space once the
+    // line stack is bottom-aligned.
+    let y = cell_y + cell_height - 3.75 - lines as f64 * line_height;
+    let mut text = continuation_text(id, value, x, y, w, font_size, 700, "#000000", align);
+    text.h = lines as f64 * line_height;
+    text
+}
+
 fn emit_schedule_chunk(
     strip: &mut FlowStrip,
     chunk: &ScheduleChunk<'_>,
@@ -2466,35 +2491,42 @@ fn emit_schedule_chunk(
     strip
         .rules
         .push(border_rect(row_x, *y, total_width, header_height));
-    strip.captions.push(continuation_text(
+    strip.captions.push(bottom_aligned_header_text(
         format!("continuation-schedule-{schedule_index}-number-heading"),
-        "#",
+        "#".to_string(),
         row_x + 1.0,
-        *y + 2.0,
+        *y,
+        header_height,
         ROW_NUMBER_COLUMN_PT - 2.0,
         font_size,
-        700,
-        "#000000",
         TextAlign::Center,
+        1,
     ));
     for (column_index, column) in sched.columns.iter().enumerate() {
         strip
             .rules
             .push(border_rect(col_x, *y, widths[column_index], header_height));
-        strip.captions.push(continuation_text(
+        let heading_lines = estimated_wrapped_lines(
+            &column.heading,
+            widths[column_index],
+            font_size,
+            horizontal_padding,
+            700,
+        );
+        strip.captions.push(bottom_aligned_header_text(
             format!("continuation-schedule-{schedule_index}-column-{column_index}"),
             column.heading.clone(),
             col_x + horizontal_padding / 2.0,
-            *y + 2.0,
+            *y,
+            header_height,
             widths[column_index] - horizontal_padding,
             font_size,
-            700,
-            "#000000",
             if column.is_amount {
                 TextAlign::Right
             } else {
                 TextAlign::Left
             },
+            heading_lines,
         ));
         col_x += widths[column_index];
     }
