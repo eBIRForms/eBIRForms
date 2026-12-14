@@ -8,6 +8,7 @@ use bir_print::frozen_html::{filled_document, merged_writer_cells_json};
 use bir_print::print_html::{inject_override, prepare_html, staticize};
 use bir_sheet::SheetData;
 use bir_sheet::convert::{convert, sheetdoc, sheetdoc_from_data};
+use bir_sheet::derived::DerivedJoinOp;
 use sha2::{Digest, Sha256};
 
 fn root() -> PathBuf {
@@ -37,22 +38,24 @@ fn oracle_writer_map(writers: &serde_json::Value) -> BTreeMap<String, String> {
             out.insert(cell.to_string(), key.to_string());
         }
     };
-    if let Some(rows) = writers.get("joins").and_then(|rows| rows.as_array()) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(|v| v.as_str());
-            for cell in row
-                .get("html_id")
-                .and_then(|v| v.as_str())
-                .into_iter()
-                .chain(
-                    row.get("html_ids")
-                        .and_then(|v| v.as_array())
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|v| v.as_str()),
-                )
-            {
-                insert(Some(cell), key);
+    for group in ["joins", "peso_joins", "xbox_joins"] {
+        if let Some(rows) = writers.get(group).and_then(|rows| rows.as_array()) {
+            for row in rows {
+                let key = row.get("writer_key").and_then(|v| v.as_str());
+                for cell in row
+                    .get("html_id")
+                    .and_then(|v| v.as_str())
+                    .into_iter()
+                    .chain(
+                        row.get("html_ids")
+                            .and_then(|v| v.as_array())
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|v| v.as_str()),
+                    )
+                {
+                    insert(Some(cell), key);
+                }
             }
         }
     }
@@ -76,6 +79,14 @@ fn oracle_writer_map(writers: &serde_json::Value) -> BTreeMap<String, String> {
                     }
                     _ => {}
                 }
+            }
+        }
+    }
+    if let Some(rows) = writers.get("date_joins").and_then(|rows| rows.as_array()) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(|v| v.as_str());
+            for name in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
+                insert(row.get(name).and_then(|v| v.as_str()), key);
             }
         }
     }
@@ -165,6 +176,372 @@ fn money_join_targets_carry_writer_key_metadata() {
 }
 
 #[test]
+fn whole_peso_date_and_xbox_targets_carry_writer_key_metadata() {
+    let (data, _) = converted("1701-2018");
+    let cells: BTreeMap<_, _> = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    for (html_id, writer_key) in [
+        ("p1c87", "frm1701:txtPg1I22ATaxDue"),
+        ("p1c45", "frm1701:txtPg1I10BirthDate"),
+        ("p1c46", "frm1701:txtPg1I10BirthDate"),
+        ("p1c47", "frm1701:txtPg1I10BirthDate"),
+        ("p1c7", "frm1701:rdoPg1I2AmendedYes"),
+    ] {
+        assert_eq!(
+            cells.get(html_id).map(|cell| cell.writer_key.as_str()),
+            Some(writer_key),
+            "1701-2018 target {html_id} lost its writer key"
+        );
+    }
+}
+
+#[test]
+fn empty_joined_schedule_total_cells_carry_promoted_inputs() {
+    let (data, _) = converted("1600wp-2010");
+    let cells: BTreeMap<_, _> = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    for html_id in ["p1c241", "p1c243"] {
+        let cell = cells
+            .get(html_id)
+            .unwrap_or_else(|| panic!("missing {html_id}"));
+        assert_eq!(
+            cell.inputs.len(),
+            1,
+            "{html_id} must carry one promoted input"
+        );
+        let input = &cell.inputs[0];
+        assert_eq!(input.id, format!("{html_id}-i"));
+        assert_eq!(input.name, html_id);
+        // Amount value-padding normalization widens the print filler injected
+        // input's raw 1.92 pt right inset by two trailing slots.
+        assert_eq!(input.inset, [0.96, 3.92, 0.96, 2.0]);
+    }
+}
+
+#[test]
+fn donor_estate_derived_joins_remove_superseded_exclusions() {
+    for (slug, writer_keys, html_ids) in [
+        (
+            "1800-2018",
+            vec!["frm1800v2018:txtZipCode", "frm1800v2018:TaxTreaty"],
+            vec!["p1c26", "p1c57"],
+        ),
+        (
+            "1801-2018",
+            vec![
+                "frm1801v2018:txtDateMonth",
+                "frm1801v2018:txtDateDay",
+                "frm1801v2018:txtDateYear",
+                "frm1801v2018:txtTINE1",
+                "frm1801v2018:txtTINE2",
+                "frm1801v2018:txtTINE3",
+                "frm1801v2018:txtBranchCodeE",
+                "frm1801v2018:telephoneNumber",
+                "frm1801v2018:treatyY",
+                "frm1801v2018:freq_Mon",
+                "frm1801v2018:freq_Qtr",
+                "frm1801v2018:freq_Semi",
+                "frm1801v2018:freq_Other",
+                "frm1801v2018:freqOtherInput",
+                "frm1801v2018:txtInstallmentYear",
+            ],
+            vec![
+                "p1c4", "p1c31", "p1c32", "p1c33", "p1c38", "p1c50", "p1c51", "p1c52", "p1c53",
+                "p1c197", "p1c201",
+            ],
+        ),
+    ] {
+        let (data, _) = converted(slug);
+        for writer_key in writer_keys {
+            assert!(
+                !data
+                    .writer_cells
+                    .not_joined
+                    .iter()
+                    .any(|row| row.writer_keys.iter().any(|key| key == writer_key)),
+                "{slug}: superseded writer key {writer_key} remains not_joined"
+            );
+        }
+        for html_id in html_ids {
+            assert!(
+                !data
+                    .writer_cells
+                    .not_joined_cells
+                    .iter()
+                    .any(|row| row.html_id == html_id),
+                "{slug}: derived target {html_id} remains not_joined_cells"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_join_target_is_keyed_or_routes_by_html_input_id() {
+    let mut keyed = 0usize;
+    let mut input_targets = 0usize;
+    let mut promoted = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        let cells: BTreeMap<_, _> = data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells)
+            .map(|cell| (cell.id.as_str(), cell))
+            .collect();
+        let input_ids = data_input_ids(&data);
+        let mut check = |kind: &str, id: &str, key: &str| {
+            if let Some(cell) = cells.get(id) {
+                if cell.writer_key == key {
+                    keyed += 1;
+                    return;
+                }
+                let is_promoted_join_input = cell.field_kind.is_none()
+                    && cell.hit_box.is_none()
+                    && cell.inputs.len() == 1
+                    && cell.inputs[0].name == id
+                    && cell.inputs[0].id == format!("{id}-i");
+                assert!(
+                    is_promoted_join_input,
+                    "{slug}: {kind} target cell {id} neither carries {key} nor routes by html_id input"
+                );
+                promoted += 1;
+            } else {
+                assert!(
+                    input_ids.contains(id),
+                    "{slug}: {kind} target {id} is neither a cell nor a committed input id"
+                );
+                input_targets += 1;
+            }
+        };
+        for join in &data.writer_cells.joins {
+            for id in &join.html_ids {
+                check("text", id, &join.writer_key);
+            }
+        }
+        for join in &data.writer_cells.money_joins {
+            for money_cells in &join.cells {
+                for id in [
+                    Some(money_cells.peso_html_id.as_str()),
+                    money_cells.cent_html_id.as_deref(),
+                    money_cells.decimal_html_id.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    check("money", id, &join.writer_key);
+                }
+            }
+        }
+        for join in &data.writer_cells.peso_joins {
+            for id in &join.html_ids {
+                check("peso", id, &join.writer_key);
+            }
+        }
+        for join in &data.writer_cells.date_joins {
+            for id in [
+                Some(join.mm_html_id.as_str()),
+                join.dd_html_id.as_deref(),
+                Some(join.yyyy_html_id.as_str()),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                check("date", id, &join.writer_key);
+            }
+        }
+        for join in &data.writer_cells.xbox_joins {
+            for id in &join.html_ids {
+                check("xbox", id, &join.writer_key);
+            }
+        }
+    }
+    assert_eq!(keyed, 6976, "join target cells keyed on their hit boxes");
+    assert_eq!(promoted, 2, "1600WP promoted html_id-input targets");
+    assert_eq!(
+        input_targets, 22,
+        "xbox targets naming one input inside a cell"
+    );
+}
+
+#[test]
+fn form_2307_signature_lines_match_the_v2_print_positions() {
+    let (data, _) = converted("2307-2018");
+    let page = &data.papers[0].pages[0];
+    for (cell_id, oracle_x) in [
+        ("p1c127", 46.826690673828125),
+        ("p1c193", 46.82973861694336),
+    ] {
+        let cell = page
+            .cells
+            .iter()
+            .find(|cell| cell.id == cell_id)
+            .expect("signature cell");
+        let input = cell.inputs.first().expect("signature input");
+        assert_eq!(
+            input.style.align,
+            bir_sheet::TextAlign::Left,
+            "{cell_id} follows the print path's left layout"
+        );
+        let print_x = (cell.x + input.inset[3]) * page.transform[0] + page.transform[4];
+        assert!(
+            (print_x - oracle_x).abs() <= 0.5,
+            "{cell_id}: converted left edge {print_x} differs from v2 oracle {oracle_x} by {}",
+            (print_x - oracle_x).abs()
+        );
+    }
+}
+
+#[test]
+fn font_fallback_is_committed_for_every_bullet_caption() {
+    let mut bullet_forms = BTreeSet::new();
+    let mut fallback_forms = BTreeSet::new();
+    let mut bullets = 0usize;
+    let mut fallback = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        for caption in data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.captions)
+        {
+            if caption.font_fallback {
+                fallback += 1;
+                fallback_forms.insert(slug.clone());
+            }
+            if caption.text.contains('●') {
+                bullets += 1;
+                bullet_forms.insert(slug.clone());
+                assert!(
+                    caption.font_fallback,
+                    "{slug}: caption {} needs the U+25CF fallback but does not say so",
+                    caption.id
+                );
+                assert!(
+                    caption.size > 0.0 && caption.colour != "#00000000" && caption.colour != "none",
+                    "{slug}: caption {} has no visible ink geometry",
+                    caption.id
+                );
+            }
+        }
+    }
+    assert_eq!(bullets, 471, "U+25CF caption inventory");
+    assert_eq!(bullet_forms.len(), 23, "forms using U+25CF captions");
+    assert_eq!(fallback, 550, "font-fallback caption inventory");
+    assert_eq!(fallback_forms.len(), 26, "forms using font fallback");
+}
+
+#[test]
+fn malformed_writer_and_band_data_are_errors() {
+    let writers = |extra: serde_json::Value| {
+        let mut value = serde_json::json!({
+            "form_id": "test-form",
+            "joins": [],
+            "money_joins": [],
+            "peso_joins": [],
+            "date_joins": [],
+            "xbox_joins": []
+        });
+        for (key, child) in extra.as_object().expect("object") {
+            value[key] = child.clone();
+        }
+        value
+    };
+    let convert_with = |input_html: &str, writers: &serde_json::Value| {
+        bir_sheet::convert::convert("0605-1999", "", input_html, writers)
+    };
+    assert!(
+        convert_with(
+            r#"<script type="application/json" id="formgen-bands">not json</script>"#,
+            &writers(serde_json::json!({})),
+        )
+        .is_err(),
+        "bad band JSON must not become an empty band list"
+    );
+    assert!(
+        convert_with(
+            r#"<script type="application/json" id="formgen-bands">[{"id":"b","page":0,"capacity":1,"rendered_rows":1,"row_y":[0,1]}]</script>"#,
+            &writers(serde_json::json!({})),
+        )
+        .is_err(),
+        "band page zero must be an error"
+    );
+    assert!(
+        convert_with(
+            "",
+            &writers(serde_json::json!({
+                "money_joins": [{
+                    "writer_key": "frm:test",
+                    "peso_html_ids": ["p1c1", "p1c2"],
+                    "cent_html_ids": ["p1c3"]
+                }]
+            })),
+        )
+        .is_err(),
+        "zip-truncated money targets must be an error"
+    );
+    let nested_cell_missing_x = r#"<script type="application/json" id="formgen-bands">[{"id":"b","page":1,"kind":"repeating_rows","capacity":1,"rendered_rows":1,"row_pitch_pt":10,"row_y":[0,10],"template_row":0,"template_boundary":0,"ordinal_column":null,"boundaries":[],"spanning":[],"rows":[{"index":0,"y":0,"rules":[],"cells":[{"id":"p1c1","row":0,"col":0,"y":0,"w":10,"h":5}],"texts":[]}]}]</script>"#;
+    assert!(
+        convert_with(nested_cell_missing_x, &writers(serde_json::json!({}))).is_err(),
+        "a nested band cell missing x must not silently become zero"
+    );
+    let nested_rect_missing_fill = r#"<script type="application/json" id="formgen-bands">[{"id":"b","page":1,"kind":"repeating_rows","capacity":1,"rendered_rows":1,"row_pitch_pt":10,"row_y":[0,10],"template_row":0,"template_boundary":0,"ordinal_column":null,"boundaries":[],"spanning":[],"rows":[{"index":0,"y":0,"rules":[{"id":"r1","x":0,"y":0,"w":10,"h":1}],"cells":[],"texts":[]}]}]</script>"#;
+    assert!(
+        convert_with(nested_rect_missing_fill, &writers(serde_json::json!({}))).is_err(),
+        "a nested band rule missing fill must not silently become empty"
+    );
+    assert!(
+        convert_with(
+            "",
+            &writers(serde_json::json!({
+                "money_joins": [{
+                    "writer_key": "",
+                    "peso_html_id": "p1c1",
+                    "cent_html_id": "p1c3"
+                }]
+            })),
+        )
+        .is_err(),
+        "an empty money writer key must be an error"
+    );
+}
+
+#[test]
+fn unsupported_css_units_are_errors_and_px_converts() {
+    let html = |left: &str| {
+        format!(
+            r#"<html><body><div class="sheet"><div class="page" style="width:612pt;height:936pt"><div class="t" style="left:{left};top:10pt;font-size:8pt;line-height:8pt">X</div></div></div></body></html>"#
+        )
+    };
+    let doc = bir_sheet::convert::sheetdoc::parse_with_writers(
+        &html("1px"),
+        &std::collections::BTreeMap::new(),
+    );
+    assert_eq!(doc.sheets[0].pages[0].texts[0].x, 0.75);
+    assert!(
+        std::panic::catch_unwind(|| {
+            bir_sheet::convert::sheetdoc::parse_with_writers(
+                &html("1em"),
+                &std::collections::BTreeMap::new(),
+            );
+        })
+        .is_err(),
+        "em geometry must be rejected instead of reading as zero"
+    );
+}
+
+#[test]
 fn writer_right_aligned_amounts_carry_print_value_padding() {
     let (data, _) = converted("1600-pt-2018");
     let cells: BTreeMap<_, _> = data
@@ -187,7 +564,10 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
         .flat_map(|page| &page.cells)
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
-    let decimal = decimal_cells["p1c56"].inputs.first().expect("decimal input");
+    let decimal = decimal_cells["p1c56"]
+        .inputs
+        .first()
+        .expect("decimal input");
     assert_eq!(
         decimal.inset[1], 1.75,
         "preprinted-decimal peso values use 1 pt"
@@ -201,13 +581,22 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
         .flat_map(|page| &page.cells)
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
-    let description = text_cells["p1c34"].inputs.first().expect("description input");
+    let description = text_cells["p1c34"]
+        .inputs
+        .first()
+        .expect("description input");
     assert_eq!(
         description.inset[1], 0.96,
         "description text is not numeric padding"
     );
-    let month_amount = text_cells["p1c195"].inputs.first().expect("month amount input");
-    assert_eq!(month_amount.inset[1], 2.96, "month amount columns are numeric");
+    let month_amount = text_cells["p1c195"]
+        .inputs
+        .first()
+        .expect("month amount input");
+    assert_eq!(
+        month_amount.inset[1], 2.96,
+        "month amount columns are numeric"
+    );
 
     let (quarterly_data, _) = converted("2550q-2024");
     let quarterly_cells: BTreeMap<_, _> = quarterly_data
@@ -234,9 +623,18 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
         .flat_map(|page| &page.cells)
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
-    let nature = quarterly_cells["p2c19"].inputs.first().expect("nature input");
-    assert_eq!(nature.inset[1], 0.48, "nature-of-payment text is not numeric");
-    let amount = quarterly_cells["p2c20"].inputs.first().expect("amount input");
+    let nature = quarterly_cells["p2c19"]
+        .inputs
+        .first()
+        .expect("nature input");
+    assert_eq!(
+        nature.inset[1], 0.48,
+        "nature-of-payment text is not numeric"
+    );
+    let amount = quarterly_cells["p2c20"]
+        .inputs
+        .first()
+        .expect("amount input");
     assert_eq!(amount.inset[1], 2.48, "the paired amount column is numeric");
 }
 
@@ -614,6 +1012,63 @@ fn raw_input_ids(slug: &str) -> std::collections::BTreeSet<String> {
     out
 }
 
+fn raw_input_names(slug: &str) -> BTreeSet<String> {
+    let html =
+        fs::read_to_string(root().join("html-frozen").join(slug).join("index.html")).unwrap();
+    let mut out = BTreeSet::new();
+    let mut rest = html.as_str();
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=end];
+        if tag.starts_with("<input")
+            && let Some(name) = quoted_attr(tag, "name")
+        {
+            out.insert(name);
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+fn expected_input_ids(slug: &str, data: &SheetData) -> BTreeSet<String> {
+    let mut out = raw_input_ids(slug);
+    let mut targets = BTreeSet::new();
+    for join in &data.writer_cells.joins {
+        targets.extend(join.html_ids.iter().cloned());
+    }
+    for join in &data.writer_cells.derived_joins {
+        if matches!(
+            join.op,
+            DerivedJoinOp::Key { .. } | DerivedJoinOp::Line { .. } | DerivedJoinOp::Concat { .. }
+        ) {
+            targets.insert(join.html_id.clone());
+        }
+    }
+    let html =
+        fs::read_to_string(root().join("html-frozen").join(slug).join("index.html")).unwrap();
+    let names = raw_input_names(slug);
+    for html_id in targets {
+        if names.contains(&html_id) {
+            continue;
+        }
+        let needle = format!("<div id=\"{html_id}\"");
+        let Some(start) = html.find(&needle) else {
+            continue;
+        };
+        let Some(gt_rel) = html[start..].find('>') else {
+            continue;
+        };
+        let open_end = start + gt_rel + 1;
+        if html[open_end..].starts_with("</div>") {
+            out.insert(format!("{html_id}-i"));
+        }
+    }
+    out
+}
+
 fn data_input_ids(data: &SheetData) -> std::collections::BTreeSet<String> {
     let mut out = std::collections::BTreeSet::new();
     for paper in &data.papers {
@@ -644,7 +1099,7 @@ fn every_non_template_input_is_committed_exactly_once() {
         let (data, _) = converted(&slug);
         assert_eq!(
             data_input_ids(&data),
-            raw_input_ids(&slug),
+            expected_input_ids(&slug, &data),
             "{slug}: input inventory differs"
         );
     }

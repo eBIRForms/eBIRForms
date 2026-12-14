@@ -26004,7 +26004,7 @@
             },
             {
               "id": "p1c10",
-              "writer_key": "",
+              "writer_key": "frm1600PT:rdoPg1I2AmendedYes",
               "field_name": "p1c10",
               "field_kind": "text",
               "x": 270.38,
@@ -26111,7 +26111,7 @@
             },
             {
               "id": "p1c11",
-              "writer_key": "",
+              "writer_key": "frm1600PT:rdoPg1I2AmendedNo",
               "field_name": "p1c11",
               "field_kind": "text",
               "x": 303.84,
@@ -26148,7 +26148,7 @@
             },
             {
               "id": "p1c12",
-              "writer_key": "",
+              "writer_key": "frm1600PT:rdoPg1I3TaxWithheldYes",
               "field_name": "p1c12",
               "field_kind": "text",
               "x": 429.72,
@@ -26185,7 +26185,7 @@
             },
             {
               "id": "p1c13",
-              "writer_key": "",
+              "writer_key": "frm1600PT:rdoPg1I3TaxWithheldNo",
               "field_name": "p1c13",
               "field_kind": "text",
               "x": 461.4,
@@ -30784,7 +30784,7 @@
             },
             {
               "id": "p1c35",
-              "writer_key": "",
+              "writer_key": "frm1600PT:rdoPg1I10CategoryofWthholdAgentPriv",
               "field_name": "p1c35",
               "field_kind": "text",
               "x": 441.6,
@@ -30835,7 +30835,7 @@
             },
             {
               "id": "p1c36",
-              "writer_key": "",
+              "writer_key": "frm1600PT:rdoPg1I10CategoryofWthholdAgentGovt",
               "field_name": "p1c36",
               "field_kind": "text",
               "x": 507.84,
@@ -32618,7 +32618,7 @@
             },
             {
               "id": "p1c42",
-              "writer_key": "",
+              "writer_key": "frm1600PT:rdoPg1I12TaxReliefYes",
               "field_name": "p1c42",
               "field_kind": "text",
               "x": 202.2,
@@ -32669,7 +32669,7 @@
             },
             {
               "id": "p1c43",
-              "writer_key": "",
+              "writer_key": "frm1600PT:rdoPg1I12TaxReliefNo",
               "field_name": "p1c43",
               "field_kind": "text",
               "x": 246.6,

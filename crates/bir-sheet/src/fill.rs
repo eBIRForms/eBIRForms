@@ -480,6 +480,65 @@ fn writer_keys_by_target(data: &SheetData) -> BTreeMap<String, Vec<String>> {
     map
 }
 
+/// Structured join targets whose specialized fill owns the visible value.
+/// Writer-key metadata on these targets is routing information only: stamping
+/// the whole writer value first would print `true` beside the checkbox X or a
+/// whole date/amount beside its split comb digits.
+fn structured_writer_keys_by_target(data: &SheetData) -> BTreeMap<String, Vec<String>> {
+    let mut map = BTreeMap::new();
+    for join in &data.writer_cells.peso_joins {
+        for id in &join.html_ids {
+            add_target_key(&mut map, id, &join.writer_key);
+        }
+    }
+    for join in &data.writer_cells.xbox_joins {
+        for id in &join.html_ids {
+            add_target_key(&mut map, id, &join.writer_key);
+        }
+    }
+    for join in &data.writer_cells.money_joins {
+        for cells in &join.cells {
+            add_target_key(&mut map, &cells.peso_html_id, &join.writer_key);
+            if let Some(id) = &cells.cent_html_id {
+                add_target_key(&mut map, id, &join.writer_key);
+            }
+            if let Some(id) = &cells.decimal_html_id {
+                add_target_key(&mut map, id, &join.writer_key);
+            }
+        }
+    }
+    for join in &data.writer_cells.date_joins {
+        add_target_key(&mut map, &join.mm_html_id, &join.writer_key);
+        if let Some(id) = &join.dd_html_id {
+            add_target_key(&mut map, id, &join.writer_key);
+        }
+        add_target_key(&mut map, &join.yyyy_html_id, &join.writer_key);
+    }
+    for join in &data.writer_cells.derived_joins {
+        if matches!(
+            join.op,
+            DerivedJoinOp::Tick { .. } | DerivedJoinOp::ShortDate { .. }
+        ) {
+            add_target_key(&mut map, &join.html_id, &join.writer_key);
+        }
+    }
+    map
+}
+
+fn cell_has_target(work: &CellWork, target: &str) -> bool {
+    work.cell.id == target
+        || work
+            .cell
+            .inputs
+            .iter()
+            .any(|input| input.id == target || input.name == target)
+        || work.cell.comb_slots.iter().any(|slot| {
+            slot.input
+                .as_ref()
+                .is_some_and(|input| input.id == target || input.name == target)
+        })
+}
+
 fn remember_printed_label(map: &mut BTreeMap<String, String>, id: &str, printed: Option<&String>) {
     if let Some(printed) = printed.filter(|printed| !printed.trim().is_empty()) {
         map.entry(id.to_string())
@@ -1254,6 +1313,7 @@ impl<'a> FillPass<'a> {
                 line_height,
                 wrap: input.style.wrap,
                 clip,
+                font_fallback: false,
             },
         });
     }
@@ -1321,21 +1381,15 @@ impl<'a> FillPass<'a> {
         // Oracle order fills stamped/raw targets first and then lets the
         // writer joins overwrite overlapping inputs. A key named in both
         // places still fills both (for example a repeated page-header name).
-        // Money comb targets may carry writer-key metadata, but their visible
-        // value is the money join's split; do not also stamp the whole amount.
-        let money_targets: BTreeSet<&str> = self
-            .data
-            .writer_cells
-            .money_joins
-            .iter()
-            .flat_map(|join| &join.cells)
-            .flat_map(|cells| {
-                std::iter::once(cells.peso_html_id.as_str())
-                    .chain(cells.cent_html_id.as_deref())
-                    .chain(cells.decimal_html_id.as_deref())
+        // Structured comb and checkbox targets may carry writer-key metadata,
+        // but their visible value is the specialized join's split or X; do not
+        // also stamp the whole writer value.
+        let structured_targets = structured_writer_keys_by_target(self.data);
+        let structured_reaches_key = |work: &CellWork, key: &str| {
+            structured_targets.iter().any(|(target, keys)| {
+                keys.iter().any(|target_key| target_key == key) && cell_has_target(work, target)
             })
-            .collect();
-        let money_targets = &money_targets;
+        };
         let direct: Vec<(String, String, String)> = self
             .fields
             .iter()
@@ -1343,7 +1397,7 @@ impl<'a> FillPass<'a> {
                 self.cells
                     .values()
                     .filter(move |work| {
-                        !money_targets.contains(work.cell.id.as_str())
+                        !structured_reaches_key(work, key)
                             && (work.cell.writer_key == *key
                                 || work.cell.inputs.iter().any(|input| input.name == *key)
                                 || work

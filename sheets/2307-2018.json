@@ -16447,7 +16447,7 @@
                     "weight": 400,
                     "italic": false,
                     "colour": "#000000",
-                    "align": "center",
+                    "align": "left",
                     "wrap": false
                   }
                 }
@@ -17183,7 +17183,7 @@
                     "weight": 400,
                     "italic": false,
                     "colour": "#000000",
-                    "align": "center",
+                    "align": "left",
                     "wrap": false
                   }
                 }

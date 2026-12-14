@@ -87,6 +87,7 @@ fn text(
         line_height: size * 1.35,
         wrap: true,
         clip: false,
+        font_fallback: false,
     }
 }
 
