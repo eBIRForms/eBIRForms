@@ -6722,9 +6722,21 @@ mod tests {
         }
     }
 
-    /// Save a queueable 2551Q whose email box the filer typed over. The row's
-    /// lent address is present first, so the loss paths have something to retire.
-    fn save_typed_2551q_draft() {
+    fn file_shared_row_with_confirmation(
+        confirmation_email: Option<&str>,
+    ) -> bir_core::bir_submit::AccountTin {
+        let mut row = account_row_with_confirmation(confirmation_email);
+        row.shared = Some(bir_core::bir_submit::tins::SharedAccess {
+            role: bir_core::bir_submit::tins::ShareRole::File,
+            since: Some(1),
+        });
+        row
+    }
+
+    /// Save a queueable 2551Q whose email box carries `email` with edit
+    /// provenance. The lent row is present first, so the loss paths have
+    /// something to retire.
+    fn save_2551q_with_email_and_row(email: &str, row: bir_core::bir_submit::AccountTin) {
         with_database(|db| {
             db.set_year_facts(
                 TIN,
@@ -6736,11 +6748,8 @@ mod tests {
                 },
             )
             .map_err(db_error)?;
-            bir_core::account_profile_sync::sync_account_profiles(
-                db,
-                &[account_row_with_confirmation(Some("123456788@buwiz.com"))],
-            )
-            .map_err(db_error)?;
+            bir_core::account_profile_sync::sync_account_profiles(db, std::slice::from_ref(&row))
+                .map_err(db_error)?;
             let profile = db
                 .get_profile(TIN)
                 .map_err(db_error)?
@@ -6750,12 +6759,30 @@ mod tests {
             draft.item_13_election = bir_core::forms::form_2551q::Item13Election::NotApplicable;
             draft.schedule_1[0].taxable_amount = 1_000.0;
             draft.recompute(None);
-            draft.email = "filings@example.com".into();
+            draft.email = email.into();
             draft.profile_edits = vec!["txtEmail#occurrence-1".into()];
             db.save_2551q_draft(&draft).map_err(db_error)?;
             Ok(())
         })
         .unwrap();
+    }
+
+    fn save_2551q_with_email(email: &str) {
+        save_2551q_with_email_and_row(
+            email,
+            account_row_with_confirmation(Some("123456788@buwiz.com")),
+        );
+    }
+
+    fn save_file_shared_2551q_with_email(email: &str) {
+        save_2551q_with_email_and_row(
+            email,
+            file_shared_row_with_confirmation(Some("123456788@buwiz.com")),
+        );
+    }
+
+    fn save_typed_2551q_draft() {
+        save_2551q_with_email("filings@example.com");
     }
 
     fn queue_saved_2551q() -> String {
@@ -6790,6 +6817,32 @@ mod tests {
         })
         .unwrap();
         assert_eq!(queue_saved_2551q(), "filings@example.com");
+    }
+
+    /// A carried row that stops lending its address — here a file grant
+    /// re-roled to view, whose row no longer carries the confirmation
+    /// address — retires the stale lent value's provenance too. Queue then
+    /// falls back to the profile's own email instead of filing through the
+    /// address the row no longer lends.
+    #[test]
+    fn view_role_then_queue_replaces_a_stale_own_lent_2551q_email() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        save_file_shared_2551q_with_email("123456788@buwiz.com");
+        with_database(|db| {
+            let mut view_row = account_row_with_confirmation(None);
+            view_row.shared = Some(bir_core::bir_submit::tins::SharedAccess {
+                role: bir_core::bir_submit::tins::ShareRole::View,
+                since: Some(2),
+            });
+            bir_core::account_profile_sync::sync_account_profiles(db, &[view_row])
+                .map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(queue_saved_2551q(), "office@example.com");
     }
 
     /// Queue a saved 1601C whose email is a nine-digit Buwiz address, with the

@@ -64,6 +64,13 @@ struct ProfileSeed {
     copy: Option<bir_submit::TinCopy>,
 }
 
+fn row_lends_its_own_buwiz_address(row: &AccountTin) -> bool {
+    row.confirmation_email
+        .as_deref()
+        .and_then(crate::profile::buwiz_lent_root)
+        == Some(row.key.root())
+}
+
 fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
     let registered_name = row.registered_name.trim();
     if registered_name.is_empty() {
@@ -549,21 +556,28 @@ pub fn sync_account_profiles(
     // shared TIN is part of it through the grantee account's own row, as
     // mock_account's `shares_carry_the_owners_address_only_on_a_live_file_grant_of_an_approved_row`
     // proves, so this sweep is already scoped to what the signed-in account
-    // carries. A stored profile whose key the read
-    // does not carry lost its lent Buwiz address and its copy state with the
-    // row: the TIN was removed, revoked or contested away, or its share
-    // ended. Clear both so nothing keeps sending to the address or showing a
-    // copy the account no longer holds, and retire only email-box provenance
-    // on that TIN's editable drafts so a typed lent address can re-resolve.
-    // The profile itself, the person's own email and every other typed box's
-    // provenance stay exactly as they are. Keys are built exactly as the
-    // per-root loop builds them, so a carried legacy key the loop wrote is
-    // never stripped here; only rows the seed accepts count as carried, so a
-    // row the loop skips cannot keep stale facts either. A failed or cached
-    // read never reaches here.
+    // carries. A stored profile whose key the read does not carry lost its
+    // lent Buwiz address and its copy state with the row: the TIN was removed,
+    // revoked or contested away, or its share ended. A carried row can lose
+    // the same lent address without disappearing — a file share re-roled to
+    // view is the case — so provenance retires whenever the current row no
+    // longer lends that address, while the row-owned facts themselves were
+    // already written exactly by the per-root loop. Clear the facts of a row
+    // that is gone, and retire only email-box provenance in either loss path
+    // so a typed lent address can re-resolve. The profile itself, the person's
+    // own email and every other typed box's provenance stay exactly as they
+    // are. Keys are built exactly as the per-root loop builds them, so a
+    // carried legacy key the loop wrote is never stripped here; only rows the
+    // seed accepts count as carried, so a row the loop skips cannot keep stale
+    // facts either. A failed or cached read never reaches here.
     let carried: BTreeSet<String> = rows
         .iter()
         .filter(|row| seed_of(row).is_some())
+        .map(|row| format!("{}{}", row.key.root(), row.key.branch()))
+        .collect();
+    let lending: BTreeSet<String> = rows
+        .iter()
+        .filter(|row| seed_of(row).is_some() && row_lends_its_own_buwiz_address(row))
         .map(|row| format!("{}{}", row.key.root(), row.key.branch()))
         .collect();
     let stored: Vec<(String, String)> = tx
@@ -574,10 +588,15 @@ pub fn sync_account_profiles(
         let (Some(root), Some(branch)) = (tin.get(..9), normalized_stored_code(&tin)) else {
             continue;
         };
-        if carried.contains(&format!("{root}{branch}")) {
+        let key = format!("{root}{branch}");
+        let row_carried = carried.contains(&key);
+        if row_carried && lending.contains(&key) {
             continue;
         }
         crate::db::drafts::clear_email_profile_edit_provenance(&tx, Some(&tin))?;
+        if row_carried {
+            continue;
+        }
         let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
             continue;
         };
@@ -756,6 +775,31 @@ mod tests {
             kept.confirmation_email.as_deref(),
             Some("123456789@buwiz.com")
         );
+    }
+
+    #[test]
+    fn a_carried_row_that_stops_lending_retires_its_lent_email_provenance() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        insert_draft_with_profile_edits(&db, "12345678900000");
+
+        // The same row stays carried — a file share re-roled to view does —
+        // but it no longer lends its address. Only that own-lent email
+        // provenance retires; the row itself is not treated as lost.
+        let rows = vec![row("123456789", "00000", "Juan Dela Cruz")];
+        sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(
+            stored_profile_edits(&db, "12345678900000"),
+            ["frm1601c:txtRDOCode"]
+        );
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
     }
 
     #[test]

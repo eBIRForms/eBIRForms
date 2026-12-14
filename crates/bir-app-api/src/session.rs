@@ -617,10 +617,7 @@ fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
     // simply rewritten after the close cleared it. The same deferred room-write
     // path carries the owner-end lent-fact cleanup.
     if let Some(room) = &outcome.dropped {
-        clear_account_close_facts_now_or_after_the_room_write(
-            &room.handle,
-            outcome.owner_ended,
-        );
+        clear_account_close_facts_now_or_after_the_room_write(&room.handle, outcome.owner_ended);
     }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
