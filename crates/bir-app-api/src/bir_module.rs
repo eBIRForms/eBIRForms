@@ -3155,6 +3155,7 @@ pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
     object.remove("submitted_dry_run");
     object.remove("submitted_via_relay");
     object.remove("confirmation_owner_only");
+    object.remove("confirmation_owner_unknown");
     // The shapes that keep their lifecycle in a `lifecycle` object.
     if let Some(lifecycle) = object
         .get_mut("lifecycle")
@@ -3163,6 +3164,7 @@ pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
         lifecycle.remove("submitted_dry_run");
         lifecycle.remove("submitted_via_relay");
         lifecycle.remove("confirmation_owner_only");
+        lifecycle.remove("confirmation_owner_unknown");
     }
 }
 

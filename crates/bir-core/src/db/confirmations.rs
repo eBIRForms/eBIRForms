@@ -359,6 +359,23 @@ impl Database {
         )? != 0)
     }
 
+    /// Sign-out ends the account session that owns every feed walk, so no
+    /// interrupted cursor is resumed by a later sign-in of the same account.
+    pub fn clear_account_confirmation_walks(&self) -> Result<(), DbError> {
+        self.conn.execute(
+            "UPDATE account_confirmation_feed_state
+             SET walk_in_progress = 0,
+                 walk_cursor = NULL,
+                 walk_floor_stored_at = NULL,
+                 walk_max_stored_at = NULL,
+                 walk_seen_cursors = '[]',
+                 walk_cursor_failures = 0
+             WHERE walk_in_progress != 0",
+            [],
+        )?;
+        Ok(())
+    }
+
     pub fn save_account_confirmation_feed_state(
         &self,
         state: &AccountConfirmationFeedState,

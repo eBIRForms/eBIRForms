@@ -168,6 +168,17 @@ fn unix_local(unix: i64) -> Option<String> {
     })
 }
 
+fn unix_philippine(unix: i64) -> Option<String> {
+    let philippines = chrono::FixedOffset::east_opt(8 * 60 * 60)?;
+    chrono::DateTime::from_timestamp(unix, 0).map(|time| {
+        format!(
+            "{} PHT (UTC+8)",
+            time.with_timezone(&philippines)
+                .format("%-d %B %Y, %I:%M %p")
+        )
+    })
+}
+
 fn meta_row(label: &str, value: Option<&str>) -> String {
     value
         .filter(|value| !value.trim().is_empty())
@@ -191,7 +202,7 @@ fn confirmation_document(
         .as_deref()
         .and_then(bir_core::receipt::display_email_received_at)
         .or_else(|| unix_local(row.received_at));
-    let bir_time = row.bir_received_at.and_then(unix_local);
+    let bir_time = row.bir_received_at.and_then(unix_philippine);
     let body = if let Some(html) = &parts.body_html {
         html.clone()
     } else if parts.body_text.trim().is_empty() {
@@ -418,6 +429,23 @@ mod tests {
         assert!(!html.contains("File name: <x.xml>"), "{html}");
         assert!(
             !html.contains("12345678900000-1601Cv2018-092026#123456789@buwiz.com#.xml<script"),
+            "{html}"
+        );
+    }
+
+    #[test]
+    fn the_bir_filing_time_is_philippine_time_and_labelled_as_such() {
+        let parts = bir_core::confirmations::AccountConfirmationEmailParts {
+            subject: None,
+            from: None,
+            to: None,
+            date: None,
+            body_text: String::new(),
+            body_html: None,
+        };
+        let html = confirmation_document(&row(), &parts);
+        assert!(
+            html.contains("15 January 2027, 04:00 PM PHT (UTC+8)"),
             "{html}"
         );
     }

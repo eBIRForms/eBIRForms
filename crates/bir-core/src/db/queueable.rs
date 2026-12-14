@@ -80,7 +80,7 @@ fn errors_summary(errors: &[(String, String)]) -> String {
 type Row = (i64, String, String);
 
 fn select_row(
-    tx: &Transaction<'_>,
+    tx: &rusqlite::Connection,
     form_code: &str,
     tin: &str,
     taxable_year: u16,
@@ -101,7 +101,7 @@ fn select_row(
 /// form's period column so every generic lookup finds it and it is updated
 /// in place instead of duplicated.
 fn adopt_legacy_null_period_row(
-    tx: &Transaction<'_>,
+    tx: &rusqlite::Connection,
     form_code: &str,
     tin: &str,
     taxable_year: u16,
@@ -1279,7 +1279,18 @@ impl Database {
                 F::FORM_CODE
             )));
         }
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        // The account-feed matcher owns a wider transaction around receipt
+        // confirmation and feed marking. Ride it when present (SQLite refuses
+        // a nested BEGIN); alone, this save still owns its transaction.
+        let transaction = self
+            .conn
+            .is_autocommit()
+            .then(|| Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate))
+            .transpose()?;
+        let tx: &rusqlite::Connection = match &transaction {
+            Some(tx) => tx,
+            None => &self.conn,
+        };
         let row = match draft.draft_id() {
             Some(draft_id) => tx
                 .query_row(
@@ -1290,7 +1301,7 @@ impl Database {
                 )
                 .optional()?,
             None => select_row(
-                &tx,
+                tx,
                 F::FORM_CODE,
                 draft.tin(),
                 draft.taxable_year(),
@@ -1325,7 +1336,9 @@ impl Database {
                 F::FORM_CODE
             )));
         }
-        tx.commit()?;
+        if let Some(tx) = transaction {
+            tx.commit()?;
+        }
         let _ = self.request_google_calendar_sync();
         Ok(id)
     }

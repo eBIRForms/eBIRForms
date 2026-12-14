@@ -1804,7 +1804,18 @@ impl Database {
             ));
         }
 
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        // The account-feed matcher owns a wider transaction around receipt
+        // confirmation and feed marking. Ride it when present (SQLite refuses
+        // a nested BEGIN); alone, this save still owns its transaction.
+        let transaction = self
+            .conn
+            .is_autocommit()
+            .then(|| Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate))
+            .transpose()?;
+        let tx: &rusqlite::Connection = match &transaction {
+            Some(tx) => tx,
+            None => &self.conn,
+        };
         let row_tuple = |row: &rusqlite::Row<'_>| {
             Ok((
                 row.get::<_, i64>(0)?,
@@ -1996,7 +2007,9 @@ impl Database {
                 "2551Q submission changed before confirmation completed".to_string(),
             ));
         }
-        tx.commit()?;
+        if let Some(tx) = transaction {
+            tx.commit()?;
+        }
         let _ = self.request_google_calendar_sync();
         Ok(id)
     }
@@ -3187,7 +3200,18 @@ impl Database {
             ));
         }
 
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        // The account-feed matcher owns a wider transaction around receipt
+        // confirmation and feed marking. Ride it when present (SQLite refuses
+        // a nested BEGIN); alone, this save still owns its transaction.
+        let transaction = self
+            .conn
+            .is_autocommit()
+            .then(|| Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate))
+            .transpose()?;
+        let tx: &rusqlite::Connection = match &transaction {
+            Some(tx) => tx,
+            None => &self.conn,
+        };
         let row_tuple = |row: &rusqlite::Row<'_>| {
             Ok((
                 row.get::<_, i64>(0)?,
@@ -3372,7 +3396,9 @@ impl Database {
                 "1601C submission changed before confirmation completed".to_string(),
             ));
         }
-        tx.commit()?;
+        if let Some(tx) = transaction {
+            tx.commit()?;
+        }
         let _ = self.request_google_calendar_sync();
         Ok(id)
     }
@@ -3854,6 +3880,130 @@ impl Database {
             .flatten()
             .unwrap_or(0)
             != 0)
+    }
+
+    /// Whether the send of `draft_id` went feed-path with its share standing
+    /// unreadable at send time (`confirmation_owner_unknown`, top level or
+    /// under `lifecycle`); false for missing or malformed data or flags.
+    pub fn draft_confirmation_owner_unknown(&self, draft_id: i64) -> Result<bool, DbError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT CASE WHEN json_valid(data_json) THEN
+                    COALESCE(NULLIF(json_type(data_json, '$.confirmation_owner_unknown'), 'null'),
+                             json_type(data_json, '$.lifecycle.confirmation_owner_unknown'), 'false') = 'true'
+                 ELSE 0 END
+                 FROM form_drafts WHERE id = ?1",
+                params![draft_id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?
+            .flatten()
+            .unwrap_or(0)
+            != 0)
+    }
+
+    /// Resolve every feed-path send whose share standing was unknown at send
+    /// time, using the first account TIN list read after it. A missing row can
+    /// resolve only a complete list; an incomplete list may simply have failed
+    /// to parse that row, so the send stays unknown for the next read.
+    pub fn resolve_unknown_confirmation_owner_flags(
+        &self,
+        tins: &bir_submit::AccountTins,
+    ) -> Result<usize, DbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, data_json FROM form_drafts
+             WHERE status IN ('Submitted', 'Filed') AND json_valid(data_json)
+               AND (json_type(data_json, '$.confirmation_owner_unknown') = 'true'
+                 OR json_type(data_json, '$.lifecycle.confirmation_owner_unknown') = 'true')",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut candidates = Vec::new();
+        for row in rows {
+            candidates.push(row?);
+        }
+
+        let tx = self.conn.unchecked_transaction()?;
+        let mut resolved = 0usize;
+        for (id, data_json) in candidates {
+            let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&data_json) else {
+                continue;
+            };
+            let flag = |container: &serde_json::Value, key: &str| {
+                container
+                    .get(key)
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false)
+            };
+            let nested_unknown = value
+                .get("lifecycle")
+                .is_some_and(|lifecycle| flag(lifecycle, "confirmation_owner_unknown"));
+            let top_unknown = flag(&value, "confirmation_owner_unknown");
+            if !nested_unknown && !top_unknown {
+                continue;
+            }
+            let filename = value
+                .get("submission_filename")
+                .and_then(serde_json::Value::as_str)
+                .or_else(|| {
+                    value
+                        .get("lifecycle")
+                        .and_then(|lifecycle| lifecycle.get("submission_filename"))
+                        .and_then(serde_json::Value::as_str)
+                });
+            let key = filename
+                .filter(|filename| crate::confirmations::feed_path_submission_filename(filename))
+                .and_then(bir_submit::client::FileName::parse)
+                .and_then(|name| bir_submit::wire::TinKey::parse(&name.tin));
+            let Some(key) = key else {
+                continue;
+            };
+            let owner_only = match tins.find(&key) {
+                Some(row) => row.standing_through_file_share(),
+                None if tins.complete => false,
+                None => continue,
+            };
+            let lifecycle_unknown = value
+                .get("lifecycle")
+                .is_some_and(|lifecycle| flag(lifecycle, "confirmation_owner_unknown"));
+            if let Some(object) = value.as_object_mut() {
+                if top_unknown || !lifecycle_unknown {
+                    object.insert(
+                        "confirmation_owner_only".into(),
+                        serde_json::Value::Bool(owner_only),
+                    );
+                    object.insert(
+                        "confirmation_owner_unknown".into(),
+                        serde_json::Value::Bool(false),
+                    );
+                }
+                if lifecycle_unknown
+                    && let Some(lifecycle) = object
+                        .get_mut("lifecycle")
+                        .and_then(serde_json::Value::as_object_mut)
+                {
+                    lifecycle.insert(
+                        "confirmation_owner_only".into(),
+                        serde_json::Value::Bool(owner_only),
+                    );
+                    lifecycle.insert(
+                        "confirmation_owner_unknown".into(),
+                        serde_json::Value::Bool(false),
+                    );
+                }
+            }
+            let updated =
+                serde_json::to_string(&value).map_err(|error| DbError::Other(error.to_string()))?;
+            tx.execute(
+                "UPDATE form_drafts SET data_json = ?2 WHERE id = ?1",
+                params![id, updated],
+            )?;
+            resolved += 1;
+        }
+        tx.commit()?;
+        Ok(resolved)
     }
 
     /// The trigger date the saved as-needed return `draft_id` holds and its

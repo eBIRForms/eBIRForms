@@ -119,6 +119,9 @@ pub struct StoreReport {
     /// mail belongs to the TIN owner's account feed, never this account's.
     /// Recorded from the TIN-list row in use at send time.
     pub confirmation_owner_only: bool,
+    /// The send was feed-path but no TIN-list row could be read at send time;
+    /// the first later list read resolves `confirmation_owner_only`.
+    pub confirmation_owner_unknown: bool,
 }
 
 impl TransportError {

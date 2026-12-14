@@ -758,23 +758,27 @@ impl RelaySession {
         }
         // This device carries the upload: a phone stays awake and asks for time until the send ends, however it ends.
         let _in_flight = crate::send_in_flight::begin();
-        let owner_only = std::sync::Arc::new(std::sync::Mutex::new(None::<bool>));
-        let recorded = std::sync::Arc::clone(&owner_only);
+        let share_standing = std::sync::Arc::new(std::sync::Mutex::new(None::<(bool, bool)>));
+        let recorded = std::sync::Arc::clone(&share_standing);
         let noting = move |pending: &bir_submit::PendingSend| {
             if !pending.opening {
                 *recorded
                     .lock()
-                    .expect("the pending-send note should not be poisoned") =
-                    Some(pending.confirmation_owner_only);
+                    .expect("the pending-send note should not be poisoned") = Some((
+                    pending.confirmation_owner_only,
+                    pending.confirmation_owner_unknown,
+                ));
             }
             note(pending)
         };
         match tokio::time::timeout(SEND_LIMIT, self.submitter.send_noting(name, xml, &noting)).await {
             Ok(sent) => send_outcome(sent).map(|mut report| {
-                report.confirmation_owner_only = owner_only
+                let (owner_only, owner_unknown) = share_standing
                     .lock()
                     .expect("the pending-send note should not be poisoned")
-                    .unwrap_or(false);
+                    .unwrap_or((false, false));
+                report.confirmation_owner_only = owner_only;
+                report.confirmation_owner_unknown = owner_unknown;
                 report
             }),
             Err(_) => Err(TransportError::RelayUnknown(
@@ -890,6 +894,7 @@ pub(crate) fn send_outcome(sent: Result<Sent, SendError>) -> Result<StoreReport,
             relay_receipt: Some(sent.receipt_jws),
             relay_ticket_jti: sent.receipt.jti,
             confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         }),
         Err(error) => Err(send_failure(error)),
     }
@@ -1199,6 +1204,7 @@ mod tests {
                     opening: true,
                     noted_at: chrono::Utc::now(),
                     confirmation_owner_only: false,
+                    confirmation_owner_unknown: false,
                 })
                 .unwrap();
                 assert!(
@@ -1612,6 +1618,7 @@ mod tests {
             opening: false,
             noted_at,
             confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         })
         .unwrap()
     }

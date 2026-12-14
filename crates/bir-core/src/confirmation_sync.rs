@@ -234,7 +234,7 @@ pub(crate) async fn sync_account_confirmations_with(
     let _flight = FEED_SYNC_FLIGHT.lock().await;
     let now = chrono::Utc::now();
 
-    let (waiting, mut stored_state) = match lock_database(&db).and_then(|guard| {
+    let (waiting, stored_state) = match lock_database(&db).and_then(|guard| {
         guard
             .returns_awaiting_account_confirmation(now)
             .map(|rows| !rows.is_empty())
@@ -254,31 +254,6 @@ pub(crate) async fn sync_account_confirmations_with(
         return AccountConfirmationSyncOutcome::NoWaitingReturn;
     }
 
-    let tins = match reader.account_tins().await {
-        Ok(tins) => tins,
-        Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
-    };
-    if session.as_ref().is_some_and(|binding| !binding.valid()) {
-        return AccountConfirmationSyncOutcome::SignedOut;
-    }
-    if !tins.rows.iter().any(|row| {
-        row.confirmation_email
-            .as_deref()
-            .is_some_and(|email| !email.trim().is_empty())
-    }) {
-        if let Some(state) = stored_state.as_mut()
-            && state.walk_in_progress
-        {
-            forget_interrupted_walk(state);
-            if let Err(error) = lock_database(&db)
-                .and_then(|guard| guard.save_account_confirmation_feed_state(state))
-            {
-                return AccountConfirmationSyncOutcome::Failed(error.to_string());
-            }
-        }
-        return AccountConfirmationSyncOutcome::NoConfirmationAddress;
-    }
-
     let mut state = stored_state
         .unwrap_or_else(|| crate::db::AccountConfirmationFeedState::new(server_url, account_key));
     let now_unix = now.timestamp();
@@ -286,6 +261,34 @@ pub(crate) async fn sync_account_confirmations_with(
         return AccountConfirmationSyncOutcome::RateLimited {
             retry_after_unix: state.retry_after_unix,
         };
+    }
+
+    let tins = match reader.account_tins().await {
+        Ok(tins) => tins,
+        Err(error) => return AccountConfirmationSyncOutcome::Failed(error.to_string()),
+    };
+    if session.as_ref().is_some_and(|binding| !binding.valid()) {
+        return AccountConfirmationSyncOutcome::SignedOut;
+    }
+    if let Err(error) =
+        lock_database(&db).and_then(|guard| guard.resolve_unknown_confirmation_owner_flags(&tins))
+    {
+        return AccountConfirmationSyncOutcome::Failed(error.to_string());
+    }
+    if !tins.rows.iter().any(|row| {
+        row.confirmation_email
+            .as_deref()
+            .is_some_and(|email| !email.trim().is_empty())
+    }) {
+        if state.walk_in_progress {
+            forget_interrupted_walk(&mut state);
+            if let Err(error) = lock_database(&db)
+                .and_then(|guard| guard.save_account_confirmation_feed_state(&state))
+            {
+                return AccountConfirmationSyncOutcome::Failed(error.to_string());
+            }
+        }
+        return AccountConfirmationSyncOutcome::NoConfirmationAddress;
     }
 
     let completed_newest = state.newest_stored_at;
@@ -346,10 +349,13 @@ pub(crate) async fn sync_account_confirmations_with(
                 {
                     seen_cursor_list.push(next.clone());
                 }
-                let finished_walk = next.is_none() || reached_floor;
-                let hit_page_cap =
-                    !finished_walk && !repeated_cursor && pages >= CONFIRMATION_FEED_PAGE_LIMIT;
-                let clear_walk = finished_walk || repeated_cursor;
+                let blocked_by_unreadable = page.skipped > 0;
+                let finished_walk = !blocked_by_unreadable && (next.is_none() || reached_floor);
+                let hit_page_cap = !finished_walk
+                    && !blocked_by_unreadable
+                    && !repeated_cursor
+                    && pages >= CONFIRMATION_FEED_PAGE_LIMIT;
+                let clear_walk = !blocked_by_unreadable && (finished_walk || repeated_cursor);
                 let newest_stored_at = if finished_walk {
                     match (completed_newest, walk_max) {
                         (Some(old), Some(seen)) => Some(old.max(seen)),
@@ -369,7 +375,13 @@ pub(crate) async fn sync_account_confirmations_with(
                         previous_completed_at.clone()
                     },
                     walk_in_progress: !clear_walk,
-                    walk_cursor: if clear_walk { None } else { next.clone() },
+                    walk_cursor: if clear_walk {
+                        None
+                    } else if blocked_by_unreadable {
+                        cursor.clone()
+                    } else {
+                        next.clone()
+                    },
                     walk_floor_stored_at: if repeated_cursor { None } else { floor },
                     walk_max_stored_at: if repeated_cursor { None } else { walk_max },
                     walk_seen_cursors: if clear_walk {
@@ -385,6 +397,10 @@ pub(crate) async fn sync_account_confirmations_with(
                 });
                 if let Err(error) = write {
                     failure = Some(error.to_string());
+                    break;
+                }
+                if blocked_by_unreadable {
+                    partial = true;
                     break;
                 }
                 if finished_walk {
@@ -498,6 +514,7 @@ mod tests {
         tins: bir_submit::AccountTins,
         answers: Mutex<VecDeque<Result<bir_submit::BirConfirmationPage, bir_submit::ClientError>>>,
         calls: Mutex<Vec<Option<String>>>,
+        tin_calls: Mutex<usize>,
     }
 
     fn account_tins(with_address: bool) -> bir_submit::AccountTins {
@@ -529,13 +546,17 @@ mod tests {
                 tins: account_tins(with_address),
                 answers: Mutex::new(answers.into()),
                 calls: Mutex::new(Vec::new()),
+                tin_calls: Mutex::new(0),
             }
         }
     }
 
     impl ConfirmationFeedReader for FakeFeed {
         fn account_tins<'a>(&'a self) -> TinsFuture<'a> {
-            Box::pin(async move { Ok(self.tins.clone()) })
+            Box::pin(async move {
+                *self.tin_calls.lock().expect("tin calls") += 1;
+                Ok(self.tins.clone())
+            })
         }
 
         fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a> {
@@ -576,6 +597,77 @@ mod tests {
                     .expect("calls")
                     .push(cursor.map(str::to_owned));
                 Ok(page(Vec::new(), Some(cursor.unwrap_or("cursor-one"))))
+            })
+        }
+    }
+
+    struct EpochChangingFeed {
+        tins: bir_submit::AccountTins,
+        epoch: u64,
+        changed: Mutex<bool>,
+        calls: Mutex<Vec<Option<String>>>,
+    }
+
+    impl ConfirmationFeedReader for EpochChangingFeed {
+        fn account_tins<'a>(&'a self) -> TinsFuture<'a> {
+            Box::pin(async move { Ok(self.tins.clone()) })
+        }
+
+        fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a> {
+            Box::pin(async move {
+                self.calls
+                    .lock()
+                    .expect("calls")
+                    .push(cursor.map(str::to_owned));
+                let mut changed = self.changed.lock().expect("changed");
+                if !*changed {
+                    crate::session_epoch::set(self.epoch + 1);
+                    *changed = true;
+                }
+                Ok(page(vec![item("before-change", 100)], Some("cursor-one")))
+            })
+        }
+    }
+
+    struct FlakyTinsFeed {
+        tins: bir_submit::AccountTins,
+        fail_first: Mutex<bool>,
+    }
+
+    impl ConfirmationFeedReader for FlakyTinsFeed {
+        fn account_tins<'a>(&'a self) -> TinsFuture<'a> {
+            Box::pin(async move {
+                let mut fail = self.fail_first.lock().expect("fail first");
+                if *fail {
+                    *fail = false;
+                    Err(bir_submit::tins::TinsError::Offline)
+                } else {
+                    Ok(self.tins.clone())
+                }
+            })
+        }
+
+        fn confirmations_page<'a>(&'a self, _cursor: Option<&'a str>) -> FeedPageFuture<'a> {
+            Box::pin(async move { Ok(page(Vec::new(), None)) })
+        }
+    }
+
+    struct FailingTinsFeed {
+        calls: Mutex<Vec<Option<String>>>,
+    }
+
+    impl ConfirmationFeedReader for FailingTinsFeed {
+        fn account_tins<'a>(&'a self) -> TinsFuture<'a> {
+            Box::pin(async move { Err(bir_submit::tins::TinsError::Offline) })
+        }
+
+        fn confirmations_page<'a>(&'a self, cursor: Option<&'a str>) -> FeedPageFuture<'a> {
+            Box::pin(async move {
+                self.calls
+                    .lock()
+                    .expect("calls")
+                    .push(cursor.map(str::to_owned));
+                Ok(page(Vec::new(), None))
             })
         }
     }
@@ -651,6 +743,128 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_session_change_during_the_read_stops_before_the_next_page() {
+        let _turn = crate::session_epoch::test_turn();
+        let before = crate::session_epoch::current();
+        crate::session_epoch::set(before + 1_000);
+        crate::account_session::cache_owner(None);
+        let result = async {
+            let reader = EpochChangingFeed {
+                tins: account_tins(true),
+                epoch: crate::session_epoch::current(),
+                changed: Mutex::new(false),
+                calls: Mutex::new(Vec::new()),
+            };
+            let binding = AccountConfirmationSessionBinding {
+                owner: crate::account_session::cache_owner_with_generation().0,
+                epoch: reader.epoch,
+            };
+            let outcome = sync_account_confirmations_with(
+                &reader,
+                "https://account.example",
+                "user-1",
+                db_handle(),
+                AccountConfirmationSyncCause::Open,
+                Some(binding),
+            )
+            .await;
+            assert_eq!(
+                outcome,
+                AccountConfirmationSyncOutcome::Failed(
+                    "the account session changed during the feed read".into()
+                )
+            );
+            assert_eq!(*reader.calls.lock().expect("calls"), vec![None]);
+        }
+        .await;
+        crate::session_epoch::set(before);
+        crate::account_session::reset_owner_cache_for_tests();
+        result
+    }
+
+    #[tokio::test]
+    async fn a_tin_read_failure_reads_no_confirmation_page() {
+        let reader = FailingTinsFeed {
+            calls: Mutex::new(Vec::new()),
+        };
+        let outcome = sync(&reader, db_handle(), AccountConfirmationSyncCause::Open).await;
+        let AccountConfirmationSyncOutcome::Failed(error) = outcome else {
+            panic!("a TIN-list failure should fail the check: {outcome:?}");
+        };
+        assert!(error.contains("Buwiz can't be reached"), "{error}");
+        assert!(reader.calls.lock().expect("calls").is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_successful_tin_read_resolves_an_unknown_feed_share_standing() {
+        let mut tins = account_tins(true);
+        tins.rows[0].owned_elsewhere = true;
+        tins.rows[0].shared = Some(bir_submit::tins::SharedAccess {
+            role: bir_submit::tins::ShareRole::File,
+            since: Some(1),
+        });
+        let reader = FlakyTinsFeed {
+            tins,
+            fail_first: Mutex::new(true),
+        };
+        let db = db_handle();
+        let data = serde_json::json!({
+            "submission_filename": "12345678800000-1601Cv2018-092026#123456788@buwiz.com#.xml",
+            "submitted_via_relay": false,
+            "submitted_dry_run": false,
+            "submitted_at": chrono::Utc::now().to_rfc3339(),
+            "confirmation_owner_only": false,
+            "confirmation_owner_unknown": true,
+        })
+        .to_string();
+        let draft_id = {
+            let guard = db.lock().expect("database");
+            guard
+                .conn
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                     VALUES ('12345678800000', '1601C', 2026, 9, NULL, 'Submitted', ?1)",
+                    rusqlite::params![data],
+                )
+                .expect("draft");
+            guard.conn.last_insert_rowid()
+        };
+
+        let first = sync(&reader, db.clone(), AccountConfirmationSyncCause::Scheduled).await;
+        assert!(
+            matches!(first, AccountConfirmationSyncOutcome::Failed(_)),
+            "{first:?}"
+        );
+        {
+            let guard = db.lock().expect("database");
+            assert!(
+                guard
+                    .draft_confirmation_owner_unknown(draft_id)
+                    .expect("unknown flag"),
+                "the failed read resolves nothing"
+            );
+        }
+
+        let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Scheduled).await;
+        assert!(
+            matches!(outcome, AccountConfirmationSyncOutcome::Synced { .. }),
+            "{outcome:?}"
+        );
+        let guard = db.lock().expect("database");
+        assert!(
+            guard
+                .draft_confirmation_owner_only(draft_id)
+                .expect("owner flag")
+        );
+        assert!(
+            !guard
+                .draft_confirmation_owner_unknown(draft_id)
+                .expect("unknown flag")
+        );
+    }
+
+    #[tokio::test]
     async fn a_row_without_a_confirmation_address_reads_nothing() {
         let reader = FakeFeed::new(false, Vec::new());
         let outcome = sync(&reader, db_handle(), AccountConfirmationSyncCause::Open).await;
@@ -703,35 +917,45 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_page_of_only_unreadable_items_still_follows_its_cursor() {
-        let mut unreadable_only = page(Vec::new(), Some("cursor-one"));
-        unreadable_only.skipped = 3;
-        let reader = FakeFeed::new(
-            true,
-            vec![Ok(unreadable_only), Ok(page(vec![item("older", 90)], None))],
-        );
+    async fn unreadable_items_hold_the_page_cursor_for_a_retry() {
+        let mut unreadable = page(vec![item("valid", 100)], Some("cursor-one"));
+        unreadable.skipped = 3;
+        let reader = FakeFeed::new(true, vec![Ok(unreadable)]);
         let db = db_handle();
         let outcome = sync(&reader, db.clone(), AccountConfirmationSyncCause::Open).await;
-        let AccountConfirmationSyncOutcome::Synced {
+        let AccountConfirmationSyncOutcome::Partial {
             pages,
             items,
             skipped,
             ..
         } = outcome
         else {
-            panic!("the walk should continue to the valid second page: {outcome:?}");
+            panic!("an unreadable item should keep the walk unfinished: {outcome:?}");
         };
-        assert_eq!((pages, items, skipped), (2, 1, 3));
+        assert_eq!((pages, items, skipped), (1, 1, 3));
+        assert_eq!(*reader.calls.lock().expect("calls"), vec![None]);
+        {
+            let guard = db.lock().expect("database");
+            let state = guard
+                .account_confirmation_feed_state("https://account.example", "user-1")
+                .expect("state")
+                .expect("saved state");
+            assert!(state.walk_in_progress);
+            assert_eq!(state.walk_cursor, None);
+            assert!(
+                guard
+                    .account_confirmation("https://account.example", "user-1", "valid")
+                    .expect("item")
+                    .is_some(),
+                "the readable rows of the page are still stored"
+            );
+        }
+
+        let _ = sync(&reader, db, AccountConfirmationSyncCause::Open).await;
         assert_eq!(
             *reader.calls.lock().expect("calls"),
-            vec![None, Some("cursor-one".to_owned())]
-        );
-        let guard = db.lock().expect("database");
-        assert!(
-            guard
-                .account_confirmation("https://account.example", "user-1", "older")
-                .expect("item")
-                .is_some()
+            vec![None, None],
+            "the retry asks for the same page instead of moving past the unreadable rows"
         );
     }
 
@@ -808,13 +1032,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn skipped_feed_items_are_counted_in_the_sync_report() {
+    async fn skipped_feed_items_are_counted_and_retried() {
         let mut answer = page(vec![item("one", 100)], None);
         answer.skipped = 2;
         let reader = FakeFeed::new(true, vec![Ok(answer)]);
         let outcome = sync(&reader, db_handle(), AccountConfirmationSyncCause::Open).await;
-        let AccountConfirmationSyncOutcome::Synced { items, skipped, .. } = outcome else {
-            panic!("the walk should sync: {outcome:?}");
+        let AccountConfirmationSyncOutcome::Partial { items, skipped, .. } = outcome else {
+            panic!("an unreadable item should keep the walk unfinished: {outcome:?}");
         };
         assert_eq!((items, skipped), (1, 2));
     }
@@ -902,6 +1126,30 @@ mod tests {
                 Some("cursor-one".to_owned())
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn a_saved_retry_after_reads_no_tin_list_or_feed_page() {
+        let db = db_handle();
+        let retry = chrono::Utc::now().timestamp() + 60;
+        {
+            let guard = db.lock().expect("database");
+            let mut state = AccountConfirmationFeedState::new("https://account.example", "user-1");
+            state.retry_after_unix = Some(retry);
+            guard
+                .save_account_confirmation_feed_state(&state)
+                .expect("save retry");
+        }
+        let reader = FakeFeed::new(true, Vec::new());
+        let outcome = sync(&reader, db, AccountConfirmationSyncCause::Open).await;
+        assert_eq!(
+            outcome,
+            AccountConfirmationSyncOutcome::RateLimited {
+                retry_after_unix: Some(retry)
+            }
+        );
+        assert_eq!(*reader.tin_calls.lock().expect("tin calls"), 0);
+        assert!(reader.calls.lock().expect("calls").is_empty());
     }
 
     #[tokio::test]

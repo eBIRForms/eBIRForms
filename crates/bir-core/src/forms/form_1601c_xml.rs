@@ -557,6 +557,7 @@ impl Form1601CDraft {
             submitted_dry_run: false,
             submitted_via_relay: false,
             confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
             relay_receipt: None,
             relay_ticket_jti: None,
             relay_pending: None,

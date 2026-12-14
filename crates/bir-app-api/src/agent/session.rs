@@ -1035,6 +1035,7 @@ impl Session {
     /// Test-driver fixture for the receipt-authenticity screens: store one unverified
     /// receipt beside an already Submitted return. This is deliberately unavailable
     /// outside the e2e/test environment; it writes no mail and never confirms anything.
+    #[cfg(any(test, feature = "test-support"))]
     fn test_store_unverified_receipt(&mut self, args: &Value) -> Result<DispatchResult, String> {
         if std::env::var("EBIR_TEST_ENV").ok().as_deref() != Some("1") {
             return Err(
@@ -1651,6 +1652,7 @@ impl Session {
     /// non-dry-run relay send through the same claim and compare-and-swap paths the worker uses.
     /// The filename carries the return TIN root at buwiz.com, so the row is feed-path. Refused
     /// outside the test environment; no network send happens.
+    #[cfg(any(test, feature = "test-support"))]
     fn test_stage_sent_return(&mut self, args: &Value) -> Result<DispatchResult, String> {
         if !bir_core::db::test_environment() {
             return Err("test.stage_sent_return exists only in the test environment".into());
@@ -1774,6 +1776,7 @@ impl Session {
     /// lab endpoint. The real app path under test begins after this: feed read, exact-ticket match,
     /// confirmation and the raw-mail open. Refused outside the test environment and for any
     /// non-loopback server.
+    #[cfg(any(test, feature = "test-support"))]
     fn test_insert_account_confirmation(&mut self, args: &Value) -> Result<DispatchResult, String> {
         if !bir_core::db::test_environment() {
             return Err(
@@ -1871,6 +1874,7 @@ impl Session {
     /// Test-only trigger for the production manual account-confirmation sync. Recipes use it because
     /// the scheduled backoff would make the proof wait; every network read, match and database write is
     /// the real path. Refused outside the test environment.
+    #[cfg(any(test, feature = "test-support"))]
     fn test_sync_account_confirmations(&mut self) -> Result<DispatchResult, String> {
         if !bir_core::db::test_environment() {
             return Err(
@@ -1899,6 +1903,7 @@ impl Session {
     /// Test-only evidence fixture: make the open 2551Q a queued row, optionally with the
     /// restore-held relay evidence a whole-database restore preserves. The invoke is refused
     /// outside the test environment and never wakes the submission worker.
+    #[cfg(any(test, feature = "test-support"))]
     fn test_restore_hold(&mut self, args: &Value) -> Result<DispatchResult, String> {
         if !bir_core::db::test_environment() {
             return Err("test.restore_hold exists only in the test environment".into());
@@ -2325,6 +2330,7 @@ const INVOKES: &[Invoke] = &[
         }));
         Ok(DispatchResult::json(json!({"queued": true})))
     }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.pause_submission", |_, _| {
         if !bir_core::db::test_environment() {
             return Err("test.pause_submission exists only in the test environment".into());
@@ -2332,18 +2338,23 @@ const INVOKES: &[Invoke] = &[
         bir_core::background_cron::set_submission_paused(true);
         Ok(DispatchResult::json(json!({"paused": true})))
     }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.restore_hold", |session, args| {
         session.test_restore_hold(args)
     }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.stage_sent_return", |session, args| {
         session.test_stage_sent_return(args)
     }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.insert_account_confirmation", |session, args| {
         session.test_insert_account_confirmation(args)
     }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.sync_account_confirmations", |session, _| {
         session.test_sync_account_confirmations()
     }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.store_unverified_receipt", |session, args| {
         session.test_store_unverified_receipt(args)
     }),
@@ -3217,12 +3228,16 @@ mod tests {
         ),
         ("sharing.test_state", &["tin", "state"]),
         ("sharing.test_ask", &["tin", "email"]),
+        #[cfg(any(test, feature = "test-support"))]
         ("test.pause_submission", &[]),
+        #[cfg(any(test, feature = "test-support"))]
         ("test.restore_hold", &["hold", "claimed", "started"]),
+        #[cfg(any(test, feature = "test-support"))]
         (
             "test.stage_sent_return",
             &["ticket", "tin", "year", "quarter"],
         ),
+        #[cfg(any(test, feature = "test-support"))]
         (
             "test.insert_account_confirmation",
             &[
@@ -3242,7 +3257,9 @@ mod tests {
                 "stored_at_micros",
             ],
         ),
+        #[cfg(any(test, feature = "test-support"))]
         ("test.sync_account_confirmations", &[]),
+        #[cfg(any(test, feature = "test-support"))]
         (
             "test.store_unverified_receipt",
             &["code", "year", "period", "tin"],

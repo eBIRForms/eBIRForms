@@ -60,10 +60,7 @@ fn item_describes_draft(
         && item_tin[..9] == draft_tin[..9]
         && item.form_type.as_deref() == Some(parts.form.as_str())
         && item.period.as_deref() == Some(parts.period.as_str())
-        && item
-            .file_name
-            .as_deref()
-            .is_none_or(|file_name| file_name == filename)
+        && item.file_name.as_deref() == Some(filename)
 }
 
 fn receipt_for_match(
@@ -156,43 +153,52 @@ pub fn match_account_confirmations(
             report.unmatched += 1;
             continue;
         };
-        let (stored, is_new_receipt) = db.save_account_server_receipt(
-            server_url,
-            account_key,
-            &item.id,
-            &receipt,
-            rfc3339_at(item.received_at).as_deref(),
-        )?;
-        let outcome = db.confirm_account_server_submission_from_receipt(&stored, draft.draft_id);
-        let confirmed = matches!(&outcome, Ok(ReceiptConfirmationOutcome::Confirmed));
-        if !confirmed && is_new_receipt {
-            if let Some(receipt_id) = stored.id {
-                db.conn.execute(
-                    "DELETE FROM submission_receipts WHERE id = ?1",
-                    rusqlite::params![receipt_id],
+        let outcome = {
+            let tx = db.conn.unchecked_transaction()?;
+            let (stored, is_new_receipt) = db.save_account_server_receipt(
+                server_url,
+                account_key,
+                &item.id,
+                &receipt,
+                rfc3339_at(item.received_at).as_deref(),
+            )?;
+            let outcome =
+                db.confirm_account_server_submission_from_receipt(&stored, draft.draft_id);
+            let confirmed = matches!(&outcome, Ok(ReceiptConfirmationOutcome::Confirmed));
+            if !confirmed && is_new_receipt {
+                if let Some(receipt_id) = stored.id {
+                    db.conn.execute(
+                        "DELETE FROM submission_receipts WHERE id = ?1",
+                        rusqlite::params![receipt_id],
+                    )?;
+                }
+            }
+            let outcome = outcome?;
+            if outcome == ReceiptConfirmationOutcome::Confirmed {
+                db.mark_account_confirmation(
+                    server_url,
+                    account_key,
+                    &item.id,
+                    "matched",
+                    Some(&draft.return_key),
+                    stored.id,
+                )?;
+            } else {
+                db.mark_account_confirmation(
+                    server_url,
+                    account_key,
+                    &item.id,
+                    "unmatched",
+                    None,
+                    None,
                 )?;
             }
-        }
-        let outcome = outcome?;
+            tx.commit()?;
+            outcome
+        };
         if outcome == ReceiptConfirmationOutcome::Confirmed {
-            db.mark_account_confirmation(
-                server_url,
-                account_key,
-                &item.id,
-                "matched",
-                Some(&draft.return_key),
-                stored.id,
-            )?;
             report.confirmed += 1;
         } else {
-            db.mark_account_confirmation(
-                server_url,
-                account_key,
-                &item.id,
-                "unmatched",
-                None,
-                None,
-            )?;
             report.unmatched += 1;
         }
     }
@@ -389,12 +395,10 @@ mod tests {
         let db = Database::open_in_memory_for_tests().unwrap();
         let submitted = submit_relay_1601c(&db, "jti-exact");
         let unix = chrono::Utc::now().timestamp() + 120;
-        db.insert_account_confirmation(
-            "server",
-            "account",
-            &feed_item("confirmation-1", Some("jti-exact"), Some(unix)),
-        )
-        .unwrap();
+        let mut item = feed_item("confirmation-1", Some("jti-exact"), Some(unix));
+        item.file_name = submitted.submission_filename.clone();
+        db.insert_account_confirmation("server", "account", &item)
+            .unwrap();
 
         let report = match_account_confirmations(&db, "server", "account").unwrap();
         assert_eq!(report.confirmed, 1);
@@ -425,15 +429,80 @@ mod tests {
     }
 
     #[test]
+    fn a_null_file_name_does_not_match_even_with_the_exact_ticket() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let submitted = submit_relay_1601c(&db, "jti-null-file");
+        let unix = chrono::Utc::now().timestamp() + 120;
+        let item = feed_item("confirmation-null-file", Some("jti-null-file"), Some(unix));
+        assert_eq!(item.file_name, None);
+        db.insert_account_confirmation("server", "account", &item)
+            .unwrap();
+
+        let report = match_account_confirmations(&db, "server", "account").unwrap();
+        assert_eq!(report.unmatched, 1);
+        assert_eq!(report.confirmed, 0);
+        let item = db
+            .account_confirmation("server", "account", "confirmation-null-file")
+            .unwrap()
+            .unwrap();
+        assert_eq!(item.match_state, "unmatched");
+        let draft = db
+            .get_1601c_draft(&submitted.tin, submitted.taxable_year, submitted.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(draft.status, FilingStatus::Submitted);
+        assert_eq!(account_receipt_rows(&db), 0);
+    }
+
+    #[test]
+    fn a_failed_mark_rolls_the_confirmation_back() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let submitted = submit_relay_1601c(&db, "jti-mark-fails");
+        let unix = chrono::Utc::now().timestamp() + 120;
+        let mut item = feed_item(
+            "confirmation-mark-fails",
+            Some("jti-mark-fails"),
+            Some(unix),
+        );
+        item.file_name = submitted.submission_filename.clone();
+        db.insert_account_confirmation("server", "account", &item)
+            .unwrap();
+        db.conn
+            .execute(
+                "CREATE TRIGGER fail_account_confirmation_mark
+                 BEFORE UPDATE ON account_confirmations
+                 BEGIN SELECT RAISE(FAIL, 'injected mark failure'); END",
+                [],
+            )
+            .unwrap();
+
+        let error = match_account_confirmations(&db, "server", "account")
+            .expect_err("the injected mark failure stops the match");
+        assert!(
+            error.to_string().contains("injected mark failure"),
+            "{error}"
+        );
+        let draft = db
+            .get_1601c_draft(&submitted.tin, submitted.taxable_year, submitted.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(draft.status, FilingStatus::Submitted);
+        let item = db
+            .account_confirmation("server", "account", "confirmation-mark-fails")
+            .unwrap()
+            .unwrap();
+        assert_eq!(item.match_state, "pending");
+        assert_eq!(account_receipt_rows(&db), 0);
+    }
+
+    #[test]
     fn a_matching_item_without_the_bir_time_is_shown_with_the_return_but_confirms_nothing() {
         let db = Database::open_in_memory_for_tests().unwrap();
         let submitted = submit_relay_1601c(&db, "jti-no-time");
-        db.insert_account_confirmation(
-            "server",
-            "account",
-            &feed_item("confirmation-no-time", Some("jti-no-time"), None),
-        )
-        .unwrap();
+        let mut item = feed_item("confirmation-no-time", Some("jti-no-time"), None);
+        item.file_name = submitted.submission_filename.clone();
+        db.insert_account_confirmation("server", "account", &item)
+            .unwrap();
 
         let report = match_account_confirmations(&db, "server", "account").unwrap();
         assert_eq!(report.missing_time, 1);

@@ -2013,12 +2013,23 @@ fn feed_check_success(
     use bir_core::confirmation_sync::AccountConfirmationSyncOutcome as Outcome;
     matches!(
         outcome,
-        Outcome::Synced { .. }
-            | Outcome::Partial { .. }
-            | Outcome::NoWaitingReturn
-            | Outcome::NoConfirmationAddress
-            | Outcome::RateLimited { .. }
+        Outcome::Synced { .. } | Outcome::NoWaitingReturn | Outcome::NoConfirmationAddress
     )
+}
+
+fn feed_check_problem(
+    outcome: &bir_core::confirmation_sync::AccountConfirmationSyncOutcome,
+) -> Option<String> {
+    use bir_core::confirmation_sync::AccountConfirmationSyncOutcome as Outcome;
+    match outcome {
+        Outcome::Partial { .. } => {
+            Some("The account confirmation feed check is incomplete; it will continue.".into())
+        }
+        Outcome::RateLimited { .. } => {
+            Some("The account confirmation feed is rate-limited; it will retry.".into())
+        }
+        _ => None,
+    }
 }
 
 fn run_feed_check_now(
@@ -2166,7 +2177,10 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
                 job.status = "Archived".to_string();
             }
         } else {
-            job.output_log = Some("Account confirmation feed check failed.".to_string());
+            job.output_log = Some(
+                feed_check_problem(&feed_outcome)
+                    .unwrap_or_else(|| "Account confirmation feed check failed.".to_string()),
+            );
             job.retries += 1;
             job.status = if feed_work_remaining_after {
                 "Queued"
@@ -2182,7 +2196,7 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
         bir_core::confirmation_sync::AccountConfirmationSyncOutcome::Failed(error) => {
             Some(error.clone())
         }
-        _ => None,
+        _ => feed_check_problem(&feed_outcome),
     };
     let feed_counts = feed_relevant && !feed_ok;
     let ok = poll_success && (!feed_counts);
@@ -5173,6 +5187,7 @@ mod tests {
         }
         let result = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
         assert_eq!(result["still_pending"], false);
+        assert_eq!(result["ok"], false);
         assert_eq!(result["feed"]["state"], "partial");
         let guard = db.lock().expect("database");
         assert!(
@@ -5184,6 +5199,59 @@ mod tests {
                     == Some(bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
                     && job.status == "Queued"),
             "the unfinished walk still continues on the feed job"
+        );
+    }
+
+    #[test]
+    fn a_rate_limited_feed_check_is_not_a_successful_check_now() {
+        setup();
+        TEST_FEED_CHECK.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                bir_core::confirmation_sync::AccountConfirmationSyncOutcome::RateLimited {
+                    retry_after_unix: Some(123),
+                }
+            }));
+        });
+        TEST_INBOX_POLL.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|_email, _db| (true, false, None)));
+        });
+        let db = database_handle().unwrap();
+        {
+            let guard = db.lock().expect("database");
+            let mut state = bir_core::db::AccountConfirmationFeedState::new(
+                "https://account.example",
+                "user-1",
+            );
+            state.walk_in_progress = true;
+            state.walk_cursor = Some("cursor-1".into());
+            guard
+                .save_account_confirmation_feed_state(&state)
+                .expect("save feed state");
+        }
+        let result = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
+        assert_eq!(result["ok"], false);
+        assert_eq!(result["feed"]["state"], "rate_limited");
+        assert_eq!(
+            result["error"].as_str().unwrap(),
+            "The account confirmation feed is rate-limited; it will retry."
+        );
+        let guard = db.lock().expect("database");
+        let job = guard
+            .list_jobs()
+            .unwrap_or_default()
+            .into_iter()
+            .find(|job| {
+                job.command.as_deref()
+                    == Some(bir_core::background_cron::ACCOUNT_CONFIRMATION_POLL_COMMAND)
+            })
+            .expect("feed job");
+        assert_eq!(
+            job.status, "Queued",
+            "the rate-limited feed check keeps its retry"
+        );
+        assert_eq!(
+            job.output_log.as_deref(),
+            Some("The account confirmation feed is rate-limited; it will retry.")
         );
     }
 

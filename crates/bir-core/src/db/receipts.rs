@@ -726,7 +726,7 @@ impl Database {
         )?;
         let saved = self
             .get_submission_receipt_by_content_key(&content_key)?
-            .expect("account receipt should exist after save");
+            .ok_or_else(|| DbError::Other("account receipt missing after save".into()))?;
         Ok((saved, changes > 0))
     }
 

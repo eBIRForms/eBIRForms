@@ -342,6 +342,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn raw_mail_without_content_length_is_capped_mid_stream() {
+        let big = "x".repeat(RAW_CONFIRMATION_LIMIT + 1);
+        let (url, _) = serve(move |_| {
+            Answer {
+                status: 200,
+                headers: vec![("content-type", "message/rfc822".into())],
+                body: big.clone(),
+            }
+            .without_content_length()
+        });
+        let client = submitter(&url, true, Vec::new());
+        let Err(ClientError::Other(error)) = client.bir_confirmation_raw("c1").await else {
+            panic!("the uncapped streaming read did not fail");
+        };
+        assert_eq!(error, "the response is over the raw confirmation byte cap");
+    }
+
+    #[tokio::test]
+    async fn a_server_error_body_is_capped_before_json_parsing() {
+        let huge = "x".repeat(64 * 1024);
+        let answer = json!({"error":{"code":"huge_error","message":huge}});
+        let (url, _) = serve(move |_| Answer::json(500, &answer));
+        let client = submitter(&url, true, Vec::new());
+        let Err(ClientError::Server { status, code, .. }) = client.bir_confirmations(None).await
+        else {
+            panic!("the server refusal did not fail the read");
+        };
+        assert_eq!(status, 500);
+        assert_eq!(
+            code, "error",
+            "the oversized body is cut before it can parse"
+        );
+    }
+
+    #[tokio::test]
     async fn a_rate_limit_keeps_its_retry_after_time() {
         let answer = json!({"error":{"code":"rate_limited","message":"too many reads"}});
         let (url, _) = serve(move |_| Answer::json(429, &answer).with("retry-after", "7"));

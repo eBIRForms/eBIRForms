@@ -1084,12 +1084,12 @@ fn reconcile_step(
     use crate::relay::Settlement;
     match settlement {
         Settlement::Sent(mut report) => {
-            if serde_json::from_str::<bir_submit::PendingSend>(pending)
-                .is_ok_and(|pending| pending.confirmation_owner_only)
-            {
-                report.confirmation_owner_only = true;
+            if let Ok(pending) = serde_json::from_str::<bir_submit::PendingSend>(pending) {
+                report.confirmation_owner_only |= pending.confirmation_owner_only;
+                report.confirmation_owner_unknown |= pending.confirmation_owner_unknown;
             }
             report.confirmation_owner_only &= !report.simulated;
+            report.confirmation_owner_unknown &= !report.simulated;
             Reconcile::Finish(report)
         }
         Settlement::Failed(error) => Reconcile::Release(error),
@@ -1905,6 +1905,8 @@ fn finish_sent_queueable<F: QueueableForm>(
     draft.lifecycle_mut().submitted_via_relay = session_source.is_relay();
     draft.lifecycle_mut().confirmation_owner_only =
         report.confirmation_owner_only && !report.simulated;
+    draft.lifecycle_mut().confirmation_owner_unknown =
+        report.confirmation_owner_unknown && !report.simulated;
     draft.lifecycle_mut().relay_receipt = report.relay_receipt;
     draft.lifecycle_mut().relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
@@ -2508,6 +2510,7 @@ fn finish_sent_2551q(
     );
     draft.submitted_via_relay = session_source.is_relay();
     draft.confirmation_owner_only = report.confirmation_owner_only && !report.simulated;
+    draft.confirmation_owner_unknown = report.confirmation_owner_unknown && !report.simulated;
     draft.relay_receipt = report.relay_receipt;
     draft.relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
@@ -3379,6 +3382,7 @@ fn finish_sent_1601c(
     draft.transition_to_submitted(filename, session_source.is_dry_run() || report.simulated);
     draft.submitted_via_relay = session_source.is_relay();
     draft.confirmation_owner_only = report.confirmation_owner_only && !report.simulated;
+    draft.confirmation_owner_unknown = report.confirmation_owner_unknown && !report.simulated;
     draft.relay_receipt = report.relay_receipt;
     draft.relay_ticket_jti = report.relay_ticket_jti;
     if let Ok(db_guard) = lock_timing::lock(db) {
@@ -7163,6 +7167,7 @@ mod tests {
                         relay_ticket_jti: None,
                         simulated: false,
                         confirmation_owner_only: false,
+                        confirmation_owner_unknown: false,
                     }),
                     TestTransportOutcome::BuwizSentThroughFileShare => {
                         Ok(crate::transport::StoreReport {
@@ -7170,6 +7175,7 @@ mod tests {
                             relay_ticket_jti: Some("ticket-file-share".into()),
                             simulated: false,
                             confirmation_owner_only: true,
+                            confirmation_owner_unknown: false,
                         })
                     }
                     TestTransportOutcome::BuwizSimulated => Ok(crate::transport::StoreReport {
@@ -7177,6 +7183,7 @@ mod tests {
                         relay_ticket_jti: None,
                         simulated: true,
                         confirmation_owner_only: false,
+                        confirmation_owner_unknown: false,
                     }),
                     TestTransportOutcome::BuwizSimulatedThroughFileShare => {
                         Ok(crate::transport::StoreReport {
@@ -7184,6 +7191,7 @@ mod tests {
                             relay_ticket_jti: Some("ticket-file-share".into()),
                             simulated: true,
                             confirmation_owner_only: true,
+                            confirmation_owner_unknown: false,
                         })
                     }
                     TestTransportOutcome::BuwizDryRunResult => {
@@ -7276,6 +7284,7 @@ mod tests {
             opening,
             noted_at,
             confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         }
     }
 
@@ -11213,6 +11222,7 @@ mod tests {
             relay_ticket_jti: None,
             simulated: false,
             confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         })
     }
 
@@ -11357,6 +11367,7 @@ mod tests {
                 relay_ticket_jti: None,
                 simulated: true,
                 confirmation_owner_only: false,
+                confirmation_owner_unknown: false,
             })
         }
         for r in reconciled_on_every_path(simulated, 0).await {
@@ -11705,13 +11716,24 @@ mod tests {
             reconcile_step(Settlement::Sent(Default::default()), &owner_only, now),
             Reconcile::Finish(report) if report.confirmation_owner_only
         ));
+        let mut unknown = test_pending(b"<xml/>", true, now);
+        unknown.confirmation_owner_unknown = true;
+        let unknown = serde_json::to_string(&unknown).unwrap();
+        assert!(matches!(
+            reconcile_step(Settlement::Sent(Default::default()), &unknown, now),
+            Reconcile::Finish(report) if report.confirmation_owner_unknown && !report.confirmation_owner_only
+        ));
         let simulated = crate::transport::StoreReport {
             simulated: true,
             ..Default::default()
         };
         assert!(matches!(
-            reconcile_step(Settlement::Sent(simulated), &owner_only, now),
+            reconcile_step(Settlement::Sent(simulated.clone()), &owner_only, now),
             Reconcile::Finish(report) if !report.confirmation_owner_only
+        ));
+        assert!(matches!(
+            reconcile_step(Settlement::Sent(simulated), &unknown, now),
+            Reconcile::Finish(report) if !report.confirmation_owner_unknown
         ));
         let xml = "<xml/>".to_owned();
         assert_eq!(

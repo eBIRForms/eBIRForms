@@ -337,6 +337,10 @@ pub struct PendingSend {
     /// belongs to the TIN owner's account feed, never this account's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confirmation_owner_only: bool,
+    /// The send is feed-path, but its share standing could not be read at
+    /// send time. The first later TIN-list read resolves `confirmation_owner_only`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmation_owner_unknown: bool,
 }
 
 /// The host's note of a send's progress ([`Submitter::send_noting`]). An
@@ -509,6 +513,33 @@ fn header_word(word: &str, fallback: &str) -> String {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FeedShareStanding {
+    NotFeedPath,
+    Known(bool),
+    Unknown,
+}
+
+const ERROR_BODY_LIMIT: usize = 16 * 1024;
+
+/// A non-2xx body, capped before JSON parsing: a refusal never makes the
+/// client hold an unbounded server answer in memory.
+async fn capped_error_json(mut response: reqwest::Response) -> Value {
+    let mut bytes = Vec::new();
+    while bytes.len() < ERROR_BODY_LIMIT {
+        let chunk = match response.chunk().await {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) | Err(_) => break,
+        };
+        let remaining = ERROR_BODY_LIMIT - bytes.len();
+        bytes.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+        if chunk.len() >= remaining {
+            break;
+        }
+    }
+    serde_json::from_slice(&bytes).unwrap_or_default()
+}
+
 impl Submitter {
     pub fn new(
         config: SubmitConfig,
@@ -630,8 +661,7 @@ impl Submitter {
                 .get(reqwest::header::RETRY_AFTER)
                 .and_then(|value| value.to_str().ok())
                 .and_then(|value| value.trim().parse::<i64>().ok());
-            let bytes = response.bytes().await.unwrap_or_default();
-            let body: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            let body: Value = capped_error_json(response).await;
             let error = server_error(status.as_u16(), retry_after, &body, Utc::now());
             if matches!(
                 error,
@@ -1094,14 +1124,14 @@ impl Submitter {
     /// grant, from the account TIN row as the send's worker reads it. The
     /// rows share the ordinary minute-old list because this flag decides only
     /// where a confirmation is waited for; the ticket's own gate still decides
-    /// the send. A list that cannot be read answers false, bounded like any
-    /// other wait, rather than holding the send back or marking it owner-only.
-    async fn feed_path_through_file_share(&self, name: &FileName) -> bool {
+    /// the send. A list that cannot be read leaves the standing explicitly
+    /// unknown, never a permanent owner-only false.
+    async fn feed_path_through_file_share(&self, name: &FileName) -> FeedShareStanding {
         if !name.names_own_buwiz_confirmation() {
-            return false;
+            return FeedShareStanding::NotFeedPath;
         }
         let Some(key) = crate::wire::TinKey::parse(&name.tin) else {
-            return false;
+            return FeedShareStanding::NotFeedPath;
         };
         let tins = match self.account_tins(60).await {
             Ok(tins) => Some(tins),
@@ -1111,13 +1141,16 @@ impl Submitter {
                     tracing::warn!(
                         "account TINs unreadable before a feed-path send; share standing unknown"
                     );
+                    return FeedShareStanding::Unknown;
                 }
                 cached
             }
         };
-        tins.as_ref()
-            .and_then(|tins| tins.find(&key))
-            .is_some_and(crate::tins::AccountTin::standing_through_file_share)
+        FeedShareStanding::Known(
+            tins.as_ref()
+                .and_then(|tins| tins.find(&key))
+                .is_some_and(crate::tins::AccountTin::standing_through_file_share),
+        )
     }
 
     async fn send_open(
@@ -1143,7 +1176,9 @@ impl Submitter {
         // spent, and nothing sealed, for a send that can't be trusted.
         let list = self.trust_list().await.map_err(not_sent)?;
         let sealing_key = self.sealing_key(&list).await.map_err(not_sent)?;
-        let confirmation_owner_only = self.feed_path_through_file_share(name).await;
+        let share_standing = self.feed_path_through_file_share(name).await;
+        let confirmation_owner_only = matches!(share_standing, FeedShareStanding::Known(true));
+        let confirmation_owner_unknown = matches!(share_standing, FeedShareStanding::Unknown);
 
         let ticket = match self
             .signed(
@@ -1200,6 +1235,7 @@ impl Submitter {
             opening: false,
             noted_at: Utc::now(),
             confirmation_owner_only,
+            confirmation_owner_unknown,
         };
         note(&pending).map_err(|error| {
             SendError::NotSent(format!(
@@ -1620,7 +1656,7 @@ impl Submitter {
             .get(reqwest::header::RETRY_AFTER)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.trim().parse::<i64>().ok());
-        let body: Value = response.json().await.unwrap_or_default();
+        let body: Value = capped_error_json(response).await;
         Err(server_error(
             status.as_u16(),
             retry_after,
@@ -3434,7 +3470,7 @@ mod tests {
         assert!(noted[1].confirmation_owner_only);
     }
 
-    async fn send_owner_flag(client: &Submitter) -> bool {
+    async fn send_owner_flags(client: &Submitter) -> (bool, bool) {
         let (noted, note) = notes(None);
         let sent = client
             .send_noting(
@@ -3447,10 +3483,23 @@ mod tests {
         let noted = noted.lock().unwrap().clone();
         assert_eq!(noted.len(), 2, "{noted:?}");
         assert_eq!(
-            noted[0].confirmation_owner_only,
-            noted[1].confirmation_owner_only
+            (
+                noted[0].confirmation_owner_only,
+                noted[0].confirmation_owner_unknown
+            ),
+            (
+                noted[1].confirmation_owner_only,
+                noted[1].confirmation_owner_unknown
+            )
         );
-        noted[0].confirmation_owner_only
+        (
+            noted[0].confirmation_owner_only,
+            noted[0].confirmation_owner_unknown,
+        )
+    }
+
+    async fn send_owner_flag(client: &Submitter) -> bool {
+        send_owner_flags(client).await.0
     }
 
     #[tokio::test]
@@ -3499,7 +3548,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_failed_account_tin_list_read_is_not_an_owner_only_confirmation_send() {
+    async fn a_failed_account_tin_list_read_leaves_the_owner_standing_unknown() {
         let (host, _listener) = bir_host();
         let (client, _seen, _) = filing_to_with_tins(
             &[&host],
@@ -3511,7 +3560,7 @@ mod tests {
             relay_to(&host),
             Answer::hang_up(),
         );
-        assert!(!send_owner_flag(&client).await);
+        assert_eq!(send_owner_flags(&client).await, (false, true));
     }
 
     #[tokio::test]
@@ -3534,6 +3583,7 @@ mod tests {
                 opening: false,
                 noted_at: noted[0].noted_at,
                 confirmation_owner_only: false,
+                confirmation_owner_unknown: false,
             }
         );
         assert_eq!(
@@ -3650,6 +3700,7 @@ mod tests {
             opening,
             noted_at: Utc::now(),
             confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         }
     }
 
@@ -3885,6 +3936,7 @@ mod tests {
             opening: true,
             noted_at: Utc::now(),
             confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         };
         assert!(matches!(client.settle(&pending).await, Settled::NotYet));
     }
@@ -3920,6 +3972,7 @@ mod tests {
             opening: true,
             noted_at: Utc::now(),
             confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         };
         assert!(matches!(client.settle(&pending).await, Settled::SignedOut));
     }
@@ -3934,6 +3987,7 @@ mod tests {
             opening: true,
             noted_at: DateTime::from_timestamp(1_800_000_000, 0).unwrap(),
             confirmation_owner_only: false,
+            confirmation_owner_unknown: false,
         };
         let json = serde_json::to_string(&record).unwrap();
         assert_eq!(
