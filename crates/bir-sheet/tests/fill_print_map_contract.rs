@@ -240,22 +240,50 @@ fn strip_text(cell: &bir_sheet::FilledCell) -> String {
 }
 
 #[test]
-fn multiline_input_uses_the_browsers_effective_pitch_and_centre_anchor() {
-    let filled = bir_sheet_test_fixtures::filled_print_map_sample("2200m-2018", "2200M-03142025")
-        .expect("2200M fixture fills");
-    let cell = filled_cell(&filled, "p2c197").expect("2200M description cell");
-    let run = cell
-        .runs
-        .iter()
-        .find(|run| run.text.text.contains('\n'))
-        .expect("two-line description run");
+fn multiline_input_uses_webkit_whole_css_pixel_pitch_and_centre_anchor() {
+    for (slug, sample, cell_id, text, pitch) in [
+        (
+            "0605-1999",
+            "0605-12312025090203",
+            "p1c33",
+            "SAMPLE CONSULTING\nSERVICES",
+            9.0,
+        ),
+        (
+            "2000-dst-2018",
+            "2000-062025",
+            "p2c31",
+            "P1.5/200 * 90/365\nDAYS",
+            9.0,
+        ),
+        (
+            "2200m-2018",
+            "2200M-03142025",
+            "p2c197",
+            "SAND AND\nGRAVEL",
+            8.25,
+        ),
+    ] {
+        let filled =
+            bir_sheet_test_fixtures::filled_print_map_sample(slug, sample).expect("fixture fills");
+        let cell = filled_cell(&filled, cell_id).expect("multiline cell");
+        let run = cell
+            .runs
+            .iter()
+            .find(|run| run.text.text.contains('\n'))
+            .expect("two-line run");
 
-    assert_eq!(run.text.text, "SAND AND\nGRAVEL");
-    assert_eq!(run.text.line_height, run.text.size);
-    assert!(
-        (run.text.anchor_y - (run.text.y + run.text.h / 2.0)).abs() < 0.001,
-        "multiline block is centred in its input content box"
-    );
+        assert_eq!(run.text.text, text, "{slug}");
+        assert!(
+            (run.text.line_height - pitch).abs() < 0.001,
+            "{slug} pitch {} != {pitch}",
+            run.text.line_height
+        );
+        assert!(
+            (run.text.anchor_y - (run.text.y + run.text.h / 2.0)).abs() < 0.001,
+            "{slug} multiline block is centred in its input content box"
+        );
+    }
 }
 
 #[test]

@@ -4380,11 +4380,15 @@ pub(crate) fn html_font_size(size: f64) -> f64 {
 }
 
 /// The effective pitch of a browser-rendered multiline form-control value.
-/// Print HTML writes `line-height: 1.04`, but measured browser output uses a
-/// pitch indistinguishable from the font's em size at these small print sizes.
+/// Print HTML writes `line-height: 1.04`. WebKit's painted pitch matches the
+/// resulting fractional CSS-pixel line box floored to a whole CSS pixel: at
+/// the oracle sizes this is 12 px for 8.73 pt and 8.67 pt type, but 11 px for
+/// 8.55 pt.
 /// The fitting budget stays conservative; painting uses the effective pitch.
 pub(crate) fn multiline_input_pitch(size: f64) -> f64 {
-    size
+    const CSS_PX_PT: f64 = 0.75;
+    let css_px = (size * 1.04 / CSS_PX_PT + 1e-9).floor();
+    css_px.max(1.0) * CSS_PX_PT
 }
 
 fn negative_sign(style: NegativeStyle, body: &str) -> String {
