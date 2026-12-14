@@ -17435,6 +17435,98 @@ mod tests {
         assert_eq!(cell_text("p2c24"), "00", "zero-default centavos comb");
     }
 
+    fn zero_padded_amount(value: &str) -> bool {
+        let trimmed = value.trim();
+        !trimmed.is_empty()
+            && trimmed
+                .chars()
+                .all(|ch| ch.is_ascii_digit() || matches!(ch, ',' | '.' | '-' | '(' | ')'))
+            && trimmed.chars().any(|ch| ch.is_ascii_digit())
+            && trimmed
+                .chars()
+                .filter(|ch| ch.is_ascii_digit())
+                .all(|ch| ch == '0')
+    }
+
+    fn zero_amount_derived_key(key: &str, value: &str) -> bool {
+        zero_padded_amount(value)
+            && (key.starts_with("derived:amount:")
+                || key == "derived:aggregate"
+                || key.starts_with("derived:tp_p")
+                || key.starts_with("derived:sp_p"))
+    }
+
+    fn rendered_zero_amount(text: &str) -> bool {
+        let condensed: String = text.chars().filter(|ch| !ch.is_whitespace()).collect();
+        zero_padded_amount(&condensed)
+    }
+
+    /// Blank annual prints keep the two different historical amount-zero
+    /// contracts: 1701MS and 1702EX derive printable zero amounts themselves,
+    /// while 1700 and 1701A deliberately suppress zero derived amounts.
+    #[test]
+    fn blank_print_state_preserves_derived_zero_amount_contracts() {
+        let codes = ["1701MS", "1702EX", "1700", "1701A"];
+        setup_taxpayer_filing(&codes);
+        for (code, expected_zero_boxes) in [("1701MS", 54), ("1702EX", 52), ("1700", 0), ("1701A", 0)] {
+            let opened = open_for(TIN, code, 2026, 1);
+            let printed = call(
+                "screen_form_print",
+                vec![code.into(), json(opened["draft"].clone())],
+            )
+            .unwrap();
+            let state = print_state_from(&printed);
+            let zero_keys: Vec<String> = state
+                .print_map()
+                .iter()
+                .filter(|(key, value)| zero_amount_derived_key(key, value))
+                .map(|(key, _)| key.clone())
+                .collect();
+            assert_eq!(
+                zero_keys.len(),
+                expected_zero_boxes,
+                "{code}: zero amount keys in the print map: {zero_keys:?}"
+            );
+
+            let sheet = bir_sheet::embedded_sheet(state.slug()).expect("committed sheet");
+            let targets: Vec<(String, String)> = sheet
+                .writer_cells
+                .joins
+                .iter()
+                .filter(|join| zero_keys.iter().any(|key| key == &join.writer_key))
+                .flat_map(|join| {
+                    join.html_ids
+                        .iter()
+                        .map(|cell_id| (join.writer_key.clone(), cell_id.clone()))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            assert_eq!(
+                targets.len(),
+                expected_zero_boxes,
+                "{code}: every zero amount key has exactly its printed target"
+            );
+            let filled = bir_sheet::filled_for(&state).expect("filled blank print");
+            for (writer_key, cell_id) in &targets {
+                let text = filled
+                    .papers
+                    .iter()
+                    .flat_map(|paper| paper.pages.iter())
+                    .flat_map(|page| page.cells.iter())
+                    .find(|cell| &cell.cell.id == cell_id)
+                    .unwrap_or_else(|| panic!("{code}: {cell_id} exists"))
+                    .runs
+                    .iter()
+                    .map(|run| run.text.text.as_str())
+                    .collect::<String>();
+                assert!(
+                    rendered_zero_amount(&text),
+                    "{code}: {writer_key} renders a zero amount in {cell_id}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn a_test_send_print_preview_is_marked_from_the_opened_fact() {
         setup_taxpayer_filing(&["1601C"]);
