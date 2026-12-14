@@ -7,7 +7,7 @@ import { canvasFamily, computeHit, layoutFieldLines, layoutWordSpacedRuns } from
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
 
-// The cells' form-page positions (the page's affine is identity, the sheet is its own size).
+// The cells' form-page positions (already laid out into paper points by the Rust side).
 function sheet(): SheetOpsPage {
   const cell = (id: string, writerKey: string, x: number, y: number, w: number, h: number) => ({ id, writerKey, x, y, w, h });
   return {
@@ -212,7 +212,7 @@ test("layoutFieldLines drops lines completely outside the clipped box when a val
 });
 
 test("layoutFieldLines binary-searches wrap breaks so a 200-char line uses under 40 measure calls", () => {
-  // Type-level check pinning SheetOp's generated camelCase fields from Rust's SheetOp (line_height, wrap).
+  // Type-level check pinning SheetOp's generated camelCase fields from Rust's text operation (line_height, wrap).
   const textProps: Pick<SheetOp, "lineHeight" | "wrap"> = { lineHeight: 9.36, wrap: true };
   expect(textProps.lineHeight).toBe(9.36);
   expect(textProps.wrap).toBe(true);

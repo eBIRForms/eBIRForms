@@ -1,7 +1,7 @@
 // The preview window's toolbar (PreviewWindow) over a made-up preview, with buttons that only record their calls
-// (PreviewDemo.tsx): the summary, Print and Save as PDF, busy and failure notes, the zoom choice, and what shows the
-// sheet (the canvases, the pictures or the web view: one of them, decided once). At a desktop window's
-// size and at the least width the window allows (560); a phone has no preview window (print.test.tsx).
+// (PreviewDemo.tsx): the summary, Print and Save as PDF, busy and failure notes, the zoom choice, and the committed
+// PageOps canvases (the only sheet drawing path). At a desktop window's size and at the least width the window
+// allows (560); a phone has no preview window (print.test.tsx).
 import { expect, open, test } from "nsh/test";
 
 const DEMO = "./PreviewDemo.tsx";
@@ -87,9 +87,9 @@ test("the zoom buttons step by 5%, and 100% and Fit width reset", async () => {
   expect(app.shows("id:print-sheet")).toBe(true);
 });
 
-test("Fit width says the percent that shows, and the steps start from it: the web view's page fits its own sheets", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "other-web" } } });
-  await app.waitFor("id:print-sheet");
+test("Fit width says the percent that shows, and the steps start from it", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  await app.waitFor("id:print-sheet-1");
   /** Opens the info popover, reads the line, and closes it again with its trigger. */
   const showing = async (line: string) => {
     await app.press("id:print-info");
@@ -97,115 +97,64 @@ test("Fit width says the percent that shows, and the steps start from it: the we
     await app.press("id:print-info");
     await app.waitUntil(() => !app.shows("id:print-info-zoom"));
   };
-  // The page fits an A4 sheet (793.7 wide) into its own width less 48: 892 / 793.7, not the 100% the toolbar took it for.
-  await showing("Showing at 112%");
-  // So a step moves 5% from what shows: up to the next 5 over, down to the next 5 under.
+  // The canvases fit an A4 sheet (793.7 wide) into the window less the 16 point desk on each side: 908 / 793.7.
+  await showing("Showing at 114%");
+  // A step moves 5% from what shows: up to the next 5 over, down to the next 5 under.
   await app.press("id:print-zoom-in");
   await showing("Showing at 115%");
   await app.press("id:print-zoom-fit");
   await app.press("id:print-zoom-out");
   await showing("Showing at 110%");
   await app.press("id:print-zoom-fit");
-  await showing("Showing at 112%");
-
-  // The canvases fit their sheets with a 16 point desk each side: 908 / 793.7.
-  const canvases = await open(DEMO, { width: 940, height: 900, platform: "macos" });
-  await canvases.waitFor("id:print-sheet-1");
-  await canvases.press("id:print-info");
-  await canvases.waitFor("text:Showing at 114%");
+  await showing("Showing at 114%");
 });
 
-test("the canvas path mounts the sheet's canvases; without sheetDoc the web view shows", async () => {
+test("the canvas path mounts the sheet's canvases", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-sheet-1");
-  const web = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "webview" } } });
-  await web.waitFor("id:print-window");
-  await web.waitFor("id:print-sheet");
 });
 
-test("a form the canvases draw is asked as a document only, and its page load is counted once", async () => {
+test("the preview asks for PageOps at every revision, and its first page load is counted once", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-sheet-1");
   expect(app.shows("id:print-form-guide")).toBe(true);
-  expect(app.texts()).toContain("asked: doc");
+  expect(app.texts()).toContain("asked: ops");
   expect(app.texts()).toContain("page loads: 1");
-  // A newer document is parsed for the canvases again, and is no new page load.
   await app.press("id:pd-revise");
-  await app.waitFor("text:asked: doc, doc");
+  await app.waitFor("text:asked: ops, ops");
   expect(app.texts()).toContain("page loads: 1");
 });
 
-test("Windows and Linux, where the pictures exist too: the canvases' form asks for no picture and counts one page load", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "windows", host: { params: { mode: "pictures" } } });
+test("Windows and Linux use the same PageOps canvas transport", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "windows" });
   await app.waitFor("id:print-sheet-1");
   expect(app.shows("id:print-form-guide")).toBe(true);
-  expect(app.texts()).toContain("asked: doc");
+  expect(app.texts()).toContain("asked: ops");
   expect(app.texts()).toContain("page loads: 1");
   await app.press("id:pd-revise");
-  await app.waitFor("text:asked: doc, doc");
+  await app.waitFor("text:asked: ops, ops");
   expect(app.texts()).toContain("page loads: 1");
 });
 
-test("a form the canvases do not draw keeps the pictures: its document is asked once, the pictures at every revision", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "windows", host: { params: { mode: "other" } } });
-  await app.waitFor("id:print-sheet-1");
-  // The pictures show it, as before the canvases: no Form guide, one page load.
-  expect(app.shows("id:print-form-guide")).toBe(false);
-  expect(app.texts()).toContain("asked: doc, sheets");
-  expect(app.texts()).toContain("page loads: 1");
-  await app.press("id:pd-revise");
-  await app.waitFor("text:asked: doc, sheets, sheets");
-  expect(app.texts()).toContain("page loads: 1");
-});
-
-test("a form the canvases do not draw keeps the web view's page where there are no pictures; its document is asked once", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "other-web" } } });
-  await app.waitFor("id:print-sheet");
-  expect(app.shows("id:print-sheet-1")).toBe(false);
-  expect(app.shows("id:print-form-guide")).toBe(false);
-  await app.press("id:pd-revise");
-  await app.waitFor("text:revision: 2");
-  expect(app.texts()).toContain("asked: doc");
-});
-
-test("a document for the canvases that fails leaves the sheet to the web view, with no failure note", async () => {
+test("a failed first PageOps answer says why and mounts no canvas", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "no-doc" } } });
-  await app.waitFor("id:print-sheet");
+  await app.waitFor("text:The sheet did not load: The preview is closed.");
   expect(app.shows("id:print-sheet-1")).toBe(false);
   expect(app.shows("id:print-form-guide")).toBe(false);
-  expect(app.texts()).toContain("asked: doc");
-  expect(app.texts().some((t) => t.startsWith("The sheet did not load"))).toBe(false);
+  expect(app.texts()).toContain("asked: ops");
+  expect(app.texts()).toContain("page loads: 0");
 });
 
-test("a document the canvases cannot draw whole hands the preview to the web view, from the document as it is then", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "words" } } });
+test("a failed revision clears the prior sheet instead of leaving it current", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "fail-revision" } } });
   await app.waitFor("id:print-sheet-1");
-  expect(app.shows("id:print-form-guide")).toBe(true);
-  expect(app.texts()).toContain("asked: doc");
-  // The newer document comes with no sheets (it holds words that are no caption and no field): the canvases and
-  // their Form guide go, and the web view shows the page, read from the Rust side as it is now.
+  expect(app.texts()).toContain("asked: ops");
   await app.press("id:pd-revise");
-  await app.waitFor("text:asked: doc, doc, page");
+  await app.waitFor("text:The sheet did not load: The preview is closed.");
   await app.waitUntil(() => !app.shows("id:print-sheet-1"));
-  expect(app.shows("id:print-sheet")).toBe(true);
-  expect(app.shows("id:print-form-guide")).toBe(false);
-  // From here on the page follows by its scripts, as for any form the canvases do not draw: no more questions.
-  await app.press("id:pd-revise");
-  await app.waitFor("text:revision: 3");
-  expect(app.texts()).toContain("asked: doc, doc, page");
-});
-
-test("Windows and Linux: a document the canvases cannot draw whole hands the preview to the pictures", async () => {
-  const app = await open(DEMO, { width: 940, height: 900, platform: "windows", host: { params: { mode: "words-pictures" } } });
-  await app.waitFor("id:print-sheet-1");
-  expect(app.shows("id:print-form-guide")).toBe(true);
-  await app.press("id:pd-revise");
-  await app.waitFor("text:asked: doc, doc, sheets");
-  await app.waitUntil(() => !app.shows("id:print-form-guide"));
-  await app.waitFor("id:print-sheet-1");
-  // The pictures follow every revision from here on, and the document is asked no more.
-  await app.press("id:pd-revise");
-  await app.waitFor("text:asked: doc, doc, sheets, sheets");
+  expect(app.texts()).toContain("asked: ops, ops");
+  expect(app.texts()).toContain("revision: 2");
+  expect(app.texts()).toContain("page loads: 1");
 });
 
 test("desktop: the Form guide switch is there, off by default, and presses on", async () => {
