@@ -193,6 +193,75 @@ def token_boundaries(segment, start, length, needle):
     return True
 
 
+def contiguous_punctuation_before(segment, start):
+    chars = segment["chars"]
+    punctuation = []
+    index = start - 1
+    while index >= 0 and not chars[index]["c"].isalnum():
+        punctuation.insert(0, chars[index]["c"])
+        index -= 1
+    return "".join(punctuation)
+
+
+def contiguous_punctuation_after(segment, end):
+    chars = segment["chars"]
+    punctuation = []
+    index = end
+    while index < len(chars) and not chars[index]["c"].isalnum():
+        punctuation.append(chars[index]["c"])
+        index += 1
+    return "".join(punctuation), index
+
+
+def zero_decimal_suffix(segment, index):
+    chars = segment["chars"]
+    digits = []
+    while index < len(chars) and chars[index]["c"].isdigit():
+        digits.append(chars[index]["c"])
+        index += 1
+    return bool(digits) and all(char == "0" for char in digits)
+
+
+def direct_trailing_context(segment, end, numeric_needle):
+    trailing, after_index = contiguous_punctuation_after(segment, end)
+    significant_trailing = significant_punctuation(trailing, "trailing")
+    if significant_trailing == "." and zero_decimal_suffix(segment, after_index):
+        return ""
+    if significant_trailing and all(char in ".," for char in significant_trailing):
+        if not numeric_needle:
+            return ""
+        if after_index < len(segment["chars"]) and segment["chars"][after_index]["c"].isdigit():
+            return ""
+    return significant_trailing
+
+
+def direct_match_context(segment, start, length, needle):
+    """Return the visible context that decides whether a direct hit is the same token.
+
+    Split amount fields legitimately print next to decimal or grouping marks, so
+    punctuation cannot be rejected at extraction time; equal contexts may pair,
+    while an added percent sign or a touching alphanumeric suffix cannot.
+    """
+    end = start + length
+    leading = significant_punctuation(contiguous_punctuation_before(segment, start), "leading")
+    numeric_needle = numericish(needle)
+    if leading and all(char in ".," for char in leading):
+        before_index = start - len(leading) - 1
+        if not numeric_needle:
+            leading = ""
+        elif before_index >= 0 and segment["chars"][before_index]["c"].isdigit():
+            leading = ""
+    suffix = ""
+    if end < len(segment["chars"]) and segment["chars"][end]["c"].isalnum():
+        if geometric_continuation(segment, end, start, end, before=False):
+            suffix = segment["chars"][end]["c"]
+    return (
+        leading,
+        direct_trailing_context(segment, end, numeric_needle),
+        suffix,
+    )
+
+
 def search_segments(candidates, needle):
     found = []
     for segment in candidates:
@@ -203,7 +272,9 @@ def search_segments(candidates, needle):
             if index < 0:
                 break
             if token_boundaries(segment, index, len(needle), needle):
-                found.append(occurrence(segment, index, len(needle)))
+                item = occurrence(segment, index, len(needle))
+                item["direct_context"] = direct_match_context(segment, index, len(needle), needle)
+                found.append(item)
             start = index + 1
     return found
 
@@ -378,9 +449,10 @@ def printed_form_token(segment, start, length, needle, original_needle=None):
     _, _, _, after_punctuation = candidate_punctuation(segment, start, length)
     if not punctuation_compatible(segment, start, length, original_needle):
         return False
-    if any(char.isalpha() for char in original_needle) and not alphanumeric_end_boundary(
-        segment, start, length, after_punctuation
-    ):
+    alphabetic_continuation = end < len(chars) and chars[end]["c"].isalpha()
+    if (
+        any(char.isalpha() for char in original_needle) or alphabetic_continuation
+    ) and not alphanumeric_end_boundary(segment, start, length, after_punctuation):
         return False
     if token_boundaries(segment, start, length, needle):
         return True
@@ -676,6 +748,10 @@ def greedy_position_matches(oracle, native):
     candidates = []
     for oracle_index, left in enumerate(oracle):
         for native_index, right in enumerate(native):
+            if left.get("direct_context", ("", "", "")) != right.get(
+                "direct_context", ("", "", "")
+            ):
+                continue
             pair = pair_metrics(left, right)
             candidates.append(
                 (

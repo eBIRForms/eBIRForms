@@ -147,7 +147,7 @@ class CompareValuesTest(unittest.TestCase):
             )
 
         self.assertEqual(report["rows"][0]["status"], "missing")
-        self.assertEqual(report["rows"][0]["native_occurrences"], 0)
+        self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
 
     def test_decimal_point_is_significant_in_a_numeric_printed_form(self):
         self.assert_wrong_printed_form_is_missing("1.00", "100")
@@ -166,6 +166,18 @@ class CompareValuesTest(unittest.TestCase):
 
     def test_a_numeric_sign_is_significant_in_a_printed_form(self):
         self.assert_wrong_printed_form_is_missing("-100", "100")
+
+    def test_direct_numeric_match_rejects_a_trailing_percent(self):
+        self.assert_wrong_printed_form_is_missing("100", "100%")
+
+    def test_direct_numeric_match_rejects_a_trailing_letter(self):
+        self.assert_wrong_printed_form_is_missing("100", "100x")
+
+    def test_direct_mixed_match_rejects_a_trailing_percent(self):
+        self.assert_wrong_printed_form_is_missing("6/10 OF 1", "6/10 OF 1%")
+
+    def test_direct_alphanumeric_match_rejects_a_trailing_percent(self):
+        self.assert_wrong_printed_form_is_missing("ABC", "ABC%")
 
     def test_decimal_point_ends_an_integer_amount_token(self):
         with tempfile.TemporaryDirectory() as temporary:
