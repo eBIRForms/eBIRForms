@@ -49,6 +49,8 @@ MACHINERY_TESTS = {
     ("crates/bir-core/src/transport.rs", "isolated_sftp_env_async"),
     ("nsh/src/door.rs", "dev_env"),
     ("nsh/src/guards.rs", "sending_env"),
+    ("nsh/src/print.rs", "windows_makes_the_pdf_one_a4_page_per_sheet"),
+    ("nsh/src/print.rs", "a_failed_print_or_save_is_written_to_the_log_and_a_cancel_is_not"),
     ("crates/bir-app-api/src/owner_lock_module.rs", "verify_email_code_for_reset"),
     ("crates/bir-app-api/src/agent/headless.rs", "the_multi_account_matrix_two_and_three_accounts"),
     ("crates/bir-app-api/src/agent/headless.rs", "serve_startup_errors_reach_the_log_and_the_wait_survives_a_held_port"),
