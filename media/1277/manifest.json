@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "kind": "windows-print-ui-proof",
+  "pr": 1277,
+  "created_at_utc": "2026-12-14T09:48:54Z",
+  "head": "6c426bdda35b6bc74d9224be43292a9adfe98cee",
+  "recipes": [
+    "sign-in-mock-fresh",
+    "setup-start",
+    "print-dialog-open",
+    "print-ui-proof-windows"
+  ],
+  "sample": {
+    "form": "2551Q",
+    "tin": "12345678800000",
+    "name": "E2E PRINT DIALOG TAXPAYER",
+    "address": "1 TEST ST",
+    "zip": "1000",
+    "rdo": "040",
+    "year": "2026",
+    "synthetic": true
+  },
+  "result": "4/4 recipes passed",
+  "environment": {
+    "mock_accounts": true,
+    "BUWIZ_NO_KEYCHAIN": "1",
+    "EBIR_TEST_ENV": "1",
+    "BIR_SFTP_DRY_RUN": "1",
+    "BIR_AUTH_BYPASS": "0 (required by the mock-account runner)",
+    "BIR_SFTP_LIVE": "unset"
+  },
+  "virtual_printers": [
+    "Microsoft Print to PDF",
+    "Microsoft XPS Document Writer"
+  ],
+  "output_pdf": {
+    "file": "media/1277/proof1277-save.pdf",
+    "bytes": 73134,
+    "sha256": "59fc8a55561edbf3320e071aa7d1c2772ab56818107bb59e81a4f311559aa9ec"
+  },
+  "notes": [
+    "The native Print dialog was cancelled; nothing was printed.",
+    "The included PDF is the Save as PDF output from the synthetic filled 2551Q preview.",
+    "gpui-agent drove semantic in-app targets; exact UI Automation controls were used only for the native Windows Print and Save dialogs."
+  ],
+  "files": [
+    {
+      "path": "media/1277/proof1277-preview.png",
+      "bytes": 334919,
+      "sha256": "e6ffb48d212196e90e51ea416358e536f086d4715d30a638665593eb7892d468"
+    },
+    {
+      "path": "media/1277/proof1277-print-dialog.png",
+      "bytes": 746793,
+      "sha256": "ded54e84eb9ac298b0da89f96c0d4349bad65565f48f2f702316efd8e4f36927"
+    },
+    {
+      "path": "media/1277/proof1277-after-cancel.png",
+      "bytes": 336567,
+      "sha256": "e775ae64d8f93ae0fbb57c11386af6bba7cd3e90312957cd30c2dc43180ccfa1"
+    },
+    {
+      "path": "media/1277/proof1277-save-dialog.png",
+      "bytes": 659852,
+      "sha256": "208ec26fcee77fdbb53c95fcf41ceb521b359a6dbfdccb4b9369b0d0aa091d05"
+    },
+    {
+      "path": "media/1277/proof1277-after-save.png",
+      "bytes": 338474,
+      "sha256": "2eb2b74451c8691e6a900f402e3aee6887d72d1e6158aa70a3147aa22d34092b"
+    },
+    {
+      "path": "media/1277/proof1277-windows-print-ui-proof.mp4",
+      "bytes": 761256,
+      "sha256": "79e3bace44d0ac6882fbcf871c746179b6daf99f7e48eb140bb12bcb4212b37d"
+    },
+    {
+      "path": "media/1277/proof1277-save.pdf",
+      "bytes": 73134,
+      "sha256": "59fc8a55561edbf3320e071aa7d1c2772ab56818107bb59e81a4f311559aa9ec"
+    }
+  ]
+}
