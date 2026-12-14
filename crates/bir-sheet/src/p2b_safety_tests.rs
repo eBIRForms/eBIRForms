@@ -247,26 +247,12 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
                     continue;
                 }
             };
-        // Until fill_sheet emits entries at truncation time, the HTML oracle is
-        // the source of the expected entries in this oracle-comparison test.
-        // Production continuation consumes caller-supplied entries and never
-        // reverse-infers them from rendered text.
-        let truncated_entries = bir_print::continuation::collect_truncated_entries(
-            slug,
-            &oracle_doc.html,
-            &oracle_report,
-        )
-        .into_iter()
-        .map(|entry| crate::continuation::TruncatedEntry {
-            writer_key: String::new(),
-            page_number: entry.page_number,
-            label: entry.label,
-            original_text: entry.full_text.clone(),
-            rendered_text: entry.full_text,
-            kind: crate::continuation::TruncationKind::Truncated,
-            font_size_pt: 0.0,
-        })
-        .collect::<Vec<_>>();
+        // Truncated entries are emitted by the fill at fit time in the integrated
+        // lanes. This row-overflow oracle test must not reverse-infer a second
+        // source of truth from rendered HTML, so it exercises continuation with
+        // an empty emitted-entry list; dedicated continuation tests cover the
+        // emitted-entry rendering contract.
+        let truncated_entries = Vec::new();
         let strips = match crate::band_continuation::continuation_flow_strips_for_report(
             &data,
             &fields,

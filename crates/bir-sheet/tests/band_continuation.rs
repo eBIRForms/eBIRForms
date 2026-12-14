@@ -102,6 +102,13 @@ fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
         cell.cell.inputs[0].style.size,
         run.text.size
     );
+    let measured_width = arimo_width_pt(&run.text.text, run.text.size)
+        + run.text.letter_spacing * run.text.text.chars().count() as f64;
+    assert!(
+        measured_width <= run.text.w + 0.02,
+        "measured width {measured_width} exceeds the emitted clip width {}",
+        run.text.w
+    );
     for (cell_fragment, expected) in [
         ("p2c115", TextAlign::Right),
         ("p2c116", TextAlign::Right),
@@ -636,4 +643,33 @@ fn band_plain_text_uses_writer_fit_and_ellipsis_truncation() {
     let run = cell.runs.first().expect("location text run");
     assert!(run.text.text.ends_with("..."), "{}", run.text.text);
     assert!(run.text.x + run.text.w <= cell.cell.x + cell.cell.w + 0.02);
+    let entry = output
+        .truncated_entries
+        .iter()
+        .find(|entry| entry.writer_key == "frm1801v2018:sched1Loc_3")
+        .expect("band fit emits the truncated location at fit time");
+    assert_eq!(entry.kind, TruncationKind::Truncated);
+    assert_eq!(
+        entry.original_text,
+        "EXTREMELY LONG LOCATION DESCRIPTION THAT CANNOT FIT THE OFFICIAL BAND CELL"
+    );
+    assert_eq!(entry.rendered_text, run.text.text);
+    assert!(entry.prints_on_additional_sheet());
+    assert!(entry.label.contains("row 3"), "{}", entry.label);
+
+    let strips =
+        continuation_flow_strips_for_report(&data, &fields, &report, &[], 612.0, 936.0).unwrap();
+    let plain_text = strips
+        .iter()
+        .filter(|strip| strip.kind == FlowStripKind::Continuation)
+        .flat_map(|strip| strip.cells.iter())
+        .flat_map(|cell| cell.runs.iter())
+        .map(|run| run.text.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        plain_text
+            .contains("EXTREMELY LONG LOCATION DESCRIPTION THAT CANNOT FIT THE OFFICIAL BAND CELL"),
+        "the additional sheet carries the full location"
+    );
 }

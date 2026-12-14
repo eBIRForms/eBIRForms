@@ -38,6 +38,10 @@ const SECTION_GAP_PT: f64 = 10.0;
 pub struct BandContinuationOutput {
     pub strips: Vec<FlowStrip>,
     pub fallback_schedules: Vec<OverflowSchedule>,
+    /// Fit-time entries emitted while filling these band pages. They are a
+    /// producer alongside the base fill's entries, never reverse-inferred
+    /// from rendered output.
+    pub truncated_entries: Vec<crate::continuation::TruncatedEntry>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -867,6 +871,7 @@ fn input_text_data(
         line_height: style.line_height,
         wrap: style.wrap,
         clip: true,
+        font_fallback: false,
     }
 }
 
@@ -904,6 +909,30 @@ impl fmt::Debug for PlainTextFit {
             .field("text", &crate::model::RedactedText(&self.text))
             .field("font_size_pt", &self.font_size_pt)
             .field("two_lines", &self.two_lines)
+            .finish()
+    }
+}
+
+struct CellFitOutcome {
+    original_text: String,
+    rendered_text: String,
+    kind: crate::continuation::TruncationKind,
+    font_size_pt: f64,
+}
+
+impl fmt::Debug for CellFitOutcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CellFitOutcome")
+            .field(
+                "original_text",
+                &crate::model::RedactedText(&self.original_text),
+            )
+            .field(
+                "rendered_text",
+                &crate::model::RedactedText(&self.rendered_text),
+            )
+            .field("kind", &self.kind)
+            .field("font_size_pt", &self.font_size_pt)
             .finish()
     }
 }
@@ -1852,7 +1881,7 @@ fn html_font_size(size: f64) -> f64 {
     (size * 100.0).round() / 100.0
 }
 
-fn filled_cell_formatted(
+fn filled_cell_formatted_with_fit(
     data: &SheetData,
     cell: CellData,
     value: &str,
@@ -1860,8 +1889,9 @@ fn filled_cell_formatted(
     right_align_numeric: bool,
     center_text: bool,
     figure_text: bool,
-) -> FilledCell {
+) -> (FilledCell, Option<CellFitOutcome>) {
     let mut runs = Vec::new();
+    let mut fit_outcome = None;
     if !cell.comb_slots.is_empty() {
         let chars: Vec<String> = value.chars().map(|ch| ch.to_string()).collect();
         let slots = cell.comb_slots.len();
@@ -1890,6 +1920,14 @@ fn filled_cell_formatted(
                 } else {
                     input.style.size
                 };
+                if size + FIT_EPSILON_PT < input.style.size {
+                    fit_outcome = Some(CellFitOutcome {
+                        original_text: value.to_string(),
+                        rendered_text: value.to_string(),
+                        kind: crate::continuation::TruncationKind::Shrunk,
+                        font_size_pt: size,
+                    });
+                }
                 let mut text = input_text_data(&cell, input, value.to_string(), x, y, w, h);
                 text.align = TextAlign::Left;
                 text.size = size;
@@ -1931,20 +1969,11 @@ fn filled_cell_formatted(
         let y = cell.y + input.inset[0];
         let w = (cell.w - input.inset[3] - input.inset[1]).max(0.0);
         let h = (cell.h - input.inset[0] - input.inset[2]).max(0.0);
-        let mut fitting_input = input.clone();
-        if right_align_numeric {
-            fitting_input.inset[1] = (fitting_input.inset[1] - 2.0).max(0.0);
-        }
-        let fit_input = if right_align_numeric {
-            &fitting_input
-        } else {
-            input
-        };
         let fit = fit_plain_text_for_input(
             data,
             cell.w,
             cell.h,
-            fit_input,
+            input,
             value,
             !right_align_numeric,
             figure_text,
@@ -1965,6 +1994,21 @@ fn filled_cell_formatted(
                 input.style.line_height,
             ),
         };
+        if let Some(fit) = &fit {
+            let kind = if fit.text != value && fit.text.contains("...") {
+                crate::continuation::TruncationKind::Truncated
+            } else if fit.two_lines {
+                crate::continuation::TruncationKind::Wrapped
+            } else {
+                crate::continuation::TruncationKind::Shrunk
+            };
+            fit_outcome = Some(CellFitOutcome {
+                original_text: value.to_string(),
+                rendered_text: fit.text.clone(),
+                kind,
+                font_size_pt: fit.font_size_pt,
+            });
+        }
         let mut text = input_text_data(&cell, input, print.to_string(), x, y, w, h);
         text.size = if fit.is_some() {
             html_font_size(raw_size)
@@ -1983,7 +2027,29 @@ fn filled_cell_formatted(
             text,
         });
     }
-    FilledCell { cell, runs }
+    (FilledCell { cell, runs }, fit_outcome)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn filled_cell_formatted(
+    data: &SheetData,
+    cell: CellData,
+    value: &str,
+    right_align_comb: bool,
+    right_align_numeric: bool,
+    center_text: bool,
+    figure_text: bool,
+) -> FilledCell {
+    filled_cell_formatted_with_fit(
+        data,
+        cell,
+        value,
+        right_align_comb,
+        right_align_numeric,
+        center_text,
+        figure_text,
+    )
+    .0
 }
 
 fn split_writer_date(value: &str) -> Option<(String, Option<String>, String)> {
@@ -2253,6 +2319,7 @@ fn identity_caption(id: String, value: String, x: f64, y: f64, w: f64) -> TextDa
         line_height,
         wrap: false,
         clip: false,
+        font_fallback: false,
     }
 }
 
@@ -2370,6 +2437,43 @@ fn copy_header(
 }
 
 #[allow(clippy::too_many_arguments)]
+fn band_entry_label(schedule_heading: &str, row_number: usize, caption: Option<&str>) -> String {
+    let caption = caption.map(str::trim).filter(|caption| !caption.is_empty());
+    match caption {
+        Some(caption) if !schedule_heading.trim().is_empty() => {
+            format!("{schedule_heading}, row {row_number}, {caption}")
+        }
+        Some(caption) => format!("Row {row_number}, {caption}"),
+        None => "Form entry".to_string(),
+    }
+}
+
+fn push_fitted_cell(
+    cells: &mut Vec<FilledCell>,
+    truncated_entries: &mut Vec<crate::continuation::TruncatedEntry>,
+    fitted: (FilledCell, Option<CellFitOutcome>),
+    writer_key: String,
+    page_number: usize,
+    label: String,
+) {
+    let (filled, outcome) = fitted;
+    if let Some(outcome) = outcome
+        && !outcome.original_text.is_empty()
+    {
+        truncated_entries.push(crate::continuation::TruncatedEntry {
+            writer_key,
+            page_number,
+            label,
+            original_text: outcome.original_text,
+            rendered_text: outcome.rendered_text,
+            kind: outcome.kind,
+            font_size_pt: outcome.font_size_pt,
+        });
+    }
+    cells.push(filled);
+}
+
+#[allow(clippy::too_many_arguments)]
 fn emit_band_rows(
     strip: &mut FlowStrip,
     data: &SheetData,
@@ -2381,6 +2485,9 @@ fn emit_band_rows(
     band_index: usize,
     schedule_index: usize,
     continuation_page_index: usize,
+    schedule_heading: &str,
+    page_number: usize,
+    truncated_entries: &mut Vec<crate::continuation::TruncatedEntry>,
 ) -> Result<(), String> {
     let band = matched.band;
     let Some(template_row) = band.rows.get(band.template_row as usize) else {
@@ -2458,6 +2565,29 @@ fn emit_band_rows(
         let mut money_parts_by_col: MoneyPartsByCol = BTreeMap::new();
         let mut date_parts_by_col: DatePartsByCol = BTreeMap::new();
 
+        macro_rules! push_band_cell {
+            ($cell:expr, $value:expr, $right_comb:expr, $right_numeric:expr, $center:expr, $figure:expr, $caption:expr) => {{
+                let entry_writer_key = $cell.writer_key.clone();
+                let fitted = filled_cell_formatted_with_fit(
+                    data,
+                    $cell,
+                    $value,
+                    $right_comb,
+                    $right_numeric,
+                    $center,
+                    $figure,
+                );
+                push_fitted_cell(
+                    &mut strip.cells,
+                    truncated_entries,
+                    fitted,
+                    entry_writer_key,
+                    page_number,
+                    band_entry_label(schedule_heading, row.row_number, $caption),
+                );
+            }};
+        }
+
         for cell_ref in &template_row.cells {
             let Some(source_cell) = page.cells.iter().find(|cell| cell.id == cell_ref.id) else {
                 continue;
@@ -2526,15 +2656,15 @@ fn emit_band_rows(
                             && (is_formatted_money_amount(&print)
                                 || is_formatted_whole_peso_amount(&print)))
                         || is_identifier_cell(writer_key, caption);
-                    strip.cells.push(filled_cell_formatted(
-                        data,
+                    push_band_cell!(
                         cloned,
                         display,
                         false,
                         right_align_numeric,
                         is_rate || center_short_code,
                         figure_text,
-                    ));
+                        caption
+                    );
                 }
                 CellJoinKind::Peso {
                     col_idx,
@@ -2543,9 +2673,15 @@ fn emit_band_rows(
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
                     let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
-                    strip.cells.push(filled_cell_formatted(
-                        data, cloned, &print, true, false, false, false,
-                    ));
+                    push_band_cell!(
+                        cloned,
+                        &print,
+                        true,
+                        false,
+                        false,
+                        false,
+                        columns.get(*col_idx).map(|column| column.heading.as_str())
+                    );
                 }
                 CellJoinKind::Money {
                     col_idx,
@@ -2669,6 +2805,8 @@ fn render_band_schedule_strips(
     sched: &OverflowSchedule,
     schedule_index: usize,
     plan: &ScheduleBandPlan<'_>,
+    first_page_number: usize,
+    truncated_entries: &mut Vec<crate::continuation::TruncatedEntry>,
 ) -> Result<Vec<FlowStrip>, String> {
     let Some((_, page)) = form_pages(data)
         .into_iter()
@@ -2806,6 +2944,9 @@ fn render_band_schedule_strips(
                 band_index,
                 schedule_index,
                 continuation_page_index,
+                &sched.heading,
+                first_page_number + continuation_page_index,
+                truncated_entries,
             )?;
             cursor_y = band_top_y + rows.len() as f64 * matched.band.row_pitch + SECTION_GAP_PT;
         }
@@ -2855,12 +2996,14 @@ pub fn continuation_flow_strips_for_report(
     let fallback_report = OverflowReport {
         schedules: band_output.fallback_schedules,
     };
+    let mut all_truncated_entries = truncated_entries.to_vec();
+    all_truncated_entries.extend(band_output.truncated_entries);
     let mut strips = band_output.strips;
     strips.extend(crate::continuation::plain_continuation_strips(
         data,
         fields,
         &fallback_report,
-        truncated_entries,
+        &all_truncated_entries,
         width,
         height,
     ));
@@ -2876,21 +3019,33 @@ pub fn build_band_continuation_strips(
 ) -> Result<BandContinuationOutput, String> {
     let mut strips = Vec::new();
     let mut fallback_schedules = Vec::new();
+    let mut truncated_entries = Vec::new();
     if report.is_empty() {
         return Ok(BandContinuationOutput {
             strips,
             fallback_schedules,
+            truncated_entries: Vec::new(),
         });
     }
+    let form_page_count = data
+        .papers
+        .iter()
+        .map(|paper| paper.pages.len())
+        .sum::<usize>();
+    let mut next_page_number = form_page_count + 1;
     for (schedule_index, sched) in report.schedules.iter().enumerate() {
         if let Some(plan) = match_schedule_to_bands(data, sched) {
-            strips.extend(render_band_schedule_strips(
+            let produced = render_band_schedule_strips(
                 data,
                 fields,
                 sched,
                 schedule_index,
                 &plan,
-            )?);
+                next_page_number,
+                &mut truncated_entries,
+            )?;
+            next_page_number += produced.len();
+            strips.extend(produced);
         } else {
             fallback_schedules.push(sched.clone());
         }
@@ -2898,5 +3053,6 @@ pub fn build_band_continuation_strips(
     Ok(BandContinuationOutput {
         strips,
         fallback_schedules,
+        truncated_entries,
     })
 }

@@ -617,7 +617,8 @@ fn arimo_width_pt_weight(text: &str, font_size: f64, weight: u16) -> f64 {
 
 /// The width of regular `text` in Arimo at `font_size` points, summed over the
 /// per-character advances.
-pub(crate) fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
+/// Measure regular Arimo advance width in points, excluding letter spacing.
+pub fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
     arimo_width_pt_weight(text, font_size, 400)
 }
 
@@ -2336,6 +2337,7 @@ fn continuation_text(
         line_height: print_line_height(size),
         wrap: true,
         clip: false,
+        font_fallback: false,
     }
 }
 
