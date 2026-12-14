@@ -4730,6 +4730,60 @@ mod print_state_tests {
     }
 
     #[test]
+    fn every_interactive_hit_box_has_a_writer_key_on_all_44_sheets() {
+        for slug in bir_sheet::embedded_slugs() {
+            let input =
+                PrintState::new(slug, 1, BTreeMap::new(), None, false).expect("print state");
+            let filled = filled_sheet_for(&input).expect("filled sheet");
+            let mut expected = Vec::new();
+            for paper in &filled.papers {
+                for page in &paper.pages {
+                    expected.extend(
+                        page.cells
+                            .iter()
+                            .filter(|cell| cell.cell.fillable() && !cell.cell.writer_key.is_empty())
+                            .map(|cell| (cell.cell.id.clone(), cell.cell.writer_key.clone())),
+                    );
+                }
+                for strip in &paper.strips {
+                    expected.extend(
+                        strip
+                            .cells
+                            .iter()
+                            .filter(|cell| cell.cell.fillable() && !cell.cell.writer_key.is_empty())
+                            .map(|cell| (cell.cell.id.clone(), cell.cell.writer_key.clone())),
+                    );
+                }
+            }
+            expected.sort();
+
+            let document = sheet_ops_document_for(&input, slug).expect("canvas operations");
+            let mut actual = document
+                .pages
+                .iter()
+                .flat_map(|page| &page.cells)
+                .map(|cell| (cell.id.clone(), cell.writer_key.clone()))
+                .collect::<Vec<_>>();
+            actual.sort();
+
+            assert!(
+                actual.iter().all(|(_, writer_key)| !writer_key.is_empty()),
+                "{slug}: an interactive hit box has an empty writer key"
+            );
+            assert_eq!(actual, expected, "{slug}: interactive hit boxes");
+            if slug == "1702rt-2018c" {
+                assert!(
+                    actual.iter().any(|(id, writer_key)| {
+                        id == "p1c12" && writer_key == "frm1702RT:rdoPg1I3AmmendYes"
+                    }),
+                    "1702RT amended-yes carries its writer key"
+                );
+            }
+        }
+        assert_eq!(bir_sheet::embedded_slugs().len(), 44);
+    }
+
+    #[test]
     fn a_second_request_reloads_changed_text_in_the_canvas_operations() {
         let folder = tempfile::tempdir().expect("temp");
         let mut state = State::new(folder.path().join("print"));
