@@ -274,6 +274,52 @@ class ProofCaptureSizeTests(unittest.TestCase):
             self.assertIn(str(shot), result["capture_warnings"][0]["warning"])
             self.assertIn("1150x750", result["capture_warnings"][0]["warning"])
 
+    def test_a_passing_recipe_records_a_pathless_missing_capture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "shot.wants", "wait_until home --screenshot\n")
+            receipt = {"ok": True, "steps": [{"id": "s1", "ok": True, "screenshot": {"ok": True}}]}
+            folder = root / "evidence"
+            folder.mkdir()
+            log = E2E.RunLog(root / "run.log", echo=False)
+            result = E2E.finish_recipe(
+                {"name": "shot"}, {"name": "shot"}, recipe, 0, "", "", receipt, None, 0,
+                {"target": "macos", "form_factor": "desktop", "env": {}, "out": root},
+                None, log, folder)
+            self.assertEqual(result["status"], "pass")
+            self.assertEqual(result["capture_warnings"], [
+                {"step": "s1", "capture": None, "warning": "capture is missing"}])
+
+    def test_failing_and_known_gap_recipes_record_capture_warnings(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    Path(args[args.index("--out") + 1]).write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+            def snapshot(self):
+                return {"tree": {"nodes": []}}
+
+        for entry, expected in (({"name": "shot"}, "fail"),
+                                ({"name": "shot", "known_gap": {"desktop": "gap 1"}}, "known gap")):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                recipe = write(root, "shot.wants", "wait_until home --screenshot\nclick missing\n")
+                receipt = {"ok": False, "steps": [
+                    {"id": "s1", "ok": True, "screenshot": {"ok": True}},
+                    {"id": "s2", "ok": False, "error": "missing", "error_code": "host_error"}]}
+                folder = root / "evidence"
+                folder.mkdir()
+                log = E2E.RunLog(root / "run.log", echo=False)
+                result = E2E.finish_recipe(
+                    {"name": "shot"}, entry, recipe, 1, "", "", receipt, None, 0,
+                    {"target": "macos", "form_factor": "desktop", "env": {}, "out": root},
+                    FakeDriver(), log, folder)
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(result["capture_warnings"], [
+                    {"step": "s1", "capture": None, "warning": "capture is missing"}])
+
     def test_a_flagged_capture_with_the_wrong_viewport_pixel_size_is_named(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -387,6 +433,27 @@ class ProofCaptureSizeTests(unittest.TestCase):
             self.assertEqual(len(problems), 1)
             self.assertIn("1440x900", problems[0]["problem"])
 
+    def test_an_explicit_and_flagged_capture_uses_the_in_folder_png(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "print.json", json.dumps({"v": 1, "steps": [
+                {"id": "shot-print", "op": "screenshot", "target": "print-window", "path": "print.png",
+                 "screenshot": True}]}))
+            scratch = root / "scratch.png"
+            evidence = root / "01-recipe" / "001-shot-print.png"
+            evidence.parent.mkdir()
+            self.write_png(scratch, 1, 1)
+            self.write_png(evidence, 1440, 900)
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(scratch)},
+                                  "screenshot": {"path": str(evidence), "ok": True}}]}
+            self.assertEqual(proof_checks.capture_problems(
+                recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}), [])
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(scratch)},
+                                  "screenshot": {"ok": True}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {"BIR_PRINT_PREVIEW_SIZE": "1440x900"})
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0]["problem"], "capture is missing")
+
     def test_a_non_dict_receipt_result_does_not_abort_the_capture_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -421,7 +488,7 @@ class ProofCaptureSizeTests(unittest.TestCase):
             self.assertEqual(len(problems), 1)
             self.assertIn("missing, unreadable, or not a PNG", problems[0]["problem"])
 
-    def test_android_captures_are_skipped(self):
+    def test_android_capture_presence_is_checked_but_size_is_not(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             recipe = write(root, "shot.json", json.dumps({"v": 1, "steps": [
@@ -429,6 +496,15 @@ class ProofCaptureSizeTests(unittest.TestCase):
                 {"id": "shot-main", "op": "wait_until", "target": "home", "screenshot": True}]}))
             shot = root / "001-shot-main.png"
             shot.write_bytes(b"not a png")
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": str(shot)}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {}, target="android")
+            self.assertEqual(len(problems), 1)
+            self.assertIn("unreadable", problems[0]["problem"])
+            receipt = {"steps": [{"id": "shot-main", "screenshot": {"ok": True}}]}
+            problems = proof_checks.capture_problems(recipe, receipt, {}, target="android")
+            self.assertEqual(len(problems), 1)
+            self.assertEqual(problems[0]["problem"], "capture is missing")
+            self.write_png(shot, 1, 1)
             receipt = {"steps": [{"id": "shot-main", "screenshot": {"path": str(shot)}}]}
             self.assertEqual(proof_checks.capture_problems(recipe, receipt, {}, target="android"), [])
 
@@ -2726,6 +2802,15 @@ class AccountsMockTests(unittest.TestCase):
             self.assertIn("cannot run in --accounts test", out.getvalue())
             self.assertIn("0 problem(s)", out.getvalue())
             self.assertNotIn("FAIL", out.getvalue())
+
+    def test_check_in_test_mode_validates_a_planted_mock_suite_as_mock(self):
+        suite = ROOT / "agent-recipes" / "e2e" / "lock-close-reopen-mock.json"
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdout", out):
+            self.assertEqual(E2E.check(str(suite), "missing-gpui-agent", accounts="test"), 0)
+        self.assertIn("cannot run in --accounts test: it needs --accounts mock", out.getvalue())
+        self.assertIn("0 problem(s)", out.getvalue())
+        self.assertNotIn("FAIL", out.getvalue())
 
     def test_check_in_test_mode_still_fails_a_mock_suite_with_a_real_problem(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -5160,6 +5245,7 @@ class RunEntryTests(unittest.TestCase):
                        "allow_send": False, "env": {}}
             result = E2E.run_entry(1, entry, suite, context, None, log, out)
             self.assertEqual(result["status"], "refused")
+            self.assertEqual(result["evidence_folder"], "01-m")
             self.assertIn("plain.wants", result["error"])
 
     def test_a_failed_recipe_reports_its_step_screenshot_and_tree(self):
