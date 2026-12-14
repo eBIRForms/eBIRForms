@@ -11,6 +11,7 @@ members = [
     "crates/bir-rules-codegen",
     "crates/bir-rules-platform",
     "crates/bir-sheet",
+    "crates/bir-sheet-test-fixtures",
     "crates/bir-submit",
 ]
 

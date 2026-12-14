@@ -37,6 +37,8 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
+// macOS and Windows use this legacy sheet parser while their committed-canvas lanes are pending.
+#[allow(dead_code)]
 mod sheetdoc;
 #[cfg(windows)]
 mod sheets;

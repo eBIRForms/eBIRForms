@@ -3,7 +3,7 @@
 // form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
 import { expect, test } from "nsh/test";
-import { canvasFamily, computeHit, layoutFieldLines, spacedTextWidth, wrapLineByWidth } from "./SheetCanvas";
+import { canvasFamily, computeHit, drawPage, layoutFieldLines, spacedTextWidth, wrapLineByWidth } from "./SheetCanvas";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
 
@@ -251,4 +251,79 @@ test("layoutFieldLines binary-searches wrap breaks so a 200-char line uses under
   for (const l of lines) expect(l.text.length * 5).toBeLessThanOrEqual(300);
   expect(lines.map((l) => l.text).join(" ")).toBe(line);
   expect(calls).toBeLessThan(40);
+});
+
+test("the canvas painter places glyphs and clips exactly on the PDF painter's box contract", () => {
+  type Call = [string, ...unknown[]];
+  const calls: Call[] = [];
+  const widths: Record<string, number> = { A: 7, B: 7, C: 7, " ": 3 };
+  const cx = {
+    save: () => calls.push(["save"]),
+    restore: () => calls.push(["restore"]),
+    scale: (x: number, y: number) => calls.push(["scale", x, y]),
+    transform: (...matrix: number[]) => calls.push(["transform", ...matrix]),
+    beginPath: () => calls.push(["beginPath"]),
+    rect: (x: number, y: number, w: number, h: number) => calls.push(["rect", x, y, w, h]),
+    clip: () => calls.push(["clip"]),
+    fillRect: (x: number, y: number, w: number, h: number) => calls.push(["fillRect", x, y, w, h]),
+    fillText: (text: string, x: number, y: number) => calls.push(["fillText", text, x, y]),
+    measureText: (text: string) => ({
+      width: Array.from(text).reduce((sum, ch) => sum + (widths[ch] ?? 1), 0),
+      fontBoundingBoxAscent: 8,
+      fontBoundingBoxDescent: 2,
+    }),
+    font: "",
+    fillStyle: "",
+    textAlign: "",
+    textBaseline: "",
+  };
+  const textOp: SheetOp = {
+    kind: "text",
+    x: 200,
+    y: 20,
+    w: 100,
+    h: 30,
+    fill: "",
+    stroke: "",
+    strokeWidth: 0,
+    fillRule: "",
+    href: "",
+    path: "",
+    matrix: [1, 0, 0, 1, 5, 6],
+    face: "Arimo",
+    size: 10,
+    weight: 400,
+    italic: false,
+    boxX: 10,
+    boxY: 20,
+    anchorY: 50,
+    anchor: 0,
+    align: 0,
+    letterSpacing: 0.5,
+    wordSpacing: 2,
+    lineHeight: 12,
+    wrap: false,
+    clip: true,
+    colour: "#000000",
+    text: "AB C",
+  };
+  drawPage(cx as never, {
+    label: "Page 1 of 1",
+    width: 600,
+    height: 800,
+    ops: [textOp],
+    cells: [],
+  }, { width: 600, height: 800 }, "#ffffff");
+
+  const hasCall = (want: Call) => calls.some((call) => JSON.stringify(call) === JSON.stringify(want));
+  expect(hasCall(["transform", 1, 0, 0, 1, 5, 6])).toBe(true);
+  // The clip rectangle is the carried [box_x, box_y, w, h], not the alignment anchor x/y.
+  expect(hasCall(["rect", 10, 20, 100, 30])).toBe(true);
+  const glyphs = calls.filter((call) => call[0] === "fillText");
+  expect(glyphs).toEqual([
+    ["fillText", "A", 200, 50],
+    ["fillText", "B", 207.5, 50],
+    ["fillText", " ", 215, 50],
+    ["fillText", "C", 220.5, 50],
+  ]);
 });

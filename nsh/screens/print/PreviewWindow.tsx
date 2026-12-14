@@ -70,6 +70,13 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       return "";
     }
   };
+  const readScript = () => {
+    try {
+      return actions.sheetScript?.(props.previewKey) ?? "";
+    } catch {
+      return "";
+    }
+  };
   let asked = 0;
   let askedDoc = 0;
   let drawnRevision = -1;
@@ -194,11 +201,22 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   /** A parsed sheet's shown size: its points are sheet points, the canvas's are window points. */
   const shownSheet = (sheet: { width: number; height: number }) => shown({ width: sheet.width * SHEET_PT, height: sheet.height * SHEET_PT });
 
-  // The Rust side sends a script for every change of the document: the page is never reloaded, so it keeps its scroll.
+  // The Rust side keeps a script for every change of the document: the page is never reloaded, so it keeps its scroll.
   // The newest script is also run when the page finishes loading (a change may have come while it loaded).
   effect(() => {
-    const script = info()?.script;
-    if (view() === "web" && loaded() && script) web.injectJavaScript(script);
+    info()?.revision;
+    if (view() === "web" && loaded()) {
+      const script = readScript();
+      if (script) web.injectJavaScript(script);
+    }
+  });
+
+  // A web fallback starts from the document held in Rust; print events carry no HTML.
+  effect(() => {
+    if (view() === "web" && page() === "") {
+      const current = readPage();
+      if (current) page.set(current);
+    }
   });
 
   // The desk and the size of the sheets: again when the theme, the choice or the window's width changes.
@@ -405,7 +423,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         <WebView
           ref={web}
           testID="print-sheet"
-          html={page() || (info()?.html ?? "")}
+          html={page()}
           scrollable
           style={{ flex: 1 }}
           onLoadStart={() => loaded.set(false)}

@@ -16,6 +16,7 @@ skrifa = "0.42"
 base64 = "0.22"
 vello_cpu = { version = "0.3.0", features = ["multithreading"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
+sha2.workspace = true
 
 [build-dependencies]
 serde.workspace = true
@@ -23,11 +24,12 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+bir-core = { path = "../bir-core", default-features = false }
 bir-print = { path = "../bir-print", default-features = false }
 jsonschema = { version = "=0.26.1", default-features = false }
 lopdf = "0.34"
-sha2.workspace = true
-
+tempfile = "3.27.0"
+bir-sheet-test-fixtures = { path = "../bir-sheet-test-fixtures" }
 [features]
 default = []
 convert = []

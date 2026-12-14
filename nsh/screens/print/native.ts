@@ -28,6 +28,8 @@ export interface PrintActions {
   sheets?(key: string): Promise<SheetImage[]>;
   /** The preview's document as it is now, for a web view that starts after the preview opened. */
   sheetPage?(key: string): string;
+  /** The live-update script the legacy web fallback applies for the current revision. */
+  sheetScript?(key: string): string;
   /** The person pressed Cancel on a wait for `what` ("Print", "Save as PDF"): the app's log gets a line. */
   stoppedWaiting?(what: string): void;
 }
@@ -40,6 +42,7 @@ export const REAL_ACTIONS: PrintActions = {
   sheetOps: (key) => Print.sheetOps(key),
   sheetDoc: (key) => Print.sheetDoc(key),
   sheetPage: (key) => Print.sheetPage(key),
+  sheetScript: (key) => Print.sheetScript(key),
   ...(Print.drawsSheets() ? { sheets: (key: string) => Print.sheets(key) } : {}),
 };
 

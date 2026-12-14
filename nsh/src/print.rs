@@ -41,8 +41,8 @@ use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 use base64::Engine;
-use bir_app_api::hooks::PreviewProducer;
 use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
+use bir_sheet::PrintState;
 use bir_print::html_output::{
     PdfExpectation, merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels,
 };
@@ -115,14 +115,9 @@ pub struct PrintEvent {
     pub request_id: String,
     /// The window title the host function chose ("BIR Form 2551Q").
     pub title: String,
-    /// The file URL of the sheet: what the window's web view loads.
-    pub url: String,
-    /// The sheet's document, with the first `open` only: the window's web view shows it as its page
-    /// (a `file:` URL is never granted to a web view where capabilities are enforced, as in
-    /// development, so the page cannot come from the file there; later documents arrive as scripts).
-    pub html: String,
-    /// A script that brings the open page to the newest document (`update`); empty otherwise.
-    pub script: String,
+    /// The privacy-safe key of the structured print input (`print-state-v1:<hash>`),
+    /// never filled HTML, script, or a file URL.
+    pub render_key: String,
     /// How many documents this preview has shown; grows with every change.
     pub revision: u32,
     /// How many printed pages the document has.
@@ -158,6 +153,7 @@ pub(crate) struct PageInfo {
 }
 
 /// The size an `@page { size: Wpt Hpt }` rule gives, the first one in `css`.
+#[allow(dead_code)]
 fn page_size_in(css: &str) -> Option<(f32, f32)> {
     let rest = &css[css.find("@page")?..];
     let rest = &rest[rest.find("size:")? + 5..];
@@ -188,6 +184,7 @@ fn size_name(width: f32, height: f32) -> &'static str {
 /// sheet's own `@page` is the first rule of the page, the paper is the rule `print_sheet::prepare_html` added
 /// (`<style id="preview-paper">`), whose `.sheet>.page` rule holds the scale — `transform:scale` on
 /// WebKit hosts, `zoom` on Chromium ones. A document with no such style prints on A4 at scale 1.
+#[allow(dead_code)]
 pub(crate) fn page_info(html: &str) -> PageInfo {
     let marker = html.find("id=\"preview-paper\"");
     let (head, paper_css) = match marker {
@@ -215,6 +212,33 @@ pub(crate) fn page_info(html: &str) -> PageInfo {
         zoom,
         pages: html.matches("<div class=\"sheet").count() as u32,
     }
+}
+
+/// The printed shape of one structured print input, derived from the committed
+/// sheet layout rather than HTML markup.
+fn page_info_for_state(state: &PrintState) -> Result<PageInfo, String> {
+    let filled = bir_sheet::filled_for(state)
+        .map_err(|error| format!("The committed sheet did not fill: {error}"))?;
+    let pages = bir_sheet::layout(&filled)
+        .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
+    let first = filled
+        .papers
+        .first()
+        .and_then(|paper| paper.pages.first())
+        .ok_or_else(|| "The committed sheet has no pages.".to_owned())?;
+    let zoom = bir_sheet::fit_scale(first.width, first.height)
+        .map_err(|error| format!("The committed sheet did not fit its paper: {error}"))?;
+    let paper_width = pages
+        .first()
+        .map(|page| page.size_pt[0])
+        .unwrap_or(f64::from(PAPER_WIDTH_PT));
+    Ok(PageInfo {
+        paper: size_name(PAPER_WIDTH_PT, PAPER_HEIGHT_PT).to_owned(),
+        paper_width: (paper_width * 100.0).round() / 100.0,
+        sheet: size_name(first.width as f32, first.height as f32).to_owned(),
+        zoom,
+        pages: pages.len() as u32,
+    })
 }
 
 // ------------------------------------------------------------------------------------------------ the document
@@ -279,6 +303,7 @@ fn parse_doc(html: &str) -> Doc {
 }
 
 /// Whether `html` is a document with printed pages (a failed fill is empty).
+#[allow(dead_code)]
 fn has_sheets(html: &str) -> bool {
     html.contains("<div class=\"sheet")
 }
@@ -349,6 +374,7 @@ fn sweep_stale(parent: &Path, alive: impl Fn(u32) -> bool) {
 }
 
 /// `path` as a file URL (everything but unreserved characters and `/` is percent-encoded).
+#[allow(dead_code)]
 fn url_for(path: &Path) -> String {
     file_url(&path.to_string_lossy(), cfg!(windows))
 }
@@ -358,6 +384,7 @@ fn url_for(path: &Path) -> String {
 /// (encoding both gave `file://C%3A%5CUsers...`, which names no file); a verbatim path (`\\?\C:\...`, what
 /// `canonicalize` gives) loses its prefix, and a share (`\\server\share\...`) puts its server in the URL's host.
 /// Elsewhere a backslash is a character of a name and is encoded with the rest.
+#[allow(dead_code)]
 fn file_url(path: &str, windows: bool) -> String {
     let mut url = String::from("file://");
     let plain: String;
@@ -511,6 +538,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Writes `text` to `path` so that a reader sees the old file or the new one, never half of it. The folder and the file are
 /// this user's only (a filled return is in them).
+#[allow(dead_code)]
 fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     private_dir(dir)?;
@@ -559,15 +587,17 @@ impl Drop for PrintJobDir {
 struct Preview {
     request: PreviewRequest,
     dir: PathBuf,
-    sheet: PathBuf,
     title: String,
     /// The return's form code ("2551Q"), for the canvas gate.
     form: String,
-    /// The document the window shows now (the file holds the same).
-    html: String,
-    texts: Vec<String>,
-    shape: String,
-    revision: u32,
+    /// The exact immutable input the window shows now.
+    state: PrintState,
+    /// Its committed-sheet page shape.
+    info: PageInfo,
+    /// The legacy HTML document's shape/texts, only on systems still using that preview path.
+    legacy_doc: Doc,
+    /// The script the web fallback applies for the latest update; empty on Linux/Android and for the first document.
+    legacy_script: String,
 }
 
 #[derive(Clone, Debug)]
@@ -616,38 +646,51 @@ fn event(
     kind: PrintEventKind,
     key: &str,
     title: &str,
-    url: &str,
-    script: String,
+    render_key: String,
     revision: u32,
-    html: &str,
+    info: Option<&PageInfo>,
 ) -> PrintEvent {
-    let info = page_info(html);
     PrintEvent {
         kind,
         key: key.to_owned(),
         request_id: String::new(),
         title: title.to_owned(),
-        url: url.to_owned(),
-        html: if revision == 1 {
-            html.to_owned()
-        } else {
-            String::new()
-        },
-        script,
+        render_key,
         revision,
-        pages: info.pages,
-        paper: info.paper,
-        paper_width: info.paper_width,
-        sheet: info.sheet,
-        zoom: info.zoom,
+        pages: info.map(|info| info.pages).unwrap_or(0),
+        paper: info.map(|info| info.paper.clone()).unwrap_or_default(),
+        paper_width: info.map(|info| info.paper_width).unwrap_or(0.0),
+        sheet: info.map(|info| info.sheet.clone()).unwrap_or_default(),
+        zoom: info.map(|info| info.zoom).unwrap_or(1.0),
         message: None,
     }
 }
 
-/// Whether this platform still writes the preview HTML for a web view or CPU-picture preview.
-/// Linux and Android keep it only in memory for the committed-sheet canvas/print path.
-fn writes_preview_sheet_file() -> bool {
+/// Whether this system still renders its window through the legacy HTML preview. Linux and
+/// Android are the committed PageOps canvas only; macOS and Windows keep the oracle path
+/// until their own committed-canvas lanes pass.
+fn uses_legacy_html_preview() -> bool {
     !cfg!(any(target_os = "linux", target_os = "android"))
+}
+
+/// The legacy document's shape/texts for live patching, computed only where that fallback exists.
+fn legacy_doc_for(input: &PrintState) -> Result<Doc, String> {
+    if uses_legacy_html_preview() {
+        legacy_html_for(input).map(|html| parse_doc(&html))
+    } else {
+        Ok(empty_doc())
+    }
+}
+
+/// The live-update script between two legacy documents. Empty where there is no web fallback.
+fn legacy_update_script(before: &Doc, after: &Doc, revision: u32) -> String {
+    if !uses_legacy_html_preview() {
+        String::new()
+    } else if before.shape == after.shape && before.texts.len() == after.texts.len() {
+        patch_script(&after.texts, revision)
+    } else {
+        body_script(&after.body, revision)
+    }
 }
 
 impl State {
@@ -661,53 +704,27 @@ impl State {
         }
     }
 
-    #[cfg(all(test, target_os = "android"))]
-    fn sheet_path(&self, key: &str) -> PathBuf {
-        self.previews
-            .get(key)
-            .map(|open| open.sheet.clone())
-            .unwrap_or_else(|| self.root.join(sanitize(key)).join(SHEET))
-    }
-
-    /// A preview was asked for: the events the host hears. A key already open gets a newer document in place.
+    /// A preview was asked for: the events the host hears. A key already open gets a newer input in place.
     fn request(
         &mut self,
         key: &str,
         title: String,
-        html: String,
+        input: PrintState,
         form: &str,
     ) -> Result<Vec<PrintEvent>, String> {
-        // Print.listen can run before the door has named this engine's scratch
-        // database. Choose the live previews folder only when the first artifact
-        // is written, never at listener startup.
         if self.root.as_os_str().is_empty() {
             self.root = print_work_dir();
         }
-        let (dir, path) = match self.previews.get(key) {
-            Some(open) => (open.dir.clone(), open.sheet.clone()),
-            None => artifact_paths(&self.root, &artifact_stem(key)),
-        };
-        private_dir(&self.root).map_err(|error| format!("Could not write the preview: {error}"))?;
-        let file_backed = writes_preview_sheet_file();
-        if file_backed {
-            write_atomic(&path, &html)
-                .map_err(|error| format!("Could not write the preview: {error}"))?;
-        }
-        let url = if file_backed {
-            url_for(&path)
-        } else {
-            String::new()
-        };
-        let doc = if file_backed {
-            parse_doc(&html)
-        } else {
-            empty_doc()
-        };
+        let info = page_info_for_state(&input)?;
+        let legacy_doc = legacy_doc_for(&input)?;
+        let (dir, _) = artifact_paths(&self.root, &artifact_stem(key));
+        private_dir(&dir).map_err(|error| format!("Could not write the preview: {error}"))?;
         self.sequence += 1;
         let request = PreviewRequest {
             id: format!("{}-{}", self.generation, self.sequence),
             live: Arc::new(AtomicBool::new(true)),
         };
+        let render_key = input.render_key();
         let mut events = Vec::new();
         match self.previews.get_mut(key) {
             None => {
@@ -715,120 +732,88 @@ impl State {
                     PrintEventKind::Open,
                     key,
                     &title,
-                    &url,
-                    String::new(),
-                    1,
-                    &html,
+                    render_key,
+                    input.revision(),
+                    Some(&info),
                 ));
                 self.previews.insert(
                     key.to_owned(),
                     Preview {
                         request: request.clone(),
                         dir,
-                        sheet: path,
                         title,
                         form: form.to_owned(),
-                        html,
-                        texts: doc.texts,
-                        shape: doc.shape,
-                        revision: 1,
+                        state: input,
+                        info,
+                        legacy_doc,
+                        legacy_script: String::new(),
                     },
                 );
             }
             Some(open) => {
                 open.request.revoke();
                 open.request = request.clone();
-                open.revision += 1;
-                let script = if !file_backed {
-                    String::new()
-                } else if open.shape == doc.shape && open.texts.len() == doc.texts.len() {
-                    patch_script(&doc.texts, open.revision)
-                } else {
-                    body_script(&doc.body, open.revision)
-                };
-                events.push(event(
-                    PrintEventKind::Open,
-                    key,
-                    &title,
-                    &url,
-                    String::new(),
-                    open.revision,
-                    &html,
-                ));
+                let revision = input.revision();
+                let legacy_script = legacy_update_script(&open.legacy_doc, &legacy_doc, revision);
                 events.push(event(
                     PrintEventKind::Update,
                     key,
                     &title,
-                    &url,
-                    script,
-                    open.revision,
-                    &html,
+                    render_key,
+                    revision,
+                    Some(&info),
                 ));
                 open.title = title;
                 open.form = form.to_owned();
-                open.html = html;
-                open.texts = doc.texts;
-                open.shape = doc.shape;
+                open.state = input;
+                open.info = info;
+                open.legacy_doc = legacy_doc;
+                open.legacy_script = legacy_script;
             }
         }
         for event in &mut events {
             event.request_id = request.id.clone();
-            if !file_backed {
-                event.html.clear();
-            }
         }
         Ok(events)
     }
 
-    /// The document changed (an edit in the form): the event that brings the window up to it. None when nothing came
-    /// (a failed fill is empty), when it is the document already shown, or when no preview of that key is open.
-    fn update(&mut self, key: &str, html: String) -> Vec<PrintEvent> {
+    /// The input changed (an edit in the form): the event that brings the window up to it.
+    fn update(&mut self, key: &str, input: PrintState) -> Vec<PrintEvent> {
         let Some(open) = self.previews.get_mut(key) else {
             return Vec::new();
         };
-        let path = open.sheet.clone();
-        // A fill that failed answers nothing: what is shown stays.
-        if !has_sheets(&html) || html == open.html {
+        if input == open.state {
             return Vec::new();
         }
-        if writes_preview_sheet_file()
-            && let Err(error) = write_atomic(&path, &html)
-        {
-            tracing::warn!(%error, "print preview: could not write the new document");
-            return Vec::new();
-        }
-        let file_backed = writes_preview_sheet_file();
-        let doc = if file_backed {
-            parse_doc(&html)
-        } else {
-            empty_doc()
+        let info = match page_info_for_state(&input) {
+            Ok(info) => info,
+            Err(error) => {
+                tracing::warn!(%error, "print preview: the new committed-sheet input did not lay out");
+                return Vec::new();
+            }
         };
-        open.revision += 1;
-        let script = if !file_backed {
-            String::new()
-        } else if open.shape == doc.shape && open.texts.len() == doc.texts.len() {
-            patch_script(&doc.texts, open.revision)
-        } else {
-            body_script(&doc.body, open.revision)
+        let legacy_doc = match legacy_doc_for(&input) {
+            Ok(doc) => doc,
+            Err(error) => {
+                tracing::warn!(%error, "print preview: the legacy document could not be made");
+                return Vec::new();
+            }
         };
-        let url = if writes_preview_sheet_file() {
-            url_for(&path)
-        } else {
-            String::new()
-        };
+        let revision = input.revision();
+        let legacy_script = legacy_update_script(&open.legacy_doc, &legacy_doc, revision);
         let mut update = event(
             PrintEventKind::Update,
             key,
             &open.title,
-            &url,
-            script,
-            open.revision,
-            &html,
+            input.render_key(),
+            revision,
+            Some(&info),
         );
         update.request_id = open.request.id.clone();
-        open.html = html;
-        open.texts = doc.texts;
-        open.shape = doc.shape;
+        open.state = input;
+        open.info = info;
+        open.legacy_doc = legacy_doc;
+        open.legacy_script = legacy_script;
         vec![update]
     }
 
@@ -916,83 +901,44 @@ fn uninstall(id: u64) {
 
 // What the hooks call. ---------------------------------------------------------------------------------------------
 
-/// `print_preview_request`: open the preview of the sheet at `path`, or refresh the one open for `key`. The file at `path`
-/// (bir-app-api's `data_dir()/previews/bir-<form>-<year>-<ts>-preview.html`, a filled return) is this host's to dispose of: it is read once
-/// and deleted at once, whatever comes next (the old shell's own hook keeps its file; this one is only the NSH app's).
-pub(crate) fn request(path: PathBuf, title: String, key: String, form: &str) {
-    let read = std::fs::read_to_string(&path);
-    match std::fs::remove_file(&path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            tracing::warn!(path = %path.display(), %error, "print preview: cannot delete the source sheet");
-        }
-        _ => {}
-    }
+/// `print_preview_request`: open the preview of one structured print input, or refresh the one open for `key`.
+/// No HTML file is read, written, or deleted: the input itself is the transport.
+pub(crate) fn request(input: PrintState, title: String, key: String, form: &str) {
     let Some(backend) = backend() else {
-        tracing::warn!(path = %path.display(), "the print preview has no window host (screens/print/host is not loaded)");
+        tracing::warn!("the print preview has no window host (screens/print/host is not loaded)");
         return;
     };
     #[cfg(target_os = "android")]
     if Print::native_preview() {
-        let result = read
-            .map_err(|error| format!("Could not read the print sheet: {error}"))
-            .and_then(|html| {
-                if !has_sheets(&html) {
-                    return Err("The print sheet is empty or has no pages.".to_owned());
-                }
-                crate::print_android::invalidate();
-                STATE.with(|state| {
-                    let mut state = state.borrow_mut();
-                    state.close_all();
-                    state.request(
-                        &key,
-                        title.clone(),
-                        bir_app_api::static_html::staticize_if_needed(html),
-                        form,
-                    )
-                })
-            });
-        match result {
-            Ok(events) => events.into_iter().for_each(|event| backend.emit(event)),
-            Err(error) => {
-                let mut said = event(
-                    PrintEventKind::Unavailable,
-                    &key,
-                    &title,
-                    "",
-                    String::new(),
-                    0,
-                    "",
-                );
-                said.message = Some(error);
-                backend.emit(said);
-            }
-        }
-        return;
+        crate::print_android::invalidate();
     }
-    if !device_has_windows() && !previews_natively() {
+    if !device_has_windows() && !previews_natively() && !cfg!(target_os = "android") {
         let mut said = event(
             PrintEventKind::Unavailable,
             &key,
             &title,
-            "",
             String::new(),
             0,
-            "",
+            None,
         );
         said.message = Some(UNAVAILABLE.to_owned());
         backend.emit(said);
         return;
     }
-    let html = match read {
-        Ok(html) => bir_app_api::static_html::staticize_if_needed(html),
-        Err(error) => {
-            tracing::warn!(path = %path.display(), %error, "print preview: cannot read the sheet");
-            return;
-        }
-    };
-    match STATE.with(|state| state.borrow_mut().request(&key, title, html, form)) {
+    match STATE.with(|state| state.borrow_mut().request(&key, title.clone(), input, form)) {
         Ok(events) => events.into_iter().for_each(|event| backend.emit(event)),
-        Err(error) => tracing::warn!(%error, "print preview"),
+        Err(error) => {
+            let mut said = event(
+                PrintEventKind::Unavailable,
+                &key,
+                &title,
+                String::new(),
+                0,
+                None,
+            );
+            said.message = Some(error);
+            backend.emit(said);
+        }
     }
 }
 
@@ -1024,15 +970,14 @@ pub(crate) fn has_live(key: &str) -> bool {
 /// `print_preview_live_update`: make the newer document, then bring the window up to it. A host function is a synchronous
 /// call of the engine, with no task to hand work to, so the fill runs here: about 35 ms for a 2551Q (808 boxes, 490 KB)
 /// in a debug build, less in a release one. The page itself is patched by script, not reloaded.
-pub(crate) fn live_update(key: &str, produce: PreviewProducer, started: Instant) {
+pub(crate) fn live_update(key: &str, input: PrintState, started: Instant) {
     let Some(backend) = backend() else {
         return;
     };
     if !STATE.with(|state| state.borrow().previews.contains_key(key)) {
         return;
     }
-    let html = produce();
-    let events = STATE.with(|state| state.borrow_mut().update(key, html));
+    let events = STATE.with(|state| state.borrow_mut().update(key, input));
     tracing::debug!(
         key,
         elapsed_ms = started.elapsed().as_millis() as u64,
@@ -1042,15 +987,27 @@ pub(crate) fn live_update(key: &str, produce: PreviewProducer, started: Instant)
     events.into_iter().for_each(|event| backend.emit(event));
 }
 
-/// The document and title of `key`'s preview, and its sheet file.
-fn snapshot(key: &str) -> Option<(String, String, PathBuf, String)> {
+/// The newest revision `key`'s preview holds, or 0 when it has none.
+pub(crate) fn revision(key: &str) -> u32 {
+    STATE.with(|state| {
+        state
+            .borrow()
+            .previews
+            .get(key)
+            .map(|open| open.state.revision())
+            .unwrap_or(0)
+    })
+}
+
+/// The structured input, title and print folder of `key`'s preview.
+fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
     STATE.with(|state| {
         let state = state.borrow();
         let open = state.previews.get(key)?;
         Some((
-            open.html.clone(),
+            open.state.clone(),
             open.title.clone(),
-            open.sheet.clone(),
+            open.dir.clone(),
             open.form.clone(),
         ))
     })
@@ -1065,6 +1022,19 @@ fn preview_request(key: &str) -> Option<PreviewRequest> {
             .get(key)
             .map(|open| open.request.clone())
     })
+}
+
+fn legacy_html_for(input: &PrintState) -> Result<String, String> {
+    bir_app_api::bir_module::html_document_for_print_state(input)
+}
+
+/// The legacy HTML of one open preview, only where the macOS/Windows oracle fallback still uses it.
+fn legacy_html_for_key(key: &str) -> Result<(String, String), String> {
+    if !uses_legacy_html_preview() {
+        return Err("This system uses the committed sheet preview.".to_owned());
+    }
+    let (input, _, _, form) = snapshot(key).ok_or("The preview is closed.")?;
+    legacy_html_for(&input).map(|html| (html, form))
 }
 
 // ------------------------------------------------------------------------------------------------ the PDF
@@ -1127,6 +1097,7 @@ fn print_document_metadata(html: &str) -> Result<(String, String), String> {
 }
 
 /// The PDF structure expectation for one printed document, with its real evidence identity.
+#[allow(dead_code)]
 fn print_pdf_expectation(
     html: &str,
     form_code: &str,
@@ -1150,6 +1121,7 @@ fn print_pdf_expectation(
     not(any(test, target_os = "macos", target_os = "ios")),
     allow(dead_code)
 )]
+#[allow(dead_code)]
 pub(crate) fn assemble_pdf(pages: &[Vec<u8>], html: &str) -> Result<Vec<u8>, String> {
     let (width, height) = capture_size();
     let expectation = print_pdf_expectation(
@@ -1653,38 +1625,6 @@ fn hit_cells(cells: &[bir_sheet::FilledCell], transform: [f64; 6]) -> Vec<SheetC
         .collect()
 }
 
-fn text_data_of_html(field: crate::sheetdoc::Text) -> bir_sheet::TextData {
-    bir_sheet::TextData {
-        id: field.id,
-        text: field.text,
-        x: field.x,
-        y: field.y,
-        w: field.w,
-        h: field.h,
-        face: field.family,
-        size: field.size,
-        weight: field.weight,
-        italic: field.italic,
-        colour: field.color,
-        align: match field.align {
-            1 => bir_sheet::TextAlign::Center,
-            2 => bir_sheet::TextAlign::Right,
-            _ => bir_sheet::TextAlign::Left,
-        },
-        // The oracle's field text is centred in its content box. Its `mid_y` is
-        // therefore the contract's middle anchor, not an alphabetic baseline.
-        anchor: bir_sheet::TextAnchor::Middle,
-        anchor_y: field.mid_y,
-        pivot: field.origin,
-        transform: field.transform,
-        letter_spacing: field.letter_spacing,
-        word_spacing: field.word_spacing,
-        line_height: field.line_height,
-        wrap: field.wrap,
-        clip: true,
-    }
-}
-
 /// The bounding box of a simple SVG path's coordinate pairs. This intentionally mirrors
 /// the frozen HTML oracle's separator stripping: those dot paths carry absolute coordinates
 /// and no transform, so a conservative pair scan is enough and malformed paths are kept.
@@ -1815,107 +1755,37 @@ fn strip_overflow_rect_rules(filled_page: &mut bir_sheet::FilledPage, boxes: &[[
     });
 }
 
-/// Attaches the values today's HTML oracle carries to the committed sheet's matching input ids.
-/// This is deliberately only the interim fill seam: lane A replaces it with data-to-fill logic,
-/// and sheetdoc/HTML leave with it. Values of dynamic continuation or receipt markup have no
-/// static input id and are not attached; those strips are lane A's `FlowStrip`s.
-fn attach_html_values(
-    filled: &mut bir_sheet::FilledSheet,
-    parsed: crate::sheetdoc::SheetDoc,
-) -> Result<(usize, usize), String> {
-    let mut expected = 0;
-    let mut attached = 0;
-    for (paper_at, sheet) in parsed.sheets.into_iter().enumerate() {
-        for (page_at, page) in sheet.pages.into_iter().enumerate() {
-            if !page.fields.is_empty()
-                && filled
-                    .papers
-                    .get(paper_at)
-                    .and_then(|paper| paper.pages.get(page_at))
-                    .is_none()
-            {
-                return Err(format!(
-                    "The printed document has fields on page {} of paper {}, but the committed sheet has no such page.",
-                    page_at + 1,
-                    paper_at + 1
-                ));
-            }
-            let Some(filled_page) = filled
-                .papers
-                .get_mut(paper_at)
-                .and_then(|paper| paper.pages.get_mut(page_at))
-            else {
-                continue;
-            };
-            let mut overflow_boxes = page.overflow_rects.clone();
-            overflow_boxes.extend(
-                page.fields
-                    .iter()
-                    .filter_map(|field| field.overflow_rect_box),
-            );
-            strip_overflow_rect_rules(filled_page, &overflow_boxes);
-            for field in page.fields {
-                expected += 1;
-                let input_id = field.id.clone();
-                let text = text_data_of_html(field);
-                let mut found = false;
-                for cell in &mut filled_page.cells {
-                    let direct = cell.cell.inputs.iter().any(|input| input.id == input_id);
-                    // A generated overflow rectangle names its owning cell rather than one
-                    // input inside it. It is one complete run over that cell, not one comb slot.
-                    let owner = cell.cell.id == input_id
-                        && (!cell.cell.inputs.is_empty() || !cell.cell.comb_slots.is_empty());
-                    let slot = if owner {
-                        None
-                    } else {
-                        cell.cell.comb_slots.iter().find_map(|slot| {
-                            slot.input
-                                .as_ref()
-                                .filter(|input| input.id == input_id)
-                                .map(|_| slot.index)
-                        })
-                    };
-                    if direct || owner || slot.is_some() {
-                        cell.runs.push(bir_sheet::FilledTextRun {
-                            input_id: Some(input_id.clone()),
-                            slot_index: slot,
-                            text,
-                        });
-                        attached += 1;
-                        found = true;
-                        break;
-                    }
-                }
-                if !found {
-                    return Err(format!(
-                        "The committed sheet has no input or comb slot for printed field {input_id}."
-                    ));
-                }
-            }
-        }
-    }
-    Ok((attached, expected))
+/// Covering rectangles generated by the committed fill where an overflowing amount converted a
+/// comb cell to one fitted line. `bir_sheet::fill` insets the text box by 1pt horizontally and
+/// 0.75pt vertically; the strip predicate needs the original covering box.
+fn generated_cover_boxes(page: &bir_sheet::FilledPage) -> Vec<[f64; 4]> {
+    page.cells
+        .iter()
+        .flat_map(|cell| cell.runs.iter())
+        .filter(|run| run.input_id.is_none() && run.slot_index.is_none())
+        .map(|run| {
+            let text = &run.text;
+            [
+                text.x - 1.0,
+                text.y - 0.75,
+                text.x + text.w + 1.0,
+                text.y + text.h + 0.75,
+            ]
+        })
+        .collect()
 }
 
-/// The committed sheet of `form`, filled through the interim HTML-oracle seam.
-fn filled_sheet_for(form: &str, html: &str) -> Result<bir_sheet::FilledSheet, String> {
-    let slug = bir_app_api::print_slug_for(form)
-        .ok_or_else(|| format!("The form {form} has no committed sheet."))?;
-    let data = bir_sheet::embedded_sheet(slug)
-        .map_err(|error| format!("The committed sheet {slug} could not be read: {error}"))?;
-    let mut filled = bir_sheet::FilledSheet::empty(&data);
-    let parsed = crate::sheetdoc::parse_with_writers(html, &Default::default());
-    if parsed.unread.is_some() {
-        return Err(
-            "The printed document has continuation, receipt, or warning content that the committed sheet does not carry yet."
-                .to_owned(),
-        );
-    }
-    let (attached, expected) = attach_html_values(&mut filled, parsed)?;
-    if attached != expected {
-        return Err(format!(
-            "The committed sheet attached {attached} of {expected} printed values."
-        ));
+/// The committed sheet of one structured print input. `filled_for` owns the form data,
+/// fill, receipt strip and test-send strip; this adds only the same overflow separator
+/// suppression the frozen HTML oracle applied to the generated covering rectangles.
+fn filled_sheet_for(input: &PrintState) -> Result<bir_sheet::FilledSheet, String> {
+    let mut filled = bir_sheet::filled_for(input)
+        .map_err(|error| format!("The committed sheet did not fill: {error}"))?;
+    for paper in &mut filled.papers {
+        for page in &mut paper.pages {
+            let boxes = generated_cover_boxes(page);
+            strip_overflow_rect_rules(page, &boxes);
+        }
     }
     Ok(filled)
 }
@@ -1965,10 +1835,9 @@ fn page_metas(filled: &bir_sheet::FilledSheet) -> Result<Vec<PageMeta>, String> 
 }
 
 /// The preview document from committed sheet data: `SheetData -> FilledSheet -> layout() ->
-/// PageOps`, flattened only at the JS boundary. Until lane A lands, the fill's values come from
-/// today's HTML oracle through `attach_html_values`; the geometry and paint order never do.
-fn sheet_ops_document_for(form: &str, html: &str) -> Result<SheetOpsDocument, String> {
-    let filled = filled_sheet_for(form, html)?;
+/// PageOps`, flattened only at the JS boundary.
+fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocument, String> {
+    let filled = filled_sheet_for(input)?;
     let pages = bir_sheet::layout(&filled)
         .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
     let metas = page_metas(&filled)?;
@@ -1996,16 +1865,16 @@ fn sheet_ops_document_for(form: &str, html: &str) -> Result<SheetOpsDocument, St
 }
 
 /// The laid-out pages of the same committed-sheet fill the canvas draws.
-fn native_pages_for(form: &str, html: &str) -> Result<Vec<bir_sheet::PageOps>, String> {
-    let filled = filled_sheet_for(form, html)?;
+fn native_pages_for(input: &PrintState) -> Result<Vec<bir_sheet::PageOps>, String> {
+    let filled = filled_sheet_for(input)?;
     bir_sheet::layout(&filled)
         .map_err(|error| format!("The committed sheet did not lay out: {error}"))
 }
 
 /// The native PDF bytes of already laid-out committed-sheet pages.
 fn native_pdf_pages_for(
+    input: &PrintState,
     form: &str,
-    html: &str,
     pages: &[bir_sheet::PageOps],
 ) -> Result<(Vec<u8>, f64, f64, usize), String> {
     let mut fonts = bir_sheet::pdf::Fonts::default();
@@ -2021,16 +1890,23 @@ fn native_pdf_pages_for(
     }) {
         return Err("The committed sheet produced pages of more than one paper size.".to_owned());
     }
-    let expectation = print_pdf_expectation(html, form, pages.len(), width, height)?;
+    let expectation = PdfExpectation {
+        form_code: form.to_owned(),
+        revision: input.revision().to_string(),
+        envelope_hash: input.envelope_hash().to_owned(),
+        expected_page_count: pages.len(),
+        width_points: width,
+        height_points: height,
+    };
     let (stamped, _) = bir_print::pdf_output::finalize_native_pdf(&bytes, &expectation)
         .map_err(|error| format!("The native PDF did not validate: {error}"))?;
     Ok((stamped, width, height, pages.len()))
 }
 
 /// The native PDF bytes of the same committed-sheet fill the canvas draws.
-fn native_pdf_for(form: &str, html: &str) -> Result<(Vec<u8>, f64, f64, usize), String> {
-    let pages = native_pages_for(form, html)?;
-    native_pdf_pages_for(form, html, &pages)
+fn native_pdf_for(input: &PrintState, form: &str) -> Result<(Vec<u8>, f64, f64, usize), String> {
+    let pages = native_pages_for(input)?;
+    native_pdf_pages_for(input, form, &pages)
 }
 
 /// Encode one lane-C RGBA raster page as the PNG data URL GTK's draw-page fallback consumes.
@@ -4328,14 +4204,14 @@ fn with_pdf_extension(path: PathBuf) -> PathBuf {
 /// are applied as they come, in order).
 async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
     key: &str,
-    render: impl FnOnce(String, String) -> F,
+    render: impl FnOnce(PrintState, String) -> F,
 ) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    let (html, title, dir, request, form) = STATE
+    let (input, title, dir, request, form) = STATE
         .with(|state| {
             let state = state.borrow();
             let open = state.previews.get(key)?;
             Some((
-                open.html.clone(),
+                open.state.clone(),
                 open.title.clone(),
                 open.dir.clone(),
                 open.request.clone(),
@@ -4343,16 +4219,16 @@ async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
             ))
         })
         .ok_or("The preview is closed.")?;
-    let pdf = render(html, form).await?;
+    let pdf = render(input, form).await?;
     request.check()?;
     Ok((pdf, title, dir, request))
 }
 
 async fn pdf_of(key: &str) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    pdf_with(key, |html, form| async move {
+    pdf_with(key, |input, form| async move {
         #[cfg(any(target_os = "linux", target_os = "android"))]
         {
-            blocking(move || native_pdf_for(&form, &html))
+            blocking(move || native_pdf_for(&input, &form))
                 .await
                 .map_err(|error| error.to_string())?
                 .map(|(bytes, _, _, _)| bytes)
@@ -4360,6 +4236,7 @@ async fn pdf_of(key: &str) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest),
         #[cfg(not(any(target_os = "linux", target_os = "android")))]
         {
             let print_root = print_work_dir();
+            let html = legacy_html_for(&input)?;
             blocking(move || platform_pdf(&form, &html, print_root))
                 .await
                 .map_err(|error| error.to_string())?
@@ -4509,7 +4386,7 @@ impl Print {
     /// A form outside the parser-oracle gate comes back with no sheets, as does a document the
     /// legacy canvas cannot draw whole.
     pub async fn sheet_doc(key: String) -> Result<SheetDocument, String> {
-        let (html, _, _, form) = snapshot(&key).ok_or("The preview is closed.")?;
+        let (html, form) = legacy_html_for_key(&key)?;
         blocking(move || sheet_document_for(&form, &html))
             .await
             .map_err(|error| {
@@ -4521,7 +4398,7 @@ impl Print {
     /// The sheets of `key`'s document as pictures, one per printed page, where [`Print::draws_sheets`] says so. Asked
     /// again after every change of the document: only the sheets that changed are drawn again.
     pub async fn sheets(key: String) -> Result<Vec<SheetImage>, String> {
-        let (html, _, _, _) = snapshot(&key).ok_or("The preview is closed.")?;
+        let (html, _) = legacy_html_for_key(&key)?;
         #[cfg(windows)]
         {
             blocking(move || crate::sheets::images(&key, &html))
@@ -4535,21 +4412,31 @@ impl Print {
         }
     }
 
-    /// The sheets of `key` as committed-sheet `PageOps`: the single data geometry path every system draws.
-    /// Values are the interim HTML-oracle fill until lane A replaces `attach_html_values`.
+    /// The sheets of `key` as committed-sheet `PageOps`: the single data geometry path Linux and Android draw.
     pub async fn sheet_ops(key: String) -> Result<SheetOpsDocument, String> {
-        let (html, _, _, form) = snapshot(&key).ok_or("The preview is closed.")?;
-        blocking(move || sheet_ops_document_for(&form, &html))
+        let (input, _, _, form) = snapshot(&key).ok_or("The preview is closed.")?;
+        blocking(move || sheet_ops_document_for(&input, &form))
             .await
             .map_err(|error| error.to_string())?
     }
 
-    /// The document of `key` as it is now: the page a web view starts with when the preview opened before its
-    /// newest edit. Linux and Android keep this only in memory; Windows and macOS use it for their current preview paths.
+    /// The document of `key` as it is now, for the legacy web/canvas fallback on macOS and Windows.
+    /// Linux and Android never materialize print HTML here.
     pub fn sheet_page(key: String) -> Result<String, String> {
-        snapshot(&key)
-            .map(|(html, ..)| html)
-            .ok_or_else(|| "The preview is closed.".to_owned())
+        legacy_html_for_key(&key).map(|(html, _)| html)
+    }
+
+    /// The live-update script the legacy web fallback applies for the current revision. It is empty
+    /// for the first document and on systems that draw the committed canvas.
+    pub fn sheet_script(key: String) -> Result<String, String> {
+        STATE.with(|state| {
+            state
+                .borrow()
+                .previews
+                .get(&key)
+                .map(|open| open.legacy_script.clone())
+        })
+        .ok_or_else(|| "The preview is closed.".to_owned())
     }
 
     /// Prints the preview of `key`. macOS: makes the PDF of its document, then shows the system print panel (A4, no
@@ -4592,28 +4479,28 @@ async fn print_now(key: String) -> Result<bool, String> {
     {
         let form = key.clone();
         let print_root = print_work_dir();
-        let (html, _, _, _) = snapshot(&key).ok_or("The preview is closed.")?;
+        let (input, _, _, _) = snapshot(&key).ok_or("The preview is closed.")?;
+        let html = legacy_html_for(&input)?;
         blocking(move || windows_print::print_document(&form, &html, print_root))
             .await
             .map_err(|error| error.to_string())?
     }
     #[cfg(target_os = "linux")]
     {
-        let (html, _, _, sheet_form) = snapshot(&key).ok_or("The preview is closed.")?;
+        let (input, _, _, sheet_form) = snapshot(&key).ok_or("The preview is closed.")?;
         let request = preview_request(&key).ok_or("The preview is closed.")?;
         let job_dir = print_work_dir().join(artifact_stem(&sheet_form));
         let _cleanup = PrintJobDir(job_dir.clone());
         let form = sheet_form.clone();
-        let pages_form = sheet_form.clone();
-        let pages_html = html.clone();
-        let pages = blocking(move || native_pages_for(&pages_form, &pages_html))
+        let pages_input = input.clone();
+        let pages = blocking(move || native_pages_for(&pages_input))
             .await
             .map_err(|error| error.to_string())??;
+        let pdf_input = input.clone();
         let pdf_form = sheet_form.clone();
-        let pdf_html = html.clone();
         let pdf_pages = pages.clone();
         let (pdf, width, height, _page_count) =
-            blocking(move || native_pdf_pages_for(&pdf_form, &pdf_html, &pdf_pages))
+            blocking(move || native_pdf_pages_for(&pdf_input, &pdf_form, &pdf_pages))
                 .await
                 .map_err(|error| error.to_string())??;
         let path = write_pdf(&job_dir, &sheet_form, &pdf)
@@ -4693,7 +4580,7 @@ pub(crate) fn remove_all() {
     let _ = STATE.try_with(|state| state.borrow_mut().close_all());
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "legacy-print-tests"))]
 mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 

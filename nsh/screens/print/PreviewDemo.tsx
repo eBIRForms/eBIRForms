@@ -188,9 +188,7 @@ function Demo() {
     key: "2551Q",
     requestId: "preview-demo-1",
     title: "BIR Form 2551Q · Q1 2026",
-    url: "",
-    html: "",
-    script: "",
+    renderKey: "print-state-v1:demo-1",
     revision: 1,
     pages: 4,
     paper: "A4",
@@ -226,6 +224,12 @@ function Demo() {
       asked.update((all) => [...all, "doc"]);
       return LEGACY_DOC;
     },
+    sheetPage() {
+      return "<html><body><div class=\"sheet\">Demo sheet</div></body></html>";
+    },
+    sheetScript() {
+      return "";
+    },
   };
   /** The preview's next revision, as an edit of the form brings it. */
   const revise = () => {
@@ -236,9 +240,7 @@ function Demo() {
       key: now.key,
       requestId: "preview-demo-1",
       title: now.title,
-      url: now.url,
-      html: "",
-      script: "",
+      renderKey: `print-state-v1:demo-${now.revision + 1}`,
       revision: now.revision + 1,
       pages: now.pages,
       paper: now.paper,

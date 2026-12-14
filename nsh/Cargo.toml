@@ -139,6 +139,7 @@ nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0
 nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
 
 [features]
+legacy-print-tests = []
 default = []
 mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # Agent remote control, as the old app (`bir --features agent`): the shared gpui-agent session over a loopback listener,

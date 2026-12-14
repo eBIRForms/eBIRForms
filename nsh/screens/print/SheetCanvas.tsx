@@ -283,7 +283,7 @@ function drawOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   cx.restore();
 }
 
-function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size: { width: number; height: number }, paper: string) {
+export function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size: { width: number; height: number }, paper: string) {
   cx.save();
   // Scale from paper points (1/72in) to canvas display units (window points).
   const scale = size.width / page.width;
