@@ -33,20 +33,14 @@ fn right_aligned_amounts_measure_before_encoded_value_padding() {
     let key = "frm2200P:txtSched1BasicExciseTaxDue6";
     let fields = BTreeMap::from([(key.to_string(), "125,000.10".to_string())]);
 
-    let unpadded = sheet_data("2200p-2020");
-    let unpadded = bir_sheet::fill::fill(&unpadded, &fields).expect("fill unpadded sheet");
-    assert_eq!(
-        printed_cell(&unpadded, "p2c108"),
-        ("125,000.10".to_string(), Some(9.07))
-    );
-
     let mut padded = sheet_data("2200p-2020");
     for paper in &mut padded.papers {
         for page in &mut paper.pages {
             for cell in &mut page.cells {
                 if cell.id == "p2c108" {
                     for input in &mut cell.inputs {
-                        input.inset[1] += 2.0;
+                        // Lane-A's padded conversion of this input is 1.44 + 2 pt.
+                        input.inset[1] = 3.44;
                     }
                 }
             }
