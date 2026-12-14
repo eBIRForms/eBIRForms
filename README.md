@@ -21,7 +21,7 @@ Captured on Android emulator `emulator-5554` at exactly **1206 × 2412 portrait*
 | `02-home.png` | 169961 bytes, 1206×2412 | `4757b4598cb43d84deabe22a0a20b7266f41aba4c54450832eab4d9f98ab3499` |
 | `03-form-library.png` | 194408 bytes, 1206×2412 | `0e5bf4b0c2b3ceee31f795ed4a4d6ded61ff9b2a00fa77ede72a5720fd365328` |
 | `04-filled-2551q.png` | 190173 bytes, 1206×2412 | `426e6d879b3d6e94993d016505298acdded2b0f7f2ad0a5404fb8d2dc41723f6` |
-| `06-profile-tin-verification.png` | 109598 bytes, 1206×2412 | `b73ae948a372f1e5069d5c6d2c7fed4fb9e857651c781d7bc1bdd38413a949a5` |
+| `06-profile-tin-verification.png` | 111937 bytes, 1206×2412 | `c04fb32f3164eb07e901c3d4480637037e1bb00707f7c06b115a7dfc270ad1d6` |
 
 ## Shot notes
 
@@ -30,7 +30,7 @@ Captured on Android emulator `emulator-5554` at exactly **1206 × 2412 portrait*
 - `03-form-library.png`: Form library for the synthetic sample taxpayer.
 - `04-filled-2551q.png`: filled Form 2551Q totals with synthetic tax values.
 - `05` is intentionally absent: Android uses the system print-preview surface outside the app, not an app-owned in-app print preview screen (`nsh/src/print.rs` marks `native_preview()` true on Android).
-- `06-profile-tin-verification.png`: profile/TIN verification start with no papers/photos added.
+- `06-profile-tin-verification.png`: retaken at a clean field boundary; the full “Verify this TIN” section is visible with the TIN ID and Selfie boxes and no papers/photos added.
 
 ## Visual review
 

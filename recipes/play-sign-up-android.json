@@ -91,6 +91,30 @@
    "max_steps": 8
   },
   {
+   "id": "shot06-reset-top",
+   "op": "scroll",
+   "target": "auth-scroll",
+   "dy": -5000
+  },
+  {
+   "id": "shot06-scroll-300",
+   "op": "scroll",
+   "target": "auth-scroll",
+   "dy": 300
+  },
+  {
+   "id": "shot06-scroll-600",
+   "op": "scroll",
+   "target": "auth-scroll",
+   "dy": 300
+  },
+  {
+   "id": "shot06-scroll-900",
+   "op": "scroll",
+   "target": "auth-scroll",
+   "dy": 300
+  },
+  {
    "id": "shot06",
    "op": "wait_until",
    "target": "verify-tin",
