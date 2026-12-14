@@ -1,23 +1,68 @@
-# Google Play claim audit
+# Claim audit for Google Play store text
 
-Audit base: `origin/main` `772ee91a` (`772ee91ae2827f58b3bc87033dbad7ad89631bd0`), re-audited row by row after the PIN-reset notes correction; the previous audit was at `5ed1361b`. `TRUE` means directly backed by this repository at the audit base; `CHANGED` means the claim as audited at `5ed1361b` no longer matches the app and the row is rewritten; `UNPROVABLE` means server/store-owner behavior outside this repository.
+Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`), with server behavior taken from the 1.0.2 relay/account protocol and PRs A1-A8/#1155. `TRUE` means directly backed by this app repository. `PROTOCOL` means server behavior documented/implemented outside this repository. `OWNER` means a Play Console or operations fact. No Play Console page was opened.
 
-| Claim | Where stated | Evidence at `772ee91a` | Verdict |
-|---|---|---|---|
-| Android package identity/capabilities | `listing.md`; `data-safety.md` | Play bundle checks allow only `INTERNET` and `POST_NOTIFICATIONS` at `scripts/android_bundle.py:31`; target Android 8.0+/API 36 per `docs/platforms/android.md:12-17` | TRUE |
-| Play package does not self-update | `data-safety.md` context | `scripts/android_bundle.py prepare` removes `nsh-updater.json` per `docs/platforms/android.md:17` | TRUE |
-| Offline-first local profiles/drafts/filings/settings/lock | `listing.md` | taxpayer profile model at `crates/bir-core/src/profile.rs:474` | TRUE |
-| Nothing is sent until Queue | `listing.md` | the worker builds and sends only after a queue transition; sealing at `crates/bir-submit/src/client.rs:1014`, ticket probe at `crates/bir-submit/src/client.rs:855` | TRUE |
-| App seals on device; Buwiz returns receipt | `listing.md` | on-device sealing at `crates/bir-submit/src/client.rs:1014` (`seal::seal` with the sealing key from `:796`); server-side internals are outside repo | TRUE for app side; UNPROVABLE for server internals |
-| Mailbox read direct from device | `listing.md` | direct IMAP at `crates/bir-core/src/email/fetcher.rs:80`; read-only INBOX and sender filter in the same file | TRUE |
-| Device PIN lock | `listing.md`, `review-notes.md` | PIN lock page at `nsh/screens/auth/LockPage.tsx:128` | TRUE |
-| Review sign-in strings | `review-notes.md` | `nsh/screens/auth/signInCards.tsx:17-24`; PIN page `nsh/screens/auth/SetPinPage.tsx:41`; setup choice `nsh/screens/auth/Setup.tsx:44` | TRUE |
-| Android Forgot PIN reset | `review-notes.md` | the emailed 6-digit reset code completes the reset on the lock page: "We sent a 6-digit reset code to …" at `nsh/screens/auth/LockPage.tsx:159` with the code entry at `:160`; `startReset`/`verifyReset` call `cloud_pin_reset_start`/`cloud_pin_reset_verify` at `nsh/shell/app.ts:524-547`; a verified code opens Set PIN, and the shell opens the app with the new PIN itself at `nsh/shell/app.ts:473`. Android has no device-owner proof: `ownerProofCanReset` is macOS/Windows/iOS only at `nsh/shell/app.ts:408-410` | CHANGED — was "cannot complete a reset in this build" (`nsh/src/os_login.rs` has no Android owner-proof route, which is still true, but the reset completes through the emailed code) |
-| Practice review Queue outcome | `review-notes.md` | the send is offered to the sending service as a ticket probe (TIN, form, period and a hash of the return; never the return itself, never sealed or uploaded) and the server's `account_practice` answer is shown: `crates/bir-core/src/relay.rs:681-683` (`practice_send_refusal`; the return is never sealed or uploaded), probe at `crates/bir-submit/src/client.rs:855`, sentence at `crates/bir-core/src/relay.rs:636` | TRUE |
-| Collection types in data answers | `data-safety.md` | install/device registration `crates/bir-core/src/install_id.rs:1` and `crates/bir-submit/src/client.rs:691`; form identity fields `crates/bir-core/src/forms/form_1601c_xml.rs:66-100`; DOB `crates/bir-core/src/forms/form_1701q_xml.rs:284` | TRUE |
-| No analytics/tracking/sale | `data-safety.md` | no analytics or remote logging sender found; logs are local with retention default at `crates/bir-core/src/log_files.rs:23` | TRUE for app; UNPROVABLE for server operations |
-| Server retention/deletion/processors | `data-safety.md` | outside this app repository | UNPROVABLE |
+## Listing
 
-## Removed claims
+| Claim | Evidence | Verdict |
+|---|---|---|
+| App name “Buwiz Forms” | `nsh/nsh.json` names the app `Buwiz Forms`; the lock screen says `Unlock Buwiz Forms`. | TRUE |
+| Prepares, validates, prints and files Philippine BIR returns on Android | Form, validation, print and send paths are in `crates/bir-core`, `crates/bir-print` and `crates/bir-submit`; Android packaging is in `scripts/android_bundle.py` and `justfile`. | TRUE for the repository; re-check the exact release artifact |
+| Covers the 43 forms of the official eBIRForms package | The form registry/assets are under `forms/` and `crates/bir-core/src/forms/`; this is package coverage, not affiliation. | TRUE |
+| Drafts/returns stay on the device and filing starts only at Queue | Local profile/draft rows are in `crates/bir-core`; the worker sends only after queueing and seals in `crates/bir-submit/src/client.rs`. | TRUE |
+| Email-code sign-in, no password | `crates/bir-core/src/email_sign_in.rs`. | TRUE |
+| Tax-profile registration details sync and come back on other devices | `crates/bir-core/src/account_profile_sync.rs` reads and applies account rows; complete versioned details writes/merges are the A8 protocol. | TRUE for the read side; PROTOCOL for the complete encrypted sync |
+| Synced detail fields are encrypted before storage, while registered/trade names are also held with the TIN verification record; PINs/keys/mailbox secrets are not synced | The account protocol encrypts the details object at rest as `tax-profile-details` and keeps the two names on the TIN row. It refuses fields outside the explicit registration list. | PROTOCOL |
+| Verification is optional for preparing; a TIN must be approved before filing | `nsh/screens/taxpayer/VerificationSection.tsx` says verification can be skipped for prepare/print; filing permission is account/TIN scoped. | TRUE |
+| Verification photos/papers can be taken or picked, including ID papers and a selfie | `nsh/screens/taxpayer/VerificationSection.tsx` and `crates/bir-submit/src/verification.rs`. | TRUE |
+| Papers are encrypted for storage; unsent drafts are deleted after 30 days | Verification-server protocol behavior. | PROTOCOL |
+| Sharing is owner-controlled by invite or Ask to file; view cannot send, file can send while approved | Owner actions are in `nsh/screens/home/AccessRequests.tsx`; invite/ask/grant semantics are the A4 protocol. | TRUE for visible owner actions; PROTOCOL for full enforcement |
+| The asker does not learn the owner's email; an invitee sees the inviter's email | A4 sharing protocol. | PROTOCOL |
+| A verified TIN can use its Buwiz confirmation address | `crates/bir-core/src/profile.rs` resolves `confirmation_email`; A5 assigns/carries the address. | TRUE for the app side; PROTOCOL for assignment |
+| BIR confirmations are received there, shown in the feed, matched when their ticket is known, and downloaded when opened | A5/A6 mail and feed protocol. | PROTOCOL |
+| Optional copy to the owner's own email starts after confirmation plus the 24-hour wait and can be turned off at once | #1155/A7 copy protocol. | PROTOCOL |
+| Receipt tracking can still read a user-chosen mailbox from the device | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
+| No analytics, advertising, crash reporting or usage tracking | No such sender exists in the repository; logging is local. | TRUE |
+| Android never asks for the CAMERA permission; capture is handed to the chosen camera app | `scripts/android_bundle.py` refuses `android.permission.CAMERA` and allows only the kit `PROCESS_TEXT` plus camera `IMAGE_CAPTURE` intent queries; tests are in `scripts/tests/test_android_bundle.py`. | TRUE |
 
-- "Android Forgot PIN cannot complete a reset in this build" (audit base `5ed1361b`): removed because false at `772ee91a` — the server-side reset exists and the emailed code completes the reset on the lock page; see the rewritten row above.
+## What's New text
+
+| Claim | Evidence | Verdict |
+|---|---|---|
+| “Buwiz Forms is the new name of eBIRForms” | `nsh/nsh.json` names the app and window `Buwiz Forms`; the listing keeps `eBIRForms` as the package/search keyword. | TRUE |
+| Account tax profiles can appear on other devices after sign-in | Merged #1170 (`19eeef711`) reads the account's tax profiles after sign-in/app start/refresh and creates missing local branch profiles while keeping locally typed fields. | TRUE for account-row sync; the complete registration-details write-back is A8 protocol behavior and is deliberately not claimed |
+| TIN verification in the app is optional and uses photos or PDF papers | Merged #1165 (`55ab75df7`) adds the optional verification section, uploads and retry behavior. | TRUE |
+| Sharing can be view-only or prepare/file, and Ask to file is owner-decided | Merged #1254 (`3e56cdd9b`) implements Ask to file, owner answers and queue gating. | TRUE |
+| Print preview covers every form, including BIR Form 2307 | Merged `cf86c8c07` says every one of the 44 frozen BIR forms prints, including 2307; Android presents the sheet through `nsh/src/print_android.rs`. | TRUE |
+| The What's New text makes no Buwiz confirmation-address or copy claim | A5's outbound `confirmation_email` support is present, but the account-feed and copy UI belong to open A6/A7 work and production `TIN_MAIL` rollout is server-controlled outside this repository. | TRUE for omission at the audit base |
+
+## Forbidden/brand wording
+
+- The listing uses “Buwiz Forms” as the app name and keeps `eBIRForms` only for package coverage/search recognition.
+- No reviewer note says “Unlock eBIRForms” or “Skip for now”.
+
+## Reviewer notes
+
+| Quoted text or behavior | Evidence | Verdict |
+|---|---|---|
+| “Prepare, file and print your BIR returns.” / “Continue with email” / “Enter your email” / “Check your email” | `nsh/screens/auth/signInCards.tsx` | TRUE |
+| “Just me or my business” | `nsh/screens/auth/Setup.tsx` | TRUE |
+| “Set a PIN for this device” and “Done” | `nsh/screens/auth/SetPinPage.tsx` | TRUE |
+| “Unlock Buwiz Forms” | `nsh/screens/auth/LockPage.tsx` | TRUE |
+| “Verify this TIN”, “Use my phone”, “Choose files” | `nsh/screens/taxpayer/VerificationSection.tsx` | TRUE |
+| The exact practice verification refusal “This is a practice account: Buwiz never reviews its papers.” | `crates/bir-app-api/src/tax_profile_module.rs` | TRUE |
+| The review account carries reserved test TIN rows marked “Test TIN”, and Queue practice uses one | The account protocol reserves `000-000-000` and `111-111-114` as test roots for test-labelled accounts; an active test TIN is sendable, while `account_practice` is refused first. | PROTOCOL for the test-TIN mechanism; OWNER for provisioning the review account with one |
+| After the practice refusal the return is a draft again with the server sentence | `crates/bir-core/src/background_cron.rs` practice-worker tests assert status `Draft` and the exact `account_practice` sentence. | TRUE for the app side |
+| Queue starts the real filing path but practice is refused before sealing/sending | `crates/bir-core/src/background_cron.rs` and `crates/bir-core/src/relay.rs` | TRUE for the app side; PROTOCOL for production enforcement |
+| Nothing from the practice account reaches the BIR | The refusal happens before seal/upload. | TRUE for the app side; PROTOCOL for production enforcement |
+| Fixed review email/code | Play Console/server provisioning. | OWNER |
+
+## Data safety and content-rating consistency
+
+- `docs/stores/google/data-safety.md` already covers account/contact/profile data and the verification photos/documents. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
+- `docs/stores/google/content-rating.md` now answers user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose shared profile details.
+- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, copies of shared profiles on other devices, practice accounts, Buwiz confirmation retention and the optional copy. Publishing the website policy page is an owner step.
+
+## Remaining owner-only steps
+
+Enter the app name, listing, reviewer notes, Data safety answers and content-rating answers in Play Console against the exact 1.0.2 bundle, then publish them. This audit enters nothing and submits nothing.

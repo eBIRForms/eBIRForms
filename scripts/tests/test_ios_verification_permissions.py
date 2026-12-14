@@ -2,22 +2,24 @@
 
 import json
 import plistlib
+import tempfile
 import unittest
 from pathlib import Path
 
+from scripts import ios_verification_permissions as check
+
 ROOT = Path(__file__).resolve().parents[2]
-CAMERA_PURPOSE = ("Buwiz Forms uses the camera only when you take a photo of your TIN ID, a government ID, "
-                  "Form 2303 or a selfie to send for verification.")
-KIT_CAMERA_DEFAULT = "The app takes photos with the camera."
-# The App Store Connect privacy answers and the Play Data safety answers are kept in step with these declarations by hand, in the store answer sheets outside this repo.
 
 
 class IosVerificationPermissionTests(unittest.TestCase):
+    def test_the_repository_passes(self):
+        self.assertEqual(check.problems(ROOT), [])
+
     def test_the_camera_purpose_is_ours_and_ios_only(self):
         config = json.loads((ROOT / "nsh/nsh.json").read_text(encoding="utf-8"))
         ios = config["ios"]["infoPlist"]
-        self.assertEqual(ios["NSCameraUsageDescription"], CAMERA_PURPOSE)
-        self.assertNotEqual(ios["NSCameraUsageDescription"], KIT_CAMERA_DEFAULT)
+        self.assertEqual(ios["NSCameraUsageDescription"], check.CAMERA_PURPOSE)
+        self.assertNotEqual(ios["NSCameraUsageDescription"], check.KIT_CAMERA_DEFAULT)
         self.assertNotIn("NSCameraUsageDescription", config["macos"]["infoPlist"])
         for translations in config["macos"].get("infoPlistStrings", {}).values():
             self.assertNotIn("NSCameraUsageDescription", translations)
@@ -27,7 +29,7 @@ class IosVerificationPermissionTests(unittest.TestCase):
             privacy = plistlib.load(file)
         entries = {entry["NSPrivacyCollectedDataType"]: entry
                    for entry in privacy["NSPrivacyCollectedDataTypes"]}
-        for collected in ("NSPrivacyCollectedDataTypePhotosorVideos", "NSPrivacyCollectedDataTypeOtherUserContent"):
+        for collected in check.COLLECTED:
             with self.subTest(collected=collected):
                 entry = entries[collected]
                 self.assertIs(entry["NSPrivacyCollectedDataTypeLinked"], True)
@@ -36,6 +38,40 @@ class IosVerificationPermissionTests(unittest.TestCase):
                 # AppFunctionality purpose explicitly covers preventing fraud and implementing security measures.
                 self.assertEqual(entry["NSPrivacyCollectedDataTypePurposes"],
                                  ["NSPrivacyCollectedDataTypePurposeAppFunctionality"])
+
+    def test_a_changed_or_macos_camera_sentence_fails(self):
+        config = json.loads((ROOT / "nsh/nsh.json").read_text(encoding="utf-8"))
+        config["ios"]["infoPlist"]["NSCameraUsageDescription"] = check.KIT_CAMERA_DEFAULT
+        self.assertTrue(any("kit's default" in problem for problem in check.camera_problems(config)))
+        config = json.loads((ROOT / "nsh/nsh.json").read_text(encoding="utf-8"))
+        config["macos"]["infoPlist"]["NSCameraUsageDescription"] = check.CAMERA_PURPOSE
+        self.assertTrue(any("macos.infoPlist" in problem for problem in check.camera_problems(config)))
+
+    def test_the_packaged_info_plist_check(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder)
+            with (app / "Info.plist").open("wb") as file:
+                plistlib.dump({"NSCameraUsageDescription": check.CAMERA_PURPOSE}, file)
+            self.assertEqual(check.packaged_problems(app), [])
+            with (app / "Info.plist").open("wb") as file:
+                plistlib.dump({"NSCameraUsageDescription": check.KIT_CAMERA_DEFAULT}, file)
+            self.assertEqual(len(check.packaged_problems(app)), 1)
+
+    def test_the_packaged_check_accepts_the_build_command_shape(self):
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder)
+            with (app / "Info.plist").open("wb") as file:
+                plistlib.dump({"NSCameraUsageDescription": check.CAMERA_PURPOSE}, file)
+            self.assertEqual(check.main(["--app", str(app), str(ROOT)]), 0)
+
+    def test_the_ios_store_build_runs_the_check_before_and_after_packaging(self):
+        justfile = (ROOT / "justfile").read_text(encoding="utf-8")
+        recipe = justfile.split("ios-appstore: build-frozen-html-identity", 1)[1]
+        source_check = recipe.index('ios_verification_permissions.py" "$root"')
+        package = recipe.index("nsh package --target ios")
+        packaged_check = recipe.index('ios_verification_permissions.py" --app')
+        self.assertLess(source_check, package)
+        self.assertLess(package, packaged_check)
 
 
 if __name__ == "__main__":

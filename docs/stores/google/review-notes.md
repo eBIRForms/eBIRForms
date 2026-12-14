@@ -1,15 +1,14 @@
-# Google Play reviewer notes for 1.0.0
+# Google Play reviewer notes for 1.0.2
 
-Paste-ready review notes. They intentionally contain no real email code, password, PIN or taxpayer identity. Every sentence here is re-audited against the app at the release cut, before the notes are pasted into the store listing.
+Review account
+Use the review account email address and six-digit sign-in code supplied in Play Console's test-account fields. For security, they are only in those fields and are not repeated here.
 
-Sign in with the review account email address and the six-digit sign-in code supplied in Play Console's test-account fields. For security, the code is only in those fields and is not repeated here.
+This practice account is only for Google Play review. Please do not use it outside review.
 
-On the first screen, choose **Continue with email**, enter the review account email address, then enter the six-digit code. The screens are **Enter your email** and **Check your email**.
+Buwiz Forms is a tax-preparation and filing app for Philippine BIR returns. The first screen is "Prepare, file and print your BIR returns." Choose "Continue with email", enter the review email on "Enter your email", then enter the six-digit code on "Check your email". If the setup screen asks who will use Buwiz Forms, choose "Just me or my business". If "Set a PIN for this device" appears, enter any 4-digit PIN twice and choose "Done". If "Unlock Buwiz Forms" appears later, enter that PIN. Use invented taxpayer values only.
 
-After sign-in, set any four-digit device PIN twice on **Set a PIN for this device** and press **Done**. This PIN is only for the app on the review device. Later opens show **Unlock Buwiz Forms**; enter the same PIN there. **Forgot PIN?** and **Not you? Sign out** are also on that page. If the PIN is forgotten, choose **Forgot PIN?** on that page. Android has no device-owner proof, so the app emails a 6-digit reset code to the review account's email address; entering it on the same page opens **Set a PIN for this device**. The new PIN then opens the app directly — it is not asked for again — and no fresh sign-in is needed at any point.
+After sign-in, create a taxpayer with invented review values for setup. The review account also carries Buwiz's reserved test TIN rows, marked "Test TIN"; use one of those rows for filing practice (not the invented setup taxpayer, which stays unverified). Open a form, type invented values (the form saves them automatically), use Check and Print preview, and press Queue. Queue starts the filing path, but this practice account is refused before the return is sealed or sent anywhere; nothing reaches the BIR. After that refusal the app makes the return a draft again and shows "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR." Cancel queue can also make a queued return a draft before that refusal. This is expected for the review account.
 
-For first-run setup, choose **Just me or my business** and create a taxpayer with invented review values. Do not use a real TIN or real taxpayer identity. You can open a form, type invented values (the form saves them automatically), use **Check** and **Print preview**.
+In a new or unverified tax profile, "Verify this TIN" offers "Use my phone" and "Choose files". On the practice account, Buwiz refuses every verification write — adding papers, sending the TIN for review, or starting the phone hand-off. The app shows "This is a practice account: Buwiz never reviews its papers." No real ID, selfie or papers are needed, and nothing is reviewed. This refusal is expected for the review account.
 
-**Queue is the app's real filing action.** The review account is a practice account. When the reviewer presses Queue, the worker asks Buwiz's sending service for its answer and the service refuses the practice account; the return is never sealed or uploaded and nothing reaches the BIR. The app shows the server's answer as the refusal: **This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR.** That refusal is correct for the review account: it proves Queue reaches the filing worker while protecting the review account from filing anything real. Please do not treat it as a crash or as a broken button.
-
-The first screen's tagline is **Prepare, file and print your BIR returns.** The app does not ask the reviewer to use production taxpayer data, and no real filing is expected during review.
+The practice account carries no real taxpayer and files nothing.
