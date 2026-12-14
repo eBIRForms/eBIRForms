@@ -468,6 +468,42 @@ fn paint_visits_ops_in_layout_order_and_propagates_errors() {
     assert_eq!(paint(&pages, &mut Failing).unwrap_err(), "rect failed");
 }
 
+#[test]
+fn layout_orders_source_backed_text_in_print_document_order() {
+    let mut filled = filled_tiny();
+    filled.papers[0].pages[0].captions[0].source_index = Some(2);
+    filled.papers[0].pages[0].cells[0].runs.push(FilledTextRun {
+        input_id: None,
+        slot_index: None,
+        text: TextData {
+            text: "GENERATED".to_owned(),
+            source_index: None,
+            ..value_run()
+        },
+    });
+    let pages = layout(&filled).expect("layout");
+    let texts: Vec<&str> = pages[0]
+        .ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Text(text) => Some(text.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts, ["JUANA", "TINY FORM", "GENERATED"]);
+}
+
+#[test]
+fn layout_rejects_a_filled_run_with_an_unknown_input_id() {
+    let mut filled = filled_tiny();
+    filled.papers[0].pages[0].cells[0].runs[0].input_id = Some("missing-input".to_owned());
+    let error = layout(&filled).expect_err("unknown input ids are invalid");
+    assert!(
+        matches!(error, SheetDataError::Layout(_)),
+        "unexpected error: {error:?}"
+    );
+}
+
 fn strip_text() -> TextData {
     TextData {
         id: "strip".to_owned(),

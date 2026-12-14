@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::SheetDataError;
-use crate::model::{FilledSheet, RuleData, TextAlign, TextAnchor, TextData};
+use crate::model::{
+    FilledCell, FilledSheet, FilledTextRun, RuleData, TextAlign, TextAnchor, TextData,
+};
 
 /// ISO A4 in PostScript points, rounded to the same hundredths the HTML path
 /// used. These remain the default paper constants; committed paper data may
@@ -327,6 +329,83 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
     })
 }
 
+fn filled_run_source_index(
+    cell: &FilledCell,
+    run: &FilledTextRun,
+) -> Result<Option<u32>, SheetDataError> {
+    let Some(input_id) = run.input_id.as_deref() else {
+        return Ok(None);
+    };
+    let input = cell
+        .cell
+        .inputs
+        .iter()
+        .chain(
+            cell.cell
+                .comb_slots
+                .iter()
+                .filter_map(|slot| slot.input.as_ref()),
+        )
+        .find(|input| input.id == input_id)
+        .ok_or_else(|| {
+            SheetDataError::Layout(format!(
+                "filled text run references missing input {input_id} in cell {}",
+                cell.cell.id
+            ))
+        })?;
+    Ok(input.source_index)
+}
+
+/// Order source-backed text by the print document order captured in the
+/// sheet data. Unsourced template or generated text has no document position;
+/// those runs remain in their existing slots while the sourced runs are
+/// stably distributed into the sourced slots. Multiple wrapped lines of one
+/// input share its index and therefore keep their fill order.
+fn order_text_ops(text_ops: Vec<(Option<u32>, Op)>) -> Vec<Op> {
+    let mut slots: Vec<Option<Op>> = Vec::with_capacity(text_ops.len());
+    let mut indexed_positions = Vec::new();
+    let mut indexed = Vec::new();
+    for (at, (source_index, op)) in text_ops.into_iter().enumerate() {
+        if let Some(source_index) = source_index {
+            indexed_positions.push(at);
+            indexed.push((source_index, op));
+            slots.push(None);
+        } else {
+            slots.push(Some(op));
+        }
+    }
+    indexed.sort_by_key(|(source_index, _)| *source_index);
+    for (at, (_, op)) in indexed_positions.into_iter().zip(indexed) {
+        slots[at] = Some(op);
+    }
+    slots
+        .into_iter()
+        .map(|op| op.expect("every text slot is filled"))
+        .collect()
+}
+
+fn ordered_text_ops(
+    captions: &[TextData],
+    cells: &[FilledCell],
+    matrix: [f64; 6],
+) -> Result<Vec<Op>, SheetDataError> {
+    let mut text_ops = Vec::new();
+    text_ops.extend(
+        captions
+            .iter()
+            .map(|caption| (caption.source_index, text_op(caption, matrix))),
+    );
+    for cell in cells {
+        for run in &cell.runs {
+            text_ops.push((
+                filled_run_source_index(cell, run)?,
+                text_op(&run.text, matrix),
+            ));
+        }
+    }
+    Ok(order_text_ops(text_ops))
+}
+
 fn rule_op(rule: &RuleData, page_matrix: [f64; 6]) -> Op {
     match rule {
         RuleData::Rect(rule) => Op::Rect(RectOp {
@@ -385,10 +464,7 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             let page_matrix = page.transform;
             let mut ops = Vec::new();
             ops.extend(page.rules.iter().map(|rule| rule_op(rule, page_matrix)));
-            ops.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
-            for cell in &page.cells {
-                ops.extend(cell.runs.iter().map(|run| text_op(&run.text, page_matrix)));
-            }
+            ops.extend(ordered_text_ops(&page.captions, &page.cells, page_matrix)?);
             pages.push(PageOps {
                 size_pt: [paper.width, paper.height],
                 ops,
@@ -404,10 +480,7 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             let matrix = strip.transform;
             let mut ops = Vec::new();
             ops.extend(strip.rules.iter().map(|rule| rule_op(rule, matrix)));
-            ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
-            for cell in &strip.cells {
-                ops.extend(cell.runs.iter().map(|run| text_op(&run.text, matrix)));
-            }
+            ops.extend(ordered_text_ops(&strip.captions, &strip.cells, matrix)?);
             match strip.placement {
                 crate::FlowPlacement::Page => pages.push(PageOps {
                     size_pt: [paper.width, paper.height],
