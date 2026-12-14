@@ -9,7 +9,7 @@
 #   QueueableKind::ALL), each form code counted once.
 # - eBIRForms: the newest eBIRForms package version a ported form names in its source (`eBIRForms 7.9.6.2.1` in the
 #   header of crates/bir-core/src/forms/*.rs). Porting forms from a newer package moves the badge.
-# - version: the app's release version, parked at APP_VERSION until the first release (`--app-version` overrides).
+# - version: the app's release version, read from the workspace Cargo.toml (`--app-version` overrides).
 # - platforms: the five the app ships on.
 # Text widths come from the Verdana 11 px table below, so every machine writes the same bytes; no font or package
 # is needed.
@@ -17,7 +17,6 @@ import pathlib, re, sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-APP_VERSION = "1.0.0"
 FORMS_DIR = ROOT / "crates/bir-core/src/forms"
 PLATFORMS = [  # file, name, colour, text colour
     ("ios.svg", "iOS", "#000000", "#fff"),
@@ -36,6 +35,16 @@ VERDANA_11 = {
     'h': 7.0, 'i': 3.0, 'j': 3.8, 'k': 6.5, 'l': 3.0, 'm': 10.7, 'n': 7.0, 'o': 6.7, 'p': 6.9, 'q': 6.9, 'r': 4.7, 's': 5.7,
     't': 4.3, 'u': 7.0, 'v': 6.5, 'w': 9.0, 'x': 6.5, 'y': 6.5, 'z': 5.8, '{': 7.0, '|': 5.0, '}': 7.0, '~': 9.0,
 }
+
+
+def workspace_app_version():
+    """The app release version in the workspace Cargo.toml."""
+    manifest = (ROOT / "Cargo.toml").read_text()
+    section = re.search(r"(?ms)^\[workspace\.package\]\n(.*?)(?=^\[|\Z)", manifest)
+    match = section and re.search(r'(?m)^version = "([^"]+)"', section.group(1))
+    if not match:
+        sys.exit("make_badges: no workspace release version in Cargo.toml")
+    return match.group(1)
 
 
 def form_codes():
@@ -86,7 +95,7 @@ def badge(label, value, colour, ink):
 
 def main(argv):
     check = "--check" in argv
-    app_version = APP_VERSION
+    app_version = workspace_app_version()
     if "--app-version" in argv:
         app_version = argv[argv.index("--app-version") + 1].lstrip("v")
     codes = form_codes()
