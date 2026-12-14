@@ -375,6 +375,34 @@ fn every_join_target_is_keyed_or_routes_by_html_input_id() {
 }
 
 #[test]
+fn form_2307_signature_lines_match_the_v2_print_positions() {
+    let (data, _) = converted("2307-2018");
+    let page = &data.papers[0].pages[0];
+    for (cell_id, oracle_x) in [
+        ("p1c127", 46.826690673828125),
+        ("p1c193", 46.82973861694336),
+    ] {
+        let cell = page
+            .cells
+            .iter()
+            .find(|cell| cell.id == cell_id)
+            .expect("signature cell");
+        let input = cell.inputs.first().expect("signature input");
+        assert_eq!(
+            input.style.align,
+            bir_sheet::TextAlign::Left,
+            "{cell_id} follows the print path's left layout"
+        );
+        let print_x = (cell.x + input.inset[3]) * page.transform[0] + page.transform[4];
+        assert!(
+            (print_x - oracle_x).abs() <= 0.5,
+            "{cell_id}: converted left edge {print_x} differs from v2 oracle {oracle_x} by {}",
+            (print_x - oracle_x).abs()
+        );
+    }
+}
+
+#[test]
 fn font_fallback_is_committed_for_every_bullet_caption() {
     let mut bullet_forms = BTreeSet::new();
     let mut fallback_forms = BTreeSet::new();
@@ -462,6 +490,16 @@ fn malformed_writer_and_band_data_are_errors() {
         )
         .is_err(),
         "zip-truncated money targets must be an error"
+    );
+    let nested_cell_missing_x = r#"<script type="application/json" id="formgen-bands">[{"id":"b","page":1,"kind":"repeating_rows","capacity":1,"rendered_rows":1,"row_pitch_pt":10,"row_y":[0,10],"template_row":0,"template_boundary":0,"ordinal_column":null,"boundaries":[],"spanning":[],"rows":[{"index":0,"y":0,"rules":[],"cells":[{"id":"p1c1","row":0,"col":0,"y":0,"w":10,"h":5}],"texts":[]}]}]</script>"#;
+    assert!(
+        convert_with(nested_cell_missing_x, &writers(serde_json::json!({}))).is_err(),
+        "a nested band cell missing x must not silently become zero"
+    );
+    let nested_rect_missing_fill = r#"<script type="application/json" id="formgen-bands">[{"id":"b","page":1,"kind":"repeating_rows","capacity":1,"rendered_rows":1,"row_pitch_pt":10,"row_y":[0,10],"template_row":0,"template_boundary":0,"ordinal_column":null,"boundaries":[],"spanning":[],"rows":[{"index":0,"y":0,"rules":[{"id":"r1","x":0,"y":0,"w":10,"h":1}],"cells":[],"texts":[]}]}]</script>"#;
+    assert!(
+        convert_with(nested_rect_missing_fill, &writers(serde_json::json!({}))).is_err(),
+        "a nested band rule missing fill must not silently become empty"
     );
     assert!(
         convert_with(

@@ -135,6 +135,18 @@ pub fn convert(
                     Some(hit) => (None, hit.writer_key.clone()),
                     None => (None, String::new()),
                 };
+                // The browser print path lays 2307's composed signature lines
+                // out from the left edge even though the frozen input carries
+                // a nominal centered-control style. Keep that value-placement
+                // semantics in the committed input data.
+                if matches!(
+                    writer_key.as_str(),
+                    "derived:payor_signature_line" | "derived:payee_signature_line"
+                ) {
+                    for input in &mut inputs {
+                        input.style.align = TextAlign::Left;
+                    }
+                }
                 cells.push(CellData {
                     id: scanned_cell.id.clone(),
                     writer_key,
@@ -1726,30 +1738,26 @@ fn required_json_f64(row: &Value, name: &str, context: &str) -> Result<f64, Shee
         .ok_or_else(|| conversion_error(format!("{context}: missing or invalid {name}")))
 }
 
-fn json_string(row: &Value, name: &str) -> String {
+fn required_json_array<'a>(
+    row: &'a Value,
+    name: &str,
+    context: &str,
+) -> Result<&'a [Value], SheetDataError> {
     row.get(name)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string()
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .ok_or_else(|| conversion_error(format!("{context}: missing or invalid {name} array")))
 }
 
-fn json_f64(row: &Value, name: &str) -> f64 {
-    row.get(name).and_then(Value::as_f64).unwrap_or(0.0)
-}
-
-fn json_u32(row: &Value, name: &str) -> u32 {
-    row.get(name).and_then(Value::as_u64).unwrap_or(0) as u32
-}
-
-fn band_rect(row: &Value) -> BandRectData {
-    BandRectData {
-        id: row.get("id").and_then(Value::as_str).map(str::to_string),
-        x: json_f64(row, "x"),
-        y: json_f64(row, "y"),
-        w: json_f64(row, "w"),
-        h: json_f64(row, "h"),
-        fill: json_string(row, "fill"),
-    }
+fn band_rect(row: &Value, context: &str) -> Result<BandRectData, SheetDataError> {
+    Ok(BandRectData {
+        id: Some(required_json_string(row, "id", context)?),
+        x: required_json_f64(row, "x", context)?,
+        y: required_json_f64(row, "y", context)?,
+        w: required_json_f64(row, "w", context)?,
+        h: required_json_f64(row, "h", context)?,
+        fill: required_json_string(row, "fill", context)?,
+    })
 }
 
 fn template_cell_data(cell: &ScannedCell, css: &sheetdoc::SheetCss) -> CellData {
@@ -1908,41 +1916,50 @@ fn scan_bands(
                     .get("ordinal_column")
                     .and_then(Value::as_array)
                     .and_then(|v| Some([v.first()?.as_f64()?, v.get(1)?.as_f64()?])),
-                boundaries: band
-                    .get("boundaries")
-                    .and_then(Value::as_array)
-                    .map(|groups| {
-                        groups
-                            .iter()
-                            .map(|group| {
-                                group
-                                    .as_array()
-                                    .map(|rects| rects.iter().map(band_rect).collect())
-                                    .unwrap_or_default()
+                boundaries: {
+                    let groups = required_json_array(band, "boundaries", &context)?;
+                    groups
+                        .iter()
+                        .enumerate()
+                        .map(|(group_at, group)| {
+                            let group_context = format!("{context}.boundaries[{group_at}]");
+                            group
+                                .as_array()
+                                .map(Vec::as_slice)
+                                .ok_or_else(|| {
+                                    conversion_error(format!(
+                                        "{group_context}: missing or invalid boundary array"
+                                    ))
+                                })?
+                                .iter()
+                                .enumerate()
+                                .map(|(rect_at, rect)| {
+                                    band_rect(rect, &format!("{group_context}[{rect_at}]"))
+                                })
+                                .collect::<Result<Vec<_>, _>>()
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                },
+                spanning: {
+                    let spans = required_json_array(band, "spanning", &context)?;
+                    spans
+                        .iter()
+                        .enumerate()
+                        .map(|(span_at, span)| {
+                            let span_context = format!("{context}.spanning[{span_at}]");
+                            Ok::<BandSpanningData, SheetDataError>(BandSpanningData {
+                                rect: band_rect(
+                                    span.get("rect").ok_or_else(|| {
+                                        conversion_error(format!("{span_context}: missing rect"))
+                                    })?,
+                                    &format!("{span_context}.rect"),
+                                )?,
+                                d_top: required_json_f64(span, "d_top", &span_context)?,
+                                d_bottom: required_json_f64(span, "d_bottom", &span_context)?,
                             })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                spanning: band
-                    .get("spanning")
-                    .and_then(Value::as_array)
-                    .map(|rows| {
-                        rows.iter()
-                            .map(|span| BandSpanningData {
-                                rect: span.get("rect").map(band_rect).unwrap_or(BandRectData {
-                                    id: None,
-                                    x: 0.0,
-                                    y: 0.0,
-                                    w: 0.0,
-                                    h: 0.0,
-                                    fill: String::new(),
-                                }),
-                                d_top: json_f64(span, "d_top"),
-                                d_bottom: json_f64(span, "d_bottom"),
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                },
                 rows: {
                     let rows = band.get("rows").and_then(Value::as_array).ok_or_else(|| {
                         conversion_error(format!("{context}: missing rows array"))
@@ -1954,57 +1971,76 @@ fn scan_bands(
                             Ok::<BandRowData, SheetDataError>(BandRowData {
                                 index: required_json_u32(row, "index", &row_context)?,
                                 y: required_json_f64(row, "y", &row_context)?,
-                                rules: row
-                                    .get("rules")
-                                    .and_then(Value::as_array)
-                                    .map(|rects| rects.iter().map(band_rect).collect())
-                                    .unwrap_or_default(),
-                                cells: row
-                                    .get("cells")
-                                    .and_then(Value::as_array)
-                                    .map(|cells| {
-                                        cells
-                                            .iter()
-                                            .map(|cell| BandCellRefData {
-                                                id: json_string(cell, "id"),
-                                                row: json_u32(cell, "row"),
-                                                col: json_u32(cell, "col"),
-                                                x: json_f64(cell, "x"),
-                                                y: json_f64(cell, "y"),
-                                                w: json_f64(cell, "w"),
-                                                h: json_f64(cell, "h"),
-                                            })
-                                            .collect()
+                                rules: required_json_array(row, "rules", &row_context)?
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(rect_at, rect)| {
+                                        band_rect(rect, &format!("{row_context}.rules[{rect_at}]"))
                                     })
-                                    .unwrap_or_default(),
-                                texts: row
-                                    .get("texts")
-                                    .and_then(Value::as_array)
-                                    .map(|texts| {
-                                        texts
-                                            .iter()
-                                            .map(|text| BandTextData {
-                                                id: json_string(text, "id"),
-                                                row: json_u32(text, "row"),
-                                                role: match json_string(text, "role").as_str() {
-                                                    "enumerated" => Some(BandTextRole::Enumerated),
-                                                    _ => None,
-                                                },
-                                                text: json_string(text, "text"),
-                                                x: json_f64(text, "x"),
-                                                baseline_y: json_f64(text, "baseline_y"),
-                                                style: json_string(text, "style"),
-                                                baseline_offset_pt: json_f64(
-                                                    text,
-                                                    "baseline_offset_pt",
-                                                ),
-                                                scale_x: text
-                                                    .get("scale_x")
-                                                    .and_then(Value::as_f64),
-                                            })
-                                            .collect()
+                                    .collect::<Result<Vec<_>, _>>()?,
+                                cells: required_json_array(row, "cells", &row_context)?
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(cell_at, cell)| {
+                                        let cell_context =
+                                            format!("{row_context}.cells[{cell_at}]");
+                                        Ok::<BandCellRefData, SheetDataError>(BandCellRefData {
+                                            id: required_json_string(cell, "id", &cell_context)?,
+                                            row: required_json_u32(cell, "row", &cell_context)?,
+                                            col: required_json_u32(cell, "col", &cell_context)?,
+                                            x: required_json_f64(cell, "x", &cell_context)?,
+                                            y: required_json_f64(cell, "y", &cell_context)?,
+                                            w: required_json_f64(cell, "w", &cell_context)?,
+                                            h: required_json_f64(cell, "h", &cell_context)?,
+                                        })
                                     })
-                                    .unwrap_or_default(),
+                                    .collect::<Result<Vec<_>, _>>()?,
+                                texts: required_json_array(row, "texts", &row_context)?
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(text_at, text)| {
+                                        let text_context =
+                                            format!("{row_context}.texts[{text_at}]");
+                                        let role = match text.get("role") {
+                                            None | Some(Value::Null) => None,
+                                            Some(Value::String(role)) if role == "enumerated" => {
+                                                Some(BandTextRole::Enumerated)
+                                            }
+                                            Some(_) => {
+                                                return Err(conversion_error(format!(
+                                                    "{text_context}: invalid role"
+                                                )));
+                                            }
+                                        };
+                                        Ok::<BandTextData, SheetDataError>(BandTextData {
+                                            id: required_json_string(text, "id", &text_context)?,
+                                            row: required_json_u32(text, "row", &text_context)?,
+                                            role,
+                                            text: required_json_string(
+                                                text,
+                                                "text",
+                                                &text_context,
+                                            )?,
+                                            x: required_json_f64(text, "x", &text_context)?,
+                                            baseline_y: required_json_f64(
+                                                text,
+                                                "baseline_y",
+                                                &text_context,
+                                            )?,
+                                            style: required_json_string(
+                                                text,
+                                                "style",
+                                                &text_context,
+                                            )?,
+                                            baseline_offset_pt: required_json_f64(
+                                                text,
+                                                "baseline_offset_pt",
+                                                &text_context,
+                                            )?,
+                                            scale_x: text.get("scale_x").and_then(Value::as_f64),
+                                        })
+                                    })
+                                    .collect::<Result<Vec<_>, _>>()?,
                             })
                         })
                         .collect::<Result<Vec<_>, _>>()?
