@@ -253,16 +253,17 @@ export interface InboxState {
     verification_needed: boolean;
     /** Empty unless verification is needed; person-facing, with no mailbox address. */
     verification_message: string;
-    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap. */
-    skipped_too_large: number;
-    /** Count of receipt mail skipped because the mail server did not report its size. */
-    skipped_size_unknown: number;
-    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. */
+    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap; omitted in a taxpayer client session because the count is mailbox-wide. */
+    skipped_too_large?: number;
+    /** Count of receipt mail skipped because the mail server did not report its size; omitted in a taxpayer client session because the count is mailbox-wide. */
+    skipped_size_unknown?: number;
+    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. In a taxpayer client session only that session's TIN is counted. */
     still_pending: boolean;
-    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. */
+    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. In a taxpayer client session only that session's TIN is counted. */
     past_window: boolean;
     /** How far back the inbox is searched for the BIR's emails (bir_core::email::BIR_EMAIL_WINDOW_DAYS). */
     window_days: number;
+    /** TINs sharing this inbox; in a taxpayer client session only that session's own TINs. */
     matching_tins: string[];
     /** Last run of this inbox's `bir_poll_email` job, when one exists. */
     last_check_at: string | null;
@@ -1431,7 +1432,8 @@ fn load_inbox_profile(db: &Database, tin: &str) -> Result<TaxpayerProfile, HostE
 /// passwords and tokens are reported as booleans only.
 fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
     let profile = load_inbox_profile(db, tin)?;
-    let client_session = crate::client_session::client_scope(db)?.is_some();
+    let client_root = crate::client_session::client_scope(db)?;
+    let client_session = client_root.is_some();
     let inbox = profile.inbox_email().to_string();
     let tokens = if inbox.is_empty() {
         None
@@ -1445,7 +1447,12 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
     let (still_pending, past_window, matching_tins) = if inbox.is_empty() {
         (false, false, Vec::new())
     } else {
-        let plan = bir_core::email::plan_email_poll_for_address(db, &inbox, chrono::Utc::now());
+        let plan = bir_core::email::plan_email_poll_for_address_scoped(
+            db,
+            &inbox,
+            chrono::Utc::now(),
+            client_root.as_deref(),
+        );
         (plan.still_pending, plan.past_window, plan.matching_tins)
     };
     // "Last check" lives on the cron-side `bir_poll_email <address>` job row.
@@ -1480,9 +1487,12 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
             .as_deref()
             .is_some_and(|password| !password.trim().is_empty())
         && !profile.has_verified_imap_app_password();
-    let (skipped_too_large, skipped_size_unknown) = db
-        .receipt_mail_skip_counts(&inbox)
-        .map_err(|error| HostError::new(error.to_string()))?;
+    let (skipped_too_large, skipped_size_unknown) = if client_session {
+        (0, 0)
+    } else {
+        db.receipt_mail_skip_counts(&inbox)
+            .map_err(|error| HostError::new(error.to_string()))?
+    };
     let state = HostObject::new()
         .field("tin", tin)
         .field("inbox_email", inbox.clone())
@@ -1543,8 +1553,6 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
                 .map_or(HostValue::Null, HostValue::Str),
         )
         .field("still_pending", still_pending)
-        .field("skipped_too_large", skipped_too_large)
-        .field("skipped_size_unknown", skipped_size_unknown)
         .field("past_window", past_window)
         .field("window_days", bir_core::email::BIR_EMAIL_WINDOW_DAYS)
         .field("matching_tins", strings(matching_tins))
@@ -1572,6 +1580,8 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
         Ok(state.into())
     } else {
         Ok(state
+            .field("skipped_too_large", skipped_too_large)
+            .field("skipped_size_unknown", skipped_size_unknown)
             .field("feed_pending", feed_pending)
             .field(
                 "feed_last_check_at",
@@ -2065,16 +2075,17 @@ fn run_feed_check_now(
 /// One user-triggered "check now" — the same inline run the legacy Cron Tasks
 /// "Run now" performs, including stamping the job row with the outcome.
 fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>>) -> HostResult {
-    let (email, feed_waiting_before, client_session) = {
+    let (email, feed_waiting_before, client_root) = {
         let guard = lock_db(db)?;
         let email = load_inbox_profile(&guard, tin)?.inbox_email().to_string();
         let feed_waiting = guard
             .returns_awaiting_account_confirmation(chrono::Utc::now())
             .map(|rows| !rows.is_empty())
             .unwrap_or(false);
-        let client_session = crate::client_session::client_scope(&guard)?.is_some();
-        (email, feed_waiting, client_session)
+        let client_root = crate::client_session::client_scope(&guard)?;
+        (email, feed_waiting, client_root)
     };
+    let client_session = client_root.is_some();
 
     // The account feed is account-wide and exact-ticket based. It runs first:
     // a confirmation it stores can take a return out of the mailbox plan below.
@@ -2107,8 +2118,12 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
         // unconfirmed, waiting within the window or past it.
         looked = {
             let guard = lock_db(db)?;
-            let plan =
-                bir_core::email::plan_email_poll_for_address(&guard, &email, chrono::Utc::now());
+            let plan = bir_core::email::plan_email_poll_for_address_scoped(
+                &guard,
+                &email,
+                chrono::Utc::now(),
+                client_root.as_deref(),
+            );
             plan.still_pending || plan.past_window
         };
         let email_poll = run_inbox_poll(&email, db.clone())?;
@@ -2117,7 +2132,7 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
         err_msg = email_poll.2;
     }
 
-    let (feed_waiting_after, feed_work_remaining_after) = {
+    let (feed_waiting_after, feed_work_remaining_after, email_still_pending_visible) = {
         let guard = lock_db(db)?;
         let waiting = guard
             .returns_awaiting_account_confirmation(chrono::Utc::now())
@@ -2126,7 +2141,18 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
         let walking = guard
             .account_confirmation_walk_in_progress()
             .unwrap_or(false);
-        (waiting, waiting || walking)
+        let visible_pending = if client_session && !email.trim().is_empty() {
+            bir_core::email::plan_email_poll_for_address_scoped(
+                &guard,
+                &email,
+                chrono::Utc::now(),
+                client_root.as_deref(),
+            )
+            .still_pending
+        } else {
+            email_still_pending
+        };
+        (waiting, waiting || walking, visible_pending)
     };
 
     let guard = lock_db(db)?;
@@ -2204,7 +2230,10 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
         let _ = guard.save_job(job);
     }
 
-    let feed_error = if client_session {
+    let client_feed_problem = client_session && feed_relevant && !feed_ok;
+    let feed_error = if client_feed_problem {
+        Some("Could not check now; try again later.".to_string())
+    } else if client_session {
         None
     } else {
         match &feed_outcome {
@@ -2215,9 +2244,13 @@ fn check_inbox_now_run(tin: &str, db: &std::sync::Arc<std::sync::Mutex<Database>
         }
     };
     let feed_counts = !client_session && feed_relevant && !feed_ok;
-    let ok = poll_success && (!feed_counts);
-    let error = err_msg.or(if feed_counts { feed_error } else { None });
-    let still_pending = email_still_pending || (!client_session && feed_waiting_after);
+    let ok = poll_success && !feed_counts && !client_feed_problem;
+    let error = err_msg.or(if feed_counts || client_feed_problem {
+        feed_error
+    } else {
+        None
+    });
+    let still_pending = email_still_pending_visible || (!client_session && feed_waiting_after);
     let result = HostObject::new()
         .field("ok", ok)
         .field("still_pending", still_pending)
@@ -3732,11 +3765,11 @@ mod tests {
         .unwrap()
     }
 
-    /// A non-dry-run Submitted 2551Q for the head office with `email` in its
+    /// A non-dry-run Submitted 2551Q for `tin` with `email` in its
     /// submission filename.
-    fn stage_submitted_return(quarter: u8, email: String) -> String {
+    fn stage_submitted_return_for(tin: &str, quarter: u8, email: String) -> String {
         with_database(|db| {
-            let mut profile = db.get_profile(HEAD).unwrap().expect("profile");
+            let mut profile = db.get_profile(tin).unwrap().expect("profile");
             profile.email = email.clone();
             let profile = db.save_profile(profile).expect("fixture profile");
             let mut typed =
@@ -3763,6 +3796,12 @@ mod tests {
             Ok(filename)
         })
         .unwrap()
+    }
+
+    /// A non-dry-run Submitted 2551Q for the head office with `email` in its
+    /// submission filename.
+    fn stage_submitted_return(quarter: u8, email: String) -> String {
+        stage_submitted_return_for(HEAD, quarter, email)
     }
 
     /// A non-dry-run feed-path Submitted 2551Q for the head office.
@@ -5291,9 +5330,12 @@ mod tests {
         });
         let db = database_handle().unwrap();
         let result = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
-        assert_eq!(result["ok"], true);
+        assert_eq!(result["ok"], false);
         assert_eq!(result["still_pending"], false);
-        assert_eq!(result["error"], Value::Null);
+        assert_eq!(
+            result["error"].as_str().unwrap(),
+            "Could not check now; try again later."
+        );
         assert!(
             result.get("feed").is_none(),
             "a client session gets no account-wide feed state or counts: {result}"
@@ -5323,6 +5365,95 @@ mod tests {
                 "inbox_state leaks {key} to a client session: {state}"
             );
         }
+    }
+
+    #[test]
+    fn a_client_inbox_check_is_scoped_to_the_signed_in_tin_on_a_shared_inbox() {
+        setup();
+        let shared = "filer@example.com";
+        let juan_head = "00012345300000";
+        with_database(|db| {
+            let mut profile = db.get_profile(HEAD).unwrap().expect("profile");
+            profile.email = shared.into();
+            profile.imap_email = Some(shared.into());
+            profile.email_tracking_enabled = true;
+            db.save_profile(profile).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        ok(
+            create_taxpayer,
+            vec![json!({
+                "tin_root": "000-123-453", "name": "Juan Santos", "taxpayer_type": "Corporation",
+                "head_office": {"rdo_code": "040", "registered_address": "1 Juan Street", "zip_code": "1600", "phone": "0280000000", "email": shared}
+            })],
+        );
+        stage_submitted_return_for(juan_head, 1, shared.into());
+        with_database(|db| {
+            db.record_receipt_mail_skip(10, 1, shared, "too_large", Some(3_000_000))
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+
+        let owner_state = ok(inbox_state, vec![json!(HEAD)]);
+        let owner_tins = owner_state["matching_tins"].as_array().unwrap();
+        assert!(owner_tins.contains(&json!(HEAD)));
+        assert!(owner_tins.contains(&json!(juan_head)));
+        assert_eq!(owner_state["still_pending"], true);
+        assert_eq!(owner_state["skipped_too_large"], 1);
+
+        with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, ROOT).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let client_state = ok(inbox_state, vec![json!(HEAD)]);
+        assert_eq!(client_state["matching_tins"], json!([HEAD]));
+        assert_eq!(client_state["still_pending"], false);
+        assert_eq!(client_state["past_window"], false);
+        assert!(client_state.get("skipped_too_large").is_none());
+        assert!(client_state.get("skipped_size_unknown").is_none());
+        assert!(
+            !serde_json::to_string(&client_state)
+                .unwrap()
+                .contains(juan_head),
+            "Jane must never see Juan's TIN: {client_state}"
+        );
+
+        TEST_FEED_CHECK.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                bir_core::confirmation_sync::AccountConfirmationSyncOutcome::SignedOut
+            }));
+        });
+        TEST_INBOX_POLL.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|_email, _db| (true, true, None)));
+        });
+        let db = database_handle().unwrap();
+        let first = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
+        assert_eq!(first["ok"], true);
+        assert_eq!(first["looked"], false);
+        assert_eq!(first["still_pending"], false);
+        assert_eq!(first["state"]["matching_tins"], json!([HEAD]));
+        assert!(first["state"].get("skipped_too_large").is_none());
+
+        stage_submitted_return_for(HEAD, 4, shared.into());
+        TEST_FEED_CHECK.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                bir_core::confirmation_sync::AccountConfirmationSyncOutcome::SignedOut
+            }));
+        });
+        TEST_INBOX_POLL.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|_email, _db| (true, true, None)));
+        });
+        let second = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
+        assert_eq!(second["looked"], true);
+        assert_eq!(second["still_pending"], true);
+        assert_eq!(second["state"]["matching_tins"], json!([HEAD]));
+        assert!(
+            !serde_json::to_string(&second).unwrap().contains(juan_head),
+            "the check response never carries Juan's TIN or waiting state: {second}"
+        );
     }
 
     #[test]
@@ -5360,9 +5491,12 @@ mod tests {
         }
 
         let result = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
-        assert_eq!(result["ok"], true);
+        assert_eq!(result["ok"], false);
         assert_eq!(result["looked"], false);
-        assert_eq!(result["error"], Value::Null);
+        assert_eq!(
+            result["error"].as_str().unwrap(),
+            "Could not check now; try again later."
+        );
         let guard = db.lock().expect("database");
         let job = guard
             .list_jobs()
@@ -5408,7 +5542,13 @@ mod tests {
             }));
         });
         TEST_INBOX_POLL.with(|slot| {
-            *slot.borrow_mut() = Some(Box::new(|_email, _db| (true, false, None)));
+            *slot.borrow_mut() = Some(Box::new(move |_email, db| {
+                let guard = db.lock().expect("database");
+                let mut draft = guard.get_2551q_draft(HEAD, 2026, 1).unwrap().unwrap();
+                draft.transition_to_confirmed(chrono::Utc::now().to_rfc3339(), None, None);
+                guard.save_confirmed_2551q_draft(&draft).unwrap();
+                (true, false, None)
+            }));
         });
 
         let db = database_handle().unwrap();

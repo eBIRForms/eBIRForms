@@ -571,16 +571,17 @@ export interface InboxState {
     verification_needed: boolean;
     /** Empty unless verification is needed; person-facing, with no mailbox address. */
     verification_message: string;
-    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap. */
-    skipped_too_large: number;
-    /** Count of receipt mail skipped because the mail server did not report its size. */
-    skipped_size_unknown: number;
-    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. */
+    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap; omitted in a taxpayer client session because the count is mailbox-wide. */
+    skipped_too_large?: number;
+    /** Count of receipt mail skipped because the mail server did not report its size; omitted in a taxpayer client session because the count is mailbox-wide. */
+    skipped_size_unknown?: number;
+    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. In a taxpayer client session only that session's TIN is counted. */
     still_pending: boolean;
-    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. */
+    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. In a taxpayer client session only that session's TIN is counted. */
     past_window: boolean;
     /** How far back the inbox is searched for the BIR's emails (bir_core::email::BIR_EMAIL_WINDOW_DAYS). */
     window_days: number;
+    /** TINs sharing this inbox; in a taxpayer client session only that session's own TINs. */
     matching_tins: string[];
     /** Last run of this inbox's `bir_poll_email` job, when one exists. */
     last_check_at: string | null;
