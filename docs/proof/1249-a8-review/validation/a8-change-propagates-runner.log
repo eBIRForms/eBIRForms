@@ -1,20 +1,21 @@
-2026-12-14T18:44:08.305Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
-2026-12-14T18:44:11.327Z	mock-account	127.0.0.1:3008	listening	3022ms
-2026-12-14T18:44:11.328Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-184406-c922ebf7\bir_data.db	started	0ms
-2026-12-14T18:57:08.998Z	wait	window plane	ready	777666ms
-2026-12-14T18:57:09.002Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-184406-c922ebf7\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T18:57:17.817Z	recipe	sign-in-mock	pass	8436ms
-2026-12-14T18:57:17.868Z	app.info	info	answered	50ms
-2026-12-14T18:57:19.821Z	recipe	setup-finish	pass	1783ms
-2026-12-14T18:57:21.565Z	recipe	open-profile	pass	1743ms
-2026-12-14T18:57:30.612Z	recipe	edit-address	pass	9046ms
-2026-12-14T18:57:32.999Z	recipe	saved-line	pass	2386ms
-2026-12-14T18:57:33.071Z	recipe	fresh-device	pass	72ms
-2026-12-14T18:57:36.422Z	recipe	sign-out	pass	3350ms
-2026-12-14T18:57:40.717Z	recipe	return-sign-in	pass	4294ms
-2026-12-14T18:57:42.155Z	recipe	open-profile-again	pass	1437ms
-2026-12-14T18:57:45.450Z	recipe	values-arrived	pass	3294ms
-2026-12-14T18:57:45.595Z	stop	app	stopped	144ms
-2026-12-14T18:57:45.702Z	stop	mock-account	stopped	106ms
-2026-12-14T18:57:45.713Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-184406-c922ebf7	mock device store and scratch database removed	0ms
-e2e a8-change-propagates on windows: 10 pass. Report: C:\Users\Administrator\targetdirs\a8-1249-override-job\e2e\a8-change-propagates\report.md
+2026-12-14T21:21:06.982Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
+2026-12-14T21:27:55.043Z	mock-account	127.0.0.1:3008	listening	408060ms
+2026-12-14T21:27:55.045Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-212105-11eef2cb\bir_data.db	started	0ms
+2026-12-14T22:02:35.762Z	wait	window plane	ready	2080713ms
+2026-12-14T22:02:35.764Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-212105-11eef2cb\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T22:02:41.318Z	recipe	sign-in-mock	pass	5456ms
+2026-12-14T22:02:41.364Z	app.info	info	answered	46ms
+2026-12-14T22:02:42.722Z	recipe	setup-finish	pass	1072ms
+2026-12-14T22:02:44.425Z	recipe	open-profile	pass	1702ms
+2026-12-14T22:02:52.689Z	recipe	edit-address	pass	8263ms
+2026-12-14T22:02:55.212Z	recipe	saved-line	pass	2522ms
+2026-12-14T22:02:55.304Z	recipe	fresh-device	pass	92ms
+2026-12-14T22:02:58.658Z	recipe	sign-out	pass	3353ms
+2026-12-14T22:03:02.763Z	recipe	return-sign-in	pass	4104ms
+2026-12-14T22:03:04.251Z	recipe	open-profile-again	pass	1488ms
+2026-12-14T22:03:07.784Z	recipe	values-arrived	pass	3532ms
+2026-12-14T22:03:07.921Z	stop	app	stopped	136ms
+2026-12-14T22:03:08.014Z	stop	mock-account	stopped	93ms
+2026-12-14T22:03:08.022Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-212105-11eef2cb	mock device store and scratch database removed	0ms
+e2e a8-change-propagates on windows: 10 pass. Report: C:\Users\Administrator\targetdirs\a8-1249-inherit-job\e2e\a8-change-propagates\report.md
+rc=0

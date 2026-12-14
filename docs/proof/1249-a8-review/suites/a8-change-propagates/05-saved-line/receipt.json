@@ -9,7 +9,7 @@
       "id": "scroll-to-sync",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 965,
+      "elapsed_ms": 953,
       "result": {
         "found": true,
         "node": "tp-account-sync",
@@ -20,14 +20,14 @@
     {
       "id": "saved-wait",
       "ok": true,
-      "elapsed_ms": 108
+      "elapsed_ms": 89
     },
     {
       "id": "saved-desktop",
       "ok": true,
-      "elapsed_ms": 343,
+      "elapsed_ms": 465,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-override-job\\e2e\\a8-change-propagates\\05-saved-line\\003-saved-desktop.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-inherit-job\\e2e\\a8-change-propagates\\05-saved-line\\003-saved-desktop.png",
         "ok": true
       }
     },
@@ -35,7 +35,7 @@
       "id": "narrow",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 371,
+      "elapsed_ms": 310,
       "result": {
         "height": 700.0,
         "width": 420.0
@@ -44,22 +44,22 @@
     {
       "id": "saved-390",
       "ok": true,
-      "elapsed_ms": 301,
+      "elapsed_ms": 382,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-override-job\\e2e\\a8-change-propagates\\05-saved-line\\005-saved-390.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-inherit-job\\e2e\\a8-change-propagates\\05-saved-line\\005-saved-390.png",
         "ok": true
       }
     },
     {
       "id": "never-waiting",
       "ok": true,
-      "elapsed_ms": 67
+      "elapsed_ms": 80
     },
     {
       "id": "wide-again",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 198,
+      "elapsed_ms": 205,
       "result": {
         "height": 750.0,
         "width": 1150.0
@@ -68,13 +68,13 @@
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-override-job\\e2e\\a8-change-propagates\\05-saved-line\\003-saved-desktop.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-inherit-job\\e2e\\a8-change-propagates\\05-saved-line\\003-saved-desktop.png",
       "ok": true
     },
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-override-job\\e2e\\a8-change-propagates\\05-saved-line\\005-saved-390.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-inherit-job\\e2e\\a8-change-propagates\\05-saved-line\\005-saved-390.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 2356
+  "elapsed_ms": 2486
 }

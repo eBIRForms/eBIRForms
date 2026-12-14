@@ -9,44 +9,44 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 465
+      "elapsed_ms": 435
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 85
+      "elapsed_ms": 84
     },
     {
       "id": "s3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 492
+      "elapsed_ms": 490
     },
     {
       "id": "s4",
       "ok": true,
-      "elapsed_ms": 103
+      "elapsed_ms": 90
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 85
+      "elapsed_ms": 78
     },
     {
       "id": "s6",
       "ok": true,
-      "elapsed_ms": 487,
+      "elapsed_ms": 494,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-override-job\\e2e\\a8-change-propagates\\03-open-profile\\006-s6.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-inherit-job\\e2e\\a8-change-propagates\\03-open-profile\\006-s6.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-override-job\\e2e\\a8-change-propagates\\03-open-profile\\006-s6.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-inherit-job\\e2e\\a8-change-propagates\\03-open-profile\\006-s6.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 1720
+  "elapsed_ms": 1672
 }

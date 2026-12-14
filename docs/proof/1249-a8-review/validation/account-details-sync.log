@@ -1,8 +1,8 @@
-   Compiling bir-core v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-override-job\worktree\crates\bir-core)
+   Compiling bir-core v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-inherit-job\worktree\crates\bir-core)
 warning: field `0` is never read
-   --> crates\bir-core\src\db\mod.rs:742:29
+   --> crates\bir-core\src\db\mod.rs:744:29
     |
-742 | pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+744 | pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
     |            ---------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |            |
     |            field in this struct
@@ -10,17 +10,8 @@ warning: field `0` is never read
     = help: consider removing this field
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
-   Compiling bir-print v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-override-job\worktree\crates\bir-print)
+   Compiling bir-print v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-inherit-job\worktree\crates\bir-print)
 warning: `bir-core` (lib) generated 1 warning
-warning: unused import: `Form1702RTDate`
- --> crates\bir-core\tests\sample_payloads\form_1702rt.rs:5:5
-  |
-5 |     Form1702RTDate, Form1702RTDeductionMethod, Form1702RTDraft, Form1702RTNamedAmount,
-  |     ^^^^^^^^^^^^^^
-  |
-  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
-
-warning: `bir-core` (test "sample_payloads_test") generated 1 warning (run `cargo fix --test "sample_payloads_test" -p bir-core` to apply 1 suggestion)
 warning: unused import: `ContextFingerprint`
    --> crates\bir-core\src\form_rules\shadow.rs:237:9
     |
@@ -54,191 +45,44 @@ warning: variable does not need to be mutable
     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
 
 warning: `bir-core` (lib test) generated 5 warnings (1 duplicate) (run `cargo fix --lib -p bir-core --tests` to apply 4 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 02s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 22s
 warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-     Running unittests src\lib.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\bir_core-8fd641d82e252412.exe)
+     Running unittests src\lib.rs (C:\Users\Administrator\targetdirs\a8-1249-inherit-job\target-check\debug\deps\bir_core-8fd641d82e252412.exe)
 
-running 29 tests
-test account_details_sync::tests::a_label_edit_before_activation_is_not_sent_after_the_second_refresh ... ok
-test account_details_sync::tests::a_label_present_before_activation_is_not_a_registered_name_edit ... ok
-test account_details_sync::tests::a_refresh_preserves_a_verified_branchs_local_label ... ok
-test account_details_sync::tests::a_refused_value_never_requeues ... ok
-test account_details_sync::tests::a_rename_only_edit_queues_and_survives_the_next_sync ... ok
-test account_details_sync::tests::a_row_without_details_changes_nothing ... ok
-test account_details_sync::tests::a_shared_or_owned_elsewhere_row_queues_nothing ... ok
-test account_details_sync::tests::a_taxpayer_type_save_does_not_turn_a_copied_name_into_a_branch_rename ... ok
-test account_details_sync::tests::a_tin_not_on_the_account_never_queues ... ok
-test account_details_sync::tests::a_value_changed_back_before_the_write_queues_nothing ... ok
-test account_details_sync::tests::a_version_conflict_rebases_and_keeps_a_rename_only_write ... ok
-test account_details_sync::tests::adopted_server_values_never_enter_the_outbox_on_the_second_sync ... ok
-test account_details_sync::tests::an_account_side_branch_rename_does_not_become_a_local_rename ... ok
-test account_details_sync::tests::an_unconfirmed_type_never_removes_the_accounts_type ... ok
-test account_details_sync::tests::an_unseen_dropped_value_survives_a_second_merge ... ok
-test account_details_sync::tests::applying_a_dropped_value_writes_it_back_and_requeues ... ok
+running 31 tests
 test account_details_sync::tests::applying_account_values_adopts_inherited_keys_the_account_carries ... ok
-test account_details_sync::tests::applying_an_unknown_type_writes_nothing ... ok
-test account_details_sync::tests::both_changed_keeps_the_account_value_with_a_notice ... ok
-test account_details_sync::tests::device_b_adopts_device_a_server_value_for_an_inherited_key ... ok
-test account_details_sync::tests::device_change_survives_the_sync_and_writes_up ... ok
-test account_details_sync::tests::enqueue_after_save_coalesces_and_skips_when_in_step ... ok
-test account_details_sync::tests::fresh_device_sync_queues_no_write ... ok
-test account_details_sync::tests::line_of_business_reads_the_newest_year_that_has_one ... ok
-test account_details_sync::tests::second_sync_in_step_queues_no_write ... ok
-test account_details_sync::tests::server_change_replaces_an_untouched_local_value ... ok
-test account_details_sync::tests::server_line_of_business_lands_in_the_newest_year_only ... ok
 test account_details_sync::tests::server_type_applies_to_the_taxpayer ... ok
+test account_details_sync::tests::an_unconfirmed_type_never_removes_the_accounts_type ... ok
+test account_details_sync::tests::applying_a_dropped_value_writes_it_back_and_requeues ... ok
+test account_details_sync::tests::a_shared_or_owned_elsewhere_row_queues_nothing ... ok
+test account_details_sync::tests::a_label_edit_before_activation_is_not_sent_after_the_second_refresh ... ok
+test account_details_sync::tests::a_version_conflict_rebases_and_keeps_a_rename_only_write ... ok
+test account_details_sync::tests::explicit_inherit_clears_an_account_override_and_survives_refresh ... ok
 test account_details_sync::tests::typed_values_before_the_account_has_details_queue_a_write ... ok
-
-test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 2507 filtered out; finished in 0.98s
-
-     Running unittests src\bin\dump_xml.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\dump_xml-ef3aeabea5d0234a.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-     Running unittests src\bin\legacy_fixture.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\legacy_fixture-106256f3ab14b2d3.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-     Running unittests src\bin\seam_probe.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\seam_probe-3fa57954db61e4c0.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-     Running unittests src\bin\test_cron.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\test_cron-7182991f0881256a.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-     Running unittests src\bin\test_parse.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\test_parse-6e364fb3f7d2e07f.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-     Running tests\adversarial_stress_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\adversarial_stress_test-9a7c487d5b9796c6.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
-
-     Running tests\confirmation_email_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\confirmation_email_test-5dd00e867f7a4516.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
-
-     Running tests\cron_shutdown.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\cron_shutdown-cf087301ffec524f.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
-
-     Running tests\dashboard_profile_matrix_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\dashboard_profile_matrix_test-942fdc5c1b74186e.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s
-
-     Running tests\deadline_start_date_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\deadline_start_date_test-c2670094c494c13e.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.00s
-
-     Running tests\debug_masking_format.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\debug_masking_format-5cd0d756fc5674cc.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
-
-     Running tests\debug_masking_policy.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\debug_masking_policy-dd4e8ebbd447af74.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
-
-     Running tests\env_file_spawn_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\env_file_spawn_test-0bb9d7bbea55078a.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
-
-     Running tests\form_lifecycle_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\form_lifecycle_test-ce1af2ac0be75854.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
-
-     Running tests\keychain_off_switch_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\keychain_off_switch_test-a3dfda7a0077b48d.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-     Running tests\mshta_oracle_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\mshta_oracle_test-25495d1e7ad5acff.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
-
-     Running tests\per_year_forms_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\per_year_forms_test-f8654065f23a84e0.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.00s
-
-     Running tests\periodic_deadlines_golden_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\periodic_deadlines_golden_test-df691af2af3e41c7.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
-
-     Running tests\plain_recovery.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\plain_recovery-0953a73d229e2b62.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.00s
-
-     Running tests\post_commit_refresh_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\post_commit_refresh_test-4fc333bc13e9f8b2.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
-
-     Running tests\sample_payloads_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\sample_payloads_test-c0a2061aef6e7331.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 159 filtered out; finished in 0.00s
-
-     Running tests\seam.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\seam-0dde9a37db04b227.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s
-
-     Running tests\temp_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\temp_test-55dcc3419734826a.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
-
-     Running tests\test_isolation_guard.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\test_isolation_guard-26eb5ac5c1c80d4f.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
-
-     Running tests\test_key_never_quarantines_test.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\test_key_never_quarantines_test-5b817a5ebc1739dd.exe)
-
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
+test account_details_sync::tests::second_sync_in_step_queues_no_write ... ok
+test account_details_sync::tests::a_refresh_preserves_a_verified_branchs_local_label ... ok
+test account_details_sync::tests::enqueue_after_save_coalesces_and_skips_when_in_step ... ok
+test account_details_sync::tests::a_tin_not_on_the_account_never_queues ... ok
+test account_details_sync::tests::applying_an_unknown_type_writes_nothing ... ok
+test account_details_sync::tests::a_rename_only_edit_queues_and_survives_the_next_sync ... ok
+test account_details_sync::tests::an_account_side_branch_rename_does_not_become_a_local_rename ... ok
+test account_details_sync::tests::server_line_of_business_lands_in_the_newest_year_only ... ok
+test account_details_sync::tests::a_taxpayer_type_save_does_not_turn_a_copied_name_into_a_branch_rename ... ok
+test account_details_sync::tests::device_b_adopts_device_a_server_value_for_an_inherited_key ... ok
+test account_details_sync::tests::a_row_without_details_changes_nothing ... ok
+test account_details_sync::tests::fresh_device_sync_queues_no_write ... ok
+test account_details_sync::tests::server_change_replaces_an_untouched_local_value ... ok
+test account_details_sync::tests::a_value_changed_back_before_the_write_queues_nothing ... ok
+test account_details_sync::tests::device_change_survives_the_sync_and_writes_up ... ok
+test account_details_sync::tests::a_refused_value_never_requeues ... ok
+test account_details_sync::tests::both_changed_keeps_the_account_value_with_a_notice ... ok
+test account_details_sync::tests::line_of_business_reads_the_newest_year_that_has_one ... ok
+test account_details_sync::tests::adopted_server_values_never_enter_the_outbox_on_the_second_sync ... ok
+test account_details_sync::tests::an_unseen_dropped_value_survives_a_second_merge ... ok
+test account_details_sync::tests::deliberate_blank_branch_override_round_trips_to_a_fresh_import ... ok
+test account_details_sync::tests::a_label_present_before_activation_is_not_a_registered_name_edit ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 2558 filtered out; finished in 2.50s
+
+rc=0
