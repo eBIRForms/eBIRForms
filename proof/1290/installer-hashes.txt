@@ -1,0 +1,2 @@
+23550850c83bce3f254597dc2665365fe4be70883f607651a278b381a6d827bf */c/Users/Administrator/shortcut-fixture/artifacts/eBIRForms-Windows-x64-1.0.2-Setup.exe
+180b7466332c1eb8c07b2b81b54419715f829bf0815a1b449cbbff096e2c5f3b */c/Users/Administrator/shortcut-fixture/artifacts/eBIRForms-Windows-x64-1.0.2.msi

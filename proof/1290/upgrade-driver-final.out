@@ -1,0 +1,48 @@
+inno_exit=0 exe=C:\Users\Administrator\shortcut-fixture\artifacts\eBIRForms-Windows-x64-1.0.2-Setup.exe log=C:\Users\Administrator\shortcut-fixture\install-inno-pr.log
+captured appsfeatures-after-inno-pr.png startmenu-after-inno-pr.png
+{
+    "exe":  "C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms\\eBIRForms-app\\eBIRForms.exe",
+    "pid":  3228,
+    "started":  true,
+    "scratch_database":  "C:\\Users\\Administrator\\shortcut-fixture\\data-inno\\bir_data.db",
+    "window_title":  "Buwiz Forms",
+    "window_seen":  true,
+    "alive_after_window":  true,
+    "close":  "graceful",
+    "exit_code":  0
+}
+
+{
+  "after_entries": 1,
+  "after_locations": [
+    "C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms"
+  ],
+  "after_shortcuts": [
+    "Buwiz Forms.lnk"
+  ],
+  "before_entries": 1,
+  "before_locations": [
+    "C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms"
+  ],
+  "before_shortcuts": [
+    "eBIRForms.lnk"
+  ],
+  "database": {
+    "integrity": "ok",
+    "kept": true,
+    "marker": [
+      [
+        "inno-v101-shortcut-fixture"
+      ]
+    ],
+    "profile": [
+      [
+        "12345678800000",
+        "Upgrade Test Taxpayer"
+      ]
+    ]
+  },
+  "msi_installed_value": null,
+  "same_install_location": true
+}
+exit:0

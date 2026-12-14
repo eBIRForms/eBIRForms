@@ -1,0 +1,109 @@
+{
+  "artifact_hashes": {
+    "eBIRForms-1.0.2-windows-x86_64.zip": "bcedfcf471426293f210645a3e8ff27e4ed264c83ef0697bae4b898e31682e2a",
+    "eBIRForms-Windows-x64-1.0.2-Setup.exe": "23550850c83bce3f254597dc2665365fe4be70883f607651a278b381a6d827bf",
+    "eBIRForms-Windows-x64-1.0.2.msi": "180b7466332c1eb8c07b2b81b54419715f829bf0815a1b449cbbff096e2c5f3b"
+  },
+  "base_main": "be097c2218de55c633c0d4df378b4a4b86a447c7",
+  "fixture_commit": "0df8dd5ca5599ef9b2d5a257efb23146df019f7c",
+  "nsh_pin": "901ad805c25074359b7b6566e8bb9232aa72794f",
+  "observed": {
+    "all_shortcut_names": [
+      "Buwiz Forms.lnk",
+      "Buwiz Forms.lnk"
+    ],
+    "apps_entries": [
+      {
+        "DisplayName": "Buwiz Forms",
+        "DisplayVersion": "1.0.2",
+        "InstallLocation": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms\\",
+        "PSChildName": "dev.goldcoders.bir_is1",
+        "UninstallString": "\"C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms\\unins000.exe\"",
+        "hive": "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\dev.goldcoders.bir_is1"
+      }
+    ],
+    "desktop_shortcut_names": [
+      "Buwiz Forms.lnk"
+    ],
+    "exercise": {
+      "alive_after_window": true,
+      "close": "graceful",
+      "exe": "C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms\\eBIRForms-app\\eBIRForms.exe",
+      "exit_code": 0,
+      "pid": 3228,
+      "scratch_database": "C:\\Users\\Administrator\\shortcut-fixture\\data-inno\\bir_data.db",
+      "started": true,
+      "window_seen": true,
+      "window_title": "Buwiz Forms"
+    },
+    "installed_package_hashes": {
+      "installed": "ED3BCC38BB0C765E6E5F86F07F84B02CD51A43C236AE1E782C59E93E0CD4FCA2",
+      "package": "ED3BCC38BB0C765E6E5F86F07F84B02CD51A43C236AE1E782C59E93E0CD4FCA2"
+    },
+    "legacy_shortcut_paths_remaining": [],
+    "msi_properties": "UpgradeCode={B35C800D-38D4-46D3-B522-873075A5243B}\r\nManufacturer=GoldCoders\r\nProductCode={D7B381F6-3294-4B42-9EBD-E15278C71D50}\r\nProductLanguage=1033\r\nProductName=Buwiz Forms\r\nProductVersion=1.0.2\r\nSecureCustomProperties=WIX_DOWNGRADE_DETECTED;WIX_UPGRADE_DETECTED",
+    "msi_upgrade_rows": "{B35C800D-38D4-46D3-B522-873075A5243B}\t\t1.0.2\t1\tWIX_UPGRADE_DETECTED\t\t\t\t\t\t\t\r\n{B35C800D-38D4-46D3-B522-873075A5243B}\t1.0.2\t\t2\tWIX_DOWNGRADE_DETECTED",
+    "shortcut_paths": [
+      "C:\\Users\\Administrator\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Buwiz Forms.lnk",
+      "C:\\Users\\Administrator\\Desktop\\Buwiz Forms.lnk"
+    ],
+    "start_menu_shortcut_names": [
+      "Buwiz Forms.lnk"
+    ]
+  },
+  "pr": 1290,
+  "pr_head": "931e8dc43ff03d5b87b7c6727f57ba9d0bdefdec",
+  "results": {
+    "all_required_inno_results": true,
+    "app_launches": true,
+    "data_kept": true,
+    "installed_exe_matches_package": true,
+    "legacy_desktop_shortcut_removed": true,
+    "legacy_start_menu_shortcut_removed": true,
+    "msi_packaging_definition_unchanged": true,
+    "one_apps_entry": true,
+    "only_buwiz_start_menu_shortcut": true,
+    "same_install_folder": true
+  },
+  "safety_environment": {
+    "BIR_AUTH_BYPASS": "1",
+    "BIR_SFTP_DRY_RUN": "1",
+    "BIR_SFTP_LIVE": "never set",
+    "BUWIZ_NO_KEYCHAIN": "1",
+    "EBIR_TEST_ENV": "1"
+  },
+  "schema": 1,
+  "summary": {
+    "after_entries": 1,
+    "after_locations": [
+      "C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms"
+    ],
+    "after_shortcuts": [
+      "Buwiz Forms.lnk"
+    ],
+    "before_entries": 1,
+    "before_locations": [
+      "C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms"
+    ],
+    "before_shortcuts": [
+      "eBIRForms.lnk"
+    ],
+    "database": {
+      "integrity": "ok",
+      "kept": true,
+      "marker": [
+        [
+          "inno-v101-shortcut-fixture"
+        ]
+      ],
+      "profile": [
+        [
+          "12345678800000",
+          "Upgrade Test Taxpayer"
+        ]
+      ]
+    },
+    "msi_installed_value": null,
+    "same_install_location": true
+  }
+}

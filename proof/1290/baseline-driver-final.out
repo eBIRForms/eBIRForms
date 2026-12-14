@@ -1,0 +1,18 @@
+inno_exit=0 exe=C:\Users\Administrator\shortcut-fixture\installers-v101\eBIRForms-Windows-x64-1.0.1-Setup.exe log=C:\Users\Administrator\shortcut-fixture\install-inno-v101.log
+{
+    "exe":  "C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms\\eBIRForms-app\\eBIRForms.exe",
+    "pid":  10448,
+    "started":  true,
+    "scratch_database":  "C:\\Users\\Administrator\\shortcut-fixture\\data-inno\\bir_data.db",
+    "window_title":  "eBIRForms",
+    "window_seen":  true,
+    "alive_after_window":  true,
+    "close":  "graceful",
+    "exit_code":  0
+}
+
+[('12345678800000', 'Upgrade Test Taxpayer')]
+[('inno-v101-shortcut-fixture',)]
+ok
+captured appsfeatures-before-inno-pr.png startmenu-before-inno-pr.png
+exit:0

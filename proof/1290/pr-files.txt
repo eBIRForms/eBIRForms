@@ -1,0 +1,3 @@
+packaging/windows/InnoInstaller.ps1
+scripts/package_nsh_windows.ps1
+scripts/tests/test_nsh_windows_release.py

@@ -1,0 +1,11 @@
+﻿{
+    "exe":  "C:\\Users\\Administrator\\AppData\\Local\\Programs\\eBIRForms\\eBIRForms-app\\eBIRForms.exe",
+    "pid":  10448,
+    "started":  true,
+    "scratch_database":  "C:\\Users\\Administrator\\shortcut-fixture\\data-inno\\bir_data.db",
+    "window_title":  "eBIRForms",
+    "window_seen":  true,
+    "alive_after_window":  true,
+    "close":  "graceful",
+    "exit_code":  0
+}

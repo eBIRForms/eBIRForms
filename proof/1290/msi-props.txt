@@ -1,0 +1,7 @@
+UpgradeCode={B35C800D-38D4-46D3-B522-873075A5243B}
+Manufacturer=GoldCoders
+ProductCode={D7B381F6-3294-4B42-9EBD-E15278C71D50}
+ProductLanguage=1033
+ProductName=Buwiz Forms
+ProductVersion=1.0.2
+SecureCustomProperties=WIX_DOWNGRADE_DETECTED;WIX_UPGRADE_DETECTED
