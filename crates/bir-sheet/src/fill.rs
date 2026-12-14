@@ -1576,10 +1576,24 @@ impl<'a> FillPass<'a> {
                 && via_cell
                 && (is_formatted_money_amount(print) || is_formatted_whole_peso_amount(print)))
             || is_identifier_cell(key, caption);
+        // The HTML writer measures a right-aligned figure in the input's own
+        // box first, then adds its 1/2 pt right value padding to the generated
+        // style. Lane-A sheet data encodes that padding in the input inset for
+        // drawing; fitting must remove it again or every borderline amount is
+        // smaller than the oracle.
+        let mut fit_input = input.clone();
+        if right_align_numeric {
+            let value_padding = if self.preprinted_decimal_mark(&cell).is_some() {
+                1.0
+            } else {
+                2.0
+            };
+            fit_input.inset[1] = (fit_input.inset[1] - value_padding).max(0.0);
+        }
         let fit = self.fit_plain_text(
             cell.w,
             cell.h,
-            &input,
+            &fit_input,
             display,
             !right_align_numeric,
             figure,

@@ -727,13 +727,12 @@ impl State {
                 return Vec::new();
             }
         };
-        let revision = input.revision().max(open.state.revision() + 1);
         let mut update = event(
             PrintEventKind::Update,
             key,
             &open.title,
             input.render_key(),
-            revision,
+            input.revision(),
             Some(&info),
         );
         update.request_id = open.request.id.clone();
