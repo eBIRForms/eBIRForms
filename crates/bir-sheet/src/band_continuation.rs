@@ -12,11 +12,12 @@ use crate::bands::{BandRectData, BandTemplateData, BandTextRole};
 use crate::continuation::{OverflowReport, OverflowSchedule, parse_schedule_row_and_column_pub};
 use crate::fill::{
     default_input_size, fit_plain_text_for_input, format_comb_amount_for_rect,
-    format_percentage_rate, html_font_size, input_without_encoded_writer_value_padding,
-    is_amount_comb_key, is_amount_comb_value, is_amount_typed_cell, is_attachment_count_key,
-    is_email_key, is_formatted_money_amount, is_formatted_numeric_quantity,
-    is_formatted_whole_peso_amount, is_identifier_cell, is_percentage_rate_cell,
-    is_quantity_typed_key, is_rate_cell, is_short_code_cell, peso_print, word_spacing_for_slug,
+    format_percentage_rate, html_font_size, input_with_writer_value_padding,
+    input_without_encoded_writer_value_padding, is_amount_comb_key, is_amount_comb_value,
+    is_amount_typed_cell, is_attachment_count_key, is_email_key, is_formatted_money_amount,
+    is_formatted_numeric_quantity, is_formatted_whole_peso_amount, is_identifier_cell,
+    is_percentage_rate_cell, is_quantity_typed_key, is_rate_cell, is_short_code_cell, peso_print,
+    word_spacing_for_slug,
 };
 use crate::metrics::{Face, TextMeasure};
 use crate::model::*;
@@ -1194,8 +1195,12 @@ fn filled_cell_with_format_key(
             && ((is_amount_typed_cell(key, caption)
                 && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
                 || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value)));
+        let padded_draw_input = right_align_numeric
+            .then(|| input_with_writer_value_padding(data, key, caption, input, &cell));
         let draw_input = if right_align_numeric {
-            input
+            padded_draw_input
+                .as_ref()
+                .expect("right-aligned draw input")
         } else {
             fitting_input
         };

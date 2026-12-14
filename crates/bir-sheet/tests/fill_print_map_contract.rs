@@ -95,6 +95,72 @@ fn encoded_numeric_padding_is_dynamic_by_printed_value() {
 }
 
 #[test]
+fn numeric_padding_round_trips_encoded_and_unencoded_inputs() {
+    let key = "frm1801v2018:sched1AArea_1";
+    let right_gap = |filled: &bir_sheet::FilledSheet| {
+        let cell = filled_cell(filled, "p2c140").expect("area cell");
+        let run = cell
+            .runs
+            .iter()
+            .find(|run| run.input_id.as_deref() == Some("p2c140-i"))
+            .expect("area input run");
+        cell.cell.x + cell.cell.w - run.text.x - run.text.w
+    };
+    let numeric = BTreeMap::from([(key.to_string(), "123".to_string())]);
+
+    let encoded_data = sheet_data("1801-2018");
+    let encoded = bir_sheet::fill::fill(&encoded_data, &numeric).expect("fill encoded input");
+    assert!((right_gap(&encoded) - 2.96).abs() < 0.001);
+
+    let mut unencoded_data = sheet_data("1801-2018");
+    for paper in &mut unencoded_data.papers {
+        for page in &mut paper.pages {
+            for cell in &mut page.cells {
+                if cell.id == "p2c140" {
+                    for input in &mut cell.inputs {
+                        input.inset[1] = 0.48;
+                    }
+                }
+            }
+        }
+    }
+    let unencoded =
+        bir_sheet::fill::fill(&unencoded_data, &numeric).expect("fill unencoded numeric quantity");
+    assert!(
+        (right_gap(&unencoded) - 2.48).abs() < 0.001,
+        "the writer adds 2 pt to the input's own 0.48 pt inset, got {}",
+        right_gap(&unencoded)
+    );
+    let text = BTreeMap::from([(key.to_string(), "text".to_string())]);
+    let unencoded_text =
+        bir_sheet::fill::fill(&unencoded_data, &text).expect("fill unencoded text");
+    assert!(
+        (right_gap(&unencoded_text) - 0.48).abs() < 0.001,
+        "ordinary text uses the unpadded input box, got {}",
+        right_gap(&unencoded_text)
+    );
+}
+
+#[test]
+fn description_inputs_do_not_take_numeric_value_padding() {
+    let key = "frm2200P:txtSched1PlaceOfRemoval1";
+    let fields = BTreeMap::from([(key.to_string(), "123".to_string())]);
+
+    let filled = fill_sheet("2200p-2020", &fields).expect("fill place of removal");
+    let cell = filled_cell(&filled, "p2c29").expect("place of removal cell");
+    let run = cell
+        .runs
+        .iter()
+        .find(|run| run.input_id.as_deref() == Some("p2c29-i"))
+        .expect("place of removal input run");
+    let right_gap = cell.cell.x + cell.cell.w - run.text.x - run.text.w;
+    assert!(
+        (right_gap - 0.48).abs() < 0.001,
+        "a description-class input keeps its 0.48 pt inset even when the value is numeric, got {right_gap}"
+    );
+}
+
+#[test]
 fn xbox_targets_print_the_check_without_the_writer_bool() {
     let fields = BTreeMap::from([("frm1701:rdoPg1I2AmendedYes".to_string(), "true".to_string())]);
 
@@ -169,17 +235,22 @@ fn money_join_targets_do_not_fill_twice_when_they_carry_writer_key_metadata() {
 }
 
 #[test]
-fn malformed_print_dates_are_fill_errors() {
+fn malformed_print_dates_leave_the_date_blank_without_failing_the_sheet() {
     let data = sheet_data("1801-2018");
-    let fields = BTreeMap::from([(
-        "frm1801v2018:cashDate".to_string(),
-        "not-a-date".to_string(),
-    )]);
-    let error = bir_sheet::fill::fill(&data, &fields).expect_err("malformed date is rejected");
-    let bir_sheet::SheetDataError::Validation(message) = &error else {
-        panic!("expected a validation error, got {error:?}")
-    };
-    assert!(message.contains("frm1801v2018:cashDate"), "{message}");
+    for value in ["not-a-date", "03/03/25", "March 3, 2025", "N/A"] {
+        let fields = BTreeMap::from([("frm1801v2018:cashDate".to_string(), value.to_string())]);
+        let filled = bir_sheet::fill::fill(&data, &fields)
+            .expect("the writer drops an unfitted date without failing the sheet");
+        for id in ["p1c133", "p1c134", "p1c135"] {
+            assert!(
+                printed_slots(&filled, id)
+                    .iter()
+                    .all(|slot| slot.is_empty()),
+                "{id} prints something for {value}: {:?}",
+                printed_slots(&filled, id)
+            );
+        }
+    }
 }
 
 #[test]
@@ -197,7 +268,7 @@ fn calendar_invalid_numeric_dates_print_their_digits_as_the_writer_does() {
 }
 
 #[test]
-fn invalid_donor_or_estate_short_date_parts_are_fill_errors() {
+fn invalid_donor_or_estate_short_date_parts_print_blank_without_failing_the_sheet() {
     let data = sheet_data("1801-2018");
     for (key, value) in [
         ("frm1801v2018:txtDateMonth", "March"),
@@ -205,12 +276,15 @@ fn invalid_donor_or_estate_short_date_parts_are_fill_errors() {
         ("frm1801v2018:txtDateYear", "x"),
     ] {
         let fields = BTreeMap::from([(key.to_string(), value.to_string())]);
-        let error =
-            bir_sheet::fill::fill(&data, &fields).expect_err("invalid short-date part is rejected");
-        let bir_sheet::SheetDataError::Validation(message) = &error else {
-            panic!("expected a validation error, got {error:?}")
-        };
-        assert!(message.contains(key), "{message}");
+        let filled = bir_sheet::fill::fill(&data, &fields)
+            .expect("the writer drops an invalid short-date part");
+        assert!(
+            printed_slots(&filled, "p1c4")
+                .iter()
+                .all(|slot| slot.is_empty()),
+            "{key}={value} printed {:?}",
+            printed_slots(&filled, "p1c4")
+        );
     }
 
     let blank_zeroes = BTreeMap::from([
