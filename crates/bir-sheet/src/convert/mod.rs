@@ -84,9 +84,6 @@ pub fn convert(
                         .map(|source| (source.id.as_str(), padding_box(&source.style)[1]))
                         .collect();
                     for input in &mut inputs {
-                        if input.fit_inset.is_none() {
-                            input.fit_inset = Some(input.inset);
-                        }
                         input.inset[1] += value_padding
                             - static_right.get(input.id.as_str()).copied().unwrap_or(0.0);
                     }
@@ -107,7 +104,6 @@ pub fn convert(
                                 template_cell.inputs.iter_mut().zip(&inputs)
                             {
                                 template_input.inset = static_input.inset;
-                                template_input.fit_inset = static_input.fit_inset;
                             }
                         }
                     }
@@ -1105,22 +1101,19 @@ fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
         .filter(|v| *v > 0.0)
         .or_else(|| fh.map(|f| f.1).filter(|v| *v > 0.0))
         .unwrap_or(size * 1.2);
-    let inset = {
-        let [pad_t, pad_r, pad_b, pad_l] = padding_box(&input.style);
-        [
-            input.inset[0] + pad_t,
-            input.inset[1] + pad_r,
-            input.inset[2] + pad_b,
-            input.inset[3] + pad_l,
-        ]
-    };
-    let fit_inset = (inset != input.inset).then_some(input.inset);
     InputData {
         id: input.id.clone(),
         name: input.name.clone(),
         max_length: input.maxlength.map(|n| n as u32),
-        inset,
-        fit_inset,
+        inset: {
+            let [pad_t, pad_r, pad_b, pad_l] = padding_box(&input.style);
+            [
+                input.inset[0] + pad_t,
+                input.inset[1] + pad_r,
+                input.inset[2] + pad_b,
+                input.inset[3] + pad_l,
+            ]
+        },
         style: InputStyle {
             face: style
                 .get("font-family")

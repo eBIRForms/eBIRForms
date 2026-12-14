@@ -1,33 +1,24 @@
-//! Print preview, the desktop glue (track D3).
+//! Print preview and platform print glue.
 //!
-//! NSH has no print API, so this file is ours. What the host functions ask (`print_preview_request`,
-//! `print_preview_has_live`, `print_preview_live_update`: see `hooks.rs`, which only delegates here) and what the
-//! preview window (TSX, `screens/print/`) needs are answered in four parts:
+//! The app hands this module a structured [`PrintState`]: the form slug, the exact
+//! print writer map, and the receipt/test-send facts. No filled HTML, script, or
+//! sheet file crosses the preview transport. `PrintEvent` carries the privacy-safe
+//! render key and revision; the window asks `Print.sheetOps` for committed
+//! `PageOps` and draws them itself.
 //!
-//! 1. **The document.** The filled sheet arrives as a structured `PrintState`. The preview event carries only its
-//!    render key and revision; the window asks `sheet_ops`, which runs `PrintState -> bir_sheet::filled_for ->
-//!    layout` and returns native drawing operations plus form-guide hit boxes. No HTML is the preview transport.
-//! 2. **The live update.** Each edit carries a newer `PrintState` for the same key. The window asks for the new
-//!    operations and replaces the canvas in place, so the scroll position stays.
-//! 3. **The PDF.** macOS: the same `filled_for` and `layout` output goes directly to `bir_sheet::pdf::write_pdf`;
-//!    no WKWebView, HTML value parsing, or browser capture is involved. Windows: a hidden WebView2 of this crate's
-//!    own prints the legacy HTML document to a PDF by the page rule below, one A4 page per sheet, which is checked.
-//!    iOS keeps that older hidden-WebKit capture until its own native lane lands. Save as PDF uses the host save panel.
-//! 4. **Print.** macOS: the system print panel for the native PDF (PDFKit's print operation), A4, centered, no
-//!    margins, as a sheet of the key window, so the file has the pages the printer gets. Windows: the system print
-//!    dialog (printer, copies, pages, sides, colour), then WebView2 prints the sheet there by the same page rule as
-//!    its PDF.
+//! Live sync sends a new `PrintState` revision through the same boundary. On
+//! macOS the preview, Save as PDF and Print all use `PrintState -> filled_for ->
+//! layout -> write_pdf`; Print hands those exact bytes to PDFKit centered on A4.
+//! No WKWebView, HTML value parsing or browser capture is in the macOS path.
+//! Output on the other desktop lanes is transitional: `legacy_html_for`
+//! reconstructs the old HTML document only for their web-engine PDF/print
+//! implementations. Linux and Android use their lane APIs against the same
+//! structured input; the HTML parser/raster adapters below remain compiled only
+//! for those in-flight lanes.
 //!
-//! **What the window shows.** The committed sheet in the native canvas, from the same operations and page geometry
-//! the PDF path uses. There is no web-view or raster fallback in the desktop preview.
-//!
-//! **The page rule** (kept from the old shell): paper is always A4, 595.28 x 841.89 pt, zero margins. A sheet
-//! whose own `@page` size is another (the frozen BIR forms are Folio, 612 x 936 pt) is scaled by
-//! min((595.28 - 20) / w, (841.89 - 20) / h, 1) with 10 pt of safety above it: down to fit, never up. One printed
-//! page per form page (`.sheet`).
-//!
-//! Linux: WebKitGTK's print operation makes the PDF (GTK's "Print to File" printer, the same page rule, checked as
-//! Windows' is) and prints after GTK's print dialog. Other systems answer "not available" honestly.
+//! The printed-page rule is unchanged: paper is A4, 595.28 x 841.89 pt, zero
+//! margins. A sheet whose committed size is another (the frozen BIR forms are
+//! Folio, 612 x 936 pt) is scaled down to fit, never up.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -94,7 +85,7 @@ fn native_shown(request_id: &str) -> bool {
 pub enum PrintEventKind {
     /// A preview was asked for: open its window, or focus the one that is open (the title may have changed).
     Open,
-    /// The open preview has a newer document: run the event's script in its page.
+    /// The open preview has a newer structured input revision.
     Update,
     /// This device cannot open a preview window: say the event's message.
     Unavailable,
@@ -114,14 +105,14 @@ pub struct PrintEvent {
     /// The privacy-safe key of the structured print input (`print-state-v1:<hash>`),
     /// never filled HTML, script, or a file URL.
     pub render_key: String,
-    /// How many documents this preview has shown; grows with every change.
+    /// The structured input revision this event carries.
     pub revision: u32,
     /// How many printed pages the document has.
     pub pages: u32,
     /// The paper it prints on ("A4").
     pub paper: String,
     /// The paper's width in points (595.28 for A4): every sheet of the page is that wide, so the
-    /// window works out from it the zoom that Fit width gives a web view's page.
+    /// window works out from it the zoom that Fit width gives the sheet canvas.
     pub paper_width: f64,
     /// The size the form page itself is laid out in ("Folio"), before it is scaled onto the paper.
     pub sheet: String,
@@ -236,8 +227,6 @@ fn page_info_for_state(state: &PrintState) -> Result<PageInfo, String> {
         pages: pages.len() as u32,
     })
 }
-
-// ------------------------------------------------------------------------------------------------ the document
 
 /// Whether a process with this id is running.
 #[cfg(unix)]
@@ -661,7 +650,7 @@ impl State {
             key,
             &open.title,
             input.render_key(),
-            revision,
+            input.revision(),
             Some(&info),
         );
         update.request_id = open.request.id.clone();
@@ -934,6 +923,54 @@ pub struct SheetImage {
     pub height: f64,
 }
 
+// ------------------------------------------------------------------------------------------------ the native sheet (the HTML->NSH spike)
+
+/// A preview's document parsed for native drawing: what `SheetPage` (TSX)
+/// paints with a canvas instead of a web view. Produced by `sheetdoc::parse`
+/// from the same static HTML the page loads.
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetDocument {
+    /// One per `.sheet` (one printed page of paper). Empty for a document the canvases do not
+    /// draw (`sheet_document_for`: another form, or a document they cannot draw whole): the window
+    /// then shows it as it did before them.
+    pub sheets: Vec<SheetPaper>,
+    /// The return's form code ("2551Q").
+    pub form: String,
+}
+
+/// One `.sheet`: the paper box and the form pages fitted onto it.
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetPaper {
+    /// `data-preview-label` ("Page 1 of 2"), drawn as the sheet's corner tag on screen.
+    pub label: String,
+    /// A flow sheet grows with its content instead of a fixed A4 height.
+    pub flow: bool,
+    /// Paper size in points (595.28 x 840.89 for A4).
+    pub width: f64,
+    pub height: f64,
+    /// The form `.page`s on the paper, top to bottom.
+    pub pages: Vec<SheetFormPage>,
+}
+
+/// One `.page` (the form, e.g. 612x936 Folio) fitted onto its sheet.
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetFormPage {
+    /// Form-page point -> sheet point affine `[a,b,c,d,e,f]`; apply with `ctx.transform`.
+    pub transform: Vec<f64>,
+    /// The `.rl` rule layer in document order.
+    pub rules: Vec<SheetRule>,
+    /// `.t` caption runs (they paint under the cells).
+    pub texts: Vec<SheetText>,
+    /// `.fi.fs` field values (they paint over the captions).
+    pub fields: Vec<SheetText>,
+    /// The fillable cells with their writer keys, in form-page points, for the
+    /// preview's hover/click hit testing (the desktop field links).
+    pub cells: Vec<SheetCell>,
+}
+
 /// One fillable cell's hit box and the writer key whose value fills it.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetCell {
@@ -949,6 +986,97 @@ pub struct SheetCell {
     /// Hit box size in paper points.
     pub w: f64,
     pub h: f64,
+}
+
+/// One `<rect>`, `<path>`, or `<image>` of the `.rl` svg layer.
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetRule {
+    /// `true` for `<image>` (draw `href`), `false` for `<rect>` or `<path>`.
+    pub image: bool,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// The element's CSS fill color (`#000000`).
+    pub fill: String,
+    /// The image's `data:` URI.
+    pub href: String,
+    /// The `<path>` element's `d` attribute, empty for `<rect>`/`<image>`.
+    pub path: String,
+    /// The element's CSS stroke color, empty when absent.
+    pub stroke: String,
+    /// The element's `stroke-width` in points, `0.0` when absent.
+    pub stroke_width: f64,
+    /// The element's `fill-rule` (`"evenodd"` or empty).
+    pub fill_rule: String,
+    /// The svg element's `matrix(...)`, identity `[1,0,0,1,0,0]` when absent.
+    pub matrix: Vec<f64>,
+}
+
+/// A positioned text run, resolved to points by `sheetdoc`.
+#[allow(dead_code)]
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetText {
+    /// The element id (`p1t0`, `p1c4-s2`), for tests.
+    pub id: String,
+    pub text: String,
+    /// Box top-left in form-page points (the field's content box, or the `.t` div's left/top).
+    pub x: f64,
+    pub y: f64,
+    /// The alignment box (fields only; 0 for captions).
+    pub w: f64,
+    pub h: f64,
+    /// Canvas font family ("Arimo", "Tinos").
+    pub family: String,
+    /// Font size in points.
+    pub size: f64,
+    /// Font weight (400/700).
+    pub weight: u16,
+    pub italic: bool,
+    /// CSS color (`#000000`).
+    pub color: String,
+    /// 0 left, 1 center, 2 right (canvas `textAlign`).
+    pub align: u32,
+    /// Pass with `textBaseline: "middle"`: the line box's vertical centre.
+    pub mid_y: f64,
+    /// `transform-origin` in points relative to (`x`, `y`).
+    pub origin: Vec<f64>,
+    /// The element's `transform` affine `[a,b,c,d,e,f]` (identity when none).
+    pub transform: Vec<f64>,
+    /// CSS `letter-spacing` in points, 0.0 when none.
+    pub letter_spacing: f64,
+    /// CSS `word-spacing` in points, 0.0 when none.
+    pub word_spacing: f64,
+    /// CSS `line-height` in points.
+    pub line_height: f64,
+    /// Whether CSS `white-space` wraps lines by box width.
+    pub wrap: bool,
+}
+
+#[allow(dead_code)]
+fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
+    SheetText {
+        id: t.id,
+        text: t.text,
+        x: t.x,
+        y: t.y,
+        w: t.w,
+        h: t.h,
+        family: t.family,
+        size: t.size,
+        weight: t.weight,
+        italic: t.italic,
+        color: t.color,
+        align: t.align,
+        mid_y: t.mid_y,
+        origin: t.origin.to_vec(),
+        transform: t.transform.to_vec(),
+        letter_spacing: t.letter_spacing,
+        word_spacing: t.word_spacing,
+        line_height: t.line_height,
+        wrap: t.wrap,
+    }
 }
 
 /// The committed sheet as the preview canvas takes it: pages of bir-sheet `PageOps`, plus the
@@ -1246,6 +1374,101 @@ fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocu
             .collect(),
         form: form.to_owned(),
     })
+}
+
+// The forms the preview window's canvases draw: assembled at build time by `nsh/build.rs` from
+// `nsh/canvas-forms/` in sorted order (one file per form, no shared edited line). The window draws
+// on canvases exactly the documents that come with sheets, and `sheet_document_for` is the one
+// gate: the form, then the document.
+include!(concat!(env!("OUT_DIR"), "/canvas_forms.rs"));
+
+/// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
+/// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
+/// the parsed pages carry their cells' writer keys for the desktop field links. Any other form's
+/// document names the form and holds no sheets: its HTML is not read, so the canvases cost and
+/// change nothing in a preview they do not draw.
+///
+/// Nor do the canvases draw a document they cannot draw whole. They draw what the parser reads:
+/// captions, fields and rules. A document with other words in a sheet (a confirmed return's receipt
+/// page, a plain continuation table, the "Test send: not filed" strip), with a caption or a value the
+/// parser has no place for, or with a flow sheet, whose height only an HTML layout gives, holds no
+/// sheets either: the window shows it as it did before the canvases, with nothing left out.
+#[allow(dead_code)]
+fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
+    let kept = || SheetDocument {
+        sheets: Vec::new(),
+        form: form.to_owned(),
+    };
+    if !CANVAS_FORMS.contains(&form) {
+        return kept();
+    }
+    let writers = bir_app_api::print_slug_for(form)
+        .map(bir_print::frozen_html::cell_writer_map)
+        .unwrap_or_default();
+    let parsed = crate::sheetdoc::parse_with_writers(html, &writers);
+    if parsed.unread.is_some() || parsed.sheets.iter().any(|sheet| sheet.flow) {
+        return kept();
+    }
+    let mut doc = sheet_document_of(parsed);
+    doc.form = form.to_owned();
+    doc
+}
+
+/// The parsed sheets as the canvases take them (the HTML->NSH spike).
+#[allow(dead_code)]
+fn sheet_document_of(doc: crate::sheetdoc::SheetDoc) -> SheetDocument {
+    SheetDocument {
+        form: String::new(),
+        sheets: doc
+            .sheets
+            .into_iter()
+            .map(|s| SheetPaper {
+                label: s.label,
+                flow: s.flow,
+                width: s.width,
+                height: s.height,
+                pages: s
+                    .pages
+                    .into_iter()
+                    .map(|p| SheetFormPage {
+                        transform: p.transform.to_vec(),
+                        rules: p
+                            .rules
+                            .into_iter()
+                            .map(|r| SheetRule {
+                                image: r.image,
+                                x: r.x,
+                                y: r.y,
+                                w: r.w,
+                                h: r.h,
+                                fill: r.fill,
+                                href: r.href,
+                                path: r.path,
+                                stroke: r.stroke,
+                                stroke_width: r.stroke_width,
+                                fill_rule: r.fill_rule,
+                                matrix: r.matrix.to_vec(),
+                            })
+                            .collect(),
+                        texts: p.texts.into_iter().map(sheet_text).collect(),
+                        fields: p.fields.into_iter().map(sheet_text).collect(),
+                        cells: p
+                            .cells
+                            .into_iter()
+                            .map(|c| SheetCell {
+                                id: c.id,
+                                writer_key: c.writer_key,
+                                x: c.x,
+                                y: c.y,
+                                w: c.w,
+                                h: c.h,
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
 }
 
 /// What a PDF holds (a probe for tests, and for the toolbar's "Saved" note).

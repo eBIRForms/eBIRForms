@@ -37,6 +37,9 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
+// Compiled for the in-flight platform lanes even when this branch does not call the HTML parser on macOS.
+#[allow(dead_code)]
+mod sheetdoc;
 #[cfg(any(windows, target_os = "linux"))]
 mod sheets;
 

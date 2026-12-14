@@ -29,6 +29,31 @@ fn committed_print_map_fixture_returns_a_filled_sheet() {
 }
 
 #[test]
+fn right_aligned_amounts_measure_before_encoded_value_padding() {
+    let key = "frm2200P:txtSched1BasicExciseTaxDue6";
+    let fields = BTreeMap::from([(key.to_string(), "125,000.10".to_string())]);
+
+    let mut padded = sheet_data("2200p-2020");
+    for paper in &mut padded.papers {
+        for page in &mut paper.pages {
+            for cell in &mut page.cells {
+                if cell.id == "p2c108" {
+                    for input in &mut cell.inputs {
+                        // Lane-A's padded conversion of this input is 1.44 + 2 pt.
+                        input.inset[1] = 3.44;
+                    }
+                }
+            }
+        }
+    }
+    let padded = bir_sheet::fill::fill(&padded, &fields).expect("fill padded sheet");
+    assert_eq!(
+        printed_cell(&padded, "p2c108"),
+        ("125,000.10".to_string(), Some(9.07))
+    );
+}
+
+#[test]
 fn money_join_targets_do_not_fill_twice_when_they_carry_writer_key_metadata() {
     let key = "frm1600PT:txtPg1P2I18TotTaxWithheld";
     let mut data = sheet_data("1600-pt-2018");

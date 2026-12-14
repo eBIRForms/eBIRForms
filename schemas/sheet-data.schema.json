@@ -674,9 +674,6 @@
             0
           ]
         },
-        "fit_inset": {
-          "$ref": "#/$defs/inset"
-        },
         "style": {
           "$ref": "#/$defs/inputStyle"
         }
