@@ -10,16 +10,23 @@
 //! it consumes `PageOps`; canvas-like targets normally use the contract's
 //! coordinates unchanged.
 
+pub mod bands;
+pub mod derived;
 mod error;
 mod json_validate;
 mod model;
 mod ops;
 pub mod pdf;
 pub mod raster;
+pub mod validate;
+
+#[cfg(feature = "convert")]
+pub mod convert;
 
 pub use error::SheetDataError;
 pub use model::*;
 pub use ops::*;
+pub use validate::*;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -96,9 +103,9 @@ mod tests {
                 "label": "Actual",
                 "width": 595.28,
                 "height": 841.89,
-                "pages": [{"width": 100.0, "height": 100.0}]
+                "pages": [{"width": 100.0, "height": 100.0, "bands": []}]
             }],
-            "writer_cells": {}
+            "writer_cells": {"derived_joins": [], "rewrites": []}
         }"#;
         let registry = [("actual", json)];
         let sheet = embedded_sheet_from_registry("actual", &registry).expect("embedded sheet");
