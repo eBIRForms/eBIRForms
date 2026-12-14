@@ -16,8 +16,9 @@ the run: visual differences are allowed, but a before capture pixel-identical to
 files are named; a declared pair missing from either run, unreadable, or differing in pixel size also fails. A runner
 capture warning on a declared capture fails too. For a pathless missing-capture warning, only a declared recipe folder
 matches (a declared pair file does not, because the warning has no file of its own). A missing or unreadable
-`report.json` fails proof mode; older committed proof folders may keep that report one level up. The exact legacy
-exemptions committed in `grandfathered-proofs.json` print `grandfathered: <reason>` instead of failing; every other
+`report.json` fails proof mode; only allowlisted legacy proof folders may keep that report one level up, and then
+only when the parent report's target matches the folder's platform. The exact legacy exemptions committed in
+`grandfathered-proofs.json` print `grandfathered: <reason>` instead of failing; every other
 capture or report problem is strict. Pictures outside the declaration, including pictures present in only one run,
 do not fail proof mode.
 """
@@ -68,7 +69,7 @@ def grandfathered_entry(root, entries, key=None, step=None, report_problem=False
         if not key:
             continue
         steps = entry.get("steps")
-        if isinstance(steps, list) and str(step) not in {str(item) for item in steps}:
+        if not isinstance(steps, list) or not steps or str(step) not in {str(item) for item in steps}:
             continue
         key = str(key).replace("\\", "/")
         drive, _tail = os.path.splitdrive(key)
@@ -173,25 +174,65 @@ def recipe_evidence_folder(root, recipe):
     return matches[0] if len(matches) == 1 else None
 
 
-def report_json_path(root):
-    """The run's report path, accepting the parent report kept by older committed proof folders."""
+def allowlist_covers_root(root, entries):
+    """Whether an allowlisted folder is this root or sits beneath it.
+
+    The legacy parent-report fallback exists only for the committed proof folders named by the
+    allowlist. Some entries name a recipe folder one level beneath the proof root (for example
+    `windows/10-queue-send`), so an exact entry or its immediate parent is eligible; arbitrary
+    ancestors and new runs beneath a listed prefix are not.
+    """
+    root_abs = normalized_absolute(root)
+    for entry in entries or []:
+        if (entry.get("kind") or "folder") != "folder":
+            continue
+        entry_path = str(entry.get("path") or "").replace("\\", "/").strip("/")
+        if not entry_path:
+            continue
+        entry_abs = normalized_absolute(os.path.join(REPO_ROOT, *entry_path.split("/")))
+        if entry_abs == root_abs or os.path.dirname(entry_abs) == root_abs:
+            return True
+    return False
+
+
+def proof_target(root):
+    """The runner target implied by the platform component after `docs/proof`."""
+    parts = normalized_absolute(root).split("/")
+    if "proof" in parts:
+        proof_index = len(parts) - 1 - parts[::-1].index("proof")
+        parts = parts[proof_index + 1:]
+    for part in reversed(parts):
+        if part in {"windows", "linux", "macos", "android", "ios"}:
+            return part
+        if part in {"iphone", "ipad"}:
+            return "ios"
+    return None
+
+
+def report_json_path(root, entries=None):
+    """The run's report path, with the parent fallback restricted to allowlisted legacy roots."""
     direct = os.path.join(root, "report.json")
     if os.path.isfile(direct):
         return direct
-    parent = os.path.join(os.path.dirname(os.path.normpath(root)), "report.json")
-    if os.path.isfile(parent):
-        return parent
+    if entries is None:
+        entries = load_grandfathered_proofs()
+    if allowlist_covers_root(root, entries):
+        parent = os.path.join(os.path.dirname(os.path.normpath(root)), "report.json")
+        if os.path.isfile(parent):
+            return parent
     return direct
 
 
-def report_capture_warnings(root):
+def report_capture_warnings(root, entries=None):
     """`(warning items, report problems)` from a run report.
 
     A missing capture has no PNG path in the receipt. Its recipe's evidence folder is still enough for a folder-scoped
     proof declaration, so keep the warning instead of dropping it. Missing, unreadable and non-object reports are
     problems rather than silent empty warning sets.
     """
-    report_path = report_json_path(root)
+    if entries is None:
+        entries = load_grandfathered_proofs()
+    report_path = report_json_path(root, entries)
     try:
         with open(report_path, encoding="utf-8") as fh:
             report = json.load(fh)
@@ -199,6 +240,16 @@ def report_capture_warnings(root):
         return [], [f"{report_path}: report.json is missing or unreadable"]
     if not isinstance(report, dict):
         return [], [f"{report_path}: report.json is not a JSON object"]
+    direct = os.path.join(root, "report.json")
+    if normalized_absolute(report_path) != normalized_absolute(direct):
+        target = proof_target(root)
+        report_target = report.get("target")
+        if not target or report_target != target:
+            shown_target = report_target if isinstance(report_target, str) and report_target else "unknown"
+            shown_expected = target or "unknown"
+            problem = (f"{report_path}: parent report.json target {shown_target} "
+                       f"does not match proof target {shown_expected}")
+            return [], [problem]
     recipes = report.get("recipes")
     if not isinstance(recipes, list):
         return [], [f"{report_path}: report.json has no recipe list"]
@@ -252,9 +303,12 @@ def capture_warning_problems(before_root, after_root, declared, grandfathered=No
             notes.append(note)
 
     for label, root in (("before", before_root), ("after", after_root)):
-        warnings, report_problems = report_capture_warnings(root)
+        warnings, report_problems = report_capture_warnings(root, entries)
+        report_path = report_json_path(root, entries)
         for problem in report_problems:
-            entry = grandfathered_entry(root, entries, report_problem=True)
+            missing_report = ("report.json is missing or unreadable" in problem
+                              and not os.path.exists(report_path))
+            entry = grandfathered_entry(root, entries, report_problem=True) if missing_report else None
             if entry:
                 exempt(entry)
             else:

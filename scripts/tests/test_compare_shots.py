@@ -5,6 +5,7 @@ Skipped whole-file when Pillow is absent: the scripts lane runs on machines with
 
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -28,50 +29,101 @@ def make_image(path, size=(8, 6), color=(10, 20, 30), changed=None):
     img.save(path)
 
 
+BASE_ALLOWLIST = "scripts/e2e/grandfathered-proofs.json"
+ALLOWLIST_BOOTSTRAP_CUTOFF = date(2026, 12, 14)
+
+
+def allowlist_shrink_problems(current_entries, base_entries):
+    """Added or widened allowlist entries in `current_entries`, relative to `base_entries`."""
+    base_by_path = {}
+    for entry in base_entries:
+        path = entry.get("path")
+        if isinstance(path, str):
+            base_by_path[path] = entry
+    problems = []
+    seen = set()
+    for entry in current_entries:
+        path = entry.get("path")
+        if not isinstance(path, str) or not path:
+            problems.append("entry without a path")
+            continue
+        if path in seen:
+            problems.append(f"{path}: duplicate entry")
+        seen.add(path)
+        base = base_by_path.get(path)
+        if base is None:
+            problems.append(f"{path}: added entry")
+            continue
+        for field in ("kind", "reason", "added", "evidence_folder"):
+            if entry.get(field) != base.get(field):
+                problems.append(f"{path}: changed {field}")
+        extras = set(entry) - {"path", "kind", "reason", "added", "steps", "evidence_folder"}
+        if extras:
+            problems.append(f"{path}: unknown fields {sorted(extras)}")
+        current_steps = {str(item) for item in entry.get("steps") or []}
+        base_steps = {str(item) for item in base.get("steps") or []}
+        if not current_steps.issubset(base_steps):
+            problems.append(f"{path}: widened steps {sorted(current_steps - base_steps)}")
+    return problems
+
+
+def base_allowlist_entries(repo):
+    """The base branch's allowlist entries, or None when no base allowlist exists yet."""
+    base_ref = os.environ.get("GRANDFATHERED_PROOFS_BASE_REF")
+    if not base_ref:
+        base_ref = "origin/" + os.environ.get("GITHUB_BASE_REF", "main")
+    ref = subprocess.run(["git", "rev-parse", "--verify", base_ref], cwd=repo,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+    if ref.returncode != 0:
+        return None
+    shown = subprocess.run(["git", "show", f"{base_ref}:{BASE_ALLOWLIST}"], cwd=repo,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+    if shown.returncode != 0:
+        return None
+    try:
+        data = json.loads(shown.stdout)
+    except json.JSONDecodeError:
+        return []
+    entries = data.get("entries") if isinstance(data, dict) else None
+    return entries if isinstance(entries, list) else []
+
+
 class GrandfatheredProofsListTests(unittest.TestCase):
     def test_the_allowlist_can_only_shrink_after_this_pr(self):
         repo = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
-        path = os.path.join(repo, "scripts", "e2e", "grandfathered-proofs.json")
+        path = os.path.join(repo, *BASE_ALLOWLIST.split("/"))
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
         entries = data.get("entries")
         self.assertIsInstance(entries, list)
-        expected = {
-            ("docs/proof/451/windows/10-queue-send", "folder", "recipe drift"): ("s13", "s20", "s23", "s24"),
-            ("docs/proof/531/android/client-relaunch-return", "folder", "real gap"): ("s3",),
-            ("docs/proof/531/android/owner-return", "folder", "real gap"): ("s3",),
-            ("docs/proof/765/macos-after-c47/02-sign-up", "folder", "recipe drift"): ("s14", "s19"),
-            ("docs/proof/771/macos-smoke/02-sign-up", "folder", "recipe drift"): ("s14", "s19"),
-            ("docs/proof/771/macos-smoke/09-queue", "folder", "recipe drift"):
-                ("s1", "s3", "s6", "s7", "s8", "s11"),
-            ("docs/proof/531/android", "folder", "no report.json"): (),
-            ("docs/proof/734/windows", "folder", "no report.json"): (),
-            ("docs/proof/1041/after-receipt.json", "artifact", "recipe drift"): ("s15",),
-            ("docs/proof/530/lock-forgot/lock-forgot-receipt.json", "artifact", "recipe drift"): ("s5",),
-            ("docs/proof/e2e-recipes-refresh/windows/no-send-queue-receipt.json", "artifact", "recipe drift"):
-                ("s13", "s20", "s23"),
-            ("docs/proof/e2e-recipes-refresh/windows/queue-send-receipt.json", "artifact", "recipe drift"):
-                ("s13", "s20", "s23", "s24"),
-        }
-        expected_evidence_folders = {
-            "docs/proof/1041/after-receipt.json": "04-windows-hello-no-hardware",
-            "docs/proof/530/lock-forgot/lock-forgot-receipt.json": "02-lock-forgot-mock",
-            "docs/proof/e2e-recipes-refresh/windows/no-send-queue-receipt.json": "10-queue",
-            "docs/proof/e2e-recipes-refresh/windows/queue-send-receipt.json": "09-queue-send",
-        }
-        actual = set()
-        cutoff = date(2026, 12, 14)
         for entry in entries:
-            key = (entry.get("path"), entry.get("kind"), entry.get("reason"))
-            actual.add(key)
-            self.assertIn(key, expected)
-            self.assertEqual(tuple(entry.get("steps") or ()), expected[key])
-            if key[1] == "artifact":
-                self.assertEqual(entry.get("evidence_folder"), expected_evidence_folders[key[0]])
-            self.assertLessEqual(date.fromisoformat(entry.get("added", "9999-01-01")), cutoff)
-            self.assertTrue(os.path.exists(os.path.join(repo, *key[0].split("/"))), key[0])
-        self.assertEqual(len(actual), len(entries))
-        self.assertLessEqual(len(entries), len(expected))
+            self.assertLessEqual(date.fromisoformat(entry.get("added", "9999-01-01")),
+                                 ALLOWLIST_BOOTSTRAP_CUTOFF)
+            entry_path = entry.get("path")
+            self.assertIsInstance(entry_path, str)
+            self.assertTrue(os.path.exists(os.path.join(repo, *entry_path.split("/"))), entry_path)
+        base_entries = base_allowlist_entries(repo)
+        if base_entries is not None:
+            self.assertEqual(allowlist_shrink_problems(entries, base_entries), [])
+        else:
+            # This PR introduces the first base copy. Until a base branch contains it, the fixed
+            # bootstrap date above is the only possible guard; afterwards the base comparison rules.
+            self.assertTrue(all(date.fromisoformat(entry.get("added", "9999-01-01"))
+                                <= ALLOWLIST_BOOTSTRAP_CUTOFF for entry in entries))
+
+    def test_the_shrink_check_rejects_added_entries(self):
+        entry = {"path": "docs/proof/new", "kind": "folder", "reason": "real gap",
+                 "added": "2026-12-14", "steps": ["s1"]}
+        self.assertIn("docs/proof/new: added entry", allowlist_shrink_problems([entry], []))
+
+    def test_the_shrink_check_rejects_widened_steps_and_allows_removal(self):
+        base = {"path": "docs/proof/old", "kind": "folder", "reason": "recipe drift",
+                "added": "2026-12-14", "steps": ["s1", "s2"]}
+        narrowed = dict(base, steps=["s2"])
+        self.assertEqual(allowlist_shrink_problems([narrowed], [base]), [])
+        widened = dict(base, steps=["s1", "s3"])
+        problems = allowlist_shrink_problems([widened], [base])
+        self.assertTrue(any("widened steps" in problem and "s3" in problem for problem in problems))
 
 
 @unittest.skipUnless(HAVE_PIL, "Pillow not installed")
@@ -335,6 +387,67 @@ class CompareShotsTest(unittest.TestCase):
         self.assertEqual(result["proof_problems"], [])
         self.assertEqual(result["proof_notes"], ["docs/proof/no-report-run: grandfathered: no report.json"])
 
+    def test_a_no_report_grandfather_does_not_exempt_a_corrupt_report(self):
+        repo = os.path.join(self.tmp, "repo")
+        before = os.path.join(repo, "docs", "proof", "no-report-run")
+        after = os.path.join(self.tmp, "after-no-report-run-corrupt")
+        for run in (before, after):
+            os.makedirs(os.path.join(run, "01-recipe"))
+        make_image(os.path.join(before, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(after, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        with open(os.path.join(before, "report.json"), "w", encoding="utf-8") as fh:
+            fh.write("not json")
+        with open(os.path.join(after, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump({"recipes": []}, fh)
+        entry = {"path": "docs/proof/no-report-run", "kind": "folder", "reason": "no report.json"}
+        with mock.patch.object(compare_shots, "REPO_ROOT", repo):
+            result = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[entry])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("report.json is missing or unreadable", result["proof_problems"][0])
+        self.assertEqual(result["proof_notes"], [])
+
+    def test_a_no_report_grandfather_never_exempts_capture_warnings(self):
+        repo = os.path.join(self.tmp, "repo")
+        before = os.path.join(repo, "docs", "proof", "734", "windows")
+        after = os.path.join(self.tmp, "after-734-windows")
+        for run in (before, after):
+            os.makedirs(os.path.join(run, "01-recipe"))
+        make_image(os.path.join(before, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(after, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        warning_report = {"target": "windows", "recipes": [
+            {"name": "recipe", "evidence_folder": "01-recipe", "capture_warnings": [
+                {"step": "s2", "capture": None, "warning": "capture is missing"}]}]}
+        for run in (before, after):
+            with open(os.path.join(run, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump(warning_report if run == before else {"recipes": []}, fh)
+        entry = {"path": "docs/proof/734/windows", "kind": "folder", "reason": "no report.json"}
+        with mock.patch.object(compare_shots, "REPO_ROOT", repo):
+            result = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[entry])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("capture warning", result["proof_problems"][0])
+        self.assertEqual(result["proof_notes"], [])
+
+    def test_a_new_run_beneath_a_no_report_prefix_keeps_missing_captures_strict(self):
+        repo = os.path.join(self.tmp, "repo")
+        before = os.path.join(repo, "docs", "proof", "531", "android", "new-run")
+        after = os.path.join(self.tmp, "after-android-new-run")
+        for run in (before, after):
+            os.makedirs(os.path.join(run, "01-recipe"))
+        make_image(os.path.join(before, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(after, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        warning_report = {"target": "android", "recipes": [
+            {"name": "recipe", "evidence_folder": "01-recipe", "capture_warnings": [
+                {"step": "s3", "capture": None, "warning": "capture is missing"}]}]}
+        for run in (before, after):
+            with open(os.path.join(run, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump(warning_report if run == before else {"recipes": []}, fh)
+        entry = {"path": "docs/proof/531/android", "kind": "folder", "reason": "no report.json"}
+        with mock.patch.object(compare_shots, "REPO_ROOT", repo):
+            result = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[entry])
+        self.assertEqual(len(result["proof_problems"]), 1)
+        self.assertIn("capture warning", result["proof_problems"][0])
+        self.assertEqual(result["proof_notes"], [])
+
     def test_proof_mode_missing_or_corrupt_report_fails(self):
         make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
         make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
@@ -356,18 +469,39 @@ class CompareShotsTest(unittest.TestCase):
         self.assertIn("missing or unreadable", result["proof_problems"][0])
         self.assertEqual(compare_shots.main([self.a, self.b, "--proof", "01-recipe"]), 1)
 
-    def test_proof_mode_reads_a_report_in_the_parent_folder(self):
-        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
-        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
-        for run in (self.a, self.b):
-            os.remove(os.path.join(run, "report.json"))
-        report = {"recipes": [{"name": "recipe", "capture_warnings": [
-            {"step": "s2", "capture": None, "warning": "capture is missing"}]}]}
-        with open(os.path.join(self.tmp, "report.json"), "w", encoding="utf-8") as fh:
+    def test_parent_report_fallback_is_allowlist_only_and_target_locked(self):
+        repo = os.path.join(self.tmp, "repo")
+        before = os.path.join(repo, "docs", "proof", "451", "windows")
+        after = os.path.join(self.tmp, "after-451-windows")
+        for run in (before, after):
+            os.makedirs(os.path.join(run, "01-recipe"))
+        make_image(os.path.join(before, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(after, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        with open(os.path.join(after, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump({"recipes": []}, fh)
+        parent_report = os.path.join(repo, "docs", "proof", "451", "report.json")
+        report = {"target": "windows", "recipes": [
+            {"name": "recipe", "evidence_folder": "01-recipe", "capture_warnings": [
+                {"step": "s2", "capture": None, "warning": "capture is missing"}]}]}
+        with open(parent_report, "w", encoding="utf-8") as fh:
             json.dump(report, fh)
-        result = compare_shots.compare_runs(self.a, self.b, proof=["01-recipe"])
-        self.assertEqual(len(result["proof_problems"]), 2)
-        self.assertTrue(any("at s2" in p for p in result["proof_problems"]))
+        entry = {"path": "docs/proof/451/windows/00-legacy", "kind": "folder",
+                 "reason": "recipe drift", "steps": ["legacy-step"]}
+        with mock.patch.object(compare_shots, "REPO_ROOT", repo):
+            strict = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[])
+            self.assertTrue(any("report.json is missing or unreadable" in p
+                                for p in strict["proof_problems"]))
+            self.assertFalse(any("capture warning" in p for p in strict["proof_problems"]))
+            fallback = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[entry])
+            self.assertTrue(any("capture warning in the before run at s2" in p
+                                for p in fallback["proof_problems"]))
+            report["target"] = "linux"
+            with open(parent_report, "w", encoding="utf-8") as fh:
+                json.dump(report, fh)
+            mismatch = compare_shots.compare_runs(before, after, proof=["01-recipe"], grandfathered=[entry])
+        self.assertTrue(any("target linux does not match proof target windows" in p
+                            for p in mismatch["proof_problems"]))
+        self.assertFalse(any("capture warning" in p for p in mismatch["proof_problems"]))
 
     def test_proof_mode_rejects_a_non_object_report_cleanly(self):
         make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
