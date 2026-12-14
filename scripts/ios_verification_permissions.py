@@ -10,8 +10,24 @@ from pathlib import Path
 
 CAMERA_PURPOSE = ("Buwiz Forms uses the camera only when you take a photo of your TIN ID, a government ID, "
                   "Form 2303 or a selfie to send for verification.")
+FACE_ID_PURPOSE = "Buwiz Forms uses Face ID to unlock the app."
 KIT_CAMERA_DEFAULT = "The app takes photos with the camera."
+ALLOWED_IOS_USAGE_PURPOSES = {
+    "NSCameraUsageDescription": CAMERA_PURPOSE,
+    "NSFaceIDUsageDescription": FACE_ID_PURPOSE,
+}
 COLLECTED = ("NSPrivacyCollectedDataTypePhotosorVideos", "NSPrivacyCollectedDataTypeOtherUserContent")
+
+
+def usage_purpose_problems(info_plist: dict, label: str) -> list[str]:
+    problems = []
+    for key, expected in ALLOWED_IOS_USAGE_PURPOSES.items():
+        if info_plist.get(key) != expected:
+            problems.append(f"{label}.{key} is not its allowed purpose sentence")
+    for key in info_plist:
+        if key.startswith("NS") and key.endswith("UsageDescription") and key not in ALLOWED_IOS_USAGE_PURPOSES:
+            problems.append(f"{label}.{key} is not on the explicit iOS purpose-string allowlist")
+    return problems
 
 
 def camera_problems(config: dict) -> list[str]:
@@ -21,6 +37,7 @@ def camera_problems(config: dict) -> list[str]:
         problems.append("nsh/nsh.json ios.infoPlist.NSCameraUsageDescription is not the verification sentence")
     if ios.get("NSCameraUsageDescription") == KIT_CAMERA_DEFAULT:
         problems.append("nsh/nsh.json still has the kit's default camera sentence")
+    problems += usage_purpose_problems(ios, "nsh/nsh.json ios.infoPlist")
     macos = config.get("macos", {})
     if "NSCameraUsageDescription" in macos.get("infoPlist", {}):
         problems.append("nsh/nsh.json macos.infoPlist must not declare NSCameraUsageDescription")
@@ -68,9 +85,10 @@ def packaged_problems(app: Path) -> list[str]:
             plist = plistlib.load(file)
     except (OSError, plistlib.InvalidFileException) as error:
         return [f"{path} cannot be read: {error}"]
+    problems = usage_purpose_problems(plist, str(path))
     if plist.get("NSCameraUsageDescription") != CAMERA_PURPOSE:
-        return [f"{path} does not carry the verification camera sentence"]
-    return []
+        problems.append(f"{path} does not carry the verification camera sentence")
+    return problems
 
 
 def main(argv: list[str] | None = None) -> int:

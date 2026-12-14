@@ -12,7 +12,8 @@ Goldcoders Corp. It says what the app stores, what it sends, and to whom.
   server.
 - You need a Buwiz account to use the app. Goldcoders holds the account's email address, the TINs registered with
   it, the documents sent to verify a TIN, such as a TIN ID and a selfie (for a limited time; see section 1), sharing
-  and permission records, BIR confirmations received at a TIN's Buwiz address, and a record of each return sent.
+  and permission records, BIR confirmations received at a TIN's Buwiz address when the account service turns that
+  feature on, and a record of each return sent.
 - When you send a return, it travels through Buwiz's sending service on its way to the Bureau of Internal Revenue
   (BIR). That service opens the return in memory to check it and to encrypt it the way the BIR requires. It does not
   keep the return's contents after the send.
@@ -112,9 +113,11 @@ documents: our signed list of trusted keys and servers, and the sending service'
 and printing a return works without a connection to our server once you have signed in.
 
 **Practice accounts.** An administrator can mark an account as a practice account (the kind app-store reviewers
-use). Its profile details and TIN rows are stored in the same way so the app can be tried. Queue still starts the
-real filing path, but its permission request reaches our server and is refused before the return is sealed or handed
-to the sending service. Nothing from that account reaches the BIR. Every verification write — adding papers, sending a
+use). Its profile details and TIN rows are stored in the same way so the app can be tried.
+Queue is simulated for a practice account: its permission request reaches our server and is refused before any
+ticket is issued, the return is never sealed or handed to the sending service, and nothing from that account is
+ever sent to the BIR.
+Every verification write — adding papers, sending a
 TIN for review, or starting a phone hand-off — is refused for a practice account: Buwiz never reviews its papers.
 Sharing and the confirmation-copy feature are not performed for practice accounts.
 
@@ -141,8 +144,8 @@ It holds:
   them (a hash for the PIN and the recovery key).
 - **Inbox access, if you turn on receipt tracking:** the mailbox address and either an app password or the Google
   sign-in tokens kept by an inbox connected in version 0.2.
-- **Logs:** daily files kept for 7 days unless you change that. Passwords and tokens are removed from logs. TINs do
-  appear in them.
+- **Logs:** daily files kept for 7 days unless you change that. Passwords and tokens are removed from logs. A TIN
+  keeps only its last three root digits, plus a written branch code.
 
 **The database is a standard SQLite file and the app does not encrypt it.** Anyone who can read your user account's
 files can read it, including a saved inbox password or Google token. Protect it the way you protect other private
@@ -205,6 +208,10 @@ servers, and seals nothing unless the sending service's key is on a list signed 
 by default) sends nothing to the BIR and nothing about a return to us.
 
 ## 4. BIR confirmations at the TIN's Buwiz address
+
+This section applies only when the account service turns the Buwiz confirmation address, account feed or copy
+feature on for the account. Those parts are server-controlled; where the service has not turned them on, the TIN
+has no Buwiz confirmation address, feed or copy.
 
 For a verified TIN, the account server can give that TIN an address of the form `123456789@buwiz.com` — the first
 nine digits of the TIN at Buwiz's mail domain. When a return carries that address, the BIR's confirmation email is

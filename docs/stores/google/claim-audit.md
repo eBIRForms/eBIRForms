@@ -16,7 +16,7 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 | Queue starts filing; editing/checking/printing alone sends nothing; Buwiz checks permission and the app seals the return for the filing service | `crates/bir-core/src/background_cron.rs` and `crates/bir-submit/src/client.rs`. | TRUE |
 | Receipt tracking can read a user-chosen mailbox from the device with an app password | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
 | A device PIN protects the locked app | `nsh/screens/auth/LockPage.tsx` and the PIN code in `crates/bir-core`. | TRUE |
-| Covers the 43 forms of the official eBIRForms package | The form registry/assets are under `forms/` and `crates/bir-core/src/forms/`; this is package coverage, not affiliation. | TRUE |
+| Covers the 43 forms of the official eBIRForms package | `docs/FORMS.md` lists the 43 forms in the official eBIRForms package; the app registry has those 43 plus BIR Form 2307 as an additional print-only form. This is package coverage, not affiliation. | TRUE |
 
 ## What's New text
 

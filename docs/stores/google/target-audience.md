@@ -7,9 +7,9 @@ Play Console asks who the app is for and, for child-directed or mixed audiences,
 | Question | Answer for Buwiz Forms | Basis |
 |---|---|---|
 | Target age groups | Adults only (the highest age band the form offers, typically 18 and over) | The app prepares and files business tax returns; every screen is forms, validation, filing status, calendar and account/settings: `nsh/screens/`. Nothing is designed for children: no child-oriented artwork, characters, games or simple-user content exists anywhere in the repository. |
-| Is the app designed for children, or for children and adults (mixed)? | No | Same basis: the content is tax preparation and filing; the listing (`docs/stores/google/listing.md`) speaks only of tax returns, account verification/sharing and filing confirmations. |
+| Is the app designed for children, or for children and adults (mixed)? | No | Same basis: the content is tax preparation and filing; the listing (`docs/stores/google/listing.md`) speaks only of tax returns, receipt tracking and filing. |
 | Families-policy follow-ups (child-directed ads, child data, child content) | Not applicable — they appear only when a child audience is selected | Follows from the row above. UNPROVEN phrasing: if the live form asks a mixed-audience question anyway, answer factually that no content targets children and confirm the saved page reads back that way. |
-| Store presence / appeal to children check | Nothing child-appealing in the listing | The listing text is `docs/stores/google/listing.md` — forms, account verification/sharing, deadlines and filing only; the screenshots are the app's own business screens (`agent-recipes/e2e/store-*`). |
+| Store presence / appeal to children check | Nothing child-appealing in the listing | The listing text is `docs/stores/google/listing.md` — forms, receipt tracking, deadlines and filing only; the screenshots are the app's own business screens (`agent-recipes/e2e/store-*`). |
 | Data practices for the audience questions | Consistent with the data-safety sheet | `docs/stores/google/data-safety.md`: tax data is collected for filing; no advertising, no analytics, no sale. |
 
 ## Owner confirmations

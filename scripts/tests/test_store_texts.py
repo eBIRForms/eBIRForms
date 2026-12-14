@@ -37,10 +37,19 @@ class StoreTextTests(unittest.TestCase):
     def test_store_field_lengths(self):
         apple = text("docs/stores/apple/listing.md")
         promo = apple.split("## Promotional text (170 characters max)", 1)[1].split("## Description", 1)[0].strip()
+        apple_description = apple.split("## Description", 1)[1].split("## Keywords", 1)[0].strip()
+        apple_keywords = apple.split("## Keywords (100 characters max, comma-separated, no spaces needed)", 1)[1].strip()
         self.assertLessEqual(len(promo), 170)
+        self.assertLessEqual(len(apple_description), 4000)
+        self.assertLessEqual(len(apple_keywords), 100)
         google = text("docs/stores/google/listing.md")
         short = google.split("## Short description (80 characters max)", 1)[1].split("## Full description", 1)[0].strip()
+        google_full = google.split("## Full description", 1)[1].strip()
         self.assertLessEqual(len(short), 80)
+        self.assertLessEqual(len(google_full), 4000)
+        microsoft = text("docs/stores/microsoft/listing.md")
+        microsoft_description = microsoft.split("## Description", 1)[1].split("## Search keywords", 1)[0].strip()
+        self.assertLessEqual(len(microsoft_description), 4000)
         self.assertLessEqual(len(text("docs/stores/apple/review-notes-plain.txt")), 4000)
 
     def test_whats_new_texts_fit_the_store_limits_and_shipped_features(self):
@@ -73,8 +82,10 @@ class StoreTextTests(unittest.TestCase):
             self.assertNotIn(phrase, google_full, f"google listing keeps the original description: {phrase}")
         for store in ("apple", "microsoft"):
             listing = text(f"docs/stores/{store}/listing.md")
-            for phrase in ("sync", "verification", "Sharing", "Buwiz confirmation address", "copy"):
+            for phrase in ("sync", "verification", "Sharing"):
                 self.assertIn(phrase, listing, f"{store}: {phrase}")
+            for phrase in ("Buwiz confirmation address", "account feed", "24-hour safety wait"):
+                self.assertNotIn(phrase, listing, f"{store} keeps the server-dark feature out of the listing: {phrase}")
         for store in ("apple", "google", "microsoft"):
             notes = text(f"docs/stores/{store}/review-notes.md")
             self.assertIn("This is a practice account: Buwiz never reviews its papers.", notes)
@@ -99,6 +110,8 @@ class StoreTextTests(unittest.TestCase):
         apple_md = text("docs/stores/apple/review-notes.md").split("## Paste-ready source", 1)[1].strip()
         self.assertEqual(apple_md, plain.strip())
         self.assertIn("This is a practice account: Buwiz never reviews its papers.", plain)
+        self.assertIn("On iPhone and iPad, tapping a paper tile opens the camera", plain)
+        self.assertIn("system file/photo picker", plain)
         self.assertNotIn("Sign-in code:", plain)
         self.assertNotIn("Email:", plain)
 
@@ -121,8 +134,14 @@ class StoreTextTests(unittest.TestCase):
             "including after\nconfirmation, until that record is deleted 30 days",
             "synced profile details",
             "sharing invitations, requests and grants",
+            "when the account service turns that",
+            "This section applies only when the account service turns the Buwiz confirmation address",
+            "Queue is simulated for a practice account",
+            "ever sent to the BIR",
+            "last three root digits",
         ):
             self.assertIn(phrase, policy)
+        self.assertNotIn("TINs do\n  appear in them", policy)
         self.assertNotIn("No sale or sharing of personal data.", policy)
         self.assertIn("or for a TIN another account has shared with yours for filing", policy)
 
@@ -134,6 +153,20 @@ class StoreTextTests(unittest.TestCase):
             lower = audit.lower()
             for phrase in ("account sync", "verification", "sharing", "buwiz confirmation", "copy"):
                 self.assertIn(phrase, lower, f"{store}: {phrase}")
+            self.assertIn("43 forms in the official ebirforms package", lower)
+            self.assertIn("2307", lower)
+        microsoft_readme = text("docs/stores/microsoft/README.md")
+        self.assertIn("Partner Center signs the Store package", microsoft_readme)
+        self.assertNotIn("signed `.msix`", microsoft_readme)
+
+    def test_diagnostics_answers_match_the_ios_privacy_manifest(self):
+        expected = "Other diagnostic data is collected for app functionality, linked pseudonymously, and not used for tracking"
+        for path in (
+            "docs/stores/apple/privacy-answers.md",
+            "docs/stores/google/data-safety.md",
+            "docs/stores/microsoft/data-safety.md",
+        ):
+            self.assertIn(expected, text(path))
 
 
 if __name__ == "__main__":

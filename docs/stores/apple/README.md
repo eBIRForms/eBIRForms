@@ -10,7 +10,7 @@
 
 ## Files
 
-- `listing.md` — app name, paste-ready promotional text, description and keywords for the iPhone, iPad and Mac listings. It covers account sync, optional photo/PDF verification, sharing, the Buwiz confirmation address and the optional copy.
+- `listing.md` — app name, paste-ready promotional text, description and keywords for the iPhone, iPad and Mac listings. It covers account sync, optional photo/PDF verification and sharing.
 - `whats-new.md` — paste-ready iPhone/iPad and Mac `What's New in Version 1.0.2` texts, within Apple's 4,000-character limit.
 - `review-notes-plain.txt` — paste-ready reviewer notes, with no real sign-in code or taxpayer identity.
 - `review-notes.md` — the same notes with a short explanation of the plain-text file.

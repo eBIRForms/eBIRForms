@@ -47,21 +47,40 @@ class IosVerificationPermissionTests(unittest.TestCase):
         config["macos"]["infoPlist"]["NSCameraUsageDescription"] = check.CAMERA_PURPOSE
         self.assertTrue(any("macos.infoPlist" in problem for problem in check.camera_problems(config)))
 
+    def test_ios_usage_purpose_strings_are_allowlisted(self):
+        config = json.loads((ROOT / "nsh/nsh.json").read_text(encoding="utf-8"))
+        config["ios"]["infoPlist"]["NSPhotoLibraryUsageDescription"] = "photos"
+        self.assertTrue(any("explicit iOS purpose-string allowlist" in problem
+                            for problem in check.camera_problems(config)))
+        config = json.loads((ROOT / "nsh/nsh.json").read_text(encoding="utf-8"))
+        config["ios"]["infoPlist"]["NSFaceIDUsageDescription"] = "unlock"
+        self.assertTrue(any("NSFaceIDUsageDescription" in problem
+                            for problem in check.camera_problems(config)))
+
     def test_the_packaged_info_plist_check(self):
         with tempfile.TemporaryDirectory() as folder:
             app = Path(folder)
+            allowed = {
+                "NSCameraUsageDescription": check.CAMERA_PURPOSE,
+                "NSFaceIDUsageDescription": check.FACE_ID_PURPOSE,
+            }
             with (app / "Info.plist").open("wb") as file:
-                plistlib.dump({"NSCameraUsageDescription": check.CAMERA_PURPOSE}, file)
+                plistlib.dump(allowed, file)
             self.assertEqual(check.packaged_problems(app), [])
             with (app / "Info.plist").open("wb") as file:
                 plistlib.dump({"NSCameraUsageDescription": check.KIT_CAMERA_DEFAULT}, file)
-            self.assertEqual(len(check.packaged_problems(app)), 1)
+            self.assertTrue(any("verification camera sentence" in problem
+                                for problem in check.packaged_problems(app)))
+            with (app / "Info.plist").open("wb") as file:
+                plistlib.dump({**allowed, "NSPhotoLibraryUsageDescription": "photos"}, file)
+            self.assertTrue(any("allowlist" in problem for problem in check.packaged_problems(app)))
 
     def test_the_packaged_check_accepts_the_build_command_shape(self):
         with tempfile.TemporaryDirectory() as folder:
             app = Path(folder)
             with (app / "Info.plist").open("wb") as file:
-                plistlib.dump({"NSCameraUsageDescription": check.CAMERA_PURPOSE}, file)
+                plistlib.dump({"NSCameraUsageDescription": check.CAMERA_PURPOSE,
+                               "NSFaceIDUsageDescription": check.FACE_ID_PURPOSE}, file)
             self.assertEqual(check.main(["--app", str(app), str(ROOT)]), 0)
 
     def test_the_ios_store_build_runs_the_check_before_and_after_packaging(self):

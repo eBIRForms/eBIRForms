@@ -6,7 +6,7 @@ Buwiz Forms
 
 ## Promotional text (170 characters max)
 
-Prepare, validate, print and file Philippine BIR returns. Sync profiles, optionally verify with photos, share filing access, and get BIR confirmations at a Buwiz address.
+Prepare, validate, print and file Philippine BIR returns. Sync profiles, optionally verify with photos, and share filing access.
 
 ## Description
 
@@ -18,9 +18,7 @@ Verification is optional for preparing returns; a TIN must be approved before fi
 
 Sharing is controlled by the TIN owner. An owner can invite another account or approve an Ask to file request. A view share can prepare and print but cannot send; a file share can prepare and file while the owner's TIN stays approved. The person asking does not learn the owner's email address; a person invited sees the inviter's email address.
 
-For a verified TIN, a return can carry that TIN's Buwiz confirmation address. The BIR confirmation is received there and shown in the account feed, matched with the return when its ticket is known; the app downloads the confirmation email when you open it. On My TINs the owner can turn on an optional copy to the owner's own email address. The copy starts after the address is confirmed and its 24-hour safety wait, and can be turned off at once.
-
-The app can still read a mailbox you choose for BIR confirmations when a return uses that mailbox instead of a Buwiz address. That connection uses an app password from your mail provider and runs from your device, not through Buwiz.
+The app can read a mailbox you choose for BIR confirmations when a return uses that mailbox. That connection uses an app password from your mail provider and runs from your device, not through Buwiz.
 
 Receipts, filing state and amendment state stay visible in the app. Print a clean return sheet before filing or for your records. Buwiz Forms has no analytics, advertising, crash reporting or usage tracking. The camera and photos are used only when you choose to provide verification papers.
 

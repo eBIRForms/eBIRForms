@@ -8,7 +8,7 @@ Microsoft's exact Partner Center questions are account-specific. Answer them con
 |---|---|
 | Privacy policy URL | `https://ebirforms.buwiz.com/privacy` |
 | Personal data collected | Yes: account email and account/user id; device install id/public key/platform/name; taxpayer name, TIN, address, phone, email and return contents when entered or filed; tax-profile registration details synced to the account; optional birth date on forms/profiles that carry it; BIR confirmations and the optional confirmation-copy address; the papers sent to verify a TIN (photos or PDF files of a TIN ID, Form 2303 or government ID, and a selfie), optional for the app and required to verify a TIN |
-| Diagnostics | No analytics, advertising, behavioural tracking, crash reporting or remote logging. Local diagnostic logs stay on the device unless the user copies them out. The server-side relay reachability/outcome record is a service operation record and must be confirmed by the owner against the server before any exact Partner Center declaration |
+| Diagnostics | Other diagnostic data is collected for app functionality, linked pseudonymously, and not used for tracking: the relay reachability/outcome record (times, outcome, failure class, app/version and daily rotating pseudonyms). The app has no analytics, advertising, crash reporting or remote logging; local diagnostic logs stay on the device unless the user copies them out. |
 | Data shared for advertising | No |
 | Data visible to other accounts | Yes, only limited owner-controlled TIN sharing: no public posts or chat. A TIN owner can invite another account or approve its Ask to file request; while the share is live the receiving account can read the shared profile's registration details |
 | Tracking/profiling | No |
