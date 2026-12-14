@@ -57,6 +57,29 @@ fn corpus_contains_value(
     false
 }
 
+fn generated_plain_value_box_visible(
+    slug: &str,
+    schedule: &crate::continuation::OverflowSchedule,
+    column_index: usize,
+    strip_width: f64,
+) -> bool {
+    let (widths, _, horizontal_padding) = crate::continuation::continuation_column_width_estimates(
+        schedule,
+        &schedule.rows,
+        schedule.has_total,
+        slug,
+    );
+    let Some(width) = widths.get(column_index).copied() else {
+        return false;
+    };
+    let column_x = 28.0
+        + crate::continuation::ROW_NUMBER_COLUMN_PT
+        + widths[..column_index].iter().sum::<f64>();
+    let text_x = column_x + horizontal_padding / 2.0;
+    let text_width = width - horizontal_padding;
+    text_width > 0.0 && text_x < strip_width && text_x + text_width > 0.0
+}
+
 fn assert_same_overflow_shape(
     slug: &str,
     native: &crate::continuation::OverflowReport,
@@ -250,23 +273,41 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
         // Truncated entries are emitted by the fill at fit time in the integrated
         // lanes. This row-overflow oracle test must not reverse-infer a second
         // source of truth from rendered HTML, so it exercises continuation with
-        // an empty emitted-entry list; dedicated continuation tests cover the
-        // emitted-entry rendering contract.
-        let truncated_entries = Vec::new();
-        let strips = match crate::band_continuation::continuation_flow_strips_for_report(
+        // an empty fill-emitted input list, while carrying the band-produced
+        // entries exactly as the production seam does. Dedicated continuation
+        // tests cover the emitted-entry rendering contract.
+        let truncated_entries: Vec<crate::continuation::TruncatedEntry> = Vec::new();
+        let band_output =
+            match crate::band_continuation::build_band_continuation_strips(&data, &fields, &report)
+            {
+                Ok(output) => output,
+                Err(error) => {
+                    failures.push(format!("{slug}: band continuation error: {error}"));
+                    continue;
+                }
+            };
+        let fallback_schedules = band_output.fallback_schedules.clone();
+        let mut all_truncated_entries = truncated_entries.clone();
+        all_truncated_entries.extend(band_output.truncated_entries.iter().cloned());
+        let fallback_report = crate::continuation::OverflowReport {
+            schedules: band_output.fallback_schedules,
+        };
+        let plain_strips = match crate::continuation::plain_continuation_strips(
             &data,
             &fields,
-            &report,
-            &truncated_entries,
+            &fallback_report,
+            &all_truncated_entries,
             first_page.width,
             first_page.height,
         ) {
             Ok(strips) => strips,
             Err(error) => {
-                failures.push(format!("{slug}: continuation_flow_strips error: {error}"));
+                failures.push(format!("{slug}: plain continuation error: {error}"));
                 continue;
             }
         };
+        let mut strips = band_output.strips;
+        strips.extend(plain_strips);
         let (oracle_band_pages, oracle_plain_pages) = html_continuation_counts(&oracle_doc.html);
         let native_band_pages = strips
             .iter()
@@ -315,7 +356,22 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
                         value,
                         is_amount,
                     );
-                    if !in_native || !in_oracle {
+                    // Generated plain tables are clipped geometry, unlike the
+                    // oracle HTML DOM: text in a column trimmed narrower than
+                    // its padding, or entirely past the strip edge, cannot be
+                    // a visible native value. The oracle corpus still contains
+                    // that DOM text, so only the native expectation is relaxed.
+                    let is_plain = fallback_schedules
+                        .iter()
+                        .any(|fallback| fallback == schedule);
+                    let native_expected = !is_plain
+                        || generated_plain_value_box_visible(
+                            slug,
+                            schedule,
+                            column_index,
+                            first_page.width,
+                        );
+                    if (native_expected && !in_native) || !in_oracle {
                         missing.push(format!(
                             "{} row {} column {}={value}",
                             schedule.heading, row.row_number, column_index
