@@ -29,7 +29,8 @@ def make_image(path, size=(8, 6), color=(10, 20, 30), changed=None):
     img.save(path)
 
 
-BASE_ALLOWLIST = "scripts/e2e/grandfathered-proofs.json"
+if HAVE_PIL:
+    BASE_ALLOWLIST = compare_shots.GRANDFATHERED_PROOFS_REPO_PATH
 ALLOWLIST_BOOTSTRAP_CUTOFF = date(2026, 12, 14)
 
 
@@ -67,19 +68,22 @@ def allowlist_shrink_problems(current_entries, base_entries):
     return problems
 
 
-def base_allowlist_entries(repo):
+def allowlist_base_ref():
+    """The base ref whose allowlist copy constrains this branch."""
+    return os.environ.get("GRANDFATHERED_PROOFS_BASE_REF") or "origin/" + os.environ.get("GITHUB_BASE_REF", "main")
+
+
+def base_allowlist_entries(repo, allowlist_path):
     """`(base entries, skip reason)` for the base branch's allowlist."""
-    base_ref = os.environ.get("GRANDFATHERED_PROOFS_BASE_REF")
-    if not base_ref:
-        base_ref = "origin/" + os.environ.get("GITHUB_BASE_REF", "main")
+    base_ref = allowlist_base_ref()
     ref = subprocess.run(["git", "rev-parse", "--verify", base_ref], cwd=repo,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
     if ref.returncode != 0:
         return None, f"base ref {base_ref} is unavailable"
-    shown = subprocess.run(["git", "show", f"{base_ref}:{BASE_ALLOWLIST}"], cwd=repo,
+    shown = subprocess.run(["git", "show", f"{base_ref}:{allowlist_path}"], cwd=repo,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
     if shown.returncode != 0:
-        return None, f"base ref {base_ref} exists but has no {BASE_ALLOWLIST} yet"
+        return None, f"base ref {base_ref} exists but has no {allowlist_path} yet"
     try:
         data = json.loads(shown.stdout)
     except json.JSONDecodeError:
@@ -88,6 +92,14 @@ def base_allowlist_entries(repo):
     return (entries if isinstance(entries, list) else []), None
 
 
+def head_adds_allowlist(repo, allowlist_path):
+    """Whether the tested head adds the allowlist relative to the base ref's merge-base."""
+    diff = subprocess.run(["git", "diff", "--name-status", f"{allowlist_base_ref()}...HEAD", "--", allowlist_path],
+                          cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+    return diff.returncode == 0 and any(line.startswith("A") for line in diff.stdout.splitlines())
+
+
+@unittest.skipUnless(HAVE_PIL, "Pillow not installed")
 class GrandfatheredProofsListTests(unittest.TestCase):
     def test_the_allowlist_can_only_shrink_after_this_pr(self):
         repo = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -102,13 +114,15 @@ class GrandfatheredProofsListTests(unittest.TestCase):
             entry_path = entry.get("path")
             self.assertIsInstance(entry_path, str)
             self.assertTrue(os.path.exists(os.path.join(repo, *entry_path.split("/"))), entry_path)
-        base_entries, skip_reason = base_allowlist_entries(repo)
+        base_entries, skip_reason = base_allowlist_entries(repo, BASE_ALLOWLIST)
         if base_entries is not None:
             self.assertEqual(allowlist_shrink_problems(entries, base_entries), [])
-        else:
-            print(f"SKIP base-copy comparison: {skip_reason}; using the one-time bootstrap date guard")
+        elif head_adds_allowlist(repo, BASE_ALLOWLIST):
+            print(f"SKIP base-copy comparison: {skip_reason}; this head carries the bootstrap copy")
             self.assertTrue(all(date.fromisoformat(entry.get("added", "9999-01-01"))
                                 <= ALLOWLIST_BOOTSTRAP_CUTOFF for entry in entries))
+        else:
+            self.fail(f"base-copy comparison cannot run: {skip_reason}")
 
     def test_the_shrink_check_rejects_added_entries(self):
         entry = {"path": "docs/proof/new", "kind": "folder", "reason": "real gap",
@@ -434,6 +448,38 @@ class CompareShotsTest(unittest.TestCase):
         self.assertEqual(result["proof_problems"], [])
         self.assertEqual(result["proof_notes"],
                          ["docs/proof/artifact-proof/after-receipt.json: grandfathered: recipe drift"])
+
+    def test_a_grandfathered_artifact_accepts_only_the_evidence_root_and_direct_children(self):
+        repo = os.path.join(self.tmp, "repo")
+        before = os.path.join(repo, "docs", "proof", "artifact-proof")
+        after = os.path.join(self.tmp, "after-artifact-proof-paths")
+        for run in (before, after):
+            os.makedirs(os.path.join(run, "04-thing"))
+        make_image(os.path.join(before, "04-thing", "001-s1.png"))
+        make_image(os.path.join(after, "04-thing", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        with open(os.path.join(after, "report.json"), "w", encoding="utf-8") as fh:
+            json.dump({"recipes": []}, fh)
+        entry = {"path": "docs/proof/artifact-proof/after-receipt.json", "kind": "artifact",
+                 "reason": "recipe drift", "steps": ["s15"], "evidence_folder": "04-thing"}
+
+        def write_warning(capture):
+            warning_report = {"recipes": [{"name": "thing", "evidence_folder": "04-thing", "capture_warnings": [
+                {"step": "s15", "capture": capture, "warning": "capture is missing"}]}]}
+            with open(os.path.join(before, "report.json"), "w", encoding="utf-8") as fh:
+                json.dump(warning_report, fh)
+
+        with mock.patch.object(compare_shots, "REPO_ROOT", repo):
+            write_warning("04-thing/001-s15.png")
+            result = compare_shots.compare_runs(before, after, proof=["04-thing"], grandfathered=[entry])
+            self.assertEqual(result["proof_problems"], [])
+            self.assertEqual(result["proof_notes"],
+                             ["docs/proof/artifact-proof/after-receipt.json: grandfathered: recipe drift"])
+
+            write_warning("04-thing/rerun/001-s15.png")
+            result = compare_shots.compare_runs(before, after, proof=["04-thing"], grandfathered=[entry])
+            self.assertEqual(len(result["proof_problems"]), 1)
+            self.assertIn("capture warning", result["proof_problems"][0])
+            self.assertEqual(result["proof_notes"], [])
 
     def test_a_grandfathered_missing_report_reports_and_passes(self):
         repo = os.path.join(self.tmp, "repo")

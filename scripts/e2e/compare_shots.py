@@ -32,7 +32,8 @@ from PIL import Image, ImageChops
 
 
 REPO_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-GRANDFATHERED_PROOFS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "grandfathered-proofs.json")
+GRANDFATHERED_PROOFS_REPO_PATH = "scripts/e2e/grandfathered-proofs.json"
+GRANDFATHERED_PROOFS = os.path.join(REPO_ROOT, *GRANDFATHERED_PROOFS_REPO_PATH.split("/"))
 
 
 def load_grandfathered_proofs(path=GRANDFATHERED_PROOFS):
@@ -84,9 +85,16 @@ def grandfathered_entry(root, entries, key=None, step=None, report_problem=False
         else:
             evidence_folder = entry.get("evidence_folder")
             artifact_inside_root = entry_abs == root_abs or entry_abs.startswith(root_abs + "/")
-            if artifact_inside_root and evidence_folder and declaration_matches(key, str(evidence_folder)):
+            if artifact_inside_root and evidence_folder and exact_evidence_root(key, str(evidence_folder), path_keyed):
                 return entry
     return None
+
+
+def exact_evidence_root(key, evidence_folder, path_keyed=False):
+    """Whether a warning key is an artifact entry's evidence folder or, for a path-keyed warning, its direct child."""
+    key = str(key).replace("\\", "/").strip("/")
+    evidence_folder = str(evidence_folder).replace("\\", "/").strip("/")
+    return key == evidence_folder or (path_keyed and os.path.dirname(key) == evidence_folder)
 
 
 def grandfather_note(entry):
