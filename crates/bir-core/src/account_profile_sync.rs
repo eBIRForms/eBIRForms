@@ -14,11 +14,14 @@ use serde_json::Value;
 
 use crate::db::{Database, DbError};
 use crate::profile::{TaxpayerProfile, TaxpayerType};
-use crate::tax_profile::{BranchFacts, is_head_office_code, normalize_branch_code};
+use crate::tax_profile::{
+    BranchFacts, BranchField, BranchSettings, is_head_office_code, normalize_branch_code,
+};
 
-/// Details as S2 will carry them. `None` means the server did not say the
-/// field, so the value the user typed on this device wins. Empty strings in
-/// `facts` here mean "not said", not "clear the local value".
+/// Details as S2 carries them. `None` means the server did not say the
+/// field, so a first branch import can inherit it instead of owning an empty
+/// value. Empty strings in `facts` here mean "not said", not "clear the
+/// local value".
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) struct DetailsMapping {
     taxpayer_type: Option<TaxpayerType>,
@@ -27,26 +30,43 @@ pub(crate) struct DetailsMapping {
     facts: BranchFacts,
 }
 
-/// The details mapper. Only fields the server actually carries are `Some`;
-/// every omitted field keeps the value the user typed on this device.
+/// The details mapper. Only fields the server actually carries become seed
+/// values; omitted branch facts stay empty so the caller can mark them
+/// inherited.
 pub(crate) fn details_of(row: &AccountTin) -> DetailsMapping {
-    let taxpayer_type = row
+    let values = row
         .details
         .as_ref()
-        .and_then(|details| details.get("taxpayer_type"))
-        .and_then(Value::as_str)
-        .and_then(|raw| match raw {
-            "individual" => Some(TaxpayerType::Individual),
-            "corporation" => Some(TaxpayerType::Corporation),
-            "partnership" => Some(TaxpayerType::Partnership),
-            "cooperative" => Some(TaxpayerType::Cooperative),
-            "estate" => Some(TaxpayerType::Estate),
-            "trust" => Some(TaxpayerType::Trust),
-            _ => None,
-        });
+        .map(crate::account_details::values_from_json)
+        .unwrap_or_default();
+    let taxpayer_type = values
+        .taxpayer_type
+        .as_deref()
+        .and_then(crate::account_details_sync::type_from_server);
+    let birth_date = values
+        .birth_date
+        .as_deref()
+        .and_then(|raw| NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok());
+    let mut facts = BranchFacts::default();
+    for (field, value) in [
+        (
+            BranchField::RegisteredAddress,
+            values.registered_address.clone(),
+        ),
+        (BranchField::ZipCode, values.zip_code.clone()),
+        (BranchField::RdoCode, values.rdo_code.clone()),
+        (BranchField::Phone, values.phone.clone()),
+        (BranchField::Email, values.email.clone()),
+    ] {
+        if let Some(value) = value {
+            facts.set(field, value);
+        }
+    }
     DetailsMapping {
         taxpayer_type,
-        ..DetailsMapping::default()
+        birth_date,
+        line_of_business: values.line_of_business,
+        facts,
     }
 }
 
@@ -226,11 +246,32 @@ fn insert_branch(
             seed.taxpayer_type.is_some(),
         )
     };
+    // Values absent from the account row are not owned empty answers on a
+    // device seeing the branch for the first time. They inherit the head
+    // office, exactly as a locally created branch does; values the account
+    // does carry remain the branch's own facts.
+    let inherited: BTreeSet<BranchField> = if is_head_office_code(branch) {
+        BTreeSet::new()
+    } else {
+        BranchField::ALL
+            .into_iter()
+            .filter(|field| seed.facts.get(*field).is_empty())
+            .collect()
+    };
+    let branch_json = if inherited.is_empty() {
+        None
+    } else {
+        Some(serde_json::to_string(&BranchSettings {
+            inherited,
+            ..BranchSettings::default()
+        })?)
+    };
     conn.execute(
-        "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+        "INSERT INTO profiles (tin, data_json, branch_json) VALUES (?1, ?2, ?3)",
         params![
             format!("{root}{branch}"),
-            profile_json(root, branch, seed, &taxpayer_type, taxpayer_type_confirmed)?
+            profile_json(root, branch, seed, &taxpayer_type, taxpayer_type_confirmed)?,
+            branch_json
         ],
     )?;
     Ok(())
@@ -569,6 +610,49 @@ mod tests {
         let mut row = row(root, branch, name);
         row.confirmation_email = confirmation_email.map(str::to_owned);
         row
+    }
+
+    #[test]
+    fn a_new_device_recreates_inheritance_for_branch_details_the_account_does_not_carry() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut head = row("123456789", "00000", "Acme");
+        head.details = Some(serde_json::json!({
+            "registered_address": "1 Head Street",
+            "email": "head@example.com"
+        }));
+        head.details_version = Some(3);
+        let mut branch = row("123456789", "00001", "Acme Branch");
+        branch.details = Some(serde_json::json!({
+            "email": "branch@example.com"
+        }));
+        branch.details_version = Some(3);
+
+        sync_account_profiles(&db, &[head, branch]).unwrap();
+
+        let imported = db.get_branch("12345678900001").unwrap().unwrap();
+        assert_eq!(
+            imported.value(crate::tax_profile::BranchField::RegisteredAddress),
+            "1 Head Street"
+        );
+        assert_eq!(
+            imported.value(crate::tax_profile::BranchField::Email),
+            "branch@example.com",
+            "a value the account does carry stays the branch's own"
+        );
+        assert!(
+            imported.facts[&crate::tax_profile::BranchField::RegisteredAddress].inherited,
+            "the missing account value is represented as inheritance, not an owned empty value"
+        );
+        assert!(
+            !imported.facts[&crate::tax_profile::BranchField::Email].inherited,
+            "the carried account value is not marked inherited"
+        );
+        assert!(
+            crate::account_details::outbox_list(db.connection())
+                .unwrap()
+                .is_empty(),
+            "inherited values are not queued back as branch edits"
+        );
     }
 
     #[test]

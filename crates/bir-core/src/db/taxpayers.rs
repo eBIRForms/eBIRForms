@@ -944,28 +944,48 @@ pub(crate) fn inherited_profile_keys_on(conn: &Connection, tin: &str) -> Result<
         .collect())
 }
 
-/// The branch name the person explicitly keeps for this branch, when the
-/// branch settings carry one. `profiles.data_json.full_name` is not this:
-/// taxpayer-level saves copy the taxpayer's name into every row, so only the
-/// branch settings can say whether the branch itself was named.
+/// The branch's local display label, when the branch settings carry one.
+/// `profiles.data_json.full_name` is not this: taxpayer-level saves copy the
+/// taxpayer's name into every row, so only the branch settings can say what
+/// label the branch screen uses.
 pub(crate) fn branch_settings_name_on(conn: &Connection, tin: &str) -> Result<Option<String>> {
     Ok(load_branch_settings(conn, tin)?.name)
 }
 
-/// Write only the branch settings' display name, preserving inheritance and
-/// tax-year state. Details sync uses this after a merge has shown that the
-/// branch has no local rename to send, so the account row's current name is
-/// the baseline the next merge measures against.
-pub(crate) fn write_branch_settings_name_on(
+/// Whether the visible branch label is an edit the account has not yet
+/// agreed. Only that provenance may be offered as an account rename.
+pub(crate) fn branch_settings_name_edit_pending_on(conn: &Connection, tin: &str) -> Result<bool> {
+    Ok(load_branch_settings(conn, tin)?.name_edit_pending)
+}
+
+/// Adopt the account row's current registered name as this branch's visible
+/// label. Sync calls this only when the branch has no local label to preserve;
+/// the adopted value is a baseline, not a rename the user typed.
+pub(crate) fn adopt_branch_settings_name_on(
     conn: &Connection,
     tin: &str,
-    name: Option<&str>,
+    name: &str,
 ) -> Result<()> {
     let mut settings = load_branch_settings(conn, tin)?;
-    if settings.name.as_deref() == name {
+    if settings.name.as_deref() == Some(name) && !settings.name_edit_pending {
         return Ok(());
     }
-    settings.name = name.map(str::to_owned);
+    settings.name = Some(name.to_owned());
+    settings.name_edit_pending = false;
+    conn.execute(
+        "UPDATE profiles SET branch_json = ?2 WHERE tin = ?1",
+        params![tin, serde_json::to_string(&settings)?],
+    )?;
+    Ok(())
+}
+
+/// Clear the pending rename once the visible label is the account-agreed name.
+pub(crate) fn clear_branch_settings_name_edit_on(conn: &Connection, tin: &str) -> Result<()> {
+    let mut settings = load_branch_settings(conn, tin)?;
+    if !settings.name_edit_pending {
+        return Ok(());
+    }
+    settings.name_edit_pending = false;
     conn.execute(
         "UPDATE profiles SET branch_json = ?2 WHERE tin = ?1",
         params![tin, serde_json::to_string(&settings)?],
@@ -2531,6 +2551,9 @@ impl Database {
         clear_deleted_taxpayer_branch(&tx, &root, &code)?;
         let settings = BranchSettings {
             name: Some(name),
+            // Creation supplies the display label, but it is not a branch
+            // edit, so it cannot by itself be a registered-name write.
+            name_edit_pending: false,
             inherited,
             tax_years: BTreeSet::new(),
         };
@@ -2574,6 +2597,7 @@ impl Database {
             // visible name must not manufacture a rename for the account.
             if name != current {
                 settings.name = Some(name);
+                settings.name_edit_pending = true;
             }
         }
         let mut writes = Vec::new();

@@ -7206,9 +7206,9 @@ mod tests {
     }
 
     /// A taxpayer-level save copies its name into every branch's `full_name`
-    /// for legacy readers. That copy is not a branch rename: the drain uses the
-    /// explicit branch settings name, so a type-only taxpayer save cannot
-    /// overwrite the account row's branch name.
+    /// for legacy readers. Neither that copy nor a branch settings label by
+    /// itself is a branch rename, so a type-only taxpayer save cannot overwrite
+    /// the account row's branch name.
     #[test]
     fn a_copied_taxpayer_name_is_not_sent_as_a_branch_rename() {
         use bir_core::account_details as ad;
@@ -7253,8 +7253,8 @@ mod tests {
         );
     }
 
-    /// The explicit branch settings name is still the rename source when it
-    /// differs from the account's agreed name.
+    /// A branch settings label with pending edit provenance is still the
+    /// rename source when it differs from the account's agreed name.
     #[test]
     fn an_explicit_branch_rename_is_sent_with_the_details_write() {
         use bir_core::account_details as ad;
@@ -7266,7 +7266,7 @@ mod tests {
             rusqlite::params![
                 tin,
                 r#"{"full_name":"Acme","zip_code":"1111"}"#,
-                r#"{"name":"User Renamed Branch"}"#
+                r#"{"name":"User Renamed Branch","name_edit_pending":true}"#
             ],
         )
         .unwrap();

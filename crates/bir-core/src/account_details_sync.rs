@@ -132,9 +132,10 @@ fn head_office_tin(tin: &str) -> bool {
 }
 
 /// The name this device may offer for the account row. The head office row
-/// carries the taxpayer's registered name; every other branch carries only a
-/// name explicitly kept for that branch. The copied `full_name` on a branch
-/// profile is not such a name: a taxpayer-level save writes it into every row.
+/// carries the taxpayer's registered name. A branch offers its settings label
+/// only when that label came from a branch edit: creation, import and
+/// account-adopted labels are local display data, not rename requests. The
+/// copied `full_name` on a branch profile is never such a name.
 pub fn local_account_name(
     conn: &rusqlite::Connection,
     tin: &str,
@@ -150,6 +151,11 @@ pub fn local_account_name(
             .optional()?
             .flatten();
         return Ok(name.and_then(|name| normalize_text(&name)));
+    }
+    if !conv(crate::db::taxpayers::branch_settings_name_edit_pending_on(
+        conn, tin,
+    ))? {
+        return Ok(None);
     }
     conv(crate::db::taxpayers::branch_settings_name_on(conn, tin))
         .map(|name| name.and_then(|name| normalize_text(&name)))
@@ -389,8 +395,31 @@ fn merge_one_row_effect(
     }
     // Rename intent is measured against the name this device last agreed with
     // the account before this merge, not the server name just written into the
-    // memory. That distinction keeps an account-side rename from looking like a
-    // local edit while still preserving a rename this device typed and queued.
+    // memory. A branch label also needs edit provenance: a creation or import
+    // label may differ from the registered name without being a rename request.
+    let is_head = head_office_tin(tin);
+    let branch_label = if is_head {
+        None
+    } else {
+        conv(crate::db::taxpayers::branch_settings_name_on(conn, tin))?
+            .and_then(|name| normalize_text(&name))
+    };
+    // A label edited back to the previously agreed account name is agreed
+    // again, even before any write. Clearing that provenance lets a later
+    // account-side rename be adopted normally.
+    if !is_head
+        && branch_label
+            .as_deref()
+            .is_some_and(|label| base_name_before_merge.as_deref() == Some(label))
+    {
+        conv(crate::db::taxpayers::clear_branch_settings_name_edit_on(
+            conn, tin,
+        ))?;
+    }
+    let label_edit_pending = !is_head
+        && conv(crate::db::taxpayers::branch_settings_name_edit_pending_on(
+            conn, tin,
+        ))?;
     let (_, current_row_state) = memory_companions(conn, tin)?;
     let local_name = local_account_name(conn, tin)?;
     let rename_pending = memory_existed
@@ -399,20 +428,25 @@ fn merge_one_row_effect(
             .as_deref()
             .is_some_and(|local_name| base_name_before_merge.as_deref() != Some(local_name));
     if !rename_pending
-        && !head_office_tin(tin)
+        && !is_head
         && let Some(server_name) = registered_name
-        && (memory_existed || local_name.is_none())
     {
-        // The branch's settings name is the baseline the next merge measures.
-        // Once this merge proves there is no local rename, move it to the
-        // account row's current name. A name already typed before the row's
-        // first merge is left alone so it can become the local rename on the
-        // next pass rather than being overwritten here.
-        conv(crate::db::taxpayers::write_branch_settings_name_on(
-            conn,
-            tin,
-            Some(server_name),
-        ))?;
+        // The account name can seed a branch that has no local label yet. It
+        // can also move a label that was still following the last agreed
+        // account name. It never overwrites a divergent or pending local
+        // label: that label is local user data even when the row is verified
+        // and can never carry it as its registered name.
+        let follows_agreed_name = !label_edit_pending
+            && branch_label
+                .as_deref()
+                .is_some_and(|label| base_name_before_merge.as_deref() == Some(label));
+        if branch_label.is_none() || (memory_existed && follows_agreed_name) {
+            conv(crate::db::taxpayers::adopt_branch_settings_name_on(
+                conn,
+                tin,
+                server_name,
+            ))?;
+        }
     }
     if write_needed {
         outbox_upsert(conn, tin, &outcome.values, version)?;
@@ -491,6 +525,21 @@ pub fn write_memory_full(
         "UPDATE details_sync SET base_json = ?2 WHERE tin = ?1",
         params![tin, object.to_string()],
     )?;
+    // Once the account-agreed name is the label the branch visibly carries,
+    // there is no outstanding rename edit. This is what clears a user rename
+    // after its PUT succeeds, and it also covers the account already having
+    // the same name before the write was ever sent.
+    if !head_office_tin(tin)
+        && let Some(agreed) = registered_name.and_then(normalize_text)
+        && conv(crate::db::taxpayers::branch_settings_name_on(conn, tin))?
+            .and_then(|name| normalize_text(&name))
+            .as_deref()
+            == Some(agreed.as_str())
+    {
+        conv(crate::db::taxpayers::clear_branch_settings_name_edit_on(
+            conn, tin,
+        ))?;
+    }
     Ok(())
 }
 
@@ -1090,8 +1139,9 @@ mod tests {
     }
 
     /// A taxpayer-level save copies the taxpayer's name into every profile for
-    /// legacy readers. That copy is not a branch rename: the account row keeps
-    /// the explicit branch settings name, so no `registered_name` is pending.
+    /// legacy readers. Neither that copy nor the label supplied when the
+    /// branch was created is a later branch edit, so no `registered_name` is
+    /// pending until the branch edit itself changes the label.
     #[test]
     fn a_taxpayer_type_save_does_not_turn_a_copied_name_into_a_branch_rename() {
         let (db, branch) = inheriting_branch_db();
@@ -1112,18 +1162,39 @@ mod tests {
             "the legacy-facing copy is still written"
         );
         assert_eq!(
-            local_account_name(db.connection(), branch)
+            crate::db::taxpayers::branch_settings_name_on(db.connection(), branch)
                 .unwrap()
                 .as_deref(),
             Some("Acme North Store"),
-            "the branch's own settings name is the only account rename source"
+            "the creation label remains the visible branch label"
+        );
+        assert_eq!(
+            local_account_name(db.connection(), branch).unwrap(),
+            None,
+            "a creation label is not yet a branch rename request"
         );
         assert!(!local_rename_pending(db.connection(), branch).unwrap());
+
+        db.update_branch(
+            branch,
+            crate::tax_profile::BranchUpdate {
+                name: Some("User Renamed Store".into()),
+                fields: std::collections::BTreeMap::new(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            local_account_name(db.connection(), branch)
+                .unwrap()
+                .as_deref(),
+            Some("User Renamed Store"),
+            "a later branch edit is the rename source"
+        );
     }
 
     /// An account-side rename is adopted as the new baseline instead of being
-    /// reverted: because the settings name matched the last agreed account
-    /// name before the merge, it was not a local edit.
+    /// reverted. The local label itself is still local display data and is not
+    /// overwritten merely because the account row changed.
     #[test]
     fn an_account_side_branch_rename_does_not_become_a_local_rename() {
         let (db, branch) = inheriting_branch_db();
@@ -1137,7 +1208,16 @@ mod tests {
             crate::db::taxpayers::branch_settings_name_on(db.connection(), branch)
                 .unwrap()
                 .as_deref(),
-            Some("Account Renamed Store")
+            Some("Account Renamed Store"),
+            "a label that merely followed the account follows its rename"
+        );
+        assert_eq!(
+            memory_companions(db.connection(), branch)
+                .unwrap()
+                .0
+                .as_deref(),
+            Some("Account Renamed Store"),
+            "the account-side rename is the agreed baseline"
         );
         assert!(
             outbox_list(db.connection()).unwrap().is_empty(),
@@ -1146,8 +1226,64 @@ mod tests {
         crate::account_profile_sync::sync_account_profiles(&db, &renamed).unwrap();
         assert!(
             outbox_list(db.connection()).unwrap().is_empty(),
-            "the adopted baseline must stay stable on the next sync"
+            "the agreed baseline must stay stable on the next sync"
         );
+    }
+
+    /// A label typed when the branch was created is not by itself a request to
+    /// rename the account row. Activation registers the taxpayer's name; only a
+    /// label edit after that agreed starting point may become a registered rename.
+    #[test]
+    fn a_label_present_before_activation_is_not_a_registered_name_edit() {
+        let (db, branch) = inheriting_branch_db();
+        let rows = head_and_branch_rows("Acme", head_details(), 3);
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(outbox_list(db.connection()).unwrap().is_empty());
+
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "the pre-activation label must not be sent as the account's registered name"
+        );
+        assert_eq!(
+            crate::db::taxpayers::branch_settings_name_on(db.connection(), branch)
+                .unwrap()
+                .as_deref(),
+            Some("Acme North Store"),
+            "the local label itself is preserved"
+        );
+    }
+
+    /// A verified row cannot be renamed on the account, but its local label is
+    /// still the person's own data. A refresh must not overwrite it with the
+    /// account row's registered name.
+    #[test]
+    fn a_refresh_preserves_a_verified_branchs_local_label() {
+        let (db, branch) = inheriting_branch_db();
+        let approved_rows = |version: u64| {
+            let mut rows = head_and_branch_rows("Acme North Store", head_details(), version);
+            rows[1].status = bir_submit::TinStatus::Approved;
+            rows
+        };
+        crate::account_profile_sync::sync_account_profiles(&db, &approved_rows(3)).unwrap();
+        db.update_branch(
+            branch,
+            crate::tax_profile::BranchUpdate {
+                name: Some("Cebu Store".into()),
+                fields: std::collections::BTreeMap::new(),
+            },
+        )
+        .unwrap();
+
+        crate::account_profile_sync::sync_account_profiles(&db, &approved_rows(4)).unwrap();
+        assert_eq!(
+            crate::db::taxpayers::branch_settings_name_on(db.connection(), branch)
+                .unwrap()
+                .as_deref(),
+            Some("Cebu Store"),
+            "the refresh must not erase the local label"
+        );
+        assert!(outbox_list(db.connection()).unwrap().is_empty());
     }
 
     /// The conflict half of a rename-only write: another device has moved the

@@ -298,12 +298,25 @@ pub struct BranchUpdate {
     pub fields: BTreeMap<BranchField, FieldSetting>,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// `profiles.branch_json`. NULL (legacy rows) is the default: every fact is
 /// the branch's own and the name is the default for its code.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct BranchSettings {
+    /// The branch's local display label. Creating or importing a branch also
+    /// fills this, so its presence alone does not mean the person asked to
+    /// rename the account row; `name_edit_pending` carries that provenance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Whether the visible label is a branch edit the account has not yet
+    /// agreed. It is set when a branch edit changes the label and cleared once
+    /// the account-agreed name is that label; only while pending may it become
+    /// a registered-name write, and only while the row is unverified.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub name_edit_pending: bool,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub inherited: BTreeSet<BranchField>,
     /// Tax years the user added to this branch, kept even while a year has
