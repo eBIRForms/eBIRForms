@@ -596,6 +596,9 @@ impl SheetData {
             validate_join_key(&mut writer_keys, &join.writer_key, &mut errors);
             check_target_list(&targets, &join.html_ids, "xbox join", &mut errors);
         }
+        for join in &cells.derived_joins {
+            check_target(&targets, &join.html_id, "derived join", &mut errors);
+        }
         for not_joined in &cells.not_joined {
             if not_joined.writer_keys.is_empty() {
                 errors.push("not_joined has no writer keys".to_owned());
@@ -617,6 +620,14 @@ impl SheetData {
             if not_joined_cell.reason.is_empty() {
                 errors.push("not_joined_cells contains an empty reason".to_owned());
             }
+        }
+        if let Err(structural) = crate::validate::validate_sheet(self) {
+            errors.extend(
+                structural
+                    .issues()
+                    .iter()
+                    .map(|issue| format!("{}: {}", issue.path, issue.message)),
+            );
         }
         if errors.is_empty() {
             Ok(())
@@ -939,6 +950,10 @@ pub struct CombSlotData {
 
 /// The geometry-independent input data the fill needs. `inset` is the input's
 /// inset inside its cell or slot box `[top, right, bottom, left]`, in points.
+/// Lane-A sheet data has no explicit writer-value-padding marker yet; newer
+/// sheets fold the HTML writer's generated 1/2 pt right padding into this
+/// inset. The fill therefore detects that conversion from the uniform inset
+/// fractions for compatibility with pre-padding sheets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputData {

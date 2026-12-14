@@ -8181,7 +8181,7 @@ fn screen_form_preview_sync(arguments: &HostArguments) -> HostResult {
     with_database(|db| {
         let (fields, receipt, test_send) =
             page_print_map(db, kind, &draft, sample.as_ref(), opened_dry_run)?;
-        let revision = crate::hooks::hooks().print_preview_revision(&preview_key) + 1;
+        let revision = crate::bir_module::next_print_revision();
         let state = crate::bir_module::print_state_for(
             slug,
             revision,
@@ -17337,6 +17337,46 @@ mod tests {
         );
     }
 
+    /// Print revisions come from one process-wide counter: different preview
+    /// keys and a close/reopen never repeat or move backwards.
+    #[test]
+    fn print_revisions_stay_monotonic_across_previews_and_reopen() {
+        setup_taxpayer_filing(&["1601C"]);
+        let first_open = open_for(TIN, "1601C", 2026, 6);
+        save("1601C", &first_open["draft"]);
+        let first_open = open_for(TIN, "1601C", 2026, 6);
+        let first = print_state_from(
+            &call(
+                "screen_form_print",
+                vec!["1601C".into(), json(first_open["draft"].clone())],
+            )
+            .unwrap(),
+        );
+        let first_key = format!("draft-{}", first_open["draft"]["id"].as_i64().unwrap());
+
+        let second_open = open_for(TIN, "1601C", 2026, 5);
+        save("1601C", &second_open["draft"]);
+        let second_open = open_for(TIN, "1601C", 2026, 5);
+        let second = print_state_from(
+            &call(
+                "screen_form_print",
+                vec!["1601C".into(), json(second_open["draft"].clone())],
+            )
+            .unwrap(),
+        );
+        assert!(second.revision() > first.revision());
+
+        crate::hooks::close_default_print_preview(&first_key);
+        let third = print_state_from(
+            &call(
+                "screen_form_print",
+                vec!["1601C".into(), json(first_open["draft"].clone())],
+            )
+            .unwrap(),
+        );
+        assert!(third.revision() > second.revision());
+    }
+
     /// A second Print of the same preview bumps its revision and the canvas-bound
     /// PageOps carry the changed value; a same-revision refresh would leave the
     /// old sheet visible because the window refetches on revision changes.
@@ -17364,7 +17404,7 @@ mod tests {
         .unwrap();
         let second =
             crate::hooks::default_print_preview_state(&preview_key).expect("second print state");
-        assert_eq!(second.revision(), first.revision() + 1);
+        assert!(second.revision() > first.revision());
         assert_ne!(second.render_key(), first.render_key());
         let writer_key = "frm1601c:txtTaxpayerName";
         assert_eq!(
@@ -17396,6 +17436,137 @@ mod tests {
                 .any(|text| text.contains("MARIACLARA")),
             "changed text is visible in the canvas-bound PageOps"
         );
+    }
+
+    /// A blank return's structured print input is the map after RULES 7 zero
+    /// defaults, and the committed-sheet fill prints those official zeroes.
+    #[test]
+    fn a_blank_print_state_applies_zero_defaults_to_filled_output() {
+        setup_taxpayer_filing(&["1601C"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        let printed = call(
+            "screen_form_print",
+            vec!["1601C".into(), json(opened["draft"].clone())],
+        )
+        .unwrap();
+        let state = print_state_from(&printed);
+        let zero_key = "frm1601c:sched1:txtTaxPaid0";
+        assert_eq!(
+            state.print_map().get(zero_key).map(String::as_str),
+            Some("0.00"),
+            "PrintState carries the post-zero-default print map"
+        );
+
+        let filled = bir_sheet::filled_for(&state).expect("filled blank print");
+        let cell_text = |cell_id: &str| {
+            filled
+                .papers
+                .iter()
+                .flat_map(|paper| paper.pages.iter())
+                .flat_map(|page| page.cells.iter())
+                .find(|cell| cell.cell.id == cell_id)
+                .unwrap_or_else(|| panic!("{cell_id} exists"))
+                .runs
+                .iter()
+                .map(|run| run.text.text.as_str())
+                .collect::<String>()
+        };
+        assert_eq!(cell_text("p2c22"), "0", "zero-default peso comb");
+        assert_eq!(cell_text("p2c24"), "00", "zero-default centavos comb");
+    }
+
+    fn zero_padded_amount(value: &str) -> bool {
+        let trimmed = value.trim();
+        !trimmed.is_empty()
+            && trimmed
+                .chars()
+                .all(|ch| ch.is_ascii_digit() || matches!(ch, ',' | '.' | '-' | '(' | ')'))
+            && trimmed.chars().any(|ch| ch.is_ascii_digit())
+            && trimmed
+                .chars()
+                .filter(|ch| ch.is_ascii_digit())
+                .all(|ch| ch == '0')
+    }
+
+    fn zero_amount_derived_key(key: &str, value: &str) -> bool {
+        zero_padded_amount(value)
+            && (key.starts_with("derived:amount:")
+                || key == "derived:aggregate"
+                || key.starts_with("derived:tp_p")
+                || key.starts_with("derived:sp_p"))
+    }
+
+    fn rendered_zero_amount(text: &str) -> bool {
+        let condensed: String = text.chars().filter(|ch| !ch.is_whitespace()).collect();
+        zero_padded_amount(&condensed)
+    }
+
+    /// Blank annual prints keep the two different historical amount-zero
+    /// contracts: 1701MS and 1702EX derive printable zero amounts themselves,
+    /// while 1700 and 1701A deliberately suppress zero derived amounts.
+    #[test]
+    fn blank_print_state_preserves_derived_zero_amount_contracts() {
+        let codes = ["1701MS", "1702EX", "1700", "1701A"];
+        setup_taxpayer_filing(&codes);
+        for (code, expected_zero_boxes) in
+            [("1701MS", 54), ("1702EX", 52), ("1700", 0), ("1701A", 0)]
+        {
+            let opened = open_for(TIN, code, 2026, 1);
+            let printed = call(
+                "screen_form_print",
+                vec![code.into(), json(opened["draft"].clone())],
+            )
+            .unwrap();
+            let state = print_state_from(&printed);
+            let zero_keys: Vec<String> = state
+                .print_map()
+                .iter()
+                .filter(|(key, value)| zero_amount_derived_key(key, value))
+                .map(|(key, _)| key.clone())
+                .collect();
+            assert_eq!(
+                zero_keys.len(),
+                expected_zero_boxes,
+                "{code}: zero amount keys in the print map: {zero_keys:?}"
+            );
+
+            let sheet = bir_sheet::embedded_sheet(state.slug()).expect("committed sheet");
+            let targets: Vec<(String, String)> = sheet
+                .writer_cells
+                .joins
+                .iter()
+                .filter(|join| zero_keys.iter().any(|key| key == &join.writer_key))
+                .flat_map(|join| {
+                    join.html_ids
+                        .iter()
+                        .map(|cell_id| (join.writer_key.clone(), cell_id.clone()))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            assert_eq!(
+                targets.len(),
+                expected_zero_boxes,
+                "{code}: every zero amount key has exactly its printed target"
+            );
+            let filled = bir_sheet::filled_for(&state).expect("filled blank print");
+            for (writer_key, cell_id) in &targets {
+                let text = filled
+                    .papers
+                    .iter()
+                    .flat_map(|paper| paper.pages.iter())
+                    .flat_map(|page| page.cells.iter())
+                    .find(|cell| &cell.cell.id == cell_id)
+                    .unwrap_or_else(|| panic!("{code}: {cell_id} exists"))
+                    .runs
+                    .iter()
+                    .map(|run| run.text.text.as_str())
+                    .collect::<String>();
+                assert!(
+                    rendered_zero_amount(&text),
+                    "{code}: {writer_key} renders a zero amount in {cell_id}"
+                );
+            }
+        }
     }
 
     #[test]

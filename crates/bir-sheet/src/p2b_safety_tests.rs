@@ -7,56 +7,6 @@ use serde_json::Value;
 use crate::continuation::{POPUP_SCHEDULES, detect_overflow, discover_schedules};
 use crate::model::FlowStrip;
 
-fn strip_corpus(strips: &[FlowStrip]) -> String {
-    let mut out = String::new();
-    for strip in strips {
-        for caption in &strip.captions {
-            out.push(' ');
-            out.push_str(&caption.text);
-        }
-        for cell in &strip.cells {
-            out.push(' ');
-            for run in &cell.runs {
-                out.push_str(&run.text.text);
-            }
-        }
-    }
-    out.to_ascii_uppercase()
-}
-
-fn corpus_contains_value(
-    corpus: &str,
-    corpus_no_commas: &str,
-    corpus_alnum: &str,
-    value: &str,
-    is_amount: bool,
-) -> bool {
-    let upper = value.trim().to_ascii_uppercase();
-    if upper.is_empty() {
-        return true;
-    }
-    if corpus.contains(&upper) {
-        return true;
-    }
-    if upper.contains('/') {
-        let value_alnum: String = upper
-            .chars()
-            .filter(|ch| ch.is_ascii_alphanumeric())
-            .collect();
-        if !value_alnum.is_empty() && corpus_alnum.contains(&value_alnum) {
-            return true;
-        }
-    }
-    if is_amount {
-        let stripped = upper.replace(',', "");
-        let whole = stripped.split('.').next().unwrap_or(&stripped);
-        if !whole.is_empty() && corpus_no_commas.contains(whole) {
-            return true;
-        }
-    }
-    false
-}
-
 fn assert_same_overflow_shape(
     slug: &str,
     native: &crate::continuation::OverflowReport,
@@ -97,6 +47,318 @@ fn assert_same_overflow_shape(
             assert_eq!(native.subtotal, oracle.subtotal, "{slug} column subtotal");
         }
     }
+}
+
+fn html_unescape(text: &str) -> String {
+    text.replace("&#10;", "\n")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+fn html_attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    for prefix in [format!(" {name}=\""), format!("{name}=\"")] {
+        if let Some(at) = tag.find(&prefix) {
+            let start = at + prefix.len();
+            if let Some(end) = tag[start..].find('"') {
+                return Some(&tag[start..start + end]);
+            }
+        }
+    }
+    None
+}
+
+fn oracle_plain_rows(html: &str) -> Vec<(usize, Vec<String>)> {
+    let mut rows = Vec::new();
+    let mut pos = 0usize;
+    while let Some(row_rel) = html[pos..].find("<tr") {
+        let row_start = pos + row_rel;
+        let Some(row_close_rel) = html[row_start..].find("</tr>") else {
+            break;
+        };
+        let row_end = row_start + row_close_rel;
+        let row_html = &html[row_start..row_end];
+        let mut cells = Vec::new();
+        let mut cell_pos = 0usize;
+        while let Some(cell_rel) = row_html[cell_pos..].find("<td") {
+            let cell_start = cell_pos + cell_rel;
+            let Some(gt_rel) = row_html[cell_start..].find('>') else {
+                break;
+            };
+            let content_start = cell_start + gt_rel + 1;
+            let Some(close_rel) = row_html[content_start..].find("</td>") else {
+                break;
+            };
+            cells.push(html_unescape(
+                &row_html[content_start..content_start + close_rel],
+            ));
+            cell_pos = content_start + close_rel + 5;
+        }
+        if let Some(row_number) = cells
+            .first()
+            .and_then(|cell| cell.trim().parse::<usize>().ok())
+        {
+            rows.push((row_number, cells.into_iter().skip(1).collect()));
+        }
+        pos = row_end + 5;
+    }
+    rows
+}
+
+fn parse_plain_number_id(id: &str) -> Option<(usize, usize)> {
+    let rest = id.strip_prefix("continuation-s")?;
+    let (schedule, rest) = rest.split_once("-r")?;
+    let row = rest.strip_suffix("-number")?;
+    Some((schedule.parse().ok()?, row.parse().ok()?))
+}
+
+fn parse_plain_cell_id(id: &str) -> Option<(usize, usize, usize)> {
+    let rest = id.strip_prefix("continuation-s")?;
+    let (schedule, rest) = rest.split_once("-r")?;
+    let (row, column) = rest.split_once("-c")?;
+    Some((
+        schedule.parse().ok()?,
+        row.parse().ok()?,
+        column.parse().ok()?,
+    ))
+}
+
+fn plain_cell_text(cell: &crate::model::FilledCell) -> String {
+    cell.runs
+        .iter()
+        .map(|run| run.text.text.as_str())
+        .collect::<String>()
+}
+
+fn native_plain_rows(strips: &[FlowStrip]) -> Vec<(usize, Vec<(String, String)>)> {
+    let mut rows: Vec<(usize, Vec<(String, String)>)> = Vec::new();
+    for strip in strips
+        .iter()
+        .filter(|strip| strip.kind == crate::model::FlowStripKind::Continuation)
+    {
+        let mut pending_row_number = None;
+        for cell in &strip.cells {
+            if parse_plain_number_id(&cell.cell.id).is_some() {
+                pending_row_number = plain_cell_text(cell).trim().parse::<usize>().ok();
+                continue;
+            }
+            let Some((_, _, column)) = parse_plain_cell_id(&cell.cell.id) else {
+                continue;
+            };
+            if column == 0 || rows.is_empty() {
+                rows.push((pending_row_number.unwrap_or(0), Vec::new()));
+            }
+            rows.last_mut()
+                .expect("row just pushed")
+                .1
+                .push((cell.cell.writer_key.clone(), plain_cell_text(cell)));
+        }
+    }
+    rows
+}
+
+fn band_schedule_indexes(strips: &[FlowStrip]) -> std::collections::BTreeSet<usize> {
+    strips
+        .iter()
+        .filter(|strip| strip.kind == crate::model::FlowStripKind::Band)
+        .filter_map(|strip| {
+            strip
+                .id
+                .strip_prefix("page-continuation-s")?
+                .split_once("-p")?
+                .0
+                .parse()
+                .ok()
+        })
+        .collect()
+}
+
+fn div_fragment(html: &str, start: usize) -> Option<(usize, usize)> {
+    let mut pos = start;
+    let mut depth = 0usize;
+    while pos < html.len() {
+        let rel = html[pos..].find('<')?;
+        let at = pos + rel;
+        if html[at..].starts_with("<div") {
+            depth += 1;
+        } else if html[at..].starts_with("</div") {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                let end = html[at..].find('>').map(|end| at + end + 1)?;
+                return Some((start, end));
+            }
+        }
+        let gt = html[at..].find('>')?;
+        pos = at + gt + 1;
+    }
+    None
+}
+
+fn oracle_band_cells(html: &str) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = html[pos..].find("id=\"cont_s") {
+        let id_at = pos + rel + 4;
+        let Some(div_rel) = html[..id_at].rfind("<div") else {
+            pos = id_at;
+            continue;
+        };
+        let div_start = div_rel;
+        let Some((_, end)) = div_fragment(html, div_start) else {
+            break;
+        };
+        let fragment = &html[div_start..end];
+        let open_end = fragment.find('>').unwrap_or(fragment.len());
+        let open = &fragment[..open_end + 1];
+        let Some(id) = html_attr(open, "id").map(str::to_string) else {
+            pos = end;
+            continue;
+        };
+        let key = html_attr(open, "data-upload-key").unwrap_or("").to_string();
+        let mut text = String::new();
+        let mut input_pos = 0usize;
+        while let Some(input_rel) = fragment[input_pos..].find("<input") {
+            let input_start = input_pos + input_rel;
+            let Some(gt_rel) = fragment[input_start..].find('>') else {
+                break;
+            };
+            let tag = &fragment[input_start..input_start + gt_rel + 1];
+            if let Some(value) = html_attr(tag, "value") {
+                text.push_str(&html_unescape(value));
+            }
+            input_pos = input_start + gt_rel + 1;
+        }
+        out.push((id, key, text));
+        pos = end;
+    }
+    out
+}
+
+fn native_band_cells(strips: &[FlowStrip]) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for strip in strips
+        .iter()
+        .filter(|strip| strip.kind == crate::model::FlowStripKind::Band)
+    {
+        for cell in &strip.cells {
+            if !cell.cell.id.starts_with("cont_s") {
+                continue;
+            }
+            let mut runs: Vec<_> = cell.runs.iter().collect();
+            runs.sort_by_key(|run| run.slot_index.unwrap_or(0));
+            let text = runs
+                .iter()
+                .map(|run| run.text.text.as_str())
+                .collect::<String>();
+            out.push((cell.cell.id.clone(), cell.cell.writer_key.clone(), text));
+        }
+    }
+    out
+}
+
+fn continuation_exact_failures(
+    strips: &[FlowStrip],
+    oracle_html: &str,
+    report: &crate::continuation::OverflowReport,
+) -> Vec<String> {
+    let mut failures = Vec::new();
+    let band_indexes = band_schedule_indexes(strips);
+    let expected_plain: Vec<&crate::continuation::OverflowRow> = report
+        .schedules
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !band_indexes.contains(index))
+        .flat_map(|(_, schedule)| schedule.rows.iter())
+        .collect();
+    let oracle_rows = oracle_plain_rows(oracle_html);
+    let native_rows = native_plain_rows(strips);
+    if oracle_rows.len() != expected_plain.len() || native_rows.len() != expected_plain.len() {
+        failures.push(format!(
+            "plain row count: native {}, oracle {}, report {}",
+            native_rows.len(),
+            oracle_rows.len(),
+            expected_plain.len()
+        ));
+    } else {
+        for (index, ((oracle_number, oracle_values), (native_number, native_values))) in
+            oracle_rows.iter().zip(native_rows.iter()).enumerate()
+        {
+            let expected = expected_plain[index];
+            if *oracle_number != expected.row_number || *native_number != expected.row_number {
+                failures.push(format!(
+                    "plain row {index}: numbers native {native_number}, oracle {oracle_number}, report {}",
+                    expected.row_number
+                ));
+            }
+            let native_text: Vec<&str> = native_values
+                .iter()
+                .map(|(_, text)| text.as_str())
+                .collect();
+            let oracle_text: Vec<&str> = oracle_values.iter().map(String::as_str).collect();
+            if native_text != oracle_text {
+                failures.push(format!(
+                    "plain row {index}: cell text native {native_text:?}, oracle {oracle_text:?}"
+                ));
+            }
+            let native_keys: Vec<&str> =
+                native_values.iter().map(|(key, _)| key.as_str()).collect();
+            if native_keys != expected.keys.iter().map(String::as_str).collect::<Vec<_>>() {
+                failures.push(format!(
+                    "plain row {index}: keys native {native_keys:?}, report {:?}",
+                    expected.keys
+                ));
+            }
+        }
+    }
+
+    let oracle_cells = oracle_band_cells(oracle_html);
+    let native_cells = native_band_cells(strips);
+    if oracle_cells.len() != native_cells.len() {
+        failures.push(format!(
+            "band cell count: native {}, oracle {}",
+            native_cells.len(),
+            oracle_cells.len()
+        ));
+    } else {
+        let mut band_failures = 0usize;
+        for (index, ((oracle_id, oracle_key, oracle_text), (native_id, native_key, native_text))) in
+            oracle_cells.iter().zip(native_cells.iter()).enumerate()
+        {
+            let mut mismatch = Vec::new();
+            if native_id != oracle_id {
+                mismatch.push(format!("id native {native_id}, oracle {oracle_id}"));
+            }
+            if native_text != oracle_text {
+                mismatch.push(format!(
+                    "text native {native_text:?}, oracle {oracle_text:?}"
+                ));
+            }
+            // The HTML sheet marks only the primary input of a logical value
+            // with data-upload-key: never the row ordinal, cents/day/year
+            // companions, labels or decorative clones. Lane-A cells can still
+            // carry their metadata writer key there, so the exact key check is
+            // for the oracle-marked primary cells.
+            if !oracle_key.is_empty() && native_key != oracle_key {
+                mismatch.push(format!("key native {native_key:?}, oracle {oracle_key:?}"));
+            }
+            if !mismatch.is_empty() {
+                band_failures += 1;
+                if band_failures <= 5 {
+                    failures.push(format!(
+                        "band cell {index} ({oracle_id}): {}",
+                        mismatch.join("; ")
+                    ));
+                }
+            }
+        }
+        if band_failures > 5 {
+            failures.push(format!("band cells: {band_failures} mismatches total"));
+        }
+    }
+    failures
 }
 
 fn html_continuation_counts(html: &str) -> (usize, usize) {
@@ -254,9 +516,13 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
         )
         .into_iter()
         .map(|entry| crate::continuation::TruncatedEntry {
+            writer_key: String::new(),
             page_number: entry.page_number,
             label: entry.label,
-            full_text: entry.full_text,
+            original_text: entry.full_text.clone(),
+            rendered_text: entry.full_text,
+            kind: crate::continuation::TruncationKind::Truncated,
+            font_size_pt: 0.0,
         })
         .collect::<Vec<_>>();
         let strips = match crate::band_continuation::continuation_flow_strips_for_report(
@@ -287,55 +553,8 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
                 "{slug}: page count differs: native {native_band_pages} band/{native_plain_pages} plain, oracle {oracle_band_pages} band/{oracle_plain_pages} plain"
             ));
         }
-        let corpus = strip_corpus(&strips);
-        let corpus_no_commas = corpus.replace(',', "");
-        let oracle_corpus = oracle_doc.html.to_ascii_uppercase();
-        let oracle_no_commas = oracle_corpus.replace(',', "");
-        let oracle_alnum: String = oracle_corpus
-            .chars()
-            .filter(|ch| ch.is_ascii_alphanumeric())
-            .collect();
-        let corpus_alnum: String = corpus
-            .chars()
-            .filter(|ch| ch.is_ascii_alphanumeric())
-            .collect();
-        let mut missing = Vec::new();
-        for schedule in &report.schedules {
-            for row in &schedule.rows {
-                for (column_index, value) in row.values.iter().enumerate() {
-                    let is_amount = schedule
-                        .columns
-                        .get(column_index)
-                        .is_some_and(|column| column.is_amount);
-                    let in_native = corpus_contains_value(
-                        &corpus,
-                        &corpus_no_commas,
-                        &corpus_alnum,
-                        value,
-                        is_amount,
-                    );
-                    let in_oracle = corpus_contains_value(
-                        &oracle_corpus,
-                        &oracle_no_commas,
-                        &oracle_alnum,
-                        value,
-                        is_amount,
-                    );
-                    if !in_native || !in_oracle {
-                        missing.push(format!(
-                            "{} row {} column {}={value}",
-                            schedule.heading, row.row_number, column_index
-                        ));
-                    }
-                }
-            }
-        }
-        if !missing.is_empty() {
-            failures.push(format!(
-                "{slug}: {} missing overflow value(s), first: {}",
-                missing.len(),
-                missing.first().unwrap()
-            ));
+        for failure in continuation_exact_failures(&strips, &oracle_doc.html, &report) {
+            failures.push(format!("{slug}: {failure}"));
         }
     }
 

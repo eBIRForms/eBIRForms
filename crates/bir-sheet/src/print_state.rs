@@ -21,7 +21,7 @@ pub const PRINT_STATE_SCHEMA_VERSION: u32 = 1;
 pub struct PrintState {
     schema_version: u32,
     slug: String,
-    revision: u32,
+    revision: u64,
     envelope_hash: String,
     print_map: BTreeMap<String, String>,
     receipt: Option<ReceiptPage>,
@@ -33,7 +33,7 @@ pub struct PrintState {
 struct PrintStateWire {
     schema_version: u32,
     slug: String,
-    revision: u32,
+    revision: u64,
     envelope_hash: String,
     print_map: BTreeMap<String, String>,
     receipt: Option<ReceiptPage>,
@@ -58,7 +58,7 @@ pub enum PrintStateError {
     InvalidRevision,
     #[error("print state slug must not be empty")]
     InvalidSlug,
-    #[error("print state JSON: {0}")]
+    #[error("print state JSON is invalid")]
     Json(#[from] serde_json::Error),
     #[error("print state envelope hash does not match its input")]
     EnvelopeHashMismatch,
@@ -98,7 +98,7 @@ impl PrintState {
     /// `test_send` are exactly the facts passed to today's HTML writer.
     pub fn new(
         slug: impl Into<String>,
-        revision: u32,
+        revision: u64,
         print_map: BTreeMap<String, String>,
         receipt: Option<ReceiptPage>,
         test_send: bool,
@@ -136,7 +136,7 @@ impl PrintState {
         &self.slug
     }
 
-    pub fn revision(&self) -> u32 {
+    pub fn revision(&self) -> u64 {
         self.revision
     }
 
@@ -220,7 +220,9 @@ fn envelope_hash(
         schema_version,
         slug,
         print_map,
-        receipt,
+        // A test-send render strips the receipt rather than drawing it, so
+        // receipt bytes cannot make an otherwise identical input repaint.
+        receipt: if test_send { None } else { receipt },
         test_send,
     };
     let canonical = serde_json::to_vec(&envelope).map_err(PrintStateError::Json)?;
@@ -370,6 +372,44 @@ mod tests {
         assert!(debug.contains("print_map_entries"));
         assert!(!debug.contains("PLANTED TIN"), "{debug}");
         assert!(!debug.contains("123-456-789"), "{debug}");
+    }
+
+    #[test]
+    fn print_state_debug_masks_receipt_text() {
+        let mut state = state();
+        state.receipt = Some(receipt());
+        let debug = format!("{state:?}");
+        assert!(!debug.contains("Confirmation body"), "{debug}");
+        assert!(!debug.contains("taxpayer@example.test"), "{debug}");
+        assert!(!debug.contains("Sender authenticated"), "{debug}");
+    }
+
+    #[test]
+    fn test_send_hash_ignores_receipt_bytes_the_fill_ignores() {
+        let fields = BTreeMap::new();
+        let with_receipt =
+            PrintState::new("2551q-2018", 1, fields.clone(), Some(receipt()), true).expect("state");
+        let without_receipt = PrintState::new("2551q-2018", 1, fields, None, true).expect("state");
+        assert_eq!(
+            with_receipt.envelope_hash(),
+            without_receipt.envelope_hash()
+        );
+    }
+
+    #[test]
+    fn error_display_masks_value_bearing_payloads() {
+        let validation =
+            crate::SheetDataError::Validation("bad print value PLANTED TIN 123-456-789".to_owned())
+                .to_string();
+        assert!(!validation.contains("PLANTED TIN"), "{validation}");
+        assert!(!validation.contains("123-456-789"), "{validation}");
+        let json = PrintStateError::Json(
+            serde_json::from_str::<serde_json::Value>("not json PLANTED TIN 123-456-789")
+                .expect_err("invalid JSON"),
+        )
+        .to_string();
+        assert!(!json.contains("PLANTED TIN"), "{json}");
+        assert!(!json.contains("123-456-789"), "{json}");
     }
 
     fn receipt() -> ReceiptPage {

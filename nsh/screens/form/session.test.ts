@@ -686,6 +686,45 @@ test("Form guide: a page that goes takes only its own bridge, and a page opened 
   expect(hover()).toBe(null);
 });
 
+test("Print dispatch passes the session draft object to screen_form_print unchanged", async () => {
+  const s = await opened();
+  s.saveNow();
+  await s.idle();
+  const draft = s.draft()!;
+  // The print-chain facts are inside this one object: its stored draft id is
+  // the preview key source, and receipt/test-send state rides in its flattened
+  // lifecycle fields. The dispatch must hand the host that object, not a copy
+  // or a reconstruction.
+  expect((draft as { id?: number }).id).toBeGreaterThan(0);
+  expect(Object.prototype.hasOwnProperty.call(draft, "receipt_id")).toBe(true);
+  expect(Object.prototype.hasOwnProperty.call(draft, "submission_attempts")).toBe(true);
+
+  const native = Print as unknown as { previewsNatively: () => boolean };
+  const realNative = native.previewsNatively;
+  native.previewsNatively = () => true;
+  const door = bir as unknown as { screen_form_print: (...args: unknown[]) => { render_key: string; preview_key: string } };
+  const realPrint = door.screen_form_print;
+  const seen: unknown[][] = [];
+  door.screen_form_print = (...args: unknown[]) => {
+    seen.push(args);
+    return { render_key: "print-state-v1:dispatch-test", preview_key: "dispatch-test" };
+  };
+  try {
+    s.print();
+    expect(seen.length).toBe(1);
+    expect(seen[0].length).toBe(2);
+    expect(seen[0][0]).toBe("2551Q");
+    expect(seen[0][1]).toBe(draft);
+    expect((seen[0][1] as { id?: number }).id).toBe((draft as { id?: number }).id);
+    expect((seen[0][1] as { receipt_id?: unknown }).receipt_id).toBe((draft as { receipt_id?: unknown }).receipt_id);
+    expect((seen[0][1] as { submission_attempts?: unknown }).submission_attempts).toBe((draft as { submission_attempts?: unknown }).submission_attempts);
+  } finally {
+    door.screen_form_print = realPrint;
+    native.previewsNatively = realNative;
+    s.dispose();
+  }
+});
+
 test("Form guide: the preview a sample's Print opened is the page's only while the page shows that sample", async () => {
   createDemoTaxpayer();
   // A headless session has no preview window: Print previews "natively" here, so print() goes on to the host's door.

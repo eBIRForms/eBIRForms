@@ -107,7 +107,7 @@ pub struct PrintEvent {
     /// never filled HTML, script, or a file URL.
     pub render_key: String,
     /// The structured input revision this event carries.
-    pub revision: u32,
+    pub revision: u64,
     /// How many printed pages the document has.
     pub pages: u32,
     /// The paper it prints on ("A4").
@@ -518,7 +518,7 @@ fn event(
     key: &str,
     title: &str,
     render_key: String,
-    revision: u32,
+    revision: u64,
     info: Option<&PageInfo>,
 ) -> PrintEvent {
     PrintEvent {
@@ -558,6 +558,16 @@ impl State {
     ) -> Result<Vec<PrintEvent>, String> {
         if self.root.as_os_str().is_empty() {
             self.root = print_work_dir();
+        }
+        if let Some(open) = self.previews.get(key) {
+            if input.revision() < open.state.revision() {
+                return Ok(Vec::new());
+            }
+            if input.revision() == open.state.revision()
+                && input.envelope_hash() == open.state.envelope_hash()
+            {
+                return Ok(Vec::new());
+            }
         }
         let info = page_info_for_state(&input)?;
         self.sequence += 1;
@@ -617,6 +627,9 @@ impl State {
         let Some(open) = self.previews.get_mut(key) else {
             return Vec::new();
         };
+        if input.revision() < open.state.revision() {
+            return Vec::new();
+        }
         if input.envelope_hash() == open.state.envelope_hash() {
             return Vec::new();
         }
@@ -809,18 +822,6 @@ pub(crate) fn live_update(key: &str, input: PrintState, started: Instant) {
         "print preview followed an edit"
     );
     events.into_iter().for_each(|event| backend.emit(event));
-}
-
-/// The newest revision `key`'s preview holds, or 0 when it has none.
-pub(crate) fn revision(key: &str) -> u32 {
-    STATE.with(|state| {
-        state
-            .borrow()
-            .previews
-            .get(key)
-            .map(|open| open.state.revision())
-            .unwrap_or(0)
-    })
 }
 
 /// The structured input, title and print folder of `key`'s preview.
@@ -3945,7 +3946,7 @@ mod tests {
 
     use super::*;
 
-    fn print_state(revision: u32, values: &[(&str, &str)]) -> PrintState {
+    fn print_state(revision: u64, values: &[(&str, &str)]) -> PrintState {
         let fields = values
             .iter()
             .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
@@ -4001,6 +4002,49 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, PrintEventKind::Update);
         assert_eq!(events[0].revision, 3);
+    }
+
+    #[test]
+    fn an_older_revision_cannot_move_a_preview_backwards() {
+        let folder = tempfile::tempdir().expect("temp");
+        let mut state = State::new(folder.path().join("print"));
+        let writer_key = "frm2551q:txtTaxpayerName";
+        state
+            .request(
+                "draft-1",
+                "BIR Form 2551Q".to_owned(),
+                print_state(2, &[(writer_key, "NEWER VALUE")]),
+                "2551Q",
+            )
+            .expect("newer request");
+
+        let stale = print_state(1, &[(writer_key, "OLDER VALUE")]);
+        assert!(
+            state
+                .request(
+                    "draft-1",
+                    "BIR Form 2551Q".to_owned(),
+                    stale.clone(),
+                    "2551Q",
+                )
+                .expect("stale request is ignored")
+                .is_empty()
+        );
+        assert!(state.update("draft-1", stale).is_empty());
+        let held = &state.previews["draft-1"].state;
+        assert_eq!(held.revision(), 2);
+        assert_eq!(
+            held.print_map().get(writer_key).map(String::as_str),
+            Some("NEWER VALUE")
+        );
+
+        let same = print_state(2, &[(writer_key, "NEWER VALUE")]);
+        assert!(
+            state
+                .request("draft-1", "BIR Form 2551Q".to_owned(), same, "2551Q",)
+                .expect("equal input is a no-op")
+                .is_empty()
+        );
     }
 
     #[test]
