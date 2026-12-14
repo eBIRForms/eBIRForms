@@ -347,6 +347,23 @@ fn the_fixture_covers_todays_full_scope_shapes() {
         .collect();
     copy_states.sort_unstable();
     assert_eq!(copy_states, ["off", "off", "on", "waiting"]);
+    for row in rows {
+        assert!(
+            row["details"]["registered_name"].is_string(),
+            "{} details carry the row's registered name",
+            row["tin"]
+        );
+        assert!(
+            row["details_version"].is_u64(),
+            "{} details version",
+            row["tin"]
+        );
+        assert!(
+            row["details_updated_at"].is_number() || row["details_updated_at"].is_null(),
+            "{} details write time",
+            row["tin"]
+        );
+    }
     let waiting = rows
         .iter()
         .find(|row| row["copy"]["state"] == "waiting")
@@ -495,6 +512,10 @@ fn branch_detail_blanks_are_ignored_by_the_shipped_parse() {
         .iter()
         .find(|row| row["tin"] == "123-456-789-00003")
         .expect("the branch blank-details row");
+    assert_eq!(
+        row_json["details"]["registered_name"],
+        "SYNTHETIC NON-TEST BRANCH BLANK DETAILS"
+    );
     assert_eq!(row_json["details"]["email"], "");
     assert_eq!(row_json["details"]["phone"], "");
     assert_eq!(
