@@ -19,6 +19,76 @@ use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
 
 const MAX_ROWS_PER_PAGE: usize = 20;
 
+impl fmt::Debug for OverflowColumn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowColumn")
+            .field("heading", &crate::model::RedactedText(&self.heading))
+            .field("is_amount", &self.is_amount)
+            .field(
+                "subtotal",
+                &self.subtotal.as_deref().map(crate::model::RedactedText),
+            )
+            .finish()
+    }
+}
+
+impl fmt::Debug for OverflowRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowRow")
+            .field("row_number", &self.row_number)
+            .field(
+                "values",
+                &self
+                    .values
+                    .iter()
+                    .map(|value| crate::model::RedactedText(value))
+                    .collect::<Vec<_>>(),
+            )
+            .field("keys", &self.keys)
+            .finish()
+    }
+}
+
+impl fmt::Debug for OverflowSchedule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowSchedule")
+            .field("heading", &crate::model::RedactedText(&self.heading))
+            .field("printed_capacity", &self.printed_capacity)
+            .field("columns", &self.columns)
+            .field("rows_len", &self.rows.len())
+            .field("has_total", &self.has_total)
+            .finish()
+    }
+}
+
+impl fmt::Debug for TruncatedEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TruncatedEntry")
+            .field("writer_key", &self.writer_key)
+            .field("page_number", &self.page_number)
+            .field("label", &crate::model::RedactedText(&self.label))
+            .field(
+                "original_text",
+                &crate::model::RedactedText(&self.original_text),
+            )
+            .field(
+                "rendered_text",
+                &crate::model::RedactedText(&self.rendered_text),
+            )
+            .field("kind", &self.kind)
+            .field("font_size_pt", &self.font_size_pt)
+            .finish()
+    }
+}
+
+impl fmt::Debug for OverflowReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowReport")
+            .field("schedules_len", &self.schedules.len())
+            .finish()
+    }
+}
+
 /// One column in an overflowing schedule table.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct OverflowColumn {
@@ -60,13 +130,43 @@ impl OverflowSchedule {
     }
 }
 
-/// One text cell whose rendered text was shortened with `"..."` at the 6.5 pt
-/// floor, carried onto the plain additional sheet with its full value.
-#[derive(Clone, PartialEq, Eq, Serialize)]
+/// How the fill altered a value that did not fit its printed box as-is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TruncationKind {
+    /// The whole value printed, at a smaller size than its box's default.
+    Shrunk,
+    /// The whole value printed over more than one line.
+    Wrapped,
+    /// The rendered text was shortened, normally with an ellipsis.
+    Truncated,
+}
+
+/// One writer value the fill had to shrink, wrap or truncate. `original_text`
+/// is the full print value known at the fit decision; `rendered_text` is the
+/// logical text that reached the official sheet. The additional sheet lists
+/// only the entries today's HTML writer lists, through
+/// [`TruncatedEntry::prints_on_additional_sheet`].
+#[derive(Clone, PartialEq, Serialize)]
 pub struct TruncatedEntry {
+    pub writer_key: String,
     pub page_number: usize,
     pub label: String,
-    pub full_text: String,
+    pub original_text: String,
+    pub rendered_text: String,
+    pub kind: TruncationKind,
+    pub font_size_pt: f64,
+}
+
+impl TruncatedEntry {
+    /// Whether today's HTML writer carries this entry onto the additional
+    /// sheet: truncated text, plus whole shrunk amounts and identifiers below
+    /// the writer's legibility threshold. Merely wrapped or slightly shrunk
+    /// text stays only on the official sheet, exactly as the HTML print does.
+    pub fn prints_on_additional_sheet(&self) -> bool {
+        matches!(self.kind, TruncationKind::Truncated)
+            || (matches!(self.kind, TruncationKind::Shrunk) && self.font_size_pt < 5.0)
+    }
 }
 
 /// Structured overflow report for one filled return.
@@ -100,63 +200,6 @@ impl OverflowReport {
         } else {
             Some(self.warning_lines().join("; "))
         }
-    }
-}
-
-impl fmt::Debug for OverflowColumn {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("OverflowColumn")
-            .field("heading", &self.heading)
-            .field("is_amount", &self.is_amount)
-            .field(
-                "subtotal",
-                &self
-                    .subtotal
-                    .as_deref()
-                    .map(crate::model::RedactedText)
-                    .map(|redacted| format!("{redacted:?}")),
-            )
-            .finish()
-    }
-}
-
-impl fmt::Debug for OverflowRow {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("OverflowRow")
-            .field("row_number", &self.row_number)
-            .field("values_len", &self.values.len())
-            .field("keys", &self.keys)
-            .finish()
-    }
-}
-
-impl fmt::Debug for OverflowSchedule {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("OverflowSchedule")
-            .field("heading", &crate::model::RedactedText(&self.heading))
-            .field("printed_capacity", &self.printed_capacity)
-            .field("columns_len", &self.columns.len())
-            .field("rows_len", &self.rows.len())
-            .field("has_total", &self.has_total)
-            .finish()
-    }
-}
-
-impl fmt::Debug for TruncatedEntry {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TruncatedEntry")
-            .field("page_number", &self.page_number)
-            .field("label", &crate::model::RedactedText(&self.label))
-            .field("full_text", &crate::model::RedactedText(&self.full_text))
-            .finish()
-    }
-}
-
-impl fmt::Debug for OverflowReport {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("OverflowReport")
-            .field("schedules_len", &self.schedules.len())
-            .finish()
     }
 }
 
@@ -449,6 +492,9 @@ const WIDE_CELL_PADDING_PT: f64 = 4.75;
 const CONTINUATION_PAGE_VERTICAL_PADDING_PT: f64 = 48.0;
 const CONTINUATION_HEADER_HEIGHT_PT: f64 = 86.0;
 const CONTINUATION_BOTTOM_SAFETY_PT: f64 = 24.0;
+const TRUNCATED_ENTRY_FONT_PT: f64 = 8.6;
+const TRUNCATED_FULL_ENTRY_COLUMN_PT: f64 = 322.48;
+const TRUNCATED_CELL_HORIZONTAL_PADDING_PT: f64 = 8.0;
 
 /// The width of one character in Arimo, in em. Arimo is metrically compatible
 /// with Arial: digits and most lowercase letters are 0.556 em, capitals run
@@ -460,15 +506,21 @@ fn arimo_em_width(c: char) -> f64 {
         '0'..='9' => 0.556,
         'a' | 'b' | 'd' | 'e' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' => 0.556,
         'c' | 'k' | 's' | 'v' | 'x' | 'y' | 'z' => 0.5,
-        'f' | 't' | '.' | ',' | ' ' | '!' | ':' | ';' => 0.278,
-        'i' | 'j' | 'l' | '\'' | '|' => 0.222,
+        'f' | 't' | '.' | ',' | ' ' | '!' | ':' | ';' => 0.277832,
+        'i' | 'j' | 'l' => 0.222168,
+        '\'' => 0.190918,
+        '|' => 0.259766,
         'r' => 0.333,
         'm' => 0.833,
         'w' => 0.722,
-        '(' | ')' | '[' | ']' | '{' | '}' => 0.333,
-        '-' | '_' => 0.333,
+        '(' | ')' => 0.333008,
+        '[' | ']' => 0.277832,
+        '{' | '}' => 0.333984,
+        '-' => 0.333008,
+        '_' => 0.556152,
         '/' | '\\' => 0.278,
-        'A' | 'B' | 'E' | 'K' | 'S' | 'V' | 'X' | 'Y' => 0.667,
+        'A' | 'E' | 'K' | 'S' | 'V' | 'X' | 'Y' => 0.667,
+        'B' => 0.722,
         'C' | 'D' | 'H' | 'N' | 'R' | 'U' => 0.722,
         'F' | 'T' | 'Z' => 0.611,
         'G' | 'O' | 'Q' => 0.778,
@@ -478,16 +530,96 @@ fn arimo_em_width(c: char) -> f64 {
         'M' => 0.833,
         'P' => 0.667,
         'W' => 0.944,
-        '#' | '%' | '@' | '&' | '*' | '+' | '=' | '<' | '>' | '?' | '$' | '"' | '^' | '~' | '`'
-        | '\u{00a0}' => 0.556,
+        '#' | '?' | '$' => 0.556152,
+        '%' => 0.88916,
+        '@' => 1.015137,
+        '&' => 0.666992,
+        '*' => 0.38916,
+        '+' | '=' | '<' | '>' | '~' => 0.583984,
+        '"' => 0.35498,
+        '^' => 0.469238,
+        '`' => 0.333008,
+        '\u{00a0}' => 0.277832,
+        '\u{2013}' => 0.556152,
+        '\u{2014}' => 1.0,
+        '\u{2018}' | '\u{2019}' => 0.222168,
+        '\u{201c}' | '\u{201d}' => 0.333008,
+        '\u{2022}' => 0.350098,
+        _ => 0.5,
+    }
+}
+
+/// Width of one character in bold Arimo, in em. Static bold Arimo is not
+/// width-compatible with regular Arimo: most lowercase letters and a few
+/// capitals are wider. Continuation column sizing must use these widths for
+/// bold headers and subtotal rows because that is what the browser's automatic
+/// table layout measures.
+fn arimo_bold_em_width(c: char) -> f64 {
+    match c {
+        '0'..='9' => 0.556,
+        'a' => 0.556,
+        'b' | 'd' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' => 0.611,
+        'c' | 'e' | 'k' | 's' | 'v' | 'x' | 'y' | 'z' => 0.556,
+        'f' | 't' => 0.333,
+        '.' | ',' | ' ' | '!' | ';' => 0.278,
+        ':' => 0.333,
+        'i' | 'j' | 'l' => 0.278,
+        '\'' => 0.238,
+        '|' => 0.26,
+        'r' => 0.389,
+        'm' => 0.889,
+        'w' => 0.778,
+        '(' | ')' => 0.333,
+        '[' | ']' => 0.278,
+        '{' | '}' => 0.334,
+        '-' => 0.333,
+        '_' => 0.556,
+        '/' | '\\' => 0.278,
+        'A' | 'B' | 'C' | 'D' | 'H' | 'K' | 'N' | 'R' | 'U' => 0.722,
+        'E' | 'S' | 'V' | 'X' | 'Y' => 0.667,
+        'F' | 'L' | 'T' | 'Z' => 0.611,
+        'G' | 'O' | 'Q' => 0.778,
+        'I' => 0.278,
+        'J' => 0.5,
+        'M' => 0.833,
+        'P' => 0.667,
+        'W' => 0.944,
+        '#' | '?' | '$' => 0.556,
+        '%' => 0.889,
+        '@' => 1.015,
+        '&' => 0.667,
+        '*' => 0.389,
+        '+' | '=' | '<' | '>' | '~' => 0.584,
+        '"' => 0.355,
+        '^' => 0.469,
+        '`' => 0.333,
+        '\u{00a0}' => 0.278,
+        '\u{2013}' => 0.556,
+        '\u{2014}' => 1.0,
+        '\u{2018}' | '\u{2019}' => 0.222,
+        '\u{201c}' | '\u{201d}' => 0.333,
+        '\u{2022}' => 0.35,
         _ => 0.5,
     }
 }
 
 /// The width of `text` in Arimo at `font_size` points, summed over the
+/// per-character advances. Bold text uses the static bold face's advances;
+/// they differ from regular even when the painter instances a variable font.
+fn arimo_width_pt_weight(text: &str, font_size: f64, weight: u16) -> f64 {
+    let width = if weight >= 600 {
+        arimo_bold_em_width
+    } else {
+        arimo_em_width
+    };
+    text.chars().map(width).sum::<f64>() * font_size
+}
+
+/// The width of regular `text` in Arimo at `font_size` points, summed over the
 /// per-character advances.
-pub(crate) fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
-    text.chars().map(arimo_em_width).sum::<f64>() * font_size
+/// Measure regular Arimo advance width in points, excluding letter spacing.
+pub fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
+    arimo_width_pt_weight(text, font_size, 400)
 }
 
 fn round_up_tenth(width: f64) -> f64 {
@@ -668,34 +800,39 @@ fn estimated_wrapped_lines(
     width: f64,
     font_size: f64,
     horizontal_padding: f64,
+    weight: u16,
 ) -> usize {
     let available = (width - horizontal_padding - 1.0).max(font_size * 0.8);
     let mut lines = 0usize;
+    let space_width = arimo_width_pt_weight(" ", font_size, weight);
     for source_line in text.lines() {
         let mut current = 0.0f64;
         let mut line_count = 1usize;
         for word in source_line.split_whitespace() {
-            let word_width = arimo_width_pt(word, font_size);
-            if word_width > available {
-                let extra = (word_width / available).ceil() as usize;
-                if current > 0.0 {
-                    line_count += extra;
-                    current = 0.0;
-                } else {
-                    line_count += extra - 1;
+            for (piece_index, piece) in word.split_inclusive('-').enumerate() {
+                let piece_width = arimo_width_pt_weight(piece, font_size, weight);
+                if piece_width > available {
+                    let extra = (piece_width / available).ceil() as usize;
+                    if current > 0.0 {
+                        line_count += extra;
+                        current = 0.0;
+                    } else {
+                        line_count += extra - 1;
+                    }
+                    continue;
                 }
-                continue;
-            }
-            let needed = if current > 0.0 {
-                current + arimo_width_pt(" ", font_size) + word_width
-            } else {
-                word_width
-            };
-            if needed > available && current > 0.0 {
-                line_count += 1;
-                current = word_width;
-            } else {
-                current = needed;
+                let leading_space = if piece_index == 0 && current > 0.0 {
+                    space_width
+                } else {
+                    0.0
+                };
+                let needed = current + leading_space + piece_width;
+                if needed > available && current > 0.0 {
+                    line_count += 1;
+                    current = piece_width;
+                } else {
+                    current = needed;
+                }
             }
         }
         lines += line_count;
@@ -703,17 +840,142 @@ fn estimated_wrapped_lines(
     lines.max(1)
 }
 
-fn continuation_column_width_estimates(sched: &OverflowSchedule) -> (Vec<f64>, f64, f64) {
+fn longest_breakable_width_pt(text: &str, font_size: f64, weight: u16) -> f64 {
+    text.split_whitespace()
+        .flat_map(|word| word.split_inclusive('-'))
+        .map(|piece| arimo_width_pt_weight(piece, font_size, weight))
+        .fold(0.0, f64::max)
+}
+
+/// Approximate WebKit's automatic table layout for the plain continuation
+/// tables. Columns first receive their intrinsic minimum and maximum content
+/// widths, measured with bold advances for bold headers and subtotals. The
+/// fixed row-number column is removed before the auto columns are distributed.
+/// This keeps date and description columns wide enough for the oracle's
+/// two-line headers instead of the equal-width columns wrapping to three lines.
+fn auto_column_widths(
+    sched: &OverflowSchedule,
+    rows: &[OverflowRow],
+    include_subtotal: bool,
+    slug: &str,
+    font_size: f64,
+    horizontal_padding: f64,
+) -> Vec<f64> {
+    // Collapsed 0.75 pt borders contribute one border width to a column, not
+    // one full border on each side.
+    let frame_width = horizontal_padding + 0.75;
+    let mut minimum = Vec::with_capacity(sched.columns.len());
+    let mut maximum = Vec::with_capacity(sched.columns.len());
+    let subtotal_label_column = sched
+        .columns
+        .iter()
+        .position(|column| column.subtotal.is_none());
+    for (index, column) in sched.columns.iter().enumerate() {
+        let mut max_content = arimo_width_pt_weight(&column.heading, font_size, 700);
+        let mut min_content = longest_breakable_width_pt(&column.heading, font_size, 700);
+        for row in rows {
+            let Some(value) = row.values.get(index) else {
+                continue;
+            };
+            let display = if column.is_amount {
+                parse_amount(value)
+                    .map(|amount| format_amount(amount, slug))
+                    .unwrap_or_else(|| value.clone())
+            } else {
+                value.clone()
+            };
+            let full_width = arimo_width_pt(&display, font_size);
+            max_content = max_content.max(full_width);
+            if column.is_amount {
+                min_content = min_content.max(full_width);
+            } else {
+                min_content = min_content.max(longest_breakable_width_pt(&display, font_size, 400));
+            }
+        }
+        if include_subtotal {
+            if let Some(subtotal) = &column.subtotal {
+                let width = arimo_width_pt_weight(subtotal, font_size, 700);
+                max_content = max_content.max(width);
+                min_content = min_content.max(width);
+            } else if subtotal_label_column == Some(index) {
+                let label = "Subtotal (additional rows)";
+                max_content = max_content.max(arimo_width_pt_weight(label, font_size, 700));
+                min_content = min_content.max(longest_breakable_width_pt(label, font_size, 700));
+            }
+        }
+        maximum.push(max_content + frame_width);
+        minimum.push((min_content + frame_width).min(max_content + frame_width));
+    }
+    // WebKit's automatic table layout starts every auto column at its
+    // intrinsic minimum, then redistributes the table's remaining width in
+    // column order in proportion to each remaining column's intrinsic maximum.
+    // This is deliberately sequential: columns already visited are removed
+    // from both the remaining width and the remaining maximum total. If that
+    // over-allocates, columns are shrunk in reverse order in proportion to
+    // their width beyond the minimum.
+    let table_auto_width = CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT;
+    let mut computed = minimum.clone();
+    let mut available = table_auto_width - computed.iter().sum::<f64>();
+    if available > 0.0 {
+        available += computed.iter().sum::<f64>();
+        let mut total_auto: f64 = maximum.iter().sum();
+        for index in 0..computed.len() {
+            if total_auto <= 0.0 {
+                break;
+            }
+            let candidate = available * maximum[index] / total_auto;
+            computed[index] = computed[index].max(candidate);
+            available -= computed[index];
+            total_auto -= maximum[index];
+        }
+        if available > 0.0 {
+            let mut remaining = computed.len();
+            for index in (0..computed.len()).rev() {
+                if remaining == 0 {
+                    break;
+                }
+                let extra = available / remaining as f64;
+                computed[index] += extra;
+                available -= extra;
+                remaining -= 1;
+            }
+        }
+    }
+    if available < 0.0 {
+        let mut width_beyond_minimum: f64 = computed
+            .iter()
+            .zip(&minimum)
+            .map(|(width, min)| width - min)
+            .sum();
+        for index in (0..computed.len()).rev() {
+            if width_beyond_minimum <= 0.0 {
+                break;
+            }
+            let beyond = computed[index] - minimum[index];
+            let reduction = available * beyond / width_beyond_minimum;
+            computed[index] += reduction;
+            available -= reduction;
+            width_beyond_minimum -= beyond;
+            if available >= 0.0 {
+                break;
+            }
+        }
+    }
+    computed
+}
+
+fn continuation_column_width_estimates(
+    sched: &OverflowSchedule,
+    rows: &[OverflowRow],
+    include_subtotal: bool,
+    slug: &str,
+) -> (Vec<f64>, f64, f64) {
     let wide = sched.columns.len() >= 10;
     if wide {
         (wide_column_widths(sched), 7.5, 2.0)
     } else {
-        let count = sched.columns.len().max(1) as f64;
         (
-            vec![
-                (CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT) / count;
-                sched.columns.len()
-            ],
+            auto_column_widths(sched, rows, include_subtotal, slug, 8.6, 8.0),
             8.6,
             8.0,
         )
@@ -728,18 +990,22 @@ fn estimated_schedule_row_height(
     horizontal_padding: f64,
 ) -> f64 {
     let wide = sched.columns.len() >= 10;
-    let vertical_padding = if wide { 5.0 } else { 7.0 };
+    let vertical_padding = if wide { 4.75 } else { 6.75 };
     let lines = sched
         .columns
         .iter()
         .enumerate()
-        .map(|(index, _)| {
+        .map(|(index, column)| {
+            if column.is_amount {
+                // Amount cells are white-space:nowrap in the HTML writer.
+                return 1usize;
+            }
             let value = row.values.get(index).map(String::as_str).unwrap_or("");
-            estimated_wrapped_lines(value, widths[index], font_size, horizontal_padding)
+            estimated_wrapped_lines(value, widths[index], font_size, horizontal_padding, 400)
         })
         .max()
         .unwrap_or(1) as f64;
-    lines * font_size * 1.3 + vertical_padding
+    lines * print_line_height(font_size) + vertical_padding
 }
 
 fn estimated_schedule_overhead(sched: &OverflowSchedule, widths: &[f64], font_size: f64) -> f64 {
@@ -754,24 +1020,76 @@ fn estimated_schedule_overhead(sched: &OverflowSchedule, widths: &[f64], font_si
                 widths[index],
                 font_size,
                 horizontal_padding,
+                700,
             )
         })
         .max()
         .unwrap_or(1) as f64;
     // Section heading and table margin, plus the repeating table header.
-    4.0 + font_size * 1.3 + 4.0 + header_lines * font_size * 1.3 + 5.0 + 14.0
+    4.0 + print_line_height(font_size)
+        + 4.0
+        + header_lines * print_line_height(font_size)
+        + 5.0
+        + 14.0
 }
 
 fn estimated_schedule_subtotal_height(font_size: f64) -> f64 {
-    font_size * 1.3 + 8.0
+    print_line_height(font_size) + 7.75
+}
+
+/// Height of one rendered chunk using the same rows and subtotal inclusion as
+/// the renderer. Pagination first uses the schedule-wide estimate above for
+/// continuity with the HTML writer, then this exact chunk estimate as a safety
+/// pass so a narrower chunk cannot wrap rows below the paper.
+fn estimated_rendered_chunk_height(
+    sched: &OverflowSchedule,
+    rows: &[OverflowRow],
+    is_last_chunk: bool,
+    slug: &str,
+) -> f64 {
+    let (widths, font_size, horizontal_padding) =
+        continuation_column_width_estimates(sched, rows, is_last_chunk, slug);
+    let mut height = estimated_schedule_overhead(sched, &widths, font_size);
+    for row in rows {
+        height += estimated_schedule_row_height(sched, row, &widths, font_size, horizontal_padding);
+    }
+    if is_last_chunk
+        && sched.has_total
+        && sched.columns.iter().any(|column| column.subtotal.is_some())
+    {
+        height += estimated_schedule_subtotal_height(font_size);
+    }
+    height
+}
+
+fn truncated_entry_line_count(entry: &TruncatedEntry) -> usize {
+    // Browser `overflow-wrap` packing uses word boundaries first and splits
+    // only an unbreakable run. Greedy per-character packing underestimates
+    // spaced text because it can start the next word on the previous line.
+    estimated_wrapped_lines(
+        &entry.original_text,
+        TRUNCATED_FULL_ENTRY_COLUMN_PT,
+        TRUNCATED_ENTRY_FONT_PT,
+        TRUNCATED_CELL_HORIZONTAL_PADDING_PT,
+        400,
+    )
+}
+
+fn truncated_entry_row_height(entry: &TruncatedEntry) -> f64 {
+    truncated_entry_line_count(entry) as f64 * print_line_height(TRUNCATED_ENTRY_FONT_PT) + 6.75
+}
+
+fn truncated_section_header_height() -> f64 {
+    16.35 + print_line_height(TRUNCATED_ENTRY_FONT_PT) + 6.75
 }
 
 fn paginate_plain_pages<'a>(
     schedules: &'a [OverflowSchedule],
-    truncated_entries: &'a [TruncatedEntry],
+    truncated_entries: &'a [&'a TruncatedEntry],
     max_rows_per_page: usize,
     max_rendered_height: f64,
-) -> Vec<PlainPagePlan<'a>> {
+    slug: &str,
+) -> Result<Vec<PlainPagePlan<'a>>, String> {
     let mut pages: Vec<PlainPagePlan<'a>> = Vec::new();
     let mut current_scheds: Vec<ScheduleChunk<'a>> = Vec::new();
     let mut used_rows = 0usize;
@@ -779,7 +1097,8 @@ fn paginate_plain_pages<'a>(
     let mut used_height = 0.0f64;
     for sched in schedules {
         let mut offset = 0usize;
-        let (widths, font_size, horizontal_padding) = continuation_column_width_estimates(sched);
+        let (widths, font_size, horizontal_padding) =
+            continuation_column_width_estimates(sched, &sched.rows, sched.has_total, slug);
         let overhead = estimated_schedule_overhead(sched, &widths, font_size);
         while offset < sched.rows.len() {
             let header_cost = 2usize;
@@ -813,7 +1132,7 @@ fn paginate_plain_pages<'a>(
                 .saturating_sub(used_rows + header_cost)
                 .max(1);
             let mut end = offset;
-            let mut chunk_height = overhead;
+            let mut estimated_height = overhead;
             while end < sched.rows.len() && end - offset < avail {
                 let candidate_is_last = end + 1 == sched.rows.len();
                 let mut row_height = estimated_schedule_row_height(
@@ -829,19 +1148,21 @@ fn paginate_plain_pages<'a>(
                 {
                     row_height += estimated_schedule_subtotal_height(font_size);
                 }
-                if end > offset && used_height + chunk_height + row_height > max_rendered_height {
+                if end > offset && used_height + estimated_height + row_height > max_rendered_height
+                {
                     break;
                 }
-                if end == offset && used_height + chunk_height + row_height > max_rendered_height {
+                if end == offset
+                    && used_height + estimated_height + row_height > max_rendered_height
+                {
                     if current_scheds.is_empty() {
-                        // One pathological row can be taller than a sheet; it cannot
-                        // be split without losing the row boundary, so keep it whole.
-                        chunk_height += row_height;
-                        end += 1;
+                        return Err(
+                            "plain continuation row exceeds the page body budget".to_owned()
+                        );
                     }
                     break;
                 }
-                chunk_height += row_height;
+                estimated_height += row_height;
                 end += 1;
             }
             if end == offset {
@@ -856,24 +1177,47 @@ fn paginate_plain_pages<'a>(
                     used_height = 0.0;
                     continue;
                 }
-                // The row loop keeps one over-tall row whole on an empty page;
-                // force the same termination guarantee if future fitting logic
-                // reaches this branch.
-                end = offset + 1;
-                chunk_height = overhead
-                    + estimated_schedule_row_height(
+                return Err("plain continuation row cannot fit on a fresh page".to_owned());
+            }
+            // Re-fit the selected rows with the column widths this chunk will
+            // actually render. Automatic table columns are content-dependent:
+            // rows excluded from the chunk can widen or narrow it, changing
+            // wrapping and therefore the rendered height. Move rows forward
+            // rather than letting the rendered table cross the paper bottom.
+            let (end, chunk_height) = {
+                let mut fitted_end = end;
+                loop {
+                    let rendered_height = estimated_rendered_chunk_height(
                         sched,
-                        &sched.rows[offset],
-                        &widths,
-                        font_size,
-                        horizontal_padding,
+                        &sched.rows[offset..fitted_end],
+                        fitted_end == sched.rows.len(),
+                        slug,
                     );
-                if end == sched.rows.len()
-                    && sched.has_total
-                    && sched.columns.iter().any(|column| column.subtotal.is_some())
-                {
-                    chunk_height += estimated_schedule_subtotal_height(font_size);
+                    if used_height + rendered_height <= max_rendered_height {
+                        break (fitted_end, rendered_height);
+                    }
+                    if fitted_end == offset + 1 {
+                        if !current_scheds.is_empty() {
+                            break (fitted_end, f64::INFINITY);
+                        }
+                        return Err(
+                            "rendered plain continuation row exceeds the page body budget"
+                                .to_owned(),
+                        );
+                    }
+                    fitted_end -= 1;
                 }
+            };
+            if used_height + chunk_height > max_rendered_height && !current_scheds.is_empty() {
+                pages.push(PlainPagePlan {
+                    schedule_chunks: current_scheds,
+                    truncated_entries: Vec::new(),
+                    truncated_is_continuation: false,
+                });
+                current_scheds = Vec::new();
+                used_rows = 0;
+                used_height = 0.0;
+                continue;
             }
             let is_last = end == sched.rows.len();
             current_scheds.push(ScheduleChunk {
@@ -895,18 +1239,28 @@ fn paginate_plain_pages<'a>(
                 truncated_is_continuation: false,
             });
         }
-        return pages;
+        return Ok(pages);
     }
 
     let mut current_truncated: Vec<&'a TruncatedEntry> = Vec::new();
     let mut started_truncated = false;
     let mut current_is_cont = false;
 
-    for entry in truncated_entries {
-        let entry_cost = ((entry.full_text.chars().count() / 70) + 1).clamp(1, 6);
-        let header_cost = if current_truncated.is_empty() { 2 } else { 0 };
+    for &entry in truncated_entries {
+        let entry_lines = truncated_entry_line_count(entry);
+        let entry_cost = entry_lines.max(1);
+        let entry_height = truncated_entry_row_height(entry);
+        let header_rows = if current_truncated.is_empty() { 2 } else { 0 };
+        let header_height = if current_truncated.is_empty() {
+            truncated_section_header_height()
+        } else {
+            0.0
+        };
         let has_content = !current_scheds.is_empty() || !current_truncated.is_empty();
-        if has_content && used_rows + header_cost + entry_cost > max_rows_per_page {
+        if has_content
+            && (used_rows + header_rows + entry_cost > max_rows_per_page
+                || used_height + header_height + entry_height > max_rendered_height)
+        {
             pages.push(PlainPagePlan {
                 schedule_chunks: current_scheds,
                 truncated_entries: current_truncated,
@@ -915,14 +1269,24 @@ fn paginate_plain_pages<'a>(
             current_scheds = Vec::new();
             current_truncated = Vec::new();
             used_rows = 0;
+            used_height = 0.0;
             current_is_cont = started_truncated;
         }
         if current_truncated.is_empty() {
+            let fresh_rows = 2 + entry_cost;
+            let fresh_height = truncated_section_header_height() + entry_height;
+            if fresh_rows > max_rows_per_page || fresh_height > max_rendered_height {
+                return Err(
+                    "truncated-entry row cannot fit on a fresh continuation page".to_owned(),
+                );
+            }
             used_rows += 2;
+            used_height += truncated_section_header_height();
         }
         current_truncated.push(entry);
         started_truncated = true;
         used_rows += entry_cost;
+        used_height += entry_height;
     }
 
     if !current_scheds.is_empty() || !current_truncated.is_empty() {
@@ -933,7 +1297,7 @@ fn paginate_plain_pages<'a>(
         });
     }
 
-    pages
+    Ok(pages)
 }
 
 struct ScheduleChunk<'a> {
@@ -1909,6 +2273,27 @@ fn strip_transform(width: f64, height: f64) -> [f64; 6] {
     fit_transform(width, height, left, 10.0).expect("positive continuation strip geometry")
 }
 
+/// WebKit snaps the continuation table's CSS-pixel line boxes to whole
+/// device pixels at print scale. In points that is `floor(size * 1.3 * 4/3)`
+/// times 0.75, so the 8.6 pt table face has a 10.5 pt line box rather than
+/// the unrounded 11.18 pt CSS default.
+fn print_line_height(size: f64) -> f64 {
+    ((size * 1.3 * 4.0 / 3.0).floor() * 0.75).max(size)
+}
+
+fn continuation_baseline_y(face: &str, size: f64, line_height: f64, line_box_top: f64) -> f64 {
+    let (ascent, descent, units) = match face {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    };
+    let size_px = size * 4.0 / 3.0;
+    let line_px = line_height * 4.0 / 3.0;
+    let ascent_px = (ascent / units * size_px).round();
+    let descent_px = (descent / units * size_px).round();
+    let baseline_px = ((line_px - (ascent_px + descent_px)) / 2.0 + ascent_px).floor();
+    line_box_top + baseline_px * 0.75
+}
+
 #[allow(clippy::too_many_arguments)]
 fn continuation_text(
     id: impl Into<String>,
@@ -1927,7 +2312,7 @@ fn continuation_text(
         x,
         y,
         w,
-        h: size * 1.3,
+        h: print_line_height(size),
         face: "Arimo".to_string(),
         size,
         weight,
@@ -1935,14 +2320,15 @@ fn continuation_text(
         colour: colour.to_string(),
         align,
         anchor: TextAnchor::Baseline,
-        anchor_y: crate::model::baseline_y_for_middle("Arimo", size, y + size),
-        pivot: [w / 2.0, size * 0.65],
+        anchor_y: continuation_baseline_y("Arimo", size, print_line_height(size), y),
+        pivot: [w / 2.0, print_line_height(size) / 2.0],
         transform: IDENTITY_MATRIX,
         letter_spacing: 0.0,
         word_spacing: 0.0,
-        line_height: size * 1.3,
+        line_height: print_line_height(size),
         wrap: true,
         clip: false,
+        font_fallback: false,
     }
 }
 
@@ -2007,6 +2393,31 @@ fn border_rect(x: f64, y: f64, w: f64, h: f64) -> RuleData {
     })
 }
 
+/// Place a generated table header caption as the browser does for
+/// `vertical-align: bottom`: the wrapped line stack ends inside the cell's
+/// bottom padding rather than starting at the cell's top padding.
+#[allow(clippy::too_many_arguments)]
+fn bottom_aligned_header_text(
+    id: String,
+    value: String,
+    x: f64,
+    cell_y: f64,
+    cell_height: f64,
+    w: f64,
+    font_size: f64,
+    align: TextAlign,
+    lines: usize,
+) -> TextData {
+    let line_height = print_line_height(font_size);
+    // Three points of bottom padding plus the collapsed bottom border's
+    // three-quarter point frame. The top padding is only spare space once the
+    // line stack is bottom-aligned.
+    let y = cell_y + cell_height - 3.75 - lines as f64 * line_height;
+    let mut text = continuation_text(id, value, x, y, w, font_size, 700, "#000000", align);
+    text.h = lines as f64 * line_height;
+    text
+}
+
 fn emit_schedule_chunk(
     strip: &mut FlowStrip,
     chunk: &ScheduleChunk<'_>,
@@ -2043,10 +2454,11 @@ fn emit_schedule_chunk(
         "#444444",
         TextAlign::Right,
     ));
-    *y += 16.0;
+    *y += 16.35;
 
     let wide_table = sched.columns.len() >= 10;
-    let (widths, font_size, horizontal_padding) = continuation_column_width_estimates(sched);
+    let (widths, font_size, horizontal_padding) =
+        continuation_column_width_estimates(sched, rows, chunk.is_last_chunk_of_schedule, slug);
     let row_x = 28.0;
     let mut col_x = row_x + ROW_NUMBER_COLUMN_PT;
     let header_height = sched
@@ -2059,46 +2471,53 @@ fn emit_schedule_chunk(
                 widths[index],
                 font_size,
                 horizontal_padding,
+                700,
             ) as f64
         })
         .fold(1.0_f64, f64::max)
-        * font_size
-        * 1.3
-        + if wide_table { 4.0 } else { 7.0 };
+        * print_line_height(font_size)
+        + if wide_table { 4.75 } else { 6.75 };
     let total_width = ROW_NUMBER_COLUMN_PT + widths.iter().sum::<f64>();
 
     strip
         .rules
         .push(border_rect(row_x, *y, total_width, header_height));
-    strip.captions.push(continuation_text(
+    strip.captions.push(bottom_aligned_header_text(
         format!("continuation-schedule-{schedule_index}-number-heading"),
-        "#",
+        "#".to_string(),
         row_x + 1.0,
-        *y + 2.0,
+        *y,
+        header_height,
         ROW_NUMBER_COLUMN_PT - 2.0,
         font_size,
-        700,
-        "#000000",
         TextAlign::Center,
+        1,
     ));
     for (column_index, column) in sched.columns.iter().enumerate() {
         strip
             .rules
             .push(border_rect(col_x, *y, widths[column_index], header_height));
-        strip.captions.push(continuation_text(
+        let heading_lines = estimated_wrapped_lines(
+            &column.heading,
+            widths[column_index],
+            font_size,
+            horizontal_padding,
+            700,
+        );
+        strip.captions.push(bottom_aligned_header_text(
             format!("continuation-schedule-{schedule_index}-column-{column_index}"),
             column.heading.clone(),
             col_x + horizontal_padding / 2.0,
-            *y + 2.0,
+            *y,
+            header_height,
             widths[column_index] - horizontal_padding,
             font_size,
-            700,
-            "#000000",
             if column.is_amount {
                 TextAlign::Right
             } else {
                 TextAlign::Left
             },
+            heading_lines,
         ));
         col_x += widths[column_index];
     }
@@ -2135,7 +2554,7 @@ fn emit_schedule_chunk(
             strip
                 .rules
                 .push(border_rect(col_x, *y, widths[column_index], row_height));
-            strip.cells.push(continuation_value(
+            let mut cell = continuation_value(
                 format!("continuation-s{schedule_index}-r{row_index}-c{column_index}"),
                 display,
                 col_x + horizontal_padding / 2.0,
@@ -2150,7 +2569,9 @@ fn emit_schedule_chunk(
                 } else {
                     TextAlign::Left
                 },
-            ));
+            );
+            cell.cell.writer_key = row.keys.get(column_index).cloned().unwrap_or_default();
+            strip.cells.push(cell);
             col_x += widths[column_index];
         }
         *y += row_height;
@@ -2160,7 +2581,7 @@ fn emit_schedule_chunk(
         && sched.has_total
         && sched.columns.iter().any(|column| column.subtotal.is_some())
     {
-        let subtotal_height = font_size * 1.3 + 8.0;
+        let subtotal_height = print_line_height(font_size) + 7.75;
         strip.rules.push(border_rect(
             row_x,
             *y,
@@ -2210,6 +2631,17 @@ fn emit_schedule_chunk(
     *y += 14.0;
 }
 
+fn continuation_content_bottom_y(data: &SheetData, width: f64, height: f64) -> f64 {
+    data.papers
+        .iter()
+        .filter(|paper| paper.width > 0.0 && paper.height > 0.0)
+        .filter_map(|paper| {
+            crate::flow::strip_content_bottom_y(paper.content_bottom, width, height)
+        })
+        .min_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+        .unwrap_or(height - CONTINUATION_PAGE_VERTICAL_PADDING_PT / 2.0)
+}
+
 /// Render the plain continuation flow pages for `report` and the truncated
 /// entries. Pagination and text content follow the HTML continuation engine;
 /// geometry is the geometric equivalent of its fixed A4 table layout.
@@ -2220,23 +2652,28 @@ pub fn plain_continuation_strips(
     truncated_entries: &[TruncatedEntry],
     width: f64,
     height: f64,
-) -> Vec<FlowStrip> {
+) -> Result<Vec<FlowStrip>, String> {
+    let truncated_entries = truncated_entries
+        .iter()
+        .filter(|entry| entry.prints_on_additional_sheet())
+        .collect::<Vec<_>>();
     if report.is_empty() && truncated_entries.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let slug = data.slug.as_str();
     let meta = extract_header_meta(slug, fields);
-    let page_body_budget = (height
-        - CONTINUATION_PAGE_VERTICAL_PADDING_PT
+    let content_bottom_y = continuation_content_bottom_y(data, width, height);
+    let page_body_budget = content_bottom_y
+        - CONTINUATION_PAGE_VERTICAL_PADDING_PT / 2.0
         - CONTINUATION_HEADER_HEIGHT_PT
-        - CONTINUATION_BOTTOM_SAFETY_PT)
-        .max(240.0);
+        - CONTINUATION_BOTTOM_SAFETY_PT;
     let pages = paginate_plain_pages(
         &report.schedules,
-        truncated_entries,
+        &truncated_entries,
         MAX_ROWS_PER_PAGE,
         page_body_budget,
-    );
+        slug,
+    )?;
     let total_pages = pages.len();
     let mut out = Vec::new();
 
@@ -2274,23 +2711,26 @@ pub fn plain_continuation_strips(
             "#000000",
             TextAlign::Left,
         ));
-        strip.captions.push(continuation_text(
+        let mut sheet_label_text = continuation_text(
             format!("continuation-p{page_number}-sheet-label"),
-            sheet_label,
+            sheet_label.to_uppercase(),
             330.0,
-            25.0,
+            26.25,
             254.0,
             9.0,
             700,
             "#000000",
             TextAlign::Right,
-        ));
+        );
+        sheet_label_text.letter_spacing = 0.4;
+        strip.captions.push(sheet_label_text);
+        let form_title_y = 24.0 + print_line_height(11.0) + 2.0;
         if !meta.form_title.is_empty() {
             strip.captions.push(continuation_text(
                 format!("continuation-p{page_number}-form-title"),
                 meta.form_title.clone(),
                 28.0,
-                41.0,
+                form_title_y,
                 556.0,
                 8.5,
                 400,
@@ -2298,59 +2738,115 @@ pub fn plain_continuation_strips(
                 TextAlign::Left,
             ));
         }
+        let mut metadata_top = form_title_y + print_line_height(8.5) + 8.0;
         if !page.truncated_entries.is_empty() {
+            let note_y = form_title_y + print_line_height(8.5) + 3.0;
             strip.captions.push(continuation_text(
                 format!("continuation-p{page_number}-truncated-note"),
                 "Entries shortened with \"...\" on the form are printed in full below.",
                 28.0,
-                55.0,
+                note_y,
                 556.0,
                 7.5,
                 400,
                 "#444444",
                 TextAlign::Left,
             ));
+            metadata_top = note_y + print_line_height(7.5) + 8.0;
         }
+        let metadata_text_y = metadata_top + 2.0;
+        // The HTML metadata row bolds only the labels. Keeping label and value
+        // in separate runs matters because static bold Arimo has wider advances
+        // than regular Arimo; one regular run would place every metadata value
+        // several points too far left.
+        let tin_label = "TIN:";
+        let tin_label_w = arimo_width_pt_weight(tin_label, 8.0, 700);
+        let metadata_space_w = arimo_width_pt(" ", 8.0);
+        strip.captions.push(continuation_text(
+            format!("continuation-p{page_number}-tin-label"),
+            tin_label,
+            28.0,
+            metadata_text_y,
+            120.0,
+            8.0,
+            700,
+            "#444444",
+            TextAlign::Left,
+        ));
+        let tin_value_x = 28.0 + tin_label_w + metadata_space_w;
         strip.cells.push(continuation_value(
             format!("continuation-p{page_number}-tin"),
-            format!("TIN: {}", meta.tin),
-            28.0,
-            70.0,
-            156.0,
-            12.0,
+            meta.tin.clone(),
+            tin_value_x,
+            metadata_text_y,
+            156.0 - (tin_value_x - 28.0),
+            10.4,
             8.0,
             400,
             "#000000",
             TextAlign::Left,
         ));
+        let taxpayer_label = "Taxpayer's Name:";
+        let taxpayer_label_w = arimo_width_pt_weight(taxpayer_label, 8.0, 700);
+        strip.captions.push(continuation_text(
+            format!("continuation-p{page_number}-taxpayer-label"),
+            taxpayer_label,
+            184.0,
+            metadata_text_y,
+            180.0,
+            8.0,
+            700,
+            "#444444",
+            TextAlign::Left,
+        ));
+        let taxpayer_value_x = 184.0 + taxpayer_label_w + metadata_space_w;
         strip.cells.push(continuation_value(
             format!("continuation-p{page_number}-taxpayer"),
-            format!("Taxpayer's Name: {}", meta.taxpayer_name),
-            184.0,
-            70.0,
-            256.0,
-            12.0,
+            meta.taxpayer_name.clone(),
+            taxpayer_value_x,
+            metadata_text_y,
+            256.0 - (taxpayer_value_x - 184.0),
+            10.4,
             8.0,
             400,
             "#000000",
             TextAlign::Left,
         ));
         if let Some((label, value)) = &meta.period {
+            let period_label = format!("{label}:");
+            let period_label_w = arimo_width_pt_weight(&period_label, 8.0, 700);
+            let value_w = arimo_width_pt(value, 8.0);
+            let right = 440.0 + 144.0;
+            let value_x = right - value_w;
+            let label_x = value_x - metadata_space_w - period_label_w;
+            strip.captions.push(continuation_text(
+                format!("continuation-p{page_number}-period-label"),
+                period_label,
+                label_x,
+                metadata_text_y,
+                (right - label_x).max(1.0),
+                8.0,
+                700,
+                "#444444",
+                TextAlign::Left,
+            ));
             strip.cells.push(continuation_value(
                 format!("continuation-p{page_number}-period"),
-                format!("{label}: {value}"),
+                value.clone(),
                 440.0,
-                70.0,
+                metadata_text_y,
                 144.0,
-                12.0,
+                10.4,
                 8.0,
                 400,
                 "#000000",
                 TextAlign::Right,
             ));
         }
+        let metadata_table_height = print_line_height(8.0) + 4.0;
+        let header_rule_y = metadata_top + metadata_table_height + 8.0 + 0.75;
         strip.rules.push(RuleData::Path(crate::model::PathRule {
-            d: "M 28 87 L 584 87".to_string(),
+            d: format!("M 28 {header_rule_y} L 584 {header_rule_y}"),
             fill: String::new(),
             stroke: "#000000".to_string(),
             stroke_width: 1.5,
@@ -2358,7 +2854,8 @@ pub fn plain_continuation_strips(
             matrix: IDENTITY_MATRIX,
         }));
 
-        let mut y = 99.0;
+        // WebKit leaves one device pixel after the header rule in print.
+        let mut y = metadata_top + metadata_table_height + 8.0 + 1.5 + 12.0 + 0.75;
         for (schedule_index, chunk) in page.schedule_chunks.iter().enumerate() {
             emit_schedule_chunk(&mut strip, chunk, slug, &mut y, schedule_index);
         }
@@ -2391,10 +2888,10 @@ pub fn plain_continuation_strips(
                 "#444444",
                 TextAlign::Right,
             ));
-            y += 16.0;
-            let widths = [55.6, 177.92, 322.48];
+            y += 16.35;
+            let widths = [55.6, 177.92, TRUNCATED_FULL_ENTRY_COLUMN_PT];
             let headings = ["Page", "Item / Field", "Full Entry"];
-            let header_height = 17.0;
+            let header_height = print_line_height(TRUNCATED_ENTRY_FONT_PT) + 6.75;
             let mut x = 28.0;
             for (column_index, (width, heading)) in widths.iter().zip(headings).enumerate() {
                 strip.rules.push(border_rect(x, y, *width, header_height));
@@ -2404,7 +2901,7 @@ pub fn plain_continuation_strips(
                     x + 4.0,
                     y + 3.0,
                     width - 8.0,
-                    8.6,
+                    TRUNCATED_ENTRY_FONT_PT,
                     700,
                     "#000000",
                     if column_index == 0 {
@@ -2417,17 +2914,16 @@ pub fn plain_continuation_strips(
             }
             y += header_height;
             for (entry_index, entry) in page.truncated_entries.iter().enumerate() {
-                let lines = ((entry.full_text.chars().count() / 70) + 1).clamp(1, 6) as f64;
-                let row_height = lines * 11.2 + 7.0;
+                let row_height = truncated_entry_row_height(entry);
                 let values = [
                     format!("Page {}", entry.page_number),
                     entry.label.clone(),
-                    entry.full_text.clone(),
+                    entry.original_text.clone(),
                 ];
                 x = 28.0;
                 for (column_index, (width, value)) in widths.iter().zip(values).enumerate() {
                     strip.rules.push(border_rect(x, y, *width, row_height));
-                    strip.cells.push(continuation_value(
+                    let mut cell = continuation_value(
                         format!(
                             "continuation-p{page_number}-truncated-r{entry_index}-c{column_index}"
                         ),
@@ -2436,7 +2932,7 @@ pub fn plain_continuation_strips(
                         y + 3.0,
                         width - 8.0,
                         row_height - 3.0,
-                        8.6,
+                        TRUNCATED_ENTRY_FONT_PT,
                         if column_index == 1 { 600 } else { 400 },
                         if column_index == 0 {
                             "#333333"
@@ -2448,7 +2944,14 @@ pub fn plain_continuation_strips(
                         } else {
                             TextAlign::Left
                         },
-                    ));
+                    );
+                    if column_index > 0
+                        && let Some(run) = cell.runs.first_mut()
+                    {
+                        run.text.h = row_height - 3.0;
+                        run.text.pivot[1] = run.text.h / 2.0;
+                    }
+                    strip.cells.push(cell);
                     x += width;
                 }
                 y += row_height;
@@ -2456,7 +2959,7 @@ pub fn plain_continuation_strips(
         }
         out.push(strip);
     }
-    out
+    Ok(out)
 }
 
 /// Detect and render every plain continuation page for one draft.
@@ -2468,14 +2971,7 @@ pub fn continuation_strips(
     height: f64,
 ) -> Result<Vec<FlowStrip>, String> {
     let report = detect_overflow(data, fields)?;
-    Ok(plain_continuation_strips(
-        data,
-        fields,
-        &report,
-        truncated_entries,
-        width,
-        height,
-    ))
+    plain_continuation_strips(data, fields, &report, truncated_entries, width, height)
 }
 
 /// Whether the explicit runtime-row continuation registry prints this writer key.
@@ -3172,4 +3668,175 @@ fn first_matching_field(fields: &BTreeMap<String, String>, suffixes: &[&str]) ->
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn continuation_column(heading: &str, is_amount: bool) -> OverflowColumn {
+        OverflowColumn {
+            heading: heading.to_string(),
+            is_amount,
+            subtotal: None,
+        }
+    }
+
+    fn continuation_row(row_number: usize, values: &[&str]) -> OverflowRow {
+        OverflowRow {
+            row_number,
+            values: values.iter().map(|value| (*value).to_string()).collect(),
+            keys: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn automatic_widths_break_hyphenated_text_before_the_amount_column() {
+        let sched = OverflowSchedule {
+            heading: "Schedule 2".into(),
+            printed_capacity: 1,
+            columns: vec![
+                continuation_column("Description", false),
+                continuation_column("Legal Basis", false),
+                continuation_column("Amount", true),
+            ],
+            rows: vec![continuation_row(
+                2,
+                &[
+                    "RESEARCH-AND-DEVELOPMENT-EXPENSES-FOR-NEW-PRODUCT-LINE",
+                    "CREATE-IRR-RULE-III-SECTION-5(B)(2)-REVENUE-REGULATIONS-2024",
+                    "99,999,999.00",
+                ],
+            )],
+            has_total: false,
+        };
+
+        let widths = auto_column_widths(&sched, &sched.rows, false, "1702ex-2018", 8.6, 8.0);
+        let amount_right = ROW_NUMBER_COLUMN_PT + widths.iter().sum::<f64>();
+        assert!(
+            amount_right <= CONTINUATION_CONTENT_WIDTH_PT + 0.01,
+            "amount column ends at {amount_right}, outside {}",
+            CONTINUATION_CONTENT_WIDTH_PT
+        );
+    }
+
+    #[test]
+    fn pagination_refits_rows_with_the_chunk_column_widths() {
+        let mut rows = Vec::new();
+        for index in 0..18 {
+            let legal_basis = if index == 0 {
+                "A long legal basis reference that competes for automatic table width in the first chunk"
+            } else {
+                "RA"
+            };
+            rows.push(continuation_row(
+                index + 2,
+                &[
+                    "A moderate length deduction description that wraps when the automatic table column becomes narrower",
+                    legal_basis,
+                    "1,000.00",
+                ],
+            ));
+        }
+        rows.push(continuation_row(
+            20,
+            &[
+                "A very much longer final deduction description whose maximum intrinsic width makes the schedule-wide automatic table column much wider than the first chunk column with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition",
+                "1,000.00",
+            ],
+        ));
+        let sched = OverflowSchedule {
+            heading: "Schedule 2".into(),
+            printed_capacity: 1,
+            columns: vec![
+                continuation_column("Description", false),
+                continuation_column("Legal Basis", false),
+                continuation_column("Amount", true),
+            ],
+            rows,
+            has_total: false,
+        };
+        let first_rows = &sched.rows[..18];
+        let (wide_widths, font_size, horizontal_padding) =
+            continuation_column_width_estimates(&sched, &sched.rows, false, "1702ex-2018");
+        let wide_height = estimated_schedule_overhead(&sched, &wide_widths, font_size)
+            + first_rows
+                .iter()
+                .map(|row| {
+                    estimated_schedule_row_height(
+                        &sched,
+                        row,
+                        &wide_widths,
+                        font_size,
+                        horizontal_padding,
+                    )
+                })
+                .sum::<f64>();
+        let narrow_height =
+            estimated_rendered_chunk_height(&sched, first_rows, false, "1702ex-2018");
+        assert!(
+            narrow_height > wide_height,
+            "test shape must exercise chunk-specific wrapping: narrow {narrow_height}, wide {wide_height}"
+        );
+        let max_height = (wide_height + narrow_height) / 2.0;
+
+        let schedules = [sched.clone()];
+        let pages = paginate_plain_pages(&schedules, &[], 20, max_height, "1702ex-2018").unwrap();
+        assert!(!pages.is_empty());
+        assert!(
+            pages[0].schedule_chunks[0].rows.len() < 18,
+            "the first chunk must move rows forward once its own narrower columns are measured"
+        );
+        for page in &pages {
+            for chunk in &page.schedule_chunks {
+                let height = estimated_rendered_chunk_height(
+                    chunk.schedule,
+                    chunk.rows,
+                    chunk.is_last_chunk_of_schedule,
+                    "1702ex-2018",
+                );
+                assert!(
+                    height <= max_height,
+                    "chunk of {} rows renders at {height}, above {max_height}",
+                    chunk.rows.len()
+                );
+            }
+        }
+    }
+    #[test]
+    fn full_entry_measurement_breaks_at_word_boundaries() {
+        let words = (0..10).map(|_| "W".repeat(25)).collect::<Vec<_>>();
+        let entry = TruncatedEntry {
+            writer_key: "fixture".into(),
+            page_number: 1,
+            label: "Fixture".into(),
+            original_text: words.join(" "),
+            rendered_text: "truncated...".into(),
+            kind: TruncationKind::Truncated,
+            font_size_pt: TRUNCATED_ENTRY_FONT_PT,
+        };
+        assert_eq!(truncated_entry_line_count(&entry), 10);
+    }
+
+    #[test]
+    fn pagination_rejects_a_row_that_cannot_fit_a_fresh_page() {
+        let sched = OverflowSchedule {
+            heading: "Schedule".into(),
+            printed_capacity: 1,
+            columns: vec![continuation_column("Description", false)],
+            rows: vec![continuation_row(
+                2,
+                &[&"very long wrapping text\n".repeat(80)],
+            )],
+            has_total: false,
+        };
+        let error = match paginate_plain_pages(&[sched], &[], 20, 120.0, "fixture") {
+            Err(error) => error,
+            Ok(_) => panic!("an impossible row must not overflow the page"),
+        };
+        assert!(
+            error.contains("cannot fit") || error.contains("exceeds"),
+            "{error}"
+        );
+    }
 }

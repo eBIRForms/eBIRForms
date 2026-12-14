@@ -9,7 +9,7 @@
       "flow": false,
       "width": 595.28,
       "height": 841.89,
-      "content_bottom": 831.9016,
+      "content_bottom": 831.6516,
       "pages": [
         {
           "width": 612.0,
@@ -19,8 +19,8 @@
             0.0,
             0.0,
             0.8781,
-            28.9452,
-            10.0
+            29.25,
+            9.75
           ],
           "rules": [
             {
@@ -29915,7 +29915,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 23.7673046875,
+              "anchor_y": 23.25,
               "pivot": [
                 0.0,
                 7.48
@@ -29948,7 +29948,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 32.0173046875,
+              "anchor_y": 31.5,
               "pivot": [
                 0.0,
                 7.48
@@ -29981,7 +29981,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 32.7673046875,
+              "anchor_y": 32.25,
               "pivot": [
                 0.0,
                 7.48
@@ -30014,7 +30014,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 32.7673046875,
+              "anchor_y": 32.25,
               "pivot": [
                 0.0,
                 7.48
@@ -30047,7 +30047,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 41.7673046875,
+              "anchor_y": 41.25,
               "pivot": [
                 0.0,
                 7.48
@@ -30080,7 +30080,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 41.7673046875,
+              "anchor_y": 41.25,
               "pivot": [
                 0.0,
                 7.48
@@ -30113,7 +30113,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 41.7673046875,
+              "anchor_y": 41.25,
               "pivot": [
                 0.0,
                 7.48
@@ -30146,7 +30146,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 63.1830078125,
+              "anchor_y": 62.25,
               "pivot": [
                 0.0,
                 14.15
@@ -30179,7 +30179,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 57.5173046875,
+              "anchor_y": 57.0,
               "pivot": [
                 0.0,
                 7.48
@@ -30212,7 +30212,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 57.5173046875,
+              "anchor_y": 57.0,
               "pivot": [
                 0.0,
                 7.48
@@ -30245,7 +30245,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 78.8674609375,
+              "anchor_y": 78.0,
               "pivot": [
                 0.0,
                 17.92
@@ -30278,7 +30278,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 74.8851171875,
+              "anchor_y": 74.25,
               "pivot": [
                 0.0,
                 8.015
@@ -30311,7 +30311,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 85.3851171875,
+              "anchor_y": 84.75,
               "pivot": [
                 0.0,
                 8.015
@@ -30344,7 +30344,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 90.5173046875,
+              "anchor_y": 90.0,
               "pivot": [
                 0.0,
                 7.48
@@ -30377,7 +30377,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 94.26230468749999,
+              "anchor_y": 93.75,
               "pivot": [
                 0.0,
                 7.475
@@ -30410,7 +30410,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 99.5173046875,
+              "anchor_y": 99.0,
               "pivot": [
                 0.0,
                 7.48
@@ -30443,7 +30443,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 102.5173046875,
+              "anchor_y": 102.0,
               "pivot": [
                 0.0,
                 7.48
@@ -30476,7 +30476,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 103.26230468749999,
+              "anchor_y": 102.75,
               "pivot": [
                 0.0,
                 7.475
@@ -30509,7 +30509,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 118.73234375,
+              "anchor_y": 118.5,
               "pivot": [
                 0.0,
                 9.905
@@ -30542,7 +30542,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 117.6351171875,
+              "anchor_y": 117.0,
               "pivot": [
                 0.0,
                 8.015
@@ -30575,7 +30575,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 117.6351171875,
+              "anchor_y": 117.0,
               "pivot": [
                 0.0,
                 8.015
@@ -30608,7 +30608,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 117.6351171875,
+              "anchor_y": 117.0,
               "pivot": [
                 0.0,
                 8.015
@@ -30641,7 +30641,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 117.6351171875,
+              "anchor_y": 117.0,
               "pivot": [
                 0.0,
                 8.015
@@ -30674,7 +30674,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 117.6351171875,
+              "anchor_y": 117.0,
               "pivot": [
                 0.0,
                 8.015
@@ -30707,7 +30707,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 118.0837109375,
+              "anchor_y": 117.75,
               "pivot": [
                 0.0,
                 7.88
@@ -30740,7 +30740,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 118.3851171875,
+              "anchor_y": 117.75,
               "pivot": [
                 0.0,
                 8.015
@@ -30773,7 +30773,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 118.3851171875,
+              "anchor_y": 117.75,
               "pivot": [
                 0.0,
                 8.015
@@ -30806,7 +30806,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 117.9537109375,
+              "anchor_y": 117.75,
               "pivot": [
                 0.0,
                 7.75
@@ -30839,7 +30839,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 117.63730468749999,
+              "anchor_y": 117.75,
               "pivot": [
                 0.0,
                 7.6
@@ -30872,7 +30872,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 117.51230468749999,
+              "anchor_y": 117.0,
               "pivot": [
                 0.0,
                 7.475
@@ -30905,7 +30905,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 136.3851171875,
+              "anchor_y": 135.75,
               "pivot": [
                 0.0,
                 8.015
@@ -30938,7 +30938,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 147.6351171875,
+              "anchor_y": 147.0,
               "pivot": [
                 0.0,
                 8.015
@@ -30971,7 +30971,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 147.6351171875,
+              "anchor_y": 147.0,
               "pivot": [
                 0.0,
                 8.015
@@ -31004,7 +31004,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 147.6301171875,
+              "anchor_y": 147.0,
               "pivot": [
                 0.0,
                 8.01
@@ -31037,7 +31037,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 147.6351171875,
+              "anchor_y": 147.0,
               "pivot": [
                 0.0,
                 8.015
@@ -31070,7 +31070,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 147.6351171875,
+              "anchor_y": 147.0,
               "pivot": [
                 0.0,
                 8.015
@@ -31103,7 +31103,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 147.6351171875,
+              "anchor_y": 147.0,
               "pivot": [
                 0.0,
                 8.015
@@ -31136,7 +31136,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 147.6351171875,
+              "anchor_y": 147.0,
               "pivot": [
                 0.0,
                 8.015
@@ -31169,7 +31169,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 158.8851171875,
+              "anchor_y": 158.25,
               "pivot": [
                 0.0,
                 8.015
@@ -31202,7 +31202,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 158.8851171875,
+              "anchor_y": 158.25,
               "pivot": [
                 0.0,
                 8.015
@@ -31235,7 +31235,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 164.4123828125,
+              "anchor_y": 164.25,
               "pivot": [
                 0.0,
                 12.92
@@ -31268,7 +31268,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 164.4123828125,
+              "anchor_y": 164.25,
               "pivot": [
                 0.0,
                 12.92
@@ -31301,7 +31301,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 164.4123828125,
+              "anchor_y": 164.25,
               "pivot": [
                 0.0,
                 12.92
@@ -31334,7 +31334,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 164.4123828125,
+              "anchor_y": 164.25,
               "pivot": [
                 0.0,
                 12.92
@@ -31367,7 +31367,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 164.4123828125,
+              "anchor_y": 164.25,
               "pivot": [
                 0.0,
                 12.92
@@ -31400,7 +31400,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 162.98234375,
+              "anchor_y": 162.75,
               "pivot": [
                 0.0,
                 9.905
@@ -31433,7 +31433,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 162.98234375,
+              "anchor_y": 162.75,
               "pivot": [
                 0.0,
                 9.905
@@ -31466,7 +31466,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 162.98234375,
+              "anchor_y": 162.75,
               "pivot": [
                 0.0,
                 9.905
@@ -31499,7 +31499,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 168.0758984375,
+              "anchor_y": 168.0,
               "pivot": [
                 0.0,
                 6.83
@@ -31532,7 +31532,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 168.0758984375,
+              "anchor_y": 168.0,
               "pivot": [
                 0.0,
                 6.83
@@ -31565,7 +31565,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 179.8851171875,
+              "anchor_y": 179.25,
               "pivot": [
                 0.0,
                 8.015
@@ -31598,7 +31598,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 179.8851171875,
+              "anchor_y": 179.25,
               "pivot": [
                 0.0,
                 8.015
@@ -31631,7 +31631,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 180.0758984375,
+              "anchor_y": 180.0,
               "pivot": [
                 0.0,
                 6.83
@@ -31664,7 +31664,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 207.6351171875,
+              "anchor_y": 207.0,
               "pivot": [
                 0.0,
                 8.015
@@ -31697,7 +31697,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 207.6351171875,
+              "anchor_y": 207.0,
               "pivot": [
                 0.0,
                 8.015
@@ -31730,7 +31730,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 207.19589843749998,
+              "anchor_y": 207.0,
               "pivot": [
                 0.0,
                 6.95
@@ -31763,7 +31763,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 237.6351171875,
+              "anchor_y": 237.0,
               "pivot": [
                 0.0,
                 8.015
@@ -31796,7 +31796,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 237.6351171875,
+              "anchor_y": 237.0,
               "pivot": [
                 0.0,
                 8.015
@@ -31829,7 +31829,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 251.8851171875,
+              "anchor_y": 251.25,
               "pivot": [
                 0.0,
                 8.015
@@ -31862,7 +31862,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 251.8851171875,
+              "anchor_y": 251.25,
               "pivot": [
                 0.0,
                 8.015
@@ -31895,7 +31895,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 251.8851171875,
+              "anchor_y": 251.25,
               "pivot": [
                 0.0,
                 8.015
@@ -31928,7 +31928,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 251.8851171875,
+              "anchor_y": 251.25,
               "pivot": [
                 0.0,
                 8.015
@@ -31961,7 +31961,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 251.44589843749998,
+              "anchor_y": 251.25,
               "pivot": [
                 0.0,
                 6.95
@@ -31994,7 +31994,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.6351171875,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 8.015
@@ -32027,7 +32027,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.6351171875,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 8.015
@@ -32060,7 +32060,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.6351171875,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 8.015
@@ -32093,7 +32093,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.6351171875,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 8.015
@@ -32126,7 +32126,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.6351171875,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 8.015
@@ -32159,7 +32159,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.3337109375,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 7.88
@@ -32192,7 +32192,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.0758984375,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 6.83
@@ -32225,7 +32225,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 293.8851171875,
+              "anchor_y": 293.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32258,7 +32258,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 293.8851171875,
+              "anchor_y": 293.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32291,7 +32291,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 308.1351171875,
+              "anchor_y": 307.5,
               "pivot": [
                 0.0,
                 8.015
@@ -32324,7 +32324,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 308.1351171875,
+              "anchor_y": 307.5,
               "pivot": [
                 0.0,
                 8.015
@@ -32357,7 +32357,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 308.1351171875,
+              "anchor_y": 307.5,
               "pivot": [
                 0.0,
                 8.015
@@ -32390,7 +32390,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 308.1351171875,
+              "anchor_y": 307.5,
               "pivot": [
                 0.0,
                 8.015
@@ -32423,7 +32423,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 307.5758984375,
+              "anchor_y": 307.5,
               "pivot": [
                 0.0,
                 6.83
@@ -32456,7 +32456,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 323.1351171875,
+              "anchor_y": 322.5,
               "pivot": [
                 0.0,
                 8.015
@@ -32489,7 +32489,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 323.1351171875,
+              "anchor_y": 322.5,
               "pivot": [
                 0.0,
                 8.015
@@ -32522,7 +32522,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 323.1351171875,
+              "anchor_y": 322.5,
               "pivot": [
                 0.0,
                 8.015
@@ -32555,7 +32555,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 323.1351171875,
+              "anchor_y": 322.5,
               "pivot": [
                 0.0,
                 8.015
@@ -32588,7 +32588,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 341.8851171875,
+              "anchor_y": 341.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32621,7 +32621,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 341.8851171875,
+              "anchor_y": 341.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32654,7 +32654,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 341.8851171875,
+              "anchor_y": 341.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32687,7 +32687,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 341.8851171875,
+              "anchor_y": 341.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32720,7 +32720,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 341.8851171875,
+              "anchor_y": 341.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32753,7 +32753,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 341.8851171875,
+              "anchor_y": 341.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32786,7 +32786,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 341.8851171875,
+              "anchor_y": 341.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32819,7 +32819,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 341.8851171875,
+              "anchor_y": 341.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32852,7 +32852,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 360.6351171875,
+              "anchor_y": 360.0,
               "pivot": [
                 0.0,
                 8.015
@@ -32885,7 +32885,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 371.8851171875,
+              "anchor_y": 371.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32918,7 +32918,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 371.8851171875,
+              "anchor_y": 371.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32951,7 +32951,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 371.8851171875,
+              "anchor_y": 371.25,
               "pivot": [
                 0.0,
                 8.015
@@ -32984,7 +32984,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 371.8851171875,
+              "anchor_y": 371.25,
               "pivot": [
                 0.0,
                 8.015
@@ -33017,7 +33017,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 371.8851171875,
+              "anchor_y": 371.25,
               "pivot": [
                 0.0,
                 8.015
@@ -33050,7 +33050,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 371.8851171875,
+              "anchor_y": 371.25,
               "pivot": [
                 0.0,
                 8.015
@@ -33083,7 +33083,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 383.1351171875,
+              "anchor_y": 382.5,
               "pivot": [
                 0.0,
                 8.015
@@ -33116,7 +33116,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 383.1351171875,
+              "anchor_y": 382.5,
               "pivot": [
                 0.0,
                 8.015
@@ -33149,7 +33149,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 388.6623828125,
+              "anchor_y": 388.5,
               "pivot": [
                 0.0,
                 12.92
@@ -33182,7 +33182,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 388.6623828125,
+              "anchor_y": 388.5,
               "pivot": [
                 0.0,
                 12.92
@@ -33215,7 +33215,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 388.6623828125,
+              "anchor_y": 388.5,
               "pivot": [
                 0.0,
                 12.92
@@ -33248,7 +33248,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 388.6623828125,
+              "anchor_y": 388.5,
               "pivot": [
                 0.0,
                 12.92
@@ -33281,7 +33281,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 388.6623828125,
+              "anchor_y": 388.5,
               "pivot": [
                 0.0,
                 12.92
@@ -33314,7 +33314,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 387.23234375,
+              "anchor_y": 387.0,
               "pivot": [
                 0.0,
                 9.905
@@ -33347,7 +33347,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 387.23234375,
+              "anchor_y": 387.0,
               "pivot": [
                 0.0,
                 9.905
@@ -33380,7 +33380,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 387.23234375,
+              "anchor_y": 387.0,
               "pivot": [
                 0.0,
                 9.905
@@ -33413,7 +33413,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 392.3258984375,
+              "anchor_y": 392.25,
               "pivot": [
                 0.0,
                 6.83
@@ -33446,7 +33446,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 392.3258984375,
+              "anchor_y": 392.25,
               "pivot": [
                 0.0,
                 6.83
@@ -33479,7 +33479,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 404.1351171875,
+              "anchor_y": 403.5,
               "pivot": [
                 0.0,
                 8.015
@@ -33512,7 +33512,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 404.1351171875,
+              "anchor_y": 403.5,
               "pivot": [
                 0.0,
                 8.015
@@ -33545,7 +33545,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 404.3258984375,
+              "anchor_y": 404.25,
               "pivot": [
                 0.0,
                 6.83
@@ -33578,7 +33578,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 434.8851171875,
+              "anchor_y": 434.25,
               "pivot": [
                 0.0,
                 8.015
@@ -33611,7 +33611,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 434.8851171875,
+              "anchor_y": 434.25,
               "pivot": [
                 0.0,
                 8.015
@@ -33644,7 +33644,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 434.8851171875,
+              "anchor_y": 434.25,
               "pivot": [
                 0.0,
                 8.015
@@ -33677,7 +33677,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 434.8851171875,
+              "anchor_y": 434.25,
               "pivot": [
                 0.0,
                 8.015
@@ -33710,7 +33710,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 448.3851171875,
+              "anchor_y": 447.75,
               "pivot": [
                 0.0,
                 8.015
@@ -33743,7 +33743,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 448.3851171875,
+              "anchor_y": 447.75,
               "pivot": [
                 0.0,
                 8.015
@@ -33776,7 +33776,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 452.1351171875,
+              "anchor_y": 451.5,
               "pivot": [
                 0.0,
                 8.015
@@ -33809,7 +33809,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 452.1351171875,
+              "anchor_y": 451.5,
               "pivot": [
                 0.0,
                 8.015
@@ -33842,7 +33842,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 452.1351171875,
+              "anchor_y": 451.5,
               "pivot": [
                 0.0,
                 8.015
@@ -33875,7 +33875,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 452.1351171875,
+              "anchor_y": 451.5,
               "pivot": [
                 0.0,
                 8.015
@@ -33908,7 +33908,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 456.170078125,
+              "anchor_y": 455.25,
               "pivot": [
                 0.0,
                 5.215
@@ -33941,7 +33941,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 470.1351171875,
+              "anchor_y": 469.5,
               "pivot": [
                 0.0,
                 8.015
@@ -33974,7 +33974,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 469.39230468750003,
+              "anchor_y": 469.5,
               "pivot": [
                 0.0,
                 7.605
@@ -34007,7 +34007,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 469.902890625,
+              "anchor_y": 469.5,
               "pivot": [
                 0.0,
                 6.24
@@ -34040,7 +34040,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 469.770078125,
+              "anchor_y": 469.5,
               "pivot": [
                 0.0,
                 5.315
@@ -34073,7 +34073,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 469.760078125,
+              "anchor_y": 469.5,
               "pivot": [
                 0.0,
                 5.305
@@ -34106,7 +34106,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 482.1351171875,
+              "anchor_y": 481.5,
               "pivot": [
                 0.0,
                 8.015
@@ -34139,7 +34139,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 482.1351171875,
+              "anchor_y": 481.5,
               "pivot": [
                 0.0,
                 8.015
@@ -34172,7 +34172,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 482.1351171875,
+              "anchor_y": 481.5,
               "pivot": [
                 0.0,
                 8.015
@@ -34205,7 +34205,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 495.6351171875,
+              "anchor_y": 495.0,
               "pivot": [
                 0.0,
                 8.015
@@ -34238,7 +34238,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 495.6351171875,
+              "anchor_y": 495.0,
               "pivot": [
                 0.0,
                 8.015
@@ -34271,7 +34271,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 495.8258984375,
+              "anchor_y": 495.75,
               "pivot": [
                 0.0,
                 6.83
@@ -34304,7 +34304,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 512.8851171875,
+              "anchor_y": 512.25,
               "pivot": [
                 0.0,
                 8.015
@@ -34337,7 +34337,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 512.8851171875,
+              "anchor_y": 512.25,
               "pivot": [
                 0.0,
                 8.015
@@ -34370,7 +34370,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 513.0758984375,
+              "anchor_y": 513.0,
               "pivot": [
                 0.0,
                 6.83
@@ -34403,7 +34403,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 530.1351171875,
+              "anchor_y": 529.5,
               "pivot": [
                 0.0,
                 8.015
@@ -34436,7 +34436,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 530.1351171875,
+              "anchor_y": 529.5,
               "pivot": [
                 0.0,
                 8.015
@@ -34469,7 +34469,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 529.5758984375001,
+              "anchor_y": 529.5,
               "pivot": [
                 0.0,
                 6.83
@@ -34502,7 +34502,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 544.3851171875,
+              "anchor_y": 543.75,
               "pivot": [
                 0.0,
                 8.015
@@ -34535,7 +34535,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 540.8072656249999,
+              "anchor_y": 540.75,
               "pivot": [
                 0.0,
                 4.685
@@ -34568,7 +34568,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 543.5173046875,
+              "anchor_y": 543.0,
               "pivot": [
                 0.0,
                 7.48
@@ -34601,7 +34601,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 543.5173046875,
+              "anchor_y": 543.0,
               "pivot": [
                 0.0,
                 7.48
@@ -34634,7 +34634,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 553.037890625,
+              "anchor_y": 552.75,
               "pivot": [
                 0.0,
                 6.125
@@ -34667,7 +34667,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 566.1351171875,
+              "anchor_y": 565.5,
               "pivot": [
                 0.0,
                 8.015
@@ -34700,7 +34700,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 565.7037109375,
+              "anchor_y": 565.5,
               "pivot": [
                 0.0,
                 7.75
@@ -34733,7 +34733,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 565.5758984375001,
+              "anchor_y": 565.5,
               "pivot": [
                 0.0,
                 6.83
@@ -34766,7 +34766,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 583.3851171875,
+              "anchor_y": 582.75,
               "pivot": [
                 0.0,
                 8.015
@@ -34799,7 +34799,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 583.3851171875,
+              "anchor_y": 582.75,
               "pivot": [
                 0.0,
                 8.015
@@ -34832,7 +34832,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 583.3851171875,
+              "anchor_y": 582.75,
               "pivot": [
                 0.0,
                 8.015
@@ -34865,7 +34865,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 599.8851171875,
+              "anchor_y": 599.25,
               "pivot": [
                 0.0,
                 8.015
@@ -34898,7 +34898,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 599.8851171875,
+              "anchor_y": 599.25,
               "pivot": [
                 0.0,
                 8.015
@@ -34931,7 +34931,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 617.1351171875,
+              "anchor_y": 616.5,
               "pivot": [
                 0.0,
                 8.015
@@ -34964,7 +34964,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 617.1351171875,
+              "anchor_y": 616.5,
               "pivot": [
                 0.0,
                 8.015
@@ -34997,7 +34997,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 634.3851171875,
+              "anchor_y": 633.75,
               "pivot": [
                 0.0,
                 8.015
@@ -35030,7 +35030,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 634.3851171875,
+              "anchor_y": 633.75,
               "pivot": [
                 0.0,
                 8.015
@@ -35063,7 +35063,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 634.5758984375001,
+              "anchor_y": 634.5,
               "pivot": [
                 0.0,
                 6.83
@@ -35096,7 +35096,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 651.6351171875,
+              "anchor_y": 651.0,
               "pivot": [
                 0.0,
                 8.015
@@ -35129,7 +35129,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 651.6351171875,
+              "anchor_y": 651.0,
               "pivot": [
                 0.0,
                 8.015
@@ -35162,7 +35162,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 651.0758984375001,
+              "anchor_y": 651.0,
               "pivot": [
                 0.0,
                 6.83
@@ -35195,7 +35195,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 668.8851171875,
+              "anchor_y": 668.25,
               "pivot": [
                 0.0,
                 8.015
@@ -35228,7 +35228,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 668.8851171875,
+              "anchor_y": 668.25,
               "pivot": [
                 0.0,
                 8.015
@@ -35261,7 +35261,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 669.0758984375001,
+              "anchor_y": 669.0,
               "pivot": [
                 0.0,
                 6.83
@@ -35294,7 +35294,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 682.3873046875,
+              "anchor_y": 682.5,
               "pivot": [
                 0.0,
                 7.6
@@ -35327,7 +35327,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 692.1373046875,
+              "anchor_y": 692.25,
               "pivot": [
                 0.0,
                 7.6
@@ -35360,7 +35360,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 701.1373046875,
+              "anchor_y": 701.25,
               "pivot": [
                 0.0,
                 7.6
@@ -35393,7 +35393,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 701.6428906250001,
+              "anchor_y": 701.25,
               "pivot": [
                 0.0,
                 6.23
@@ -35426,7 +35426,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 720.3337109375,
+              "anchor_y": 720.0,
               "pivot": [
                 0.0,
                 7.88
@@ -35459,7 +35459,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 720.3337109375,
+              "anchor_y": 720.0,
               "pivot": [
                 0.0,
                 7.88
@@ -35492,7 +35492,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 739.2673046875,
+              "anchor_y": 738.75,
               "pivot": [
                 0.0,
                 7.48
@@ -35525,7 +35525,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 753.6351171875,
+              "anchor_y": 753.0,
               "pivot": [
                 0.0,
                 8.015
@@ -35558,7 +35558,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 764.0173046875,
+              "anchor_y": 763.5,
               "pivot": [
                 0.0,
                 7.48
@@ -35591,7 +35591,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 764.0173046875,
+              "anchor_y": 763.5,
               "pivot": [
                 0.0,
                 7.48
@@ -35624,7 +35624,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 764.0173046875,
+              "anchor_y": 763.5,
               "pivot": [
                 0.0,
                 7.48
@@ -35657,7 +35657,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 764.0173046875,
+              "anchor_y": 763.5,
               "pivot": [
                 0.0,
                 7.48
@@ -35690,7 +35690,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 764.0173046875,
+              "anchor_y": 763.5,
               "pivot": [
                 0.0,
                 7.48
@@ -35723,7 +35723,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 764.0173046875,
+              "anchor_y": 763.5,
               "pivot": [
                 0.0,
                 7.48
@@ -35756,7 +35756,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 779.1351171875,
+              "anchor_y": 778.5,
               "pivot": [
                 0.0,
                 8.015
@@ -35789,7 +35789,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 778.2673046875,
+              "anchor_y": 777.75,
               "pivot": [
                 0.0,
                 7.48
@@ -35822,7 +35822,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 797.1351171875,
+              "anchor_y": 796.5,
               "pivot": [
                 0.0,
                 8.015
@@ -35855,7 +35855,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 797.1351171875,
+              "anchor_y": 796.5,
               "pivot": [
                 0.0,
                 8.015
@@ -35888,7 +35888,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 815.1351171875,
+              "anchor_y": 814.5,
               "pivot": [
                 0.0,
                 8.015
@@ -35921,7 +35921,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 815.1351171875,
+              "anchor_y": 814.5,
               "pivot": [
                 0.0,
                 8.015
@@ -35954,7 +35954,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 830.1351171875,
+              "anchor_y": 829.5,
               "pivot": [
                 0.0,
                 8.015
@@ -35987,7 +35987,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 830.1351171875,
+              "anchor_y": 829.5,
               "pivot": [
                 0.0,
                 8.015
@@ -36020,7 +36020,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 829.5758984375001,
+              "anchor_y": 829.5,
               "pivot": [
                 0.0,
                 6.83
@@ -36053,7 +36053,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 857.1373046875,
+              "anchor_y": 857.25,
               "pivot": [
                 0.0,
                 7.6
@@ -36086,7 +36086,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 857.0173046875,
+              "anchor_y": 856.5,
               "pivot": [
                 0.0,
                 7.48
@@ -36119,7 +36119,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 857.3258984375001,
+              "anchor_y": 857.25,
               "pivot": [
                 0.0,
                 6.83
@@ -36152,7 +36152,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 857.537890625,
+              "anchor_y": 857.25,
               "pivot": [
                 0.0,
                 6.125
@@ -36185,7 +36185,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.8873046875,
+              "anchor_y": 867.0,
               "pivot": [
                 0.0,
                 7.6
@@ -36218,7 +36218,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 911.7673046875,
+              "anchor_y": 911.25,
               "pivot": [
                 0.0,
                 7.48
@@ -36251,7 +36251,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 911.7673046875,
+              "anchor_y": 911.25,
               "pivot": [
                 0.0,
                 7.48
@@ -36284,7 +36284,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 920.7673046875,
+              "anchor_y": 920.25,
               "pivot": [
                 0.0,
                 7.48
@@ -36599,7 +36599,7 @@
             },
             {
               "id": "p1c8",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I2AmendedYes",
               "field_name": "p1c8",
               "field_kind": "text",
               "x": 298.68,
@@ -36650,7 +36650,7 @@
             },
             {
               "id": "p1c9",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I2AmendedNo",
               "field_name": "p1c9",
               "field_kind": "text",
               "x": 343.92,
@@ -43212,7 +43212,7 @@
             },
             {
               "id": "p1c41",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I12ForeignTaxCreditsYes",
               "field_name": "p1c41",
               "field_kind": "text",
               "x": 267.89,
@@ -43263,7 +43263,7 @@
             },
             {
               "id": "p1c42",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I12ForeignTaxCreditsNo",
               "field_name": "p1c42",
               "field_kind": "text",
               "x": 310.85,
@@ -43780,7 +43780,7 @@
             },
             {
               "id": "p1c47",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I15CivilStatusS",
               "field_name": "p1c47",
               "field_kind": "text",
               "x": 241.85,
@@ -43831,7 +43831,7 @@
             },
             {
               "id": "p1c48",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I15CivilStatusM",
               "field_name": "p1c48",
               "field_kind": "text",
               "x": 328.51,
@@ -43882,7 +43882,7 @@
             },
             {
               "id": "p1c49",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I15CivilStatusLS",
               "field_name": "p1c49",
               "field_kind": "text",
               "x": 416.83,
@@ -43933,7 +43933,7 @@
             },
             {
               "id": "p1c50",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I15CivilStatusW",
               "field_name": "p1c50",
               "field_kind": "text",
               "x": 522.7,
@@ -44040,7 +44040,7 @@
             },
             {
               "id": "p1c53",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I16SpouseHasIncomeY",
               "field_name": "p1c53",
               "field_kind": "text",
               "x": 196.49,
@@ -44091,7 +44091,7 @@
             },
             {
               "id": "p1c54",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I16SpouseHasIncomeN",
               "field_name": "p1c54",
               "field_kind": "text",
               "x": 267.89,
@@ -44156,7 +44156,7 @@
             },
             {
               "id": "p1c55",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I17FilingStatusJ",
               "field_name": "p1c55",
               "field_kind": "text",
               "x": 429.67,
@@ -44207,7 +44207,7 @@
             },
             {
               "id": "p1c56",
-              "writer_key": "",
+              "writer_key": "frm1700:rdoPg1I17FilingStatusS",
               "field_name": "p1c56",
               "field_kind": "text",
               "x": 503.14,
@@ -57859,7 +57859,7 @@
       "flow": false,
       "width": 595.28,
       "height": 841.89,
-      "content_bottom": 831.9016,
+      "content_bottom": 831.6516,
       "pages": [
         {
           "width": 612.0,
@@ -57869,8 +57869,8 @@
             0.0,
             0.0,
             0.8781,
-            28.9452,
-            10.0
+            29.25,
+            9.75
           ],
           "rules": [
             {
@@ -75563,7 +75563,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 44.7673046875,
+              "anchor_y": 44.25,
               "pivot": [
                 0.0,
                 7.48
@@ -75596,7 +75596,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 44.7673046875,
+              "anchor_y": 44.25,
               "pivot": [
                 0.0,
                 7.48
@@ -75629,7 +75629,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 57.9330078125,
+              "anchor_y": 57.0,
               "pivot": [
                 0.0,
                 14.15
@@ -75662,7 +75662,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 65.3674609375,
+              "anchor_y": 64.5,
               "pivot": [
                 0.0,
                 17.92
@@ -75695,7 +75695,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 69.6351171875,
+              "anchor_y": 69.0,
               "pivot": [
                 0.0,
                 8.015
@@ -75728,7 +75728,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 77.0173046875,
+              "anchor_y": 76.5,
               "pivot": [
                 0.0,
                 7.48
@@ -75761,7 +75761,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 80.1351171875,
+              "anchor_y": 79.5,
               "pivot": [
                 0.0,
                 8.015
@@ -75794,7 +75794,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 83.7673046875,
+              "anchor_y": 83.25,
               "pivot": [
                 0.0,
                 7.48
@@ -75827,7 +75827,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 86.0173046875,
+              "anchor_y": 85.5,
               "pivot": [
                 0.0,
                 7.48
@@ -75860,7 +75860,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 96.5173046875,
+              "anchor_y": 96.0,
               "pivot": [
                 0.0,
                 7.48
@@ -75893,7 +75893,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 96.5173046875,
+              "anchor_y": 96.0,
               "pivot": [
                 0.0,
                 7.48
@@ -75926,7 +75926,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 112.6623828125,
+              "anchor_y": 112.5,
               "pivot": [
                 0.0,
                 12.92
@@ -75959,7 +75959,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 127.7037109375,
+              "anchor_y": 127.5,
               "pivot": [
                 0.0,
                 7.75
@@ -75992,7 +75992,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 138.6423046875,
+              "anchor_y": 138.75,
               "pivot": [
                 0.0,
                 7.605
@@ -76025,7 +76025,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 138.5173046875,
+              "anchor_y": 138.0,
               "pivot": [
                 0.0,
                 7.48
@@ -76058,7 +76058,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 138.402890625,
+              "anchor_y": 138.0,
               "pivot": [
                 0.0,
                 6.24
@@ -76091,7 +76091,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 139.14289062499998,
+              "anchor_y": 138.75,
               "pivot": [
                 0.0,
                 6.23
@@ -76124,7 +76124,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 139.04289062499998,
+              "anchor_y": 138.75,
               "pivot": [
                 0.0,
                 6.13
@@ -76157,7 +76157,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 139.020078125,
+              "anchor_y": 138.75,
               "pivot": [
                 0.0,
                 5.315
@@ -76190,7 +76190,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 148.7037109375,
+              "anchor_y": 148.5,
               "pivot": [
                 0.0,
                 7.75
@@ -76223,7 +76223,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 148.7037109375,
+              "anchor_y": 148.5,
               "pivot": [
                 0.0,
                 7.75
@@ -76256,7 +76256,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 148.7037109375,
+              "anchor_y": 148.5,
               "pivot": [
                 0.0,
                 7.75
@@ -76289,7 +76289,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 148.2673046875,
+              "anchor_y": 147.75,
               "pivot": [
                 0.0,
                 7.48
@@ -76322,7 +76322,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 148.2673046875,
+              "anchor_y": 147.75,
               "pivot": [
                 0.0,
                 7.48
@@ -76355,7 +76355,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 163.3851171875,
+              "anchor_y": 162.75,
               "pivot": [
                 0.0,
                 8.015
@@ -76388,7 +76388,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 163.3851171875,
+              "anchor_y": 162.75,
               "pivot": [
                 0.0,
                 8.015
@@ -76421,7 +76421,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 163.2623046875,
+              "anchor_y": 162.75,
               "pivot": [
                 0.0,
                 7.475
@@ -76454,7 +76454,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 163.5758984375,
+              "anchor_y": 163.5,
               "pivot": [
                 0.0,
                 6.83
@@ -76487,7 +76487,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 179.8851171875,
+              "anchor_y": 179.25,
               "pivot": [
                 0.0,
                 8.015
@@ -76520,7 +76520,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 179.8851171875,
+              "anchor_y": 179.25,
               "pivot": [
                 0.0,
                 8.015
@@ -76553,7 +76553,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 196.3851171875,
+              "anchor_y": 195.75,
               "pivot": [
                 0.0,
                 8.015
@@ -76586,7 +76586,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 196.3851171875,
+              "anchor_y": 195.75,
               "pivot": [
                 0.0,
                 8.015
@@ -76619,7 +76619,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 196.2623046875,
+              "anchor_y": 195.75,
               "pivot": [
                 0.0,
                 7.475
@@ -76652,7 +76652,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 196.5758984375,
+              "anchor_y": 196.5,
               "pivot": [
                 0.0,
                 6.83
@@ -76685,7 +76685,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 214.5251171875,
+              "anchor_y": 213.75,
               "pivot": [
                 0.0,
                 8.155
@@ -76718,7 +76718,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 214.3851171875,
+              "anchor_y": 213.75,
               "pivot": [
                 0.0,
                 8.015
@@ -76751,7 +76751,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 214.5758984375,
+              "anchor_y": 214.5,
               "pivot": [
                 0.0,
                 6.83
@@ -76784,7 +76784,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 233.1351171875,
+              "anchor_y": 232.5,
               "pivot": [
                 0.0,
                 8.015
@@ -76817,7 +76817,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 233.1351171875,
+              "anchor_y": 232.5,
               "pivot": [
                 0.0,
                 8.015
@@ -76850,7 +76850,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 232.5758984375,
+              "anchor_y": 232.5,
               "pivot": [
                 0.0,
                 6.83
@@ -76883,7 +76883,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 251.1351171875,
+              "anchor_y": 250.5,
               "pivot": [
                 0.0,
                 8.015
@@ -76916,7 +76916,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 250.5758984375,
+              "anchor_y": 250.5,
               "pivot": [
                 0.0,
                 6.83
@@ -76949,7 +76949,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 264.9537109375,
+              "anchor_y": 264.75,
               "pivot": [
                 0.0,
                 7.75
@@ -76982,7 +76982,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.6351171875,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 8.015
@@ -77015,7 +77015,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.6351171875,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 8.015
@@ -77048,7 +77048,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.51230468750003,
+              "anchor_y": 279.0,
               "pivot": [
                 0.0,
                 7.475
@@ -77081,7 +77081,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 279.8258984375,
+              "anchor_y": 279.75,
               "pivot": [
                 0.0,
                 6.83
@@ -77114,7 +77114,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 297.7751171875,
+              "anchor_y": 297.0,
               "pivot": [
                 0.0,
                 8.155
@@ -77147,7 +77147,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 297.6351171875,
+              "anchor_y": 297.0,
               "pivot": [
                 0.0,
                 8.015
@@ -77180,7 +77180,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 298.037890625,
+              "anchor_y": 297.75,
               "pivot": [
                 0.0,
                 6.125
@@ -77213,7 +77213,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 316.3851171875,
+              "anchor_y": 315.75,
               "pivot": [
                 0.0,
                 8.015
@@ -77246,7 +77246,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 316.3851171875,
+              "anchor_y": 315.75,
               "pivot": [
                 0.0,
                 8.015
@@ -77279,7 +77279,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 315.51230468750003,
+              "anchor_y": 315.0,
               "pivot": [
                 0.0,
                 7.475
@@ -77312,7 +77312,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 315.8258984375,
+              "anchor_y": 315.75,
               "pivot": [
                 0.0,
                 6.83
@@ -77345,7 +77345,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 334.5251171875,
+              "anchor_y": 333.75,
               "pivot": [
                 0.0,
                 8.155
@@ -77378,7 +77378,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 334.3851171875,
+              "anchor_y": 333.75,
               "pivot": [
                 0.0,
                 8.015
@@ -77411,7 +77411,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 334.037890625,
+              "anchor_y": 333.75,
               "pivot": [
                 0.0,
                 6.125
@@ -77444,7 +77444,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 352.3851171875,
+              "anchor_y": 351.75,
               "pivot": [
                 0.0,
                 8.015
@@ -77477,7 +77477,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 352.3851171875,
+              "anchor_y": 351.75,
               "pivot": [
                 0.0,
                 8.015
@@ -77510,7 +77510,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 352.26230468750003,
+              "anchor_y": 351.75,
               "pivot": [
                 0.0,
                 7.475
@@ -77543,7 +77543,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 352.5758984375,
+              "anchor_y": 352.5,
               "pivot": [
                 0.0,
                 6.83
@@ -77576,7 +77576,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 371.1351171875,
+              "anchor_y": 370.5,
               "pivot": [
                 0.0,
                 8.015
@@ -77609,7 +77609,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 371.1351171875,
+              "anchor_y": 370.5,
               "pivot": [
                 0.0,
                 8.015
@@ -77642,7 +77642,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 370.5758984375,
+              "anchor_y": 370.5,
               "pivot": [
                 0.0,
                 6.83
@@ -77675,7 +77675,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 385.7037109375,
+              "anchor_y": 385.5,
               "pivot": [
                 0.0,
                 7.75
@@ -77708,7 +77708,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 385.7037109375,
+              "anchor_y": 385.5,
               "pivot": [
                 0.0,
                 7.75
@@ -77741,7 +77741,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 385.7037109375,
+              "anchor_y": 385.5,
               "pivot": [
                 0.0,
                 7.75
@@ -77774,7 +77774,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 385.5758984375,
+              "anchor_y": 385.5,
               "pivot": [
                 0.0,
                 6.83
@@ -77807,7 +77807,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 400.3851171875,
+              "anchor_y": 399.75,
               "pivot": [
                 0.0,
                 8.015
@@ -77840,7 +77840,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 400.3851171875,
+              "anchor_y": 399.75,
               "pivot": [
                 0.0,
                 8.015
@@ -77873,7 +77873,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 400.3851171875,
+              "anchor_y": 399.75,
               "pivot": [
                 0.0,
                 8.015
@@ -77906,7 +77906,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 400.26730468750003,
+              "anchor_y": 399.75,
               "pivot": [
                 0.0,
                 7.48
@@ -77939,7 +77939,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 400.26230468750003,
+              "anchor_y": 399.75,
               "pivot": [
                 0.0,
                 7.475
@@ -77972,7 +77972,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 400.5758984375,
+              "anchor_y": 400.5,
               "pivot": [
                 0.0,
                 6.83
@@ -78005,7 +78005,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 419.1351171875,
+              "anchor_y": 418.5,
               "pivot": [
                 0.0,
                 8.015
@@ -78038,7 +78038,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 419.1351171875,
+              "anchor_y": 418.5,
               "pivot": [
                 0.0,
                 8.015
@@ -78071,7 +78071,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 438.0079296875,
+              "anchor_y": 437.25,
               "pivot": [
                 0.0,
                 8.93
@@ -78104,7 +78104,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 437.8851171875,
+              "anchor_y": 437.25,
               "pivot": [
                 0.0,
                 8.015
@@ -78137,7 +78137,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 437.8851171875,
+              "anchor_y": 437.25,
               "pivot": [
                 0.0,
                 8.015
@@ -78170,7 +78170,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 437.8851171875,
+              "anchor_y": 437.25,
               "pivot": [
                 0.0,
                 8.015
@@ -78203,7 +78203,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 455.1351171875,
+              "anchor_y": 454.5,
               "pivot": [
                 0.0,
                 8.015
@@ -78236,7 +78236,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 455.1351171875,
+              "anchor_y": 454.5,
               "pivot": [
                 0.0,
                 8.015
@@ -78269,7 +78269,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 455.3258984375,
+              "anchor_y": 455.25,
               "pivot": [
                 0.0,
                 6.83
@@ -78302,7 +78302,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 473.8851171875,
+              "anchor_y": 473.25,
               "pivot": [
                 0.0,
                 8.015
@@ -78335,7 +78335,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 473.8851171875,
+              "anchor_y": 473.25,
               "pivot": [
                 0.0,
                 8.015
@@ -78368,7 +78368,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 473.3258984375,
+              "anchor_y": 473.25,
               "pivot": [
                 0.0,
                 6.83
@@ -78401,7 +78401,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 493.5251171875,
+              "anchor_y": 492.75,
               "pivot": [
                 0.0,
                 8.155
@@ -78434,7 +78434,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 493.3851171875,
+              "anchor_y": 492.75,
               "pivot": [
                 0.0,
                 8.015
@@ -78467,7 +78467,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 493.5758984375,
+              "anchor_y": 493.5,
               "pivot": [
                 0.0,
                 6.83
@@ -78500,7 +78500,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 511.7037109375,
+              "anchor_y": 511.5,
               "pivot": [
                 0.0,
                 7.75
@@ -78533,7 +78533,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 522.9537109375,
+              "anchor_y": 522.75,
               "pivot": [
                 0.0,
                 7.75
@@ -78566,7 +78566,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 522.8258984375001,
+              "anchor_y": 522.75,
               "pivot": [
                 0.0,
                 6.83
@@ -78599,7 +78599,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 533.4508984375001,
+              "anchor_y": 533.25,
               "pivot": [
                 0.0,
                 6.955
@@ -78632,7 +78632,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 533.4458984375001,
+              "anchor_y": 533.25,
               "pivot": [
                 0.0,
                 6.95
@@ -78665,7 +78665,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 541.6958984375001,
+              "anchor_y": 541.5,
               "pivot": [
                 0.0,
                 6.95
@@ -78698,7 +78698,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 542.211484375,
+              "anchor_y": 541.5,
               "pivot": [
                 0.0,
                 5.965
@@ -78731,7 +78731,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 542.2014843750001,
+              "anchor_y": 541.5,
               "pivot": [
                 0.0,
                 5.955
@@ -78764,7 +78764,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 551.3358984375001,
+              "anchor_y": 551.25,
               "pivot": [
                 0.0,
                 6.84
@@ -78797,7 +78797,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 551.3358984375001,
+              "anchor_y": 551.25,
               "pivot": [
                 0.0,
                 6.84
@@ -78830,7 +78830,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 569.0173046875,
+              "anchor_y": 568.5,
               "pivot": [
                 0.0,
                 7.48
@@ -78863,7 +78863,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 575.8851171875,
+              "anchor_y": 575.25,
               "pivot": [
                 0.0,
                 8.015
@@ -78896,7 +78896,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 578.7673046875,
+              "anchor_y": 578.25,
               "pivot": [
                 0.0,
                 7.48
@@ -78929,7 +78929,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 583.2673046875,
+              "anchor_y": 582.75,
               "pivot": [
                 0.0,
                 7.48
@@ -78962,7 +78962,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 583.2673046875,
+              "anchor_y": 582.75,
               "pivot": [
                 0.0,
                 7.48
@@ -78995,7 +78995,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 605.7673046875,
+              "anchor_y": 605.25,
               "pivot": [
                 0.0,
                 7.48
@@ -79028,7 +79028,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 612.6351171875,
+              "anchor_y": 612.0,
               "pivot": [
                 0.0,
                 8.015
@@ -79061,7 +79061,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 615.5173046875,
+              "anchor_y": 615.0,
               "pivot": [
                 0.0,
                 7.48
@@ -79094,7 +79094,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 619.2673046875,
+              "anchor_y": 618.75,
               "pivot": [
                 0.0,
                 7.48
@@ -79127,7 +79127,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 619.2673046875,
+              "anchor_y": 618.75,
               "pivot": [
                 0.0,
                 7.48
@@ -79160,7 +79160,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 641.7673046875,
+              "anchor_y": 641.25,
               "pivot": [
                 0.0,
                 7.48
@@ -79193,7 +79193,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 649.3851171875,
+              "anchor_y": 648.75,
               "pivot": [
                 0.0,
                 8.015
@@ -79226,7 +79226,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 651.5173046875,
+              "anchor_y": 651.0,
               "pivot": [
                 0.0,
                 7.48
@@ -79259,7 +79259,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 656.0173046875,
+              "anchor_y": 655.5,
               "pivot": [
                 0.0,
                 7.48
@@ -79292,7 +79292,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 656.0173046875,
+              "anchor_y": 655.5,
               "pivot": [
                 0.0,
                 7.48
@@ -79325,7 +79325,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 678.5173046875,
+              "anchor_y": 678.0,
               "pivot": [
                 0.0,
                 7.48
@@ -79358,7 +79358,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 686.1351171875,
+              "anchor_y": 685.5,
               "pivot": [
                 0.0,
                 8.015
@@ -79391,7 +79391,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 688.2673046875,
+              "anchor_y": 687.75,
               "pivot": [
                 0.0,
                 7.48
@@ -79424,7 +79424,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 692.7673046875,
+              "anchor_y": 692.25,
               "pivot": [
                 0.0,
                 7.48
@@ -79457,7 +79457,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 692.7673046875,
+              "anchor_y": 692.25,
               "pivot": [
                 0.0,
                 7.48
@@ -79490,7 +79490,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 710.7673046875,
+              "anchor_y": 710.25,
               "pivot": [
                 0.0,
                 7.48
@@ -79523,7 +79523,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 711.1958984375001,
+              "anchor_y": 711.0,
               "pivot": [
                 0.0,
                 6.95
@@ -79556,7 +79556,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 711.0858984375001,
+              "anchor_y": 711.0,
               "pivot": [
                 0.0,
                 6.84
@@ -79589,7 +79589,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 711.0858984375001,
+              "anchor_y": 711.0,
               "pivot": [
                 0.0,
                 6.84
@@ -79622,7 +79622,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 711.0858984375001,
+              "anchor_y": 711.0,
               "pivot": [
                 0.0,
                 6.84
@@ -79655,7 +79655,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 711.0858984375001,
+              "anchor_y": 711.0,
               "pivot": [
                 0.0,
                 6.84
@@ -79688,7 +79688,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 715.2673046875,
+              "anchor_y": 714.75,
               "pivot": [
                 0.0,
                 7.48
@@ -79721,7 +79721,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 715.2673046875,
+              "anchor_y": 714.75,
               "pivot": [
                 0.0,
                 7.48
@@ -79754,7 +79754,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 720.0858984375001,
+              "anchor_y": 720.0,
               "pivot": [
                 0.0,
                 6.84
@@ -79787,7 +79787,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 720.0858984375001,
+              "anchor_y": 720.0,
               "pivot": [
                 0.0,
                 6.84
@@ -79820,7 +79820,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 720.1958984375001,
+              "anchor_y": 720.0,
               "pivot": [
                 0.0,
                 6.95
@@ -79853,7 +79853,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 735.6351171875,
+              "anchor_y": 735.0,
               "pivot": [
                 0.0,
                 8.015
@@ -79886,7 +79886,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 804.7751171875,
+              "anchor_y": 804.0,
               "pivot": [
                 0.0,
                 8.155
@@ -79919,7 +79919,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 808.2673046875,
+              "anchor_y": 807.75,
               "pivot": [
                 0.0,
                 7.48
@@ -79952,7 +79952,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 814.152890625,
+              "anchor_y": 813.75,
               "pivot": [
                 0.0,
                 6.24
@@ -79985,7 +79985,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 814.152890625,
+              "anchor_y": 813.75,
               "pivot": [
                 0.0,
                 6.24
@@ -80018,7 +80018,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 824.2751171875,
+              "anchor_y": 823.5,
               "pivot": [
                 0.0,
                 8.155
@@ -80051,7 +80051,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 827.7673046875,
+              "anchor_y": 827.25,
               "pivot": [
                 0.0,
                 7.48
@@ -80084,7 +80084,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 833.652890625,
+              "anchor_y": 833.25,
               "pivot": [
                 0.0,
                 6.24
@@ -80117,7 +80117,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 833.652890625,
+              "anchor_y": 833.25,
               "pivot": [
                 0.0,
                 6.24
@@ -80150,7 +80150,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 753.6351171875,
+              "anchor_y": 753.0,
               "pivot": [
                 0.0,
                 8.015
@@ -80183,7 +80183,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 771.6351171875,
+              "anchor_y": 771.0,
               "pivot": [
                 0.0,
                 8.015
@@ -80216,7 +80216,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 790.3851171875,
+              "anchor_y": 789.75,
               "pivot": [
                 0.0,
                 8.015

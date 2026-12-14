@@ -229,11 +229,6 @@ fn validate_cell(
                 .filter(|slot| slot.get("input").is_some_and(|input| !input.is_null()))
                 .count()
         });
-    if input_count > 0 && field_kind.is_none() {
-        errors.push(format!(
-            "{path}: a cell with inputs must have a fillable field_kind"
-        ));
-    }
     if input_count > 0 && field_kind == Some("comb") {
         errors.push(format!(
             "{path}: a comb cell fills comb slot inputs, not direct inputs"
@@ -589,6 +584,16 @@ pub(crate) fn validate_sheet_value(value: &Value) -> Result<(), String> {
                     if let Some(id) = join.get(key).and_then(Value::as_str) {
                         check_target(&targets, id, "date join", &mut errors);
                     }
+                }
+            }
+        }
+        if let Some(joins) = writer_cells.get("derived_joins").and_then(Value::as_array) {
+            for join in joins {
+                if let Some(key) = join.get("writer_key").and_then(Value::as_str) {
+                    validate_join_key(&mut writer_keys, key, &mut errors);
+                }
+                if let Some(id) = join.get("html_id").and_then(Value::as_str) {
+                    check_target(&targets, id, "derived join", &mut errors);
                 }
             }
         }

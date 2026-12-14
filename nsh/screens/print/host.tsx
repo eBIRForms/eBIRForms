@@ -3,7 +3,7 @@
 // store.ts; what the host decides (which window, when one ends) is controller.ts. Nothing here draws.
 //
 //   a sheet was asked for     -> open the window, or focus the one open for that return (its title and sheet refreshed in place)
-//   a newer document          -> the store gets its script; the open page runs it (no reload: the scroll stays)
+//   a newer document          -> the store gets its revision; the window asks for the new PageOps and redraws
 //   no window on this device  -> iOS: the system print sheet shows the PDF (Print.previewsNatively); elsewhere a toast says so
 //
 // A preview belongs to the return it was opened on: leaving that form, or opening another return, closes the window, and so does closing

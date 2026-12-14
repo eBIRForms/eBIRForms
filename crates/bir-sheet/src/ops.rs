@@ -18,6 +18,12 @@ fn positive_finite(value: f64) -> bool {
     value.is_finite() && value > 0.0
 }
 
+/// Snap a layout offset to the CSS pixel grid used by the print engines
+/// (0.75 pt at the HTML path's 96 px/in conversion).
+pub(crate) fn snap_css_px(value: f64) -> f64 {
+    (value / 0.75).round() * 0.75
+}
+
 /// The folio fit for one output paper: never enlarge, and keep the safety
 /// inset inside the paper. All sizes are y-down points. Zero, negative and
 /// non-finite sizes are data errors, never a silent scale.
@@ -95,8 +101,8 @@ pub fn page_fit_transform(
     native_height: f64,
 ) -> Result<[f64; 6], SheetDataError> {
     let scale = fit_scale_for_paper(paper_width, paper_height, native_width, native_height)?;
-    let left = ((paper_width - native_width * scale) / 2.0).max(0.0);
-    Ok([scale, 0.0, 0.0, scale, left, SAFETY_PT])
+    let left = snap_css_px(((paper_width - native_width * scale) / 2.0).max(0.0));
+    Ok([scale, 0.0, 0.0, scale, left, snap_css_px(SAFETY_PT)])
 }
 
 /// Matrix multiplication for `[a,b,c,d,e,f]` affine matrices: `outer * inner`.
@@ -233,6 +239,9 @@ pub struct TextOp {
     pub line_height: f64,
     pub wrap: bool,
     pub clip: bool,
+    /// Whether the source run needs glyph fallback beyond its nominal face.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub font_fallback: bool,
     pub colour: String,
     pub text: String,
 }
@@ -278,6 +287,7 @@ impl std::fmt::Debug for TextOp {
             .field("line_height", &self.line_height)
             .field("wrap", &self.wrap)
             .field("clip", &self.clip)
+            .field("font_fallback", &self.font_fallback)
             .field("colour", &self.colour)
             .field("text", &crate::model::RedactedText(&self.text))
             .finish()
@@ -311,6 +321,7 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
         line_height: text.line_height,
         wrap: text.wrap,
         clip: text.clip,
+        font_fallback: text.font_fallback,
         colour: text.colour.clone(),
         text: text.text.clone(),
     })

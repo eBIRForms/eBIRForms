@@ -158,19 +158,49 @@ pub struct Text {
     /// Whether CSS `white-space` wraps by box width (`normal`, `pre-wrap`,
     /// `pre-line`, `break-spaces`); false for `pre` / `nowrap`.
     pub wrap: bool,
+    /// Whether the frozen HTML marked the family unresolved and relied on
+    /// browser font fallback (`data-unresolved="true"`), or the text carries a
+    /// glyph outside the nominal embedded face.
+    pub font_fallback: bool,
 }
 
 // ------------------------------------------------------------------------------------------------ small parsers
 
-/// `237.17pt`, `8.04`, `-114.11pt` -> the number. The sheets only write `pt`.
+fn parse_css_number(value: &str) -> f64 {
+    value.trim().parse().unwrap_or_else(|_| {
+        panic!("invalid CSS number {value:?}");
+    })
+}
+
+/// `237.17pt`, `8.04`, `-114.11pt` -> points. Unitless values are already
+/// points in the frozen sheets; `px` converts at the CSS 96 px/in grid. Units
+/// whose meaning depends on context (`em`, `%`, keywords) are rejected rather
+/// than silently read as zero or points.
 pub(crate) fn pt(value: &str) -> f64 {
     let value = value.trim();
+    if let Some(number) = value.strip_suffix("pt") {
+        return parse_css_number(number);
+    }
+    if let Some(number) = value.strip_suffix("px") {
+        return parse_css_number(number) * 0.75;
+    }
+    if value.contains('%')
+        || value
+            .chars()
+            .any(|c| c.is_ascii_alphabetic() && !matches!(c, 'e' | 'E'))
+    {
+        panic!("unsupported CSS unit in {value:?}");
+    }
+    parse_css_number(value)
+}
+
+fn line_height_number(value: &str) -> f64 {
     let end = value
         .find(|c: char| {
             !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E')
         })
         .unwrap_or(value.len());
-    value[..end].parse().unwrap_or(0.0)
+    parse_css_number(&value[..end])
 }
 
 /// Resolve a CSS `line-height` declaration against `size` (pt).
@@ -181,7 +211,7 @@ pub(crate) fn parse_line_height(value: &str, size: f64) -> f64 {
     if v.is_empty() || v.eq_ignore_ascii_case("normal") {
         return 0.0;
     }
-    let n = pt(v);
+    let n = line_height_number(v);
     if n <= 0.0 {
         return 0.0;
     }
@@ -193,6 +223,11 @@ pub(crate) fn parse_line_height(value: &str, size: f64) -> f64 {
         n * size
     } else if v.ends_with('%') {
         n * size / 100.0
+    } else if v
+        .chars()
+        .any(|c| c.is_ascii_alphabetic() && !matches!(c, 'e' | 'E'))
+    {
+        panic!("unsupported CSS line-height unit in {value:?}");
     } else {
         n * size
     }
@@ -448,6 +483,24 @@ pub(crate) fn parse_box(value: &str) -> [f64; 4] {
     }
 }
 
+/// CSS padding as `[top, right, bottom, left]`, with the shorthand applied
+/// before any explicit side. The box a value is aligned in is the content box,
+/// so consumers subtract these insets from the element's inset box.
+pub(crate) fn padding_box(style: &BTreeMap<String, String>) -> [f64; 4] {
+    let all = style
+        .get("padding")
+        .map(|value| parse_box(value))
+        .unwrap_or([0.0; 4]);
+    let side =
+        |name: &str, index: usize| style.get(name).map(|value| pt(value)).unwrap_or(all[index]);
+    [
+        side("padding-top", 0),
+        side("padding-right", 1),
+        side("padding-bottom", 2),
+        side("padding-left", 3),
+    ]
+}
+
 /// Collapse two adjoining vertical margins as CSS does for block siblings.
 fn collapse_margin(a: f64, b: f64) -> f64 {
     if a >= 0.0 && b >= 0.0 {
@@ -653,12 +706,17 @@ impl PageFit {
     /// layout is one path.
     fn margin(&self, page_w: f64, page_h: f64, sheet_w: f64) -> [f64; 4] {
         match self {
-            PageFit::Transform { margin, .. } => *margin,
+            PageFit::Transform { margin, .. } => [
+                margin[0],
+                margin[1],
+                margin[2],
+                crate::ops::snap_css_px(margin[3]),
+            ],
             PageFit::Zoom(zoom) => [
                 0.0,
                 0.0,
                 -(1.0 - zoom) * page_h,
-                ((sheet_w - page_w * zoom) / 2.0).max(0.0),
+                crate::ops::snap_css_px(((sheet_w - page_w * zoom) / 2.0).max(0.0)),
             ],
         }
     }
@@ -727,6 +785,8 @@ struct Frame {
     /// A label cell's input inset `[top, right, bottom, left]` (the specify
     /// input region inside the caption's box).
     label_inset: Option<[f64; 4]>,
+    /// `data-unresolved="true"`: the frozen HTML used browser font fallback.
+    font_fallback: bool,
     /// A Rule 6 band's child span union, cell-relative `(x, y, w, h)`.
     band_box: Option<(f64, f64, f64, f64)>,
 }
@@ -754,6 +814,7 @@ impl Frame {
             rule6_of: String::new(),
             stamped_writer_key: String::new(),
             label_inset: None,
+            font_fallback: false,
             band_box: None,
         }
     }
@@ -902,7 +963,8 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
         .map(|v| pt(v))
         .filter(|v| *v > 0.0)
         .unwrap_or(840.89);
-    let pad_top = css.sheet.get("padding-top").map(|v| pt(v)).unwrap_or(0.0);
+    let pad_top =
+        crate::ops::snap_css_px(css.sheet.get("padding-top").map(|v| pt(v)).unwrap_or(0.0));
     let fit = PageFit::from_rule(&css.page_fit);
 
     let mut at = 0usize;
@@ -1030,6 +1092,7 @@ fn open_div(
         id: attr(list, "id").unwrap_or("").to_owned(),
         classes,
         style: decls(attr(list, "style").unwrap_or("")),
+        font_fallback: attr(list, "data-unresolved").is_some_and(|v| v == "true"),
         ..Frame::blank(Kind::Other, sheet, page)
     };
     let style_pt = |f: &Frame, name: &str| f.style.get(name).map(|v| pt(v)).unwrap_or(0.0);
@@ -1467,7 +1530,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         .get("line-height")
         .map(|v| pt(v))
         .filter(|v| *v > 0.0)
-        .unwrap_or(size * 1.2);
+        .unwrap_or(size * 2355.0 / 2048.0);
     let family = resolve_family(style.get("font-family").map(String::as_str).unwrap_or(""));
     let weight = font_weight(style.get("font-weight").map(String::as_str));
     let italic = style
@@ -1505,6 +1568,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
     let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let word_spacing = style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let font_fallback = frame.font_fallback || text.contains('●');
     let Some(form) = painting_page(doc, &frame, stack) else {
         return unplaced(doc, stack, &text);
     };
@@ -1528,6 +1592,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         word_spacing,
         line_height,
         wrap: false,
+        font_fallback,
     });
 }
 
@@ -1582,35 +1647,9 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     if !has_explicit_h {
         bh = (bh - top - bottom).max(0.0);
     }
-    // Padding shrinks the content box the flex layout centres in.
-    let pad = |name: &str| frame.style.get(name).map(|v| pt(v)).unwrap_or(0.0);
-    let pad_all = pad("padding");
-    let (pad_l, pad_r, pad_t, pad_b) = (
-        if frame.style.contains_key("padding-left") {
-            pad("padding-left")
-        } else {
-            pad_all
-        },
-        if frame.style.contains_key("padding-right") {
-            if frame.overflow && frame.style.get("text-align").is_some_and(|v| v == "right") {
-                0.0
-            } else {
-                pad("padding-right")
-            }
-        } else {
-            pad_all
-        },
-        if frame.style.contains_key("padding-top") {
-            pad("padding-top")
-        } else {
-            pad_all
-        },
-        if frame.style.contains_key("padding-bottom") {
-            pad("padding-bottom")
-        } else {
-            pad_all
-        },
-    );
+    // Padding shrinks the content box the flex layout centres in, for every
+    // alignment and for overflow presentations exactly as for ordinary fields.
+    let [pad_t, pad_r, pad_b, pad_l] = padding_box(&frame.style);
     let (cx, cy, cw, ch) = (
         bx + pad_l,
         by + pad_t,
@@ -1740,5 +1779,6 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         word_spacing,
         line_height,
         wrap,
+        font_fallback: frame.font_fallback,
     });
 }

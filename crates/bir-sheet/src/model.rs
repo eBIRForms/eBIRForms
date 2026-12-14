@@ -140,6 +140,22 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
     }
 }
 
+fn validate_child_box(
+    child: (f64, f64, f64, f64),
+    bounds: (f64, f64),
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    let (x, y, w, h) = child;
+    let (width, height) = bounds;
+    let tolerance = 0.02;
+    if x < -tolerance || y < -tolerance || x + w > width + tolerance || y + h > height + tolerance {
+        errors.push(format!(
+            "{path}: child box ({x}, {y}, {w}, {h}) falls outside strip bounds {width}x{height}"
+        ));
+    }
+}
+
 fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>) {
     validate_paint_colour(&text.colour, path, "colour", errors);
     if text.face.is_empty() {
@@ -287,11 +303,6 @@ fn validate_cell(
             targets.insert(input.id.clone());
         }
         validate_input(input, &input_path, ids, enforce_unique_ids, errors);
-    }
-    if !cell.inputs.is_empty() && cell.field_kind.is_none() {
-        errors.push(format!(
-            "{path}: a cell with inputs must have a fillable field_kind"
-        ));
     }
     if !cell.inputs.is_empty() && cell.field_kind == Some(FieldKind::Comb) {
         errors.push(format!(
@@ -457,6 +468,8 @@ impl SheetData {
             .map_err(crate::SheetDataError::Validation)?;
         let data: Self = serde_json::from_value(value)?;
         data.validate()?;
+        crate::validate::validate_sheet(&data)
+            .map_err(|error| crate::SheetDataError::Validation(error.to_string()))?;
         Ok(data)
     }
 
@@ -544,6 +557,9 @@ impl SheetData {
                         &mut errors,
                     );
                 }
+                for (index, band) in page.bands.iter().enumerate() {
+                    band.validate(&format!("{page_path}.bands[{index}]"), &mut errors);
+                }
             }
         }
 
@@ -618,6 +634,9 @@ impl SheetData {
                 errors.push("not_joined_cells contains an empty reason".to_owned());
             }
         }
+        for issue in crate::validate::validation_issues(self) {
+            errors.push(format!("{}: {}", issue.path, issue.message));
+        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -674,6 +693,7 @@ pub struct FormPageData {
     /// Repeating-row bands on this form page, in source order. Band and row
     /// geometry is in this page's point frame except where a nested type
     /// documents row-relative coordinates.
+    #[serde(default)]
     pub bands: Vec<BandTemplateData>,
 }
 
@@ -834,6 +854,11 @@ pub struct TextData {
     /// Required explicitly: unclipped runs must say `false`, even when the
     /// box dimensions are zero.
     pub clip: bool,
+    /// Whether this run needs font fallback beyond its nominal embedded face:
+    /// the frozen HTML marked the family unresolved, or the text carries a
+    /// glyph the embedded face does not cover.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub font_fallback: bool,
 }
 
 fn default_weight() -> u16 {
@@ -867,8 +892,10 @@ pub struct CellHitBox {
 
 /// A catalogued cell and the geometry its inputs need. `x/y/w/h` are the raw
 /// cell box in form-page points. Direct inputs fill the cell box; comb inputs
-/// fill their slot boxes. Non-fillable cells stay in the data because overflow
-/// and continuation layout use their positions.
+/// fill their slot boxes. Inputs can also belong to a label cell when the print
+/// filler promotes an explicitly joined empty box; that carriage does not make
+/// the cell a hit-testable form field. Non-fillable cells stay in the data
+/// because overflow and continuation layout use their positions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CellData {
@@ -903,7 +930,8 @@ impl CellData {
         })
     }
 
-    /// A cell is fillable exactly when the generator gave it a field kind.
+    /// A cell hit-tests as a form field exactly when the generator gave it a
+    /// field kind. Promoted inputs on label cells are fill data carriage only.
     pub fn fillable(&self) -> bool {
         self.field_kind.is_some()
     }
@@ -939,6 +967,10 @@ pub struct CombSlotData {
 
 /// The geometry-independent input data the fill needs. `inset` is the input's
 /// inset inside its cell or slot box `[top, right, bottom, left]`, in points.
+/// Lane-A sheet data has no explicit writer-value-padding marker yet; newer
+/// sheets fold the HTML writer's generated 1/2 pt right padding into this
+/// inset. The fill therefore detects that conversion from the uniform inset
+/// fractions for compatibility with pre-padding sheets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputData {
@@ -1002,8 +1034,10 @@ pub struct WriterCellsData {
     pub xbox_joins: Vec<XboxJoin>,
     /// Explicit derived writer values (donor/estate line, concat, short-date
     /// and tick semantics), the single source for those operations.
+    #[serde(default)]
     pub derived_joins: Vec<DerivedJoinData>,
     /// Print-only rewrites applied before writer values are joined.
+    #[serde(default)]
     pub rewrites: Vec<WriterRewriteData>,
     #[serde(default)]
     pub not_joined: Vec<NotJoined>,
@@ -1269,23 +1303,48 @@ impl FilledSheet {
                     &mut errors,
                 );
                 for (index, rule) in strip.rules.iter().enumerate() {
-                    validate_rule(rule, &format!("{strip_path}.rules[{index}]"), &mut errors);
+                    let rule_path = format!("{strip_path}.rules[{index}]");
+                    validate_rule(rule, &rule_path, &mut errors);
+                    match rule {
+                        RuleData::Rect(rect) => validate_child_box(
+                            (rect.x, rect.y, rect.w, rect.h),
+                            (strip.width, strip.height),
+                            &rule_path,
+                            &mut errors,
+                        ),
+                        RuleData::Image(image) => validate_child_box(
+                            (image.x, image.y, image.w, image.h),
+                            (strip.width, strip.height),
+                            &rule_path,
+                            &mut errors,
+                        ),
+                        RuleData::Path(_) => {}
+                    }
                 }
                 for (index, text) in strip.captions.iter().enumerate() {
-                    validate_text(
-                        text,
-                        &format!("{strip_path}.captions[{index}]"),
-                        &mut ids,
+                    let text_path = format!("{strip_path}.captions[{index}]");
+                    validate_text(text, &text_path, &mut ids, &mut errors);
+                    validate_child_box(
+                        (text.x, text.y, text.w, text.h),
+                        (strip.width, strip.height),
+                        &text_path,
                         &mut errors,
                     );
                 }
                 for (index, cell) in strip.cells.iter().enumerate() {
+                    let cell_path = format!("{strip_path}.cells[{index}]");
                     validate_cell(
                         &cell.cell,
-                        &format!("{strip_path}.cells[{index}]"),
+                        &cell_path,
                         &mut ids,
                         &mut targets,
                         false,
+                        &mut errors,
+                    );
+                    validate_child_box(
+                        (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h),
+                        (strip.width, strip.height),
+                        &cell_path,
                         &mut errors,
                     );
                     for (run_index, run) in cell.runs.iter().enumerate() {
@@ -1435,6 +1494,7 @@ impl fmt::Debug for TextData {
             .field("line_height", &self.line_height)
             .field("wrap", &self.wrap)
             .field("clip", &self.clip)
+            .field("font_fallback", &self.font_fallback)
             .finish()
     }
 }
