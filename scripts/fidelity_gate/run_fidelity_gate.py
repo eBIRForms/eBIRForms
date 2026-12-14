@@ -362,6 +362,7 @@ def main():
     )
     run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_compare_values.py"])
     run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_compare_blank_zero_glyphs.py"])
+    run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_oracle_self_compare_contract.py"])
     for kind, oracle_dir in (("blank", blank_oracle), ("filled", filled_oracle)):
         run(
             [

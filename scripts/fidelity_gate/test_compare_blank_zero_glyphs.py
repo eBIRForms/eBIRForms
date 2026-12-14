@@ -2,6 +2,8 @@
 """Regression tests for positioned blank-zero comparison."""
 
 import importlib.util
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -57,6 +59,42 @@ class CompareBlankZeroGlyphsTest(unittest.TestCase):
         self.assertFalse(report["pass"])
         self.assertEqual(report["pages"]["1"]["matched"], 1)
         self.assertEqual(report["pages"]["1"]["missing"], 1)
+
+    def test_empty_zero_pair_is_fatal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle_dir = root / "oracle"
+            native_dir = root / "native"
+            oracle_dir.mkdir()
+            native_dir.mkdir()
+            oracle = oracle_dir / "empty.pdf"
+            native = native_dir / "empty.pdf"
+            for path in (oracle, native):
+                document = fitz.open()
+                page = document.new_page(width=595, height=842)
+                page.insert_text((50, 100), "ABC", fontsize=10)
+                document.save(path)
+                document.close()
+            report = compare_blank_zero_glyphs.compare_file(oracle, native)
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    MODULE_PATH,
+                    oracle_dir,
+                    native_dir,
+                    "--json",
+                    root / "out.json",
+                    "--workers",
+                    "1",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        self.assertFalse(report["pass"])
+        self.assertEqual(report["pages"], {})
+        self.assertEqual(report["missing"], [])
+        self.assertNotEqual(result.returncode, 0, result.stderr + result.stdout)
 
 
 if __name__ == "__main__":

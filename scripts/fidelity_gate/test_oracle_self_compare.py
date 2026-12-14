@@ -16,6 +16,11 @@ from concurrent.futures import ProcessPoolExecutor
 
 import compare_values
 
+PINNED_ROW_COUNTS = {
+    44: 724,
+    80: 3593,
+}
+
 
 def self_jobs(oracle_dir, blank_manifest):
     with open(os.path.join(oracle_dir, "manifest.json"), encoding="utf-8") as handle:
@@ -67,6 +72,16 @@ def main():
             json.dump(result, handle, indent=2, sort_keys=True)
             handle.write("\n")
     print(json.dumps(result, indent=2, sort_keys=True))
+    if not rows:
+        print("oracle self-comparison must not be empty", file=sys.stderr)
+        return 1
+    expected_rows = PINNED_ROW_COUNTS.get(len(jobs))
+    if expected_rows is not None and len(rows) != expected_rows:
+        print(
+            f"oracle self-comparison has {len(rows)} values, expected pinned count {expected_rows}",
+            file=sys.stderr,
+        )
+        return 1
     expected = {
         "pass": len(rows),
         "misplaced": 0,

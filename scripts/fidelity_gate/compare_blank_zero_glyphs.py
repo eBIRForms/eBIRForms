@@ -6,7 +6,8 @@ unique values cannot prove that every printed zero box survived. This compares
 every extracted zero-glyph ink position, one oracle glyph to at most one native
 glyph. Oracle self-comparison is exact; an oracle position with no matching
 native glyph is fatal because repeated identical zeros otherwise hide omitted
-boxes.
+boxes. A sample with no pages or no matched zero glyphs is fatal too, so an
+empty extraction cannot pass vacuously.
 """
 
 import argparse
@@ -72,8 +73,9 @@ def compare_file(oracle_pdf, native_pdf):
             missing.append({"page": page + 1, **item})
         for item in page_extra:
             extra.append({"page": page + 1, **item})
+    total_matched = sum(page["matched"] for page in pages.values())
     return {
-        "pass": not missing,
+        "pass": not missing and bool(pages) and total_matched > 0,
         "pages": pages,
         "missing": missing,
         "extra": extra,
@@ -141,7 +143,7 @@ def main():
         json.dump(result, handle, indent=2)
         handle.write("\n")
     print(json.dumps({key: value for key, value in result.items() if key != "reports"}, indent=2))
-    return 1 if totals["missing"] else 0
+    return 1 if not reports or failing or totals["missing"] else 0
 
 
 if __name__ == "__main__":
