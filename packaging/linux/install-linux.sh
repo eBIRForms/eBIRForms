@@ -9,6 +9,7 @@ USE_TARBALL=0
 UNINSTALL=0
 FROM_DIR=""
 TEMP_DIR=""
+STAGE_DIR=""
 
 usage() {
     cat <<'USAGE'
@@ -50,6 +51,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 cleanup() {
+    if [ -n "$STAGE_DIR" ] && [ -d "$STAGE_DIR" ]; then
+        rm -rf "$STAGE_DIR"
+    fi
     if [ -n "$TEMP_DIR" ] && [ -d "$TEMP_DIR" ]; then
         rm -rf "$TEMP_DIR"
     fi
@@ -187,14 +191,28 @@ install_tarball() {
     asset="eBIRForms-Linux-${ARCH}-${APP_VERSION}.tar.gz"
     download_and_verify "$asset"
     install_root="$HOME/.local/share/ebirforms"
+    install_parent="$HOME/.local/share"
     bin_dir="$HOME/.local/bin"
-    mkdir -p "$install_root" "$bin_dir"
-    tar -xzf "$TEMP_DIR/$asset" -C "$install_root" --strip-components=1
-    test -x "$install_root/BuwizForms"
-    test ! -e "$install_root/ebirforms-no-self-update"
-    ln -sf "$install_root/BuwizForms" "$bin_dir/ebirforms"
+    mkdir -p "$install_parent" "$bin_dir"
+    STAGE_DIR=$(mktemp -d "$install_parent/.ebirforms-install.XXXXXX")
+    mkdir "$STAGE_DIR/payload"
+    tar -xzf "$TEMP_DIR/$asset" -C "$STAGE_DIR/payload" --strip-components=1
+    if [ -x "$STAGE_DIR/payload/BuwizForms" ]; then
+        executable=BuwizForms
+    elif [ -x "$STAGE_DIR/payload/eBIRForms" ]; then
+        executable=eBIRForms
+    else
+        echo "The verified tarball has no supported Buwiz Forms executable" >&2
+        exit 1
+    fi
+    test ! -e "$STAGE_DIR/payload/ebirforms-no-self-update"
+    rm -rf "$install_root"
+    mv "$STAGE_DIR/payload" "$install_root"
+    rmdir "$STAGE_DIR"
+    STAGE_DIR=""
+    ln -sf "$install_root/$executable" "$bin_dir/ebirforms"
     mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps"
-    sed "s|^Exec=.*|Exec=\"$install_root/BuwizForms\"|" \
+    sed "s|^Exec=.*|Exec=\"$install_root/$executable\"|" \
         "$install_root/dev.goldcoders.bir.desktop" > "$HOME/.local/share/applications/dev.goldcoders.bir.desktop"
     cp "$install_root/dev.goldcoders.bir.png" "$HOME/.local/share/icons/hicolor/512x512/apps/dev.goldcoders.bir.png"
     echo "Installed Buwiz Forms to $install_root"

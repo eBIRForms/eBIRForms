@@ -99,7 +99,9 @@ updates; use your package manager instead. Desktop entries are
 The tarball and updater archive have **no marker**. Keep the runner with its entire
 `nsh/` folder. No legacy `app/` or full legacy `assets/` tree is needed: forms/HTML
 are compiled into Rust, TSX-imported assets are in NSH's bundle; print CSS overrides
-are still read from disk and are included beside the executable.
+are still read from disk and are included beside the executable. `eBIRForms` is only a
+compatibility symlink to `BuwizForms`, so command and desktop launchers written by a
+pre-rename tarball install still open the app after a self-update.
 
 `Buwiz-Forms-<app-version>-linux-x86_64.tar.gz` (or `linux-aarch64`) is the NSH updater
 archive, not a second system package. Its version is from `nsh/nsh.json`, and its

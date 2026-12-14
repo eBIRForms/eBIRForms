@@ -37,6 +37,9 @@ cp -a ".nsh/out/$name" "$payload"
 # name, the executable is its alphanumeric form, and the updater stem uses dashes.
 executable="$(printf '%s' "$name" | tr -cd 'A-Za-z0-9')"
 test -x "$payload/$executable"
+# Existing tarball installs have command and desktop launchers at the old path;
+# keep it as a symlink while the real NSH executable keeps its exact name.
+if [ "$executable" != eBIRForms ]; then ln -s "$executable" "$payload/eBIRForms"; fi
 test ! -e "$payload/ebirforms-no-self-update"
 # Print preview reads these beside the executable, not from NSH assets.
 cp -a "$ROOT/print-overrides" "$payload/print-overrides"
