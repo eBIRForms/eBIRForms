@@ -342,6 +342,17 @@ fn profile_key(field: BranchField) -> &'static str {
     }
 }
 
+fn branch_field_for_profile_key(key: &str) -> Option<BranchField> {
+    match key {
+        "rdo_code" => Some(BranchField::RdoCode),
+        "registered_address" => Some(BranchField::RegisteredAddress),
+        "zip_code" => Some(BranchField::ZipCode),
+        "phone" => Some(BranchField::Phone),
+        "email" => Some(BranchField::Email),
+        _ => None,
+    }
+}
+
 fn parse_branch_row(
     id: i64,
     tin: String,
@@ -561,6 +572,59 @@ pub(crate) fn write_profile_keys_pub(
     updates: &[(&str, Value)],
 ) -> Result<()> {
     write_profile_keys(conn, tin, updates)
+}
+
+/// Write branch facts as the branch's own answers. Any updated inheritable
+/// key leaves the inherited set in the same row write, so an account-carried
+/// override cannot be applied to `data_json` while the branch still inherits
+/// that key from the head office.
+pub(crate) fn write_owned_profile_keys_pub(
+    conn: &Connection,
+    tin: &str,
+    updates: &[(&str, Value)],
+) -> Result<()> {
+    let (json, branch_json): (String, Option<String>) = conn.query_row(
+        "SELECT data_json, branch_json FROM profiles WHERE tin = ?1",
+        [tin],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let mut data: Value = serde_json::from_str(&json)?;
+    let Some(object) = data.as_object_mut() else {
+        return Err(TaxProfileError::Invalid(format!(
+            "Profile {tin} is not a JSON object"
+        )));
+    };
+    let mut data_changed = false;
+    for (key, value) in updates {
+        if object.get(*key) != Some(value) {
+            object.insert((*key).to_string(), value.clone());
+            data_changed = true;
+        }
+    }
+
+    let mut settings: BranchSettings = branch_json
+        .as_deref()
+        .map(serde_json::from_str)
+        .transpose()?
+        .unwrap_or_default();
+    let mut settings_changed = false;
+    for (key, _) in updates {
+        if let Some(field) = branch_field_for_profile_key(key) {
+            settings_changed |= settings.inherited.remove(&field);
+        }
+    }
+    if data_changed || settings_changed {
+        let branch_value = if settings == BranchSettings::default() {
+            None
+        } else {
+            Some(serde_json::to_string(&settings)?)
+        };
+        conn.execute(
+            "UPDATE profiles SET data_json = ?2, branch_json = ?3 WHERE tin = ?1",
+            params![tin, serde_json::to_string(&data)?, branch_value],
+        )?;
+    }
+    Ok(())
 }
 
 /// The taxpayer's type and birth date as the details fields carry them.

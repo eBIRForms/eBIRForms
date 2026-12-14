@@ -201,11 +201,14 @@ pub fn apply_details_values(
         return Ok(false);
     };
     let mut changed = false;
-    // Branch facts: only keys the branch owns may be written. An inherited
-    // key's stored value is the head-office cache, not this branch's own
-    // answer; writing the account row into it would silently break inheritance.
+    // Branch facts: an inherited key whose merged value is still absent keeps
+    // following the head office. Once the account carries a value for that
+    // key, the value is this branch's own answer: write it and end that key's
+    // inheritance in the same row write. A device cannot have a local edit for
+    // a key while the key is still marked inherited.
     let inherited = conv(crate::db::taxpayers::inherited_profile_keys_on(conn, tin))?;
     let mut updates = Vec::new();
+    let mut adopts_inherited = false;
     for (key, value) in [
         ("registered_address", &merged.registered_address),
         ("zip_code", &merged.zip_code),
@@ -214,6 +217,10 @@ pub fn apply_details_values(
         ("rdo_code", &merged.rdo_code),
     ] {
         if inherited.contains(key) {
+            if let Some(text) = value {
+                updates.push((key, Value::from(text.clone())));
+                adopts_inherited = true;
+            }
             continue;
         }
         let current = match key {
@@ -228,9 +235,15 @@ pub fn apply_details_values(
         }
     }
     if !updates.is_empty() {
-        conv(crate::db::taxpayers::write_profile_keys_pub(
-            conn, tin, &updates,
-        ))?;
+        if adopts_inherited {
+            conv(crate::db::taxpayers::write_owned_profile_keys_pub(
+                conn, tin, &updates,
+            ))?;
+        } else {
+            conv(crate::db::taxpayers::write_profile_keys_pub(
+                conn, tin, &updates,
+            ))?;
+        }
         changed = true;
     }
     if local.line_of_business != merged.line_of_business {
@@ -977,7 +990,7 @@ mod tests {
     }
 
     #[test]
-    fn applying_account_values_preserves_inherited_branch_keys() {
+    fn applying_account_values_adopts_inherited_keys_the_account_carries() {
         let db = open();
         db.create_taxpayer(crate::tax_profile::NewTaxpayer {
             tin_root: "123-456-789".into(),
@@ -1008,7 +1021,6 @@ mod tests {
         let branch = "12345678900001";
         let mut merged = DetailsValues {
             taxpayer_type: Some("individual".to_owned()),
-            zip_code: Some("9999".to_owned()),
             email: Some("new@example.com".to_owned()),
             ..DetailsValues::default()
         };
@@ -1017,12 +1029,21 @@ mod tests {
         assert_eq!(
             facts["zip_code"].as_str(),
             Some("1100"),
-            "an inherited key keeps the head-office cache"
+            "an inherited key whose account value is absent keeps the head-office cache"
         );
         assert_eq!(
             facts["email"].as_str(),
             Some("new@example.com"),
             "an owned key still applies"
+        );
+
+        merged.zip_code = Some("9999".to_owned());
+        apply_details_values(db.connection(), branch, &merged).unwrap();
+        let facts = profile_facts(&db, branch);
+        assert_eq!(
+            facts["zip_code"].as_str(),
+            Some("9999"),
+            "an account-carried value becomes the branch's own answer"
         );
         merged.email = Some("again@example.com".to_owned());
         apply_details_values(db.connection(), branch, &merged).unwrap();
@@ -1035,8 +1056,8 @@ mod tests {
             )
             .unwrap();
         assert!(
-            raw.contains("zip_code"),
-            "inheritance is still recorded: {raw}"
+            !raw.contains("zip_code"),
+            "the adopted key is no longer inherited: {raw}"
         );
     }
 
@@ -1092,12 +1113,12 @@ mod tests {
         );
     }
 
-    /// A branch inheriting a head-office value never uploads that value as its
-    /// own answer on the next sync. This is the second-device failure shape:
-    /// the account row itself carries a different value, while inheritance is
-    /// only a local view.
+    /// A server value adopted onto a formerly inheriting branch is not a
+    /// local edit and never uploads on the next sync. This is the second-device
+    /// failure shape: inheritance is only a local view, while the account row
+    /// itself carries the branch's value.
     #[test]
-    fn inherited_values_never_enter_the_outbox_on_the_second_sync() {
+    fn adopted_server_values_never_enter_the_outbox_on_the_second_sync() {
         let (db, branch) = inheriting_branch_db();
         let mut branch_details = head_details();
         branch_details["email"] = json!("branch@account.test");
@@ -1107,7 +1128,7 @@ mod tests {
         crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
         assert!(
             outbox_list(db.connection()).unwrap().is_empty(),
-            "the inherited head-office email must not become a queued branch edit"
+            "the adopted account email must not become a queued branch edit"
         );
         let memory = memory_read(db.connection(), branch).unwrap().unwrap();
         assert_eq!(memory.base.email.as_deref(), Some("branch@account.test"));
@@ -1133,7 +1154,67 @@ mod tests {
         assert_eq!(
             row.1.email.as_deref(),
             Some("branch@account.test"),
-            "the inherited head-office email stays out of the write as a branch value"
+            "the whole-object write carries the adopted account value, not the inherited head-office email"
+        );
+    }
+
+    /// The two-device inherited-key failure: device B first imports the branch
+    /// while the account carries no branch email, so email follows the head
+    /// office. Device A then writes its branch override. B's next read must
+    /// adopt that account value as the branch's own fact, end inheritance for
+    /// email, and record the same base without writing it back.
+    #[test]
+    fn device_b_adopts_device_a_server_value_for_an_inherited_key() {
+        let db = open();
+        let branch = "12345678900001";
+        let first = head_and_branch_rows("Acme North Store", json!({}), 3);
+        crate::account_profile_sync::sync_account_profiles(&db, &first).unwrap();
+        assert!(
+            crate::db::taxpayers::inherited_profile_keys_on(db.connection(), branch)
+                .unwrap()
+                .contains("email"),
+            "the first import marks the absent account email inherited"
+        );
+        assert_eq!(
+            profile_facts(&db, branch)["email"].as_str(),
+            Some(""),
+            "the imported branch cache starts empty"
+        );
+
+        let second = head_and_branch_rows(
+            "Acme North Store",
+            json!({"email": "branch@example.com"}),
+            4,
+        );
+        crate::account_profile_sync::sync_account_profiles(&db, &second).unwrap();
+
+        assert_eq!(
+            profile_facts(&db, branch)["email"].as_str(),
+            Some("branch@example.com"),
+            "the server override replaces the inherited head-office email"
+        );
+        let inherited =
+            crate::db::taxpayers::inherited_profile_keys_on(db.connection(), branch).unwrap();
+        assert!(
+            !inherited.contains("email"),
+            "the adopted value is the branch's own"
+        );
+        assert!(
+            inherited.contains("zip_code"),
+            "keys still absent from the account stay inherited"
+        );
+        let resolved = db.get_branch(branch).unwrap().unwrap();
+        assert_eq!(
+            resolved.facts[&crate::tax_profile::BranchField::Email].value,
+            "branch@example.com"
+        );
+        assert!(!resolved.facts[&crate::tax_profile::BranchField::Email].inherited);
+        assert!(resolved.facts[&crate::tax_profile::BranchField::ZipCode].inherited);
+        let memory = memory_read(db.connection(), branch).unwrap().unwrap();
+        assert_eq!(memory.base.email.as_deref(), Some("branch@example.com"));
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "adopting the server's value is not a local edit to write back"
         );
     }
 
