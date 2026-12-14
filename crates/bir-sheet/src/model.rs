@@ -125,9 +125,17 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
             validate_paint_colour(&rule.stroke, path, "stroke", errors);
         }
         RuleData::Image(rule) => {
-            if !rule.href.starts_with("data:image/") {
+            let lower_href = rule.href.to_ascii_lowercase();
+            let supported_href = [
+                "data:image/png;base64,",
+                "data:image/jpeg;base64,",
+                "data:image/jpg;base64,",
+            ]
+            .iter()
+            .any(|prefix| lower_href.starts_with(prefix));
+            if !supported_href {
                 errors.push(format!(
-                    "{path}: image href must be a self-contained data:image URL"
+                    "{path}: image href must be a base64 PNG or JPEG data:image URL"
                 ));
             }
             if !finite(rule.x) || !finite(rule.y) || !positive(rule.w) || !positive(rule.h) {
@@ -145,11 +153,14 @@ fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>)
     if text.face.is_empty() {
         errors.push(format!("{path}: text face is empty"));
     }
+    if text.face.eq_ignore_ascii_case("tinos") && text.italic {
+        errors.push(format!("{path}: Tinos has no vendored italic face"));
+    }
     if !positive(text.size) {
         errors.push(format!("{path}: text size must be positive"));
     }
-    if !(1..=1000).contains(&text.weight) {
-        errors.push(format!("{path}: weight must be in 1..=1000"));
+    if !(400..=700).contains(&text.weight) {
+        errors.push(format!("{path}: weight must be in 400..=700"));
     }
     if !finite(text.x)
         || !finite(text.y)
@@ -237,8 +248,8 @@ fn validate_input(
         errors.push(format!("{path}: input style size must be positive"));
     }
     validate_paint_colour(&input.style.colour, path, "style.colour", errors);
-    if !(1..=1000).contains(&input.style.weight) {
-        errors.push(format!("{path}: input style weight must be in 1..=1000"));
+    if !(400..=700).contains(&input.style.weight) {
+        errors.push(format!("{path}: input style weight must be in 400..=700"));
     }
     if !finite(input.style.line_height) || !finite(input.style.letter_spacing) {
         errors.push(format!("{path}: input style geometry must be finite"));

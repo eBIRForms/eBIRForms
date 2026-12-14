@@ -2017,7 +2017,7 @@ fn scan_bands(
     let rows = match serde_json::from_str::<Value>(json_str) {
         Ok(Value::Array(rows)) => rows,
         Ok(_) => return Err(conversion_error("formgen-bands JSON is not an array")),
-        Err(error) => return Err(conversion_error(format!("formgen-bands JSON: {error}"))),
+        Err(_) => return Err(conversion_error("formgen-bands JSON is invalid")),
     };
     let templates = scan_templates(html, css);
     rows.iter()
