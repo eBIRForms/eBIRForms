@@ -4,10 +4,12 @@
 //!
 //! Everything under `frozen` is v1.0.1's row-parse logic: frozen, never
 //! edited; newer shipped versions go alongside. It is copied from
-//! `git show v1.0.1:crates/bir-submit/src/tins.rs` (tag commit
-//! `24d6669edda2c7aa07339add95c7fbdbda8a23d9`: the row parse, and the
+//! `git show v1.0.1:crates/bir-submit/src/tins.rs` (annotated tag object
+//! `24d6669edda2c7aa07339add95c7fbdbda8a23d9`, commit
+//! `14742fe594afd4e0435f4de9e70d57a000767855`: the row parse, and the
 //! `TinKey` of `src/wire.rs` it keys rows by) as plain functions and
-//! types, with the release build's pinned account site.
+//! types. The frozen copy pins the release account site itself (there is
+//! no `BUWIZ_ACCOUNT_URL` override) and drops `#[non_exhaustive]`.
 
 use serde_json::Value;
 
@@ -250,18 +252,27 @@ fn row_for<'a>(list: &'a frozen::AccountTins, tin: &str) -> &'a frozen::AccountT
         .unwrap_or_else(|| panic!("{tin} listed"))
 }
 
+const TEST_TIN_MESSAGE: &str = "A test TIN: a send for it ends as a dry run, with a signed receipt. Buwiz never sends it to the BIR.";
+
+fn reserved_test_root(root: &str) -> bool {
+    root == "000000000" || root == "111111114"
+}
+
 #[test]
 fn every_row_of_the_server_current_answer_parses() {
     let list = parse_fixture(SERVER_CURRENT);
-    assert_eq!(list.rows.len(), 7, "every row of the fixture parses");
+    assert_eq!(list.rows.len(), 11, "every row of the fixture parses");
     assert!(
         list.complete,
         "no row was dropped, so the list stays complete"
     );
     for row in &list.rows {
         assert!(
-            row.key.root == "000000000" || row.key.root == "111111114",
-            "only the reserved test roots are used"
+            matches!(
+                row.key.root.as_str(),
+                "000000000" | "111111114" | "123456789" | "000222001"
+            ),
+            "only reserved test roots or labelled server-test roots are used"
         );
         assert!(!row.registered_name.is_empty(), "{} named", row.key.root);
         assert!(row.message.is_some(), "{} messaged", row.key.root);
@@ -269,10 +280,54 @@ fn every_row_of_the_server_current_answer_parses() {
 }
 
 #[test]
+fn reserved_test_root_rows_have_the_real_test_shape() {
+    let list = parse_fixture(SERVER_CURRENT);
+    let test_rows: Vec<_> = list
+        .rows
+        .iter()
+        .filter(|row| reserved_test_root(&row.key.root))
+        .collect();
+    assert_eq!(test_rows.len(), 5, "the five state rows on reserved roots");
+    for row in test_rows {
+        assert!(row.test_only, "{} marked test-only", row.key.root);
+        if row.can_send {
+            assert_eq!(row.message.as_deref(), Some(TEST_TIN_MESSAGE));
+        }
+    }
+
+    let body: Value = serde_json::from_str(SERVER_CURRENT).expect("the fixture is JSON");
+    for row in body["profiles"].as_array().unwrap() {
+        let digits: String = row["tin"]
+            .as_str()
+            .unwrap()
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        if reserved_test_root(&digits[..9]) {
+            assert_eq!(row["test_only"], true, "{} test-only", row["tin"]);
+            assert!(
+                row.get("confirmation_email").is_none(),
+                "the server never sends a test root's confirmation address"
+            );
+            assert!(
+                row.get("copy").is_none(),
+                "the server never sends a test root's copy state"
+            );
+        } else {
+            assert!(
+                row.get("test_only").is_none(),
+                "{} is not test-only",
+                row["tin"]
+            );
+        }
+    }
+}
+
+#[test]
 fn the_fixture_covers_todays_full_scope_shapes() {
     let body: Value = serde_json::from_str(SERVER_CURRENT).expect("the fixture is JSON");
     let rows = body["profiles"].as_array().unwrap();
-    assert_eq!(rows.len(), 7);
+    assert_eq!(rows.len(), 11);
     for status in ["approved", "paused", "unverified", "pending", "needs_fix"] {
         assert!(
             rows.iter().any(|row| row["status"] == status),
@@ -284,7 +339,7 @@ fn the_fixture_covers_todays_full_scope_shapes() {
             .filter(|row| row.get("confirmation_email").is_some())
             .count(),
         4,
-        "own approved rows, a paused row, and the file-grant row carry the address"
+        "the three own full-scope rows and the file-grant row carry the address"
     );
     let mut copy_states: Vec<&str> = rows
         .iter()
@@ -300,14 +355,49 @@ fn the_fixture_covers_todays_full_scope_shapes() {
     assert_eq!(waiting["copy"]["current_hint"], "i***@example.com");
     assert!(waiting["copy"]["effective_at"].is_number());
 
+    let before_ask = rows
+        .iter()
+        .find(|row| row["tin"] == "000-222-001-00000")
+        .expect("a pre-ask owned-elsewhere row");
+    assert_eq!(before_ask["owned_elsewhere"], true);
+    assert_eq!(before_ask["access_request"], Value::Null);
+    assert_eq!(before_ask["shared"], Value::Null);
+    assert!(before_ask.get("owner_email").is_none());
+
+    let open = rows
+        .iter()
+        .find(|row| row["tin"] == "000-222-001-00001")
+        .expect("an open access-request row");
+    assert_eq!(open["owned_elsewhere"], true);
+    assert_eq!(open["access_request"]["state"], "open");
+    assert!(open["access_request"]["asked_at"].is_number());
+    assert_eq!(open["access_request"]["answered_at"], Value::Null);
+    assert_eq!(open["shared"], Value::Null);
+
     let shared = rows
         .iter()
-        .find(|row| row["tin"] == "111-111-114-00000")
+        .find(|row| row["tin"] == "000-222-001-00002")
         .expect("a shared row");
     assert_eq!(shared["owned_elsewhere"], true);
     assert_eq!(shared["access_request"]["state"], "file");
     assert_eq!(shared["shared"]["role"], "file");
+    assert_eq!(shared["confirmation_email"], "000222001@buwiz.com");
     assert!(shared.get("copy").is_none(), "a shared row has no copy");
+
+    for row in rows.iter().filter(|row| {
+        row["tin"]
+            .as_str()
+            .is_some_and(|tin| tin.starts_with("123-456-789-") || tin.starts_with("000-222-001-"))
+    }) {
+        assert!(
+            row["registered_name"]
+                .as_str()
+                .unwrap()
+                .contains("SYNTHETIC"),
+            "{} labelled synthetic",
+            row["tin"]
+        );
+    }
 }
 
 #[test]
@@ -321,21 +411,35 @@ fn status_next_and_can_send_come_out_as_1_0_1_acts_on_them() {
             Chip::Activated,
         ),
         (
-            "000-000-000-00001",
+            "123-456-789-00000",
             TinStatus::Approved,
             true,
             Chip::Activated,
         ),
         (
-            "111-111-114-00000",
+            "123-456-789-00001",
             TinStatus::Approved,
             true,
             Chip::Activated,
         ),
-        ("000-000-000-00002", TinStatus::Paused, false, Chip::Wait),
+        (
+            "123-456-789-00002",
+            TinStatus::Approved,
+            true,
+            Chip::Activated,
+        ),
+        (
+            "000-222-001-00002",
+            TinStatus::Approved,
+            true,
+            Chip::Activated,
+        ),
+        ("111-111-114-00000", TinStatus::Paused, false, Chip::Wait),
         ("000-000-000-00003", TinStatus::Unverified, false, Chip::Act),
         ("000-000-000-00004", TinStatus::Pending, false, Chip::Wait),
-        ("000-000-000-00005", TinStatus::NeedsFix, false, Chip::Act),
+        ("111-111-114-00001", TinStatus::NeedsFix, false, Chip::Act),
+        ("000-222-001-00000", TinStatus::Unverified, false, Chip::Act),
+        ("000-222-001-00001", TinStatus::Unverified, false, Chip::Act),
     ];
     for (tin, status, can_send, chip_expected) in cases {
         let row = row_for(&list, tin);
@@ -352,7 +456,7 @@ fn status_next_and_can_send_come_out_as_1_0_1_acts_on_them() {
             .is_some_and(|url| url.ends_with("/verify")),
         "the unverified row keeps its verify link"
     );
-    let needs_fix = row_for(&list, "000-000-000-00005");
+    let needs_fix = row_for(&list, "111-111-114-00001");
     assert_eq!(needs_fix.reasons, ["A photo is too blurry to read."]);
     assert_eq!(needs_fix.note.as_deref(), Some("Retake it in daylight."));
     assert!(
@@ -460,7 +564,7 @@ fn the_parse_rules_themselves_are_the_shipped_ones() {
     let mut body: Value = serde_json::from_str(SERVER_CURRENT).unwrap();
     body["profiles"][0]["tin"] = serde_json::json!("not a tin");
     let dropped = frozen::AccountTins::parse(&body, 1_767_225_600);
-    assert_eq!(dropped.rows.len(), 6);
+    assert_eq!(dropped.rows.len(), 10);
     assert!(!dropped.complete);
     // Root and branch match as one key: the 9-digit root finds the
     // 14-digit row, and of two rows for one TIN the one that can send wins.
