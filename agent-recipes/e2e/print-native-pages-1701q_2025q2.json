@@ -5,11 +5,9 @@
  "steps": [
   {
    "id": "top",
-   "op": "scroll_until",
+   "op": "scroll",
    "target": "print-sheet",
-   "until": "print-sheet-1",
-   "dy": -500,
-   "max_steps": 20
+   "dy": -5000
   },
   {
    "id": "page-1",
@@ -25,11 +23,9 @@
   },
   {
    "id": "scroll-p2",
-   "op": "scroll_until",
+   "op": "scroll",
    "target": "print-sheet",
-   "until": "print-sheet-2",
-   "dy": 500,
-   "max_steps": 12
+   "dy": 763
   },
   {
    "id": "page-2",
