@@ -11,6 +11,7 @@ build = "build.rs"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+sha2.workspace = true
 krilla = "0.8.2"
 skrifa = "0.42"
 base64 = "0.22"

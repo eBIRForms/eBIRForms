@@ -22,7 +22,7 @@ const PLAIN_MAX_PT: f64 = 9.0;
 const PLAIN_TEXT_MIN_PT: f64 = 7.5;
 const PLAIN_WRAP_MIN_HEIGHT_PT: f64 = 15.55;
 const PLAIN_TWO_LINE_HEIGHT_FACTOR: f64 = 2.08;
-const FIT_EPSILON_PT: f64 = 0.02;
+pub(crate) const FIT_EPSILON_PT: f64 = 0.02;
 const XBOX_CHECKED_GLYPH: &str = "X";
 
 const PRINT_FONT_FLOOR_SLUGS: [&str; 8] = [
@@ -43,20 +43,212 @@ const PRINT_FONT_FLOOR_SLUGS: [&str; 8] = [
 /// `QueueableForm::to_print_field_map`. Never pass the upload map
 /// (`to_bir_field_map`): print-only casing, punctuation, row state and
 /// zero/blank decisions differ from the upload serialization.
+fn validate_printable_dates(
+    data: &SheetData,
+    original_fields: &BTreeMap<String, String>,
+) -> Result<(), SheetDataError> {
+    let fields = rewritten_fields(data, original_fields);
+    let cell = |id: &str| {
+        data.papers
+            .iter()
+            .flat_map(|paper| paper.pages.iter())
+            .flat_map(|page| page.cells.iter())
+            .find(|cell| cell.id == id)
+    };
+    for join in &data.writer_cells.date_joins {
+        let Some(value) = fields.get(&join.writer_key) else {
+            continue;
+        };
+        if value.trim().is_empty() {
+            continue;
+        }
+        let invalid = || {
+            SheetDataError::Validation(format!(
+                "print date writer key {} does not fit its printed MM/DD/YYYY combs",
+                join.writer_key
+            ))
+        };
+        let Some((month, day, year)) = split_writer_date(value) else {
+            return Err(invalid());
+        };
+        let day_cells = match (&join.dd_html_id, day) {
+            (Some(html_id), Some(day)) => Some((html_id.as_str(), day)),
+            (None, None) => None,
+            _ => return Err(invalid()),
+        };
+        for (html_id, mut digits) in std::iter::once((join.mm_html_id.as_str(), month))
+            .chain(day_cells)
+            .chain(std::iter::once((join.yyyy_html_id.as_str(), year)))
+        {
+            let Some(cell) = cell(html_id) else {
+                return Err(invalid());
+            };
+            let slots = cell
+                .comb_slots
+                .iter()
+                .filter(|slot| slot.input.is_some())
+                .count();
+            if slots == 2 && digits.len() == 4 {
+                digits = digits[2..].to_string();
+            }
+            if slots != digits.len() {
+                return Err(invalid());
+            }
+        }
+    }
+    for join in &data.writer_cells.derived_joins {
+        let DerivedJoinOp::ShortDate { month, day, year } = &join.op else {
+            continue;
+        };
+        for (key, is_year) in [(month, false), (day, false), (year, true)] {
+            let Some(value) = fields.get(key) else {
+                continue;
+            };
+            let trimmed = value.trim();
+            if trimmed.is_empty() || trimmed.chars().all(|ch| ch == '0') {
+                continue;
+            }
+            if two_slots(trimmed, is_year).is_none() {
+                return Err(SheetDataError::Validation(format!(
+                    "print date part writer key {key} does not fit its printed comb"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn joined_writer_keys(data: &SheetData) -> BTreeSet<&str> {
+    data.writer_cells
+        .joins
+        .iter()
+        .map(|join| join.writer_key.as_str())
+        .chain(
+            data.writer_cells
+                .money_joins
+                .iter()
+                .map(|join| join.writer_key.as_str()),
+        )
+        .chain(
+            data.writer_cells
+                .peso_joins
+                .iter()
+                .map(|join| join.writer_key.as_str()),
+        )
+        .chain(
+            data.writer_cells
+                .date_joins
+                .iter()
+                .map(|join| join.writer_key.as_str()),
+        )
+        .chain(
+            data.writer_cells
+                .xbox_joins
+                .iter()
+                .map(|join| join.writer_key.as_str()),
+        )
+        .chain(
+            data.writer_cells
+                .derived_joins
+                .iter()
+                .map(|join| join.writer_key.as_str()),
+        )
+        .collect()
+}
+
+fn validate_joined_values_reached(
+    data: &SheetData,
+    original_fields: &BTreeMap<String, String>,
+    filled: &FilledSheet,
+    entries: &[crate::continuation::TruncatedEntry],
+) -> Result<(), SheetDataError> {
+    let fields = rewritten_fields(data, original_fields);
+    let targets = writer_keys_by_target(data);
+    let xbox_keys: BTreeSet<&str> = data
+        .writer_cells
+        .xbox_joins
+        .iter()
+        .map(|join| join.writer_key.as_str())
+        .chain(data.writer_cells.derived_joins.iter().filter_map(|join| {
+            matches!(join.op, DerivedJoinOp::Tick { .. }).then_some(join.writer_key.as_str())
+        }))
+        .collect();
+    let mut missing = Vec::new();
+    for key in joined_writer_keys(data) {
+        let Some(value) = fields.get(key) else {
+            continue;
+        };
+        if value.is_empty() || (xbox_keys.contains(key) && !writer_is_checked(value)) {
+            continue;
+        }
+        if entries.iter().any(|entry| entry.writer_key == key) {
+            continue;
+        }
+        let reached = targets.iter().any(|(target, keys)| {
+            keys.iter().any(|target_key| target_key == key)
+                && filled
+                    .papers
+                    .iter()
+                    .flat_map(|paper| paper.pages.iter())
+                    .flat_map(|page| page.cells.iter())
+                    .any(|cell| {
+                        let target_matches = cell.cell.id == *target
+                            || cell
+                                .cell
+                                .inputs
+                                .iter()
+                                .any(|input| input.id == *target || input.name == *target)
+                            || cell.cell.comb_slots.iter().any(|slot| {
+                                slot.input.as_ref().is_some_and(|input| {
+                                    input.id == *target || input.name == *target
+                                })
+                            });
+                        target_matches && cell.runs.iter().any(|run| !run.text.text.is_empty())
+                    })
+        });
+        if !reached {
+            missing.push(key.to_string());
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let shown = missing
+        .iter()
+        .take(5)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(SheetDataError::Validation(format!(
+        "{} joined print value(s) reached neither the sheet nor an additional-sheet entry: {shown}",
+        missing.len()
+    )))
+}
+
 pub fn fill(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<FilledSheet, SheetDataError> {
-    let mut filled = fill_pages(data, fields)?;
-    append_continuation_strips(data, fields, &mut filled)?;
+    validate_printable_dates(data, fields)?;
+    let output = fill_pages(data, fields)?;
+    let mut filled = output.sheet;
+    let entries = output.truncated_entries.clone();
+    append_continuation_strips(data, fields, &mut filled, output.truncated_entries)?;
     filled.validate()?;
+    validate_joined_values_reached(data, fields, &filled, &entries)?;
     Ok(filled)
+}
+
+pub(crate) struct FilledPages {
+    sheet: FilledSheet,
+    truncated_entries: Vec<crate::continuation::TruncatedEntry>,
 }
 
 fn append_continuation_strips(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
     filled: &mut FilledSheet,
+    fit_entries: Vec<crate::continuation::TruncatedEntry>,
 ) -> Result<(), SheetDataError> {
     let report =
         crate::continuation::detect_overflow(data, fields).map_err(SheetDataError::Validation)?;
@@ -66,7 +258,12 @@ fn append_continuation_strips(
     let band_output =
         crate::band_continuation::build_band_continuation_strips(data, fields, &report)
             .map_err(SheetDataError::Validation)?;
-    let truncated_entries = collect_truncated_entries(data, fields, filled, &band_output.strips);
+    let mut fit_entries = fit_entries;
+    fit_entries.extend(band_output.truncated_entries.clone());
+    let truncated_entries: Vec<_> = fit_entries
+        .into_iter()
+        .filter(crate::continuation::TruncatedEntry::prints_on_additional_sheet)
+        .collect();
     if report.is_empty() && truncated_entries.is_empty() {
         return Ok(());
     }
@@ -91,7 +288,7 @@ fn append_continuation_strips(
 pub(crate) fn fill_pages(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
-) -> Result<FilledSheet, SheetDataError> {
+) -> Result<FilledPages, SheetDataError> {
     data.validate()?;
     let first = FillPass::new(data, fields).run(&BTreeSet::new());
     let converted = first
@@ -109,7 +306,11 @@ pub(crate) fn fill_pages(
         .map(|cell| cell.cell.id.clone())
         .collect::<BTreeSet<_>>();
     if converted.is_empty() {
-        return first.finish();
+        let (sheet, truncated_entries) = first.finish()?;
+        return Ok(FilledPages {
+            sheet,
+            truncated_entries,
+        });
     }
     let groups = amount_column_groups(data);
     let mut forced = BTreeSet::new();
@@ -119,9 +320,17 @@ pub(crate) fn fill_pages(
         }
     }
     if forced.is_empty() {
-        return first.finish();
+        let (sheet, truncated_entries) = first.finish()?;
+        return Ok(FilledPages {
+            sheet,
+            truncated_entries,
+        });
     }
-    FillPass::new(data, fields).run(&forced).finish()
+    let (sheet, truncated_entries) = FillPass::new(data, fields).run(&forced).finish()?;
+    Ok(FilledPages {
+        sheet,
+        truncated_entries,
+    })
 }
 
 /// The coverage gate: non-empty writer values that reach neither a stamped
@@ -223,60 +432,6 @@ pub fn unprinted_keys(
         .collect())
 }
 
-fn entry_normalized(text: &str) -> String {
-    text.chars()
-        .filter(|ch| ch.is_ascii_alphanumeric())
-        .map(|ch| ch.to_ascii_uppercase())
-        .collect()
-}
-
-fn warning_value_matches(value: &str, printed_norm: &str, truncated: bool) -> bool {
-    let value_norm = entry_normalized(value);
-    if truncated {
-        value_norm.len() > printed_norm.len() && value_norm.starts_with(printed_norm)
-    } else {
-        value_norm == printed_norm
-    }
-}
-
-fn full_value_for_warning(
-    fields: &BTreeMap<String, String>,
-    preferred_keys: &[String],
-    printed: &str,
-    truncated: bool,
-) -> Option<String> {
-    let printed = if truncated {
-        printed.trim_end_matches('.').trim_end()
-    } else {
-        printed.trim()
-    };
-    let printed_norm = entry_normalized(printed);
-    if printed_norm.len() < 2 {
-        return None;
-    }
-    for key in preferred_keys {
-        if let Some(value) = fields.get(key)
-            && !value.trim().is_empty()
-            && warning_value_matches(value.trim(), &printed_norm, truncated)
-        {
-            return Some(value.clone());
-        }
-    }
-    let mut best: Option<(usize, &str)> = None;
-    for raw_value in fields.values() {
-        let value = raw_value.trim();
-        if value.len() <= printed.trim().len() && truncated {
-            continue;
-        }
-        if warning_value_matches(value, &printed_norm, truncated)
-            && best.is_none_or(|(len, _)| entry_normalized(value).len() > len)
-        {
-            best = Some((entry_normalized(value).len(), raw_value.as_str()));
-        }
-    }
-    best.map(|(_, value)| value.to_string())
-}
-
 fn add_target_key(map: &mut BTreeMap<String, Vec<String>>, target: &str, writer_key: &str) {
     let keys = map.entry(target.to_string()).or_default();
     if !keys.iter().any(|key| key == writer_key) {
@@ -332,7 +487,7 @@ fn remember_printed_label(map: &mut BTreeMap<String, String>, id: &str, printed:
     }
 }
 
-fn printed_label_map(data: &SheetData) -> BTreeMap<String, String> {
+pub(crate) fn printed_label_map(data: &SheetData) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     for join in &data.writer_cells.joins {
         for id in &join.html_ids {
@@ -367,10 +522,13 @@ fn printed_label_map(data: &SheetData) -> BTreeMap<String, String> {
         }
         remember_printed_label(&mut map, &join.yyyy_html_id, join.printed.as_ref());
     }
+    for join in &data.writer_cells.derived_joins {
+        remember_printed_label(&mut map, &join.html_id, join.printed.as_ref());
+    }
     map
 }
 
-fn format_printed_label(raw: &str) -> String {
+pub(crate) fn format_printed_label(raw: &str) -> String {
     let text = raw.trim();
     if let Some(stripped) = text.strip_suffix(')')
         && let Some(open) = stripped.rfind(" (")
@@ -426,7 +584,7 @@ fn format_printed_label(raw: &str) -> String {
     text.to_string()
 }
 
-fn nearest_printed_caption(captions: &[TextData], cell: &CellData) -> Option<String> {
+pub(crate) fn nearest_printed_caption(captions: &[TextData], cell: &CellData) -> Option<String> {
     let mut best: Option<(f64, &str)> = None;
     let mut fallback: Option<(f64, &str)> = None;
     for caption in captions {
@@ -453,103 +611,6 @@ fn nearest_printed_caption(captions: &[TextData], cell: &CellData) -> Option<Str
         }
     }
     best.or(fallback).map(|(_, text)| text.to_string())
-}
-
-fn scan_truncated_page_cells(
-    labels: &BTreeMap<String, String>,
-    target_keys: &BTreeMap<String, Vec<String>>,
-    fields: &BTreeMap<String, String>,
-    captions: &[TextData],
-    cells: &[crate::model::FilledCell],
-    page_number: usize,
-    entries: &mut Vec<crate::continuation::TruncatedEntry>,
-) {
-    for cell in cells {
-        for run in &cell.runs {
-            let printed = run.text.text.trim();
-            if printed.is_empty() {
-                continue;
-            }
-            let truncated = printed.contains("...");
-            let small = run.text.size < 5.0;
-            if !truncated && !small {
-                continue;
-            }
-            let mut preferred = target_keys.get(&cell.cell.id).cloned().unwrap_or_default();
-            for input in cell.cell.inputs.iter().chain(
-                cell.cell
-                    .comb_slots
-                    .iter()
-                    .filter_map(|slot| slot.input.as_ref()),
-            ) {
-                if let Some(keys) = target_keys.get(&input.id) {
-                    preferred.extend(keys.iter().cloned());
-                }
-                if fields.contains_key(&input.name) {
-                    preferred.push(input.name.clone());
-                }
-            }
-            let Some(full_text) = full_value_for_warning(fields, &preferred, printed, truncated)
-            else {
-                continue;
-            };
-            if full_text.trim().is_empty() {
-                continue;
-            }
-            let label = labels
-                .get(&cell.cell.id)
-                .map(|label| format_printed_label(label))
-                .or_else(|| nearest_printed_caption(captions, &cell.cell))
-                .unwrap_or_else(|| "Form entry".to_string());
-            entries.push(crate::continuation::TruncatedEntry {
-                page_number,
-                label,
-                full_text,
-            });
-            break;
-        }
-    }
-}
-
-fn collect_truncated_entries(
-    data: &SheetData,
-    fields: &BTreeMap<String, String>,
-    filled: &FilledSheet,
-    band_strips: &[crate::model::FlowStrip],
-) -> Vec<crate::continuation::TruncatedEntry> {
-    let labels = printed_label_map(data);
-    let target_keys = writer_keys_by_target(data);
-    let rewritten = rewritten_fields(data, fields);
-    let fields = &rewritten;
-    let mut entries = Vec::new();
-    let mut page_number = 0usize;
-    for paper in &filled.papers {
-        for page in &paper.pages {
-            page_number += 1;
-            scan_truncated_page_cells(
-                &labels,
-                &target_keys,
-                fields,
-                &page.captions,
-                &page.cells,
-                page_number,
-                &mut entries,
-            );
-        }
-    }
-    for strip in band_strips {
-        page_number += 1;
-        scan_truncated_page_cells(
-            &labels,
-            &target_keys,
-            fields,
-            &strip.captions,
-            &strip.cells,
-            page_number,
-            &mut entries,
-        );
-    }
-    entries
 }
 
 fn rewritten_fields(
@@ -638,11 +699,27 @@ impl fmt::Debug for CellWork {
     }
 }
 
+struct RecordedFit {
+    cell_id: String,
+    entry: crate::continuation::TruncatedEntry,
+}
+
+struct LineGroupFit {
+    writer_key: String,
+    original_text: String,
+    font_size_pt: f64,
+    caption: String,
+}
+
 struct FillPass<'a> {
     data: &'a SheetData,
     fields: BTreeMap<String, String>,
     cells: BTreeMap<String, CellWork>,
     input_cells: BTreeMap<String, String>,
+    writer_value_padding_encoded: bool,
+    printed_labels: BTreeMap<String, String>,
+    target_writer_keys: BTreeMap<String, Vec<String>>,
+    recorded_fits: Vec<RecordedFit>,
 }
 
 impl fmt::Debug for FillPass<'_> {
@@ -653,6 +730,220 @@ impl fmt::Debug for FillPass<'_> {
             .field("input_cells_len", &self.input_cells.len())
             .finish()
     }
+}
+
+/// Whether lane-A conversion statically reserved the writer's right value
+/// padding for this key/cell. The runtime value branch is dynamic; this only
+/// says whether the committed inset contains padding that must be removed for
+/// a value taking the writer's ordinary left-aligned branch.
+pub(crate) fn writer_statically_right_aligned(key: &str, caption: Option<&str>) -> bool {
+    !is_rate_cell(key, caption)
+        && !is_non_numeric_writer_key(key)
+        && (is_amount_typed_cell(key, caption) || is_quantity_typed_key(key))
+}
+
+fn key_tokens(key: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut previous = None::<char>;
+    for ch in key.chars() {
+        if !ch.is_ascii_alphanumeric() {
+            if !current.is_empty() {
+                tokens.push(current.to_ascii_lowercase());
+                current.clear();
+            }
+            previous = None;
+            continue;
+        }
+        let boundary = previous.is_some_and(|prev| {
+            ((prev.is_ascii_lowercase() || prev.is_ascii_digit()) && ch.is_ascii_uppercase())
+                || (prev.is_ascii_alphabetic() && ch.is_ascii_digit())
+                || (prev.is_ascii_digit() && ch.is_ascii_alphabetic())
+        });
+        if boundary && !current.is_empty() {
+            tokens.push(current.to_ascii_lowercase());
+            current.clear();
+        }
+        current.push(ch);
+        previous = Some(ch);
+    }
+    if !current.is_empty() {
+        tokens.push(current.to_ascii_lowercase());
+    }
+    tokens
+}
+
+fn is_non_numeric_writer_key(key: &str) -> bool {
+    let tokens = key_tokens(key);
+    let lower = key.to_ascii_lowercase();
+    if lower
+        .rsplit(':')
+        .next()
+        .unwrap_or(&lower)
+        .starts_with("txtreceipt")
+    {
+        return true;
+    }
+    if lower.contains("officialreceiptnumber") {
+        return false;
+    }
+    let quantity = tokens.iter().any(|token| {
+        matches!(
+            token.as_str(),
+            "area"
+                | "share"
+                | "shares"
+                | "qty"
+                | "quantity"
+                | "volume"
+                | "metric"
+                | "liter"
+                | "gram"
+                | "kilo"
+                | "weight"
+                | "installment"
+                | "installments"
+        )
+    });
+    tokens.iter().any(|token| {
+        matches!(
+            token.as_str(),
+            "desc"
+                | "description"
+                | "nat"
+                | "nature"
+                | "name"
+                | "addr"
+                | "address"
+                | "email"
+                | "phone"
+                | "title"
+                | "taxpayer"
+                | "tin"
+                | "atc"
+                | "code"
+                | "zip"
+                | "rdo"
+                | "date"
+                | "status"
+                | "remarks"
+                | "class"
+                | "classification"
+                | "location"
+                | "particular"
+                | "particulars"
+                | "oct"
+                | "tct"
+                | "cct"
+                | "bank"
+                | "check"
+                | "ror"
+                | "drawee"
+                | "kind"
+                | "type"
+                | "cert"
+        ) || (!quantity && matches!(token.as_str(), "no" | "number"))
+    })
+}
+
+/// Whether this committed sheet comes from the lane-A conversion that folds
+/// the HTML writer's right value padding into input insets. That conversion is
+/// atomic for a sheet. The pre-padding frozen corpus never positions an
+/// ordinary input's right edge on the converted grid values this scans for;
+/// this compatibility test keeps pre-padding sheets measurable until the
+/// schema carries the padding as an explicit field.
+pub(crate) fn sheet_has_encoded_writer_value_padding(data: &SheetData) -> bool {
+    const GRID_FRACTION_HUNDREDTHS: [i32; 13] = [0, 24, 25, 44, 46, 47, 48, 50, 72, 75, 80, 92, 96];
+    data.papers.iter().any(|paper| {
+        paper.pages.iter().any(|page| {
+            page.cells.iter().any(|cell| {
+                cell.inputs.iter().any(|input| {
+                    let hundredths = (input.inset[1] * 100.0).round() as i32;
+                    // 1.75 is the preprinted-decimal corpus's 0.75 + 1 pt;
+                    // 2.00-4.00 on the input grid is an ordinary inset + 2 pt.
+                    hundredths == 175
+                        || (200..=400).contains(&hundredths)
+                            && GRID_FRACTION_HUNDREDTHS.contains(&(hundredths % 100))
+                })
+            })
+        })
+    })
+}
+
+/// The preprinted decimal-point position for a committed cell, when the
+/// official sheet carries that dot. This is the runtime-data counterpart of
+/// the converter's scan and decides whether writer value padding is 1 pt.
+pub(crate) fn preprinted_decimal_mark_in_sheet(
+    data: &SheetData,
+    cell: &CellData,
+) -> Option<(f64, f64)> {
+    if cell.w < 30.0 {
+        return None;
+    }
+    let page = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .find(|page| page.cells.iter().any(|candidate| candidate.id == cell.id))?;
+    let in_decimal_zone = |cx: f64, cy: f64| -> bool {
+        let right_gap = (cell.x + cell.w) - cx;
+        cx >= cell.x + cell.w * 0.5
+            && cx <= cell.x + cell.w - 8.0
+            && (8.0..=38.0).contains(&right_gap)
+            && cy >= cell.y + cell.h * 0.35
+            && cy <= cell.y + cell.h + 1.0
+    };
+    for rule in &page.rules {
+        if let RuleData::Path(path) = rule {
+            for subpath in path.d.split('M').filter(|part| !part.is_empty()) {
+                if let Some((x0, x1, y0, y1)) = parse_svg_path_bbox(subpath) {
+                    let bw = x1 - x0;
+                    let bh = y1 - y0;
+                    if (0.4..=4.0).contains(&bw) && (0.4..=4.0).contains(&bh) {
+                        let cx = (x0 + x1) * 0.5;
+                        let cy = (y0 + y1) * 0.5;
+                        if in_decimal_zone(cx, cy) {
+                            return Some((cx - cell.x, cell.w));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for caption in &page.captions {
+        if caption.text.trim() == "." {
+            let cx = caption.x + 1.0;
+            let cy = caption.y + 3.0;
+            if in_decimal_zone(cx, cy) {
+                return Some((cx - cell.x, cell.w));
+            }
+        }
+    }
+    None
+}
+
+/// `input` with lane-A's statically encoded writer value padding removed.
+/// Returns `None` when this sheet/key pair has no such encoded padding.
+pub(crate) fn input_without_encoded_writer_value_padding(
+    data: &SheetData,
+    key: &str,
+    caption: Option<&str>,
+    input: &InputData,
+    cell: &CellData,
+) -> Option<InputData> {
+    if !sheet_has_encoded_writer_value_padding(data)
+        || !writer_statically_right_aligned(key, caption)
+    {
+        return None;
+    }
+    let value_padding = if preprinted_decimal_mark_in_sheet(data, cell).is_some() {
+        1.0
+    } else {
+        2.0
+    };
+    let mut unpadded = input.clone();
+    unpadded.inset[1] = (unpadded.inset[1] - value_padding).max(0.0);
+    Some(unpadded)
 }
 
 impl<'a> FillPass<'a> {
@@ -691,13 +982,140 @@ impl<'a> FillPass<'a> {
             fields,
             cells,
             input_cells,
+            writer_value_padding_encoded: sheet_has_encoded_writer_value_padding(data),
+            printed_labels: printed_label_map(data),
+            target_writer_keys: writer_keys_by_target(data),
+            recorded_fits: Vec::new(),
         }
+    }
+
+    fn print_page_number(&self, work: &CellWork) -> usize {
+        self.data
+            .papers
+            .iter()
+            .take(work.paper)
+            .map(|paper| paper.pages.len())
+            .sum::<usize>()
+            + work.page
+            + 1
+    }
+
+    fn writer_key_for_cell(&self, cell_id: &str) -> String {
+        if let Some(keys) = self.target_writer_keys.get(cell_id)
+            && let Some(key) = keys.first()
+        {
+            return key.clone();
+        }
+        self.cell(cell_id)
+            .map(|work| {
+                work.cell
+                    .inputs
+                    .iter()
+                    .chain(
+                        work.cell
+                            .comb_slots
+                            .iter()
+                            .filter_map(|slot| slot.input.as_ref()),
+                    )
+                    .find(|input| self.fields.contains_key(&input.name))
+                    .map(|input| input.name.clone())
+                    .unwrap_or_default()
+            })
+            .unwrap_or_default()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn record_fit(
+        &mut self,
+        writer_key: &str,
+        cell_id: &str,
+        original_text: &str,
+        rendered_text: &str,
+        kind: crate::continuation::TruncationKind,
+        font_size_pt: f64,
+        caption: Option<&str>,
+    ) {
+        if original_text.trim().is_empty() {
+            return;
+        }
+        let Some(work) = self.cell(cell_id).cloned() else {
+            return;
+        };
+        let label = caption
+            .map(format_printed_label)
+            .or_else(|| {
+                self.printed_labels
+                    .get(cell_id)
+                    .map(|label| format_printed_label(label))
+            })
+            .or_else(|| {
+                nearest_printed_caption(
+                    &self.data.papers[work.paper].pages[work.page].captions,
+                    &work.cell,
+                )
+            })
+            .unwrap_or_else(|| "Form entry".to_string());
+        self.recorded_fits.retain(|fit| fit.cell_id != cell_id);
+        self.recorded_fits.push(RecordedFit {
+            cell_id: cell_id.to_string(),
+            entry: crate::continuation::TruncatedEntry {
+                writer_key: writer_key.to_string(),
+                page_number: self.print_page_number(&work),
+                label,
+                original_text: original_text.to_string(),
+                rendered_text: rendered_text.to_string(),
+                kind,
+                font_size_pt,
+            },
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn record_overflow_text(
+        &mut self,
+        writer_key: &str,
+        cell_id: &str,
+        original_text: &str,
+        rendered_text: &str,
+        font_size_pt: f64,
+        truncated: bool,
+        caption: Option<&str>,
+    ) {
+        let kind = if truncated {
+            crate::continuation::TruncationKind::Truncated
+        } else if rendered_text.contains('\n') {
+            crate::continuation::TruncationKind::Wrapped
+        } else if font_size_pt + FIT_EPSILON_PT < PLAIN_MAX_PT {
+            crate::continuation::TruncationKind::Shrunk
+        } else {
+            return;
+        };
+        self.record_fit(
+            writer_key,
+            cell_id,
+            original_text,
+            rendered_text,
+            kind,
+            font_size_pt,
+            caption,
+        );
+    }
+
+    /// The input geometry the HTML writer measures before it applies the
+    /// generated right value padding. Newer sheet data folds that padding into
+    /// the drawing inset; older sheet data does not.
+    fn fitting_input(&self, input: &InputData, value_padding: f64) -> InputData {
+        let mut fitting = input.clone();
+        if self.writer_value_padding_encoded {
+            fitting.inset[1] = (fitting.inset[1] - value_padding).max(0.0);
+        }
+        fitting
     }
 
     fn run(mut self, forced: &BTreeSet<String>) -> Self {
         self.fill_derived_short_dates();
-        let plan = self.line_group_plan();
-        self.fill_direct_and_text_joins(&plan, forced);
+        let (plan, line_fits) = self.line_group_plan();
+        self.fill_direct_and_text_joins(&plan, &line_fits, forced);
         self.fill_money_joins(forced);
         self.fill_peso_joins(forced);
         self.fill_date_joins();
@@ -709,7 +1127,9 @@ impl<'a> FillPass<'a> {
         self
     }
 
-    fn finish(self) -> Result<FilledSheet, SheetDataError> {
+    fn finish(
+        self,
+    ) -> Result<(FilledSheet, Vec<crate::continuation::TruncatedEntry>), SheetDataError> {
         let mut filled = FilledSheet::empty(self.data);
         for paper in &mut filled.papers {
             for page in &mut paper.pages {
@@ -721,7 +1141,26 @@ impl<'a> FillPass<'a> {
             }
         }
         filled.validate()?;
-        Ok(filled)
+        let mut ordered: Vec<(usize, &RecordedFit)> =
+            self.recorded_fits.iter().enumerate().collect();
+        ordered.sort_by(|(first_index, first), (second_index, second)| {
+            let key = |fit: &RecordedFit| {
+                self.cells
+                    .get(&fit.cell_id)
+                    .map_or((usize::MAX, usize::MAX, 0.0, 0.0), |work| {
+                        (work.paper, work.page, work.cell.y, work.cell.x)
+                    })
+            };
+            key(first)
+                .partial_cmp(&key(second))
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(first_index.cmp(second_index))
+        });
+        let entries = ordered
+            .into_iter()
+            .map(|(_, fit)| fit.entry.clone())
+            .collect();
+        Ok((filled, entries))
     }
 
     fn work(&mut self, id: &str) -> Option<&mut CellWork> {
@@ -734,6 +1173,7 @@ impl<'a> FillPass<'a> {
             work.converted_amount = false;
             work.rect_value.clear();
         }
+        self.recorded_fits.retain(|fit| fit.cell_id != id);
     }
 
     fn cell(&self, id: &str) -> Option<&CellWork> {
@@ -876,6 +1316,7 @@ impl<'a> FillPass<'a> {
     fn fill_direct_and_text_joins(
         &mut self,
         plan: &BTreeMap<String, CellFill>,
+        line_fits: &BTreeMap<String, LineGroupFit>,
         forced: &BTreeSet<String>,
     ) {
         // Oracle order fills stamped/raw targets first and then lets the
@@ -975,6 +1416,17 @@ impl<'a> FillPass<'a> {
                     self.fill_text_cell(&key, &cell_id, &line, true, None, forced, None);
                 }
                 CellFill::Plain(text, size) => {
+                    if let Some(fit) = line_fits.get(&cell_id) {
+                        self.record_fit(
+                            &fit.writer_key,
+                            &cell_id,
+                            &fit.original_text,
+                            &text,
+                            crate::continuation::TruncationKind::Shrunk,
+                            html_font_size(fit.font_size_pt),
+                            Some(&fit.caption),
+                        );
+                    }
                     if let Some((rect, input)) = self.cell_input_geometry(&cell_id) {
                         self.amountless_text_rect(&cell_id, &text, size, rect, input.as_ref());
                     }
@@ -1046,6 +1498,17 @@ impl<'a> FillPass<'a> {
         Some(((work.cell.x, work.cell.y, work.cell.w, work.cell.h), input))
     }
 
+    /// The HTML writer's generated overflow input is always plain `.fi`: it
+    /// does not inherit the `.fh*` size class's letter-spacing. The base
+    /// class's size/face still come from the slot input this rectangle replaces.
+    fn generated_plain_input(input: Option<&InputData>) -> Option<InputData> {
+        input.map(|input| {
+            let mut input = input.clone();
+            input.style.letter_spacing = 0.0;
+            input
+        })
+    }
+
     fn amountless_text_rect(
         &mut self,
         cell_id: &str,
@@ -1055,17 +1518,18 @@ impl<'a> FillPass<'a> {
         input: Option<&InputData>,
     ) {
         let (x, y, w, h) = rect;
+        let input = Self::generated_plain_input(input);
         self.add_generated_run(
             cell_id,
             None,
             None,
             text,
-            (x + 1.0, y + 0.75, (w - 2.0).max(1.0), (h - 1.5).max(1.0)),
-            input,
+            (x + 2.0, y + 0.75, (w - 3.0).max(1.0), (h - 1.5).max(1.0)),
+            input.as_ref(),
             html_font_size(size),
             TextAlign::Left,
             if text.contains('\n') {
-                size * 1.04
+                multiline_input_pitch(size)
             } else {
                 0.0
             },
@@ -1118,7 +1582,7 @@ impl<'a> FillPass<'a> {
             && (print.is_empty() || is_amount_comb_value(print))
         {
             let formatted = format_comb_amount_for_rect(print, self.data.negative_style);
-            self.amount_rect(cell_id, &formatted, print, ordered.first());
+            self.amount_rect(key, cell_id, &formatted, ordered.first(), caption);
             return;
         }
         if is_attachment_count_key(key)
@@ -1141,7 +1605,7 @@ impl<'a> FillPass<'a> {
                     return;
                 }
                 MoneyComb::Rect(text) => {
-                    self.amount_rect(cell_id, &text, print, ordered.first());
+                    self.amount_rect(key, cell_id, &text, ordered.first(), caption);
                     return;
                 }
                 MoneyComb::NotMoney => {}
@@ -1182,35 +1646,26 @@ impl<'a> FillPass<'a> {
         let centavos_in_peso_comb = is_amount_comb_key(key) && print.contains('.');
         if amount_comb && (chars.len() > ordered.len() || centavos_in_peso_comb) {
             let formatted = format_comb_amount_for_rect(print, self.data.negative_style);
-            self.amount_rect(cell_id, &formatted, print, ordered.first());
+            self.amount_rect(key, cell_id, &formatted, ordered.first(), caption);
             return;
         }
         if chars.len() > ordered.len() {
             let identifier = is_identifier_cell(key, caption);
+            let generated_input = Self::generated_plain_input(ordered[0].input.as_ref());
+            let measure = self.plain_measure(generated_input.as_ref());
             let size = if identifier || is_amount_comb_value(print) {
-                let measure = self.plain_measure(ordered[0].input.as_ref());
                 measure.fit((cell.w - 4.0).max(1.0), print, PLAIN_MAX_PT)
             } else {
-                fit_line(
-                    &self.plain_measure(ordered[0].input.as_ref()),
-                    cell.w,
-                    print,
-                    self.print_floor(),
-                )
+                fit_line(&measure, cell.w, print, self.print_floor())
             };
             let fitted = if identifier || is_amount_comb_value(print) {
-                (print.to_string(), size)
+                (print.to_string(), size, false)
             } else {
-                self.overflow_text_fit(cell.w, cell.h, print, size, ordered[0].input.as_ref())
+                self.overflow_text_fit(cell.w, cell.h, print, size, generated_input.as_ref())
             };
             let rect = (cell.x, cell.y, cell.w, cell.h);
-            self.amountless_text_rect(
-                cell_id,
-                &fitted.0,
-                fitted.1,
-                rect,
-                ordered[0].input.as_ref(),
-            );
+            self.record_overflow_text(key, cell_id, print, &fitted.0, fitted.1, fitted.2, caption);
+            self.amountless_text_rect(cell_id, &fitted.0, fitted.1, rect, generated_input.as_ref());
             if amount_comb && let Some(work) = self.work(cell_id) {
                 work.converted_amount = true;
                 work.rect_value = print.to_string();
@@ -1286,18 +1741,31 @@ impl<'a> FillPass<'a> {
 
     fn amount_rect(
         &mut self,
+        writer_key: &str,
         cell_id: &str,
         text: &str,
-        _writer_value: &str,
         first_slot: Option<&CombSlotData>,
+        caption: Option<&str>,
     ) {
         let Some(work) = self.cell(cell_id) else {
             return;
         };
         let cell = work.cell.clone();
-        let input = first_slot.and_then(|slot| slot.input.clone());
+        let input =
+            Self::generated_plain_input(first_slot.and_then(|slot| slot.input.clone()).as_ref());
         let measure = self.plain_measure(input.as_ref());
         let size = measure.fit((cell.w - 4.0).max(1.0), text, PLAIN_MAX_PT);
+        if size + FIT_EPSILON_PT < PLAIN_MAX_PT {
+            self.record_fit(
+                writer_key,
+                cell_id,
+                text,
+                text,
+                crate::continuation::TruncationKind::Shrunk,
+                html_font_size(size),
+                caption,
+            );
+        }
         self.add_generated_run(
             cell_id,
             None,
@@ -1306,7 +1774,7 @@ impl<'a> FillPass<'a> {
             (
                 cell.x + 1.0,
                 cell.y + 0.75,
-                (cell.w - 2.0).max(1.0),
+                (cell.w - 3.0).max(1.0),
                 (cell.h - 1.5).max(1.0),
             ),
             input.as_ref(),
@@ -1394,7 +1862,7 @@ impl<'a> FillPass<'a> {
         let boxes = cell.inputs.len();
         if !fits_one_per_box(print, boxes) {
             let identifier = is_identifier_cell(key, caption);
-            let input = cell.inputs.first().cloned();
+            let input = Self::generated_plain_input(cell.inputs.first());
             let measure = self.plain_measure(input.as_ref());
             let size = if identifier || is_amount_comb_value(print) {
                 measure.fit((cell.w - 4.0).max(1.0), print, PLAIN_MAX_PT)
@@ -1402,10 +1870,11 @@ impl<'a> FillPass<'a> {
                 fit_line(&measure, cell.w, print, self.print_floor())
             };
             let fitted = if identifier || is_amount_comb_value(print) {
-                (print.to_string(), size)
+                (print.to_string(), size, false)
             } else {
                 self.overflow_text_fit(cell.w, cell.h, print, size, input.as_ref())
             };
+            self.record_overflow_text(key, cell_id, print, &fitted.0, fitted.1, fitted.2, caption);
             self.amountless_text_rect(
                 cell_id,
                 &fitted.0,
@@ -1456,7 +1925,10 @@ impl<'a> FillPass<'a> {
             id: format!("{cell_id}-i"),
             name: cell_id.to_string(),
             max_length: None,
-            inset: [0.96, 1.92, 0.96, 2.0],
+            // The writer's promoted amount input sits at inset right 1.92 pt
+            // and then keeps 2 pt of right value padding. Sheet geometry
+            // encodes that padding in the input inset.
+            inset: [0.96, 3.92, 0.96, 2.0],
             style,
         })
     }
@@ -1508,7 +1980,20 @@ impl<'a> FillPass<'a> {
             let peso_right = (cell_width - dot_rel_x + 1.8).max(10.0);
             let peso_width = (dot_rel_x - 3.0).max(10.0);
             let cents_left = (dot_rel_x + 1.8).min(cell_width - 8.0);
-            let peso_fit = self.fit_plain_text(peso_width, 12.0, &input, &peso_text, false, true);
+            let fitting_input = self.fitting_input(&input, 1.0);
+            let peso_fit =
+                self.fit_plain_text(peso_width, 12.0, &fitting_input, &peso_text, false, true);
+            if let Some(fit) = &peso_fit {
+                self.record_fit(
+                    key,
+                    cell_id,
+                    print,
+                    print,
+                    crate::continuation::TruncationKind::Shrunk,
+                    html_font_size(fit.font_size_pt),
+                    caption,
+                );
+            }
             let size = peso_fit
                 .as_ref()
                 .map(|fit| fit.font_size_pt)
@@ -1522,7 +2007,7 @@ impl<'a> FillPass<'a> {
                 (
                     cell.x + 1.0,
                     cell.y + 0.75,
-                    (cell_width - peso_right - 1.0).max(1.0),
+                    (cell_width - peso_right - 2.0).max(1.0),
                     (cell.h - 1.5).max(1.0),
                 ),
                 Some(&input),
@@ -1536,9 +2021,9 @@ impl<'a> FillPass<'a> {
                 Some(1),
                 &cents_text,
                 (
-                    cell.x + cents_left,
+                    cell.x + cents_left + 1.0,
                     cell.y + 0.75,
-                    (cell_width - cents_left - 1.0).max(1.0),
+                    (cell_width - cents_left - 2.0).max(1.0),
                     (cell.h - 1.5).max(1.0),
                 ),
                 Some(&input),
@@ -1577,20 +2062,47 @@ impl<'a> FillPass<'a> {
                 && via_cell
                 && (is_formatted_money_amount(print) || is_formatted_whole_peso_amount(print)))
             || is_identifier_cell(key, caption);
+        // The HTML writer measures a right-aligned figure in the input's own
+        // box first, then adds its 1/2 pt right value padding to the generated
+        // style. Lane-A sheet data encodes that padding in the input inset for
+        // drawing; fitting must remove it again or every borderline amount is
+        // smaller than the oracle.
+        let unpadded_input =
+            input_without_encoded_writer_value_padding(self.data, key, caption, &input, &cell)
+                .unwrap_or_else(|| input.clone());
+        let fit_input = &unpadded_input;
         let fit = self.fit_plain_text(
             cell.w,
             cell.h,
-            &input,
+            fit_input,
             display,
             !right_align_numeric,
             figure,
         );
+        if let Some(fit) = &fit {
+            let kind = if fit.truncated {
+                crate::continuation::TruncationKind::Truncated
+            } else if fit.two_lines {
+                crate::continuation::TruncationKind::Wrapped
+            } else {
+                crate::continuation::TruncationKind::Shrunk
+            };
+            self.record_fit(
+                key,
+                cell_id,
+                display,
+                &fit.text,
+                kind,
+                html_font_size(fit.font_size_pt),
+                caption,
+            );
+        }
         let (text, raw_size, line_height) = match &fit {
             Some(fit) => (
                 fit.text.as_str(),
                 fit.font_size_pt,
                 if fit.two_lines {
-                    fit.font_size_pt * 1.04
+                    multiline_input_pitch(fit.font_size_pt)
                 } else {
                     input.style.line_height
                 },
@@ -1609,9 +2121,14 @@ impl<'a> FillPass<'a> {
         } else {
             input.style.align
         };
+        let draw_input = if right_align_numeric {
+            &input
+        } else {
+            &unpadded_input
+        };
         self.add_input_run_aligned(
             cell_id,
-            &input,
+            draw_input,
             (cell.x, cell.y, cell.w, cell.h),
             text,
             size,
@@ -1695,13 +2212,13 @@ impl<'a> FillPass<'a> {
         text: &str,
         proposed_size: f64,
         input: Option<&InputData>,
-    ) -> (String, f64) {
+    ) -> (String, f64, bool) {
         let min_pt = self.print_floor();
         if text.is_empty() {
-            return (String::new(), proposed_size.max(min_pt));
+            return (String::new(), proposed_size.max(min_pt), false);
         }
         if proposed_size >= min_pt {
-            return (text.to_string(), proposed_size);
+            return (text.to_string(), proposed_size, false);
         }
         let measure = self.plain_measure(input);
         let room = (width - 4.0).max(4.0);
@@ -1720,18 +2237,18 @@ impl<'a> FillPass<'a> {
                 if let Some((l1, l2, sz)) =
                     fit_two_lines(&measure, room, text, max_two_line, min_pt)
                 {
-                    return (format!("{l1}\n{l2}"), sz);
+                    return (format!("{l1}\n{l2}"), sz, false);
                 }
                 if let Some((l1, l2)) =
                     wrap_and_truncate_two_lines_mode(&measure, room, text, min_pt, true)
                 {
-                    return (format!("{l1}\n{l2}"), min_pt);
+                    return (format!("{l1}\n{l2}"), min_pt, true);
                 }
             }
         }
         let cut = truncate_with_ellipsis_mode(&measure, room, text, min_pt, true)
             .unwrap_or_else(|| "...".to_string());
-        (cut, min_pt)
+        (cut, min_pt, true)
     }
 
     fn preprinted_decimal_mark(&self, cell: &CellData) -> Option<(f64, f64)> {
@@ -1892,9 +2409,25 @@ impl<'a> FillPass<'a> {
                 let Some(rect) = union else {
                     continue;
                 };
-                let input = peso_ordered.first().and_then(|slot| slot.input.clone());
+                let input = Self::generated_plain_input(
+                    peso_ordered
+                        .first()
+                        .and_then(|slot| slot.input.clone())
+                        .as_ref(),
+                );
                 let measure = self.plain_measure(input.as_ref());
                 let size = measure.fit((rect.2 - 4.0).max(1.0), &rect_text, PLAIN_MAX_PT);
+                if size + FIT_EPSILON_PT < PLAIN_MAX_PT {
+                    self.record_fit(
+                        &join.writer_key,
+                        decimal_id,
+                        &rect_text,
+                        &rect_text,
+                        crate::continuation::TruncationKind::Shrunk,
+                        html_font_size(size),
+                        join.printed.as_deref(),
+                    );
+                }
                 self.add_generated_run(
                     decimal_id,
                     None,
@@ -1903,7 +2436,7 @@ impl<'a> FillPass<'a> {
                     (
                         rect.0 + 1.0,
                         rect.1 + 0.75,
-                        (rect.2 - 2.0).max(1.0),
+                        (rect.2 - 3.0).max(1.0),
                         (rect.3 - 1.5).max(1.0),
                     ),
                     input.as_ref(),
@@ -1963,7 +2496,13 @@ impl<'a> FillPass<'a> {
                     }
                     PesoPrint::Rect(text) => text.clone(),
                 };
-                self.amount_rect(html_id, &text, &value, ordered.first());
+                self.amount_rect(
+                    &join.writer_key,
+                    html_id,
+                    &text,
+                    ordered.first(),
+                    join.printed.as_deref(),
+                );
             }
         }
     }
@@ -2343,12 +2882,14 @@ impl<'a> FillPass<'a> {
             let Some(rect) = rect else {
                 continue;
             };
-            let input = work
-                .cell
-                .comb_slots
-                .iter()
-                .find_map(|slot| slot.input.clone())
-                .or_else(|| self.promoted_input(cell_id));
+            let input = Self::generated_plain_input(
+                work.cell
+                    .comb_slots
+                    .iter()
+                    .find_map(|slot| slot.input.clone())
+                    .or_else(|| self.promoted_input(cell_id))
+                    .as_ref(),
+            );
             self.add_generated_run(
                 cell_id,
                 None,
@@ -2357,7 +2898,7 @@ impl<'a> FillPass<'a> {
                 (
                     rect.0 + 1.0,
                     rect.1 + 0.75,
-                    (rect.2 - 2.0).max(1.0),
+                    (rect.2 - 3.0).max(1.0),
                     (rect.3 - 1.5).max(1.0),
                 ),
                 input.as_ref(),
@@ -2394,6 +2935,31 @@ impl<'a> FillPass<'a> {
             let Some(minimum) = minimum else {
                 continue;
             };
+            let mut shrunk_by_group = Vec::new();
+            for cell_id in &group {
+                let Some(work) = self.cell(cell_id) else {
+                    continue;
+                };
+                if !work.converted_amount {
+                    continue;
+                }
+                let generated = work
+                    .runs
+                    .iter()
+                    .filter(|run| run.input_id.is_none() && run.slot_index.is_none())
+                    .map(|run| run.text.size)
+                    .collect::<Vec<_>>();
+                if generated
+                    .iter()
+                    .any(|size| *size > minimum + FIT_EPSILON_PT)
+                {
+                    shrunk_by_group.push((
+                        cell_id.clone(),
+                        self.writer_key_for_cell(cell_id),
+                        work.rect_value.clone(),
+                    ));
+                }
+            }
             for cell_id in &group {
                 if let Some(work) = self.work(cell_id)
                     && work.converted_amount
@@ -2404,6 +2970,17 @@ impl<'a> FillPass<'a> {
                         }
                     }
                 }
+            }
+            for (cell_id, writer_key, value) in shrunk_by_group {
+                self.record_fit(
+                    &writer_key,
+                    &cell_id,
+                    &value,
+                    &value,
+                    crate::continuation::TruncationKind::Shrunk,
+                    minimum,
+                    None,
+                );
             }
         }
     }
@@ -2448,6 +3025,7 @@ pub(crate) struct PlainTextFit {
     pub(crate) text: String,
     pub(crate) font_size_pt: f64,
     pub(crate) two_lines: bool,
+    pub(crate) truncated: bool,
 }
 
 impl fmt::Debug for PlainTextFit {
@@ -2456,6 +3034,7 @@ impl fmt::Debug for PlainTextFit {
             .field("text", &crate::model::RedactedText(&self.text))
             .field("font_size_pt", &self.font_size_pt)
             .field("two_lines", &self.two_lines)
+            .field("truncated", &self.truncated)
             .finish()
     }
 }
@@ -2540,6 +3119,7 @@ pub(crate) fn fit_plain_text_for_input(
             text: text.to_string(),
             font_size_pt: measure.fit(shrunk, text, default_size),
             two_lines: false,
+            truncated: false,
         });
     }
     let min_pt = a4_min_text_pt_for_sheet(data).min(default_size.max(PLAIN_TEXT_MIN_PT));
@@ -2563,6 +3143,7 @@ pub(crate) fn fit_plain_text_for_input(
                 text: format!("{l1}\n{l2}"),
                 font_size_pt: sz,
                 two_lines: true,
+                truncated: false,
             });
         }
         if let Some((l1, l2)) =
@@ -2572,6 +3153,7 @@ pub(crate) fn fit_plain_text_for_input(
                 text: format!("{l1}\n{l2}"),
                 font_size_pt: min_pt,
                 two_lines: true,
+                truncated: true,
             });
         }
     }
@@ -2581,6 +3163,7 @@ pub(crate) fn fit_plain_text_for_input(
             text: text.to_string(),
             font_size_pt: single_size,
             two_lines: false,
+            truncated: false,
         });
     }
     if let Some(truncated) = truncate_with_ellipsis_mode(&measure, shrunk, text, min_pt, true) {
@@ -2588,12 +3171,14 @@ pub(crate) fn fit_plain_text_for_input(
             text: truncated,
             font_size_pt: min_pt,
             two_lines: false,
+            truncated: true,
         });
     }
     Some(PlainTextFit {
         text: "...".to_string(),
         font_size_pt: min_pt,
         two_lines: false,
+        truncated: true,
     })
 }
 
@@ -2681,7 +3266,7 @@ fn conversion_money_amount(value: &str) -> bool {
     }
 }
 
-fn is_formatted_whole_peso_amount(value: &str) -> bool {
+pub(crate) fn is_formatted_whole_peso_amount(value: &str) -> bool {
     let s = value.trim();
     let s = if let Some(inner) = s.strip_prefix('(').and_then(|v| v.strip_suffix(')')) {
         inner.trim()
@@ -2758,7 +3343,7 @@ fn format_plain_whole_peso_with_commas(text: &str, style: NegativeStyle) -> Opti
     Some(format!("{prefix}{}{suffix}", group_thousands(inner)))
 }
 
-fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
+pub(crate) fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
     if let Some(caption) = caption {
         let pl = caption.to_ascii_lowercase();
         let words: Vec<&str> = pl
@@ -3007,7 +3592,7 @@ fn is_amount_typed_key(key: &str) -> bool {
     false
 }
 
-fn is_formatted_numeric_quantity(value: &str) -> bool {
+pub(crate) fn is_formatted_numeric_quantity(value: &str) -> bool {
     let s = value.trim();
     let s = s.strip_prefix('-').unwrap_or(s);
     if s.is_empty() {
@@ -3031,7 +3616,7 @@ fn is_formatted_numeric_quantity(value: &str) -> bool {
     true
 }
 
-fn is_quantity_typed_key(key: &str) -> bool {
+pub(crate) fn is_quantity_typed_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     let tail = lower.rsplit(':').next().unwrap_or(&lower);
     for excluded in [
@@ -3109,7 +3694,7 @@ fn is_quantity_typed_key(key: &str) -> bool {
     false
 }
 
-fn is_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
+pub(crate) fn is_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
     if writer_key.starts_with("derived:") {
         return false;
     }
@@ -3741,6 +4326,14 @@ pub(crate) fn html_font_size(size: f64) -> f64 {
     (size * 100.0).round() / 100.0
 }
 
+/// The effective pitch of a browser-rendered multiline form-control value.
+/// Print HTML writes `line-height: 1.04`, but measured browser output uses a
+/// pitch indistinguishable from the font's em size at these small print sizes.
+/// The fitting budget stays conservative; painting uses the effective pitch.
+pub(crate) fn multiline_input_pitch(size: f64) -> f64 {
+    size
+}
+
 fn negative_sign(style: NegativeStyle, body: &str) -> String {
     match style {
         NegativeStyle::Minus => format!("-{body}"),
@@ -3752,8 +4345,9 @@ impl<'a> FillPass<'a> {
     /// Split repeated multi-cell joins into their lines, as the HTML fill does.
     /// A group is the joined cells of one writer key sharing width and total
     /// comb capacity; single-line joins and single-cell groups are untouched.
-    fn line_group_plan(&self) -> BTreeMap<String, CellFill> {
+    fn line_group_plan(&self) -> (BTreeMap<String, CellFill>, BTreeMap<String, LineGroupFit>) {
         let mut plan = BTreeMap::new();
+        let mut line_fits = BTreeMap::new();
         for group in self.line_groups() {
             let values: Vec<String> = group
                 .iter()
@@ -3799,11 +4393,22 @@ impl<'a> FillPass<'a> {
                     letter_spacing_pt: 0.0,
                 });
             let (parts, size) = plain_lines(&text, &widths, &measure, self.print_floor());
-            for (line, part) in group.iter().zip(parts) {
+            for (line, (part, original)) in group.iter().zip(parts.into_iter().zip(&values)) {
+                if size + FIT_EPSILON_PT < PLAIN_MAX_PT {
+                    line_fits.insert(
+                        line.cell.clone(),
+                        LineGroupFit {
+                            writer_key: line.key.clone(),
+                            original_text: original.clone(),
+                            font_size_pt: size,
+                            caption: line.caption.clone(),
+                        },
+                    );
+                }
                 plan.insert(line.cell.clone(), CellFill::Plain(part, size));
             }
         }
-        plan
+        (plan, line_fits)
     }
 
     fn line_groups(&self) -> Vec<Vec<LineCell>> {
@@ -3831,6 +4436,7 @@ impl<'a> FillPass<'a> {
                 continue;
             };
             let (stem, line) = caption_line(caption);
+            let generated_input = Self::generated_plain_input(Some(input));
             items.entry(stem).or_default().insert(
                 line,
                 LineCell {
@@ -3838,7 +4444,11 @@ impl<'a> FillPass<'a> {
                     key: join.writer_key.clone(),
                     slots: comb.slots as usize,
                     width: work.cell.w,
-                    measure: self.measure(input),
+                    measure: generated_input
+                        .as_ref()
+                        .map(|input| self.measure(input))
+                        .unwrap_or_else(|| self.measure(input)),
+                    caption: caption.to_string(),
                 },
             );
         }
@@ -4089,6 +4699,7 @@ struct LineCell {
     slots: usize,
     width: f64,
     measure: TextMeasure,
+    caption: String,
 }
 
 fn caption_line(caption: &str) -> (String, usize) {
@@ -4195,6 +4806,7 @@ mod tests {
                 text: PLANTED.to_string(),
                 font_size_pt: 8.0,
                 two_lines: false,
+                truncated: false,
             }
         );
         assert!(

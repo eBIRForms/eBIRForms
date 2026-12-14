@@ -476,7 +476,9 @@ fn html_oracle_goldens_are_current() {
 fn comparable_sheet_cell_id(id: &str) -> Option<String> {
     // Plain continuation tables are ordinary text in the HTML oracle, not
     // input cells, so the per-cell golden comparison cannot key them. Their
-    // values are covered by the independent WKWebView comparison.
+    // row values, oracle overflow shape and page counts are covered against
+    // the HTML oracle by the gate harness test
+    // `p2b_safety_tests::every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips`.
     if id.starts_with("continuation-") {
         return None;
     }
@@ -621,6 +623,19 @@ fn sheet_fill_matches_html_oracle_goldens() {
                 continue;
             }
         };
+        let print_state =
+            bir_sheet::PrintState::new(sample.slug, 1, sample.fields.clone(), None, false)
+                .unwrap_or_else(|error| {
+                    panic!("{} {}: print state {error}", sample.slug, sample.sample)
+                });
+        let structured = bir_sheet::filled_for(&print_state).unwrap_or_else(|error| {
+            panic!("{} {}: structured fill {error}", sample.slug, sample.sample)
+        });
+        assert_eq!(
+            structured, filled,
+            "{} {}: filled_for must consume exactly the HTML fill input",
+            sample.slug, sample.sample
+        );
         let actual = sheet_cells(&filled);
         let cell_diff = diff_cells(&expected.cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
@@ -652,7 +667,11 @@ fn sheet_fill_matches_html_oracle_goldens() {
 "
         )
     );
-    std::fs::write("/tmp/laneb-fill-diff.txt", failures.join("\n")).unwrap();
+    std::fs::write(
+        std::env::temp_dir().join("laneb-fill-diff.txt"),
+        failures.join("\n"),
+    )
+    .unwrap();
     assert!(
         failures.is_empty(),
         "{} samples differ: {}",

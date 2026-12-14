@@ -37,10 +37,6 @@ pub struct UpdateStatus {
     pub current_version: &'static str,
 }
 
-/// Builds the static print document for a live preview update (may run on a
-/// background thread).
-pub type PreviewProducer = Box<dyn FnOnce() -> String + Send>;
-
 /// What a file panel answered.
 #[derive(Debug)]
 pub enum PathChoice {
@@ -112,18 +108,35 @@ pub trait Hooks: Send + Sync + 'static {
     fn check_for_updates(&self) {}
     fn set_auto_update_download(&self, _enabled: bool) {}
 
-    /// Open (or refresh) the print preview for `key` on the file at `path`. `form_code` is the return's form ("2551Q").
-    fn print_preview_request(&self, _path: PathBuf, _title: String, key: String, _form_code: &str) {
-        DEFAULT_LIVE_KEYS.with(|keys| keys.borrow_mut().insert(key));
+    /// Open (or refresh) the print preview for `key` from one structured print input.
+    /// `form_code` is the return's form ("2551Q").
+    fn print_preview_request(
+        &self,
+        _state: bir_sheet::PrintState,
+        _title: String,
+        key: String,
+        _form_code: &str,
+    ) {
+        DEFAULT_LIVE_KEYS.with(|keys| keys.borrow_mut().insert(key.clone()));
+        #[cfg(test)]
+        DEFAULT_PRINT_STATES.with(|states| states.borrow_mut().insert(key, _state));
     }
     /// Whether a preview for `key` is open and follows edits.
     fn print_preview_has_live(&self, key: &str) -> bool {
         DEFAULT_LIVE_KEYS.with(|keys| keys.borrow().contains(key))
     }
-    /// Hand the open preview for `key` a new document.
-    fn print_preview_live_update(&self, _key: &str, _produce: PreviewProducer, _started: Instant) {
+    /// Hand the open preview for `key` a new structured print input.
+    fn print_preview_live_update(
+        &self,
+        _key: &str,
+        _state: bir_sheet::PrintState,
+        _started: Instant,
+    ) {
         #[cfg(test)]
-        DEFAULT_LIVE_UPDATES.with(|updates| updates.borrow_mut().push(_key.to_owned()));
+        {
+            DEFAULT_PRINT_STATES.with(|states| states.borrow_mut().insert(_key.to_owned(), _state));
+            DEFAULT_LIVE_UPDATES.with(|updates| updates.borrow_mut().push(_key.to_owned()));
+        }
     }
 
     /// Run the page's Validate on `draft` and queue it (the agent's send).
@@ -210,6 +223,10 @@ thread_local! {
     /// requested without a UI still counts as open, as it did in the old
     /// host's tests.
     static DEFAULT_LIVE_KEYS: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+    /// The newest structured input the default stand-in holds for each key.
+    #[cfg(test)]
+    static DEFAULT_PRINT_STATES: RefCell<std::collections::BTreeMap<String, bir_sheet::PrintState>> =
+        const { RefCell::new(std::collections::BTreeMap::new()) };
     /// The keys the default stand-in was handed as live updates, newest last.
     #[cfg(test)]
     static DEFAULT_LIVE_UPDATES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -239,4 +256,17 @@ pub fn hooks() -> &'static dyn Hooks {
         Some(hooks) => hooks.as_ref(),
         None => &NoHooks,
     }
+}
+
+/// The newest structured print input the default stand-in holds for `key` (tests only).
+#[cfg(test)]
+pub(crate) fn default_print_preview_state(key: &str) -> Option<bir_sheet::PrintState> {
+    DEFAULT_PRINT_STATES.with(|states| states.borrow().get(key).cloned())
+}
+
+/// Forget one default stand-in preview as a host close does (tests only).
+#[cfg(test)]
+pub(crate) fn close_default_print_preview(key: &str) {
+    DEFAULT_LIVE_KEYS.with(|keys| keys.borrow_mut().remove(key));
+    DEFAULT_PRINT_STATES.with(|states| states.borrow_mut().remove(key));
 }

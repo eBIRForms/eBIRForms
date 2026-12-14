@@ -1,0 +1,845 @@
+{
+  "stem": "2550Q-122025Q1",
+  "form_code": "2550Q",
+  "slug": "2550q-2024",
+  "writer": "screen_form_module::print_map + bir_module::preview_document",
+  "print_map_fields": {
+    "dateFiled": "2025/04/25",
+    "derived:address_line1": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+    "derived:line:address_line2": "QUEZON CITY",
+    "derived:sched3_period0": "",
+    "derived:sched3_period1": "",
+    "derived:sched4_period0": "",
+    "derived:sched4_period1": "",
+    "derived:tin_digits": "123456788",
+    "driveSelectTPExport": "0",
+    "ebirOnlineConfirmUsername": "",
+    "ebirOnlineSecret": "",
+    "ebirOnlineUsername": "",
+    "frm2550qv2024:OptQuarter1": "true",
+    "frm2550qv2024:OptQuarter2": "false",
+    "frm2550qv2024:OptQuarter3": "false",
+    "frm2550qv2024:OptQuarter4": "false",
+    "frm2550qv2024:OptShortPrd1": "false",
+    "frm2550qv2024:OptShortPrd2": "true",
+    "frm2550qv2024:Pg2TaxPayer": "Sample Dummy Taxpayer",
+    "frm2550qv2024:RtnPeriodFromNo4": "1/01/2025",
+    "frm2550qv2024:RtnPeriodToNo4": "3/31/2025",
+    "frm2550qv2024:addInputVat": "0.00",
+    "frm2550qv2024:addOutputVat": "0.00",
+    "frm2550qv2024:addSpecifyNo19": "",
+    "frm2550qv2024:addSpecifyNo42": "",
+    "frm2550qv2024:addSpecifyNo47": "",
+    "frm2550qv2024:addSpecifyNo56": "",
+    "frm2550qv2024:adjDeductions": "0.00",
+    "frm2550qv2024:advVatPayment": "0.00",
+    "frm2550qv2024:amendedReturnNo5": "true",
+    "frm2550qv2024:amendedReturnYesNo5": "false",
+    "frm2550qv2024:branchCode": "00000",
+    "frm2550qv2024:calendarNo1": "true",
+    "frm2550qv2024:compromise": "0.00",
+    "frm2550qv2024:creditableVat": "0.00",
+    "frm2550qv2024:domesticInputTax": "48,000.00",
+    "frm2550qv2024:domesticPurchase": "400,000.00",
+    "frm2550qv2024:domesticPurchaseNoTax": "0.00",
+    "frm2550qv2024:excessCredits": "102,000.00",
+    "frm2550qv2024:excessInputTax": "102,000.00",
+    "frm2550qv2024:exemptSales": "50,000.00",
+    "frm2550qv2024:fiscalNo1": "false",
+    "frm2550qv2024:importCapitalInputTax": "0.00",
+    "frm2550qv2024:importInputTax": "0.00",
+    "frm2550qv2024:importPurchase": "0.00",
+    "frm2550qv2024:inputTaxAttr": "0.00",
+    "frm2550qv2024:inputTaxCarried": "0.00",
+    "frm2550qv2024:inputTaxDeferred": "0.00",
+    "frm2550qv2024:inputVatUnpaid": "0.00",
+    "frm2550qv2024:interest": "0.00",
+    "frm2550qv2024:internationalTreatyYn": "false",
+    "frm2550qv2024:lessOutputVat": "0.00",
+    "frm2550qv2024:netVatPayable": "102,000.00",
+    "frm2550qv2024:otherCreditsNo19": "0.00",
+    "frm2550qv2024:otherSpecify42": "0.00",
+    "frm2550qv2024:otherSpecify47": "0.00",
+    "frm2550qv2024:otherSpecify56": "0.00",
+    "frm2550qv2024:outputTaxDue": "150,000.00",
+    "frm2550qv2024:outputVatSales": "150,000.00",
+    "frm2550qv2024:penalties": "0.00",
+    "frm2550qv2024:presumptiveInputTax": "0.00",
+    "frm2550qv2024:sched2AmountInputTax": "0.00",
+    "frm2550qv2024:sched2InputTaxDirect": "0.00",
+    "frm2550qv2024:sched2TotalAttr": "0.00",
+    "frm2550qv2024:sched2TotalRatable": "0.00",
+    "frm2550qv2024:sched2TotalSales": "1,500,000.00",
+    "frm2550qv2024:sched2VatExemptSale": "50,000.00",
+    "frm2550qv2024:selectedMonthNo2": "12",
+    "frm2550qv2024:serviceInputTax": "0.00",
+    "frm2550qv2024:servicesPurchase": "0.00",
+    "frm2550qv2024:specialRateYn": "true",
+    "frm2550qv2024:specifyInternationalTreaty": "",
+    "frm2550qv2024:surcharge": "0.00",
+    "frm2550qv2024:taxPayerClassification1": "false",
+    "frm2550qv2024:taxPayerClassification2": "true",
+    "frm2550qv2024:taxPayerClassification3": "false",
+    "frm2550qv2024:taxPayerClassification4": "false",
+    "frm2550qv2024:taxpayerAddress": "123 Sample Street, Barangay Example, Quezon City",
+    "frm2550qv2024:taxpayerContactNumber": "09170000000",
+    "frm2550qv2024:taxpayerEmailAddress": "sample.taxpayer@example.com",
+    "frm2550qv2024:taxpayerName": "Sample Dummy Taxpayer",
+    "frm2550qv2024:taxpayerZip": "1100",
+    "frm2550qv2024:total43": "0.00",
+    "frm2550qv2024:totalAdjOutput": "150,000.00",
+    "frm2550qv2024:totalAllowInputTax": "48,000.00",
+    "frm2550qv2024:totalAvailInputTax": "48,000.00",
+    "frm2550qv2024:totalCurInputTax": "48,000.00",
+    "frm2550qv2024:totalCurPurchase": "400,000.00",
+    "frm2550qv2024:totalDeductions": "0.00",
+    "frm2550qv2024:totalPayable": "102,000.00",
+    "frm2550qv2024:totalSales": "1,500,000.00",
+    "frm2550qv2024:totalTaxCredits": "0.00",
+    "frm2550qv2024:transitionalInputTax": "0.00",
+    "frm2550qv2024:txtCurrentPage": "2",
+    "frm2550qv2024:txtMaxPage": "2",
+    "frm2550qv2024:txtPg2BranchCode": "00000",
+    "frm2550qv2024:txtPg2TIN1": "123",
+    "frm2550qv2024:txtPg2TIN2": "456",
+    "frm2550qv2024:txtPg2TIN3": "788",
+    "frm2550qv2024:txtRDOCode": "039",
+    "frm2550qv2024:txtTIN1": "123",
+    "frm2550qv2024:txtTIN2": "456",
+    "frm2550qv2024:txtTIN3": "788",
+    "frm2550qv2024:txtYearNo2": "2025",
+    "frm2550qv2024:vatExemptImports": "0.00",
+    "frm2550qv2024:vatPaidReturn": "0.00",
+    "frm2550qv2024:vatRefund": "0.00",
+    "frm2550qv2024:vatableSales": "1,250,000.00",
+    "frm2550qv2024:zeroRatedSales": "200,000.00",
+    "otherSpecify47B": "0.00",
+    "resultOtherCreditsNo19": "0.00",
+    "resultOtherCreditsNo42": "0.00",
+    "resultOtherCreditsNo47": "0.00",
+    "resultOtherCreditsNo56": "0.00",
+    "sched1TotalBalNext": "0.00",
+    "sched1TotalBalPrev": "0.00",
+    "sched3TotalIncome": "0.00",
+    "sched3TotalTax": "0.00",
+    "sched4AmountPaid": "0.00",
+    "txtAllowedInputTax10": "0.00",
+    "txtAllowedInputTax11": "0.00",
+    "txtAmountPaid40": "0.00",
+    "txtAmountPaid41": "0.00",
+    "txtAmountPaidSched4": "0.00",
+    "txtAmountPurchase10": "0.00",
+    "txtAmountPurchase11": "0.00",
+    "txtBalanceInputTax10": "0.00",
+    "txtBalanceInputTax11": "0.00",
+    "txtDate40": "",
+    "txtDate41": "",
+    "txtDate4To0": "",
+    "txtDate4To1": "",
+    "txtDateCovered30": "",
+    "txtDateCovered31": "",
+    "txtDateCovered3To0": "",
+    "txtDateCovered3To1": "",
+    "txtDatePurchase10": "",
+    "txtDatePurchase11": "",
+    "txtDescription10": "",
+    "txtDescription11": "",
+    "txtEmail": "",
+    "txtEnroll": "Y",
+    "txtEstimatedLife10": "0.00",
+    "txtEstimatedLife11": "0.00",
+    "txtFinalFlag": "1",
+    "txtIncomePayment30": "0.00",
+    "txtIncomePayment31": "0.00",
+    "txtInputTax10": "0.00",
+    "txtInputTax11": "0.00",
+    "txtNameOfMiller40": "",
+    "txtNameOfMiller41": "",
+    "txtNameOfTaxpayer40": "",
+    "txtNameOfTaxpayer41": "",
+    "txtNameWithHoldingAgent30": "",
+    "txtNameWithHoldingAgent31": "",
+    "txtOfficialReceiptNumber40": "0.00",
+    "txtOfficialReceiptNumber41": "0.00",
+    "txtRecognizedLife10": "0.00",
+    "txtRecognizedLife11": "0.00",
+    "txtSourceCode10": "",
+    "txtSourceCode11": "",
+    "txtTotalAmoungOfTaxWithHeld": "0.00",
+    "txtTotalAmountOfBalanceofInputTaxFromPrevious": "0.00",
+    "txtTotalAmountOfBalanceofInputTaxToBeCarried": "0.00",
+    "txtTotalAmountofIncomePayment": "0.00",
+    "txtTotalTaxWithHeld30": "0.00",
+    "txtTotalTaxWithHeld31": "0.00"
+  },
+  "receipt_page": false,
+  "test_send": false,
+  "draft": {
+    "id": null,
+    "tin": "12345678800000",
+    "taxable_year": 2025,
+    "filing_basis": "Calendar",
+    "year_end_month": 12,
+    "quarter": "First",
+    "return_period_from": {
+      "year": 2025,
+      "month": 1,
+      "day": 1
+    },
+    "return_period_to": {
+      "year": 2025,
+      "month": 3,
+      "day": 31
+    },
+    "is_amended": false,
+    "is_short_period_return": false,
+    "rdo_code": "039",
+    "taxpayer_name": "Sample Dummy Taxpayer",
+    "registered_address": "123 Sample Street, Barangay Example, Quezon City",
+    "zip_code": "1100",
+    "contact_number": "09170000000",
+    "email": "sample.taxpayer@example.com",
+    "taxpayer_classification": "Small",
+    "is_availing_tax_relief": false,
+    "tax_relief_details": "",
+    "part_ii": {
+      "item_15_net_vat_payable_or_excess": 102000.0,
+      "item_16_creditable_vat_withheld": 0.0,
+      "item_17_advance_vat_payments": 0.0,
+      "item_18_paid_on_previous_return": 0.0,
+      "item_19_description": "",
+      "item_19_other_credit_or_payment": 0.0,
+      "item_20_total_credits_or_payments": 0.0,
+      "item_21_tax_payable_or_excess_credits": 102000.0,
+      "item_22_surcharge": 0.0,
+      "item_23_interest": 0.0,
+      "item_24_compromise": 0.0,
+      "item_25_total_penalties": 0.0,
+      "item_26_total_amount_payable_or_excess": 102000.0
+    },
+    "part_iv": {
+      "item_31a_vatable_sales": 1250000.0,
+      "item_31b_output_tax": 150000.0,
+      "item_32a_zero_rated_sales": 200000.0,
+      "item_33a_exempt_sales": 50000.0,
+      "item_34a_total_sales": 1500000.0,
+      "item_34b_output_tax_due": 150000.0,
+      "item_35b_less_output_vat_uncollected": 0.0,
+      "item_36b_add_output_vat_recovered": 0.0,
+      "item_37b_adjusted_output_tax_due": 150000.0,
+      "item_38b_input_tax_carried": 0.0,
+      "item_39b_input_tax_deferred": 0.0,
+      "item_40b_transitional_input_tax": 0.0,
+      "item_41b_presumptive_input_tax": 0.0,
+      "item_42_description": "",
+      "item_42b_other_input_tax": 0.0,
+      "item_43b_total_prior_input_tax": 0.0,
+      "item_44a_domestic_purchases": 400000.0,
+      "item_44b_domestic_input_tax": 48000.0,
+      "item_45a_nonresident_services": 0.0,
+      "item_45b_nonresident_service_input_tax": 0.0,
+      "item_46a_importations": 0.0,
+      "item_46b_import_input_tax": 0.0,
+      "item_47_description": "",
+      "item_47a_other_purchases": 0.0,
+      "item_47b_other_input_tax": 0.0,
+      "item_48a_domestic_purchases_no_input_tax": 0.0,
+      "item_49a_vat_exempt_importations": 0.0,
+      "item_50a_total_current_purchases": 400000.0,
+      "item_50b_total_current_input_tax": 48000.0,
+      "item_51b_total_available_input_tax": 48000.0,
+      "item_52b_deferred_capital_goods_input_tax": 0.0,
+      "item_53b_input_tax_attributable_to_exempt_sales": 0.0,
+      "item_54b_vat_refund_or_tcc_claimed": 0.0,
+      "item_55b_input_vat_on_unpaid_payables": 0.0,
+      "item_56_description": "",
+      "item_56b_other_deduction": 0.0,
+      "item_57b_total_deductions": 0.0,
+      "item_58b_input_vat_on_settled_payables": 0.0,
+      "item_59b_adjusted_deductions": 0.0,
+      "item_60b_total_allowable_input_tax": 48000.0,
+      "item_61b_net_vat_payable_or_excess": 102000.0
+    },
+    "schedule_1": [
+      {
+        "instance_id": "row-00000000000000000001",
+        "purchase_or_import_date": null,
+        "source_code": "",
+        "description": "",
+        "purchase_or_import_amount": 0.0,
+        "input_tax": 0.0,
+        "estimated_life_months": 0,
+        "recognized_life_months": 0,
+        "allowable_input_tax_for_period": 0.0,
+        "balance_to_next_period": 0.0
+      },
+      {
+        "instance_id": "row-00000000000000000002",
+        "purchase_or_import_date": null,
+        "source_code": "",
+        "description": "",
+        "purchase_or_import_amount": 0.0,
+        "input_tax": 0.0,
+        "estimated_life_months": 0,
+        "recognized_life_months": 0,
+        "allowable_input_tax_for_period": 0.0,
+        "balance_to_next_period": 0.0
+      }
+    ],
+    "schedule_2": {
+      "input_tax_directly_attributable_to_exempt_sales": 0.0,
+      "vat_exempt_sales": 50000.0,
+      "input_tax_not_directly_attributable": 0.0,
+      "total_sales": 1500000.0,
+      "ratable_input_tax": 0.0,
+      "total_input_tax_attributable_to_exempt_sales": 0.0
+    },
+    "schedule_3": [
+      {
+        "instance_id": "row-00000000000000000003",
+        "period_from": null,
+        "period_to": null,
+        "withholding_agent_name": "",
+        "income_payment": 0.0,
+        "tax_withheld": 0.0
+      },
+      {
+        "instance_id": "row-00000000000000000004",
+        "period_from": null,
+        "period_to": null,
+        "withholding_agent_name": "",
+        "income_payment": 0.0,
+        "tax_withheld": 0.0
+      }
+    ],
+    "schedule_4": [
+      {
+        "instance_id": "row-00000000000000000005",
+        "period_from": null,
+        "period_to": null,
+        "miller_name": "",
+        "taxpayer_name": "",
+        "official_receipt_number": "0.00",
+        "amount_paid": 0.0
+      },
+      {
+        "instance_id": "row-00000000000000000006",
+        "period_from": null,
+        "period_to": null,
+        "miller_name": "",
+        "taxpayer_name": "",
+        "official_receipt_number": "0.00",
+        "amount_paid": 0.0
+      }
+    ],
+    "item_19_additional_rows": [],
+    "item_42_additional_rows": [],
+    "item_47_additional_rows": [],
+    "item_56_additional_rows": [],
+    "row_identity_state": {
+      "next_ordinal": 7
+    },
+    "raw_editor_state": {
+      "version": 1,
+      "singleton_fields": {
+        "frm2550qv2024:OptQuarter1": {
+          "state": "text",
+          "text": "true"
+        },
+        "frm2550qv2024:OptQuarter2": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:OptQuarter3": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:OptQuarter4": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:OptShortPrd1": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:OptShortPrd2": {
+          "state": "text",
+          "text": "true"
+        },
+        "frm2550qv2024:RtnPeriodFromNo4": {
+          "state": "text",
+          "text": "1/01/2025"
+        },
+        "frm2550qv2024:RtnPeriodToNo4": {
+          "state": "text",
+          "text": "3/31/2025"
+        },
+        "frm2550qv2024:addInputVat": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:addOutputVat": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:addSpecifyNo19": {
+          "state": "text",
+          "text": ""
+        },
+        "frm2550qv2024:addSpecifyNo42": {
+          "state": "text",
+          "text": ""
+        },
+        "frm2550qv2024:addSpecifyNo47": {
+          "state": "text",
+          "text": ""
+        },
+        "frm2550qv2024:addSpecifyNo56": {
+          "state": "text",
+          "text": ""
+        },
+        "frm2550qv2024:amendedReturnNo5": {
+          "state": "text",
+          "text": "true"
+        },
+        "frm2550qv2024:amendedReturnYesNo5": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:branchCode": {
+          "state": "text",
+          "text": "00000"
+        },
+        "frm2550qv2024:calendarNo1": {
+          "state": "text",
+          "text": "true"
+        },
+        "frm2550qv2024:compromise": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:domesticInputTax": {
+          "state": "text",
+          "text": "48,000.00"
+        },
+        "frm2550qv2024:domesticPurchase": {
+          "state": "text",
+          "text": "400,000.00"
+        },
+        "frm2550qv2024:domesticPurchaseNoTax": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:exemptSales": {
+          "state": "text",
+          "text": "50,000.00"
+        },
+        "frm2550qv2024:fiscalNo1": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:importInputTax": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:importPurchase": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:inputTaxCarried": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:inputVatUnpaid": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:interest": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:internationalTreatyYn": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:lessOutputVat": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:otherCreditsNo19": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:otherSpecify42": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:otherSpecify47": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:otherSpecify56": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:presumptiveInputTax": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:sched2AmountInputTax": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:sched2InputTaxDirect": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:sched2VatExemptSale": {
+          "state": "text",
+          "text": "50,000.00"
+        },
+        "frm2550qv2024:selectedMonthNo2": {
+          "state": "text",
+          "text": "12"
+        },
+        "frm2550qv2024:serviceInputTax": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:servicesPurchase": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:specialRateYn": {
+          "state": "text",
+          "text": "true"
+        },
+        "frm2550qv2024:specifyInternationalTreaty": {
+          "state": "text",
+          "text": ""
+        },
+        "frm2550qv2024:surcharge": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:taxPayerClassification1": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:taxPayerClassification2": {
+          "state": "text",
+          "text": "true"
+        },
+        "frm2550qv2024:taxPayerClassification3": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:taxPayerClassification4": {
+          "state": "text",
+          "text": "false"
+        },
+        "frm2550qv2024:taxpayerAddress": {
+          "state": "text",
+          "text": "123 Sample Street, Barangay Example, Quezon City"
+        },
+        "frm2550qv2024:taxpayerContactNumber": {
+          "state": "text",
+          "text": "09170000000"
+        },
+        "frm2550qv2024:taxpayerEmailAddress": {
+          "state": "text",
+          "text": "sample.taxpayer@example.com"
+        },
+        "frm2550qv2024:taxpayerName": {
+          "state": "text",
+          "text": "Sample Dummy Taxpayer"
+        },
+        "frm2550qv2024:taxpayerZip": {
+          "state": "text",
+          "text": "1100"
+        },
+        "frm2550qv2024:transitionalInputTax": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:txtRDOCode": {
+          "state": "text",
+          "text": "039"
+        },
+        "frm2550qv2024:txtTIN1": {
+          "state": "text",
+          "text": "123"
+        },
+        "frm2550qv2024:txtTIN2": {
+          "state": "text",
+          "text": "456"
+        },
+        "frm2550qv2024:txtTIN3": {
+          "state": "text",
+          "text": "788"
+        },
+        "frm2550qv2024:txtYearNo2": {
+          "state": "text",
+          "text": "2025"
+        },
+        "frm2550qv2024:vatExemptImports": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:vatPaidReturn": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:vatRefund": {
+          "state": "text",
+          "text": "0.00"
+        },
+        "frm2550qv2024:vatableSales": {
+          "state": "text",
+          "text": "1,250,000.00"
+        },
+        "frm2550qv2024:zeroRatedSales": {
+          "state": "text",
+          "text": "200,000.00"
+        },
+        "otherSpecify47B": {
+          "state": "text",
+          "text": "0.00"
+        }
+      },
+      "repeated_fields": {
+        "schedule-1": {
+          "row-00000000000000000001": {
+            "txtAllowedInputTax1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtAmountPurchase1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtBalanceInputTax1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtDatePurchase1": {
+              "state": "text",
+              "text": ""
+            },
+            "txtDescription1": {
+              "state": "text",
+              "text": ""
+            },
+            "txtEstimatedLife1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtInputTax1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtRecognizedLife1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtSourceCode1": {
+              "state": "text",
+              "text": ""
+            }
+          },
+          "row-00000000000000000002": {
+            "txtAllowedInputTax1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtAmountPurchase1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtBalanceInputTax1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtDatePurchase1": {
+              "state": "text",
+              "text": ""
+            },
+            "txtDescription1": {
+              "state": "text",
+              "text": ""
+            },
+            "txtEstimatedLife1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtInputTax1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtRecognizedLife1": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtSourceCode1": {
+              "state": "text",
+              "text": ""
+            }
+          }
+        },
+        "schedule-3": {
+          "row-00000000000000000003": {
+            "txtDateCovered3": {
+              "state": "text",
+              "text": ""
+            },
+            "txtDateCovered3To": {
+              "state": "text",
+              "text": ""
+            },
+            "txtIncomePayment3": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtNameWithHoldingAgent3": {
+              "state": "text",
+              "text": ""
+            },
+            "txtTotalTaxWithHeld3": {
+              "state": "text",
+              "text": "0.00"
+            }
+          },
+          "row-00000000000000000004": {
+            "txtDateCovered3": {
+              "state": "text",
+              "text": ""
+            },
+            "txtDateCovered3To": {
+              "state": "text",
+              "text": ""
+            },
+            "txtIncomePayment3": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtNameWithHoldingAgent3": {
+              "state": "text",
+              "text": ""
+            },
+            "txtTotalTaxWithHeld3": {
+              "state": "text",
+              "text": "0.00"
+            }
+          }
+        },
+        "schedule-4": {
+          "row-00000000000000000005": {
+            "txtAmountPaid4": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtDate4": {
+              "state": "text",
+              "text": ""
+            },
+            "txtDate4To": {
+              "state": "text",
+              "text": ""
+            },
+            "txtNameOfMiller4": {
+              "state": "text",
+              "text": ""
+            },
+            "txtNameOfTaxpayer4": {
+              "state": "text",
+              "text": ""
+            },
+            "txtOfficialReceiptNumber4": {
+              "state": "text",
+              "text": "0.00"
+            }
+          },
+          "row-00000000000000000006": {
+            "txtAmountPaid4": {
+              "state": "text",
+              "text": "0.00"
+            },
+            "txtDate4": {
+              "state": "text",
+              "text": ""
+            },
+            "txtDate4To": {
+              "state": "text",
+              "text": ""
+            },
+            "txtNameOfMiller4": {
+              "state": "text",
+              "text": ""
+            },
+            "txtNameOfTaxpayer4": {
+              "state": "text",
+              "text": ""
+            },
+            "txtOfficialReceiptNumber4": {
+              "state": "text",
+              "text": "0.00"
+            }
+          }
+        },
+        "item-19-additional": {},
+        "item-42-additional": {},
+        "item-47-additional": {},
+        "item-56-additional": {}
+      },
+      "malformed_fields": {}
+    },
+    "local_print_fields": {
+      "taxpayer_or_authorized_representative": "",
+      "representative_title": "",
+      "non_individual_authorized_officer": "",
+      "tax_agent_accreditation_or_roll_number": "",
+      "tax_agent_date_of_issue": "",
+      "tax_agent_date_of_expiry": "",
+      "cash_or_bank_debit_advice_amount": null,
+      "check_bank": "",
+      "check_number": "",
+      "check_date": "",
+      "check_amount": null,
+      "tax_debit_memo_number": "",
+      "tax_debit_memo_date": "",
+      "tax_debit_memo_amount": null,
+      "other_payment_description": "",
+      "other_payment_bank": "",
+      "other_payment_number": "",
+      "other_payment_date": "",
+      "other_payment_amount": null,
+      "machine_validation_or_receipt_details": ""
+    },
+    "xml_final_flag": "One",
+    "xml_contact_email": "",
+    "date_filed": {
+      "year": 2025,
+      "month": 4,
+      "day": 25
+    },
+    "preserved_unmodeled_xml_fields": {
+      "resultOtherCreditsNo19": "0.00",
+      "resultOtherCreditsNo42": "0.00",
+      "resultOtherCreditsNo47": "0.00",
+      "resultOtherCreditsNo56": "0.00"
+    },
+    "migration_review_items": [],
+    "status": "Draft",
+    "created_at": "2026-12-13T21:29:49.331178+00:00",
+    "updated_at": "2026-12-13T21:29:49.331296+00:00",
+    "submission_attempts": 0
+  },
+  "import": {
+    "importer": "official-xml importer",
+    "applied_keys": [],
+    "skipped_keys": {},
+    "refused_keys": {},
+    "normalized_enrollment_metadata": false,
+    "importer_error": null
+  }
+}
