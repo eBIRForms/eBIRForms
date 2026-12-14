@@ -254,9 +254,13 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
         )
         .into_iter()
         .map(|entry| crate::continuation::TruncatedEntry {
+            writer_key: String::new(),
             page_number: entry.page_number,
             label: entry.label,
-            full_text: entry.full_text,
+            original_text: entry.full_text.clone(),
+            rendered_text: entry.full_text,
+            kind: crate::continuation::TruncationKind::Truncated,
+            font_size_pt: 0.0,
         })
         .collect::<Vec<_>>();
         let strips = match crate::band_continuation::continuation_flow_strips_for_report(

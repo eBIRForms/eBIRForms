@@ -4008,12 +4008,20 @@ fn html_receipt_facts(receipt: &bir_sheet::ReceiptPage) -> bir_print::frozen_htm
     }
 }
 
+static NEXT_PRINT_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// The next process-wide print revision. It never resets when a preview or
+/// engine closes, so a reopen can never reuse an older revision.
+pub(crate) fn next_print_revision() -> u64 {
+    NEXT_PRINT_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The structured input of one print revision. `fields` must already be the
 /// exact print-chain map (`to_print_field_map` after print zero defaults);
 /// this constructor copies it unchanged.
 pub(crate) fn print_state_for(
     slug: &str,
-    revision: u32,
+    revision: u64,
     fields: &std::collections::BTreeMap<String, String>,
     receipt: Option<&bir_print::frozen_html::ReceiptPage>,
     test_send: bool,
@@ -4133,7 +4141,7 @@ pub(crate) fn open_print_preview(
     receipt: Option<&bir_print::frozen_html::ReceiptPage>,
     test_send: bool,
 ) -> HostResult {
-    let revision = crate::hooks::hooks().print_preview_revision(preview_key) + 1;
+    let revision = next_print_revision();
     let state = print_state_for(slug, revision, fields, receipt, test_send)
         .map_err(|error| HostError::new(error.to_string()))?;
     let render_key = state.render_key();

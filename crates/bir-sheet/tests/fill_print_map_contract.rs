@@ -83,6 +83,45 @@ fn money_join_targets_do_not_fill_twice_when_they_carry_writer_key_metadata() {
     }
 }
 
+#[test]
+fn malformed_print_dates_are_fill_errors() {
+    let data = sheet_data("1801-2018");
+    let fields = BTreeMap::from([(
+        "frm1801v2018:cashDate".to_string(),
+        "not-a-date".to_string(),
+    )]);
+    let error = bir_sheet::fill::fill(&data, &fields).expect_err("malformed date is rejected");
+    let bir_sheet::SheetDataError::Validation(message) = &error else {
+        panic!("expected a validation error, got {error:?}")
+    };
+    assert!(message.contains("frm1801v2018:cashDate"), "{message}");
+}
+
+#[test]
+fn invalid_donor_or_estate_short_date_parts_are_fill_errors() {
+    let data = sheet_data("1801-2018");
+    for (key, value) in [
+        ("frm1801v2018:txtDateMonth", "March"),
+        ("frm1801v2018:txtDateDay", "001"),
+        ("frm1801v2018:txtDateYear", "x"),
+    ] {
+        let fields = BTreeMap::from([(key.to_string(), value.to_string())]);
+        let error =
+            bir_sheet::fill::fill(&data, &fields).expect_err("invalid short-date part is rejected");
+        let bir_sheet::SheetDataError::Validation(message) = &error else {
+            panic!("expected a validation error, got {error:?}")
+        };
+        assert!(message.contains(key), "{message}");
+    }
+
+    let blank_zeroes = BTreeMap::from([
+        ("frm1801v2018:txtDateMonth".to_string(), "0".to_string()),
+        ("frm1801v2018:txtDateDay".to_string(), "00".to_string()),
+        ("frm1801v2018:txtDateYear".to_string(), "0".to_string()),
+    ]);
+    bir_sheet::fill::fill(&data, &blank_zeroes).expect("all-zero empty date parts stay blank");
+}
+
 fn strip_cell<'a>(
     sheet: &'a bir_sheet::FilledSheet,
     id: &str,
