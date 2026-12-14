@@ -439,7 +439,10 @@ fn add_target_key(map: &mut BTreeMap<String, Vec<String>>, target: &str, writer_
     }
 }
 
-fn writer_keys_by_target(data: &SheetData) -> BTreeMap<String, Vec<String>> {
+/// The writer keys joined into each sheet cell id. Direct cells normally do
+/// not need this map; checkbox, money, date and derived cells can be fillable
+/// through a join even when their own `writer_key` is blank.
+pub fn writer_keys_by_target(data: &SheetData) -> BTreeMap<String, Vec<String>> {
     let mut map = BTreeMap::new();
     for join in &data.writer_cells.joins {
         for id in &join.html_ids {
