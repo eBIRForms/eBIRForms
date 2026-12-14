@@ -44,10 +44,10 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: proof-media-1281
-          ref: c21b15ff6e2291561fb31e0f29a15395418e6da3
+          ref: 519804638366895b8fa7ec339370c8c57773838c
           fetch-depth: 0
           sparse-checkout: |
-            media/1281/blank-oracle
+            media/1281/blank-v2
             media/1281/filled-v2
           sparse-checkout-cone-mode: false
           persist-credentials: false

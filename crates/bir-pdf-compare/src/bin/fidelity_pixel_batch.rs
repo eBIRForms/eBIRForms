@@ -240,10 +240,10 @@ fn compare_all(jobs: &[Job], options: CompareOptions) -> Vec<SampleResult> {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.len() != 3 {
+    if !(3..=5).contains(&args.len()) {
         eprintln!(
-            "usage: fidelity_pixel_batch ORACLE_MEDIA_DIR NATIVE_DIR REPORT_JSON\n\
-             ORACLE_MEDIA_DIR contains blank-oracle/ and filled-v2/; NATIVE_DIR contains blank/ and filled/\n\
+            "usage: fidelity_pixel_batch ORACLE_MEDIA_DIR NATIVE_DIR REPORT_JSON [BLANK_DIR] [FILLED_DIR]\n\
+             ORACLE_MEDIA_DIR contains the oracle directories; NATIVE_DIR contains blank/ and filled/\n\
              FIDELITY_SAMPLE_WORKERS overrides the default sample parallelism of min(cpu, 16)"
         );
         std::process::exit(2);
@@ -259,9 +259,11 @@ fn main() {
 
     let mut jobs = Vec::new();
     let mut control_jobs = Vec::new();
+    let blank_oracle_name = args.get(3).map_or("blank-oracle", String::as_str);
+    let filled_oracle_name = args.get(4).map_or("filled-v2", String::as_str);
     let kinds = [
-        ("blank", "blank-oracle", "blank"),
-        ("filled", "filled-v2", "filled"),
+        ("blank", blank_oracle_name, "blank"),
+        ("filled", filled_oracle_name, "filled"),
     ];
     let mut control_counts =
         std::collections::BTreeMap::from([("blank", 0usize), ("filled", 0usize)]);

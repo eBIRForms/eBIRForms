@@ -36,13 +36,13 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def resolve_media_root(oracle_root):
+def resolve_media_root(oracle_root, blank_manifest_path):
     oracle_root = Path(oracle_root).resolve()
     direct = oracle_root
     nested = oracle_root / "media" / "1281"
-    if (direct / "blank-oracle" / "manifest.json").exists():
+    if (direct / blank_manifest_path).exists():
         return oracle_root, direct
-    if (nested / "blank-oracle" / "manifest.json").exists():
+    if (nested / blank_manifest_path).exists():
         return oracle_root, nested
     raise RuntimeError(
         f"{oracle_root} is neither a media/1281 directory nor a checkout containing one"
@@ -52,7 +52,9 @@ def resolve_media_root(oracle_root):
 def verify_oracle(oracle_root, out):
     with open(PIN_PATH, encoding="utf-8") as handle:
         pin = json.load(handle)
-    checkout, media = resolve_media_root(oracle_root)
+    checkout, media = resolve_media_root(
+        oracle_root, pin["manifests"]["blank"]["path"]
+    )
     result = {
         "pinned_commit": pin["commit"],
         "checkout": str(checkout),
@@ -115,7 +117,7 @@ def verify_oracle(oracle_root, out):
         "filled_print_inputs", len(pin["filled_print_inputs"])
     ):
         raise RuntimeError("pinned filled print-input count does not match the pin file")
-    filled_dir = media / "filled-v2"
+    filled_dir = manifests["filled"][0]
     for name, expected in pin["filled_print_inputs"].items():
         path = filled_dir / name
         actual = sha256_file(path)
@@ -130,6 +132,15 @@ def verify_oracle(oracle_root, out):
         flush=True,
     )
     return media, result
+
+
+def oracle_kind_paths(media):
+    with open(PIN_PATH, encoding="utf-8") as handle:
+        pin = json.load(handle)
+    return {
+        kind: media / Path(pin["manifests"][kind]["path"]).parent
+        for kind in ("blank", "filled")
+    }
 
 
 def load_json(path):
@@ -300,6 +311,9 @@ def main():
     out = Path(args.out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
     media, verification = verify_oracle(args.oracle_root, out)
+    oracle_paths = oracle_kind_paths(media)
+    blank_oracle = oracle_paths["blank"]
+    filled_oracle = oracle_paths["filled"]
 
     cargo = os.environ.get("CARGO", "cargo")
     cargo_statuses = {}
@@ -336,8 +350,8 @@ def main():
         [
             venv_python,
             ROOT / "scripts" / "fidelity_gate" / "test_oracle_self_compare.py",
-            media / "filled-v2",
-            media / "blank-oracle" / "manifest.json",
+            filled_oracle,
+            blank_oracle / "manifest.json",
             "--json",
             out / "oracle-self-values.json",
             "--workers",
@@ -350,10 +364,20 @@ def main():
     batch = ROOT / "target" / "release" / "fidelity_pixel_batch"
     native = out / "native"
     run([generator, "blank", native / "blank"])
-    run([generator, "filled", media / "filled-v2", native / "filled"])
+    run([generator, "filled", filled_oracle, native / "filled"])
 
     pixel_json = out / "pixel-report.json"
-    pixel_run = run([batch, media, native, pixel_json], check=False)
+    pixel_run = run(
+        [
+            batch,
+            media,
+            native,
+            pixel_json,
+            blank_oracle.name,
+            filled_oracle.name,
+        ],
+        check=False,
+    )
     cargo_statuses["pixel comparison"] = pixel_run.returncode
     pixel = load_json(pixel_json) if pixel_json.exists() else {"samples": []}
 
@@ -363,9 +387,9 @@ def main():
         [
             venv_python,
             ROOT / "scripts" / "fidelity_gate" / "compare_values.py",
-            media / "filled-v2",
+            filled_oracle,
             native / "filled",
-            media / "blank-oracle" / "manifest.json",
+            blank_oracle / "manifest.json",
             "--csv",
             values_csv,
             "--json",
@@ -383,7 +407,7 @@ def main():
         [
             venv_python,
             ROOT / "scripts" / "fidelity_gate" / "compare_blank_captions.py",
-            media / "blank-oracle",
+            blank_oracle,
             native / "blank",
             "--json",
             blank_captions_json,
