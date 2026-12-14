@@ -10,7 +10,7 @@ Prepare, validate, print and file Philippine BIR tax returns.
 
 ## Description
 
-Buwiz Forms prepares, validates, prints and files Philippine BIR returns on Windows. It covers the 43 forms of the official eBIRForms package. Work offline on your device; filing starts only when you press Queue.
+Buwiz Forms prepares, validates, prints and files Philippine BIR returns on Windows. It covers 44 BIR forms in this release. Work offline on your device; filing starts only when you press Queue.
 
 A Buwiz account signs you in with a code sent to your email; there is no password. Drafts and returns stay on your device. Tax-profile registration details sync through the account so they come back on your other devices. Synced detail fields are encrypted before they are stored on the Buwiz account server; the registered and trade names are also held with the TIN verification record. PINs, device keys, mailbox passwords and other secrets are not synced.
 

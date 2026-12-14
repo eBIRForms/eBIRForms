@@ -9,7 +9,7 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 | App name “Buwiz Forms” | `nsh/nsh.json` names the app `Buwiz Forms`; the lock screen says `Unlock Buwiz Forms`. | TRUE |
 | Search keywords exactly “BIR, eBIRForms, Philippines, tax, returns, filing, 2551Q” | `docs/stores/microsoft/listing.md` has exactly that keyword line. | TRUE |
 | Prepares, validates, prints and files Philippine BIR returns on Windows | Form, validation, print and send paths are in `crates/bir-core`, `crates/bir-print` and `crates/bir-submit`; Windows packaging is in `scripts/package_nsh_windows.ps1` and `justfile`. | TRUE for the repository; re-check the exact release artifact |
-| Covers the 43 forms of the official eBIRForms package | The form registry/assets are under `forms/` and `crates/bir-core/src/forms/`; this is package coverage, not affiliation. | TRUE |
+| Covers 44 BIR forms in this release | Merged `cf86c8c07` says every one of the 44 frozen BIR forms prints; the form registry/assets are under `forms/` and `crates/bir-core/src/forms/`. | TRUE |
 | Drafts/returns stay on the device and filing starts only at Queue | Local profile/draft rows are in `crates/bir-core`; the worker sends only after queueing and seals in `crates/bir-submit/src/client.rs`. | TRUE |
 | Email-code sign-in, no password | `crates/bir-core/src/email_sign_in.rs`. | TRUE |
 | Tax-profile registration details sync and come back on other devices | `crates/bir-core/src/account_profile_sync.rs` reads and applies account rows; complete versioned details writes/merges are the A8 protocol. | TRUE for the read side; PROTOCOL for the complete encrypted sync |
@@ -40,7 +40,8 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 
 ## Forbidden/brand wording
 
-- The listing uses “Buwiz Forms” as the app name and keeps `eBIRForms` only in the exact keyword line and package-coverage sentence.
+- The listing uses “Buwiz Forms” as the app name and keeps `eBIRForms` only in the exact keyword line.
+- The keyword line has exactly seven terms: `BIR, eBIRForms, Philippines, tax, returns, filing, 2551Q`.
 - No reviewer note says “Unlock eBIRForms” or “Skip for now”.
 
 ## Reviewer notes
@@ -52,12 +53,15 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 | “Set a PIN for this device” and “Done” | `nsh/screens/auth/SetPinPage.tsx` | TRUE |
 | “Unlock Buwiz Forms” | `nsh/screens/auth/LockPage.tsx` | TRUE |
 | “Verify this TIN”, “Use my phone”, “Choose files” | `nsh/screens/taxpayer/VerificationSection.tsx` | TRUE |
+| Windows TIN verification uses no camera; it offers Choose files or the phone link | `nsh/screens/taxpayer/VerificationSection.tsx:192-197` takes the camera path only on iOS/Android and the desktop dialog offers the hand-off/Choose files. | TRUE |
+| The practice account refuses papers and sharing | Practice verification writes are refused by `crates/bir-app-api/src/tax_profile_module.rs`; practice sharing/copy behavior is account-protocol enforcement. | TRUE for papers; PROTOCOL for sharing refusal |
 | The exact practice verification refusal “This is a practice account: Buwiz never reviews its papers.” | `crates/bir-app-api/src/tax_profile_module.rs` | TRUE |
 | The review account carries reserved test TIN rows marked “Test TIN”, and Queue practice uses one | The account protocol reserves `000-000-000` and `111-111-114` as test roots for test-labelled accounts; an active test TIN is sendable, while `account_practice` is refused first. | PROTOCOL for the test-TIN mechanism; OWNER for provisioning the review account with one |
 | After the practice refusal the return is a draft again with the server sentence | `crates/bir-core/src/background_cron.rs` practice-worker tests assert status `Draft` and the exact `account_practice` sentence. | TRUE for the app side |
 | Queue starts the real filing path but practice is refused before sealing/sending | `crates/bir-core/src/background_cron.rs` and `crates/bir-core/src/relay.rs` | TRUE for the app side; PROTOCOL for production enforcement |
 | Nothing from the practice account reaches the BIR | The refusal happens before seal/upload. | TRUE for the app side; PROTOCOL for production enforcement |
 | Fixed review email/code | Partner Center/server provisioning. | OWNER |
+| Certification/review notes are plain text and under 2,000 characters | `docs/stores/microsoft/review-notes.md` is paste-ready plain text and is guarded by `scripts/tests/test_store_texts.py`. | TRUE |
 
 ## Data-safety and age-rating consistency
 

@@ -6,14 +6,14 @@ Paste-ready and answer-sheet text for the Google Play 1.0.2 listing and review. 
 
 1. Re-check every line of this folder against the exact 1.0.2 tag after the version cut.
 2. Publish the updated privacy policy page at `https://ebirforms.buwiz.com/privacy` from `PRIVACY_POLICY.md`; this repository does not publish it.
-3. Enter the app name `Buwiz Forms`, listing text, reviewer notes, Data safety answers, content-rating answers and target-audience answers in Play Console.
+3. Enter the app name `Buwiz Forms` and icon, the original listing text, the What's New text, reviewer notes, Data safety answers, content-rating answers and target-audience answers in Play Console.
 4. Answer user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose shared profile details.
 5. Upload/release the signed bundle. This job never opens Play Console and never presses release.
 
 ## Files
 
-- `listing.md` — app name, short description and full description. It covers account sync, optional photo/PDF verification, sharing, the Buwiz confirmation address, the optional copy, and the Android no-CAMERA-permission behavior.
-- `whats-new.md` — paste-ready `What's new in this version` text within Google Play's 500-character limit.
+- `listing.md` — app name plus the original short and full descriptions. The owner's Google scope is title and icon only, so this file adds no 1.0.2 feature lines to either description.
+- `whats-new.md` — paste-ready `What's new in this version` text within Google Play's 500-character limit; this is where the 1.0.2 news goes.
 - `review-notes.md` — reviewer notes using the 1.0.2 screen names and practice-account verification behavior.
 - `data-safety.md` — Data safety answer sheet for the owner.
 - `content-rating.md` — factual IARC answer sheet, updated for limited account sharing.

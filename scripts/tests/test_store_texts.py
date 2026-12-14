@@ -27,8 +27,12 @@ class StoreTextTests(unittest.TestCase):
             self.assertIn("## App name\n\nBuwiz Forms", listing)
             self.assertNotIn("## App name\n\neBIRForms", listing)
         microsoft = text("docs/stores/microsoft/listing.md")
-        self.assertIn("BIR, eBIRForms, Philippines, tax, returns, filing, 2551Q", microsoft)
-        self.assertNotIn("1601C", microsoft.split("## Search keywords", 1)[1])
+        keywords = microsoft.split("## Search keywords (exact)", 1)[1].strip()
+        self.assertEqual(keywords.split(", "), ["BIR", "eBIRForms", "Philippines", "tax", "returns", "filing", "2551Q"])
+        self.assertIn("44 BIR forms", microsoft)
+        self.assertNotIn("1701Q", keywords)
+        self.assertNotIn("1601C", keywords)
+        self.assertNotIn("accounting", keywords)
 
     def test_store_field_lengths(self):
         apple = text("docs/stores/apple/listing.md")
@@ -61,10 +65,17 @@ class StoreTextTests(unittest.TestCase):
         self.assertNotIn("follows your edits live", ios)
 
     def test_store_texts_describe_the_102_account_features(self):
-        for store in ("apple", "google", "microsoft"):
+        google = text("docs/stores/google/listing.md")
+        google_full = google.split("## Full description", 1)[1]
+        self.assertIn("Prepare, check, print and file Philippine BIR tax returns.", google)
+        self.assertIn("eBIRForms prepares, validates, prints and files Philippine BIR returns on Android phones and tablets.", google_full)
+        for phrase in ("sync", "verification", "Sharing", "Buwiz confirmation address", "copy"):
+            self.assertNotIn(phrase, google_full, f"google listing keeps the original description: {phrase}")
+        for store in ("apple", "microsoft"):
             listing = text(f"docs/stores/{store}/listing.md")
             for phrase in ("sync", "verification", "Sharing", "Buwiz confirmation address", "copy"):
                 self.assertIn(phrase, listing, f"{store}: {phrase}")
+        for store in ("apple", "google", "microsoft"):
             notes = text(f"docs/stores/{store}/review-notes.md")
             self.assertIn("This is a practice account: Buwiz never reviews its papers.", notes)
             self.assertIn("Unlock Buwiz Forms", notes)
@@ -77,6 +88,13 @@ class StoreTextTests(unittest.TestCase):
             self.assertNotIn("Skip for now", notes)
             self.assertNotIn("Sign-in code:", notes)
             self.assertNotIn("Email:", notes)
+        microsoft_notes = text("docs/stores/microsoft/review-notes.md")
+        self.assertLessEqual(len(microsoft_notes.strip()), 2000)
+        for phrase in ("uses no camera", "Choose files", "phone link", "refuses papers and sharing"):
+            self.assertIn(phrase, microsoft_notes)
+        microsoft_data = text("docs/stores/microsoft/data-safety.md").lower()
+        for phrase in ("photos", "files and documents", "tax-profile registration details synced", "owner-approved share"):
+            self.assertIn(phrase, microsoft_data)
         plain = text("docs/stores/apple/review-notes-plain.txt")
         apple_md = text("docs/stores/apple/review-notes.md").split("## Paste-ready source", 1)[1].strip()
         self.assertEqual(apple_md, plain.strip())

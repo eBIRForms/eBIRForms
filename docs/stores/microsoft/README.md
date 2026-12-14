@@ -14,7 +14,7 @@ Paste-ready and answer-sheet text for the Microsoft Store 1.0.2 listing and revi
 
 - `listing.md` — app name, short description, full description and exact Microsoft keywords. It covers account sync, optional photo/PDF verification, sharing, the Buwiz confirmation address and the optional copy.
 - `whats-new.md` — paste-ready `What's new in this version` text within the Microsoft Store's 1,500-character limit.
-- `review-notes.md` — reviewer notes using the 1.0.2 screen names and practice-account verification behavior.
+- `review-notes.md` — plain-text reviewer notes within Partner Center's 2,000-character limit, using the 1.0.2 screen names and Windows practice-account verification/sharing behavior.
 - `data-safety.md` — data-safety answer sheet for the owner.
 - `age-rating.md` — factual age-rating answer sheet, updated for limited account sharing.
 - `claim-audit.md` — claim-by-claim TRUE / PROTOCOL / OWNER audit for the 1.0.2 claims.

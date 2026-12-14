@@ -4,26 +4,19 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 
 ## Listing
 
+The owner's Google Play scope is title and icon only. The short and full descriptions stay original; the 1.0.2 account-feature news is only in the What's New text. That is an owner scope decision, so the listing deliberately omits the sync/verification/sharing/confirmation claims audited below even where they are true.
+
 | Claim | Evidence | Verdict |
 |---|---|---|
 | App name “Buwiz Forms” | `nsh/nsh.json` names the app `Buwiz Forms`; the lock screen says `Unlock Buwiz Forms`. | TRUE |
-| Prepares, validates, prints and files Philippine BIR returns on Android | Form, validation, print and send paths are in `crates/bir-core`, `crates/bir-print` and `crates/bir-submit`; Android packaging is in `scripts/android_bundle.py` and `justfile`. | TRUE for the repository; re-check the exact release artifact |
+| Short description exactly “Prepare, check, print and file Philippine BIR tax returns.” | `docs/stores/google/listing.md`; prepare/check/print/send paths are in `crates/bir-core`, `crates/bir-print` and `crates/bir-submit`. | TRUE |
+| Prepares, validates, prints and files Philippine BIR returns on Android phones and tablets | Form, validation, print and send paths are in `crates/bir-core`, `crates/bir-print` and `crates/bir-submit`; Android packaging is in `scripts/android_bundle.py` and `justfile`. | TRUE for the repository; re-check the exact release artifact |
+| Offline-first profiles, drafts, filings, settings and app lock in the app's own storage | Local profile/draft/settings rows are in `crates/bir-core`; the Android sandboxed app storage claim is platform behavior. | TRUE for local storage; OWNER for exact store wording |
+| Preparing, checking and printing work without a connection after signing in | The print/check paths are local; the filing worker is the network path. | TRUE |
+| Queue starts filing; editing/checking/printing alone sends nothing; Buwiz checks permission and the app seals the return for the filing service | `crates/bir-core/src/background_cron.rs` and `crates/bir-submit/src/client.rs`. | TRUE |
+| Receipt tracking can read a user-chosen mailbox from the device with an app password | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
+| A device PIN protects the locked app | `nsh/screens/auth/LockPage.tsx` and the PIN code in `crates/bir-core`. | TRUE |
 | Covers the 43 forms of the official eBIRForms package | The form registry/assets are under `forms/` and `crates/bir-core/src/forms/`; this is package coverage, not affiliation. | TRUE |
-| Drafts/returns stay on the device and filing starts only at Queue | Local profile/draft rows are in `crates/bir-core`; the worker sends only after queueing and seals in `crates/bir-submit/src/client.rs`. | TRUE |
-| Email-code sign-in, no password | `crates/bir-core/src/email_sign_in.rs`. | TRUE |
-| Tax-profile registration details sync and come back on other devices | `crates/bir-core/src/account_profile_sync.rs` reads and applies account rows; complete versioned details writes/merges are the A8 protocol. | TRUE for the read side; PROTOCOL for the complete encrypted sync |
-| Synced detail fields are encrypted before storage, while registered/trade names are also held with the TIN verification record; PINs/keys/mailbox secrets are not synced | The account protocol encrypts the details object at rest as `tax-profile-details` and keeps the two names on the TIN row. It refuses fields outside the explicit registration list. | PROTOCOL |
-| Verification is optional for preparing; a TIN must be approved before filing | `nsh/screens/taxpayer/VerificationSection.tsx` says verification can be skipped for prepare/print; filing permission is account/TIN scoped. | TRUE |
-| Verification photos/papers can be taken or picked, including ID papers and a selfie | `nsh/screens/taxpayer/VerificationSection.tsx` and `crates/bir-submit/src/verification.rs`. | TRUE |
-| Papers are encrypted for storage; unsent drafts are deleted after 30 days | Verification-server protocol behavior. | PROTOCOL |
-| Sharing is owner-controlled by invite or Ask to file; view cannot send, file can send while approved | Owner actions are in `nsh/screens/home/AccessRequests.tsx`; invite/ask/grant semantics are the A4 protocol. | TRUE for visible owner actions; PROTOCOL for full enforcement |
-| The asker does not learn the owner's email; an invitee sees the inviter's email | A4 sharing protocol. | PROTOCOL |
-| A verified TIN can use its Buwiz confirmation address | `crates/bir-core/src/profile.rs` resolves `confirmation_email`; A5 assigns/carries the address. | TRUE for the app side; PROTOCOL for assignment |
-| BIR confirmations are received there, shown in the feed, matched when their ticket is known, and downloaded when opened | A5/A6 mail and feed protocol. | PROTOCOL |
-| Optional copy to the owner's own email starts after confirmation plus the 24-hour wait and can be turned off at once | #1155/A7 copy protocol. | PROTOCOL |
-| Receipt tracking can still read a user-chosen mailbox from the device | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
-| No analytics, advertising, crash reporting or usage tracking | No such sender exists in the repository; logging is local. | TRUE |
-| Android never asks for the CAMERA permission; capture is handed to the chosen camera app | `scripts/android_bundle.py` refuses `android.permission.CAMERA` and allows only the kit `PROCESS_TEXT` plus camera `IMAGE_CAPTURE` intent queries; tests are in `scripts/tests/test_android_bundle.py`. | TRUE |
 
 ## What's New text
 
