@@ -415,10 +415,13 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
     def test_final_setup_audit_checks_registration_name_and_after_uninstall(
         self,
     ) -> None:
+        self.assertIn("$name -ieq 'dev.goldcoders.bir_is1'", self.final_setup_audit)
         self.assertIn("$name -ieq 'Buwiz Forms_is1'", self.final_setup_audit)
         self.assertIn("$name -ieq 'eBIRForms_is1'", self.final_setup_audit)
+        self.assertIn("$name -ieq $Msi101ProductKey", self.final_setup_audit)
+        self.assertIn("{7D34EC81-B0C0-4538-A824-3DB2B9EA2937}", self.final_setup_audit)
         self.assertIn("$displayName -ilike 'Buwiz Forms*'", self.final_setup_audit)
-        self.assertNotIn("$displayName -ilike 'eBIRForms*'", self.final_setup_audit)
+        self.assertIn("$displayName -ilike 'eBIRForms*'", self.final_setup_audit)
         self.assertIn(
             "$remaining = Find-EbirFormsUninstallEntry",
             self.final_setup_audit,

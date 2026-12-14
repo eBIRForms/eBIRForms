@@ -22,6 +22,7 @@ class PublishTests(unittest.TestCase):
     def test_archive_names(self):
         for platform, ext in [("linux-x86_64", "tar.gz"), ("macos-aarch64", "tar.gz"), ("windows-x86_64", "zip")]:
             self.assertTrue(publisher.is_archive(f"eBIRForms-0.2.0-{platform}.{ext}", "0.2.0"))
+        self.assertTrue(publisher.is_archive("Buwiz-Forms-0.2.0-linux-x86_64.tar.gz", "0.2.0"))
         for name in ["other-0.2.0-linux-x86_64.tar.gz", "eBIRForms-Linux-x64-0.2.0.tar.gz",
                      "eBIRForms-0.1.0-linux-x86_64.tar.gz", "latest.json"]:
             self.assertFalse(publisher.is_archive(name, "0.2.0"))

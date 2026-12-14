@@ -38,12 +38,12 @@ exe=/usr/bin/ebirforms
 app=/usr/lib/ebirforms
 if [ "$KIND" = tarball ]; then
     app="$HOME/.local/share/ebirforms"
-    exe="$app/eBIRForms"
+    exe="$app/BuwizForms"
     test ! -e "$app/ebirforms-no-self-update"
 else
     test -f "$app/ebirforms-no-self-update"
     test ! -s "$app/ebirforms-no-self-update"
-    test "$(readlink -f "$exe")" = "$app/eBIRForms"
+    test "$(readlink -f "$exe")" = "$app/BuwizForms"
     test -f /usr/share/applications/dev.goldcoders.bir.desktop
     for size in 48 64 128 256 512; do
         test -f "/usr/share/icons/hicolor/${size}x${size}/apps/dev.goldcoders.bir.png"

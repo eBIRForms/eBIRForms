@@ -18,7 +18,7 @@ pub fn directory_present(dir: &Path) -> bool {
 /// directory the running executable sits in, in lookup order.
 fn candidates(executable_dir: &Path, name: &str) -> Vec<PathBuf> {
     let mut candidates = vec![
-        // `Buwiz Forms.app/Contents/MacOS/ebirforms` -> `Buwiz Forms.app/Contents/Resources/<name>`.
+        // `Buwiz Forms.app/Contents/MacOS/eBIRForms` -> `Buwiz Forms.app/Contents/Resources/<name>`.
         executable_dir.join("../Resources").join(name),
         // Windows installer/MSIX layout and the unpacked Linux tarball:
         // `<name>/` beside the executable.

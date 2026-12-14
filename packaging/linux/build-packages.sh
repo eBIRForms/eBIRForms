@@ -31,13 +31,12 @@ cd "$ROOT/nsh"
 nsh package --target linux
 name="$(python3 -c 'import json; print(json.load(open("nsh.json"))["name"])')"
 app_version="$(python3 -c 'import json; print(json.load(open("nsh.json"))["version"])')"
-payload="$stage/eBIRForms"
+payload="$stage/$name"
 cp -a ".nsh/out/$name" "$payload"
-# Keep the executable and payload root stable across the rename: they are part
-# of the installed layout, while the desktop metadata carries the display name.
+# Keep NSH's own Linux layout exactly: the payload directory is the display
+# name, the executable is its alphanumeric form, and the updater stem uses dashes.
 executable="$(printf '%s' "$name" | tr -cd 'A-Za-z0-9')"
 test -x "$payload/$executable"
-if [ "$executable" != eBIRForms ]; then mv "$payload/$executable" "$payload/eBIRForms"; fi
 test ! -e "$payload/ebirforms-no-self-update"
 # Print preview reads these beside the executable, not from NSH assets.
 cp -a "$ROOT/print-overrides" "$payload/print-overrides"
@@ -45,18 +44,17 @@ cp -a "$ROOT/print-overrides" "$payload/print-overrides"
 install -m644 "$ROOT/assets/linux/dev.goldcoders.bir.desktop" "$payload/dev.goldcoders.bir.desktop"
 python3 "$ROOT/scripts/audit_no_legacy.py" --package-root "$payload"
 base="eBIRForms-Linux-${ARCH}-${VERSION}"
-tar -czf "$OUT/$base.tar.gz" -C "$stage" eBIRForms
-updater="eBIRForms-$app_version-linux-$RPM_ARCH.tar.gz"
+tar -czf "$OUT/$base.tar.gz" -C "$stage" "$name"
 artifact_stem="$(printf '%s' "$name" | tr -c 'A-Za-z0-9' '-')"
-test -f ".nsh/out/$artifact_stem-$app_version-linux-$RPM_ARCH.tar.gz"
-# Keep the published updater archive on the compatibility name the existing
-# update feed selects, while its payload keeps the compatibility executable.
+updater="$artifact_stem-$app_version-linux-$RPM_ARCH.tar.gz"
+test -f ".nsh/out/$updater"
+# Publish the print-override payload under the updater archive's own NSH name.
 cp "$OUT/$base.tar.gz" "$OUT/$updater"
 system="$stage/system"
 mkdir -p "$system/usr/lib/ebirforms" "$system/usr/bin" "$system/usr/share/applications"
 cp -a "$payload/." "$system/usr/lib/ebirforms/"
 touch "$system/usr/lib/ebirforms/ebirforms-no-self-update"
-ln -s "/usr/lib/ebirforms/eBIRForms" "$system/usr/bin/ebirforms"
+ln -s "/usr/lib/ebirforms/$executable" "$system/usr/bin/ebirforms"
 install -m644 "$ROOT/assets/linux/dev.goldcoders.bir.desktop" "$system/usr/share/applications/"
 cp -a "$ROOT/assets/linux/icons" "$system/usr/share/"
 mkdir -p "$system/DEBIAN"

@@ -17,7 +17,7 @@
                 </Directory>
             </Directory>
             <Directory Id="ProgramMenuFolder">
-                <Component Id="ApplicationShortcut" Guid="A4DB7F4D-DD74-4126-BC79-F2438AF3EE84">
+                <Component Id="ApplicationShortcut" Guid="2AD8CA80-644D-41D3-A8F2-50EA764D7A80">
                     <Shortcut Id="ApplicationStartMenuShortcut" Name="Buwiz Forms (MSI)" Target="[INSTALLDIR]eBIRForms.exe" WorkingDirectory="INSTALLDIR" />
                     <RemoveFolder Id="RemoveEmptyUserProgramsFolder" Directory="UserProgramsFolder" On="uninstall" />
                     <RegistryValue Root="HKCU" Key="Software\GoldCoders\eBIRFormsMSI" Name="Installed" Type="integer" Value="1" KeyPath="yes" />

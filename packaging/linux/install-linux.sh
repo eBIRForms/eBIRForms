@@ -190,11 +190,11 @@ install_tarball() {
     bin_dir="$HOME/.local/bin"
     mkdir -p "$install_root" "$bin_dir"
     tar -xzf "$TEMP_DIR/$asset" -C "$install_root" --strip-components=1
-    test -x "$install_root/eBIRForms"
+    test -x "$install_root/BuwizForms"
     test ! -e "$install_root/ebirforms-no-self-update"
-    ln -sf "$install_root/eBIRForms" "$bin_dir/ebirforms"
+    ln -sf "$install_root/BuwizForms" "$bin_dir/ebirforms"
     mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps"
-    sed "s|^Exec=.*|Exec=\"$install_root/eBIRForms\"|" \
+    sed "s|^Exec=.*|Exec=\"$install_root/BuwizForms\"|" \
         "$install_root/dev.goldcoders.bir.desktop" > "$HOME/.local/share/applications/dev.goldcoders.bir.desktop"
     cp "$install_root/dev.goldcoders.bir.png" "$HOME/.local/share/icons/hicolor/512x512/apps/dev.goldcoders.bir.png"
     echo "Installed Buwiz Forms to $install_root"

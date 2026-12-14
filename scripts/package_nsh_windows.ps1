@@ -127,7 +127,9 @@ try {
         }
         $auditIss = Join-Path $scratch 'eBIRForms.iss'
         # NSH swaps everything beside the executable. Keep Inno's uninstaller one level up.
+        # The payload is staged under its compatibility name, so the generated relative icon path moves with it.
         $iss = $iss.Replace($source, 'Source: "{#StageDir}\*"').Replace('{app}', '{app}\eBIRForms-app')
+        $iss = $iss.Replace("$appName\nsh\icon.ico", '{#StageDir}\nsh\icon.ico')
         $iss += "`n[UninstallDelete]`nType: filesandordirs; Name: `"{app}\eBIRForms-app`"`n"
         Set-Content -LiteralPath $auditIss -Value $iss -Encoding utf8
         & python (Join-Path $PSScriptRoot 'audit_installer_sources.py') --installer $auditIss --stage-dir $stage

@@ -28,12 +28,12 @@ class LinuxNshInstallerTests(unittest.TestCase):
         self.archive = self.downloads / f"eBIRForms-Linux-{self.arch}-0.2.0.tar.gz"
         with tarfile.open(self.archive, "w:gz") as archive:
             for name, data, mode in (
-                ("eBIRForms", b"#!/bin/sh\nexit 0\n", 0o755),
+                ("BuwizForms", b"#!/bin/sh\nexit 0\n", 0o755),
                 ("nsh/app.json", b"{}", 0o644),
                 ("dev.goldcoders.bir.desktop", b"[Desktop Entry]\nExec=eBIRForms\n", 0o644),
                 ("dev.goldcoders.bir.png", b"fixture", 0o644),
             ):
-                info = tarfile.TarInfo(f"eBIRForms/{name}")
+                info = tarfile.TarInfo(f"Buwiz Forms/{name}")
                 info.size = len(data)
                 info.mode = mode
                 archive.addfile(info, io.BytesIO(data))
@@ -58,11 +58,11 @@ class LinuxNshInstallerTests(unittest.TestCase):
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
         app = self.home / ".local/share/ebirforms"
-        self.assertEqual((self.home / ".local/bin/ebirforms").resolve(), app / "eBIRForms")
+        self.assertEqual((self.home / ".local/bin/ebirforms").resolve(), app / "BuwizForms")
         self.assertTrue((app / "nsh/app.json").is_file())
         self.assertFalse((app / "ebirforms-no-self-update").exists())
         desktop = self.home / ".local/share/applications/dev.goldcoders.bir.desktop"
-        self.assertIn(f'Exec="{app}/eBIRForms"', desktop.read_text())
+        self.assertIn(f'Exec="{app}/BuwizForms"', desktop.read_text())
         result = self.run_installer("--uninstall", "--tarball")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(app.exists())
@@ -78,9 +78,10 @@ class LinuxNshInstallerTests(unittest.TestCase):
         self.assertIn("Comment=Prepare, validate and file Philippine BIR tax returns", curated)
         self.assertIn("Categories=Office;Finance;", curated)
         self.assertIn(replacement, build)
-        self.assertIn('payload="$stage/eBIRForms"', build)
-        self.assertIn('mv "$payload/$executable" "$payload/eBIRForms"', build)
-        self.assertIn('updater="eBIRForms-$app_version-linux-$RPM_ARCH.tar.gz"', build)
+        self.assertIn('payload="$stage/$name"', build)
+        self.assertNotIn('mv "$payload/$executable" "$payload/eBIRForms"', build)
+        self.assertIn('updater="$artifact_stem-$app_version-linux-$RPM_ARCH.tar.gz"', build)
+        self.assertIn('ln -s "/usr/lib/ebirforms/$executable" "$system/usr/bin/ebirforms"', build)
         self.assertLess(build.index(replacement), build.index(archive))
 
     def test_arch_package_version_preserves_the_release_version(self) -> None:

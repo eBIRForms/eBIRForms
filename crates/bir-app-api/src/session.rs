@@ -45,7 +45,7 @@ pub enum OpenWhy {
     Launch,
     SignIn,
     TryAgain,
-    /// The palette's "Look again for data from the first eBIRForms app" after it staged the
+    /// The palette's "Look again for data from the first Buwiz Forms app" after it staged the
     /// legacy database: unlike a plain Try again there IS new evidence on disk, so the same-owner
     /// no-op (X1) does not apply — the claim must run now, in this open, not after a relaunch.
     LookAgain,
