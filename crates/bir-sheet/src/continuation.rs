@@ -699,31 +699,35 @@ fn estimated_wrapped_lines(
 ) -> usize {
     let available = (width - horizontal_padding - 1.0).max(font_size * 0.8);
     let mut lines = 0usize;
+    let space_width = arimo_width_pt_weight(" ", font_size, weight);
     for source_line in text.lines() {
         let mut current = 0.0f64;
         let mut line_count = 1usize;
         for word in source_line.split_whitespace() {
-            let word_width = arimo_width_pt_weight(word, font_size, weight);
-            if word_width > available {
-                let extra = (word_width / available).ceil() as usize;
-                if current > 0.0 {
-                    line_count += extra;
-                    current = 0.0;
-                } else {
-                    line_count += extra - 1;
+            for (piece_index, piece) in word.split_inclusive('-').enumerate() {
+                let piece_width = arimo_width_pt_weight(piece, font_size, weight);
+                if piece_width > available {
+                    let extra = (piece_width / available).ceil() as usize;
+                    if current > 0.0 {
+                        line_count += extra;
+                        current = 0.0;
+                    } else {
+                        line_count += extra - 1;
+                    }
+                    continue;
                 }
-                continue;
-            }
-            let needed = if current > 0.0 {
-                current + arimo_width_pt_weight(" ", font_size, weight) + word_width
-            } else {
-                word_width
-            };
-            if needed > available && current > 0.0 {
-                line_count += 1;
-                current = word_width;
-            } else {
-                current = needed;
+                let leading_space = if piece_index == 0 && current > 0.0 {
+                    space_width
+                } else {
+                    0.0
+                };
+                let needed = current + leading_space + piece_width;
+                if needed > available && current > 0.0 {
+                    line_count += 1;
+                    current = piece_width;
+                } else {
+                    current = needed;
+                }
             }
         }
         lines += line_count;
@@ -731,9 +735,10 @@ fn estimated_wrapped_lines(
     lines.max(1)
 }
 
-fn longest_word_width_pt(text: &str, font_size: f64, weight: u16) -> f64 {
+fn longest_breakable_width_pt(text: &str, font_size: f64, weight: u16) -> f64 {
     text.split_whitespace()
-        .map(|word| arimo_width_pt_weight(word, font_size, weight))
+        .flat_map(|word| word.split_inclusive('-'))
+        .map(|piece| arimo_width_pt_weight(piece, font_size, weight))
         .fold(0.0, f64::max)
 }
 
@@ -762,7 +767,7 @@ fn auto_column_widths(
         .position(|column| column.subtotal.is_none());
     for (index, column) in sched.columns.iter().enumerate() {
         let mut max_content = arimo_width_pt_weight(&column.heading, font_size, 700);
-        let mut min_content = longest_word_width_pt(&column.heading, font_size, 700);
+        let mut min_content = longest_breakable_width_pt(&column.heading, font_size, 700);
         for row in rows {
             let Some(value) = row.values.get(index) else {
                 continue;
@@ -779,7 +784,7 @@ fn auto_column_widths(
             if column.is_amount {
                 min_content = min_content.max(full_width);
             } else {
-                min_content = min_content.max(longest_word_width_pt(&display, font_size, 400));
+                min_content = min_content.max(longest_breakable_width_pt(&display, font_size, 400));
             }
         }
         if include_subtotal {
@@ -790,7 +795,7 @@ fn auto_column_widths(
             } else if subtotal_label_column == Some(index) {
                 let label = "Subtotal (additional rows)";
                 max_content = max_content.max(arimo_width_pt_weight(label, font_size, 700));
-                min_content = min_content.max(longest_word_width_pt(label, font_size, 700));
+                min_content = min_content.max(longest_breakable_width_pt(label, font_size, 700));
             }
         }
         maximum.push(max_content + frame_width);
@@ -923,6 +928,31 @@ fn estimated_schedule_subtotal_height(font_size: f64) -> f64 {
     print_line_height(font_size) + 7.75
 }
 
+/// Height of one rendered chunk using the same rows and subtotal inclusion as
+/// the renderer. Pagination first uses the schedule-wide estimate above for
+/// continuity with the HTML writer, then this exact chunk estimate as a safety
+/// pass so a narrower chunk cannot wrap rows below the paper.
+fn estimated_rendered_chunk_height(
+    sched: &OverflowSchedule,
+    rows: &[OverflowRow],
+    is_last_chunk: bool,
+    slug: &str,
+) -> f64 {
+    let (widths, font_size, horizontal_padding) =
+        continuation_column_width_estimates(sched, rows, is_last_chunk, slug);
+    let mut height = estimated_schedule_overhead(sched, &widths, font_size);
+    for row in rows {
+        height += estimated_schedule_row_height(sched, row, &widths, font_size, horizontal_padding);
+    }
+    if is_last_chunk
+        && sched.has_total
+        && sched.columns.iter().any(|column| column.subtotal.is_some())
+    {
+        height += estimated_schedule_subtotal_height(font_size);
+    }
+    height
+}
+
 fn paginate_plain_pages<'a>(
     schedules: &'a [OverflowSchedule],
     truncated_entries: &'a [TruncatedEntry],
@@ -976,7 +1006,7 @@ fn paginate_plain_pages<'a>(
                 .saturating_sub(used_rows + header_cost)
                 .max(1);
             let mut end = offset;
-            let mut chunk_height = overhead;
+            let mut estimated_height = overhead;
             while end < sched.rows.len() && end - offset < avail {
                 let candidate_is_last = end + 1 == sched.rows.len();
                 let mut row_height = estimated_schedule_row_height(
@@ -992,19 +1022,18 @@ fn paginate_plain_pages<'a>(
                 {
                     row_height += estimated_schedule_subtotal_height(font_size);
                 }
-                if end > offset && used_height + chunk_height + row_height > max_rendered_height {
+                if end > offset && used_height + estimated_height + row_height > max_rendered_height {
                     break;
                 }
-                if end == offset && used_height + chunk_height + row_height > max_rendered_height {
+                if end == offset && used_height + estimated_height + row_height > max_rendered_height {
                     if current_scheds.is_empty() {
                         // One pathological row can be taller than a sheet; it cannot
                         // be split without losing the row boundary, so keep it whole.
-                        chunk_height += row_height;
                         end += 1;
                     }
                     break;
                 }
-                chunk_height += row_height;
+                estimated_height += row_height;
                 end += 1;
             }
             if end == offset {
@@ -1023,20 +1052,39 @@ fn paginate_plain_pages<'a>(
                 // force the same termination guarantee if future fitting logic
                 // reaches this branch.
                 end = offset + 1;
-                chunk_height = overhead
-                    + estimated_schedule_row_height(
+            }
+            // Re-fit the selected rows with the column widths this chunk will
+            // actually render. Automatic table columns are content-dependent:
+            // rows excluded from the chunk can widen or narrow it, changing
+            // wrapping and therefore the rendered height. Move rows forward
+            // rather than letting the rendered table cross the paper bottom.
+            let (end, chunk_height) = {
+                let mut fitted_end = end;
+                loop {
+                    let rendered_height = estimated_rendered_chunk_height(
                         sched,
-                        &sched.rows[offset],
-                        &widths,
-                        font_size,
-                        horizontal_padding,
+                        &sched.rows[offset..fitted_end],
+                        fitted_end == sched.rows.len(),
+                        slug,
                     );
-                if end == sched.rows.len()
-                    && sched.has_total
-                    && sched.columns.iter().any(|column| column.subtotal.is_some())
-                {
-                    chunk_height += estimated_schedule_subtotal_height(font_size);
+                    if fitted_end == offset + 1
+                        || used_height + rendered_height <= max_rendered_height
+                    {
+                        break (fitted_end, rendered_height);
+                    }
+                    fitted_end -= 1;
                 }
+            };
+            if used_height + chunk_height > max_rendered_height && !current_scheds.is_empty() {
+                pages.push(PlainPagePlan {
+                    schedule_chunks: current_scheds,
+                    truncated_entries: Vec::new(),
+                    truncated_is_continuation: false,
+                });
+                current_scheds = Vec::new();
+                used_rows = 0;
+                used_height = 0.0;
+                continue;
             }
             let is_last = end == sched.rows.len();
             current_scheds.push(ScheduleChunk {
@@ -3409,4 +3457,138 @@ fn first_matching_field(fields: &BTreeMap<String, String>, suffixes: &[&str]) ->
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn continuation_column(heading: &str, is_amount: bool) -> OverflowColumn {
+        OverflowColumn {
+            heading: heading.to_string(),
+            is_amount,
+            subtotal: None,
+        }
+    }
+
+    fn continuation_row(row_number: usize, values: &[&str]) -> OverflowRow {
+        OverflowRow {
+            row_number,
+            values: values.iter().map(|value| (*value).to_string()).collect(),
+            keys: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn automatic_widths_break_hyphenated_text_before_the_amount_column() {
+        let sched = OverflowSchedule {
+            heading: "Schedule 2".into(),
+            printed_capacity: 1,
+            columns: vec![
+                continuation_column("Description", false),
+                continuation_column("Legal Basis", false),
+                continuation_column("Amount", true),
+            ],
+            rows: vec![continuation_row(
+                2,
+                &[
+                    "RESEARCH-AND-DEVELOPMENT-EXPENSES-FOR-NEW-PRODUCT-LINE",
+                    "CREATE-IRR-RULE-III-SECTION-5(B)(2)-REVENUE-REGULATIONS-2024",
+                    "99,999,999.00",
+                ],
+            )],
+            has_total: false,
+        };
+
+        let widths = auto_column_widths(&sched, &sched.rows, false, "1702ex-2018", 8.6, 8.0);
+        let amount_right = ROW_NUMBER_COLUMN_PT + widths.iter().sum::<f64>();
+        assert!(
+            amount_right <= CONTINUATION_CONTENT_WIDTH_PT + 0.01,
+            "amount column ends at {amount_right}, outside {}",
+            CONTINUATION_CONTENT_WIDTH_PT
+        );
+    }
+
+    #[test]
+    fn pagination_refits_rows_with_the_chunk_column_widths() {
+        let mut rows = Vec::new();
+        for index in 0..18 {
+            let legal_basis = if index == 0 {
+                "A long legal basis reference that competes for automatic table width in the first chunk"
+            } else {
+                "RA"
+            };
+            rows.push(continuation_row(
+                index + 2,
+                &[
+                    "A moderate length deduction description that wraps when the automatic table column becomes narrower",
+                    legal_basis,
+                    "1,000.00",
+                ],
+            ));
+        }
+        rows.push(continuation_row(
+            20,
+            &[
+                "A very much longer final deduction description whose maximum intrinsic width makes the schedule-wide automatic table column much wider than the first chunk column with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition with still more automatic table width competition",
+                "1,000.00",
+            ],
+        ));
+        let sched = OverflowSchedule {
+            heading: "Schedule 2".into(),
+            printed_capacity: 1,
+            columns: vec![
+                continuation_column("Description", false),
+                continuation_column("Legal Basis", false),
+                continuation_column("Amount", true),
+            ],
+            rows,
+            has_total: false,
+        };
+        let first_rows = &sched.rows[..18];
+        let (wide_widths, font_size, horizontal_padding) =
+            continuation_column_width_estimates(&sched, &sched.rows, false, "1702ex-2018");
+        let wide_height = estimated_schedule_overhead(&sched, &wide_widths, font_size)
+            + first_rows
+                .iter()
+                .map(|row| {
+                    estimated_schedule_row_height(
+                        &sched,
+                        row,
+                        &wide_widths,
+                        font_size,
+                        horizontal_padding,
+                    )
+                })
+                .sum::<f64>();
+        let narrow_height = estimated_rendered_chunk_height(&sched, first_rows, false, "1702ex-2018");
+        assert!(
+            narrow_height > wide_height,
+            "test shape must exercise chunk-specific wrapping: narrow {narrow_height}, wide {wide_height}"
+        );
+        let max_height = (wide_height + narrow_height) / 2.0;
+
+        let schedules = [sched.clone()];
+        let pages = paginate_plain_pages(&schedules, &[], 20, max_height, "1702ex-2018");
+        assert!(!pages.is_empty());
+        assert!(
+            pages[0].schedule_chunks[0].rows.len() < 18,
+            "the first chunk must move rows forward once its own narrower columns are measured"
+        );
+        for page in &pages {
+            for chunk in &page.schedule_chunks {
+                let height = estimated_rendered_chunk_height(
+                    chunk.schedule,
+                    chunk.rows,
+                    chunk.is_last_chunk_of_schedule,
+                    "1702ex-2018",
+                );
+                assert!(
+                    height <= max_height || chunk.rows.len() == 1,
+                    "chunk of {} rows renders at {height}, above {max_height}",
+                    chunk.rows.len()
+                );
+            }
+        }
+    }
 }
