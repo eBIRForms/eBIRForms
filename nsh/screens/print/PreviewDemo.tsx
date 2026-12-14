@@ -2,9 +2,9 @@
 // preview of the demo form, with buttons that only record what they were asked (the real ones make a PDF and open
 // a panel). `open(entry, { host: { params } })`: `mode` "ok" (default), "fail" (every button fails), "cancel"
 // (Save as PDF is cancelled), "hang" (Save as PDF never answers), "no-doc" (the PageOps call fails) or
-// "fail-revision" (the first PageOps call answers and a revision fails). The recorded
-// calls are the text under the window (testID pd-log); under it, the window's PageOps questions (pd-asked), the
-// counted loads (pd-loads), and `Test: a newer document`, which brings the preview's next revision as an edit does.
+// "fail-revision" (the first PageOps call answers and a revision fails) or "print-cancel" (Print is cancelled).
+// The recorded calls are the text under the window (testID pd-log); under it, the window's PageOps questions
+// (pd-asked), the counted loads (pd-loads), and `Test: a newer document`, which brings the preview's next revision as an edit does.
 import { cleanup, host, mount, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import "../../theme/fonts";
@@ -158,6 +158,7 @@ function Demo() {
       calls.update((all) => [...all, `print ${key}`]);
       await wait(250);
       if (mode === "fail") throw new Error("No printer is available.");
+      return mode === "print-cancel" ? "cancelled" : "printed";
     },
     async savePdf(key) {
       calls.update((all) => [...all, `save ${key}`]);

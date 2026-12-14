@@ -13,9 +13,9 @@ use windows::Win32::Foundation::{HGLOBAL, HWND};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDCW, DEVMODEW, DIB_RGB_COLORS, DM_COLLATE,
     DM_COPIES, DM_ORIENTATION, DM_OUT_BUFFER, DM_PAPERLENGTH, DM_PAPERSIZE, DM_PAPERWIDTH,
-    DMCOLLATE_TRUE, DMORIENT_PORTRAIT, DMPAPER_A4, DeleteDC, GetDeviceCaps, HDC, HORZRES,
-    LOGPIXELSX, LOGPIXELSY, PHYSICALHEIGHT, PHYSICALOFFSETX, PHYSICALOFFSETY, PHYSICALWIDTH,
-    SRCCOPY, StretchDIBits, VERTRES,
+    DMCOLLATE_TRUE, DMORIENT_PORTRAIT, DMPAPER_A4, DMPAPER_FOLIO, DMPAPER_LEGAL, DMPAPER_LETTER,
+    DMPAPER_USER, DeleteDC, GetDeviceCaps, HDC, HORZRES, LOGPIXELSX, LOGPIXELSY, PHYSICALHEIGHT,
+    PHYSICALOFFSETX, PHYSICALOFFSETY, PHYSICALWIDTH, SRCCOPY, StretchDIBits, VERTRES,
 };
 use windows::Win32::Graphics::Printing::{
     ClosePrinter, DocumentPropertiesW, OpenPrinterW, PRINTER_HANDLE,
@@ -49,7 +49,7 @@ impl PrintCancel {
 }
 
 /// How a document is printed. `devmode` is normally the dialog's copy; tests leave it empty and this module asks
-/// the driver for its default DEVMODE, then applies the A4 rule to that copy.
+/// the driver for its default DEVMODE, then applies the committed sheet's page size to that copy.
 #[derive(Clone, Debug)]
 pub struct PrintSettings {
     pub job_name: String,
@@ -340,36 +340,72 @@ pub(crate) fn devmode_copy_settings(devmode: &[u8]) -> (Option<u32>, Option<bool
     (copies, collate)
 }
 
-/// Applies the app's measured page rule to a DEVMODE copy: A4 portrait. Today's WebView2 print path
-/// creates its print settings with A4 width/height and portrait orientation after the system dialog
-/// returns, so a Letter or Legal driver choice does not reach the document; native printing reproduces
-/// that behavior. The driver-private bytes after the DEVMODE header are preserved byte for byte.
-pub fn force_a4(mut devmode: Vec<u8>) -> Result<Vec<u8>, String> {
+/// The sheet page size in the DEVMODE's tenths of a millimetre.
+fn paper_tenths_mm(size_pt: [f64; 2]) -> Result<(i16, i16), String> {
+    if !size_pt.iter().all(|size| size.is_finite() && *size > 0.0) {
+        return Err("The sheet page size is invalid.".to_owned());
+    }
+    let tenths = |points: f64| (points * 25.4 * 10.0 / 72.0).round();
+    let width = tenths(size_pt[0]);
+    let length = tenths(size_pt[1]);
+    if width > f64::from(i16::MAX) || length > f64::from(i16::MAX) {
+        return Err("The sheet page size is too large for the printer settings.".to_owned());
+    }
+    Ok((width.max(1.0) as i16, length.max(1.0) as i16))
+}
+
+/// The standard paper code for a size in tenths of a millimetre, or `DMPAPER_USER` for a custom sheet.
+fn paper_code(width: i16, length: i16) -> i16 {
+    let matches =
+        |code_w: i16, code_l: i16| (width - code_w).abs() <= 1 && (length - code_l).abs() <= 1;
+    if matches(2159, 2794) {
+        DMPAPER_LETTER as i16
+    } else if matches(2159, 3556) {
+        DMPAPER_LEGAL as i16
+    } else if matches(2100, 2970) {
+        DMPAPER_A4 as i16
+    } else if matches(2159, 3302) {
+        DMPAPER_FOLIO as i16
+    } else {
+        DMPAPER_USER as i16
+    }
+}
+
+/// Applies the committed sheet's page size to a DEVMODE copy, in portrait orientation. Today's WebView2 print
+/// path creates its print settings with A4 width/height and portrait orientation after the system dialog returns;
+/// the committed sheets are A4, so native printing reproduces that measurement without hard-coding the size here.
+/// The driver-private bytes after the DEVMODE header are preserved byte for byte.
+pub fn force_page_size(mut devmode: Vec<u8>, size_pt: [f64; 2]) -> Result<Vec<u8>, String> {
     if devmode.len() < size_of::<DEVMODEW>() {
         return Err("The printer settings are incomplete.".to_owned());
     }
+    let (width, length) = paper_tenths_mm(size_pt)?;
     let ptr = devmode.as_mut_ptr() as *mut DEVMODEW;
     // SAFETY: the buffer is at least one DEVMODEW long. It is read and written as unaligned bytes because the
     // allocation is a byte vector; driver-private bytes outside the header are not touched.
     unsafe {
         let mut mode = std::ptr::read_unaligned(ptr);
         mode.Anonymous1.Anonymous1.dmOrientation = DMORIENT_PORTRAIT as i16;
-        mode.Anonymous1.Anonymous1.dmPaperSize = DMPAPER_A4 as i16;
-        mode.Anonymous1.Anonymous1.dmPaperWidth = 2100;
-        mode.Anonymous1.Anonymous1.dmPaperLength = 2970;
+        mode.Anonymous1.Anonymous1.dmPaperSize = paper_code(width, length);
+        mode.Anonymous1.Anonymous1.dmPaperWidth = width;
+        mode.Anonymous1.Anonymous1.dmPaperLength = length;
         mode.dmFields |= DM_ORIENTATION | DM_PAPERSIZE | DM_PAPERWIDTH | DM_PAPERLENGTH;
         std::ptr::write_unaligned(ptr, mode);
     }
     Ok(devmode)
 }
 
-fn settings_devmode(settings: &PrintSettings, printer: &str) -> Result<Vec<u8>, String> {
+fn settings_devmode(
+    settings: &PrintSettings,
+    printer: &str,
+    size_pt: [f64; 2],
+) -> Result<Vec<u8>, String> {
     let base = if settings.devmode.is_empty() {
         default_devmode(printer)?
     } else {
         settings.devmode.clone()
     };
-    force_a4(base)
+    force_page_size(base, size_pt)
 }
 
 /// Write one contract page through lane-C raster bands. `Placement` is at device resolution, so a band lands at
@@ -468,6 +504,21 @@ fn write_page(
     Ok(bands)
 }
 
+/// The one paper size of a print job. The committed sheets are uniform; a mixed-size job needs printer
+/// support this path does not have, so it is refused rather than silently printed on the first size.
+pub(crate) fn document_paper_size(pages: &[PageOps]) -> Result<[f64; 2], String> {
+    let Some(first) = pages.first() else {
+        return Err("There are no pages to print.".to_owned());
+    };
+    let size = first.size_pt;
+    if pages.iter().any(|page| {
+        (page.size_pt[0] - size[0]).abs() > 0.1 || (page.size_pt[1] - size[1]).abs() > 0.1
+    }) {
+        return Err("The sheet pages do not use one paper size.".to_owned());
+    }
+    Ok(size)
+}
+
 /// Prints contract `pages` on `printer`, rasterized band by band at the printer device resolution. This synchronous call is meant for a worker thread; the token in
 /// `settings.cancel` is checked before every band, and a cancellation aborts the spooler job.
 pub fn print_to(
@@ -475,10 +526,8 @@ pub fn print_to(
     settings: &PrintSettings,
     pages: &[PageOps],
 ) -> Result<PrintOutcome, String> {
-    if pages.is_empty() {
-        return Err("There are no pages to print.".to_owned());
-    }
-    let devmode = settings_devmode(settings, printer)?;
+    let paper_size = document_paper_size(pages)?;
+    let devmode = settings_devmode(settings, printer, paper_size)?;
     let dc = create_dc(printer, &devmode)?;
     let metrics = metrics(dc.0);
     let title = HSTRING::from(&settings.job_name);
@@ -1344,7 +1393,7 @@ mod tests {
     }
 
     #[test]
-    fn forcing_a4_sets_the_paper_fields_without_touching_driver_bytes() {
+    fn forcing_the_sheet_page_size_sets_the_paper_fields_without_touching_driver_bytes() {
         let mut bytes = vec![0u8; size_of::<DEVMODEW>() + 17];
         let ptr = bytes.as_mut_ptr() as *mut DEVMODEW;
         // SAFETY: the vector is one DEVMODEW plus tail bytes; the write is unaligned-safe and the tail is ours.
@@ -1355,7 +1404,7 @@ mod tests {
             std::ptr::write_unaligned(ptr, mode);
         }
         bytes[size_of::<DEVMODEW>()] = 99;
-        let forced = force_a4(bytes).unwrap();
+        let forced = force_page_size(bytes, [595.28, 841.89]).unwrap();
         // SAFETY: read the header of the byte vector without assuming alignment.
         let mode = unsafe { std::ptr::read_unaligned(forced.as_ptr() as *const DEVMODEW) };
         // SAFETY: the union field of the header bytes read above.
@@ -1365,8 +1414,32 @@ mod tests {
                 mode.Anonymous1.Anonymous1.dmOrientation,
                 DMORIENT_PORTRAIT as i16
             );
+            assert_eq!(mode.Anonymous1.Anonymous1.dmPaperWidth, 2100);
+            assert_eq!(mode.Anonymous1.Anonymous1.dmPaperLength, 2970);
         }
         assert_eq!(forced[size_of::<DEVMODEW>()], 99);
+    }
+
+    #[test]
+    fn sheet_paper_sizes_pick_standard_codes_or_a_custom_size() {
+        assert_eq!(paper_tenths_mm([612.0, 792.0]).unwrap(), (2159, 2794));
+        assert_eq!(paper_code(2159, 2794), DMPAPER_LETTER as i16);
+        assert_eq!(paper_code(2159, 3556), DMPAPER_LEGAL as i16);
+        assert_eq!(paper_code(2100, 2970), DMPAPER_A4 as i16);
+        assert_eq!(paper_code(2159, 3302), DMPAPER_FOLIO as i16);
+        assert_eq!(paper_code(2000, 2000), DMPAPER_USER as i16);
+    }
+
+    #[test]
+    fn mixed_sheet_paper_sizes_are_refused() {
+        let a4 = a4_page();
+        let mut letter = a4_page();
+        letter.size_pt = [612.0, 792.0];
+        assert_eq!(
+            document_paper_size(&[a4.clone(), a4]).unwrap(),
+            [595.28, 841.89]
+        );
+        assert!(document_paper_size(&[a4_page(), letter]).is_err());
     }
 
     #[test]

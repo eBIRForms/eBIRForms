@@ -11,9 +11,10 @@
 //! and Android's system preview are transitional platform lanes: they reconstruct the old HTML document with
 //! `legacy_html_for` only inside their cfg-gated implementations until those lanes replace it.
 //!
-//! The printed-page rule is unchanged from the WebView2 path being replaced: paper is A4 portrait, 595.28 x 841.89
-//! pt, with zero margins. A form page whose committed size is larger (the frozen BIR forms are Folio, 612 x 936 pt)
-//! is scaled down to fit, never up. One printed page is one committed sheet page.
+//! The printed-page size comes from each committed `PageOps` (A4 portrait, 595.28 x 841.89 pt for today's sheets),
+//! with zero margins. That matches the measured WebView2 path being replaced, which forced A4 portrait after the
+//! system dialog. A form page whose committed size is larger (the frozen BIR forms are Folio, 612 x 936 pt) is
+//! scaled down to fit, never up. One printed page is one committed sheet page.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -235,13 +236,13 @@ fn page_info_for_state(state: &PrintState) -> Result<PageInfo, String> {
         .ok_or_else(|| "The committed sheet has no pages.".to_owned())?;
     let zoom = bir_sheet::fit_scale(first.width, first.height)
         .map_err(|error| format!("The committed sheet did not fit its paper: {error}"))?;
-    let paper_width = pages
+    let paper_size = pages
         .first()
-        .map(|page| page.size_pt[0])
-        .unwrap_or(f64::from(PAPER_WIDTH_PT));
+        .map(|page| page.size_pt)
+        .unwrap_or([f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT)]);
     Ok(PageInfo {
-        paper: size_name(PAPER_WIDTH_PT, PAPER_HEIGHT_PT).to_owned(),
-        paper_width: (paper_width * 100.0).round() / 100.0,
+        paper: size_name(paper_size[0] as f32, paper_size[1] as f32).to_owned(),
+        paper_width: (paper_size[0] * 100.0).round() / 100.0,
         sheet: size_name(first.width as f32, first.height as f32).to_owned(),
         zoom,
         pages: pages.len() as u32,
@@ -1320,7 +1321,7 @@ fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocu
 }
 
 /// What a PDF holds (a probe for tests, and for the toolbar's "Saved" note).
-#[derive(Debug, Clone, PartialEq, JsObject)]
+#[derive(Clone, PartialEq, JsObject)]
 pub struct PdfProbe {
     /// Its pages.
     pub pages: u32,
@@ -1335,6 +1336,22 @@ pub struct PdfProbe {
     /// The text of the pages as the system reads it (macOS: PDFKit; elsewhere the fonts' ToUnicode maps), the first
     /// [`PROBE_TEXT_CHARS`] characters.
     pub text: String,
+}
+
+impl fmt::Debug for PdfProbe {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PdfProbe")
+            .field("pages", &self.pages)
+            .field("bytes", &self.bytes)
+            .field("content_bytes", &self.content_bytes)
+            .field("width_pt", &self.width_pt)
+            .field("height_pt", &self.height_pt)
+            .field(
+                "text",
+                &format_args!("<{} bytes redacted>", self.text.len()),
+            )
+            .finish()
+    }
 }
 
 /// How much of a PDF's text a probe keeps. A form's field values can come after every label of its page in the text
@@ -1564,7 +1581,8 @@ fn native_windows_pdf(input: &PrintState) -> Result<Vec<u8>, String> {
     let ops = committed_page_ops(input)?;
     let bytes = bir_sheet::pdf::write_pdf(&ops, &mut bir_sheet::pdf::Fonts::default())
         .map_err(|error| format!("The native PDF could not be written: {error}"))?;
-    engine_print::check_a4(&bytes, ops.len() as u32)?;
+    let sizes = ops.iter().map(|page| page.size_pt).collect::<Vec<_>>();
+    engine_print::check_page_sizes(&bytes, &sizes)?;
     Ok(bytes)
 }
 
@@ -1618,6 +1636,7 @@ mod engine_print {
     #[cfg(any(target_os = "linux", test))]
     use std::path::PathBuf;
 
+    #[cfg(target_os = "linux")]
     use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 
     /// The document with the print style and the form-only document title last
@@ -1678,18 +1697,20 @@ mod engine_print {
         Ok((folder, sheet))
     }
 
-    /// The PDF has one A4 page per sheet: what the printer gets and what the file holds are the same pages.
-    pub(super) fn check_a4(bytes: &[u8], sheets: u32) -> Result<(), String> {
+    /// The PDF has one page of each committed sheet size: what the printer gets and what the file holds are the
+    /// same pages.
+    pub(super) fn check_page_sizes(bytes: &[u8], expected: &[[f64; 2]]) -> Result<(), String> {
         let document =
             lopdf::Document::load_mem(bytes).map_err(|error| format!("Not a PDF: {error}"))?;
         let pages = document.get_pages();
-        if pages.len() as u32 != sheets {
+        if pages.len() != expected.len() {
             return Err(format!(
-                "A page did not come out as A4: {} pages for {sheets} sheets.",
-                pages.len()
+                "A page did not come out at its sheet size: {} pages for {} sheets.",
+                pages.len(),
+                expected.len()
             ));
         }
-        for id in pages.values() {
+        for (id, expected_size) in pages.values().zip(expected) {
             let size = document
                 .get_dictionary(*id)
                 .ok()
@@ -1705,15 +1726,22 @@ mod engine_print {
                     (at(2) - at(0), at(3) - at(1))
                 })
                 .unwrap_or((0.0, 0.0));
-            let (width, height) = (f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT));
-            if (size.0 - width).abs() > 1.5 || (size.1 - height).abs() > 1.5 {
+            if (size.0 - expected_size[0]).abs() > 1.5 || (size.1 - expected_size[1]).abs() > 1.5 {
                 return Err(format!(
-                    "A page did not come out as A4: {:.1} x {:.1} pt.",
-                    size.0, size.1
+                    "A page did not come out at its sheet size: {:.1} x {:.1} pt for {:.1} x {:.1} pt.",
+                    size.0, size.1, expected_size[0], expected_size[1]
                 ));
             }
         }
         Ok(())
+    }
+
+    /// Linux's transitional browser engine still prints the legacy HTML page rule, which is A4.
+    #[cfg(target_os = "linux")]
+    pub(super) fn check_a4(bytes: &[u8], sheets: u32) -> Result<(), String> {
+        let expected =
+            vec![[f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT)]; sheets as usize];
+        check_page_sizes(bytes, &expected)
     }
 }
 
@@ -2644,7 +2672,7 @@ impl Print {
         if !Self::current(key.clone(), request_id) {
             return Err("The preview is closed or was replaced.".to_owned());
         }
-        Self::print(key, None).await
+        Self::print(key, None).await.map(|_| ())
     }
 
     /// Whether this device previews in the system's print sheet (iOS) instead of a preview window: the host calls
@@ -2722,16 +2750,9 @@ impl Print {
     /// dialog, then prints the document by the PDF's page rule, and resolves once the job is with the printer (or the
     /// dialog was cancelled). iOS: makes the same PDF, then shows the system print sheet with its page previews, and
     /// resolves once the sheet is dismissed or finished. `anchor` is the preview element whose exact window owns a
-    /// desktop panel. Rejects with a sentence.
-    pub async fn print(key: String, anchor: Option<NodeRef>) -> Result<(), String> {
-        match print_now(key, anchor).await {
-            Ok(PrintEnd::Printed) => logged("Print", Ok(())),
-            Ok(PrintEnd::Cancelled) => {
-                tracing::info!("Print cancelled");
-                Ok(())
-            }
-            Err(error) => logged("Print", Err(error)),
-        }
+    /// desktop panel. Resolves `"printed"` or `"cancelled"`; rejects a real failure with a sentence.
+    pub async fn print(key: String, anchor: Option<NodeRef>) -> Result<String, String> {
+        print_answer(print_now(key, anchor).await).map(str::to_owned)
     }
 
     /// Saves the PDF of `key`'s document: asks where with the system save panel and resolves with the path it
@@ -3010,6 +3031,19 @@ async fn save_pdf_now(
     Ok(Some(target.display().to_string()))
 }
 
+/// The module boundary's print answer: cancellation is its own outcome, never an error and never the
+/// same answer as a spooled document.
+fn print_answer(result: Result<PrintEnd, String>) -> Result<&'static str, String> {
+    match result {
+        Ok(PrintEnd::Printed) => logged("Print", Ok("printed")),
+        Ok(PrintEnd::Cancelled) => {
+            tracing::info!("Print cancelled");
+            Ok("cancelled")
+        }
+        Err(error) => logged("Print", Err(error)),
+    }
+}
+
 /// `result` as it is, with a failure also written to the app's log file: the preview shows the person the sentence,
 /// the log keeps it for support. `what` names the button ("Print", "Save as PDF"). A cancel is no failure.
 fn logged<T>(what: &str, result: Result<T, String>) -> Result<T, String> {
@@ -3265,6 +3299,42 @@ mod tests {
             "a registered preview's artifacts are cleaned"
         );
         assert!(state.previews.is_empty());
+    }
+
+    #[test]
+    fn print_answer_keeps_cancelled_distinct_from_printed_and_error() {
+        assert_eq!(print_answer(Ok(PrintEnd::Printed)).unwrap(), "printed");
+        assert_eq!(print_answer(Ok(PrintEnd::Cancelled)).unwrap(), "cancelled");
+        assert!(print_answer(Err("spooler refused".to_owned())).is_err());
+    }
+
+    #[cfg(all(windows, target_env = "msvc"))]
+    #[test]
+    fn pdf_page_validation_uses_the_committed_page_size() {
+        let page = bir_sheet::PageOps {
+            size_pt: [612.0, 792.0],
+            ops: Vec::new(),
+        };
+        let bytes = bir_sheet::pdf::write_pdf(&[page], &mut bir_sheet::pdf::Fonts::default())
+            .expect("letter PDF");
+        engine_print::check_page_sizes(&bytes, &[[612.0, 792.0]]).expect("letter size");
+        assert!(engine_print::check_page_sizes(&bytes, &[[595.28, 841.89]]).is_err());
+    }
+
+    #[test]
+    fn pdf_probe_debug_masks_extracted_text() {
+        let probe = PdfProbe {
+            pages: 1,
+            bytes: 10,
+            content_bytes: 8,
+            width_pt: 595.28,
+            height_pt: 841.89,
+            text: "TIN 123-456-789".to_owned(),
+        };
+        let shown = format!("{probe:?}");
+        assert!(!shown.contains("123-456-789"), "{shown}");
+        assert!(shown.contains("bytes redacted"), "{shown}");
+        assert!(shown.contains("pages: 1"), "{shown}");
     }
 
     #[cfg(all(windows, target_env = "msvc"))]

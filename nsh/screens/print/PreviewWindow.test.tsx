@@ -46,6 +46,19 @@ test("desktop: a cancelled save says nothing; a failure says why, in words", asy
   await failing.waitFor("text:Could not save the PDF: the disk is full.");
 });
 
+test("desktop: a cancelled print says so without becoming an error", async () => {
+  const app = await open(DEMO, {
+    width: 940,
+    height: 900,
+    platform: "windows",
+    host: { params: { mode: "print-cancel" } },
+  });
+  await app.press("id:print-print");
+  await app.waitFor("text:Print cancelled.");
+  expect(app.texts()).toContain("calls: print 2551Q");
+  expect(app.texts()).not.toContain("No printer is available.");
+});
+
 test("desktop: a wait that never ends has a Cancel that always works and is logged", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "hang" } } });
   await app.waitFor("id:print-window");
