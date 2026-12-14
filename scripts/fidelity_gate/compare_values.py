@@ -391,9 +391,11 @@ def main():
         json.dump({"summary": summary, "reports": reports}, handle, indent=2)
 
     print(json.dumps(summary, indent=2))
-    # The value report is informational: oracle extraction ambiguity and
-    # duplicate short numeric strings must not fail the pixel gate.
-    return 0
+    # Misplacement remains informational because oracle extraction ambiguity and
+    # duplicate short numeric strings must not fail the pixel gate. A value that
+    # is absent from the native text layer is not extractable for copy or search
+    # and is fatal.
+    return 1 if summary["totals"]["missing"] else 0
 
 
 if __name__ == "__main__":
