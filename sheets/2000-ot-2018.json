@@ -67771,7 +67771,162 @@
                 ]
               }
             }
-          ]
+          ],
+          "rule6_layout": {
+            "page": 2,
+            "bands": [
+              {
+                "id": "p2b0",
+                "kind": "page_header",
+                "y0": 0.0,
+                "y1": 128.9,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b1",
+                "kind": "section_title",
+                "y0": 128.9,
+                "y1": 142.82,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b2",
+                "kind": "section_title",
+                "y0": 142.82,
+                "y1": 153.74,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b3",
+                "kind": "table_head",
+                "y0": 153.74,
+                "y1": 175.34,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b4",
+                "kind": "row_template",
+                "y0": 175.34,
+                "y1": 232.46,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b5",
+                "kind": "plain_block",
+                "y0": 232.46,
+                "y1": 249.38,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b6",
+                "kind": "table_head",
+                "y0": 249.38,
+                "y1": 290.45,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b7",
+                "kind": "row_template",
+                "y0": 290.45,
+                "y1": 361.85,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b8",
+                "kind": "total_row",
+                "y0": 361.85,
+                "y1": 379.13,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b9",
+                "kind": "plain_block",
+                "y0": 379.13,
+                "y1": 391.01,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b10",
+                "kind": "plain_block",
+                "y0": 391.01,
+                "y1": 434.45,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b11",
+                "kind": "plain_block",
+                "y0": 434.45,
+                "y1": 453.91,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b12",
+                "kind": "plain_block",
+                "y0": 453.91,
+                "y1": 472.39,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b13",
+                "kind": "plain_block",
+                "y0": 472.39,
+                "y1": 493.39,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b14",
+                "kind": "section_title",
+                "y0": 493.39,
+                "y1": 505.27,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b15",
+                "kind": "plain_block",
+                "y0": 505.27,
+                "y1": 524.71,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b16",
+                "kind": "plain_block",
+                "y0": 524.71,
+                "y1": 542.95,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b17",
+                "kind": "plain_block",
+                "y0": 542.95,
+                "y1": 561.19,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b18",
+                "kind": "plain_block",
+                "y0": 561.19,
+                "y1": 581.41,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b19",
+                "kind": "trailing_space",
+                "y0": 581.41,
+                "y1": 936.0,
+                "min_height_pt": null
+              }
+            ],
+            "rule6_fields": [
+              {
+                "writer_key": "frm2000OT:Sched2:txtOthers",
+                "cell_id": "p2c99",
+                "band_id": "p2b19",
+                "insert_after_y": 558.84,
+                "x0": 24.96,
+                "x1": 587.26
+              }
+            ]
+          }
         }
       ]
     }
