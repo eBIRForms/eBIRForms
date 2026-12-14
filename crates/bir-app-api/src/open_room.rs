@@ -141,7 +141,11 @@ fn open_path_with_recovery(
         registry.get(path).and_then(|(weak, _)| Weak::upgrade(weak))
     };
     match reuse {
-        Some(live) => Ok(live),
+        Some(live) => {
+            crate::session::hooks::at("open_room.reuse");
+            crate::session::wait_for_close_cleanup_before_room_reuse(&live);
+            Ok(live)
+        }
         None => {
             let owner_lock = bir_core::db::hold_owner_lock(path)
                 .map_err(|error| owner_lock_error(path, error))?;
