@@ -3,7 +3,7 @@
 
 The gate verifies the pinned Apple oracle checkout, generates native PDFs from
 committed sheet data, compares pixels with the pure-Rust subpixel harness, and
-adds the positioned-value report as information only.
+checks positioned values and blank caption extraction.
 """
 
 import argparse
@@ -50,13 +50,15 @@ def resolve_media_root(oracle_root):
 
 
 def verify_oracle(oracle_root, out):
-    pin = json.load(open(PIN_PATH, encoding="utf-8"))
+    with open(PIN_PATH, encoding="utf-8") as handle:
+        pin = json.load(handle)
     checkout, media = resolve_media_root(oracle_root)
     result = {
         "pinned_commit": pin["commit"],
         "checkout": str(checkout),
         "media": str(media),
         "commit_match": None,
+        "commit_pin_mode": None,
         "files_checked": 0,
     }
 
@@ -69,12 +71,14 @@ def verify_oracle(oracle_root, out):
         ).stdout.strip()
         result["checkout_commit"] = head
         result["commit_match"] = head == pin["commit"]
+        result["commit_pin_mode"] = "commit"
         if head != pin["commit"]:
             raise RuntimeError(
                 f"oracle checkout is {head}, not pinned {pin['commit']}"
             )
     else:
         result["checkout_commit"] = None
+        result["commit_pin_mode"] = "manifest-sha256"
 
     manifests = {}
     for kind in ("blank", "filled"):
@@ -86,7 +90,9 @@ def verify_oracle(oracle_root, out):
                 f"{path} SHA-256 is {actual}, expected pinned {entry['sha256']}"
             )
         result["files_checked"] += 1
-        manifests[kind] = (media / path.parent, json.load(open(path, encoding="utf-8")))
+        with open(path, encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        manifests[kind] = (media / path.parent, manifest)
 
     counts = pin.get("expected_counts", {})
     for kind in ("blank", "filled"):
@@ -131,7 +137,7 @@ def load_json(path):
         return json.load(handle)
 
 
-def write_report(out, pixel, values, verification, cargo_statuses):
+def write_report(out, pixel, values, blank_captions, verification, cargo_statuses):
     samples = pixel.get("samples", [])
     pages = [
         {**page, "stem": sample["stem"], "kind": sample["kind"]}
@@ -187,6 +193,7 @@ def write_report(out, pixel, values, verification, cargo_statuses):
             "worst_pages": worst,
         },
         "values_informational": values.get("summary") if values else None,
+        "blank_captions": blank_captions.get("summary") if blank_captions else None,
     }
     with open(out / "fidelity-gate-report.json", "w", encoding="utf-8") as handle:
         json.dump(summary, handle, indent=2)
@@ -209,11 +216,19 @@ def write_report(out, pixel, values, verification, cargo_statuses):
             f"- {kind}: samples {item['samples_pass']}/{item['samples_total']}, "
             f"pages {item['pages_pass']}/{item['pages_total']}"
         )
+    if blank_captions and blank_captions.get("summary"):
+        caption_summary = blank_captions["summary"]
+        lines.append(
+            "- blank caption extraction: "
+            f"{caption_summary['pass']}/{caption_summary['samples']} samples, "
+            f"missing tokens {caption_summary['missing_tokens']}, "
+            f"extra tokens {caption_summary['extra_tokens']}"
+        )
     if values and values.get("summary"):
         value_summary = values["summary"]
         totals = value_summary["totals"]
         lines.append(
-            "- values (informational, PyMuPDF "
+            "- values (missing fatal, misplaced informational, PyMuPDF "
             f"{value_summary.get('extractor', {}).get('pymupdf', 'unknown')}): "
             f"pass {totals['pass']}, misplaced {totals['misplaced']}, "
             f"missing {totals['missing']}, oracle-unmatched {totals['oracle_unmatched']}"
@@ -298,7 +313,7 @@ def main():
 
     run([cargo, "build", "--locked", "--release", "-p", "bir-pdf-compare", "--bins"])
 
-    # The informational extractor is pinned too: use an isolated environment
+    # The text extractor is pinned too: use an isolated environment
     # instead of whatever PyMuPDF happens to be installed on the host.
     venv = out / "venv"
     run([sys.executable, "-m", "venv", venv])
@@ -316,6 +331,8 @@ def main():
             requirements,
         ]
     )
+    run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_compare_values.py"])
+    run([sys.executable, ROOT / "scripts" / "fidelity_gate" / "test_run_fidelity_gate.py"])
 
     generator = ROOT / "target" / "release" / "fidelity_gate_harness"
     batch = ROOT / "target" / "release" / "fidelity_pixel_batch"
@@ -349,9 +366,24 @@ def main():
     cargo_statuses["value report generation"] = values_run.returncode
     values = load_json(values_json) if values_json.exists() else None
 
-    write_report(out, pixel, values, verification, cargo_statuses)
+    blank_captions_json = out / "blank-captions.json"
+    blank_captions_run = run(
+        [
+            venv_python,
+            ROOT / "scripts" / "fidelity_gate" / "compare_blank_captions.py",
+            media / "blank-oracle",
+            native / "blank",
+            "--json",
+            blank_captions_json,
+        ],
+        check=False,
+    )
+    cargo_statuses["blank caption extraction"] = blank_captions_run.returncode
+    blank_captions = load_json(blank_captions_json) if blank_captions_json.exists() else None
+
+    write_report(out, pixel, values, blank_captions, verification, cargo_statuses)
     print(f"gate report: {out / 'fidelity-gate-report.md'}")
-    if pixel_run.returncode or values_run.returncode:
+    if pixel_run.returncode or values_run.returncode or blank_captions_run.returncode:
         return 1
     return 0
 

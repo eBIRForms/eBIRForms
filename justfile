@@ -420,7 +420,8 @@ build-frozen-html-identity:
 
 # Run the Linux print-fidelity gate against the pinned Apple blank and filled-v2
 # oracle checkout. `oracle_root` may be either the proof-media checkout or its
-# media/1281 directory. The positioned-value report is informational only.
+# media/1281 directory. This recipe is Linux-only; the Windows fidelity gate
+# runs through its own harness. Missing positioned values are fatal.
 [unix]
 print-fidelity-gate out="target/print-fidelity-gate" oracle_root="proof-media-1281":
     {{PYTHON}} scripts/fidelity_gate/run_fidelity_gate.py {{quote(out)}} {{quote(oracle_root)}}

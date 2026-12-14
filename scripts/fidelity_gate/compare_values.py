@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Compare dynamic print values in oracle/native PDFs.
 
-Informational gate helper. Values are located in extracted PDF text runs,
-using visual baseline clustering and horizontal comb segmentation. The metric is
-per unique manifest value: pass when the closest same-page occurrence is within
-one point, misplaced when present elsewhere or farther away, missing when absent.
+Values are located in extracted PDF text runs, using visual baseline clustering
+and horizontal comb segmentation. The metric is per unique manifest value: pass
+when the closest same-page occurrence is within one point, misplaced when
+present elsewhere or farther away, missing when absent. Missing values are
+fatal; misplaced values remain informational because extraction ambiguity can
+move a real value across these heuristic positions.
 """
 
 import argparse
@@ -86,6 +88,7 @@ def extract_segments(pdf_path):
             if current:
                 segments.append(make_segment(current, page_index, ordinal, line_index))
                 ordinal += 1
+    doc.close()
     segments.sort(key=lambda seg: (seg["page"], seg["y"], seg["x"]))
     return segments
 
@@ -114,11 +117,63 @@ def occurrence(segment, start, length):
     }
 
 
-def boundary_start(sequence, index):
-    if index == 0:
+# Extracted PDF text often omits space glyphs and adjacent input fields can
+# therefore be concatenated in `seq`. Character classes alone cannot tell a
+# token boundary from a comb digit in these runs. Boundary checks combine the
+# value alphabet with the physical gap pattern: a same-pitch digit run is a
+# continuation, while a visibly different gap ends the token.
+def token_continuation(char, numeric_needle):
+    if numeric_needle:
+        return char.isdigit() or char in ",."
+    return char.isalnum() or char in ",."
+
+
+def char_gap(left, right):
+    return right["bbox"][0] - left["bbox"][2]
+
+
+def similar_gap(inner, boundary):
+    return abs(inner - boundary) <= max(0.75, 0.25 * max(abs(inner), abs(boundary), 1.0))
+
+
+def internally_continuous_numeric(segment, start, length, needle):
+    if not numericish(needle) or length < 3:
         return True
-    previous = sequence[index - 1]
-    return not (previous.isalnum() or previous in ",.")
+    chars = segment["chars"]
+    gaps = [
+        char_gap(chars[index], chars[index + 1])
+        for index in range(start, start + length - 1)
+    ]
+    return all(similar_gap(left, right) for left, right in zip(gaps, gaps[1:]))
+
+
+def geometric_continuation(segment, boundary_index, start, end, before):
+    chars = segment["chars"]
+    length = end - start
+    if length < 2:
+        return True
+    if before:
+        boundary_gap = char_gap(chars[boundary_index], chars[start])
+        inner_gap = char_gap(chars[start], chars[start + 1])
+    else:
+        boundary_gap = char_gap(chars[end - 1], chars[boundary_index])
+        inner_gap = char_gap(chars[end - 2], chars[end - 1])
+    return similar_gap(inner_gap, boundary_gap)
+
+
+def token_boundaries(segment, start, length, needle):
+    sequence = segment["seq"]
+    end = start + length
+    numeric_needle = numericish(needle)
+    if not internally_continuous_numeric(segment, start, length, needle):
+        return False
+    if start > 0 and token_continuation(sequence[start - 1], numeric_needle):
+        if geometric_continuation(segment, start - 1, start, end, before=True):
+            return False
+    if end < len(sequence) and token_continuation(sequence[end], numeric_needle):
+        if geometric_continuation(segment, end, start, end, before=False):
+            return False
+    return True
 
 
 def search_segments(candidates, needle):
@@ -130,8 +185,7 @@ def search_segments(candidates, needle):
             index = sequence.find(needle, start)
             if index < 0:
                 break
-            end = index + len(needle)
-            if end <= len(sequence):
+            if token_boundaries(segment, index, len(needle), needle):
                 found.append(occurrence(segment, index, len(needle)))
             start = index + 1
     return found
@@ -235,18 +289,41 @@ def choose_pair(oracle, native):
         "dx": dx,
         "dy": dy,
         "distance": distance,
-    }
+    }, right
+
+
+def occurrence_key(item):
+    return (item["page"], round(item["x"], 2), round(item["y"], 2))
 
 
 def compare_sample(job):
     stem, slug, values, oracle_pdf, native_pdf, base_pages = job
     oracle_segments = extract_segments(oracle_pdf)
     native_segments = extract_segments(native_pdf) if os.path.exists(native_pdf) else []
-    rows = []
+    entries = []
+    for index, value in enumerate(values):
+        entries.append(
+            {
+                "index": index,
+                "value": value,
+                "oracle": find_occurrences(oracle_segments, value),
+                "native": find_occurrences(native_segments, value),
+            }
+        )
+
+    rows_by_index = {}
     counts = {"pass": 0, "misplaced": 0, "missing": 0, "oracle_unmatched": 0}
-    for value in values:
-        oracle_occurrences = find_occurrences(oracle_segments, value)
-        native_occurrences = find_occurrences(native_segments, value)
+    consumed_native = set()
+    entries.sort(
+        key=lambda entry: (-len(norm(entry["value"])), len(entry["native"]), entry["index"])
+    )
+    for entry in entries:
+        value = entry["value"]
+        oracle_occurrences = entry["oracle"]
+        native_occurrences = entry["native"]
+        available_native = [
+            item for item in native_occurrences if occurrence_key(item) not in consumed_native
+        ]
         row = {
             "stem": stem,
             "slug": slug,
@@ -258,13 +335,15 @@ def compare_sample(job):
         if not oracle_occurrences:
             row["status"] = "oracle_unmatched"
             counts["oracle_unmatched"] += 1
-        elif not native_occurrences:
+        elif not available_native:
             row["status"] = "missing"
             counts["missing"] += 1
             row["oracle_page"] = oracle_occurrences[0]["page"] + 1
             row["zone"] = "strip" if oracle_occurrences[0]["page"] >= base_pages else "base"
         else:
-            row.update(choose_pair(oracle_occurrences, native_occurrences))
+            pair, native_match = choose_pair(oracle_occurrences, available_native)
+            consumed_native.add(occurrence_key(native_match))
+            row.update(pair)
             row["zone"] = "strip" if row["oracle_page"] - 1 >= base_pages else "base"
             if row["oracle_page"] == row["native_page"] and row["distance"] <= PASS_DISTANCE_PT:
                 row["status"] = "pass"
@@ -272,7 +351,8 @@ def compare_sample(job):
             else:
                 row["status"] = "misplaced"
                 counts["misplaced"] += 1
-        rows.append(row)
+        rows_by_index[entry["index"]] = row
+    rows = [rows_by_index[index] for index in range(len(values))]
     return {"stem": stem, "slug": slug, "rows": rows, "counts": counts}
 
 
@@ -297,8 +377,10 @@ def main():
     args = parser.parse_args()
 
     manifest_path = os.path.join(args.oracle_dir, "manifest.json")
-    manifest = json.load(open(manifest_path))
-    blank = json.load(open(args.blank_manifest))
+    with open(manifest_path, encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    with open(args.blank_manifest, encoding="utf-8") as handle:
+        blank = json.load(handle)
     base_pages = {entry["slug"]: entry["pages"] for entry in blank["artifacts"]}
 
     jobs = []
@@ -383,18 +465,17 @@ def main():
         "dy",
         "distance",
     ]
-    with open(args.csv, "w", newline="") as handle:
+    with open(args.csv, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
-    with open(args.json, "w") as handle:
+    with open(args.json, "w", encoding="utf-8") as handle:
         json.dump({"summary": summary, "reports": reports}, handle, indent=2)
 
     print(json.dumps(summary, indent=2))
-    # Misplacement remains informational because oracle extraction ambiguity and
-    # duplicate short numeric strings must not fail the pixel gate. A value that
-    # is absent from the native text layer is not extractable for copy or search
-    # and is fatal.
+    # Misplacement remains informational because extraction ambiguity can move a
+    # real value across these heuristic positions. A value that is absent from
+    # the native text layer is not extractable for copy or search and is fatal.
     return 1 if summary["totals"]["missing"] else 0
 
 

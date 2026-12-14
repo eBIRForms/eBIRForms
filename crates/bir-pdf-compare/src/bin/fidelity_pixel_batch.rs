@@ -259,14 +259,18 @@ fn main() {
 
     let mut jobs = Vec::new();
     let mut control_jobs = Vec::new();
-    for (kind, oracle_name, native_name) in [
+    let kinds = [
         ("blank", "blank-oracle", "blank"),
         ("filled", "filled-v2", "filled"),
-    ] {
+    ];
+    let mut control_counts =
+        std::collections::BTreeMap::from([("blank", 0usize), ("filled", 0usize)]);
+    for (kind, oracle_name, native_name) in kinds {
         let oracle_dir = oracle_media.join(oracle_name);
         let native_dir = native_root.join(native_name);
         let kind_artifacts = artifacts(&oracle_dir.join("manifest.json"));
         if let Some((reference_artifact, native_artifact)) = wrong_form_pair(&kind_artifacts) {
+            control_counts.insert(kind, control_counts[kind] + 1);
             control_jobs.push(ControlJob {
                 kind,
                 oracle_dir: oracle_dir.clone(),
@@ -303,6 +307,10 @@ fn main() {
         .flat_map(|report| report.pages.iter())
         .filter(|page| page.pass)
         .count();
+    let missing_control_kinds: Vec<_> = control_counts
+        .iter()
+        .filter_map(|(kind, count)| (*count == 0).then_some(*kind))
+        .collect();
     let output = serde_json::json!({
         "options": options,
         "samples_total": sample_count,
@@ -311,6 +319,7 @@ fn main() {
         "pages_pass": passing_pages,
         "controls_total": controls.len(),
         "controls_rejected": controls_rejected,
+        "missing_control_kinds": missing_control_kinds,
         "controls": controls,
         "samples": samples,
     });
@@ -320,7 +329,10 @@ fn main() {
         "pixel samples {passing_samples}/{sample_count} pass; pages {passing_pages}/{page_count} pass; wrong-form controls rejected {controls_rejected}/{}",
         controls.len()
     );
-    if passing_samples != sample_count || controls_rejected != controls.len() {
+    if passing_samples != sample_count
+        || controls_rejected != controls.len()
+        || !missing_control_kinds.is_empty()
+    {
         std::process::exit(1);
     }
 }

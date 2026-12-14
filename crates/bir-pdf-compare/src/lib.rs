@@ -161,17 +161,21 @@ pub fn compare_pdf_bytes(
             )?);
         }
     }
+    let reference_needs_fonts = document_has_text_operators(&reference_document);
+    let reference_fonts_embedded = fonts_embedded(&reference_document, reference_needs_fonts);
+    let native_fonts_embedded = fonts_embedded(&native_document, reference_needs_fonts)
+        && text_pages_have_font_resources(&reference_document, &native_document);
     let pass = page_count_match
         && !pages.is_empty()
         && pages.iter().all(|page| page.pass)
-        && fonts_embedded(&native_document)
+        && native_fonts_embedded
         && pages.iter().all(|page| page.a4);
     Ok(CompareReport {
         reference_pages,
         native_pages,
         page_count_match,
-        reference_fonts_embedded: fonts_embedded(&reference_document),
-        native_fonts_embedded: fonts_embedded(&native_document),
+        reference_fonts_embedded,
+        native_fonts_embedded,
         pass,
         pages,
     })
@@ -229,7 +233,67 @@ fn object_number(document: &Document, object: &Object) -> Option<f64> {
     }
 }
 
-fn fonts_embedded(document: &Document) -> bool {
+fn page_has_text_operators(document: &Document, page_id: lopdf::ObjectId) -> bool {
+    document
+        .get_page_content(page_id)
+        .map(|content| {
+            content
+                .split(|byte| {
+                    byte.is_ascii_whitespace() || matches!(byte, b'[' | b']' | b'(' | b')')
+                })
+                .any(|token| matches!(token, b"BT" | b"Tj" | b"TJ"))
+        })
+        .unwrap_or(false)
+}
+
+fn document_has_text_operators(document: &Document) -> bool {
+    document
+        .get_pages()
+        .into_iter()
+        .any(|(_, page_id)| page_has_text_operators(document, page_id))
+}
+
+fn dereference<'a>(document: &'a Document, object: &'a Object) -> &'a Object {
+    match object {
+        Object::Reference(reference) => document.get_object(*reference).unwrap_or(object),
+        object => object,
+    }
+}
+
+fn page_has_font_resource(document: &Document, page_id: lopdf::ObjectId) -> bool {
+    let Some(resources) = inherited_page_value(document, page_id, b"Resources") else {
+        return false;
+    };
+    let Ok(resources) = dereference(document, resources).as_dict() else {
+        return false;
+    };
+    let Ok(fonts) = resources.get(b"Font") else {
+        return false;
+    };
+    dereference(document, fonts)
+        .as_dict()
+        .map(|fonts| !fonts.is_empty())
+        .unwrap_or(false)
+}
+
+fn text_pages_have_font_resources(reference: &Document, native: &Document) -> bool {
+    let native_pages = native.get_pages();
+    for (page_number, reference_page_id) in reference.get_pages() {
+        if !page_has_text_operators(reference, reference_page_id) {
+            continue;
+        }
+        let Some(native_page_id) = native_pages.get(&page_number).copied() else {
+            return false;
+        };
+        if !page_has_font_resource(native, native_page_id) {
+            return false;
+        }
+    }
+    true
+}
+
+fn fonts_embedded(document: &Document, require_fonts: bool) -> bool {
+    let mut font_objects = 0usize;
     for object in document.objects.values() {
         let Object::Dictionary(dictionary) = object else {
             continue;
@@ -237,6 +301,7 @@ fn fonts_embedded(document: &Document) -> bool {
         if dictionary.get(b"Type").ok().and_then(|x| x.as_name().ok()) != Some(b"Font") {
             continue;
         }
+        font_objects += 1;
         let subtype = dictionary
             .get(b"Subtype")
             .ok()
@@ -257,9 +322,10 @@ fn fonts_embedded(document: &Document) -> bool {
             return false;
         }
     }
-    // A drawing-only fixture has no font objects to embed; embedding is
-    // vacuously satisfied. Real sheet output does carry font objects.
-    true
+    // A drawing-only fixture has no font objects to embed. When the oracle
+    // contains text, though, a zero-font native PDF has failed closed rather
+    // than vacuously passing the embedding check.
+    !require_fonts || font_objects > 0
 }
 
 fn type0_font_embedded(document: &Document, dictionary: &lopdf::Dictionary) -> bool {
@@ -419,6 +485,7 @@ fn compare_page<'a>(
         height_px as usize,
         &evaluated,
         options.metrics_workers,
+        options.max_shift_px as usize + 2,
     );
 
     let center_x = coarse_best.nx.rem_euclid(steps);
@@ -447,6 +514,7 @@ fn compare_page<'a>(
         height_px as usize,
         &evaluated,
         options.metrics_workers,
+        options.max_shift_px as usize + 2,
     );
 
     if best.over16 > options.max_over16_percent || best.mean > options.max_mean_diff {
@@ -465,6 +533,7 @@ fn compare_page<'a>(
             height_px as usize,
             &evaluated,
             options.metrics_workers,
+            options.max_shift_px as usize + 2,
         );
     }
     let over16 = best.over16;
@@ -567,6 +636,7 @@ fn best_shift(
     height: usize,
     shifts: &[(i32, i32, i32, i32, i32, i32)],
     metrics_workers: usize,
+    border: usize,
 ) -> ShiftCandidate {
     let workers = if metrics_workers == 0 {
         std::thread::available_parallelism()
@@ -584,8 +654,9 @@ fn best_shift(
                 let mut local: Option<ShiftCandidate> = None;
                 for &(nx, ny, integer_x, integer_y, phase_x, phase_y) in chunk {
                     let native = &phase_lumas[&(phase_x, phase_y)];
-                    let (over16, mean) =
-                        metrics_shifted(reference, native, width, height, integer_x, integer_y);
+                    let (over16, mean) = metrics_shifted(
+                        reference, native, width, height, integer_x, integer_y, border,
+                    );
                     let candidate = ShiftCandidate {
                         over16,
                         mean,
@@ -621,12 +692,13 @@ fn metrics_shifted(
     height: usize,
     dx: i32,
     dy: i32,
+    border: usize,
 ) -> (f64, f64) {
     debug_assert_eq!(reference.len(), native.len());
     debug_assert_eq!(reference.len(), width * height);
     let copy_width = width.saturating_sub(dx.unsigned_abs() as usize);
     let copy_height = height.saturating_sub(dy.unsigned_abs() as usize);
-    if copy_width == 0 || copy_height == 0 {
+    if copy_width <= border * 2 || copy_height <= border * 2 {
         return (100.0, 255.0);
     }
     let reference_x = dx.max(0) as usize;
@@ -635,11 +707,13 @@ fn metrics_shifted(
     let native_y = (-dy).max(0) as usize;
     let mut over16 = 0usize;
     let mut sum = 0u64;
-    for row in 0..copy_height {
-        let reference_start = (reference_y + row) * width + reference_x;
-        let native_start = (native_y + row) * width + native_x;
-        let reference_row = &reference[reference_start..reference_start + copy_width];
-        let native_row = &native[native_start..native_start + copy_width];
+    let inner_width = copy_width - border * 2;
+    let inner_height = copy_height - border * 2;
+    for row in border..copy_height - border {
+        let reference_start = (reference_y + row) * width + reference_x + border;
+        let native_start = (native_y + row) * width + native_x + border;
+        let reference_row = &reference[reference_start..reference_start + inner_width];
+        let native_row = &native[native_start..native_start + inner_width];
         let mut row_over16 = 0u32;
         let mut row_sum = 0u32;
         for (&left, &right) in reference_row.iter().zip(native_row) {
@@ -650,7 +724,7 @@ fn metrics_shifted(
         over16 += row_over16 as usize;
         sum += u64::from(row_sum);
     }
-    let count = reference.len() as f64;
+    let count = (inner_width * inner_height) as f64;
     (over16 as f64 * 100.0 / count, sum as f64 / count)
 }
 #[cfg(test)]
@@ -666,6 +740,33 @@ mod tests {
             "matrix": IDENTITY_MATRIX,
         }))
         .unwrap()
+    }
+
+    fn text_op() -> Op {
+        serde_json::from_value(serde_json::json!({
+            "type": "text",
+            "face": "Arimo",
+            "size": 10.0,
+            "weight": 400,
+            "italic": false,
+            "x": 20.0,
+            "box_x": 20.0,
+            "box_y": 40.0,
+            "anchor_y": 50.0,
+            "anchor": "baseline",
+            "pivot": [0.0, 0.0],
+            "w": 200.0,
+            "h": 20.0,
+            "align": "left",
+            "matrix": IDENTITY_MATRIX,
+            "spacing": {"letter": 0.0, "word": 0.0},
+            "line_height": 12.0,
+            "wrap": false,
+            "clip": true,
+            "colour": "#000000",
+            "text": "CAPTION"
+        }))
+        .expect("text op")
     }
 
     fn fast_options() -> CompareOptions {
@@ -701,6 +802,40 @@ mod tests {
         let negative = compare_pdf_bytes(&reference, &different, fast_options()).unwrap();
         assert!(!negative.pass, "{negative:?}");
         assert!(negative.pages[0].over16_percent > 1.0);
+    }
+
+    #[test]
+    fn metrics_exclude_the_comparison_border() {
+        let width = 20;
+        let height = 10;
+        let border = 2;
+        let reference = vec![0u8; width * height];
+        let mut native = vec![0u8; width * height];
+        native[0] = 255;
+        let (over16, mean) = metrics_shifted(&reference, &native, width, height, 0, 0, border);
+        assert_eq!((over16, mean), (0.0, 0.0));
+
+        native[border * width + border] = 255;
+        let (over16, mean) = metrics_shifted(&reference, &native, width, height, 0, 0, border);
+        let page_pixels = ((width - border * 2) * (height - border * 2)) as f64;
+        assert_eq!(over16, 100.0 / page_pixels);
+        assert_eq!(mean, 255.0 / page_pixels);
+    }
+
+    #[test]
+    fn a_text_oracle_requires_font_objects_in_the_native_pdf() {
+        let reference = pdf(vec![text_op()]);
+        assert!(document_has_text_operators(
+            &Document::load_mem(&reference).expect("reference parses")
+        ));
+        let drawing_only = pdf(vec![rect(100.0)]);
+        let report = compare_pdf_bytes(&reference, &drawing_only, fast_options()).unwrap();
+        assert!(!report.native_fonts_embedded, "{report:?}");
+        assert!(!report.pass, "{report:?}");
+
+        let with_text = reference.clone();
+        let report = compare_pdf_bytes(&reference, &with_text, fast_options()).unwrap();
+        assert!(report.native_fonts_embedded, "{report:?}");
     }
 
     #[test]
