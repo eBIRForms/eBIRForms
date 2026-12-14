@@ -955,6 +955,7 @@ fn input_text_data(
         line_height: style.line_height,
         wrap: style.wrap,
         clip: true,
+        font_fallback: false,
     }
 }
 
@@ -1493,6 +1494,7 @@ fn identity_caption(id: String, value: String, x: f64, y: f64, w: f64) -> TextDa
         line_height,
         wrap: false,
         clip: false,
+        font_fallback: false,
     }
 }
 

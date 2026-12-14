@@ -9,7 +9,7 @@
       "flow": false,
       "width": 595.28,
       "height": 841.89,
-      "content_bottom": 831.9016,
+      "content_bottom": 831.6516,
       "pages": [
         {
           "width": 612.0,
@@ -19,8 +19,8 @@
             0.0,
             0.0,
             0.8781,
-            28.9452,
-            10.0
+            29.25,
+            9.75
           ],
           "rules": [
             {
@@ -58445,7 +58445,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 19.2673046875,
+              "anchor_y": 18.75,
               "pivot": [
                 0.0,
                 7.48
@@ -58478,7 +58478,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 23.0173046875,
+              "anchor_y": 22.5,
               "pivot": [
                 0.0,
                 7.48
@@ -58511,7 +58511,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 24.5173046875,
+              "anchor_y": 24.0,
               "pivot": [
                 0.0,
                 7.48
@@ -58544,7 +58544,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 29.0173046875,
+              "anchor_y": 28.5,
               "pivot": [
                 0.0,
                 7.48
@@ -58577,7 +58577,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 32.7673046875,
+              "anchor_y": 32.25,
               "pivot": [
                 0.0,
                 7.48
@@ -58610,7 +58610,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 33.5173046875,
+              "anchor_y": 33.0,
               "pivot": [
                 0.0,
                 7.48
@@ -58643,7 +58643,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 38.0173046875,
+              "anchor_y": 37.5,
               "pivot": [
                 0.0,
                 7.48
@@ -58676,7 +58676,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 51.6351171875,
+              "anchor_y": 51.0,
               "pivot": [
                 0.0,
                 8.015
@@ -58709,7 +58709,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 68.9503125,
+              "anchor_y": 68.25,
               "pivot": [
                 0.0,
                 21.63
@@ -58742,7 +58742,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 72.1174609375,
+              "anchor_y": 71.25,
               "pivot": [
                 0.0,
                 17.92
@@ -58775,7 +58775,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 81.287890625,
+              "anchor_y": 81.0,
               "pivot": [
                 0.0,
                 6.125
@@ -58808,7 +58808,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 83.3358984375,
+              "anchor_y": 83.25,
               "pivot": [
                 0.0,
                 6.84
@@ -58841,7 +58841,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 89.537890625,
+              "anchor_y": 89.25,
               "pivot": [
                 0.0,
                 6.125
@@ -58874,7 +58874,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 92.0173046875,
+              "anchor_y": 91.5,
               "pivot": [
                 0.0,
                 7.48
@@ -58907,7 +58907,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 94.2673046875,
+              "anchor_y": 93.75,
               "pivot": [
                 0.0,
                 7.48
@@ -58940,7 +58940,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 105.9537109375,
+              "anchor_y": 105.75,
               "pivot": [
                 0.0,
                 7.75
@@ -58973,7 +58973,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 105.9537109375,
+              "anchor_y": 105.75,
               "pivot": [
                 0.0,
                 7.75
@@ -59006,7 +59006,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 105.9537109375,
+              "anchor_y": 105.75,
               "pivot": [
                 0.0,
                 7.75
@@ -59039,7 +59039,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 105.9537109375,
+              "anchor_y": 105.75,
               "pivot": [
                 0.0,
                 7.75
@@ -59072,7 +59072,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 106.5858984375,
+              "anchor_y": 106.5,
               "pivot": [
                 0.0,
                 6.84
@@ -59105,7 +59105,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 106.5858984375,
+              "anchor_y": 106.5,
               "pivot": [
                 0.0,
                 6.84
@@ -59138,7 +59138,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 110.4537109375,
+              "anchor_y": 110.25,
               "pivot": [
                 0.0,
                 7.75
@@ -59171,7 +59171,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 110.4537109375,
+              "anchor_y": 110.25,
               "pivot": [
                 0.0,
                 7.75
@@ -59204,7 +59204,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 110.8851171875,
+              "anchor_y": 110.25,
               "pivot": [
                 0.0,
                 8.015
@@ -59237,7 +59237,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 115.7037109375,
+              "anchor_y": 115.5,
               "pivot": [
                 0.0,
                 7.75
@@ -59270,7 +59270,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 115.7037109375,
+              "anchor_y": 115.5,
               "pivot": [
                 0.0,
                 7.75
@@ -59303,7 +59303,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 114.601484375,
+              "anchor_y": 114.0,
               "pivot": [
                 0.0,
                 5.855
@@ -59336,7 +59336,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 115.351484375,
+              "anchor_y": 114.75,
               "pivot": [
                 0.0,
                 5.855
@@ -59369,7 +59369,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 128.5715234375,
+              "anchor_y": 128.25,
               "pivot": [
                 0.0,
                 8.285
@@ -59402,7 +59402,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 144.35015625,
+              "anchor_y": 144.0,
               "pivot": [
                 0.0,
                 10.815
@@ -59435,7 +59435,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 144.35015625,
+              "anchor_y": 144.0,
               "pivot": [
                 0.0,
                 10.815
@@ -59468,7 +59468,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 144.35015625,
+              "anchor_y": 144.0,
               "pivot": [
                 0.0,
                 10.815
@@ -59501,7 +59501,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 143.1351171875,
+              "anchor_y": 142.5,
               "pivot": [
                 0.0,
                 8.015
@@ -59534,7 +59534,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 143.1351171875,
+              "anchor_y": 142.5,
               "pivot": [
                 0.0,
                 8.015
@@ -59567,7 +59567,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 143.1351171875,
+              "anchor_y": 142.5,
               "pivot": [
                 0.0,
                 8.015
@@ -59600,7 +59600,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 143.1351171875,
+              "anchor_y": 142.5,
               "pivot": [
                 0.0,
                 8.015
@@ -59633,7 +59633,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 143.0123046875,
+              "anchor_y": 142.5,
               "pivot": [
                 0.0,
                 7.475
@@ -59666,7 +59666,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 157.3851171875,
+              "anchor_y": 156.75,
               "pivot": [
                 0.0,
                 8.015
@@ -59699,7 +59699,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 157.3851171875,
+              "anchor_y": 156.75,
               "pivot": [
                 0.0,
                 8.015
@@ -59732,7 +59732,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 157.037890625,
+              "anchor_y": 156.75,
               "pivot": [
                 0.0,
                 6.125
@@ -59765,7 +59765,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 183.7751171875,
+              "anchor_y": 183.0,
               "pivot": [
                 0.0,
                 8.155
@@ -59798,7 +59798,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 183.6351171875,
+              "anchor_y": 183.0,
               "pivot": [
                 0.0,
                 8.015
@@ -59831,7 +59831,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 183.920078125,
+              "anchor_y": 183.0,
               "pivot": [
                 0.0,
                 5.215
@@ -59864,7 +59864,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 212.8851171875,
+              "anchor_y": 212.25,
               "pivot": [
                 0.0,
                 8.015
@@ -59897,7 +59897,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 212.8851171875,
+              "anchor_y": 212.25,
               "pivot": [
                 0.0,
                 8.015
@@ -59930,7 +59930,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 226.3851171875,
+              "anchor_y": 225.75,
               "pivot": [
                 0.0,
                 8.015
@@ -59963,7 +59963,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 226.3851171875,
+              "anchor_y": 225.75,
               "pivot": [
                 0.0,
                 8.015
@@ -59996,7 +59996,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 226.5758984375,
+              "anchor_y": 226.5,
               "pivot": [
                 0.0,
                 6.83
@@ -60029,7 +60029,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 256.3851171875,
+              "anchor_y": 255.75,
               "pivot": [
                 0.0,
                 8.015
@@ -60062,7 +60062,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 256.3851171875,
+              "anchor_y": 255.75,
               "pivot": [
                 0.0,
                 8.015
@@ -60095,7 +60095,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 255.5173046875,
+              "anchor_y": 255.0,
               "pivot": [
                 0.0,
                 7.48
@@ -60128,7 +60128,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 255.5173046875,
+              "anchor_y": 255.0,
               "pivot": [
                 0.0,
                 7.48
@@ -60161,7 +60161,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 269.8851171875,
+              "anchor_y": 269.25,
               "pivot": [
                 0.0,
                 8.015
@@ -60194,7 +60194,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 269.8851171875,
+              "anchor_y": 269.25,
               "pivot": [
                 0.0,
                 8.015
@@ -60227,7 +60227,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 269.8851171875,
+              "anchor_y": 269.25,
               "pivot": [
                 0.0,
                 8.015
@@ -60260,7 +60260,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 269.8851171875,
+              "anchor_y": 269.25,
               "pivot": [
                 0.0,
                 8.015
@@ -60293,7 +60293,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 296.8851171875,
+              "anchor_y": 296.25,
               "pivot": [
                 0.0,
                 8.015
@@ -60326,7 +60326,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 297.287890625,
+              "anchor_y": 297.0,
               "pivot": [
                 0.0,
                 6.125
@@ -60359,7 +60359,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 300.6351171875,
+              "anchor_y": 300.0,
               "pivot": [
                 0.0,
                 8.015
@@ -60392,7 +60392,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 300.6351171875,
+              "anchor_y": 300.0,
               "pivot": [
                 0.0,
                 8.015
@@ -60425,7 +60425,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 305.10148437500004,
+              "anchor_y": 304.5,
               "pivot": [
                 0.0,
                 5.855
@@ -60458,7 +60458,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 315.6351171875,
+              "anchor_y": 315.0,
               "pivot": [
                 0.0,
                 8.015
@@ -60491,7 +60491,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 326.1351171875,
+              "anchor_y": 325.5,
               "pivot": [
                 0.0,
                 8.015
@@ -60524,7 +60524,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 337.3851171875,
+              "anchor_y": 336.75,
               "pivot": [
                 0.0,
                 8.015
@@ -60557,7 +60557,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 347.8851171875,
+              "anchor_y": 347.25,
               "pivot": [
                 0.0,
                 8.015
@@ -60590,7 +60590,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 359.1351171875,
+              "anchor_y": 358.5,
               "pivot": [
                 0.0,
                 8.015
@@ -60623,7 +60623,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 369.6351171875,
+              "anchor_y": 369.0,
               "pivot": [
                 0.0,
                 8.015
@@ -60656,7 +60656,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 369.6351171875,
+              "anchor_y": 369.0,
               "pivot": [
                 0.0,
                 8.015
@@ -60689,7 +60689,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 369.6351171875,
+              "anchor_y": 369.0,
               "pivot": [
                 0.0,
                 8.015
@@ -60722,7 +60722,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 369.51730468750003,
+              "anchor_y": 369.0,
               "pivot": [
                 0.0,
                 7.48
@@ -60755,7 +60755,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 374.1351171875,
+              "anchor_y": 373.5,
               "pivot": [
                 0.0,
                 8.015
@@ -60788,7 +60788,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 374.1351171875,
+              "anchor_y": 373.5,
               "pivot": [
                 0.0,
                 8.015
@@ -60821,7 +60821,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 378.292890625,
+              "anchor_y": 378.0,
               "pivot": [
                 0.0,
                 6.13
@@ -60854,7 +60854,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 378.292890625,
+              "anchor_y": 378.0,
               "pivot": [
                 0.0,
                 6.13
@@ -60887,7 +60887,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 392.57152343750005,
+              "anchor_y": 392.25,
               "pivot": [
                 0.0,
                 8.285
@@ -60920,7 +60920,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 408.7923828125,
+              "anchor_y": 408.75,
               "pivot": [
                 0.0,
                 12.8
@@ -60937,7 +60937,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t81",
@@ -60953,7 +60954,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 407.1351171875,
+              "anchor_y": 406.5,
               "pivot": [
                 0.0,
                 8.015
@@ -60986,7 +60987,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 407.1351171875,
+              "anchor_y": 406.5,
               "pivot": [
                 0.0,
                 8.015
@@ -61019,7 +61020,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 407.3258984375,
+              "anchor_y": 407.25,
               "pivot": [
                 0.0,
                 6.83
@@ -61052,7 +61053,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 423.35015625,
+              "anchor_y": 423.0,
               "pivot": [
                 0.0,
                 10.815
@@ -61085,7 +61086,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 426.0423828125,
+              "anchor_y": 426.0,
               "pivot": [
                 0.0,
                 12.8
@@ -61102,7 +61103,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t86",
@@ -61118,7 +61120,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 425.1923828125,
+              "anchor_y": 424.5,
               "pivot": [
                 0.0,
                 12.7
@@ -61151,7 +61153,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 425.1923828125,
+              "anchor_y": 424.5,
               "pivot": [
                 0.0,
                 12.7
@@ -61184,7 +61186,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 423.6351171875,
+              "anchor_y": 423.0,
               "pivot": [
                 0.0,
                 8.015
@@ -61217,7 +61219,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 423.6351171875,
+              "anchor_y": 423.0,
               "pivot": [
                 0.0,
                 8.015
@@ -61250,7 +61252,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 441.7923828125,
+              "anchor_y": 441.75,
               "pivot": [
                 0.0,
                 12.8
@@ -61267,7 +61269,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t91",
@@ -61283,7 +61286,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 440.1351171875,
+              "anchor_y": 439.5,
               "pivot": [
                 0.0,
                 8.015
@@ -61316,7 +61319,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 440.1351171875,
+              "anchor_y": 439.5,
               "pivot": [
                 0.0,
                 8.015
@@ -61349,7 +61352,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 440.3258984375,
+              "anchor_y": 440.25,
               "pivot": [
                 0.0,
                 6.83
@@ -61382,7 +61385,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 454.3851171875,
+              "anchor_y": 453.75,
               "pivot": [
                 0.0,
                 8.015
@@ -61415,7 +61418,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 454.3851171875,
+              "anchor_y": 453.75,
               "pivot": [
                 0.0,
                 8.015
@@ -61448,7 +61451,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 469.5423828125,
+              "anchor_y": 469.5,
               "pivot": [
                 0.0,
                 12.8
@@ -61465,7 +61468,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t97",
@@ -61481,7 +61485,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 467.8851171875,
+              "anchor_y": 467.25,
               "pivot": [
                 0.0,
                 8.015
@@ -61514,7 +61518,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 467.8851171875,
+              "anchor_y": 467.25,
               "pivot": [
                 0.0,
                 8.015
@@ -61547,7 +61551,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 486.0423828125,
+              "anchor_y": 486.0,
               "pivot": [
                 0.0,
                 12.8
@@ -61564,7 +61568,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t100",
@@ -61580,7 +61585,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 484.3851171875,
+              "anchor_y": 483.75,
               "pivot": [
                 0.0,
                 8.015
@@ -61613,7 +61618,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 484.3851171875,
+              "anchor_y": 483.75,
               "pivot": [
                 0.0,
                 8.015
@@ -61646,7 +61651,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 483.8258984375,
+              "anchor_y": 483.75,
               "pivot": [
                 0.0,
                 6.83
@@ -61679,7 +61684,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 502.5423828125,
+              "anchor_y": 502.5,
               "pivot": [
                 0.0,
                 12.8
@@ -61696,7 +61701,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t104",
@@ -61712,7 +61718,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 500.8851171875,
+              "anchor_y": 500.25,
               "pivot": [
                 0.0,
                 8.015
@@ -61745,7 +61751,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 500.8851171875,
+              "anchor_y": 500.25,
               "pivot": [
                 0.0,
                 8.015
@@ -61778,7 +61784,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 519.0423828124999,
+              "anchor_y": 519.0,
               "pivot": [
                 0.0,
                 12.8
@@ -61795,7 +61801,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t107",
@@ -61811,7 +61818,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 517.3851171875,
+              "anchor_y": 516.75,
               "pivot": [
                 0.0,
                 8.015
@@ -61844,7 +61851,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 517.3851171875,
+              "anchor_y": 516.75,
               "pivot": [
                 0.0,
                 8.015
@@ -61877,7 +61884,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 516.8258984375001,
+              "anchor_y": 516.75,
               "pivot": [
                 0.0,
                 6.83
@@ -61910,7 +61917,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 535.5423828124999,
+              "anchor_y": 535.5,
               "pivot": [
                 0.0,
                 12.8
@@ -61927,7 +61934,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t111",
@@ -61943,7 +61951,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 533.8851171875,
+              "anchor_y": 533.25,
               "pivot": [
                 0.0,
                 8.015
@@ -61976,7 +61984,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 533.8851171875,
+              "anchor_y": 533.25,
               "pivot": [
                 0.0,
                 8.015
@@ -62009,7 +62017,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 533.3258984375001,
+              "anchor_y": 533.25,
               "pivot": [
                 0.0,
                 6.83
@@ -62042,7 +62050,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 547.3851171875,
+              "anchor_y": 546.75,
               "pivot": [
                 0.0,
                 8.015
@@ -62075,7 +62083,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 547.3851171875,
+              "anchor_y": 546.75,
               "pivot": [
                 0.0,
                 8.015
@@ -62108,7 +62116,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 563.2923828124999,
+              "anchor_y": 563.25,
               "pivot": [
                 0.0,
                 12.8
@@ -62125,7 +62133,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t117",
@@ -62141,7 +62150,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 560.8851171875,
+              "anchor_y": 560.25,
               "pivot": [
                 0.0,
                 8.015
@@ -62174,7 +62183,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 560.8851171875,
+              "anchor_y": 560.25,
               "pivot": [
                 0.0,
                 8.015
@@ -62207,7 +62216,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 579.7923828124999,
+              "anchor_y": 579.75,
               "pivot": [
                 0.0,
                 12.8
@@ -62224,7 +62233,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t120",
@@ -62240,7 +62250,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 577.3851171875,
+              "anchor_y": 576.75,
               "pivot": [
                 0.0,
                 8.015
@@ -62273,7 +62283,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 577.3851171875,
+              "anchor_y": 576.75,
               "pivot": [
                 0.0,
                 8.015
@@ -62306,7 +62316,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 596.2923828124999,
+              "anchor_y": 596.25,
               "pivot": [
                 0.0,
                 12.8
@@ -62323,7 +62333,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t123",
@@ -62339,7 +62350,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 593.8851171875,
+              "anchor_y": 593.25,
               "pivot": [
                 0.0,
                 8.015
@@ -62372,7 +62383,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 593.8851171875,
+              "anchor_y": 593.25,
               "pivot": [
                 0.0,
                 8.015
@@ -62405,7 +62416,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 612.7923828124999,
+              "anchor_y": 612.75,
               "pivot": [
                 0.0,
                 12.8
@@ -62422,7 +62433,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t126",
@@ -62438,7 +62450,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 610.3851171875,
+              "anchor_y": 609.75,
               "pivot": [
                 0.0,
                 8.015
@@ -62471,7 +62483,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 610.3851171875,
+              "anchor_y": 609.75,
               "pivot": [
                 0.0,
                 8.015
@@ -62504,7 +62516,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 610.5758984375001,
+              "anchor_y": 610.5,
               "pivot": [
                 0.0,
                 6.83
@@ -62537,7 +62549,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 629.2923828124999,
+              "anchor_y": 629.25,
               "pivot": [
                 0.0,
                 12.8
@@ -62554,7 +62566,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t130",
@@ -62570,7 +62583,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 626.8851171875,
+              "anchor_y": 626.25,
               "pivot": [
                 0.0,
                 8.015
@@ -62603,7 +62616,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 627.0758984375001,
+              "anchor_y": 627.0,
               "pivot": [
                 0.0,
                 6.83
@@ -62636,7 +62649,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 639.5173046875,
+              "anchor_y": 639.0,
               "pivot": [
                 0.0,
                 7.48
@@ -62669,7 +62682,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 639.5123046875,
+              "anchor_y": 639.0,
               "pivot": [
                 0.0,
                 7.475
@@ -62702,7 +62715,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 652.902890625,
+              "anchor_y": 652.5,
               "pivot": [
                 0.0,
                 6.24
@@ -62735,7 +62748,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 652.792890625,
+              "anchor_y": 652.5,
               "pivot": [
                 0.0,
                 6.13
@@ -62768,7 +62781,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 660.402890625,
+              "anchor_y": 660.0,
               "pivot": [
                 0.0,
                 6.24
@@ -62801,7 +62814,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 668.652890625,
+              "anchor_y": 668.25,
               "pivot": [
                 0.0,
                 6.24
@@ -62834,7 +62847,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 668.6428906250001,
+              "anchor_y": 668.25,
               "pivot": [
                 0.0,
                 6.23
@@ -62867,7 +62880,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 677.542890625,
+              "anchor_y": 677.25,
               "pivot": [
                 0.0,
                 6.13
@@ -62900,7 +62913,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 677.542890625,
+              "anchor_y": 677.25,
               "pivot": [
                 0.0,
                 6.13
@@ -62933,7 +62946,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 709.792890625,
+              "anchor_y": 709.5,
               "pivot": [
                 0.0,
                 6.13
@@ -62966,7 +62979,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 709.361484375,
+              "anchor_y": 708.75,
               "pivot": [
                 0.0,
                 5.865
@@ -62999,7 +63012,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 716.851484375,
+              "anchor_y": 716.25,
               "pivot": [
                 0.0,
                 5.855
@@ -63032,7 +63045,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 716.851484375,
+              "anchor_y": 716.25,
               "pivot": [
                 0.0,
                 5.855
@@ -63065,7 +63078,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 726.292890625,
+              "anchor_y": 726.0,
               "pivot": [
                 0.0,
                 6.13
@@ -63098,7 +63111,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 726.292890625,
+              "anchor_y": 726.0,
               "pivot": [
                 0.0,
                 6.13
@@ -63131,7 +63144,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 726.292890625,
+              "anchor_y": 726.0,
               "pivot": [
                 0.0,
                 6.13
@@ -63164,7 +63177,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 733.8928906250001,
+              "anchor_y": 733.5,
               "pivot": [
                 0.0,
                 6.23
@@ -63197,7 +63210,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 733.792890625,
+              "anchor_y": 733.5,
               "pivot": [
                 0.0,
                 6.13
@@ -63230,7 +63243,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 733.787890625,
+              "anchor_y": 733.5,
               "pivot": [
                 0.0,
                 6.125
@@ -63263,7 +63276,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 733.787890625,
+              "anchor_y": 733.5,
               "pivot": [
                 0.0,
                 6.125
@@ -63296,7 +63309,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 750.0079296875,
+              "anchor_y": 749.25,
               "pivot": [
                 0.0,
                 8.93
@@ -63329,7 +63342,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 761.542890625,
+              "anchor_y": 761.25,
               "pivot": [
                 0.0,
                 6.13
@@ -63362,7 +63375,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 765.7579296875,
+              "anchor_y": 765.0,
               "pivot": [
                 0.0,
                 8.93
@@ -63395,7 +63408,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 765.7579296875,
+              "anchor_y": 765.0,
               "pivot": [
                 0.0,
                 8.93
@@ -63428,7 +63441,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 765.7579296875,
+              "anchor_y": 765.0,
               "pivot": [
                 0.0,
                 8.93
@@ -63461,7 +63474,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 765.7579296875,
+              "anchor_y": 765.0,
               "pivot": [
                 0.0,
                 8.93
@@ -63494,7 +63507,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 765.8258984375001,
+              "anchor_y": 765.75,
               "pivot": [
                 0.0,
                 6.83
@@ -63527,7 +63540,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 769.042890625,
+              "anchor_y": 768.75,
               "pivot": [
                 0.0,
                 6.13
@@ -63560,7 +63573,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 784.5423828124999,
+              "anchor_y": 784.5,
               "pivot": [
                 0.0,
                 12.8
@@ -63577,7 +63590,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t161",
@@ -63593,7 +63607,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 782.8851171875,
+              "anchor_y": 782.25,
               "pivot": [
                 0.0,
                 8.015
@@ -63626,7 +63640,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 782.4537109375,
+              "anchor_y": 782.25,
               "pivot": [
                 0.0,
                 7.75
@@ -63659,7 +63673,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 801.7923828124999,
+              "anchor_y": 801.75,
               "pivot": [
                 0.0,
                 12.8
@@ -63676,7 +63690,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t164",
@@ -63692,7 +63707,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 800.1351171875,
+              "anchor_y": 799.5,
               "pivot": [
                 0.0,
                 8.015
@@ -63725,7 +63740,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 800.1351171875,
+              "anchor_y": 799.5,
               "pivot": [
                 0.0,
                 8.015
@@ -63758,7 +63773,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 819.0423828124999,
+              "anchor_y": 819.0,
               "pivot": [
                 0.0,
                 12.8
@@ -63775,7 +63790,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t167",
@@ -63791,7 +63807,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 816.6351171875,
+              "anchor_y": 816.0,
               "pivot": [
                 0.0,
                 8.015
@@ -63824,7 +63840,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 816.6351171875,
+              "anchor_y": 816.0,
               "pivot": [
                 0.0,
                 8.015
@@ -63857,7 +63873,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 830.8851171875,
+              "anchor_y": 830.25,
               "pivot": [
                 0.0,
                 8.015
@@ -63890,7 +63906,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 830.8851171875,
+              "anchor_y": 830.25,
               "pivot": [
                 0.0,
                 8.015
@@ -63923,7 +63939,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 830.3258984375001,
+              "anchor_y": 830.25,
               "pivot": [
                 0.0,
                 6.83
@@ -63956,7 +63972,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 846.7923828124999,
+              "anchor_y": 846.75,
               "pivot": [
                 0.0,
                 12.8
@@ -63973,7 +63989,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t173",
@@ -63989,7 +64006,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 856.787890625,
+              "anchor_y": 856.5,
               "pivot": [
                 0.0,
                 6.125
@@ -64022,7 +64039,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 859.5079296875,
+              "anchor_y": 858.75,
               "pivot": [
                 0.0,
                 8.93
@@ -64055,7 +64072,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 865.037890625,
+              "anchor_y": 864.75,
               "pivot": [
                 0.0,
                 6.125
@@ -64088,7 +64105,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 910.042890625,
+              "anchor_y": 909.75,
               "pivot": [
                 0.0,
                 6.13
@@ -64496,7 +64513,7 @@
             },
             {
               "id": "p1c8",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:AmendedRtn_1",
               "field_name": "p1c8",
               "field_kind": "text",
               "x": 272.25,
@@ -64547,7 +64564,7 @@
             },
             {
               "id": "p1c9",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:AmendedRtn_2",
               "field_name": "p1c9",
               "field_kind": "text",
               "x": 306.84,
@@ -73396,7 +73413,7 @@
             },
             {
               "id": "p1c58",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxTreatyYN_Y",
               "field_name": "p1c58",
               "field_kind": "text",
               "x": 188.4,
@@ -73447,7 +73464,7 @@
             },
             {
               "id": "p1c59",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxTreatyYN_N",
               "field_name": "p1c59",
               "field_kind": "text",
               "x": 223.2,
@@ -73540,7 +73557,7 @@
             },
             {
               "id": "p1c62",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalNetGifts",
               "field_name": "p1c62",
               "field_kind": "comb",
               "x": 398.11,
@@ -73863,7 +73880,7 @@
             },
             {
               "id": "p1c64",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalNetGifts",
               "field_name": "p1c64",
               "field_kind": "comb",
               "x": 556.54,
@@ -74031,7 +74048,7 @@
             },
             {
               "id": "p1c70",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:DonorTaxDue",
               "field_name": "p1c70",
               "field_kind": "comb",
               "x": 398.11,
@@ -74354,7 +74371,7 @@
             },
             {
               "id": "p1c72",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:DonorTaxDue",
               "field_name": "p1c72",
               "field_kind": "comb",
               "x": 556.54,
@@ -74459,7 +74476,7 @@
             },
             {
               "id": "p1c75",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxCredit17A",
               "field_name": "p1c75",
               "field_kind": "comb",
               "x": 398.11,
@@ -74782,7 +74799,7 @@
             },
             {
               "id": "p1c77",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxCredit17A",
               "field_name": "p1c77",
               "field_kind": "comb",
               "x": 556.54,
@@ -74873,7 +74890,7 @@
             },
             {
               "id": "p1c79",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxCredit17B",
               "field_name": "p1c79",
               "field_kind": "comb",
               "x": 398.11,
@@ -75196,7 +75213,7 @@
             },
             {
               "id": "p1c81",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxCredit17B",
               "field_name": "p1c81",
               "field_kind": "comb",
               "x": 556.54,
@@ -75287,7 +75304,7 @@
             },
             {
               "id": "p1c83",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxCredit17C",
               "field_name": "p1c83",
               "field_kind": "comb",
               "x": 398.11,
@@ -75610,7 +75627,7 @@
             },
             {
               "id": "p1c85",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxCredit17C",
               "field_name": "p1c85",
               "field_kind": "comb",
               "x": 556.54,
@@ -75701,7 +75718,7 @@
             },
             {
               "id": "p1c87",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxCredit17D",
               "field_name": "p1c87",
               "field_kind": "comb",
               "x": 398.11,
@@ -76024,7 +76041,7 @@
             },
             {
               "id": "p1c89",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TaxCredit17D",
               "field_name": "p1c89",
               "field_kind": "comb",
               "x": 556.54,
@@ -76115,7 +76132,7 @@
             },
             {
               "id": "p1c91",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtTaxPayable",
               "field_name": "p1c91",
               "field_kind": "comb",
               "x": 398.11,
@@ -76438,7 +76455,7 @@
             },
             {
               "id": "p1c93",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtTaxPayable",
               "field_name": "p1c93",
               "field_kind": "comb",
               "x": 556.54,
@@ -76543,7 +76560,7 @@
             },
             {
               "id": "p1c96",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:Surcharge",
               "field_name": "p1c96",
               "field_kind": "comb",
               "x": 399.89,
@@ -76866,7 +76883,7 @@
             },
             {
               "id": "p1c98",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:Surcharge",
               "field_name": "p1c98",
               "field_kind": "comb",
               "x": 556.54,
@@ -76957,7 +76974,7 @@
             },
             {
               "id": "p1c100",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:Interest",
               "field_name": "p1c100",
               "field_kind": "comb",
               "x": 399.89,
@@ -77280,7 +77297,7 @@
             },
             {
               "id": "p1c102",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:Interest",
               "field_name": "p1c102",
               "field_kind": "comb",
               "x": 556.54,
@@ -77371,7 +77388,7 @@
             },
             {
               "id": "p1c104",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:Compromise",
               "field_name": "p1c104",
               "field_kind": "comb",
               "x": 399.89,
@@ -77694,7 +77711,7 @@
             },
             {
               "id": "p1c106",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:Compromise",
               "field_name": "p1c106",
               "field_kind": "comb",
               "x": 556.54,
@@ -77785,7 +77802,7 @@
             },
             {
               "id": "p1c108",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalPenalties",
               "field_name": "p1c108",
               "field_kind": "comb",
               "x": 399.89,
@@ -78108,7 +78125,7 @@
             },
             {
               "id": "p1c110",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalPenalties",
               "field_name": "p1c110",
               "field_kind": "comb",
               "x": 556.54,
@@ -78199,7 +78216,7 @@
             },
             {
               "id": "p1c112",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalAmountPayable",
               "field_name": "p1c112",
               "field_kind": "comb",
               "x": 399.89,
@@ -78522,7 +78539,7 @@
             },
             {
               "id": "p1c114",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalAmountPayable",
               "field_name": "p1c114",
               "field_kind": "comb",
               "x": 556.54,
@@ -79376,7 +79393,7 @@
             },
             {
               "id": "p1c136",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate20",
               "field_name": "p1c136",
               "field_kind": "comb",
               "x": 290.45,
@@ -79453,7 +79470,7 @@
             },
             {
               "id": "p1c137",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate20",
               "field_name": "p1c137",
               "field_kind": "comb",
               "x": 317.81,
@@ -79530,7 +79547,7 @@
             },
             {
               "id": "p1c138",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate20",
               "field_name": "p1c138",
               "field_kind": "comb",
               "x": 345.19,
@@ -79665,7 +79682,7 @@
             },
             {
               "id": "p1c139",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtAmount20",
               "field_name": "p1c139",
               "field_kind": "comb",
               "x": 399.89,
@@ -79988,7 +80005,7 @@
             },
             {
               "id": "p1c141",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtAmount20",
               "field_name": "p1c141",
               "field_kind": "comb",
               "x": 558.46,
@@ -80465,7 +80482,7 @@
             },
             {
               "id": "p1c145",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate21",
               "field_name": "p1c145",
               "field_kind": "comb",
               "x": 290.45,
@@ -80542,7 +80559,7 @@
             },
             {
               "id": "p1c146",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate21",
               "field_name": "p1c146",
               "field_kind": "comb",
               "x": 317.81,
@@ -80619,7 +80636,7 @@
             },
             {
               "id": "p1c147",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate21",
               "field_name": "p1c147",
               "field_kind": "comb",
               "x": 345.19,
@@ -80754,7 +80771,7 @@
             },
             {
               "id": "p1c148",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtAmount21",
               "field_name": "p1c148",
               "field_kind": "comb",
               "x": 399.89,
@@ -81077,7 +81094,7 @@
             },
             {
               "id": "p1c150",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtAmount21",
               "field_name": "p1c150",
               "field_kind": "comb",
               "x": 558.46,
@@ -81390,7 +81407,7 @@
             },
             {
               "id": "p1c153",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate22",
               "field_name": "p1c153",
               "field_kind": "comb",
               "x": 290.45,
@@ -81467,7 +81484,7 @@
             },
             {
               "id": "p1c154",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate22",
               "field_name": "p1c154",
               "field_kind": "comb",
               "x": 317.81,
@@ -81544,7 +81561,7 @@
             },
             {
               "id": "p1c155",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate22",
               "field_name": "p1c155",
               "field_kind": "comb",
               "x": 345.19,
@@ -81679,7 +81696,7 @@
             },
             {
               "id": "p1c156",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtAmount22",
               "field_name": "p1c156",
               "field_kind": "comb",
               "x": 399.89,
@@ -82002,7 +82019,7 @@
             },
             {
               "id": "p1c158",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtAmount22",
               "field_name": "p1c158",
               "field_kind": "comb",
               "x": 558.46,
@@ -82730,7 +82747,7 @@
             },
             {
               "id": "p1c163",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate23",
               "field_name": "p1c163",
               "field_kind": "comb",
               "x": 290.45,
@@ -82807,7 +82824,7 @@
             },
             {
               "id": "p1c164",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate23",
               "field_name": "p1c164",
               "field_kind": "comb",
               "x": 317.81,
@@ -82884,7 +82901,7 @@
             },
             {
               "id": "p1c165",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDate23",
               "field_name": "p1c165",
               "field_kind": "comb",
               "x": 345.19,
@@ -83019,7 +83036,7 @@
             },
             {
               "id": "p1c166",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtAmount23",
               "field_name": "p1c166",
               "field_kind": "comb",
               "x": 399.89,
@@ -83342,7 +83359,7 @@
             },
             {
               "id": "p1c168",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtAmount23",
               "field_name": "p1c168",
               "field_kind": "comb",
               "x": 558.46,
@@ -83455,7 +83472,7 @@
       "flow": false,
       "width": 595.28,
       "height": 841.89,
-      "content_bottom": 831.9016,
+      "content_bottom": 831.6516,
       "pages": [
         {
           "width": 612.0,
@@ -83465,8 +83482,8 @@
             0.0,
             0.0,
             0.8781,
-            28.9452,
-            10.0
+            29.25,
+            9.75
           ],
           "rules": [
             {
@@ -120743,7 +120760,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 44.1351171875,
+              "anchor_y": 43.5,
               "pivot": [
                 0.0,
                 8.015
@@ -120776,7 +120793,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 55.8580859375,
+              "anchor_y": 55.5,
               "pivot": [
                 0.0,
                 20.12
@@ -120809,7 +120826,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 60.9330078125,
+              "anchor_y": 60.0,
               "pivot": [
                 0.0,
                 14.15
@@ -120842,7 +120859,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 71.3358984375,
+              "anchor_y": 71.25,
               "pivot": [
                 0.0,
                 6.84
@@ -120875,7 +120892,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 80.0173046875,
+              "anchor_y": 79.5,
               "pivot": [
                 0.0,
                 7.48
@@ -120908,7 +120925,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 84.5173046875,
+              "anchor_y": 84.0,
               "pivot": [
                 0.0,
                 7.48
@@ -120941,7 +120958,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 95.8851171875,
+              "anchor_y": 95.25,
               "pivot": [
                 0.0,
                 8.015
@@ -120974,7 +120991,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 95.8851171875,
+              "anchor_y": 95.25,
               "pivot": [
                 0.0,
                 8.015
@@ -121007,7 +121024,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 128.1351171875,
+              "anchor_y": 127.5,
               "pivot": [
                 0.0,
                 8.015
@@ -121040,7 +121057,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 146.29238281250002,
+              "anchor_y": 146.25,
               "pivot": [
                 0.0,
                 12.8
@@ -121057,7 +121074,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t11",
@@ -121073,7 +121091,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 143.8851171875,
+              "anchor_y": 143.25,
               "pivot": [
                 0.0,
                 8.015
@@ -121106,7 +121124,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 143.8851171875,
+              "anchor_y": 143.25,
               "pivot": [
                 0.0,
                 8.015
@@ -121139,7 +121157,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 143.3258984375,
+              "anchor_y": 143.25,
               "pivot": [
                 0.0,
                 6.83
@@ -121172,7 +121190,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 164.29238281250002,
+              "anchor_y": 164.25,
               "pivot": [
                 0.0,
                 12.8
@@ -121189,7 +121207,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t15",
@@ -121205,7 +121224,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 161.8851171875,
+              "anchor_y": 161.25,
               "pivot": [
                 0.0,
                 8.015
@@ -121238,7 +121257,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 161.8851171875,
+              "anchor_y": 161.25,
               "pivot": [
                 0.0,
                 8.015
@@ -121271,7 +121290,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 161.3258984375,
+              "anchor_y": 161.25,
               "pivot": [
                 0.0,
                 6.83
@@ -121304,7 +121323,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 182.29238281250002,
+              "anchor_y": 182.25,
               "pivot": [
                 0.0,
                 12.8
@@ -121321,7 +121340,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t19",
@@ -121337,7 +121357,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 179.8851171875,
+              "anchor_y": 179.25,
               "pivot": [
                 0.0,
                 8.015
@@ -121370,7 +121390,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 179.8851171875,
+              "anchor_y": 179.25,
               "pivot": [
                 0.0,
                 8.015
@@ -121403,7 +121423,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 179.3258984375,
+              "anchor_y": 179.25,
               "pivot": [
                 0.0,
                 6.83
@@ -121436,7 +121456,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 194.1351171875,
+              "anchor_y": 193.5,
               "pivot": [
                 0.0,
                 8.015
@@ -121469,7 +121489,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 300.0423828125,
+              "anchor_y": 300.0,
               "pivot": [
                 0.0,
                 12.8
@@ -121486,7 +121506,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t34",
@@ -121502,7 +121523,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 298.3851171875,
+              "anchor_y": 297.75,
               "pivot": [
                 0.0,
                 8.015
@@ -121535,7 +121556,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 298.3851171875,
+              "anchor_y": 297.75,
               "pivot": [
                 0.0,
                 8.015
@@ -121568,7 +121589,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 298.5758984375,
+              "anchor_y": 298.5,
               "pivot": [
                 0.0,
                 6.83
@@ -121601,7 +121622,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 319.5423828125,
+              "anchor_y": 319.5,
               "pivot": [
                 0.0,
                 12.8
@@ -121618,7 +121639,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t38",
@@ -121634,7 +121656,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 316.3851171875,
+              "anchor_y": 315.75,
               "pivot": [
                 0.0,
                 8.015
@@ -121667,7 +121689,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 316.3851171875,
+              "anchor_y": 315.75,
               "pivot": [
                 0.0,
                 8.015
@@ -121700,7 +121722,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 316.5758984375,
+              "anchor_y": 316.5,
               "pivot": [
                 0.0,
                 6.83
@@ -121733,7 +121755,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 337.5423828125,
+              "anchor_y": 337.5,
               "pivot": [
                 0.0,
                 12.8
@@ -121750,7 +121772,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t42",
@@ -121766,7 +121789,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 334.3851171875,
+              "anchor_y": 333.75,
               "pivot": [
                 0.0,
                 8.015
@@ -121799,7 +121822,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 334.3851171875,
+              "anchor_y": 333.75,
               "pivot": [
                 0.0,
                 8.015
@@ -121832,7 +121855,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 334.3851171875,
+              "anchor_y": 333.75,
               "pivot": [
                 0.0,
                 8.015
@@ -121865,7 +121888,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 334.26230468750003,
+              "anchor_y": 333.75,
               "pivot": [
                 0.0,
                 7.475
@@ -121898,7 +121921,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 355.5423828125,
+              "anchor_y": 355.5,
               "pivot": [
                 0.0,
                 12.8
@@ -121915,7 +121938,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t47",
@@ -121931,7 +121955,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 352.3851171875,
+              "anchor_y": 351.75,
               "pivot": [
                 0.0,
                 8.015
@@ -121964,7 +121988,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 352.3851171875,
+              "anchor_y": 351.75,
               "pivot": [
                 0.0,
                 8.015
@@ -121997,7 +122021,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 352.5758984375,
+              "anchor_y": 352.5,
               "pivot": [
                 0.0,
                 6.83
@@ -122030,7 +122054,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 373.5423828125,
+              "anchor_y": 373.5,
               "pivot": [
                 0.0,
                 12.8
@@ -122047,7 +122071,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t51",
@@ -122063,7 +122088,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 372.6923828125,
+              "anchor_y": 372.0,
               "pivot": [
                 0.0,
                 12.7
@@ -122096,7 +122121,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 372.6923828125,
+              "anchor_y": 372.0,
               "pivot": [
                 0.0,
                 12.7
@@ -122129,7 +122154,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 370.3851171875,
+              "anchor_y": 369.75,
               "pivot": [
                 0.0,
                 8.015
@@ -122162,7 +122187,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 370.3851171875,
+              "anchor_y": 369.75,
               "pivot": [
                 0.0,
                 8.015
@@ -122195,7 +122220,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 391.5423828125,
+              "anchor_y": 391.5,
               "pivot": [
                 0.0,
                 12.8
@@ -122212,7 +122237,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t56",
@@ -122228,7 +122254,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 388.3851171875,
+              "anchor_y": 387.75,
               "pivot": [
                 0.0,
                 8.015
@@ -122261,7 +122287,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 388.3851171875,
+              "anchor_y": 387.75,
               "pivot": [
                 0.0,
                 8.015
@@ -122294,7 +122320,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 388.5758984375,
+              "anchor_y": 388.5,
               "pivot": [
                 0.0,
                 6.83
@@ -122327,7 +122353,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 406.3851171875,
+              "anchor_y": 405.75,
               "pivot": [
                 0.0,
                 8.015
@@ -122360,7 +122386,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 417.6351171875,
+              "anchor_y": 417.0,
               "pivot": [
                 0.0,
                 8.015
@@ -122393,7 +122419,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 417.8258984375,
+              "anchor_y": 417.75,
               "pivot": [
                 0.0,
                 6.83
@@ -122426,7 +122452,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 428.76730468750003,
+              "anchor_y": 428.25,
               "pivot": [
                 0.0,
                 7.48
@@ -122459,7 +122485,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 428.76730468750003,
+              "anchor_y": 428.25,
               "pivot": [
                 0.0,
                 7.48
@@ -122492,7 +122518,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 440.01730468750003,
+              "anchor_y": 439.5,
               "pivot": [
                 0.0,
                 7.48
@@ -122525,7 +122551,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 450.51730468750003,
+              "anchor_y": 450.0,
               "pivot": [
                 0.0,
                 7.48
@@ -122558,7 +122584,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 462.51730468750003,
+              "anchor_y": 462.0,
               "pivot": [
                 0.0,
                 7.48
@@ -122591,7 +122617,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 550.3851171875,
+              "anchor_y": 549.75,
               "pivot": [
                 0.0,
                 8.015
@@ -122624,7 +122650,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 549.8258984375001,
+              "anchor_y": 549.75,
               "pivot": [
                 0.0,
                 6.83
@@ -122657,7 +122683,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 564.6351171875,
+              "anchor_y": 564.0,
               "pivot": [
                 0.0,
                 8.015
@@ -122690,7 +122716,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 564.8258984375001,
+              "anchor_y": 564.75,
               "pivot": [
                 0.0,
                 6.83
@@ -122723,7 +122749,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 575.7673046875,
+              "anchor_y": 575.25,
               "pivot": [
                 0.0,
                 7.48
@@ -122756,7 +122782,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 575.7673046875,
+              "anchor_y": 575.25,
               "pivot": [
                 0.0,
                 7.48
@@ -122789,7 +122815,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 575.7673046875,
+              "anchor_y": 575.25,
               "pivot": [
                 0.0,
                 7.48
@@ -122822,7 +122848,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 576.0858984375001,
+              "anchor_y": 576.0,
               "pivot": [
                 0.0,
                 6.84
@@ -122855,7 +122881,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 576.0858984375001,
+              "anchor_y": 576.0,
               "pivot": [
                 0.0,
                 6.84
@@ -122888,7 +122914,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 587.7673046875,
+              "anchor_y": 587.25,
               "pivot": [
                 0.0,
                 7.48
@@ -122921,7 +122947,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 692.7673046875,
+              "anchor_y": 692.25,
               "pivot": [
                 0.0,
                 7.48
@@ -122954,7 +122980,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 708.6351171875,
+              "anchor_y": 708.0,
               "pivot": [
                 0.0,
                 8.015
@@ -122987,7 +123013,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 718.5858984375001,
+              "anchor_y": 718.5,
               "pivot": [
                 0.0,
                 6.84
@@ -123020,7 +123046,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 723.0858984375001,
+              "anchor_y": 723.0,
               "pivot": [
                 0.0,
                 6.84
@@ -123053,7 +123079,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 723.0858984375001,
+              "anchor_y": 723.0,
               "pivot": [
                 0.0,
                 6.84
@@ -123086,7 +123112,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 723.0858984375001,
+              "anchor_y": 723.0,
               "pivot": [
                 0.0,
                 6.84
@@ -123119,7 +123145,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 727.037890625,
+              "anchor_y": 726.75,
               "pivot": [
                 0.0,
                 6.125
@@ -123152,7 +123178,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 738.5173046875,
+              "anchor_y": 738.0,
               "pivot": [
                 0.0,
                 7.48
@@ -123185,7 +123211,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 855.6351171875,
+              "anchor_y": 855.0,
               "pivot": [
                 0.0,
                 8.015
@@ -123218,7 +123244,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 855.0758984375001,
+              "anchor_y": 855.0,
               "pivot": [
                 0.0,
                 6.83
@@ -123251,7 +123277,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.7673046875,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 7.48
@@ -123284,7 +123310,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.542890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123317,7 +123343,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.537890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123350,7 +123376,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.542890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123383,7 +123409,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.537890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123416,7 +123442,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.542890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123449,7 +123475,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.537890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123482,7 +123508,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.542890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123515,7 +123541,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.537890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123548,7 +123574,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.542890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123581,7 +123607,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.537890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123614,7 +123640,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.542890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123647,7 +123673,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 866.537890625,
+              "anchor_y": 866.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123680,7 +123706,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.542890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123713,7 +123739,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.537890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123746,7 +123772,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.542890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123779,7 +123805,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.537890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123812,7 +123838,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.542890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123845,7 +123871,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.537890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123878,7 +123904,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.542890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123911,7 +123937,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.537890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.125
@@ -123944,7 +123970,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.542890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.13
@@ -123977,7 +124003,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.537890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.125
@@ -124010,7 +124036,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.542890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.13
@@ -124043,7 +124069,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 875.537890625,
+              "anchor_y": 875.25,
               "pivot": [
                 0.0,
                 6.125
@@ -124076,7 +124102,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 210.04238281250002,
+              "anchor_y": 210.0,
               "pivot": [
                 0.0,
                 12.8
@@ -124093,7 +124119,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t24",
@@ -124109,7 +124136,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 208.3851171875,
+              "anchor_y": 207.75,
               "pivot": [
                 0.0,
                 8.015
@@ -124142,7 +124169,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 228.04238281250002,
+              "anchor_y": 228.0,
               "pivot": [
                 0.0,
                 12.8
@@ -124159,7 +124186,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t26",
@@ -124175,7 +124203,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 226.3851171875,
+              "anchor_y": 225.75,
               "pivot": [
                 0.0,
                 8.015
@@ -124208,7 +124236,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 246.04238281250002,
+              "anchor_y": 246.0,
               "pivot": [
                 0.0,
                 12.8
@@ -124225,7 +124253,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t28",
@@ -124241,7 +124270,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 244.3851171875,
+              "anchor_y": 243.75,
               "pivot": [
                 0.0,
                 8.015
@@ -124274,7 +124303,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 264.0423828125,
+              "anchor_y": 264.0,
               "pivot": [
                 0.0,
                 12.8
@@ -124291,7 +124320,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t30",
@@ -124307,7 +124337,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 262.3851171875,
+              "anchor_y": 261.75,
               "pivot": [
                 0.0,
                 8.015
@@ -124340,7 +124370,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 282.0423828125,
+              "anchor_y": 282.0,
               "pivot": [
                 0.0,
                 12.8
@@ -124357,7 +124387,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t32",
@@ -124373,7 +124404,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 280.3851171875,
+              "anchor_y": 279.75,
               "pivot": [
                 0.0,
                 8.015
@@ -124406,7 +124437,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 473.76730468750003,
+              "anchor_y": 473.25,
               "pivot": [
                 0.0,
                 7.48
@@ -124439,7 +124470,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 485.01730468750003,
+              "anchor_y": 484.5,
               "pivot": [
                 0.0,
                 7.48
@@ -124472,7 +124503,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 495.51730468750003,
+              "anchor_y": 495.0,
               "pivot": [
                 0.0,
                 7.48
@@ -124505,7 +124536,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 506.01730468750003,
+              "anchor_y": 505.5,
               "pivot": [
                 0.0,
                 7.48
@@ -124538,7 +124569,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 517.2673046875,
+              "anchor_y": 516.75,
               "pivot": [
                 0.0,
                 7.48
@@ -124571,7 +124602,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 527.7673046875,
+              "anchor_y": 527.25,
               "pivot": [
                 0.0,
                 7.48
@@ -124604,7 +124635,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 539.0173046875,
+              "anchor_y": 538.5,
               "pivot": [
                 0.0,
                 7.48
@@ -124637,7 +124668,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 599.7673046875,
+              "anchor_y": 599.25,
               "pivot": [
                 0.0,
                 7.48
@@ -124670,7 +124701,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 611.0173046875,
+              "anchor_y": 610.5,
               "pivot": [
                 0.0,
                 7.48
@@ -124703,7 +124734,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 623.0173046875,
+              "anchor_y": 622.5,
               "pivot": [
                 0.0,
                 7.48
@@ -124736,7 +124767,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 635.0173046875,
+              "anchor_y": 634.5,
               "pivot": [
                 0.0,
                 7.48
@@ -124769,7 +124800,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 646.2673046875,
+              "anchor_y": 645.75,
               "pivot": [
                 0.0,
                 7.48
@@ -124802,7 +124833,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 658.2673046875,
+              "anchor_y": 657.75,
               "pivot": [
                 0.0,
                 7.48
@@ -124835,7 +124866,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 669.5173046875,
+              "anchor_y": 669.0,
               "pivot": [
                 0.0,
                 7.48
@@ -124868,7 +124899,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 681.5173046875,
+              "anchor_y": 681.0,
               "pivot": [
                 0.0,
                 7.48
@@ -124901,7 +124932,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 749.7673046875,
+              "anchor_y": 749.25,
               "pivot": [
                 0.0,
                 7.48
@@ -124934,7 +124965,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 761.7673046875,
+              "anchor_y": 761.25,
               "pivot": [
                 0.0,
                 7.48
@@ -124967,7 +124998,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 773.0173046875,
+              "anchor_y": 772.5,
               "pivot": [
                 0.0,
                 7.48
@@ -125000,7 +125031,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 785.0173046875,
+              "anchor_y": 784.5,
               "pivot": [
                 0.0,
                 7.48
@@ -125033,7 +125064,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 796.2673046875,
+              "anchor_y": 795.75,
               "pivot": [
                 0.0,
                 7.48
@@ -125066,7 +125097,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 808.2673046875,
+              "anchor_y": 807.75,
               "pivot": [
                 0.0,
                 7.48
@@ -125099,7 +125130,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 819.5173046875,
+              "anchor_y": 819.0,
               "pivot": [
                 0.0,
                 7.48
@@ -125132,7 +125163,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 831.5173046875,
+              "anchor_y": 831.0,
               "pivot": [
                 0.0,
                 7.48
@@ -125165,7 +125196,7 @@
               "colour": "#000000",
               "align": "left",
               "anchor": "baseline",
-              "anchor_y": 842.7673046875,
+              "anchor_y": 842.25,
               "pivot": [
                 0.0,
                 7.48
@@ -126339,7 +126370,7 @@
             },
             {
               "id": "p2c9",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:PersonalProperties",
               "field_name": "p2c9",
               "field_kind": "comb",
               "x": 401.35,
@@ -126662,7 +126693,7 @@
             },
             {
               "id": "p2c11",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:PersonalProperties",
               "field_name": "p2c11",
               "field_kind": "comb",
               "x": 556.06,
@@ -126753,7 +126784,7 @@
             },
             {
               "id": "p2c13",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:RealProperties",
               "field_name": "p2c13",
               "field_kind": "comb",
               "x": 401.35,
@@ -127076,7 +127107,7 @@
             },
             {
               "id": "p2c15",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:RealProperties",
               "field_name": "p2c15",
               "field_kind": "comb",
               "x": 556.06,
@@ -127167,7 +127198,7 @@
             },
             {
               "id": "p2c17",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalGifts",
               "field_name": "p2c17",
               "field_kind": "comb",
               "x": 401.35,
@@ -127490,7 +127521,7 @@
             },
             {
               "id": "p2c19",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalGifts",
               "field_name": "p2c19",
               "field_kind": "comb",
               "x": 556.06,
@@ -128368,7 +128399,7 @@
             },
             {
               "id": "p2c23",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount28",
               "field_name": "p2c23",
               "field_kind": "comb",
               "x": 401.35,
@@ -128691,7 +128722,7 @@
             },
             {
               "id": "p2c25",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount28",
               "field_name": "p2c25",
               "field_kind": "comb",
               "x": 556.06,
@@ -129555,7 +129586,7 @@
             },
             {
               "id": "p2c28",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount29",
               "field_name": "p2c28",
               "field_kind": "comb",
               "x": 401.35,
@@ -129878,7 +129909,7 @@
             },
             {
               "id": "p2c30",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount29",
               "field_name": "p2c30",
               "field_kind": "comb",
               "x": 556.06,
@@ -130742,7 +130773,7 @@
             },
             {
               "id": "p2c33",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount30",
               "field_name": "p2c33",
               "field_kind": "comb",
               "x": 401.35,
@@ -131065,7 +131096,7 @@
             },
             {
               "id": "p2c35",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount30",
               "field_name": "p2c35",
               "field_kind": "comb",
               "x": 556.06,
@@ -131929,7 +131960,7 @@
             },
             {
               "id": "p2c38",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount31",
               "field_name": "p2c38",
               "field_kind": "comb",
               "x": 401.35,
@@ -132252,7 +132283,7 @@
             },
             {
               "id": "p2c40",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount31",
               "field_name": "p2c40",
               "field_kind": "comb",
               "x": 556.06,
@@ -133116,7 +133147,7 @@
             },
             {
               "id": "p2c43",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount32",
               "field_name": "p2c43",
               "field_kind": "comb",
               "x": 401.35,
@@ -133439,7 +133470,7 @@
             },
             {
               "id": "p2c45",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:txtDeductionAmount32",
               "field_name": "p2c45",
               "field_kind": "comb",
               "x": 556.06,
@@ -133530,7 +133561,7 @@
             },
             {
               "id": "p2c47",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalDeductionsAllowed",
               "field_name": "p2c47",
               "field_kind": "comb",
               "x": 401.35,
@@ -133853,7 +133884,7 @@
             },
             {
               "id": "p2c49",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalDeductionsAllowed",
               "field_name": "p2c49",
               "field_kind": "comb",
               "x": 556.06,
@@ -133944,7 +133975,7 @@
             },
             {
               "id": "p2c51",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalReturnNetGifts",
               "field_name": "p2c51",
               "field_kind": "comb",
               "x": 401.35,
@@ -134267,7 +134298,7 @@
             },
             {
               "id": "p2c53",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalReturnNetGifts",
               "field_name": "p2c53",
               "field_kind": "comb",
               "x": 556.06,
@@ -134358,7 +134389,7 @@
             },
             {
               "id": "p2c55",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalPriorNetGifts",
               "field_name": "p2c55",
               "field_kind": "comb",
               "x": 401.35,
@@ -134681,7 +134712,7 @@
             },
             {
               "id": "p2c57",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalPriorNetGifts",
               "field_name": "p2c57",
               "field_kind": "comb",
               "x": 556.06,
@@ -134772,7 +134803,7 @@
             },
             {
               "id": "p2c59",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalNetGifts36",
               "field_name": "p2c59",
               "field_kind": "comb",
               "x": 401.35,
@@ -135095,7 +135126,7 @@
             },
             {
               "id": "p2c61",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalNetGifts36",
               "field_name": "p2c61",
               "field_kind": "comb",
               "x": 556.06,
@@ -135432,7 +135463,7 @@
             },
             {
               "id": "p2c67",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalNetGiftsSubjectToTax",
               "field_name": "p2c67",
               "field_kind": "comb",
               "x": 401.35,
@@ -135755,7 +135786,7 @@
             },
             {
               "id": "p2c69",
-              "writer_key": "",
+              "writer_key": "frm1800v2018:TotalNetGiftsSubjectToTax",
               "field_name": "p2c69",
               "field_kind": "comb",
               "x": 556.06,
@@ -135954,7 +135985,7 @@
                   "max_length": null,
                   "inset": [
                     1.44,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -136042,7 +136073,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -136130,7 +136161,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -136218,7 +136249,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -136306,7 +136337,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -136797,7 +136828,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     1.44,
                     1.44
                   ],
@@ -138992,7 +139023,7 @@
                   "max_length": null,
                   "inset": [
                     1.44,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139029,7 +139060,7 @@
                   "max_length": null,
                   "inset": [
                     1.44,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139066,7 +139097,7 @@
                   "max_length": null,
                   "inset": [
                     1.44,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139103,7 +139134,7 @@
                   "max_length": null,
                   "inset": [
                     1.44,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139154,7 +139185,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139191,7 +139222,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139228,7 +139259,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139265,7 +139296,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139316,7 +139347,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139353,7 +139384,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139390,7 +139421,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139427,7 +139458,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139478,7 +139509,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139515,7 +139546,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139552,7 +139583,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139589,7 +139620,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139640,7 +139671,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139677,7 +139708,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139714,7 +139745,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -139751,7 +139782,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     0.48,
                     1.44
                   ],
@@ -140612,7 +140643,7 @@
                   "max_length": null,
                   "inset": [
                     0.48,
-                    1.44,
+                    3.44,
                     1.44,
                     1.44
                   ],
@@ -144556,7 +144587,7 @@
                         "max_length": null,
                         "inset": [
                           0.48,
-                          1.44,
+                          3.44,
                           0.48,
                           1.44
                         ],
@@ -146398,7 +146429,7 @@
                         "max_length": null,
                         "inset": [
                           0.48,
-                          1.44,
+                          3.44,
                           0.48,
                           1.44
                         ],
@@ -146435,7 +146466,7 @@
                         "max_length": null,
                         "inset": [
                           0.48,
-                          1.44,
+                          3.44,
                           0.48,
                           1.44
                         ],
@@ -146472,7 +146503,7 @@
                         "max_length": null,
                         "inset": [
                           0.48,
-                          1.44,
+                          3.44,
                           0.48,
                           1.44
                         ],
@@ -146509,7 +146540,7 @@
                         "max_length": null,
                         "inset": [
                           0.48,
-                          1.44,
+                          3.44,
                           0.48,
                           1.44
                         ],
@@ -148028,18 +148059,6 @@
       },
       {
         "writer_keys": [
-          "frm1800v2018:txtZipCode"
-        ],
-        "reason": "8A ZIP cell p1c26 is mixed: the printed \"8A ZIP Code\" caption overlaps its slots"
-      },
-      {
-        "writer_keys": [
-          "frm1800v2018:TaxTreaty"
-        ],
-        "reason": "item 13A \"If yes, specify\": the writer holds an option code, not printable text (same rule as 2553 item 13)"
-      },
-      {
-        "writer_keys": [
           "frm1800v2018:txtAgency22"
         ],
         "reason": "the item 23 Tax Debit Memo row has no Agency cell on the sheet"
@@ -148337,16 +148356,8 @@
     ],
     "not_joined_cells": [
       {
-        "html_id": "p1c26",
-        "reason": "8A ZIP cell overlaps its printed caption; see txtZipCode"
-      },
-      {
         "html_id": "p1c33",
         "reason": "item 9B RDO Code: the layout has no residence RDO key"
-      },
-      {
-        "html_id": "p1c57",
-        "reason": "item 13A \"If yes, specify\": option code, not printable text (see TaxTreaty)"
       },
       {
         "html_id": "p1c68",

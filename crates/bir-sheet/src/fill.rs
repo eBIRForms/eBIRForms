@@ -1254,6 +1254,7 @@ impl<'a> FillPass<'a> {
                 line_height,
                 wrap: input.style.wrap,
                 clip,
+                font_fallback: false,
             },
         });
     }
