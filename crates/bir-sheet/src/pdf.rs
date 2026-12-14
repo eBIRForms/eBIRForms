@@ -753,57 +753,60 @@ fn draw_text_op(
         surface.set_fill(Some(fill));
     }
 
-    let lines = layout_text_lines(op, &measure);
-    for line in lines.into_iter() {
-        let anchor_y = line.y;
-        let paragraph_end = line.paragraph_end;
-        let line = line.text;
-        if line.is_empty() {
-            continue;
-        }
-        let mut word_spacing = op.spacing.word as f32;
-        if op.align == TextAlign::Justify && op.w > 0.0 && !paragraph_end {
-            let spaces = line.chars().filter(|ch| ch.is_whitespace()).count();
-            if spaces > 0 {
-                let natural = spaced_width(
+    let draw = (|| {
+        let lines = layout_text_lines(op, &measure);
+        for line in lines.into_iter() {
+            let anchor_y = line.y;
+            let paragraph_end = line.paragraph_end;
+            let line = line.text;
+            if line.is_empty() {
+                continue;
+            }
+            let mut word_spacing = op.spacing.word as f32;
+            if op.align == TextAlign::Justify && op.w > 0.0 && !paragraph_end {
+                let spaces = line.chars().filter(|ch| ch.is_whitespace()).count();
+                if spaces > 0 {
+                    let natural = spaced_width(
+                        &line,
+                        &measure,
+                        op.spacing.letter as f32,
+                        op.spacing.word as f32,
+                    );
+                    word_spacing += ((op.w as f32 - natural) / spaces as f32).max(0.0);
+                }
+            }
+            let width = spaced_width(&line, &measure, op.spacing.letter as f32, word_spacing);
+            // `x` is already the anchor the contract names: left edge, centre or
+            // right edge. It is not always the content box's left edge.
+            let draw_x = match op.align {
+                TextAlign::Center => op.x as f32 - width / 2.0,
+                TextAlign::Right => op.x as f32 - width,
+                TextAlign::Left | TextAlign::Justify => op.x as f32,
+            };
+            let baseline_y = match op.anchor {
+                TextAnchor::Baseline => anchor_y as f32,
+                TextAnchor::Middle => anchor_y as f32 + (measure.ascent + measure.descent) / 2.0,
+            };
+            let glyphs = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing)?;
+            if !glyphs.is_empty() {
+                surface.draw_glyphs(
+                    Point::from_xy(draw_x, baseline_y),
+                    &glyphs,
+                    scratch.krilla.clone(),
                     &line,
-                    &measure,
-                    op.spacing.letter as f32,
-                    op.spacing.word as f32,
+                    op.size as f32,
+                    false,
                 );
-                word_spacing += ((op.w as f32 - natural) / spaces as f32).max(0.0);
             }
         }
-        let width = spaced_width(&line, &measure, op.spacing.letter as f32, word_spacing);
-        // `x` is already the anchor the contract names: left edge, centre or
-        // right edge. It is not always the content box's left edge.
-        let draw_x = match op.align {
-            TextAlign::Center => op.x as f32 - width / 2.0,
-            TextAlign::Right => op.x as f32 - width,
-            TextAlign::Left | TextAlign::Justify => op.x as f32,
-        };
-        let baseline_y = match op.anchor {
-            TextAnchor::Baseline => anchor_y as f32,
-            TextAnchor::Middle => anchor_y as f32 + (measure.ascent + measure.descent) / 2.0,
-        };
-        let glyphs = lay_out(&line, &measure, op.spacing.letter as f32, word_spacing)?;
-        if !glyphs.is_empty() {
-            surface.draw_glyphs(
-                Point::from_xy(draw_x, baseline_y),
-                &glyphs,
-                scratch.krilla.clone(),
-                &line,
-                op.size as f32,
-                false,
-            );
-        }
-    }
+        Ok(())
+    })();
     surface.set_fill(None);
     if clipped {
         surface.pop();
     }
     surface.pop();
-    Ok(())
+    draw
 }
 
 /// One page: white paper, then the operations in order.
@@ -950,6 +953,19 @@ mod tests {
         let loaded = fonts.load(&face).expect("vendored face");
         let measure = Measure::new(loaded, 10.0).expect("face metrics");
         let error = match lay_out("A😀", &measure, 0.0, 0.0) {
+            Err(error) => error,
+            Ok(_) => panic!("an unsupported glyph must refuse the PDF paint"),
+        };
+        assert!(matches!(error, PdfError::MissingGlyph('😀')));
+    }
+
+    #[test]
+    fn write_pdf_reports_a_missing_glyph_after_balancing_the_surface() {
+        let pages = [PageOps {
+            size_pt: [100.0, 100.0],
+            ops: vec![Op::Text(text_op("A😀", true))],
+        }];
+        let error = match write_pdf(&pages, &mut Fonts::default()) {
             Err(error) => error,
             Ok(_) => panic!("an unsupported glyph must refuse the PDF paint"),
         };
