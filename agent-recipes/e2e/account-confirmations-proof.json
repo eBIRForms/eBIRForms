@@ -1,0 +1,106 @@
+{
+ "v": 1,
+ "name": "e2e-account-confirmations-proof",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "phone-width",
+   "op": "viewport",
+   "width": 420,
+   "height": 844
+  },
+  {
+   "id": "confirmed-line",
+   "op": "wait_until",
+   "target": "return-1-account-confirmation-line",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": [
+    "phone-width"
+   ]
+  },
+  {
+   "id": "scroll-unmatched",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 650,
+   "needs": [
+    "confirmed-line"
+   ]
+  },
+  {
+   "id": "unmatched-line",
+   "op": "wait_until",
+   "target": "account-confirmation-018c2f7e-1000-7000-8000-000000000002-line",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "scroll-unmatched"
+   ]
+  },
+  {
+   "id": "shared-line",
+   "op": "wait_until",
+   "target": "account-confirmation-018c2f7e-1000-7000-8000-000000000003-line",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "unmatched-line"
+   ]
+  },
+  {
+   "id": "back-top",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": -650,
+   "needs": [
+    "shared-line"
+   ]
+  },
+  {
+   "id": "desktop-width",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900,
+   "needs": [
+    "back-top"
+   ]
+  },
+  {
+   "id": "open-raw",
+   "op": "click",
+   "target": "return-1-open-confirmation",
+   "needs": [
+    "desktop-width"
+   ]
+  },
+  {
+   "id": "raw-window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000,
+   "needs": [
+    "open-raw"
+   ]
+  },
+  {
+   "id": "raw-loaded",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 20000,
+   "needs": [
+    "raw-window"
+   ]
+  },
+  {
+   "id": "raw-shot",
+   "op": "screenshot",
+   "path": "account-confirmation-raw.png",
+   "target": "print-window",
+   "needs": [
+    "raw-loaded"
+   ]
+  }
+ ]
+}

@@ -36,7 +36,7 @@ echo cargo-with-agent: "%manifest%" has no [patch.crates-io] NSH table to mirror
 exit /b 1
 :build
 if /I "%NSH_AGENT_PATCH_ONLY%"=="1" exit /b 0
-"%real%" %* --features app_nsh_app_ebirforms/agent
+"%real%" %* --features app_nsh_app_ebirforms/agent,app_nsh_app_ebirforms/test-support
 exit /b %errorlevel%
 :pass
 "%real%" %*
