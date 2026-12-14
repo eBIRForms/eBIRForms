@@ -98,6 +98,100 @@ fn test_send_warns_every_base_and_flow_page() {
     );
 }
 
+fn assert_identity_matrix(matrix: [f64; 6]) {
+    let expected = IDENTITY_MATRIX;
+    for index in 0..6 {
+        assert!(
+            (matrix[index] - expected[index]).abs() < 1e-9,
+            "matrix[{index}] is {}, expected {}",
+            matrix[index],
+            expected[index]
+        );
+    }
+}
+
+#[test]
+fn test_send_base_warning_baseline_and_descender_stay_inside_nine_points() {
+    let sheet = embedded_sheet("0619e-2018").expect("embedded sheet");
+    let mut filled = FilledSheet::empty(&sheet);
+    apply_test_send_strips(&mut filled);
+
+    let pages = layout(&filled).expect("flow layout");
+    let caption = pages[0]
+        .ops
+        .iter()
+        .find_map(|op| match op {
+            Op::Text(text) if text.text == "Test send: not filed. Nothing reached the BIR." => {
+                Some(text)
+            }
+            _ => None,
+        })
+        .expect("base-page warning");
+
+    assert_identity_matrix(caption.matrix);
+    assert!((caption.anchor_y - 6.926_757_812_5).abs() < 1e-9);
+    let descent = caption.size * 434.0 / 2048.0;
+    assert!(caption.anchor_y > 0.0);
+    assert!(caption.anchor_y < 9.0);
+    assert!(caption.anchor_y + descent <= 9.0 + 1e-9);
+}
+
+#[test]
+fn test_send_flow_page_warning_uses_the_absolute_writer_strip() {
+    let sheet = embedded_sheet("0619e-2018").expect("embedded sheet");
+    let mut filled = FilledSheet::empty(&sheet);
+    let paper_width = filled.papers[0].width;
+    let width = 612.0;
+    let height = 936.0;
+    let scale = fit_scale(width, height).expect("flow strip scale");
+    let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
+    filled.papers[0].strips.push(FlowStrip {
+        kind: FlowStripKind::Continuation,
+        id: "page-continuation".to_string(),
+        placement: FlowPlacement::Page,
+        width,
+        height,
+        transform: fit_transform(width, height, left, 10.0).expect("flow strip transform"),
+        rules: Vec::new(),
+        captions: Vec::new(),
+        cells: Vec::new(),
+    });
+    apply_test_send_strips(&mut filled);
+
+    let base_pages = filled.papers[0].pages.len();
+    let pages = layout(&filled).expect("flow layout");
+    let continuation_page = &pages[base_pages];
+    let rule = continuation_page
+        .ops
+        .iter()
+        .find_map(|op| match op {
+            Op::Rect(rect) if rect.fill == "#ffffff" => Some(rect),
+            _ => None,
+        })
+        .expect("warning background");
+    assert_eq!(rule.x, 0.0);
+    assert_eq!(rule.y, 0.0);
+    assert_eq!(rule.w, paper_width);
+    assert_eq!(rule.h, 9.0);
+    assert_identity_matrix(rule.matrix);
+
+    let caption = continuation_page
+        .ops
+        .iter()
+        .find_map(|op| match op {
+            Op::Text(text) if text.text == "Test send: not filed. Nothing reached the BIR." => {
+                Some(text)
+            }
+            _ => None,
+        })
+        .expect("continuation warning");
+    assert_eq!(caption.box_x, 0.0);
+    assert_eq!(caption.box_y, 0.0);
+    assert_eq!(caption.w, paper_width);
+    assert_eq!(caption.h, 9.0);
+    assert_identity_matrix(caption.matrix);
+}
+
 #[test]
 fn receipt_body_wraps_and_paginates_without_losing_lines() {
     let long = format!(

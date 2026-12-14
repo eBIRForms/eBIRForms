@@ -406,7 +406,27 @@ pub fn receipt_strips(receipt: &ReceiptPage, width: f64, height: f64) -> Vec<Flo
     strips
 }
 
-fn test_send_rule(width: f64) -> RuleData {
+fn inverse_matrix(matrix: [f64; 6]) -> [f64; 6] {
+    let determinant = matrix[0] * matrix[3] - matrix[1] * matrix[2];
+    assert!(
+        determinant.is_finite() && determinant.abs() > f64::EPSILON,
+        "flow strip transform must be invertible"
+    );
+    let a = matrix[3] / determinant;
+    let b = -matrix[1] / determinant;
+    let c = -matrix[2] / determinant;
+    let d = matrix[0] / determinant;
+    [
+        a,
+        b,
+        c,
+        d,
+        -(a * matrix[4] + c * matrix[5]),
+        -(b * matrix[4] + d * matrix[5]),
+    ]
+}
+
+fn test_send_rule(width: f64, matrix: [f64; 6]) -> RuleData {
     RuleData::Rect(RectRule {
         x: 0.0,
         y: 0.0,
@@ -415,11 +435,11 @@ fn test_send_rule(width: f64) -> RuleData {
         fill: "#ffffff".to_string(),
         stroke: String::new(),
         stroke_width: 0.0,
-        matrix: IDENTITY_MATRIX,
+        matrix,
     })
 }
 
-fn test_send_caption(id: String, width: f64) -> TextData {
+fn test_send_caption(id: String, width: f64, matrix: [f64; 6]) -> TextData {
     let mut caption = text(
         id,
         "Test send: not filed. Nothing reached the BIR.",
@@ -432,7 +452,10 @@ fn test_send_caption(id: String, width: f64) -> TextData {
         TextAlign::Center,
     );
     caption.h = 9.0;
-    caption.pivot[1] = 4.5;
+    caption.line_height = 9.0;
+    caption.anchor_y = crate::model::baseline_y_for_middle("Arimo", caption.size, 4.5);
+    caption.pivot = [0.0, 0.0];
+    caption.transform = matrix;
     caption
 }
 
@@ -444,10 +467,15 @@ pub fn apply_test_send_strips(filled: &mut FilledSheet) {
             if strip.kind == FlowStripKind::TestSend || strip.placement != FlowPlacement::Page {
                 continue;
             }
-            strip.rules.insert(0, test_send_rule(strip.width));
+            let inverse = inverse_matrix(strip.transform);
+            strip.rules.insert(0, test_send_rule(paper.width, inverse));
             strip.captions.insert(
                 0,
-                test_send_caption(format!("test-send-warning-{}", strip.id), strip.width),
+                test_send_caption(
+                    format!("test-send-warning-{}", strip.id),
+                    paper.width,
+                    inverse,
+                ),
             );
         }
         let paper_width = paper.width;
@@ -463,10 +491,11 @@ pub fn apply_test_send_strips(filled: &mut FilledSheet) {
                 // paper margin above the scaled form page, not inside the
                 // form page's own transform.
                 transform: IDENTITY_MATRIX,
-                rules: vec![test_send_rule(paper_width)],
+                rules: vec![test_send_rule(paper_width, IDENTITY_MATRIX)],
                 captions: vec![test_send_caption(
                     format!("test-send-warning-p{page_index}"),
                     paper_width,
+                    IDENTITY_MATRIX,
                 )],
                 cells: Vec::new(),
             });
