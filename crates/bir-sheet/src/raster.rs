@@ -31,7 +31,6 @@ use crate::pdf::{
 use crate::{TextAlign, TextAnchor};
 
 const MAX_RASTER_IMAGE_BYTES: u64 = 1 << 30;
-const MAX_DECODED_IMAGE_BYTES: u64 = 1 << 29;
 
 fn dimensions_within_limit(width_px: u32, height_px: u32) -> bool {
     width_px <= u32::from(u16::MAX)
@@ -246,6 +245,15 @@ impl<'a> PageRasterizer<'a> {
 
     /// Prepare one page with independent horizontal and vertical DPI.
     pub fn new_xy(page: &'a PageOps, dpi_x: f64, dpi_y: f64) -> Result<Self, RasterError> {
+        Self::new_xy_with_image_cache_limit(page, dpi_x, dpi_y, pdf::MAX_DECODED_IMAGE_BYTES)
+    }
+
+    fn new_xy_with_image_cache_limit(
+        page: &'a PageOps,
+        dpi_x: f64,
+        dpi_y: f64,
+        image_cache_limit: u64,
+    ) -> Result<Self, RasterError> {
         let (width_px, height_px) = page_dimensions_xy_px(page, dpi_x, dpi_y)?;
         if !dimensions_within_limit(width_px, height_px) {
             return Err(RasterError::Dimensions {
@@ -254,11 +262,25 @@ impl<'a> PageRasterizer<'a> {
             });
         }
         let mut images = HashMap::new();
+        let mut cached_decoded_bytes = 0u64;
         for op in &page.ops {
             if let Op::Image(image_op) = op
                 && !images.contains_key(&image_op.href)
             {
-                images.insert(image_op.href.clone(), decode_image_brush(image_op)?);
+                let image = decode_image_brush(image_op)?;
+                let image_bytes = decoded_image_bytes(&image)?;
+                cached_decoded_bytes =
+                    cached_decoded_bytes
+                        .checked_add(image_bytes)
+                        .ok_or_else(|| {
+                            RasterError::Image("decoded image cache size overflow".to_owned())
+                        })?;
+                if cached_decoded_bytes > image_cache_limit {
+                    return Err(RasterError::Image(format!(
+                        "decoded image cache is {cached_decoded_bytes} bytes, over the {image_cache_limit}-byte total limit"
+                    )));
+                }
+                images.insert(image_op.href.clone(), image);
             }
         }
         Ok(Self {
@@ -450,37 +472,8 @@ fn decode_image_brush(op: &crate::ImageOp) -> Result<Image, RasterError> {
             "unsupported data URL type {mime}"
         )));
     }
-    let actual_format =
-        image::guess_format(&bytes).map_err(|error| RasterError::Image(error.to_string()))?;
-    let expected_format = if mime.to_ascii_lowercase().starts_with("image/png;") {
-        image::ImageFormat::Png
-    } else {
-        image::ImageFormat::Jpeg
-    };
-    if actual_format != expected_format {
-        return Err(RasterError::Image(
-            "image bytes do not match the data URL type".to_owned(),
-        ));
-    }
-    let (width, height) = image::ImageReader::new(std::io::Cursor::new(&bytes))
-        .with_guessed_format()
-        .map_err(|error| RasterError::Image(error.to_string()))?
-        .into_dimensions()
-        .map_err(|error| RasterError::Image(error.to_string()))?;
-    let decoded_bytes = u64::from(width)
-        .checked_mul(u64::from(height))
-        .and_then(|pixels| pixels.checked_mul(4))
-        .ok_or_else(|| RasterError::Image("decoded pixel dimensions overflow".to_owned()))?;
-    if width == 0 || height == 0 || width > u32::from(u16::MAX) || height > u32::from(u16::MAX) {
-        return Err(RasterError::Image(format!(
-            "unsupported pixel dimensions {width}x{height}"
-        )));
-    }
-    if decoded_bytes > MAX_DECODED_IMAGE_BYTES {
-        return Err(RasterError::Image(format!(
-            "decoded image is {decoded_bytes} bytes, over the {MAX_DECODED_IMAGE_BYTES}-byte limit"
-        )));
-    }
+    let (width, height, _) =
+        pdf::validate_image_bytes(&mime, &bytes).map_err(RasterError::Image)?;
     let decoded = image::load_from_memory(&bytes)
         .map_err(|error| RasterError::Image(error.to_string()))?
         .to_rgba8();
@@ -499,6 +492,18 @@ fn decode_image_brush(op: &crate::ImageOp) -> Result<Image, RasterError> {
         image: ImageSource::Pixmap(Arc::new(pixmap)),
         sampler: ImageSampler::default(),
     })
+}
+
+fn decoded_image_bytes(image: &Image) -> Result<u64, RasterError> {
+    let ImageSource::Pixmap(pixmap) = &image.image else {
+        return Err(RasterError::Image(
+            "cached image is not a pixmap".to_owned(),
+        ));
+    };
+    u64::from(pixmap.width())
+        .checked_mul(u64::from(pixmap.height()))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| RasterError::Image("decoded image size overflow".to_owned()))
 }
 
 fn image_intersects_scene(
@@ -1077,4 +1082,42 @@ fn draw_text(
         context.pop_clip();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::IDENTITY_MATRIX;
+
+    const RED_1_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+    const BLUE_1_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/5ncLrgAAAABJRU5ErkJggg==";
+
+    fn tiny_image(href: &str) -> Op {
+        Op::Image(crate::ImageOp {
+            href: href.to_owned(),
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            matrix: IDENTITY_MATRIX,
+        })
+    }
+
+    #[test]
+    fn page_image_cache_has_a_total_decoded_byte_cap() {
+        let page = PageOps {
+            size_pt: [10.0, 10.0],
+            ops: vec![tiny_image(RED_1_PNG), tiny_image(BLUE_1_PNG)],
+        };
+        PageRasterizer::new_xy_with_image_cache_limit(&page, 72.0, 72.0, 8)
+            .expect("two one-pixel RGBA images exactly fill an 8-byte cache");
+        let error = match PageRasterizer::new_xy_with_image_cache_limit(&page, 72.0, 72.0, 7) {
+            Err(error) => error,
+            Ok(_) => panic!("the second image crosses the total cache cap"),
+        };
+        assert!(
+            matches!(error, RasterError::Image(ref message) if message.contains("-byte total limit")),
+            "{error}"
+        );
+    }
 }
