@@ -41726,7 +41726,323 @@
               "comb_slots": []
             }
           ],
-          "bands": []
+          "bands": [],
+          "rule6_layout": {
+            "page": 1,
+            "bands": [
+              {
+                "id": "p1b0",
+                "kind": "page_header",
+                "y0": 0.0,
+                "y1": 111.5,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b1",
+                "kind": "plain_block",
+                "y0": 111.5,
+                "y1": 147.26,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b2",
+                "kind": "section_title",
+                "y0": 147.26,
+                "y1": 159.62,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b3",
+                "kind": "plain_block",
+                "y0": 159.62,
+                "y1": 177.86,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b4",
+                "kind": "plain_block",
+                "y0": 177.86,
+                "y1": 189.26,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b5",
+                "kind": "plain_block",
+                "y0": 189.26,
+                "y1": 207.02,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b6",
+                "kind": "plain_block",
+                "y0": 207.02,
+                "y1": 218.42,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b7",
+                "kind": "plain_block",
+                "y0": 218.42,
+                "y1": 236.18,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b8",
+                "kind": "plain_block",
+                "y0": 236.18,
+                "y1": 254.42,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b9",
+                "kind": "plain_block",
+                "y0": 254.42,
+                "y1": 265.94,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b10",
+                "kind": "plain_block",
+                "y0": 265.94,
+                "y1": 283.73,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b11",
+                "kind": "plain_block",
+                "y0": 283.73,
+                "y1": 303.05,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b12",
+                "kind": "plain_block",
+                "y0": 303.05,
+                "y1": 348.17,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b13",
+                "kind": "section_title",
+                "y0": 348.17,
+                "y1": 360.65,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b14",
+                "kind": "plain_block",
+                "y0": 360.65,
+                "y1": 379.85,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b15",
+                "kind": "plain_block",
+                "y0": 379.85,
+                "y1": 391.25,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b16",
+                "kind": "plain_block",
+                "y0": 391.25,
+                "y1": 409.49,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b17",
+                "kind": "plain_block",
+                "y0": 409.49,
+                "y1": 427.85,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b18",
+                "kind": "plain_block",
+                "y0": 427.85,
+                "y1": 446.09,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b19",
+                "kind": "plain_block",
+                "y0": 446.09,
+                "y1": 464.35,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b20",
+                "kind": "plain_block",
+                "y0": 464.35,
+                "y1": 482.59,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b21",
+                "kind": "plain_block",
+                "y0": 482.59,
+                "y1": 493.99,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b22",
+                "kind": "plain_block",
+                "y0": 493.99,
+                "y1": 512.23,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b23",
+                "kind": "plain_block",
+                "y0": 512.23,
+                "y1": 530.47,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b24",
+                "kind": "plain_block",
+                "y0": 530.47,
+                "y1": 548.71,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b25",
+                "kind": "plain_block",
+                "y0": 548.71,
+                "y1": 566.95,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b26",
+                "kind": "plain_block",
+                "y0": 566.95,
+                "y1": 585.67,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b27",
+                "kind": "plain_block",
+                "y0": 585.67,
+                "y1": 600.43,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b28",
+                "kind": "plain_block",
+                "y0": 600.43,
+                "y1": 603.07,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b29",
+                "kind": "plain_block",
+                "y0": 603.07,
+                "y1": 631.54,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b30",
+                "kind": "plain_block",
+                "y0": 631.54,
+                "y1": 672.34,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b31",
+                "kind": "plain_block",
+                "y0": 672.34,
+                "y1": 699.34,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b32",
+                "kind": "plain_block",
+                "y0": 699.34,
+                "y1": 720.34,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b33",
+                "kind": "section_title",
+                "y0": 720.34,
+                "y1": 732.22,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b34",
+                "kind": "plain_block",
+                "y0": 732.22,
+                "y1": 750.34,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b35",
+                "kind": "plain_block",
+                "y0": 750.34,
+                "y1": 768.58,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b36",
+                "kind": "plain_block",
+                "y0": 768.58,
+                "y1": 786.82,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b37",
+                "kind": "plain_block",
+                "y0": 786.82,
+                "y1": 805.06,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b38",
+                "kind": "plain_block",
+                "y0": 805.06,
+                "y1": 816.96,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b39",
+                "kind": "plain_block",
+                "y0": 816.96,
+                "y1": 835.56,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b40",
+                "kind": "elastic_box",
+                "y0": 835.56,
+                "y1": 901.56,
+                "min_height_pt": 31.7
+              },
+              {
+                "id": "p1b41",
+                "kind": "plain_block",
+                "y0": 901.56,
+                "y1": 919.08,
+                "min_height_pt": null
+              },
+              {
+                "id": "p1b42",
+                "kind": "trailing_space",
+                "y0": 919.08,
+                "y1": 936.0,
+                "min_height_pt": null
+              }
+            ],
+            "rule6_fields": [
+              {
+                "writer_key": "frm2551Qv2018:txt17Specify",
+                "cell_id": "p1c187",
+                "band_id": "p1b18",
+                "insert_after_y": 441.66,
+                "x0": 22.32,
+                "x1": 590.86
+              }
+            ]
+          }
         }
       ]
     },
