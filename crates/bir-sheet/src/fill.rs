@@ -5,7 +5,7 @@
 //! official page overflow rectangles and wrapped/truncated text are part of
 //! this fill.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 
 use crate::SheetDataError;
@@ -43,81 +43,6 @@ const PRINT_FONT_FLOOR_SLUGS: [&str; 8] = [
 /// `QueueableForm::to_print_field_map`. Never pass the upload map
 /// (`to_bir_field_map`): print-only casing, punctuation, row state and
 /// zero/blank decisions differ from the upload serialization.
-fn validate_printable_dates(
-    data: &SheetData,
-    original_fields: &BTreeMap<String, String>,
-) -> Result<(), SheetDataError> {
-    let fields = rewritten_fields(data, original_fields);
-    let cell = |id: &str| {
-        data.papers
-            .iter()
-            .flat_map(|paper| paper.pages.iter())
-            .flat_map(|page| page.cells.iter())
-            .find(|cell| cell.id == id)
-    };
-    for join in &data.writer_cells.date_joins {
-        let Some(value) = fields.get(&join.writer_key) else {
-            continue;
-        };
-        if value.trim().is_empty() {
-            continue;
-        }
-        let invalid = || {
-            SheetDataError::Validation(format!(
-                "print date writer key {} does not fit its printed MM/DD/YYYY combs",
-                join.writer_key
-            ))
-        };
-        let Some((month, day, year)) = split_writer_date(value) else {
-            return Err(invalid());
-        };
-        let day_cells = match (&join.dd_html_id, day) {
-            (Some(html_id), Some(day)) => Some((html_id.as_str(), day)),
-            (None, None) => None,
-            _ => return Err(invalid()),
-        };
-        for (html_id, mut digits) in std::iter::once((join.mm_html_id.as_str(), month))
-            .chain(day_cells)
-            .chain(std::iter::once((join.yyyy_html_id.as_str(), year)))
-        {
-            let Some(cell) = cell(html_id) else {
-                return Err(invalid());
-            };
-            let slots = cell
-                .comb_slots
-                .iter()
-                .filter(|slot| slot.input.is_some())
-                .count();
-            if slots == 2 && digits.len() == 4 {
-                digits = digits[2..].to_string();
-            }
-            if slots != digits.len() {
-                return Err(invalid());
-            }
-        }
-    }
-    for join in &data.writer_cells.derived_joins {
-        let DerivedJoinOp::ShortDate { month, day, year } = &join.op else {
-            continue;
-        };
-        for (key, is_year) in [(month, false), (day, false), (year, true)] {
-            let Some(value) = fields.get(key) else {
-                continue;
-            };
-            let trimmed = value.trim();
-            if trimmed.is_empty() || trimmed.chars().all(|ch| ch == '0') {
-                continue;
-            }
-            if two_slots(trimmed, is_year).is_none() {
-                return Err(SheetDataError::Validation(format!(
-                    "print date part writer key {key} does not fit its printed comb"
-                )));
-            }
-        }
-    }
-    Ok(())
-}
-
 fn joined_writer_keys(data: &SheetData) -> BTreeSet<&str> {
     data.writer_cells
         .joins
@@ -156,6 +81,40 @@ fn joined_writer_keys(data: &SheetData) -> BTreeSet<&str> {
         .collect()
 }
 
+fn date_join_would_print(data: &SheetData, join: &crate::model::DateJoin, value: &str) -> bool {
+    let Some((month, day, year)) = split_writer_date(value) else {
+        return false;
+    };
+    let day_cells = match (&join.dd_html_id, day) {
+        (Some(html_id), Some(day)) => Some((html_id.as_str(), day)),
+        (None, None) => None,
+        _ => return false,
+    };
+    std::iter::once((join.mm_html_id.as_str(), month))
+        .chain(day_cells)
+        .chain(std::iter::once((join.yyyy_html_id.as_str(), year)))
+        .all(|(html_id, mut digits)| {
+            let Some(cell) = data
+                .papers
+                .iter()
+                .flat_map(|paper| paper.pages.iter())
+                .flat_map(|page| page.cells.iter())
+                .find(|cell| cell.id == html_id)
+            else {
+                return false;
+            };
+            let slots = cell
+                .comb_slots
+                .iter()
+                .filter(|slot| slot.input.is_some())
+                .count();
+            if slots == 2 && digits.len() == 4 {
+                digits = digits[2..].to_string();
+            }
+            slots == digits.len()
+        })
+}
+
 fn validate_joined_values_reached(
     data: &SheetData,
     original_fields: &BTreeMap<String, String>,
@@ -179,6 +138,17 @@ fn validate_joined_values_reached(
             continue;
         };
         if value.is_empty() || (xbox_keys.contains(key) && !writer_is_checked(value)) {
+            continue;
+        }
+        // The writer drops an unprintable date without failing the sheet: the
+        // raw value only rides the MM input's warning metadata in HTML. The
+        // native sheet has no such hidden run, but the key has been handled.
+        if data
+            .writer_cells
+            .date_joins
+            .iter()
+            .any(|join| join.writer_key == key && !date_join_would_print(data, join, value))
+        {
             continue;
         }
         if entries.iter().any(|entry| entry.writer_key == key) {
@@ -229,7 +199,6 @@ pub fn fill(
     data: &SheetData,
     fields: &BTreeMap<String, String>,
 ) -> Result<FilledSheet, SheetDataError> {
-    validate_printable_dates(data, fields)?;
     let output = fill_pages(data, fields)?;
     let mut filled = output.sheet;
     let entries = output.truncated_entries.clone();
@@ -710,7 +679,13 @@ fn rewritten_fields(
                 continue;
             }
             DerivedJoinOp::Line { source } => get(source).to_string(),
-            DerivedJoinOp::Concat { sources } => sources.iter().map(|key| get(key)).collect(),
+            // The writer concatenates these parts byte-for-byte with an empty
+            // separator (the executor TIN parts must not gain spaces). Values
+            // needing separation, such as fixed-width address/ZIP derivations,
+            // are composed upstream in the print map.
+            DerivedJoinOp::Concat { sources } => {
+                sources.iter().map(|key| get(key)).collect::<String>()
+            }
         };
         if !printed.is_empty() {
             out.insert(join.writer_key.clone(), printed);
@@ -778,7 +753,6 @@ struct FillPass<'a> {
     fields: BTreeMap<String, String>,
     cells: BTreeMap<String, CellWork>,
     input_cells: BTreeMap<String, String>,
-    writer_value_padding_encoded: bool,
     printed_labels: BTreeMap<String, String>,
     target_writer_keys: BTreeMap<String, Vec<String>>,
     recorded_fits: Vec<RecordedFit>,
@@ -914,24 +888,6 @@ fn is_non_numeric_writer_key(key: &str) -> bool {
 /// ordinary input's right edge on the converted grid values this scans for;
 /// this compatibility test keeps pre-padding sheets measurable until the
 /// schema carries the padding as an explicit field.
-pub(crate) fn sheet_has_encoded_writer_value_padding(data: &SheetData) -> bool {
-    const GRID_FRACTION_HUNDREDTHS: [i32; 13] = [0, 24, 25, 44, 46, 47, 48, 50, 72, 75, 80, 92, 96];
-    data.papers.iter().any(|paper| {
-        paper.pages.iter().any(|page| {
-            page.cells.iter().any(|cell| {
-                cell.inputs.iter().any(|input| {
-                    let hundredths = (input.inset[1] * 100.0).round() as i32;
-                    // 1.75 is the preprinted-decimal corpus's 0.75 + 1 pt;
-                    // 2.00-4.00 on the input grid is an ordinary inset + 2 pt.
-                    hundredths == 175
-                        || (200..=400).contains(&hundredths)
-                            && GRID_FRACTION_HUNDREDTHS.contains(&(hundredths % 100))
-                })
-            })
-        })
-    })
-}
-
 /// The preprinted decimal-point position for a committed cell, when the
 /// official sheet carries that dot. This is the runtime-data counterpart of
 /// the converter's scan and decides whether writer value padding is 1 pt.
@@ -993,9 +949,7 @@ pub(crate) fn input_without_encoded_writer_value_padding(
     input: &InputData,
     cell: &CellData,
 ) -> Option<InputData> {
-    if !sheet_has_encoded_writer_value_padding(data)
-        || !writer_statically_right_aligned(key, caption)
-    {
+    if !writer_statically_right_aligned(key, caption) {
         return None;
     }
     let value_padding = if preprinted_decimal_mark_in_sheet(data, cell).is_some() {
@@ -1004,8 +958,36 @@ pub(crate) fn input_without_encoded_writer_value_padding(
         2.0
     };
     let mut unpadded = input.clone();
-    unpadded.inset[1] = (unpadded.inset[1] - value_padding).max(0.0);
+    // Conversion-encoded padding is recoverable when it is present: it is
+    // exactly the writer's 1/2 pt increment over the input's own content
+    // inset. A smaller inset is therefore an older/unencoded input and must
+    // be measured as it is, never clamped to zero.
+    if unpadded.inset[1] + 1e-6 >= value_padding {
+        unpadded.inset[1] -= value_padding;
+    }
     Some(unpadded)
+}
+
+/// The drawing input after the writer's dynamic right-align branch adds its
+/// value padding. Applying it to the unpadded geometry keeps this correct for
+/// both sheet data with conversion-encoded padding and older/unencoded data.
+pub(crate) fn input_with_writer_value_padding(
+    data: &SheetData,
+    key: &str,
+    caption: Option<&str>,
+    input: &InputData,
+    cell: &CellData,
+) -> InputData {
+    let mut padded = input_without_encoded_writer_value_padding(data, key, caption, input, cell)
+        .unwrap_or_else(|| input.clone());
+    if writer_statically_right_aligned(key, caption) {
+        padded.inset[1] += if preprinted_decimal_mark_in_sheet(data, cell).is_some() {
+            1.0
+        } else {
+            2.0
+        };
+    }
+    padded
 }
 
 impl<'a> FillPass<'a> {
@@ -1044,7 +1026,6 @@ impl<'a> FillPass<'a> {
             fields,
             cells,
             input_cells,
-            writer_value_padding_encoded: sheet_has_encoded_writer_value_padding(data),
             printed_labels: printed_label_map(data),
             target_writer_keys: writer_keys_by_target(data),
             recorded_fits: Vec::new(),
@@ -1161,17 +1142,6 @@ impl<'a> FillPass<'a> {
             font_size_pt,
             caption,
         );
-    }
-
-    /// The input geometry the HTML writer measures before it applies the
-    /// generated right value padding. Newer sheet data folds that padding into
-    /// the drawing inset; older sheet data does not.
-    fn fitting_input(&self, input: &InputData, value_padding: f64) -> InputData {
-        let mut fitting = input.clone();
-        if self.writer_value_padding_encoded {
-            fitting.inset[1] = (fitting.inset[1] - value_padding).max(0.0);
-        }
-        fitting
     }
 
     fn run(mut self, forced: &BTreeSet<String>) -> Self {
@@ -2036,7 +2006,9 @@ impl<'a> FillPass<'a> {
             let peso_right = (cell_width - dot_rel_x + 1.8).max(10.0);
             let peso_width = (dot_rel_x - 3.0).max(10.0);
             let cents_left = (dot_rel_x + 1.8).min(cell_width - 8.0);
-            let fitting_input = self.fitting_input(&input, 1.0);
+            let fitting_input =
+                input_without_encoded_writer_value_padding(self.data, key, caption, &input, &cell)
+                    .unwrap_or_else(|| input.clone());
             let peso_fit =
                 self.fit_plain_text(peso_width, 12.0, &fitting_input, &peso_text, false, true);
             if let Some(fit) = &peso_fit {
@@ -2177,8 +2149,12 @@ impl<'a> FillPass<'a> {
         } else {
             input.style.align
         };
+        let padded_draw_input = right_align_numeric
+            .then(|| input_with_writer_value_padding(self.data, key, caption, &input, &cell));
         let draw_input = if right_align_numeric {
-            &input
+            padded_draw_input
+                .as_ref()
+                .expect("right-aligned draw input")
         } else {
             &unpadded_input
         };
@@ -4285,52 +4261,207 @@ fn truncate_with_ellipsis_mode(
     Some(format!("{prefix}..."))
 }
 
+#[allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 fn plain_lines(
     text: &str,
     widths: &[f64],
     measure: &TextMeasure,
     min_pt: f64,
 ) -> (Vec<String>, f64) {
-    fn walk(level: usize, words: usize, cuts: &mut Vec<usize>, visit: &mut dyn FnMut(&[usize])) {
-        if level == cuts.len() - 1 {
-            visit(cuts);
-            return;
-        }
-        for cut in cuts[level - 1]..=words {
-            cuts[level] = cut;
-            walk(level + 1, words, cuts, visit);
-        }
-    }
     let words: Vec<&str> = text.split_whitespace().collect();
+    let word_count = words.len();
+    let line_count = widths.len();
+    if line_count == 0 {
+        return (Vec::new(), PLAIN_MAX_PT);
+    }
+
+    // Segment fits are the only expensive input to the search. Computing them
+    // once turns the old enumeration of every nondecreasing cut vector into
+    // polynomial dynamic programming; a long wrapped value cannot hang fill.
+    let segments: Vec<Vec<Vec<String>>> = (0..line_count)
+        .map(|_| {
+            (0..=word_count)
+                .map(|start| {
+                    (0..=word_count)
+                        .map(|end| {
+                            if end < start {
+                                String::new()
+                            } else {
+                                words[start..end].join(" ")
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let fits: Vec<Vec<Vec<f64>>> = (0..line_count)
+        .map(|line| {
+            (0..=word_count)
+                .map(|start| {
+                    (0..=word_count)
+                        .map(|end| {
+                            if end < start {
+                                0.0
+                            } else {
+                                fit_line(measure, widths[line], &segments[line][start][end], min_pt)
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+
+    // Maximize the bottleneck line size first. Empty lines are legal, as in
+    // the oracle, so each line may consume zero or more words.
+    let mut bottleneck = vec![None::<f64>; word_count + 1];
+    bottleneck[0] = Some(PLAIN_MAX_PT);
+    for line in 0..line_count {
+        let mut next = vec![None::<f64>; word_count + 1];
+        for start in 0..=word_count {
+            let Some(before) = bottleneck[start] else {
+                continue;
+            };
+            for end in start..=word_count {
+                let candidate = before.min(fits[line][start][end]);
+                if next[end].is_none_or(|best| candidate > best) {
+                    next[end] = Some(candidate);
+                }
+            }
+        }
+        bottleneck = next;
+    }
+    let best_size = bottleneck[word_count].unwrap_or(0.0);
+
+    // The tie-break objective is additive. Its cumulative character count is
+    // fully determined by the number of words consumed and the number of
+    // non-empty lines so far (one separating space exists inside each
+    // non-empty line, never between lines), so the DP state stays tiny.
     let total: f64 = widths.iter().sum();
     let length =
         words.iter().map(|w| w.chars().count()).sum::<usize>() + words.len().saturating_sub(1);
-    let line_text = |cuts: &[usize], k: usize| words[cuts[k]..cuts[k + 1]].join(" ");
-    let mut cuts = vec![0usize; widths.len() + 1];
-    cuts[widths.len()] = words.len();
-    let mut best: Option<(i64, f64, Vec<usize>)> = None;
-    let mut visit = |cuts: &[usize]| {
-        let (mut size, mut deviation, mut so_far, mut share) = (PLAIN_MAX_PT, 0.0, 0usize, 0.0);
-        for (k, width) in widths.iter().enumerate() {
-            let line = line_text(cuts, k);
-            let chars = line.chars().count();
-            size = size.min(fit_line(measure, *width, &line, min_pt));
-            so_far += chars;
-            share += width / total;
-            deviation += (so_far as f64 - share * length as f64).abs();
-        }
-        // Sizes within a hundredth of a point are the same size.
-        let rank = (size * 100.0).floor() as i64;
-        if best
-            .as_ref()
-            .is_none_or(|(r, d, _)| rank > *r || (rank == *r && deviation < *d))
-        {
-            best = Some((rank, deviation, cuts.to_vec()));
-        }
+    let mut cumulative_shares = Vec::with_capacity(line_count);
+    let mut share = 0.0;
+    for width in widths {
+        share += width / total;
+        cumulative_shares.push(share);
+    }
+    let mut prefix_word_chars = vec![0usize; word_count + 1];
+    for (index, word) in words.iter().enumerate() {
+        prefix_word_chars[index + 1] = prefix_word_chars[index] + word.chars().count();
+    }
+    let cumulative_chars = |end: usize, nonempty_lines: usize| {
+        prefix_word_chars[end] + end.saturating_sub(nonempty_lines)
     };
-    walk(1, words.len(), &mut cuts, &mut visit);
-    let cuts = best.map(|(_, _, cuts)| cuts).unwrap_or(cuts);
-    let lines: Vec<String> = (0..widths.len()).map(|k| line_text(&cuts, k)).collect();
+    let mut memo: HashMap<(usize, usize, usize), Option<f64>> = HashMap::new();
+
+    fn deviation_cost(
+        line: usize,
+        start: usize,
+        nonempty_lines: usize,
+        line_count: usize,
+        word_count: usize,
+        fits: &[Vec<Vec<f64>>],
+        best_size: f64,
+        cumulative_shares: &[f64],
+        length: usize,
+        cumulative_chars: &dyn Fn(usize, usize) -> usize,
+        memo: &mut HashMap<(usize, usize, usize), Option<f64>>,
+    ) -> Option<f64> {
+        if line == line_count {
+            return (start == word_count).then_some(0.0);
+        }
+        let state = (line, start, nonempty_lines);
+        if let Some(cost) = memo.get(&state) {
+            return *cost;
+        }
+        let mut best = None::<f64>;
+        for end in start..=word_count {
+            if fits[line][start][end] + 1e-9 < best_size {
+                continue;
+            }
+            let next_nonempty = nonempty_lines + usize::from(end > start);
+            let so_far = cumulative_chars(end, next_nonempty);
+            let step = (so_far as f64 - cumulative_shares[line] * length as f64).abs();
+            let Some(rest) = deviation_cost(
+                line + 1,
+                end,
+                next_nonempty,
+                line_count,
+                word_count,
+                fits,
+                best_size,
+                cumulative_shares,
+                length,
+                cumulative_chars,
+                memo,
+            ) else {
+                continue;
+            };
+            let total = step + rest;
+            if best.is_none_or(|cost| total < cost) {
+                best = Some(total);
+            }
+        }
+        memo.insert(state, best);
+        best
+    }
+
+    let best_deviation = deviation_cost(
+        0,
+        0,
+        0,
+        line_count,
+        word_count,
+        &fits,
+        best_size,
+        &cumulative_shares,
+        length,
+        &cumulative_chars,
+        &mut memo,
+    );
+
+    let mut cuts = vec![0usize; line_count + 1];
+    cuts[line_count] = word_count;
+    if let Some(mut remaining) = best_deviation {
+        let mut start = 0usize;
+        let mut nonempty_lines = 0usize;
+        for line in 0..line_count {
+            let mut chosen = None;
+            for end in start..=word_count {
+                if fits[line][start][end] + 1e-9 < best_size {
+                    continue;
+                }
+                let next_nonempty = nonempty_lines + usize::from(end > start);
+                let so_far = cumulative_chars(end, next_nonempty);
+                let step = (so_far as f64 - cumulative_shares[line] * length as f64).abs();
+                let rest = if line + 1 == line_count {
+                    (end == word_count).then_some(0.0)
+                } else {
+                    memo.get(&(line + 1, end, next_nonempty)).copied().flatten()
+                };
+                let Some(rest) = rest else {
+                    continue;
+                };
+                if (step + rest - remaining).abs() <= 1e-7 {
+                    chosen = Some((end, next_nonempty, step));
+                    break;
+                }
+            }
+            let Some((end, next_nonempty, step)) = chosen else {
+                break;
+            };
+            cuts[line + 1] = end;
+            start = end;
+            nonempty_lines = next_nonempty;
+            remaining -= step;
+        }
+    }
+
+    let lines: Vec<String> = (0..line_count)
+        .map(|line| words[cuts[line]..cuts[line + 1]].join(" "))
+        .collect();
     let size = lines
         .iter()
         .zip(widths)
@@ -4383,11 +4514,15 @@ pub(crate) fn html_font_size(size: f64) -> f64 {
 }
 
 /// The effective pitch of a browser-rendered multiline form-control value.
-/// Print HTML writes `line-height: 1.04`, but measured browser output uses a
-/// pitch indistinguishable from the font's em size at these small print sizes.
+/// Print HTML writes `line-height: 1.04`. WebKit's painted pitch matches the
+/// resulting fractional CSS-pixel line box floored to a whole CSS pixel: at
+/// the oracle sizes this is 12 px for 8.73 pt and 8.67 pt type, but 11 px for
+/// 8.55 pt.
 /// The fitting budget stays conservative; painting uses the effective pitch.
 pub(crate) fn multiline_input_pitch(size: f64) -> f64 {
-    size
+    const CSS_PX_PT: f64 = 0.75;
+    let css_px = (size * 1.04 / CSS_PX_PT + 1e-9).floor();
+    css_px.max(1.0) * CSS_PX_PT
 }
 
 fn negative_sign(style: NegativeStyle, body: &str) -> String {
@@ -4832,6 +4967,168 @@ fn join_lines(lines: &[String], slots: &[usize]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn writer_value_padding_follows_the_input_class() {
+        let input_in_cell = |data: &SheetData, cell_id: &str| {
+            data.papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .find(|cell| cell.id == cell_id)
+                .and_then(|cell| {
+                    cell.inputs
+                        .first()
+                        .map(|input| (cell.clone(), input.clone()))
+                })
+                .expect(cell_id)
+        };
+
+        let data = crate::embedded_sheet("2200p-2020").expect("2200P sheet");
+        let (cell, input) = input_in_cell(&data, "p2c108");
+        let key = "frm2200P:txtSched1BasicExciseTaxDue6";
+        let caption = Some("Schedule 1 XP010 row, Basic Excise Tax Due column");
+        let unpadded =
+            input_without_encoded_writer_value_padding(&data, key, caption, &input, &cell)
+                .expect("ordinary amount padding");
+        assert!((unpadded.inset[1] - 1.44).abs() < 0.001);
+        let padded = input_with_writer_value_padding(&data, key, caption, &input, &cell);
+        assert!((padded.inset[1] - input.inset[1]).abs() < 0.001);
+
+        let data = crate::embedded_sheet("0605-1999").expect("0605 sheet");
+        let (cell, input) = input_in_cell(&data, "p1c56");
+        let key = "frm0605:txtTax19";
+        let caption = Some("19 Basic Tax / Deposit / Advance Payment");
+        let unpadded =
+            input_without_encoded_writer_value_padding(&data, key, caption, &input, &cell)
+                .expect("preprinted decimal padding");
+        assert!((unpadded.inset[1] - 0.75).abs() < 0.001);
+        let padded = input_with_writer_value_padding(&data, key, caption, &input, &cell);
+        assert!((padded.inset[1] - input.inset[1]).abs() < 0.001);
+
+        let data = crate::embedded_sheet("1801-2018").expect("1801 sheet");
+        let (cell, input) = input_in_cell(&data, "p2c140");
+        let key = "frm1801v2018:sched1AArea_1";
+        let unpadded = input_without_encoded_writer_value_padding(&data, key, None, &input, &cell)
+            .expect("quantity padding");
+        assert!((unpadded.inset[1] - 0.96).abs() < 0.001);
+
+        let data = crate::embedded_sheet("2200p-2020").expect("2200P sheet");
+        let (cell, input) = input_in_cell(&data, "p2c29");
+        let key = "frm2200P:txtSched1PlaceOfRemoval1";
+        let caption = Some("Schedule 1 XP010 row, Place of Removal column");
+        assert!(
+            input_without_encoded_writer_value_padding(&data, key, caption, &input, &cell)
+                .is_none(),
+            "description-class inputs do not carry writer value padding"
+        );
+    }
+
+    fn plain_lines_exhaustive_reference(
+        text: &str,
+        widths: &[f64],
+        measure: &TextMeasure,
+        min_pt: f64,
+    ) -> (Vec<String>, f64) {
+        fn walk(
+            level: usize,
+            words: usize,
+            cuts: &mut Vec<usize>,
+            visit: &mut dyn FnMut(&[usize]),
+        ) {
+            if level == cuts.len() - 1 {
+                visit(cuts);
+                return;
+            }
+            for cut in cuts[level - 1]..=words {
+                cuts[level] = cut;
+                walk(level + 1, words, cuts, visit);
+            }
+        }
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let total: f64 = widths.iter().sum();
+        let length =
+            words.iter().map(|w| w.chars().count()).sum::<usize>() + words.len().saturating_sub(1);
+        let line_text = |cuts: &[usize], k: usize| words[cuts[k]..cuts[k + 1]].join(" ");
+        let mut cuts = vec![0usize; widths.len() + 1];
+        cuts[widths.len()] = words.len();
+        let mut best: Option<(i64, f64, Vec<usize>)> = None;
+        let mut visit = |cuts: &[usize]| {
+            let (mut size, mut deviation, mut so_far, mut share) = (PLAIN_MAX_PT, 0.0, 0usize, 0.0);
+            for (k, width) in widths.iter().enumerate() {
+                let line = line_text(cuts, k);
+                let chars = line.chars().count();
+                size = size.min(fit_line(measure, *width, &line, min_pt));
+                so_far += chars;
+                share += width / total;
+                deviation += (so_far as f64 - share * length as f64).abs();
+            }
+            let rank = (size * 100.0).floor() as i64;
+            if best
+                .as_ref()
+                .is_none_or(|(r, d, _)| rank > *r || (rank == *r && deviation < *d))
+            {
+                best = Some((rank, deviation, cuts.to_vec()));
+            }
+        };
+        walk(1, words.len(), &mut cuts, &mut visit);
+        let cuts = best.map(|(_, _, cuts)| cuts).unwrap_or(cuts);
+        let lines: Vec<String> = (0..widths.len()).map(|k| line_text(&cuts, k)).collect();
+        let size = lines
+            .iter()
+            .zip(widths)
+            .map(|(line, width)| fit_line(measure, *width, line, min_pt))
+            .fold(PLAIN_MAX_PT, f64::min);
+        (lines, size)
+    }
+
+    #[test]
+    fn plain_lines_dynamic_programming_matches_the_exhaustive_search() {
+        let measure = TextMeasure {
+            face: Face::Arimo,
+            word_spacing_pt: 0.0,
+            letter_spacing_pt: 0.0,
+        };
+        for (text, widths) in [
+            ("one two three four five six", vec![35.0, 42.0, 38.0]),
+            ("alpha bb gamma delta epsilon zzz", vec![50.0, 28.0, 45.0]),
+            ("a b c d e f g h", vec![18.0, 22.0, 20.0, 24.0]),
+        ] {
+            let expected = plain_lines_exhaustive_reference(text, &widths, &measure, 4.5);
+            let actual = plain_lines(text, &widths, &measure, 4.5);
+            assert_eq!(actual, expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn plain_lines_long_values_are_dynamic_programmed() {
+        let text = (1..=60)
+            .map(|index| format!("word{index}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let widths = [72.0; 8];
+        let measure = TextMeasure {
+            face: Face::Arimo,
+            word_spacing_pt: 0.0,
+            letter_spacing_pt: 0.0,
+        };
+        let started = std::time::Instant::now();
+        let (lines, size) = plain_lines(&text, &widths, &measure, 4.5);
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "60 words in an 8-line group took {:?}",
+            started.elapsed()
+        );
+        assert_eq!(lines.len(), 8);
+        assert_eq!(
+            lines
+                .iter()
+                .flat_map(|line| line.split_whitespace())
+                .count(),
+            60
+        );
+        assert!(size > 0.0);
+    }
 
     #[test]
     fn fill_pass_debug_masks_planted_writer_values() {
