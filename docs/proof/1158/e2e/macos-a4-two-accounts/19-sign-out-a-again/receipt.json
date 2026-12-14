@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "sign-out-mock-desktop",
+  "fingerprint": "fnv1a64:032317c8eb10e63d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 412
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 61
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 409
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 21
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 39
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 579
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 30
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 629
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 81,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/19-sign-out-a-again/011-s11.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/19-sign-out-a-again/011-s11.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2697
+}

@@ -1,5 +1,6 @@
 {
  "v": 1,
+ "accounts": "mock",
  "description": "Windows proof of the owner-PIN return: after Client sign-in and Back to owner PIN, the owner's PIN opens the owner's Home",
  "params": {
   "tin": "12345678800000",

@@ -263,7 +263,7 @@ export function Actions(props: { left?: JSX.Element; right: JSX.Element }) {
   );
 }
 
-/** One answer to "Who will use eBIRForms?": a bordered tile, the icon in the accent, a title and what it means. */
+/** One answer to "Who will use Buwiz Forms?": a bordered tile, the icon in the accent, a title and what it means. */
 export function ChoiceTile(props: { testID: string; icon: IconName; title: string; line: string; onPress: () => void }) {
   return (
     <Button

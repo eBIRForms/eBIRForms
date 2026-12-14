@@ -1,0 +1,58 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "readback-server-ending-1044",
+  "fingerprint": "fnv1a64:6aa89910c7acf651",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 28
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 444
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 47
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1192
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 836
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 93
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 160,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-121911/16-readback-saved-amount/007-s7.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-121911/16-readback-saved-amount/007-s7.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 2803
+}

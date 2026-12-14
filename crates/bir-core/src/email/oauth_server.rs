@@ -235,7 +235,7 @@ fn answer(
                 until,
                 "200 OK",
                 "text/plain; charset=utf-8",
-                "Google sign-in was cancelled. You can close this tab and return to eBIRForms.",
+                "Google sign-in was cancelled. You can close this tab and return to Buwiz Forms.",
             );
             Some(Err(CALLBACK_CANCELLED.to_string()))
         }
@@ -245,7 +245,7 @@ fn answer(
                 until,
                 "200 OK",
                 "text/plain; charset=utf-8",
-                "Google did not allow the sign-in. You can close this tab and return to eBIRForms.",
+                "Google did not allow the sign-in. You can close this tab and return to Buwiz Forms.",
             );
             Some(Err(format!("Google refused the sign-in ({error})")))
         }
@@ -255,7 +255,7 @@ fn answer(
                 until,
                 "400 Bad Request",
                 "text/plain; charset=utf-8",
-                "Invalid OAuth callback. Return to eBIRForms and try again.",
+                "Invalid OAuth callback. Return to Buwiz Forms and try again.",
             );
             None
         }

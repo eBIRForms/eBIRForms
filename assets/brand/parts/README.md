@@ -10,7 +10,7 @@ stacks them into the one logo.
 | `3-form.svg` | The tablet with the form on it |
 | `4-blue-swoosh.svg` | The blue swoosh |
 | `5-red-swoosh.svg` | The red swoosh: its dark fold (group `red-back`) and its bright face (group `red-front`) |
-| `6-ebirforms-text.svg` | The "eBIRForms" lettering on the tablet |
+| `6-ebirforms-text.svg` | The "Tax Forms" lettering on the tablet |
 | `7-buwiz-forms-text.svg` | The "Buwiz Forms" lettering. The merge takes only its "Buwiz" (group `buwiz`). The file also keeps a spare copy of the white "Forms" letters, with the same outline and the same 10 px drop, so the lettering file is complete on its own |
 | `8-forms-banner.svg` | The Forms banner, with its speed lines and the white "Forms" letters (group `forms-letters`); these are the letters the logo shows |
 
@@ -18,7 +18,7 @@ Back to front, the merge stacks:
 1. the sun;
 2. the red swoosh's dark fold;
 3. the tablet;
-4. the eBIRForms lettering;
+4. the Tax Forms lettering;
 5. the blue swoosh;
 6. the red swoosh's bright face;
 7. the eagle;

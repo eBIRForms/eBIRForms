@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-finish-seeded-setup",
+  "fingerprint": "fnv1a64:0aa7d18a552f6679",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 483
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 37
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 108,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/13-setup-b/003-s3.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261212-091359/13-setup-b/003-s3.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 630
+}

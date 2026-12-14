@@ -3,7 +3,7 @@ name = "bir-rules"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "BIR form field rules used by eBIRForms."
+description = "BIR form field rules used by Buwiz Forms."
 repository = "https://github.com/eBIRForms/eBIRForms"
 
 [dependencies]

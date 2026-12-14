@@ -1,0 +1,1164 @@
+{
+ "form_id": "2307-v2018",
+ "html_slug": "2307-2018",
+ "rule": "Fill-path only, mapped by sheet geometry: each join targets the fillable cell whose printed caption (from the frozen page's own text layer) names the item. Amounts print the writer's official text (1,234.56) in single text cells. The certificate is never filed, so no XML keys exist; the keys are the writer's fields.json inventory. The two signature boxes each take name, title and TIN on one line and the four tax-agent dates split over MM/DD/YYYY combs: those print from derived: keys of to_print_field_map, never the stored values directly.",
+ "joins": [
+  {
+   "writer_key": "derived:payee_expiry_dd",
+   "html_id": "p1c146",
+   "printed": "Date of Expiry, day (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payee_expiry_mm",
+   "html_id": "p1c145",
+   "printed": "Date of Expiry, month (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payee_expiry_yyyy",
+   "html_id": "p1c147",
+   "printed": "Date of Expiry, year (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payee_issue_dd",
+   "html_id": "p1c142",
+   "printed": "Date of Issue, day (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payee_issue_mm",
+   "html_id": "p1c141",
+   "printed": "Date of Issue, month (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payee_issue_yyyy",
+   "html_id": "p1c143",
+   "printed": "Date of Issue, year (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payee_signature_line",
+   "html_id": "p1c193",
+   "printed": "CONFORME: Signature over Printed Name of Payee/Payee's Authorized Representative/Tax Agent (Indicate Title/Designation and TIN)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payor_expiry_dd",
+   "html_id": "p1c135",
+   "printed": "Date of Expiry, day (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payor_expiry_mm",
+   "html_id": "p1c134",
+   "printed": "Date of Expiry, month (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payor_expiry_yyyy",
+   "html_id": "p1c136",
+   "printed": "Date of Expiry, year (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payor_issue_dd",
+   "html_id": "p1c132",
+   "printed": "Date of Issue, day (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payor_issue_mm",
+   "html_id": "p1c131",
+   "printed": "Date of Issue, month (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payor_issue_yyyy",
+   "html_id": "p1c133",
+   "printed": "Date of Issue, year (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "derived:payor_signature_line",
+   "html_id": "p1c127",
+   "printed": "Signature over Printed Name of Payor/Payor's Authorized Representative/Tax Agent (Indicate Title/Designation and TIN)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC1",
+   "html_id": "p1c224",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 1: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC10",
+   "html_id": "p1c251",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 10: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC2",
+   "html_id": "p1c227",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 2: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC3",
+   "html_id": "p1c230",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 3: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC4",
+   "html_id": "p1c233",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 4: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC5",
+   "html_id": "p1c236",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 5: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC6",
+   "html_id": "p1c239",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 6: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC7",
+   "html_id": "p1c242",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 7: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC8",
+   "html_id": "p1c245",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 8: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusATC9",
+   "html_id": "p1c248",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 9: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc1",
+   "html_id": "p1c82",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 1: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc10",
+   "html_id": "p1c118",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 10: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc2",
+   "html_id": "p1c86",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 2: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc3",
+   "html_id": "p1c90",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 3: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc4",
+   "html_id": "p1c94",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 4: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc5",
+   "html_id": "p1c98",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 5: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc6",
+   "html_id": "p1c102",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 6: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc7",
+   "html_id": "p1c106",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 7: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc8",
+   "html_id": "p1c110",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 8: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusDesc9",
+   "html_id": "p1c114",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 9: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusGrandTotal",
+   "html_id": "p1c125",
+   "printed": "Total, money payments subject to withholding of business tax: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth11",
+   "html_id": "p1c225",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 1: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth110",
+   "html_id": "p1c252",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 10: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth12",
+   "html_id": "p1c228",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 2: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth13",
+   "html_id": "p1c231",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 3: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth14",
+   "html_id": "p1c234",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 4: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth15",
+   "html_id": "p1c237",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 5: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth16",
+   "html_id": "p1c240",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 6: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth17",
+   "html_id": "p1c243",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 7: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth18",
+   "html_id": "p1c246",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 8: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth19",
+   "html_id": "p1c249",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 9: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth21",
+   "html_id": "p1c83",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 1: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth210",
+   "html_id": "p1c119",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 10: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth22",
+   "html_id": "p1c87",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 2: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth23",
+   "html_id": "p1c91",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 3: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth24",
+   "html_id": "p1c95",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 4: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth25",
+   "html_id": "p1c99",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 5: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth26",
+   "html_id": "p1c103",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 6: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth27",
+   "html_id": "p1c107",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 7: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth28",
+   "html_id": "p1c111",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 8: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth29",
+   "html_id": "p1c115",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 9: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth31",
+   "html_id": "p1c84",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 1: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth310",
+   "html_id": "p1c120",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 10: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth32",
+   "html_id": "p1c88",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 2: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth33",
+   "html_id": "p1c92",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 3: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth34",
+   "html_id": "p1c96",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 4: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth35",
+   "html_id": "p1c100",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 5: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth36",
+   "html_id": "p1c104",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 6: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth37",
+   "html_id": "p1c108",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 7: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth38",
+   "html_id": "p1c112",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 8: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusMonth39",
+   "html_id": "p1c116",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 9: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax1",
+   "html_id": "p1c226",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 1: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax10",
+   "html_id": "p1c253",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 10: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax2",
+   "html_id": "p1c229",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 2: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax3",
+   "html_id": "p1c232",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 3: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax4",
+   "html_id": "p1c235",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 4: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax5",
+   "html_id": "p1c238",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 5: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax6",
+   "html_id": "p1c241",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 6: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax7",
+   "html_id": "p1c244",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 7: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax8",
+   "html_id": "p1c247",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 8: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTax9",
+   "html_id": "p1c250",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 9: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal1",
+   "html_id": "p1c85",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 1: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal10",
+   "html_id": "p1c121",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 10: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal2",
+   "html_id": "p1c89",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 2: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal3",
+   "html_id": "p1c93",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 3: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal4",
+   "html_id": "p1c97",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 4: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal5",
+   "html_id": "p1c101",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 5: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal6",
+   "html_id": "p1c105",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 6: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal7",
+   "html_id": "p1c109",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 7: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal8",
+   "html_id": "p1c113",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 8: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotal9",
+   "html_id": "p1c117",
+   "printed": "Money payments subject to withholding of business tax (government & private), payment line 9: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotalMonth1",
+   "html_id": "p1c256"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotalMonth2",
+   "html_id": "p1c123",
+   "printed": "Total, money payments subject to withholding of business tax: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotalMonth3",
+   "html_id": "p1c124",
+   "printed": "Total, money payments subject to withholding of business tax: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtBusTotalTax",
+   "html_id": "p1c257",
+   "printed": "Total, money payments subject to withholding of business tax: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC1",
+   "html_id": "p1c194",
+   "printed": "Income payments subject to expanded withholding tax, payment line 1: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC10",
+   "html_id": "p1c221",
+   "printed": "Income payments subject to expanded withholding tax, payment line 10: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC2",
+   "html_id": "p1c197",
+   "printed": "Income payments subject to expanded withholding tax, payment line 2: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC3",
+   "html_id": "p1c200",
+   "printed": "Income payments subject to expanded withholding tax, payment line 3: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC4",
+   "html_id": "p1c203",
+   "printed": "Income payments subject to expanded withholding tax, payment line 4: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC5",
+   "html_id": "p1c206",
+   "printed": "Income payments subject to expanded withholding tax, payment line 5: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC6",
+   "html_id": "p1c209",
+   "printed": "Income payments subject to expanded withholding tax, payment line 6: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC7",
+   "html_id": "p1c212",
+   "printed": "Income payments subject to expanded withholding tax, payment line 7: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC8",
+   "html_id": "p1c215",
+   "printed": "Income payments subject to expanded withholding tax, payment line 8: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpATC9",
+   "html_id": "p1c218",
+   "printed": "Income payments subject to expanded withholding tax, payment line 9: ATC",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc1",
+   "html_id": "p1c34",
+   "printed": "Income payments subject to expanded withholding tax, payment line 1: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc10",
+   "html_id": "p1c70",
+   "printed": "Income payments subject to expanded withholding tax, payment line 10: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc2",
+   "html_id": "p1c38",
+   "printed": "Income payments subject to expanded withholding tax, payment line 2: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc3",
+   "html_id": "p1c42",
+   "printed": "Income payments subject to expanded withholding tax, payment line 3: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc4",
+   "html_id": "p1c46",
+   "printed": "Income payments subject to expanded withholding tax, payment line 4: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc5",
+   "html_id": "p1c50",
+   "printed": "Income payments subject to expanded withholding tax, payment line 5: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc6",
+   "html_id": "p1c54",
+   "printed": "Income payments subject to expanded withholding tax, payment line 6: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc7",
+   "html_id": "p1c58",
+   "printed": "Income payments subject to expanded withholding tax, payment line 7: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc8",
+   "html_id": "p1c62",
+   "printed": "Income payments subject to expanded withholding tax, payment line 8: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpDesc9",
+   "html_id": "p1c66",
+   "printed": "Income payments subject to expanded withholding tax, payment line 9: income payments",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpGrandTotal",
+   "html_id": "p1c77",
+   "printed": "Total, income payments subject to expanded withholding tax: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth11",
+   "html_id": "p1c195",
+   "printed": "Income payments subject to expanded withholding tax, payment line 1: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth110",
+   "html_id": "p1c222",
+   "printed": "Income payments subject to expanded withholding tax, payment line 10: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth12",
+   "html_id": "p1c198",
+   "printed": "Income payments subject to expanded withholding tax, payment line 2: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth13",
+   "html_id": "p1c201",
+   "printed": "Income payments subject to expanded withholding tax, payment line 3: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth14",
+   "html_id": "p1c204",
+   "printed": "Income payments subject to expanded withholding tax, payment line 4: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth15",
+   "html_id": "p1c207",
+   "printed": "Income payments subject to expanded withholding tax, payment line 5: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth16",
+   "html_id": "p1c210",
+   "printed": "Income payments subject to expanded withholding tax, payment line 6: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth17",
+   "html_id": "p1c213",
+   "printed": "Income payments subject to expanded withholding tax, payment line 7: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth18",
+   "html_id": "p1c216",
+   "printed": "Income payments subject to expanded withholding tax, payment line 8: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth19",
+   "html_id": "p1c219",
+   "printed": "Income payments subject to expanded withholding tax, payment line 9: 1st month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth21",
+   "html_id": "p1c35",
+   "printed": "Income payments subject to expanded withholding tax, payment line 1: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth210",
+   "html_id": "p1c71",
+   "printed": "Income payments subject to expanded withholding tax, payment line 10: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth22",
+   "html_id": "p1c39",
+   "printed": "Income payments subject to expanded withholding tax, payment line 2: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth23",
+   "html_id": "p1c43",
+   "printed": "Income payments subject to expanded withholding tax, payment line 3: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth24",
+   "html_id": "p1c47",
+   "printed": "Income payments subject to expanded withholding tax, payment line 4: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth25",
+   "html_id": "p1c51",
+   "printed": "Income payments subject to expanded withholding tax, payment line 5: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth26",
+   "html_id": "p1c55",
+   "printed": "Income payments subject to expanded withholding tax, payment line 6: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth27",
+   "html_id": "p1c59",
+   "printed": "Income payments subject to expanded withholding tax, payment line 7: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth28",
+   "html_id": "p1c63",
+   "printed": "Income payments subject to expanded withholding tax, payment line 8: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth29",
+   "html_id": "p1c67",
+   "printed": "Income payments subject to expanded withholding tax, payment line 9: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth31",
+   "html_id": "p1c36",
+   "printed": "Income payments subject to expanded withholding tax, payment line 1: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth310",
+   "html_id": "p1c72",
+   "printed": "Income payments subject to expanded withholding tax, payment line 10: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth32",
+   "html_id": "p1c40",
+   "printed": "Income payments subject to expanded withholding tax, payment line 2: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth33",
+   "html_id": "p1c44",
+   "printed": "Income payments subject to expanded withholding tax, payment line 3: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth34",
+   "html_id": "p1c48",
+   "printed": "Income payments subject to expanded withholding tax, payment line 4: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth35",
+   "html_id": "p1c52",
+   "printed": "Income payments subject to expanded withholding tax, payment line 5: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth36",
+   "html_id": "p1c56",
+   "printed": "Income payments subject to expanded withholding tax, payment line 6: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth37",
+   "html_id": "p1c60",
+   "printed": "Income payments subject to expanded withholding tax, payment line 7: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth38",
+   "html_id": "p1c64",
+   "printed": "Income payments subject to expanded withholding tax, payment line 8: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpMonth39",
+   "html_id": "p1c68",
+   "printed": "Income payments subject to expanded withholding tax, payment line 9: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax1",
+   "html_id": "p1c196",
+   "printed": "Income payments subject to expanded withholding tax, payment line 1: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax10",
+   "html_id": "p1c223",
+   "printed": "Income payments subject to expanded withholding tax, payment line 10: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax2",
+   "html_id": "p1c199",
+   "printed": "Income payments subject to expanded withholding tax, payment line 2: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax3",
+   "html_id": "p1c202",
+   "printed": "Income payments subject to expanded withholding tax, payment line 3: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax4",
+   "html_id": "p1c205",
+   "printed": "Income payments subject to expanded withholding tax, payment line 4: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax5",
+   "html_id": "p1c208",
+   "printed": "Income payments subject to expanded withholding tax, payment line 5: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax6",
+   "html_id": "p1c211",
+   "printed": "Income payments subject to expanded withholding tax, payment line 6: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax7",
+   "html_id": "p1c214",
+   "printed": "Income payments subject to expanded withholding tax, payment line 7: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax8",
+   "html_id": "p1c217",
+   "printed": "Income payments subject to expanded withholding tax, payment line 8: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTax9",
+   "html_id": "p1c220",
+   "printed": "Income payments subject to expanded withholding tax, payment line 9: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal1",
+   "html_id": "p1c37",
+   "printed": "Income payments subject to expanded withholding tax, payment line 1: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal10",
+   "html_id": "p1c73",
+   "printed": "Income payments subject to expanded withholding tax, payment line 10: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal2",
+   "html_id": "p1c41",
+   "printed": "Income payments subject to expanded withholding tax, payment line 2: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal3",
+   "html_id": "p1c45",
+   "printed": "Income payments subject to expanded withholding tax, payment line 3: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal4",
+   "html_id": "p1c49",
+   "printed": "Income payments subject to expanded withholding tax, payment line 4: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal5",
+   "html_id": "p1c53",
+   "printed": "Income payments subject to expanded withholding tax, payment line 5: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal6",
+   "html_id": "p1c57",
+   "printed": "Income payments subject to expanded withholding tax, payment line 6: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal7",
+   "html_id": "p1c61",
+   "printed": "Income payments subject to expanded withholding tax, payment line 7: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal8",
+   "html_id": "p1c65",
+   "printed": "Income payments subject to expanded withholding tax, payment line 8: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotal9",
+   "html_id": "p1c69",
+   "printed": "Income payments subject to expanded withholding tax, payment line 9: total",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotalMonth1",
+   "html_id": "p1c254"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotalMonth2",
+   "html_id": "p1c75",
+   "printed": "Total, income payments subject to expanded withholding tax: 2nd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotalMonth3",
+   "html_id": "p1c76",
+   "printed": "Total, income payments subject to expanded withholding tax: 3rd month of the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtExpTotalTax",
+   "html_id": "p1c255",
+   "printed": "Total, income payments subject to expanded withholding tax: tax withheld for the quarter",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeAddress",
+   "html_id": "p1c18",
+   "printed": "4 Registered Address",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeBranchCode",
+   "html_id": "p1c15",
+   "printed": "2 Taxpayer Identification Number (TIN), branch code",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeForeignAddress",
+   "html_id": "p1c20",
+   "printed": "5 Foreign Address, if applicable",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeName",
+   "html_id": "p1c17",
+   "printed": "3 Payee's Name (Last Name, First Name, Middle Name for Individual OR Registered Name for Non-Individual)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeSignatoryTaxAgentNo",
+   "html_id": "p1c139",
+   "printed": "CONFORME: Tax Agent Accreditation No./Attorney's Roll No. (if applicable)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeTIN1",
+   "html_id": "p1c9",
+   "printed": "2 Taxpayer Identification Number (TIN), first three digits",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeTIN2",
+   "html_id": "p1c11",
+   "printed": "2 Taxpayer Identification Number (TIN), second three digits",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeTIN3",
+   "html_id": "p1c13",
+   "printed": "2 Taxpayer Identification Number (TIN), third three digits",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeZip",
+   "html_id": "p1c19",
+   "printed": "4A ZIP Code",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayorAddress",
+   "html_id": "p1c30",
+   "printed": "8 Registered Address",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayorBranchCode",
+   "html_id": "p1c27",
+   "printed": "6 Taxpayer Identification Number (TIN), branch code",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayorName",
+   "html_id": "p1c29",
+   "printed": "7 Payor's Name (Last Name, First Name, Middle Name for Individual OR Registered Name for Non-Individual)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayorSignatoryTaxAgentNo",
+   "html_id": "p1c130",
+   "printed": "Tax Agent Accreditation No./Attorney's Roll No. (if applicable)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayorTIN1",
+   "html_id": "p1c21",
+   "printed": "6 Taxpayer Identification Number (TIN), first three digits",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayorTIN2",
+   "html_id": "p1c23",
+   "printed": "6 Taxpayer Identification Number (TIN), second three digits",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayorTIN3",
+   "html_id": "p1c25",
+   "printed": "6 Taxpayer Identification Number (TIN), third three digits",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPayorZip",
+   "html_id": "p1c31",
+   "printed": "8A ZIP Code",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPeriodFromDay",
+   "html_id": "p1c7",
+   "printed": "1 For the Period From, day (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPeriodFromMonth",
+   "html_id": "p1c6",
+   "printed": "1 For the Period From, month (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPeriodFromYear",
+   "html_id": "p1c8",
+   "printed": "1 For the Period From, year (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPeriodToDay",
+   "html_id": "p1c4",
+   "printed": "1 For the Period To, day (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPeriodToMonth",
+   "html_id": "p1c3",
+   "printed": "1 For the Period To, month (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  },
+  {
+   "writer_key": "frm2307:txtPeriodToYear",
+   "html_id": "p1c5",
+   "printed": "1 For the Period To, year (MM/DD/YYYY)",
+   "reason": "geometry: the fillable cell under/next to this printed caption on the frozen sheet's text layer"
+  }
+ ],
+ "xbox_joins": [],
+ "not_joined": [
+  {
+   "writer_keys": [
+    "frm2307:txtPayorSignatoryName",
+    "frm2307:txtPayorSignatoryTitle",
+    "frm2307:txtPayorSignatoryTIN"
+   ],
+   "reason": "prints from derived:payor_signature_line: the sheet's signature box takes the printed name, the title/designation and the TIN together on one line (the print map shapes them into it)"
+  },
+  {
+   "writer_keys": [
+    "frm2307:txtPayeeSignatoryName",
+    "frm2307:txtPayeeSignatoryTitle",
+    "frm2307:txtPayeeSignatoryTIN"
+   ],
+   "reason": "prints from derived:payee_signature_line: the sheet's conforme signature box takes the printed name, the title/designation and the TIN together on one line (the print map shapes them into it)"
+  },
+  {
+   "writer_key": "frm2307:txtPayorSignatoryDateIssue",
+   "reason": "prints from derived:payor_issue_mm / _dd / _yyyy (the print map shapes the date of issue over its three combs for the sheet)"
+  },
+  {
+   "writer_key": "frm2307:txtPayorSignatoryDateExpiry",
+   "reason": "prints from derived:payor_expiry_mm / _dd / _yyyy (the print map shapes the date of expiry over its three combs for the sheet)"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeSignatoryDateIssue",
+   "reason": "prints from derived:payee_issue_mm / _dd / _yyyy (the print map shapes the date of issue over its three combs for the sheet)"
+  },
+  {
+   "writer_key": "frm2307:txtPayeeSignatoryDateExpiry",
+   "reason": "prints from derived:payee_expiry_mm / _dd / _yyyy (the print map shapes the date of expiry over its three combs for the sheet)"
+  },
+  {
+   "writer_key": "derived:tin",
+   "reason": "the continuation pages' header TIN source: the sheet is one page, so it never prints on the form itself; the additional-sheet header reads it when an overflow continuation is ever produced"
+  }
+ ]
+}

@@ -862,7 +862,7 @@ fn set_owner_biometrics_with(
                 ));
             }
             let proof = proof_with_timeout(move || {
-                os.prove_biometric("Turn on biometric unlock for eBIRForms")
+                os.prove_biometric("Turn on biometric unlock for Buwiz Forms")
             });
             if proof != OwnerProofResult::Verified {
                 return Ok(HostObject::new()
@@ -925,7 +925,7 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
                 .field("client_ended", false)
                 .into());
         }
-        let proof = proof_with_timeout(move || os.prove_biometric("Unlock eBIRForms"));
+        let proof = proof_with_timeout(move || os.prove_biometric("Unlock Buwiz Forms"));
         let session_bound = same_signed_in_room(&room)
             && crate::session::snapshot().epoch == epoch_then
             && crate::account_gate::room_lock_generation() == locks_then;

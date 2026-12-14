@@ -125,7 +125,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   };
   return (
     <OpenPage testID="owner-lock-page">
-      <PageHeading testID="owner-lock-heading">Unlock eBIRForms</PageHeading>
+      <PageHeading testID="owner-lock-heading">Unlock Buwiz Forms</PageHeading>
       <SoftLine testID="owner-lock-account">{maskAccount(state().account_masked)}</SoftLine>
       <If when={state().store_lost} else={
         <>

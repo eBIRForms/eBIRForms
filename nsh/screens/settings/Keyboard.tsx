@@ -74,10 +74,10 @@ export function KeyboardSection(props: { rows: string[] }) {
         <Labeled label="Quit and hide">
           <Card testID="settings-keys">
             <If when={has("quit")}>
-              <KeyRow which="quit" title="Quit eBIRForms" hint="Stops everything." />
+              <KeyRow which="quit" title="Quit Buwiz Forms" hint="Stops everything." />
             </If>
             <If when={has("hide")}>
-              <KeyRow which="hide" title="Hide eBIRForms" hint="Hides to the tray. Never asks." />
+              <KeyRow which="hide" title="Hide Buwiz Forms" hint="Hides to the tray. Never asks." />
             </If>
           </Card>
         </Labeled>
@@ -87,7 +87,7 @@ export function KeyboardSection(props: { rows: string[] }) {
           <Card testID="settings-close">
             <If
               when={os() !== "macos"}
-              else={<NoteRow testID="settings-close-row" title="Close window" note="The red button and ⌘W hide eBIRForms to the menu bar. Quit is always in the eBIRForms menu and the menu-bar icon." />}
+              else={<NoteRow testID="settings-close-row" title="Close window" note="The red button and ⌘W hide Buwiz Forms to the menu bar. Quit is always in the Buwiz Forms menu and the menu-bar icon." />}
             >
               <SettingRow testID="settings-close-row" title="Close button (✕)" hint="What ✕ and Alt+F4 do. Your Hide key never asks.">
                 <Dropdown

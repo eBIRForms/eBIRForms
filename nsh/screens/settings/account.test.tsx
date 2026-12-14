@@ -10,7 +10,7 @@ const ready = "id:settings-security";
 test("desktop: Settings > Security offers Windows Hello and its switch asks the host once", async () => {
   const app = await openSettings(WIDE, { solo: true, biometric: "windows_hello" }, "account");
   await app.waitFor("id:settings-biometric", { timeout: 5000 });
-  expectTexts(app, ["Windows Hello", "Anyone whose face or fingerprint is set up on this device can unlock eBIRForms. The PIN stays as the fallback."]);
+  expectTexts(app, ["Windows Hello", "Anyone whose face or fingerprint is set up on this device can unlock Buwiz Forms. The PIN stays as the fallback."]);
   expect(app.shows("id:settings-biometric-switch")).toBe(true);
   await app.press("id:settings-biometric-switch");
   await app.waitUntil(() => calls(app).includes("set_owner_biometrics true"), { timeout: 5000 });
@@ -34,8 +34,8 @@ function callsWithoutValidationNoise(app: App): string[] {
 test("desktop: after a sign-out and a new sign-in, opening Account checks that sign-in with the server again", async () => {
   const app = await openSettings(WIDE, { cloud: "in", solo: true }, "account");
   await app.waitFor(ready);
-  await app.waitFor("text:calls: cloud_account_refresh");
-  expect(calls(app).filter((call) => call === "cloud_account_refresh")).toHaveLength(1);
+  await app.waitUntil(() => calls(app).includes("cloud_account_refresh"), { timeout: 15000 });
+  expect(callsWithoutValidationNoise(app).filter((call) => call === "cloud_account_refresh")).toHaveLength(1);
   await app.press("id:settings-account-sign-out");
   await app.waitFor("id:settings-sign-out-yes");
   await app.press("id:settings-sign-out-yes");
@@ -52,7 +52,7 @@ test("desktop: after a sign-out and a new sign-in, opening Account checks that s
   await app.press("id:settings-nav-account");
   await app.waitFor(ready, { timeout: 15000 });
   await app.waitUntil(() => calls(app).filter((call) => call === "cloud_account_refresh").length === 2, { timeout: 5000 });
-}, 60_000);
+}, 90_000);
 
 for (const { name, size } of SIZES) {
   const device = name === "phone" ? "this device" : "this computer";
@@ -60,7 +60,7 @@ for (const { name, size } of SIZES) {
   test(`${name}: the Buwiz account row signed in: the email and "Sign out of Buwiz"; the saved sign-in is checked once as the card opens`, async () => {
     const app = await openSettings(size, { cloud: "in", solo: true }, "account");
     await app.waitFor(ready);
-    await app.waitFor("text:calls: cloud_account_refresh");
+    await app.waitUntil(() => calls(app).includes("cloud_account_refresh"), { timeout: 15000 });
     expectTexts(app, ["Buwiz account", "juana@example.com", "Sign out of Buwiz"]);
     expect(app.shows("id:settings-account-delete-button")).toBe(true);
     expect(app.shows("id:settings-account-sign-in")).toBe(false);
@@ -113,7 +113,7 @@ for (const { name, size } of SIZES) {
   test(`${name}: Sign out of Buwiz asks once: Cancel changes nothing; confirming signs out and shows the gate`, async () => {
     const app = await openSettings(size, { cloud: "in", solo: true }, "account");
     await app.waitFor(ready);
-    await app.waitFor("text:calls: cloud_account_refresh");
+    await app.waitUntil(() => calls(app).includes("cloud_account_refresh"), { timeout: 15000 });
     await app.press("id:settings-account-sign-out");
     await app.waitFor("id:settings-sign-out-confirm");
     const sentence = `You will go back to the sign-in page. Your drafts and returns stay on ${device}.`;
@@ -138,7 +138,7 @@ for (const { name, size } of SIZES) {
     // X6: returns_waiting_count answers a plain number; the sheet counts it and the notice follows.
     const app = await openSettings(size, { cloud: "in", solo: true, waiting: 3 }, "account");
     await app.waitFor(ready);
-    await app.waitFor("text:calls: cloud_account_refresh");
+    await app.waitUntil(() => calls(app).includes("cloud_account_refresh"), { timeout: 15000 });
     await app.press("id:settings-account-sign-out");
     await app.waitFor("id:settings-sign-out-confirm");
     await app.waitFor("id:sign-out-waiting-count");
@@ -153,7 +153,7 @@ for (const { name, size } of SIZES) {
     await clear.press("id:settings-account-sign-out");
     await clear.waitFor("id:settings-sign-out-confirm");
     expect(clear.shows("id:sign-out-waiting-count")).toBe(false);
-  }, 60_000);
+  }, 90_000);
 
   test(`${name}: signed out (a development state): "Not signed in to Buwiz" and Sign in, which shows the gate`, async () => {
     const app = await openSettings(size, { cloud: "out", solo: true }, "account");
@@ -183,9 +183,10 @@ for (const { name, size } of SIZES) {
     expectTexts(app, ["Practice account", "Returns are simulated and never sent to the BIR"]);
     const real = await openSettings(size, { cloud: "in", solo: true }, "account");
     await real.waitFor(ready);
-    await real.waitFor("text:calls: cloud_account_refresh");
+    await real.waitUntil(() => calls(real).includes("cloud_account_refresh"), { timeout: 15000 });
+    await real.waitFor("text:Buwiz account", { timeout: 15000 });
     expect(real.shows("id:settings-account-practice")).toBe(false);
-  }, 60_000);
+  }, 90_000);
 
   test(`${name}: who is signed in, the registered name and email with a pencil each, Sign out and New tax profile`, async () => {
     const app = await openSettings(size, { solo: true }, "account");

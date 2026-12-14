@@ -50,6 +50,17 @@ class MsixStorePackageTests(unittest.TestCase):
         self.assertEqual(identity.attrib["Version"], "MSIX_VERSION_PLACEHOLDER")
         self.assertEqual(identity.attrib["ProcessorArchitecture"], "x64")
 
+        properties = self.root.find("m:Properties", NS)
+        self.assertIsNotNone(properties)
+        self.assertEqual(properties.findtext("m:DisplayName", default="", namespaces=NS), "Buwiz Forms")
+        self.assertEqual(properties.findtext("m:PublisherDisplayName", default="", namespaces=NS), "GoldCoders Corp")
+        application = self.root.find("m:Applications/m:Application", NS)
+        self.assertIsNotNone(application)
+        self.assertEqual(application.attrib["Id"], "eBIRForms")
+        visual = application.find("uap:VisualElements", NS)
+        self.assertIsNotNone(visual)
+        self.assertEqual(visual.attrib["DisplayName"], "Buwiz Forms")
+
         capabilities = self.root.find("m:Capabilities", NS)
         self.assertIsNotNone(capabilities)
         self.assertEqual([node.attrib.get("Name") for node in capabilities], ["internetClient", "runFullTrust"])

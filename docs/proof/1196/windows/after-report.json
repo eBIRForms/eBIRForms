@@ -1,0 +1,62 @@
+{
+ "suite": "canvas-1600vt-suite",
+ "target": "windows",
+ "started": "20261212-011622",
+ "out": "<home>\\proof-logs\\zip1151\\a1600vt-evidence",
+ "cli_version": "0.5.0",
+ "app_commit": "42742869",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-1600vt",
+   "status": "pass",
+   "ms": 275,
+   "note": null,
+   "file": "agent-recipes\\e2e\\p716-other-setup.json"
+  },
+  {
+   "name": "fill-1600vt",
+   "status": "pass",
+   "ms": 12859,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1600vt-fill.json",
+   "scrolled": {
+    "set-sheets": 1
+   }
+  },
+  {
+   "name": "sheet-1600vt",
+   "status": "pass",
+   "ms": 7691,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1600vt-sheet.json"
+  },
+  {
+   "name": "guide-1600vt",
+   "status": "pass",
+   "ms": 22685,
+   "note": null,
+   "file": "agent-recipes\\e2e\\canvas-1600vt-guide.json"
+  }
+ ]
+}

@@ -21,7 +21,7 @@
 // What a hidden window cannot show (the Dock icon, the tray's menu, the quits) is also written to NSH Storage as "fixture.desktop" on each
 // change (host.post would need a capability the app does not declare): a test reads app.storage().
 // Over the frame, a strip of 8-point buttons (off the window's rounded corner, where a click misses the window) runs the installed menu's items (id "run:File > New Return…") and the tray's ("tray:Show
-// eBIRForms"), because a test cannot click the system's menu bar; the readouts say what the menu did. While the window is hidden nothing
+// Buwiz Forms"), because a test cannot click the system's menu bar; the readouts say what the menu did. While the window is hidden nothing
 // on it can be pressed or read: a test sends host.send("run", { id }) and reads app.window("main").state(); { id: "reopen" } shows the
 // window as NSH's reopen does (the app opened again from the Finder: no action of the app's runs). It sits at the nsh root because a
 // real-window run serves assets from the entry's folder down.
@@ -194,7 +194,7 @@ function Demo() {
     untracked(() => void Storage.setItem("fixture.desktop", JSON.stringify(state)).catch(() => {}));
   });
   // A hidden window shows nothing a test can press: the test sends "run" to choose an item while the window is hidden, as the tray
-  // (the system's) is chosen from outside the window. (await app.host.send("run", { id: "tray:Show eBIRForms" }))
+  // (the system's) is chosen from outside the window. (await app.host.send("run", { id: "tray:Show Buwiz Forms" }))
   host.on("run", (payload) => {
     const id = String((payload as { id?: unknown } | null)?.id ?? "");
     if (id.startsWith("chord:")) chords()[id.slice(6)]?.();

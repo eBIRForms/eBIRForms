@@ -1,0 +1,190 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-canvas-0619f-guide",
+  "fingerprint": "fnv1a64:22cc2f30685d673c",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "scroll-top",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1037
+    },
+    {
+      "id": "fit-first",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 402
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 391
+    },
+    {
+      "id": "settle-100",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "guide-on",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 574
+    },
+    {
+      "id": "after-on",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "press-dueday",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2280
+    },
+    {
+      "id": "lit-dueday",
+      "ok": true,
+      "elapsed_ms": 90,
+      "screenshot": {
+        "path": "04-guide-0619f/008-lit-dueday.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "shot-dueday-print",
+      "ok": true,
+      "elapsed_ms": 97,
+      "screenshot": {
+        "path": "04-guide-0619f/009-shot-dueday-print.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-amend",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5065
+    },
+    {
+      "id": "lit-amend",
+      "ok": true,
+      "elapsed_ms": 87,
+      "screenshot": {
+        "path": "04-guide-0619f/011-lit-amend.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "shot-amend-print",
+      "ok": true,
+      "elapsed_ms": 101,
+      "screenshot": {
+        "path": "04-guide-0619f/012-shot-amend-print.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-category",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5026
+    },
+    {
+      "id": "lit-category",
+      "ok": true,
+      "elapsed_ms": 106,
+      "screenshot": {
+        "path": "04-guide-0619f/014-lit-category.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "shot-category-print",
+      "ok": true,
+      "elapsed_ms": 85,
+      "screenshot": {
+        "path": "04-guide-0619f/015-shot-category-print.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "press-tax18a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 5044
+    },
+    {
+      "id": "lit-tax18a",
+      "ok": true,
+      "elapsed_ms": 103,
+      "screenshot": {
+        "path": "04-guide-0619f/017-lit-tax18a.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "shot-tax18a-print",
+      "ok": true,
+      "elapsed_ms": 95,
+      "screenshot": {
+        "path": "04-guide-0619f/018-shot-tax18a-print.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "guide-off",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3181
+    },
+    {
+      "id": "after-guide-off",
+      "ok": true,
+      "elapsed_ms": 34
+    },
+    {
+      "id": "hover-gone",
+      "ok": true,
+      "elapsed_ms": 34
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "04-guide-0619f/008-lit-dueday.png",
+      "ok": true
+    },
+    {
+      "path": "04-guide-0619f/009-shot-dueday-print.png",
+      "ok": true
+    },
+    {
+      "path": "04-guide-0619f/011-lit-amend.png",
+      "ok": true
+    },
+    {
+      "path": "04-guide-0619f/012-shot-amend-print.png",
+      "ok": true
+    },
+    {
+      "path": "04-guide-0619f/014-lit-category.png",
+      "ok": true
+    },
+    {
+      "path": "04-guide-0619f/015-shot-category-print.png",
+      "ok": true
+    },
+    {
+      "path": "04-guide-0619f/017-lit-tax18a.png",
+      "ok": true
+    },
+    {
+      "path": "04-guide-0619f/018-shot-tax18a-print.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 23849
+}

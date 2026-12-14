@@ -16,6 +16,7 @@ import { WelcomeNote } from "../auth/welcome";
 import { HomeMigrationNote } from "../auth/migrationNote";
 import { AsNeededHead, AsNeededUndated, DeadlineStrip, DueRow, FiledRow, StatTile, TaxpayerRow } from "./parts";
 import { homePick } from "./pick";
+import { AccessRequests } from "./AccessRequests";
 import { openFilings } from "./preset";
 import { deadlineKey } from "./rows";
 
@@ -56,7 +57,7 @@ function Welcome() {
   return (
     <View testID="home-welcome" class="w-full">
       <PageHeader
-        title="Welcome to eBIRForms"
+        title="Welcome to Buwiz Forms"
         lede={deviceCopy("Prepare, print and track BIR returns for every taxpayer you handle. Everything stays on this computer.")}
       />
       <View class="mt-7">
@@ -130,6 +131,7 @@ function Dashboard(props: { width: () => number }) {
       <PageHeader title={greeting(today())} lede={`${longToday(today())}.`} />
       {/* The permanent failure's note, once per account (§A.3.4); afterwards it lives under Settings › Account. */}
       <HomeMigrationNote />
+      <AccessRequests />
       <View testID="home-tiles" class="mt-6 w-full flex-row flex-wrap" style={{ gap: TILE_GAP }}>
         <Each of={specs()} key={(s) => s.key}>
           {(s) => (

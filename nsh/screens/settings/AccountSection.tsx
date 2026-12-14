@@ -1,4 +1,4 @@
-// Settings > Account (old accountCards): the Buwiz account, the profile on this computer (who unlocked eBIRForms here, not a
+// Settings > Account (old accountCards): the Buwiz account, the profile on this computer (who unlocked Buwiz Forms here, not a
 // second account), Google, Security; each only where the search keeps its row.
 import { deviceCopy } from "../../ui";
 import { BuwizCard } from "./Buwiz";

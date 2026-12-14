@@ -1,0 +1,98 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a4-owner-answer",
+  "fingerprint": "fnv1a64:043ce84ab5d66a41",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2785
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 142,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092416/05-answers/002-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1688
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 141,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092416/05-answers/004-s4.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 930
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 130,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092416/05-answers/006-s6.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 14
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1388
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 130,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092416/05-answers/009-s9.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 9
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092416/05-answers/002-s2.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092416/05-answers/004-s4.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092416/05-answers/006-s6.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261212-092416/05-answers/009-s9.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 7361
+}

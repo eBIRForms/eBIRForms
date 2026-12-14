@@ -1,5 +1,6 @@
 {
  "v": 1,
+ "accounts": "mock",
  "description": "#531 phones, iOS: sign in with the loopback mock, open 2551Q, leave the app and return. The owner PIN page is first with no form visible; unlocking returns to the same account room at Home, then reopens the saved return through Filings. iOS background/foreground are the real simulator transitions; the runner performs them through simctl where the pinned host does not advertise system.background/system.foreground (#52).",
  "params": {
   "tin": "12345678800000",

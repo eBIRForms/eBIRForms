@@ -2197,7 +2197,7 @@ fn check_restorable_database(path: &Path) -> Result<(), DbError> {
             .collect();
         if !missing.is_empty() {
             return Err(refuse(format!(
-                "is not an eBIRForms database (no {} table)",
+                "is not a Buwiz Forms database (no {} table)",
                 missing.join(", ")
             )));
         }
@@ -2412,6 +2412,7 @@ mod tests {
 
         // Create mock profile
         let profile = TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "John Doe".to_string(),
             tin: crate::naming::Tin {
@@ -2535,6 +2536,7 @@ mod tests {
         let (db, _) = Database::open_or_recreate(&db_path).unwrap();
 
         let profile = TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Jane Doe".to_string(),
             tin: crate::naming::Tin {
@@ -2641,6 +2643,7 @@ mod tests {
         let (db, _) = Database::open_or_recreate(&db_path).unwrap();
 
         let profile = TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Idem User".to_string(),
             tin: crate::naming::Tin {
@@ -2758,6 +2761,7 @@ mod tests {
         let (db, _) = Database::open_or_recreate(&db_path).unwrap();
 
         let profile = TaxpayerProfile {
+            confirmation_email: None,
             id: None,
             full_name: "Manifest Test".to_string(),
             tin: crate::naming::Tin {
@@ -3750,7 +3754,7 @@ mod tests {
             (
                 "another program's database",
                 fs::read(&foreign).unwrap(),
-                "not an eBIRForms database",
+                "not a Buwiz Forms database",
             ),
             (
                 "a newer schema",

@@ -18,7 +18,7 @@ pub fn directory_present(dir: &Path) -> bool {
 /// directory the running executable sits in, in lookup order.
 fn candidates(executable_dir: &Path, name: &str) -> Vec<PathBuf> {
     let mut candidates = vec![
-        // `eBIRForms.app/Contents/MacOS/ebirforms` -> `eBIRForms.app/Contents/Resources/<name>`.
+        // `Buwiz Forms.app/Contents/MacOS/eBIRForms` -> `Buwiz Forms.app/Contents/Resources/<name>`.
         executable_dir.join("../Resources").join(name),
         // Windows installer/MSIX layout and the unpacked Linux tarball:
         // `<name>/` beside the executable.
@@ -85,10 +85,10 @@ mod tests {
     #[test]
     fn macos_bundle_resolves_contents_resources() {
         let tree = Tree::new("macos-bundle");
-        let macos = tree.0.join("eBIRForms.app/Contents/MacOS");
+        let macos = tree.0.join("Buwiz Forms.app/Contents/MacOS");
         let overrides = tree
             .0
-            .join("eBIRForms.app/Contents/Resources/print-overrides");
+            .join("Buwiz Forms.app/Contents/Resources/print-overrides");
         fs::create_dir_all(&macos).expect("MacOS dir");
         fs::create_dir_all(&overrides).expect("overrides dir");
 
