@@ -813,6 +813,41 @@ fn band_and_derived_inventory_is_committed() {
 }
 
 #[test]
+fn source_indexes_pin_interleaved_print_document_order() {
+    let (data, _) = converted("1707a-2021");
+    let page = &data.papers[1].pages[0];
+    let caption_index = |id: &str| {
+        page.captions
+            .iter()
+            .find(|caption| caption.id == id)
+            .unwrap_or_else(|| panic!("missing caption {id}"))
+            .source_index
+            .expect("caption source index")
+    };
+    let input_index = |id: &str| {
+        page.cells
+            .iter()
+            .flat_map(|cell| {
+                cell.inputs.iter().chain(
+                    cell.comb_slots
+                        .iter()
+                        .filter_map(|slot| slot.input.as_ref()),
+                )
+            })
+            .find(|input| input.id == id)
+            .unwrap_or_else(|| panic!("missing input {id}"))
+            .source_index
+            .expect("input source index")
+    };
+    assert_eq!(input_index("p2c17-i"), 821);
+    assert_eq!(caption_index("p2t20"), 822);
+    assert_eq!(input_index("p2c19-s0"), 823);
+    assert_eq!(input_index("p2c76-i"), 897);
+    assert_eq!(caption_index("p2t48"), 898);
+    assert_eq!(input_index("p2c78-s0"), 899);
+}
+
+#[test]
 fn generated_sheet_data_validates() {
     let mut failures = Vec::new();
     for slug in slugs() {

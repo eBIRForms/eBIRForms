@@ -19,6 +19,7 @@ fn input_style() -> InputStyle {
 fn caption() -> TextData {
     TextData {
         id: "p1t0".to_owned(),
+        source_index: Some(0),
         text: "TINY FORM".to_owned(),
         x: 20.0,
         y: 30.0,
@@ -100,6 +101,7 @@ fn tiny_sheet() -> SheetData {
                     hit_box: None,
                     inputs: vec![InputData {
                         id: "p1c0-i".to_owned(),
+                        source_index: Some(1),
                         name: "name".to_owned(),
                         max_length: Some(20),
                         inset: [1.0, 1.0, 1.0, 1.0],
@@ -137,6 +139,7 @@ fn tiny_sheet() -> SheetData {
 fn value_run() -> TextData {
     TextData {
         id: String::new(),
+        source_index: Some(1),
         text: "JUANA".to_owned(),
         x: 41.0,
         y: 51.0,
@@ -468,6 +471,7 @@ fn paint_visits_ops_in_layout_order_and_propagates_errors() {
 fn strip_text() -> TextData {
     TextData {
         id: "strip".to_owned(),
+        source_index: None,
         text: "TEST".to_owned(),
         x: 0.0,
         y: 0.0,
@@ -596,6 +600,7 @@ fn unknown_fields_are_rejected_on_data_types() {
 fn comb_cell() -> CellData {
     let input = |index: u32| InputData {
         id: format!("comb-i{index}"),
+        source_index: Some(2 + index),
         name: "tin".to_owned(),
         max_length: Some(1),
         inset: [0.0, 0.0, 0.0, 0.0],
@@ -1051,6 +1056,7 @@ fn field_kind_agrees_with_comb_slots_and_inputs() {
     sheet.papers[0].pages[0].cells.push(comb_cell());
     sheet.papers[0].pages[0].cells[1].inputs.push(InputData {
         id: "direct-comb-input".to_owned(),
+        source_index: Some(20),
         name: "tin".to_owned(),
         max_length: Some(1),
         inset: [0.0, 0.0, 0.0, 0.0],
@@ -1157,6 +1163,25 @@ fn schema_validator(path: &str) -> jsonschema::Validator {
     let schema: Value = serde_json::from_str(&std::fs::read_to_string(path).expect("schema file"))
         .expect("schema json");
     jsonschema::validator_for(&schema).expect("valid schema")
+}
+
+#[test]
+fn committed_text_sources_require_unique_source_indexes() {
+    assert!(validate_sheet(&tiny_sheet()).is_ok());
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].source_index = None;
+    let error = validate_sheet(&sheet)
+        .expect_err("a caption without a source index is invalid")
+        .to_string();
+    assert!(error.contains("missing source index"), "{error}");
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells[0].inputs[0].source_index = Some(0);
+    let error = validate_sheet(&sheet)
+        .expect_err("a duplicate caption/input source index is invalid")
+        .to_string();
+    assert!(error.contains("duplicates"), "{error}");
 }
 
 #[test]
