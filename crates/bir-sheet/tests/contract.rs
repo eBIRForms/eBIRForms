@@ -39,6 +39,7 @@ fn caption() -> TextData {
         line_height: 9.6,
         wrap: false,
         clip: false,
+        font_fallback: false,
     }
 }
 
@@ -107,6 +108,7 @@ fn tiny_sheet() -> SheetData {
                     comb: None,
                     comb_slots: Vec::new(),
                 }],
+                bands: Vec::new(),
             }],
         }],
         writer_cells: WriterCellsData {
@@ -124,6 +126,8 @@ fn tiny_sheet() -> SheetData {
             peso_joins: Vec::new(),
             date_joins: Vec::new(),
             xbox_joins: Vec::new(),
+            derived_joins: Vec::new(),
+            rewrites: Vec::new(),
             not_joined: Vec::new(),
             not_joined_cells: Vec::new(),
         },
@@ -153,6 +157,7 @@ fn value_run() -> TextData {
         line_height: 9.0,
         wrap: true,
         clip: true,
+        font_fallback: false,
     }
 }
 
@@ -343,7 +348,7 @@ fn paper_size_is_honoured_by_layout() {
 }
 
 #[test]
-fn page_rule_scale_and_placement_match_print_html_numbers() {
+fn page_rule_scale_and_placement_match_the_webkit_css_pixel_grid() {
     let folio = fit_scale(612.0, 936.0).expect("folio scale");
     assert!((folio - 0.8780876068376068).abs() < 1e-12);
     assert_eq!(fit_scale(400.0, 500.0).expect("small scale"), 1.0);
@@ -353,8 +358,27 @@ fn page_rule_scale_and_placement_match_print_html_numbers() {
     assert_eq!(transform[1], 0.0);
     assert_eq!(transform[2], 0.0);
     assert!((transform[3] - 0.8780876068376068).abs() < 1e-12);
-    assert!((transform[4] - 28.94519230769231).abs() < 1e-12);
-    assert_eq!(transform[5], 10.0);
+    assert!((transform[4] - 29.25).abs() < 1e-12);
+    assert_eq!(transform[5], 9.75);
+}
+
+#[test]
+fn page_fit_offsets_land_on_the_css_pixel_grid() {
+    for (paper, page) in [
+        ((595.28, 841.89), (612.0, 936.0)),
+        ((595.28, 841.89), (595.28, 841.89)),
+    ] {
+        let transform = page_fit_transform(paper.0, paper.1, page.0, page.1).expect("page fit");
+        for offset in [transform[4], transform[5]] {
+            let units = offset / 0.75;
+            assert!(
+                (units - units.round()).abs() < 1e-9,
+                "offset {offset} is not on the 0.75 pt grid"
+            );
+        }
+    }
+    let folio = page_fit_transform(595.28, 841.89, 612.0, 936.0).expect("folio fit");
+    assert_eq!([folio[4], folio[5]], [29.25, 9.75]);
 }
 
 #[test]
@@ -464,6 +488,7 @@ fn strip_text() -> TextData {
         line_height: 9.0,
         wrap: false,
         clip: false,
+        font_fallback: false,
     }
 }
 
@@ -982,8 +1007,12 @@ fn flow_content_bottom_cross_field_rules_are_validated() {
 fn field_kind_agrees_with_comb_slots_and_inputs() {
     let mut sheet = tiny_sheet();
     sheet.papers[0].pages[0].cells[0].field_kind = None;
-    let error = expect_sheet_validation_error(&sheet);
-    assert!(error.contains("cell with inputs"), "{error}");
+    let sheet = SheetData::from_json(&sheet.to_json().expect("serialize promoted input"))
+        .expect("a joined label cell can carry a promoted input");
+    assert!(
+        !sheet.papers[0].pages[0].cells[0].fillable(),
+        "input carriage alone must not create a hit-testable field"
+    );
 
     let mut sheet = tiny_sheet();
     sheet.papers[0].pages[0].cells.push(comb_cell());
@@ -1131,6 +1160,41 @@ fn schema_validator(path: &str) -> jsonschema::Validator {
 }
 
 #[test]
+fn validation_rejects_text_outside_the_embedded_print_alphabet() {
+    assert!(
+        validate_sheet(&tiny_sheet()).is_ok(),
+        "the tiny fixture is inside the alphabet"
+    );
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].text = "BAD 😀".to_owned();
+    let error = validate_sheet(&sheet)
+        .expect_err("emoji is outside the alphabet")
+        .to_string();
+    assert!(
+        error.contains("U+1F600"),
+        "the rejection names the offending scalar: {error}"
+    );
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].text = "PERCENT ●".to_owned();
+    assert!(
+        validate_sheet(&sheet).is_ok(),
+        "U+25CF is covered by the vendored fallback font"
+    );
+}
+
+#[test]
+fn committed_sheets_pass_structural_validation_without_convert() {
+    let mut failures = Vec::new();
+    for slug in bir_sheet::embedded_slugs() {
+        let data = bir_sheet::embedded_sheet(slug).expect("embedded sheet parses");
+        if let Err(error) = bir_sheet::validate_sheet(&data) {
+            failures.push(format!("{slug}: {error}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn sheet_schema_matches_serde_and_committed_sheets() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let validator = schema_validator(
@@ -1146,9 +1210,9 @@ fn sheet_schema_matches_serde_and_committed_sheets() {
             "label": "Minimal",
             "width": 595.28,
             "height": 841.89,
-            "pages": [{"width": 100.0, "height": 100.0}]
+            "pages": [{"width": 100.0, "height": 100.0, "bands": []}]
         }],
-        "writer_cells": {}
+        "writer_cells": {"derived_joins": [], "rewrites": []}
     });
     validator
         .validate(&minimal)

@@ -343,6 +343,15 @@ jobs:
         set -o pipefail
         cargo test --locked --workspace --no-fail-fast 2>&1 | tee tmp/ci-test-logs/rust-tests.txt
 
+    # Committed print sheets are generated data: CI must prove they are neither
+    # stale nor structurally invalid, not merely that they deserialize.
+    - name: Sheet generation proofs
+      if: ${{ success() && runner.os == 'Linux' }}
+      shell: bash
+      run: |
+        set -o pipefail
+        cargo test --locked -p bir-sheet --features convert --test p1_generate 2>&1 | tee tmp/ci-test-logs/sheet-generation.txt
+
     # The browser print proofs are ignored in the workspace run because they need Chromium. The Linux test lane has
     # the browser on the hosted image; run both explicitly here so a green suite really measured page bounds and the
     # adjacent-amount overlap. A missing browser is a failure inside the tests, never a silent skip.
