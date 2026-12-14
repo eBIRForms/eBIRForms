@@ -2195,6 +2195,10 @@ mod tests {
         // This operator tool reads only the public form-evidence corpus, never
         // taxpayer records; its stderr is command output rather than app logs.
         path.ends_with("crates/bir-rules-codegen/src/main.rs")
+            // The sheet build script reads only the committed blank form sheets
+            // under sheets/, never taxpayer records; its panics are compile
+            // errors naming the sheet file and the validation problem.
+            || path.ends_with("crates/bir-sheet/build.rs")
     }
 
     fn crates_test_path(repo_root: &Path, path: &Path) -> bool {
