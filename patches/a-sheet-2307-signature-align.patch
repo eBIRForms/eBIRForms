@@ -1,0 +1,20 @@
+--- a/sheets/2307-2018.json
++++ b/sheets/2307-2018.json
+@@ -16447,7 +16447,7 @@
+                     "weight": 400,
+                     "italic": false,
+                     "colour": "#000000",
+-                    "align": "center",
++                    "align": "left",
+                     "wrap": false
+                   }
+                 }
+@@ -17183,7 +17183,7 @@
+                     "weight": 400,
+                     "italic": false,
+                     "colour": "#000000",
+-                    "align": "center",
++                    "align": "left",
+                     "wrap": false
+                   }
+                 }
