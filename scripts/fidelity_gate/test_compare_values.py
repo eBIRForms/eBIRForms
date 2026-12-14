@@ -202,6 +202,52 @@ class CompareValuesTest(unittest.TestCase):
     def test_direct_numeric_match_rejects_a_nonzero_decimal_suffix(self):
         self.assert_wrong_printed_form_is_missing("100", "100.99")
 
+    def test_direct_numeric_comb_match_rejects_a_touching_letter_prefix(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_spaced_text_pdf(oracle, "100")
+            write_spaced_text_pdf(native, "X100")
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["100"], oracle, native, 1)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "missing")
+        self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
+
+    def test_zero_decimal_suffix_is_rejected_for_an_alphanumeric_token(self):
+        self.assert_wrong_printed_form_is_missing("WB082", "WB082.00")
+
+    def test_zero_decimal_suffix_is_rejected_for_a_mixed_token(self):
+        self.assert_wrong_printed_form_is_missing("6/10 OF 1", "6/10 OF 1.00")
+
+    def test_zero_decimal_suffix_is_rejected_for_plain_text(self):
+        self.assert_wrong_printed_form_is_missing("ABC", "ABC.00")
+
+    def test_zero_decimal_suffix_is_rejected_for_a_year(self):
+        self.assert_wrong_printed_form_is_missing("2022", "2022.00")
+
+    def test_zero_decimal_suffix_is_rejected_for_a_tin_group(self):
+        self.assert_wrong_printed_form_is_missing("123", "123.00")
+
+    def test_direct_numeric_comb_match_rejects_a_point_in_an_unused_slot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for value, printed in (("2022", ".2022"), ("123", ".123")):
+                oracle = root / f"oracle-{value}.pdf"
+                native = root / f"native-{value}.pdf"
+                write_spaced_text_pdf(oracle, value)
+                write_spaced_text_pdf(native, printed)
+
+                report = compare_values.compare_sample(
+                    ("planted", "planted", [value], oracle, native, 1)
+                )
+
+                self.assertEqual(report["rows"][0]["status"], "missing")
+                self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
+
     def test_direct_numeric_comb_match_rejects_a_leading_grouped_digit(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -249,10 +295,38 @@ class CompareValuesTest(unittest.TestCase):
             write_text_pdf(native, "10000.00")
 
             report = compare_values.compare_sample(
+                (
+                    "planted",
+                    "planted",
+                    ["10000"],
+                    oracle,
+                    native,
+                    1,
+                    {
+                        "regions": [
+                            {
+                                "page": 0,
+                                "id": "money-cell",
+                                "field_kind": "text",
+                                "money": True,
+                                "x0": 0.0,
+                                "y0": 0.0,
+                                "x1": 595.0,
+                                "y1": 842.0,
+                            }
+                        ]
+                    },
+                )
+            )
+
+            self.assertEqual(report["rows"][0]["status"], "pass")
+
+            unscoped = compare_values.compare_sample(
                 ("planted", "planted", ["10000"], oracle, native, 1)
             )
 
-        self.assertEqual(report["rows"][0]["status"], "pass")
+            self.assertEqual(unscoped["rows"][0]["status"], "missing")
+            self.assertEqual(unscoped["rows"][0]["matched_occurrences"], 0)
 
     def spaced_segment(self, text, pitch=12.0):
         chars = []

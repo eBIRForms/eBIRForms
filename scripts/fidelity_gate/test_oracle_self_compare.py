@@ -40,6 +40,7 @@ def self_jobs(oracle_dir, blank_manifest):
                 pdf_path,
                 pdf_path,
                 base_pages.get(artifact["slug"], 10**6),
+                compare_values.artifact_sheet_scope(artifact["slug"]),
             )
         )
     return jobs

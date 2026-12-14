@@ -41,6 +41,92 @@ def norm(text):
     return "".join(text.split())
 
 
+def repo_root():
+    return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def read_json_if_exists(path):
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def transformed_rect(rect, matrix):
+    a, b, c, d, e, f = matrix
+    x = a * rect["x"] + c * rect["y"] + e
+    y = b * rect["x"] + d * rect["y"] + f
+    return {
+        "x0": x,
+        "y0": y,
+        "x1": x + a * rect["w"] + c * rect["h"],
+        "y1": y + b * rect["w"] + d * rect["h"],
+    }
+
+
+def comb_has_money_decimal_slot(cell):
+    """Return whether comb geometry reserves a preprinted decimal point.
+
+    Money combs in the sheet data have one unwritable slot immediately before
+    the two cent slots; that slot is where the form's preprinted ● is drawn.
+    This is structural sheet metadata, not a guess from the printed value.
+    """
+    slots = cell.get("comb_slots") or []
+    for index, slot in enumerate(slots):
+        if slot.get("input") is not None or len(slots) - index != 3:
+            continue
+        if all(next_slot.get("input") is not None for next_slot in slots[index + 1 :]):
+            return True
+    return False
+
+
+def sheet_cell_regions(sheet):
+    money_cell_ids = set()
+    for join in sheet.get("writer_cells", {}).get("money_joins", []):
+        for cells in join.get("cells", []):
+            for key in ("peso_html_id", "cent_html_id", "decimal_html_id"):
+                if cells.get(key):
+                    money_cell_ids.add(cells[key])
+    regions = []
+    output_page = 0
+    for paper in sheet.get("papers", []):
+        for page in paper.get("pages", []):
+            matrix = page.get("transform", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
+            for cell in page.get("cells", []):
+                if not cell.get("field_kind"):
+                    continue
+                pieces = cell.get("comb_slots") or [cell]
+                rects = [transformed_rect(piece, matrix) for piece in pieces]
+                regions.append(
+                    {
+                        "page": output_page,
+                        "id": cell.get("id", ""),
+                        "field_kind": cell.get("field_kind"),
+                        "money": cell.get("id") in money_cell_ids
+                        or comb_has_money_decimal_slot(cell),
+                        "x0": min(rect["x0"] for rect in rects),
+                        "y0": min(rect["y0"] for rect in rects),
+                        "x1": max(rect["x1"] for rect in rects),
+                        "y1": max(rect["y1"] for rect in rects),
+                    }
+                )
+            output_page += 1
+    return regions
+
+
+def artifact_sheet_scope(slug):
+    """Return sheet-data cell geometry used for field-scoped equivalences.
+
+    Money equivalence is positional: the matched glyph must lie in a committed
+    money/split-cents cell (from money_joins or a comb's structural decimal
+    slot). No equivalence is inferred from the shape or text of a value.
+    """
+    sheet = read_json_if_exists(os.path.join(repo_root(), "sheets", f"{slug}.json"))
+    if not sheet:
+        return {"regions": []}
+    return {"regions": sheet_cell_regions(sheet)}
+
+
 def omitted_text_values(artifact):
     return list(dict.fromkeys(artifact.get("text_values_missing", [])))
 
@@ -193,68 +279,54 @@ def token_boundaries(segment, start, length, needle):
     return True
 
 
-def contiguous_punctuation_before(segment, start):
-    chars = segment["chars"]
-    punctuation = []
-    index = start - 1
-    while index >= 0 and not chars[index]["c"].isalnum():
-        punctuation.insert(0, chars[index]["c"])
-        index -= 1
-    return "".join(punctuation)
+def median_number(values):
+    ordered = sorted(values)
+    if not ordered:
+        return 0.0
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) / 2.0
 
 
-def contiguous_punctuation_after(segment, end):
-    chars = segment["chars"]
-    punctuation = []
-    index = end
-    while index < len(chars) and not chars[index]["c"].isalnum():
-        punctuation.append(chars[index]["c"])
-        index += 1
-    return "".join(punctuation), index
+def whole_printed_token(segment, start, length):
+    """Return the maximal ink-connected token around a direct printed hit.
 
-
-def zero_decimal_suffix(segment, index):
-    chars = segment["chars"]
-    digits = []
-    while index < len(chars) and chars[index]["c"].isdigit():
-        digits.append(chars[index]["c"])
-        index += 1
-    return bool(digits) and all(char == "0" for char in digits)
-
-
-def direct_trailing_context(segment, end, numeric_needle):
-    trailing, after_index = contiguous_punctuation_after(segment, end)
-    significant_trailing = significant_punctuation(trailing, "trailing")
-    if significant_trailing == "." and zero_decimal_suffix(segment, after_index):
-        return ""
-    if significant_trailing and all(char in ".," for char in significant_trailing):
-        if not numeric_needle:
-            return ""
-    return significant_trailing
-
-
-def direct_match_context(segment, start, length, needle):
-    """Return the visible context that decides whether a direct hit is the same token.
-
-    Split amount fields legitimately print next to decimal or grouping marks, so
-    punctuation cannot be rejected at extraction time; equal contexts may pair,
-    while an added percent sign or a touching alphanumeric suffix cannot.
+    Proportional glyphs touch or nearly touch inside a token. Comb slots have a
+    wider but uniform x advance, so the whole slot run is one token; a visibly
+    larger advance is a field or word boundary. The comparison is deliberately
+    token-wide rather than a probe-specific leading/trailing character check.
     """
+    chars = segment["chars"]
     end = start + length
-    leading = significant_punctuation(contiguous_punctuation_before(segment, start), "leading")
-    numeric_needle = numericish(needle)
-    if leading and all(char in ".," for char in leading):
-        if not numeric_needle or set(leading) == {"."}:
-            leading = ""
-    suffix = ""
-    if end < len(segment["chars"]) and segment["chars"][end]["c"].isalnum():
-        if geometric_continuation(segment, end, start, end, before=False):
-            suffix = segment["chars"][end]["c"]
-    return (
-        leading,
-        direct_trailing_context(segment, end, numeric_needle),
-        suffix,
-    )
+    advances = [
+        chars[index + 1]["x"] - chars[index]["x"] for index in range(start, end - 1)
+    ]
+    positive_advances = [advance for advance in advances if advance > 0.5]
+    pitch = median_number(positive_advances)
+    inner_gaps = [
+        char_gap(chars[index], chars[index + 1]) for index in range(start, end - 1)
+    ]
+    comb_like = bool(positive_advances) and all(
+        similar_gap(pitch, advance) for advance in positive_advances
+    ) and all(gap > 0.5 for gap in inner_gaps)
+
+    def connected(left_index, right_index):
+        gap = char_gap(chars[left_index], chars[right_index])
+        if gap < 0.25:
+            return True
+        if not comb_like:
+            return False
+        advance = chars[right_index]["x"] - chars[left_index]["x"]
+        return similar_gap(pitch, advance)
+
+    left = start
+    while left > 0 and connected(left - 1, left):
+        left -= 1
+    right = end
+    while right < len(chars) and connected(right - 1, right):
+        right += 1
+    return "".join(char["c"] for char in chars[left:right])
 
 
 def search_segments(candidates, needle):
@@ -268,7 +340,7 @@ def search_segments(candidates, needle):
                 break
             if token_boundaries(segment, index, len(needle), needle):
                 item = occurrence(segment, index, len(needle))
-                item["direct_context"] = direct_match_context(segment, index, len(needle), needle)
+                item["whole_token"] = whole_printed_token(segment, index, len(needle))
                 found.append(item)
             start = index + 1
     return found
@@ -554,7 +626,14 @@ def search_printed_form_segments(candidates, needle, original_needle=None):
             if index < 0:
                 break
             if printed_form_token(segment, index, len(needle), needle, original_needle):
-                found.append(occurrence(segment, index, len(needle)))
+                item = occurrence(segment, index, len(needle))
+                raw_start = segment["chars"][index].get("raw_index")
+                raw_end = segment["chars"][index + len(needle) - 1].get("raw_index")
+                if isinstance(raw_start, int) and isinstance(raw_end, int):
+                    item["whole_token"] = whole_printed_token(
+                        original, raw_start, raw_end - raw_start + 1
+                    )
+                found.append(item)
             start = index + 1
     return found
 
@@ -739,23 +818,44 @@ def occurrence_contains(container, containee):
     return False
 
 
-def direct_contexts_match(left, right):
+def money_token_equivalent(oracle_token, native_token):
+    if oracle_token.replace("●", "") == native_token.replace("●", ""):
+        return True
+    return (
+        oracle_token + ".00" == native_token
+        or native_token + ".00" == oracle_token
+    )
+
+
+def printed_tokens_match(oracle_token, native_token, money_cell):
+    if oracle_token == native_token:
+        return True
+    return money_cell and money_token_equivalent(oracle_token, native_token)
+
+
+def printed_occurrence_tokens_match(left, right):
     left_lines = occurrence_lines(left)
     right_lines = occurrence_lines(right)
     if len(left_lines) != len(right_lines):
         return False
-    return all(
-        left_line.get("direct_context", ("", "", ""))
-        == right_line.get("direct_context", ("", "", ""))
-        for left_line, right_line in zip(left_lines, right_lines)
-    )
+    for left_line, right_line in zip(left_lines, right_lines):
+        left_token = left_line.get("whole_token")
+        right_token = right_line.get("whole_token")
+        if left_token is None or right_token is None:
+            return False
+        scoped_money = bool(left_line.get("money_cell")) or bool(
+            right_line.get("money_cell")
+        )
+        if not printed_tokens_match(left_token, right_token, scoped_money):
+            return False
+    return True
 
 
 def greedy_position_matches(oracle, native):
     candidates = []
     for oracle_index, left in enumerate(oracle):
         for native_index, right in enumerate(native):
-            if not direct_contexts_match(left, right):
+            if not printed_occurrence_tokens_match(left, right):
                 continue
             pair = pair_metrics(left, right)
             candidates.append(
@@ -793,8 +893,72 @@ def occurrence_key(item):
     return (item["page"], round(item["x"], 2), round(item["y"], 2))
 
 
+def region_contains(region, page, x, y, tolerance=0.75):
+    return (
+        region["page"] == page
+        and region["x0"] - tolerance <= x <= region["x1"] + tolerance
+        and region["y0"] - tolerance <= y <= region["y1"] + tolerance
+    )
+
+
+def sheet_region_at(regions, page, x, y):
+    hits = [region for region in regions if region_contains(region, page, x, y)]
+    if not hits:
+        return None
+    return min(
+        hits,
+        key=lambda region: (region["x1"] - region["x0"]) * (region["y1"] - region["y0"]),
+    )
+
+
+def annotate_sheet_token(item, segments, regions):
+    if not regions:
+        return item
+    region = sheet_region_at(regions, item["page"], item["x"], item["y"])
+    if region is None:
+        return item
+    if region["field_kind"] == "comb":
+        chars = []
+        for segment in segments:
+            if segment["page"] != item["page"]:
+                continue
+            for char in segment["chars"]:
+                if (
+                    abs(char["y"] - item["y"]) <= BASELINE_CLUSTER_PT
+                    and region["x0"] - 0.75 <= char["x"] <= region["x1"] + 0.75
+                    and region["y0"] - 0.75 <= char["y"] <= region["y1"] + 0.75
+                ):
+                    chars.append(char)
+        chars.sort(key=lambda char: (char["x"], char["bbox"][0]))
+        if chars:
+            item["whole_token"] = "".join(char["c"] for char in chars)
+    item["sheet_cell"] = region["id"]
+    item["money_cell"] = region["money"]
+    return item
+
+
+def annotate_sheet_tokens(items, segments, sheet_scope):
+    regions = sheet_scope.get("regions", [])
+    if not regions:
+        return items
+    annotated = []
+    for item in items:
+        copied = annotate_sheet_token(dict(item), segments, regions)
+        if item.get("line_occurrences"):
+            copied["line_occurrences"] = [
+                annotate_sheet_token(dict(line), segments, regions)
+                for line in item["line_occurrences"]
+            ]
+        annotated.append(copied)
+    return annotated
+
+
 def compare_sample(job):
-    stem, slug, values, oracle_pdf, native_pdf, base_pages = job
+    if len(job) == 7:
+        stem, slug, values, oracle_pdf, native_pdf, base_pages, sheet_scope = job
+    else:
+        stem, slug, values, oracle_pdf, native_pdf, base_pages = job
+        sheet_scope = {}
     oracle_segments = extract_segments(oracle_pdf)
     native_segments = extract_segments(native_pdf) if os.path.exists(native_pdf) else []
     entries = []
@@ -803,8 +967,12 @@ def compare_sample(job):
             {
                 "index": index,
                 "value": value,
-                "oracle": find_occurrences(oracle_segments, value),
-                "native": find_occurrences(native_segments, value),
+                "oracle": annotate_sheet_tokens(
+                    find_occurrences(oracle_segments, value), oracle_segments, sheet_scope
+                ),
+                "native": annotate_sheet_tokens(
+                    find_occurrences(native_segments, value), native_segments, sheet_scope
+                ),
             }
         )
 
@@ -835,7 +1003,9 @@ def compare_sample(job):
         else:
             value_norm = norm(value)
             consumed_before = dict(consumed_native)
-            matches, unmatched = greedy_position_matches(oracle_occurrences, available_native)
+            matches, unmatched = greedy_position_matches(
+                oracle_occurrences, available_native
+            )
             matched_records = []
             for oracle_index in sorted(matches):
                 pair, native_match, _ = matches[oracle_index]
@@ -974,6 +1144,7 @@ def main():
                 os.path.join(args.oracle_dir, artifact["pdf_file"]),
                 os.path.join(args.native_dir, f"{stem}.pdf"),
                 base_pages.get(artifact["slug"], 10**6),
+                artifact_sheet_scope(artifact["slug"]),
             )
         )
 
