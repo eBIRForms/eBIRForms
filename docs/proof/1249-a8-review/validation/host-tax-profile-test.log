@@ -1,0 +1,208 @@
+   Compiling windows-sys v0.61.2
+   Compiling serde_json v1.0.151
+   Compiling bir-core v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-override-job\worktree\crates\bir-core)
+   Compiling bir-app-api v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-override-job\worktree\crates\bir-app-api)
+   Compiling png v0.17.16
+   Compiling bir-host-shim v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-override-job\worktree\crates\bir-host-shim)
+   Compiling regex-lite v0.1.9
+   Compiling temp-env v0.3.6
+   Compiling bir-rules v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-override-job\worktree\crates\bir-rules)
+   Compiling schemars v1.2.2
+   Compiling gpui-agent v0.5.0
+   Compiling gpui-agent-recipe v0.5.0
+   Compiling mio v1.2.3
+   Compiling socket2 v0.6.5
+   Compiling schannel v0.1.29
+   Compiling nu-ansi-term v0.50.3
+   Compiling russh-cryptovec v0.62.0
+   Compiling dirs-sys v0.5.0
+   Compiling tempfile v3.27.0
+   Compiling directories v6.0.0
+   Compiling tracing-subscriber v0.3.23
+   Compiling native-tls v0.2.18
+   Compiling tokio v1.53.1
+   Compiling imap v2.4.1
+   Compiling tracing-appender v0.2.5
+   Compiling tokio-rustls v0.26.5
+   Compiling hyper v1.11.1
+   Compiling tower v0.5.3
+   Compiling tokio-util v0.7.19
+   Compiling russh-util v0.52.0
+   Compiling pageant v0.2.3
+   Compiling russh v0.63.3
+   Compiling tokio-tungstenite v0.28.0
+   Compiling russh-sftp v3.0.0
+   Compiling tower-http v0.6.11
+   Compiling hyper-util v0.1.20
+   Compiling hyper-rustls v0.27.9
+   Compiling reqwest v0.12.28
+   Compiling bir-submit v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-override-job\worktree\crates\bir-submit)
+warning: field `0` is never read
+   --> crates\bir-core\src\db\mod.rs:742:29
+    |
+742 | pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+    |            ---------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |            |
+    |            field in this struct
+    |
+    = help: consider removing this field
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling bir-print v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-override-job\worktree\crates\bir-print)
+warning: `bir-core` (lib) generated 1 warning
+warning: unused doc comment
+    --> crates\bir-app-api\src\bir_module.rs:1260:1
+     |
+1260 | / /// Tests install a fresh ephemeral database in this thread's slot, so each
+1261 | | /// test (one thread each) runs against its own scratch data and never opens
+1262 | | /// the live database through `BIR_DATABASE_PATH`.
+     | |_-------------------------------------------------^
+     |   |
+     |   rustdoc does not generate documentation for macro invocations
+     |
+     = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+     = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `delete_claim_record` is never used
+    --> crates\bir-app-api\src\room_session.rs:1148:8
+     |
+1148 |     fn delete_claim_record(scratch: &OfferScratch) {
+     |        ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `bir-app-api` (lib test) generated 2 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 49s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src\lib.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\bir_app_api-f13285a71d1a8223.exe)
+
+running 107 tests
+test tax_profile_module::tests::a_practice_account_verification_refusal_is_local_and_uses_the_server_sentence ... ok
+test tax_profile_module::tests::account_room_snapshot_uses_the_open_room_handle ... ok
+test tax_profile_module::tests::a_copied_taxpayer_name_is_not_sent_as_a_branch_rename ... ok
+test tax_profile_module::tests::a_failed_row_backs_off_and_a_fresh_edit_retries_at_once ... ok
+test tax_profile_module::tests::a_short_details_key_does_not_panic_the_type_lookup ... ok
+test tax_profile_module::tests::an_incomplete_list_marks_nothing_not_activated ... ok
+test tax_profile_module::tests::a_null_profile_name_still_drains_instead_of_dropping_the_edit ... ok
+test tax_profile_module::tests::a_profile_read_error_skips_that_row_and_keeps_draining ... ok
+test tax_profile_module::tests::an_edit_saved_during_an_in_flight_put_is_sent_next ... ok
+test tax_profile_module::tests::an_explicit_branch_rename_is_sent_with_the_details_write ... ok
+test tax_profile_module::tests::a_conflict_retry_keeps_the_server_type_when_this_device_did_not_edit_it ... ok
+test tax_profile_module::tests::a_fresh_row_without_confirmation_email_clears_the_stored_address ... ok
+test tax_profile_module::tests::account_room_snapshot_uses_the_database_slot_without_a_room ... ok
+test tax_profile_module::tests::apply_connection_result_enables_tracking_and_a_network_failure_changes_nothing ... ok
+test tax_profile_module::tests::a_save_during_verify_does_not_make_the_untested_password_verified ... ok
+test tax_profile_module::tests::a_tin_two_digits_swapped_is_refused ... ok
+test tax_profile_module::tests::check_inbox_now_archives_the_job_when_nothing_is_left_pending ... ok
+test tax_profile_module::tests::a_moved_digit_tin_the_burst_produced_passes_the_check_digit ... ok
+test tax_profile_module::tests::a_tin_correction_checks_the_check_digit_too ... ok
+test tax_profile_module::tests::check_inbox_now_refuses_without_an_inbox_address ... ok
+test tax_profile_module::tests::check_inbox_now_runs_the_poll_and_stamps_the_job ... ok
+test tax_profile_module::tests::check_inbox_now_refuses_to_poll_without_a_fake ... ok
+test tax_profile_module::tests::connect_inbox_oauth_browser_failure_stays_plain_and_other_failures_keep_the_prefix ... ok
+test tax_profile_module::tests::a_tin_one_digit_wrong_is_refused_with_what_to_do ... ok
+test tax_profile_module::tests::check_inbox_now_reports_poll_failure_and_requeues_the_job ... ok
+test tax_profile_module::tests::a_tagged_probe_failure_is_the_one_person_facing_name ... ok
+test tax_profile_module::tests::add_tax_year_copies_the_latest_year_and_enforces_the_bound ... ok
+test tax_profile_module::tests::a_tin_that_passes_the_official_check_digit_is_created ... ok
+test screen_form_module::tests::fact_asks::each_fact_box_saves_to_the_tax_profile_through_its_own_route ... ok
+test tax_profile_module::tests::a_late_oauth_bind_after_the_room_closed_is_refused ... ok
+test tax_profile_module::tests::a_wrong_digit_spaced_like_the_store_allows_is_still_refused ... ok
+test tax_profile_module::tests::account_invites_counts_unreadable_rows_for_the_screen ... ok
+test tax_profile_module::tests::a_details_merge_change_marks_account_tins_sync_changed ... ok
+test tax_profile_module::tests::masked_tin_matching_needs_exactly_one_own_row ... ok
+test tax_profile_module::tests::account_tins_answered_from_cache_does_not_sync_again ... ok
+test tax_profile_module::tests::account_tins_lists_the_account_and_marks_local_profiles_not_activated ... ok
+test tax_profile_module::tests::account_tins_rechecks_the_epoch_under_the_room_lock_before_sync_writes ... ok
+test tax_profile_module::tests::oauth_grant_is_not_written_after_the_room_changed ... ok
+test tax_profile_module::tests::delete_form_template_reports_whether_one_existed ... ok
+test tax_profile_module::tests::list_tax_years_is_oldest_first ... ok
+test tax_profile_module::tests::list_taxpayers_lists_head_office_first ... ok
+test tax_profile_module::tests::connect_inbox_oauth_refuses_to_open_a_browser_without_a_fake ... ok
+test tax_profile_module::tests::move_branch_code_rekeys_the_branch ... ok
+test tax_profile_module::tests::inbox_state_defaults_for_a_new_taxpayer ... ok
+test tax_profile_module::tests::missing_mailbox_verification_never_archives_the_check_job ... ok
+test tax_profile_module::tests::reference_lists_carry_codes_and_places ... ok
+test tax_profile_module::tests::disconnect_inbox_oauth_clears_the_shared_grant_and_tracking ... ok
+test tax_profile_module::tests::create_branch_inherits_unlisted_fields ... ok
+test tax_profile_module::tests::create_taxpayer_returns_the_taxpayer_with_its_head_office ... ok
+test tax_profile_module::tests::create_taxpayer_refuses_a_client_session ... ok
+test tax_profile_module::tests::list_form_templates_counts_kept_answers ... ok
+test tax_profile_module::tests::create_template_from_latest_needs_a_return ... ok
+test tax_profile_module::tests::create_branch_refuses_a_client_session ... ok
+test tax_profile_module::tests::get_taxpayer_returns_null_when_missing ... ok
+test tax_profile_module::tests::disconnect_inbox_oauth_refuses_when_no_inbox_is_set ... ok
+test tax_profile_module::tests::move_taxpayer_tin_moves_and_refuses_a_used_tin ... ok
+test tax_profile_module::tests::tax_year_bounds_are_2010_to_next_year ... ok
+test tax_profile_module::tests::create_template_from_return_uses_the_chosen_return ... ok
+test tax_profile_module::tests::account_tins_through_real_account_tokens_uses_the_verb_context ... ok
+test tax_profile_module::tests::account_tins_through_the_production_room_branch ... ok
+test tax_profile_module::tests::the_account_verbs_reach_no_server_in_tests ... ok
+test tax_profile_module::tests::activate_tin_posts_the_profiles_kind_and_name ... ok
+test tax_profile_module::tests::the_conflict_merge_takes_the_type_from_the_root_not_the_branch ... ok
+test tax_profile_module::tests::activate_tin_reads_the_session_room_without_a_thread_slot ... ok
+test tax_profile_module::tests::only_activate_tin_calls_add_account_tin ... ok
+test tax_profile_module::tests::the_road_scanner_sees_past_test_modules_comments_and_paths ... ok
+test tax_profile_module::tests::the_share_word_covers_every_row_state ... ok
+test tax_profile_module::tests::test_inbox_connection_refuses_to_log_in_without_a_fake ... ok
+test tax_profile_module::tests::persist_oauth_grant_marks_connected_and_stays_secret_free ... ok
+test tax_profile_module::tests::the_account_verbs_need_the_data_open ... ok
+test tax_profile_module::tests::verification_reread_error_keeps_ban_and_rate_limit_codes ... ok
+test tax_profile_module::tests::set_inbox_app_password_persists_and_never_echoes_the_secret ... ok
+test tax_profile_module::tests::set_template_stop_takes_true_false_and_null_on_any_form ... ok
+test tax_profile_module::tests::suggest_next_branch_code_follows_the_highest ... ok
+test tax_profile_module::tests::putting_back_one_merged_value_keeps_the_other_notices ... ok
+test tax_profile_module::tests::the_election_host_functions_map_onto_year_facts ... ok
+test tax_profile_module::tests::the_help_desk_root_is_refused_and_a_moved_owner_stays_the_admin ... ok
+test tax_profile_module::tests::setups_follow_the_taxpayer_type_and_round_trip_through_the_host ... ok
+test tax_profile_module::tests::set_inbox_app_password_clears_google_without_copying_credentials_to_a_sibling ... ok
+test tax_profile_module::tests::set_inbox_app_password_persists_the_ssl_port_and_refuses_143 ... ok
+test tax_profile_module::tests::set_inbox_tracking_toggles_the_profile_flag ... ok
+test tax_profile_module::tests::set_inbox_app_password_requires_the_password_again_when_the_server_or_port_changes ... ok
+test tax_profile_module::tests::set_inbox_app_password_requires_a_password_when_none_is_stored ... ok
+test tax_profile_module::tests::set_yearly_forms_reports_added_and_removed ... ok
+test tax_profile_module::tests::the_2551q_host_paths_need_no_confirmed_profile_version ... ok
+test tax_profile_module::tests::activate_tin_stays_closed_until_the_type_is_chosen ... ok
+test tax_profile_module::tests::account_tins_retries_a_failed_sync_on_a_cached_read ... ok
+test tax_profile_module::tests::create_verify_keeps_the_old_row_when_the_new_row_cannot_be_created ... ok
+test tax_profile_module::tests::update_taxpayer_changes_name_and_type ... ok
+test tax_profile_module::tests::yearly_forms_reads_the_active_list ... ok
+test tax_profile_module::tests::verify_marks_the_exact_app_password_it_tested ... ok
+test tax_profile_module::tests::year_facts_round_trip_through_the_host ... ok
+test tax_profile_module::tests::update_taxpayer_accepts_a_birth_date ... ok
+test tax_profile_module::tests::update_branch_overrides_and_inherits ... ok
+test tax_profile_module::tests::what_is_not_nine_digits_is_the_stores_own_refusal ... ok
+test tax_profile_module::tests::create_verify_never_uses_a_handoff_row_of_another_tin ... ok
+test tax_profile_module::tests::create_verify_uses_the_already_added_row_after_a_list_read_failure ... ok
+test tax_profile_module::tests::details_edit_drains_to_the_account ... ok
+test tax_profile_module::tests::account_tins_reports_a_sync_failure_in_the_answer ... ok
+test tax_profile_module::tests::oauth_result_dropped_after_the_room_changed ... ok
+test tax_profile_module::tests::profile_creation_never_posts ... ok
+test tax_profile_module::tests::sharing_host_asks_to_file ... ok
+test tax_profile_module::tests::sharing_host_lists_and_answers_owner_requests ... ok
+test tax_profile_module::tests::a_conflicted_rename_only_write_is_rebased_and_retried ... ok
+test tax_profile_module::tests::the_one_snapshot_open_reads_the_verbs_own_room_after_a_switch ... ok
+test tax_profile_module::tests::verification_setup_refuses_a_kind_outside_the_real_api ... ok
+test tax_profile_module::tests::create_verify_leaves_both_rows_when_the_old_row_cannot_be_deleted ... ok
+
+test result: ok. 107 passed; 0 failed; 0 ignored; 0 measured; 1351 filtered out; finished in 8.40s
+
+     Running unittests src\bin\print_font_probe.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\print_font_probe-f5c2864784f5c175.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\page_bounds_proof.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\page_bounds_proof-c4578fcd737d8476.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\proof_renders.rs (C:\Users\Administrator\targetdirs\a8-1249-override-job\target-rust\debug\deps\proof_renders-5fd4c0c2102615f7.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+

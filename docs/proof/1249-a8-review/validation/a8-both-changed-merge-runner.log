@@ -1,0 +1,18 @@
+2026-12-14T18:57:56.482Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
+2026-12-14T18:57:59.505Z	mock-account	127.0.0.1:3008	listening	3022ms
+2026-12-14T18:57:59.537Z	runner	mock-seed-details	details of TIN ending 0000 seeded server-side	0ms
+2026-12-14T18:57:59.538Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-185754-57921bc6\bir_data.db	started	0ms
+2026-12-14T18:58:13.292Z	wait	window plane	ready	13751ms
+2026-12-14T18:58:13.293Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-185754-57921bc6\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T18:58:18.606Z	recipe	sign-in-mock	pass	5253ms
+2026-12-14T18:58:18.642Z	app.info	info	answered	36ms
+2026-12-14T18:58:19.683Z	recipe	setup-finish	pass	1038ms
+2026-12-14T18:58:21.150Z	recipe	open-profile	pass	1466ms
+2026-12-14T18:58:21.161Z	runner	set-mock-details	details of TIN ending 0000 moved server-side	0ms
+2026-12-14T18:58:21.161Z	recipe	account-moves	pass	11ms
+2026-12-14T18:58:26.801Z	recipe	edit-zip	pass	5639ms
+2026-12-14T18:58:30.843Z	recipe	merge-seen	pass	4041ms
+2026-12-14T18:58:30.937Z	stop	app	stopped	93ms
+2026-12-14T18:58:31.063Z	stop	mock-account	stopped	125ms
+2026-12-14T18:58:31.071Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-185754-57921bc6	mock device store and scratch database removed	0ms
+e2e a8-both-changed-merge on windows: 6 pass. Report: C:\Users\Administrator\targetdirs\a8-1249-override-job\e2e\a8-both-changed-merge\report.md
