@@ -1,0 +1,94 @@
+name: Linux print fidelity gate
+
+# Gated proof lane for the HTML-removal printing migration. It compares native
+# committed-sheet PDFs with the pinned Apple blank and corrected filled-v2
+# oracle PDFs. The positioned-value report is informational only.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: "1.99.0"
+  BUWIZ_NO_KEYCHAIN: "1"
+  EBIR_TEST_ENV: "1"
+  BIR_AUTH_BYPASS: "1"
+  BIR_SFTP_DRY_RUN: "1"
+
+jobs:
+  print-fidelity-gate:
+    name: Linux print fidelity gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci:print-fidelity')
+    steps:
+      - name: Check out the gate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: buwiz-forms
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the pinned oracle
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: proof-media-1281
+          ref: c21b15ff6e2291561fb31e0f29a15395418e6da3
+          fetch-depth: 0
+          sparse-checkout: |
+            media/1281/blank-oracle
+            media/1281/filled-v2
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Install Rust 1.99.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.99.0 --profile minimal --no-self-update
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustc --version
+          cargo --version
+
+      - name: Install just
+        shell: bash
+        working-directory: buwiz-forms
+        run: |
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
+
+      - name: Install Python 3.13.15
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13.15"
+
+      - name: Run the print fidelity gate
+        shell: bash
+        working-directory: buwiz-forms
+        run: just print-fidelity-gate target/print-fidelity-gate ../proof-media-1281
+
+      - name: Upload the gate report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-print-fidelity-gate
+          path: |
+            buwiz-forms/target/print-fidelity-gate/fidelity-gate-report.json
+            buwiz-forms/target/print-fidelity-gate/fidelity-gate-report.md
+            buwiz-forms/target/print-fidelity-gate/oracle-verification.json
+            buwiz-forms/target/print-fidelity-gate/pixel-report.json
+            buwiz-forms/target/print-fidelity-gate/values.json
+            buwiz-forms/target/print-fidelity-gate/values.csv
+          if-no-files-found: warn
+          retention-days: 14

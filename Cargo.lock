@@ -575,6 +575,7 @@ dependencies = [
  "bir-sheet",
  "hayro",
  "lopdf",
+ "serde",
  "serde_json",
  "thiserror",
 ]

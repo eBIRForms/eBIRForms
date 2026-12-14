@@ -5,12 +5,17 @@
 //! metrics. It deliberately compares visual output rather than PDF internals;
 //! structural page/font facts are reported separately.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_interpret::hayro_syntax::Pdf;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::kurbo::Affine;
 use hayro::vello_cpu::color::palette::css::WHITE;
-use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
+use hayro::vello_cpu::{
+    Pixmap, RasterizerSettings, RenderContext, RenderSettings as VelloRenderSettings, Resources,
+    TargetInit,
+};
 use hayro::{RenderCache, RenderSettings, render_into};
 use lopdf::{Document, Object};
 
@@ -23,7 +28,7 @@ pub const A4_WIDTH_PT: f64 = 595.28;
 pub const A4_HEIGHT_PT: f64 = 841.89;
 pub const A4_TOLERANCE_PT: f64 = 0.25;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct CompareOptions {
     pub dpi: f64,
     pub max_shift_px: i32,
@@ -32,6 +37,9 @@ pub struct CompareOptions {
     pub subpixel_steps: i32,
     pub max_over16_percent: f64,
     pub max_mean_diff: f64,
+    /// Worker count for the exhaustive metric search. Zero uses available
+    /// parallelism; batch runs set one because they parallelize samples instead.
+    pub metrics_workers: usize,
 }
 
 impl Default for CompareOptions {
@@ -42,6 +50,7 @@ impl Default for CompareOptions {
             subpixel_steps: 1,
             max_over16_percent: DEFAULT_MAX_OVER16_PERCENT,
             max_mean_diff: DEFAULT_MAX_MEAN_DIFF,
+            metrics_workers: 0,
         }
     }
 }
@@ -61,7 +70,7 @@ pub enum CompareError {
     Dimensions { width: u32, height: u32 },
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct PageReport {
     pub page: usize,
     pub width_pt: f64,
@@ -74,7 +83,7 @@ pub struct PageReport {
     pub pass: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct CompareReport {
     pub reference_pages: usize,
     pub native_pages: usize,
@@ -339,35 +348,40 @@ fn compare_page<'a>(
         pad,
     );
     let reference_luma = luma(&reference);
-    let native_base = render_page(
-        native_page,
-        native_cache,
-        interpreter,
-        render_settings,
-        scale,
-        width_px,
-        height_px,
-        pad,
-        pad,
-    );
-    let native_base_luma = luma(&native_base);
 
-    let mut best: Option<(f64, f64, f64, f64)> = None;
     let steps = options.subpixel_steps.max(1);
+    let mut phases = BTreeSet::new();
+    let mut shifts = Vec::new();
     let limit = options.max_shift_px * steps;
-    for iy in -limit..=limit {
-        for ix in -limit..=limit {
-            let dx = f64::from(ix) / f64::from(steps);
-            let dy = f64::from(iy) / f64::from(steps);
-            let native_luma = if dx.fract() == 0.0 && dy.fract() == 0.0 {
-                shift_luma(
-                    &native_base_luma,
-                    width_px as usize,
-                    height_px as usize,
-                    dx as i32,
-                    dy as i32,
-                )
-            } else {
+    for ny in -limit..=limit {
+        for nx in -limit..=limit {
+            let integer_x = nx.div_euclid(steps);
+            let integer_y = ny.div_euclid(steps);
+            let phase_x = nx.rem_euclid(steps);
+            let phase_y = ny.rem_euclid(steps);
+            phases.insert((phase_x, phase_y));
+            shifts.push((nx, ny, integer_x, integer_y, phase_x, phase_y));
+        }
+    }
+
+    let mut shifts_by_phase: BTreeMap<(i32, i32), Vec<_>> = BTreeMap::new();
+    for shift in &shifts {
+        shifts_by_phase
+            .entry((shift.4, shift.5))
+            .or_default()
+            .push(*shift);
+    }
+
+    // Fractional displacement changes antialiasing, so fractional phases are
+    // rendered lazily. A quarter-pixel lattice is searched first, then the
+    // eighth-pixel phases adjacent to its winner. That usually proves a passing
+    // shift after 25 or fewer renders instead of 64. If it does not pass, the
+    // remaining phases are rendered and the search becomes exhaustive, so a
+    // failure is never caused by the staged search.
+    let mut phase_lumas: BTreeMap<(i32, i32), Vec<u8>> = BTreeMap::new();
+    let render_phase =
+        |phase_x: i32, phase_y: i32, phase_lumas: &mut BTreeMap<(i32, i32), Vec<u8>>| {
+            phase_lumas.entry((phase_x, phase_y)).or_insert_with(|| {
                 let native = render_page(
                     native_page,
                     native_cache,
@@ -376,21 +390,87 @@ fn compare_page<'a>(
                     scale,
                     width_px,
                     height_px,
-                    pad + dx,
-                    pad + dy,
+                    pad + f64::from(phase_x) / f64::from(steps),
+                    pad + f64::from(phase_y) / f64::from(steps),
                 );
                 luma(&native)
-            };
-            let (over16, mean) = metrics(&reference_luma, &native_luma);
-            let candidate = (over16, mean, dx, dy);
-            if best.is_none_or(|current| {
-                candidate.0 < current.0 || (candidate.0 == current.0 && candidate.1 < current.1)
-            }) {
-                best = Some(candidate);
+            });
+        };
+
+    let coarse_stride = if steps > 1 { 2 } else { 1 };
+    let mut evaluated = Vec::new();
+    let mut seen = BTreeSet::new();
+    for (phase_x, phase_y) in phases
+        .iter()
+        .copied()
+        .filter(|(phase_x, phase_y)| phase_x % coarse_stride == 0 && phase_y % coarse_stride == 0)
+    {
+        render_phase(phase_x, phase_y, &mut phase_lumas);
+        for shift in &shifts_by_phase[&(phase_x, phase_y)] {
+            if seen.insert((shift.0, shift.1)) {
+                evaluated.push(*shift);
             }
         }
     }
-    let (over16, mean, shift_x, shift_y) = best.expect("at least one shift");
+    let coarse_best = best_shift(
+        &reference_luma,
+        &phase_lumas,
+        width_px as usize,
+        height_px as usize,
+        &evaluated,
+        options.metrics_workers,
+    );
+
+    let center_x = coarse_best.nx.rem_euclid(steps);
+    let center_y = coarse_best.ny.rem_euclid(steps);
+    let mut refined_phases = BTreeSet::new();
+    for offset_y in -1..=1 {
+        for offset_x in -1..=1 {
+            refined_phases.insert((
+                (center_x + offset_x).rem_euclid(steps),
+                (center_y + offset_y).rem_euclid(steps),
+            ));
+        }
+    }
+    for (phase_x, phase_y) in refined_phases {
+        render_phase(phase_x, phase_y, &mut phase_lumas);
+        for shift in &shifts_by_phase[&(phase_x, phase_y)] {
+            if seen.insert((shift.0, shift.1)) {
+                evaluated.push(*shift);
+            }
+        }
+    }
+    let mut best = best_shift(
+        &reference_luma,
+        &phase_lumas,
+        width_px as usize,
+        height_px as usize,
+        &evaluated,
+        options.metrics_workers,
+    );
+
+    if best.over16 > options.max_over16_percent || best.mean > options.max_mean_diff {
+        for (phase_x, phase_y) in phases {
+            render_phase(phase_x, phase_y, &mut phase_lumas);
+            for shift in &shifts_by_phase[&(phase_x, phase_y)] {
+                if seen.insert((shift.0, shift.1)) {
+                    evaluated.push(*shift);
+                }
+            }
+        }
+        best = best_shift(
+            &reference_luma,
+            &phase_lumas,
+            width_px as usize,
+            height_px as usize,
+            &evaluated,
+            options.metrics_workers,
+        );
+    }
+    let over16 = best.over16;
+    let mean = best.mean;
+    let shift_x = f64::from(best.nx) / f64::from(steps);
+    let shift_y = f64::from(best.ny) / f64::from(steps);
     let a4 = (width_pt - A4_WIDTH_PT).abs() <= A4_TOLERANCE_PT
         && (height_pt - A4_HEIGHT_PT).abs() <= A4_TOLERANCE_PT;
     let pass = over16 <= options.max_over16_percent && mean <= options.max_mean_diff && a4;
@@ -419,7 +499,14 @@ fn render_page<'a>(
     x_px: f64,
     y_px: f64,
 ) -> Pixmap {
-    let mut context = RenderContext::new(width_px as u16, height_px as u16);
+    let mut context = RenderContext::new_with(
+        width_px as u16,
+        height_px as u16,
+        VelloRenderSettings {
+            num_threads: 0,
+            ..VelloRenderSettings::default()
+        },
+    );
     let transform = Affine::translate((x_px, y_px))
         * Affine::scale_non_uniform(scale, scale)
         * page.initial_transform(true).to_kurbo();
@@ -444,46 +531,128 @@ fn render_page<'a>(
     pixmap
 }
 
-fn luma(pixmap: &Pixmap) -> Vec<u32> {
+fn luma(pixmap: &Pixmap) -> Vec<u8> {
     pixmap
         .data()
         .iter()
         .map(|pixel| {
-            (u32::from(pixel.r) * 299 + u32::from(pixel.g) * 587 + u32::from(pixel.b) * 114) / 1000
+            ((u32::from(pixel.r) * 299 + u32::from(pixel.g) * 587 + u32::from(pixel.b) * 114)
+                / 1000) as u8
         })
         .collect()
 }
 
-fn shift_luma(base: &[u32], width: usize, height: usize, dx: i32, dy: i32) -> Vec<u32> {
-    let mut shifted = vec![255u32; base.len()];
-    for y in 0..height {
-        let source_y = y as i32 - dy;
-        if !(0..height as i32).contains(&source_y) {
-            continue;
-        }
-        for x in 0..width {
-            let source_x = x as i32 - dx;
-            if (0..width as i32).contains(&source_x) {
-                shifted[y * width + x] = base[source_y as usize * width + source_x as usize];
-            }
-        }
-    }
-    shifted
+#[derive(Clone, Copy, Debug)]
+struct ShiftCandidate {
+    over16: f64,
+    mean: f64,
+    nx: i32,
+    ny: i32,
 }
 
-fn metrics(reference: &[u32], native: &[u32]) -> (f64, f64) {
+fn better_candidate(left: ShiftCandidate, right: ShiftCandidate) -> bool {
+    left.over16
+        .total_cmp(&right.over16)
+        .then(left.mean.total_cmp(&right.mean))
+        .then((left.nx.abs() + left.ny.abs()).cmp(&(right.nx.abs() + right.ny.abs())))
+        .then(left.nx.cmp(&right.nx))
+        .then(left.ny.cmp(&right.ny))
+        .is_lt()
+}
+
+fn best_shift(
+    reference: &[u8],
+    phase_lumas: &BTreeMap<(i32, i32), Vec<u8>>,
+    width: usize,
+    height: usize,
+    shifts: &[(i32, i32, i32, i32, i32, i32)],
+    metrics_workers: usize,
+) -> ShiftCandidate {
+    let workers = if metrics_workers == 0 {
+        std::thread::available_parallelism()
+            .map(|count| count.get())
+            .unwrap_or(1)
+    } else {
+        metrics_workers
+    }
+    .min(shifts.len());
+    let chunk_size = shifts.len().div_ceil(workers);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for chunk in shifts.chunks(chunk_size) {
+            handles.push(scope.spawn(move || {
+                let mut local: Option<ShiftCandidate> = None;
+                for &(nx, ny, integer_x, integer_y, phase_x, phase_y) in chunk {
+                    let native = &phase_lumas[&(phase_x, phase_y)];
+                    let (over16, mean) =
+                        metrics_shifted(reference, native, width, height, integer_x, integer_y);
+                    let candidate = ShiftCandidate {
+                        over16,
+                        mean,
+                        nx,
+                        ny,
+                    };
+                    if local.is_none_or(|current| better_candidate(candidate, current)) {
+                        local = Some(candidate);
+                    }
+                }
+                local.expect("non-empty shift chunk")
+            }));
+        }
+        let mut best: Option<ShiftCandidate> = None;
+        for handle in handles {
+            let candidate = handle.join().expect("shift worker panicked");
+            if best.is_none_or(|current| better_candidate(candidate, current)) {
+                best = Some(candidate);
+            }
+        }
+        best.expect("at least one shift")
+    })
+}
+
+/// Compare the overlapping pixels for an integer translation. Positive dx/dy
+/// move native ink right/down. The comparison canvas carries a white margin two
+/// pixels wider than the maximum shift, so pixels outside the overlap are white
+/// on both sides and contribute zero to both aggregates.
+fn metrics_shifted(
+    reference: &[u8],
+    native: &[u8],
+    width: usize,
+    height: usize,
+    dx: i32,
+    dy: i32,
+) -> (f64, f64) {
     debug_assert_eq!(reference.len(), native.len());
+    debug_assert_eq!(reference.len(), width * height);
+    let copy_width = width.saturating_sub(dx.unsigned_abs() as usize);
+    let copy_height = height.saturating_sub(dy.unsigned_abs() as usize);
+    if copy_width == 0 || copy_height == 0 {
+        return (100.0, 255.0);
+    }
+    let reference_x = dx.max(0) as usize;
+    let native_x = (-dx).max(0) as usize;
+    let reference_y = dy.max(0) as usize;
+    let native_y = (-dy).max(0) as usize;
     let mut over16 = 0usize;
     let mut sum = 0u64;
-    for (&left, &right) in reference.iter().zip(native) {
-        let diff = left.abs_diff(right);
-        over16 += usize::from(diff > 16);
-        sum += u64::from(diff);
+    for row in 0..copy_height {
+        let reference_start = (reference_y + row) * width + reference_x;
+        let native_start = (native_y + row) * width + native_x;
+        let reference_row = &reference[reference_start..reference_start + copy_width];
+        let native_row = &native[native_start..native_start + copy_width];
+        let mut row_over16 = 0u32;
+        let mut row_sum = 0u32;
+        for (&left, &right) in reference_row.iter().zip(native_row) {
+            let diff = left.abs_diff(right);
+            row_over16 += u32::from(diff > 16);
+            row_sum += u32::from(diff);
+        }
+        over16 += row_over16 as usize;
+        sum += u64::from(row_sum);
     }
     let count = reference.len() as f64;
     (over16 as f64 * 100.0 / count, sum as f64 / count)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -532,6 +701,37 @@ mod tests {
         let negative = compare_pdf_bytes(&reference, &different, fast_options()).unwrap();
         assert!(!negative.pass, "{negative:?}");
         assert!(negative.pages[0].over16_percent > 1.0);
+    }
+
+    #[test]
+    fn subpixel_search_renders_the_fractional_phase() {
+        let reference = pdf(vec![rect(100.0)]);
+        let native = pdf(vec![rect(101.0)]);
+        let options = CompareOptions {
+            subpixel_steps: 8,
+            ..fast_options()
+        };
+        let report = compare_pdf_bytes(&reference, &native, options).unwrap();
+        assert!(report.pass, "{report:?}");
+        assert_eq!(report.pages.len(), 1);
+        assert!(
+            (report.pages[0].shift_x_px + 0.5).abs() < 0.01,
+            "expected a -0.5 px shift, got {report:?}"
+        );
+
+        let integer = compare_pdf_bytes(
+            &reference,
+            &native,
+            CompareOptions {
+                subpixel_steps: 1,
+                ..fast_options()
+            },
+        )
+        .unwrap();
+        assert!(
+            report.pages[0].mean_diff <= integer.pages[0].mean_diff,
+            "subpixel {report:?} was worse than integer {integer:?}"
+        );
     }
 
     #[test]

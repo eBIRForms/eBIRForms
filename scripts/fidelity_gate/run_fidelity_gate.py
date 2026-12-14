@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Run the committed Linux print-fidelity gate.
+
+The gate verifies the pinned Apple oracle checkout, generates native PDFs from
+committed sheet data, compares pixels with the pure-Rust subpixel harness, and
+adds the positioned-value report as information only.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PIN_PATH = Path(__file__).resolve().parent / "oracle-pin.json"
+
+
+def run(command, cwd=ROOT, check=True, env=None):
+    print("+", " ".join(str(part) for part in command), flush=True)
+    return subprocess.run(
+        [str(part) for part in command],
+        cwd=cwd,
+        env=env,
+        check=check,
+    )
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def resolve_media_root(oracle_root):
+    oracle_root = Path(oracle_root).resolve()
+    direct = oracle_root
+    nested = oracle_root / "media" / "1281"
+    if (direct / "blank-oracle" / "manifest.json").exists():
+        return oracle_root, direct
+    if (nested / "blank-oracle" / "manifest.json").exists():
+        return oracle_root, nested
+    raise RuntimeError(
+        f"{oracle_root} is neither a media/1281 directory nor a checkout containing one"
+    )
+
+
+def verify_oracle(oracle_root, out):
+    pin = json.load(open(PIN_PATH, encoding="utf-8"))
+    checkout, media = resolve_media_root(oracle_root)
+    result = {
+        "pinned_commit": pin["commit"],
+        "checkout": str(checkout),
+        "media": str(media),
+        "commit_match": None,
+        "files_checked": 0,
+    }
+
+    if (checkout / ".git").exists():
+        head = subprocess.run(
+            ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+            check=True,
+            text=True,
+            stdout=subprocess.PIPE,
+        ).stdout.strip()
+        result["checkout_commit"] = head
+        result["commit_match"] = head == pin["commit"]
+        if head != pin["commit"]:
+            raise RuntimeError(
+                f"oracle checkout is {head}, not pinned {pin['commit']}"
+            )
+    else:
+        result["checkout_commit"] = None
+
+    manifests = {}
+    for kind in ("blank", "filled"):
+        entry = pin["manifests"][kind]
+        path = media / entry["path"]
+        actual = sha256_file(path)
+        if actual != entry["sha256"]:
+            raise RuntimeError(
+                f"{path} SHA-256 is {actual}, expected pinned {entry['sha256']}"
+            )
+        result["files_checked"] += 1
+        manifests[kind] = (media / path.parent, json.load(open(path, encoding="utf-8")))
+
+    counts = pin.get("expected_counts", {})
+    for kind in ("blank", "filled"):
+        oracle_dir, manifest = manifests[kind]
+        expected_artifacts = counts.get(f"{kind}_artifacts")
+        if expected_artifacts is not None and len(manifest["artifacts"]) != expected_artifacts:
+            raise RuntimeError(
+                f"{kind} oracle has {len(manifest['artifacts'])} artifacts, expected {expected_artifacts}"
+            )
+        for artifact in manifest["artifacts"]:
+            pdf_path = oracle_dir / artifact["pdf_file"]
+            actual = sha256_file(pdf_path)
+            if actual != artifact["pdf_sha256"]:
+                raise RuntimeError(
+                    f"{pdf_path} SHA-256 is {actual}, expected manifest {artifact['pdf_sha256']}"
+                )
+            result["files_checked"] += 1
+
+    if len(pin["filled_print_inputs"]) != counts.get(
+        "filled_print_inputs", len(pin["filled_print_inputs"])
+    ):
+        raise RuntimeError("pinned filled print-input count does not match the pin file")
+    filled_dir = media / "filled-v2"
+    for name, expected in pin["filled_print_inputs"].items():
+        path = filled_dir / name
+        actual = sha256_file(path)
+        if actual != expected:
+            raise RuntimeError(f"{path} SHA-256 is {actual}, expected pinned {expected}")
+        result["files_checked"] += 1
+
+    with open(out / "oracle-verification.json", "w", encoding="utf-8") as handle:
+        json.dump(result, handle, indent=2)
+    print(
+        f"oracle verified: commit {pin['commit']}, {result['files_checked']} SHA-256 checks",
+        flush=True,
+    )
+    return media, result
+
+
+def load_json(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def write_report(out, pixel, values, verification, cargo_statuses):
+    samples = pixel.get("samples", [])
+    pages = [
+        {**page, "stem": sample["stem"], "kind": sample["kind"]}
+        for sample in samples
+        if sample.get("report")
+        for page in sample["report"]["pages"]
+    ]
+    by_kind = {}
+    for kind in ("blank", "filled"):
+        rows = [sample for sample in samples if sample["kind"] == kind]
+        kind_pages = [page for page in pages if page["kind"] == kind]
+        by_kind[kind] = {
+            "samples_total": len(rows),
+            "samples_pass": sum(sample["pass"] for sample in rows),
+            "pages_total": len(kind_pages),
+            "pages_pass": sum(page["pass"] for page in kind_pages),
+        }
+    worst = sorted(
+        pages,
+        key=lambda page: (page["over16_percent"], page["mean_diff"]),
+        reverse=True,
+    )[:15]
+    failing = [page for page in pages if not page["pass"]]
+    failing_samples = []
+    for sample in samples:
+        if sample["pass"]:
+            continue
+        report = sample.get("report") or {}
+        failing_samples.append(
+            {
+                "kind": sample["kind"],
+                "stem": sample["stem"],
+                "error": sample.get("error"),
+                "reference_pages": report.get("reference_pages"),
+                "native_pages": report.get("native_pages"),
+                "page_count_match": report.get("page_count_match"),
+            }
+        )
+
+    summary = {
+        "oracle": verification,
+        "cargo": cargo_statuses,
+        "pixel": {
+            "samples_total": pixel.get("samples_total", 0),
+            "samples_pass": pixel.get("samples_pass", 0),
+            "pages_total": pixel.get("pages_total", 0),
+            "pages_pass": pixel.get("pages_pass", 0),
+            "controls_total": pixel.get("controls_total", 0),
+            "controls_rejected": pixel.get("controls_rejected", 0),
+            "by_kind": by_kind,
+            "failing_pages": failing,
+            "failing_samples": failing_samples,
+            "worst_pages": worst,
+        },
+        "values_informational": values.get("summary") if values else None,
+    }
+    with open(out / "fidelity-gate-report.json", "w", encoding="utf-8") as handle:
+        json.dump(summary, handle, indent=2)
+
+    lines = ["# Linux print fidelity gate report", ""]
+    lines.append(f"- oracle commit: `{verification['pinned_commit']}`")
+    lines.append(f"- oracle SHA-256 files checked: {verification['files_checked']}")
+    lines.append("- pixel renderer: pure-Rust hayro/vello for both oracle and native PDFs")
+    lines.append(
+        f"- wrong-form controls rejected: {pixel.get('controls_rejected', 0)}/{pixel.get('controls_total', 0)}"
+    )
+    lines.append(
+        "- pixel search: ±3 px at 1/8 px steps; failing pages complete the exhaustive search"
+    )
+    for name, status in cargo_statuses.items():
+        lines.append(f"- {name}: {'pass' if status == 0 else f'fail ({status})'}")
+    for kind in ("blank", "filled"):
+        item = by_kind[kind]
+        lines.append(
+            f"- {kind}: samples {item['samples_pass']}/{item['samples_total']}, "
+            f"pages {item['pages_pass']}/{item['pages_total']}"
+        )
+    if values and values.get("summary"):
+        value_summary = values["summary"]
+        totals = value_summary["totals"]
+        lines.append(
+            "- values (informational, PyMuPDF "
+            f"{value_summary.get('extractor', {}).get('pymupdf', 'unknown')}): "
+            f"pass {totals['pass']}, misplaced {totals['misplaced']}, "
+            f"missing {totals['missing']}, oracle-unmatched {totals['oracle_unmatched']}"
+        )
+        for zone in ("base", "strip"):
+            zone_summary = value_summary["zones"][zone]
+            lines.append(
+                f"- misplaced {zone} median dx/dy: "
+                f"{zone_summary['median_dx']} / {zone_summary['median_dy']} pt"
+            )
+    lines.extend(
+        [
+            "",
+            "## Failing samples",
+            "",
+            "| sample | reason | oracle/native pages |",
+            "|---|---|---:|",
+        ]
+    )
+    if failing_samples:
+        for sample in failing_samples:
+            reason = sample["error"] or "pixel thresholds"
+            pages_text = (
+                f"{sample['reference_pages']}/{sample['native_pages']}"
+                if sample["reference_pages"] is not None
+                else "not compared"
+            )
+            lines.append(f"| {sample['stem']} | {reason} | {pages_text} |")
+    else:
+        lines.append("| none | | |")
+    lines.extend(
+        [
+            "",
+            "## Failing pages",
+            "",
+            "| page | over16 % | mean diff | shift px |",
+            "|---|---:|---:|---:|",
+        ]
+    )
+    for page in failing:
+        lines.append(
+            f"| {page['stem']} p{page['page']} | {page['over16_percent']:.3f} | "
+            f"{page['mean_diff']:.3f} | ({page['shift_x_px']:+.3f}, {page['shift_y_px']:+.3f}) |"
+        )
+    lines.extend(
+        [
+            "",
+            "## Worst pages",
+            "",
+            "| page | over16 % | mean diff | shift px | pass |",
+            "|---|---:|---:|---:|---|",
+        ]
+    )
+    for page in worst:
+        lines.append(
+            f"| {page['stem']} p{page['page']} | {page['over16_percent']:.3f} | "
+            f"{page['mean_diff']:.3f} | ({page['shift_x_px']:+.3f}, {page['shift_y_px']:+.3f}) | {'yes' if page['pass'] else 'no'} |"
+        )
+    (out / "fidelity-gate-report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out_dir")
+    parser.add_argument("oracle_root")
+    parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    args = parser.parse_args()
+
+    out = Path(args.out_dir).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    media, verification = verify_oracle(args.oracle_root, out)
+
+    cargo = os.environ.get("CARGO", "cargo")
+    cargo_statuses = {}
+    control = run(
+        [cargo, "test", "--locked", "--release", "-p", "bir-pdf-compare", "--lib"],
+        check=False,
+    )
+    cargo_statuses["negative controls"] = control.returncode
+    if control.returncode:
+        raise RuntimeError("bir-pdf-compare negative-control tests failed")
+
+    run([cargo, "build", "--locked", "--release", "-p", "bir-pdf-compare", "--bins"])
+
+    # The informational extractor is pinned too: use an isolated environment
+    # instead of whatever PyMuPDF happens to be installed on the host.
+    venv = out / "venv"
+    run([sys.executable, "-m", "venv", venv])
+    venv_python = venv / ("Scripts" if os.name == "nt" else "bin") / "python"
+    requirements = ROOT / "scripts" / "fidelity_gate" / "requirements.txt"
+    run(
+        [
+            venv_python,
+            "-m",
+            "pip",
+            "install",
+            "--require-hashes",
+            "--only-binary=:all:",
+            "-r",
+            requirements,
+        ]
+    )
+
+    generator = ROOT / "target" / "release" / "fidelity_gate_harness"
+    batch = ROOT / "target" / "release" / "fidelity_pixel_batch"
+    native = out / "native"
+    run([generator, "blank", native / "blank"])
+    run([generator, "filled", media / "filled-v2", native / "filled"])
+
+    pixel_json = out / "pixel-report.json"
+    pixel_run = run([batch, media, native, pixel_json], check=False)
+    cargo_statuses["pixel comparison"] = pixel_run.returncode
+    pixel = load_json(pixel_json) if pixel_json.exists() else {"samples": []}
+
+    values_json = out / "values.json"
+    values_csv = out / "values.csv"
+    values_run = run(
+        [
+            venv_python,
+            ROOT / "scripts" / "fidelity_gate" / "compare_values.py",
+            media / "filled-v2",
+            native / "filled",
+            media / "blank-oracle" / "manifest.json",
+            "--csv",
+            values_csv,
+            "--json",
+            values_json,
+            "--workers",
+            args.workers,
+        ],
+        check=False,
+    )
+    cargo_statuses["value report generation"] = values_run.returncode
+    values = load_json(values_json) if values_json.exists() else None
+
+    write_report(out, pixel, values, verification, cargo_statuses)
+    print(f"gate report: {out / 'fidelity-gate-report.md'}")
+    if pixel_run.returncode or values_run.returncode:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
