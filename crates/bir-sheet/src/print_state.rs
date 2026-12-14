@@ -140,18 +140,6 @@ impl PrintState {
         self.revision
     }
 
-    /// The same input at another transport revision. The revision is ordering
-    /// metadata only, so the envelope hash and render key do not change.
-    pub fn with_revision(&self, revision: u32) -> Result<Self, PrintStateError> {
-        Self::new(
-            self.slug.clone(),
-            revision,
-            self.print_map.clone(),
-            self.receipt.clone(),
-            self.test_send,
-        )
-    }
-
     pub fn envelope_hash(&self) -> &str {
         &self.envelope_hash
     }
@@ -326,16 +314,6 @@ mod tests {
         let json = state.to_json().expect("serialize");
         let back = PrintState::from_json(&json).expect("round trip");
         assert_eq!(back, state);
-    }
-
-    #[test]
-    fn with_revision_changes_ordering_only() {
-        let state = state();
-        let newer = state.with_revision(2).expect("newer");
-        assert_eq!(newer.revision(), 2);
-        assert_eq!(newer.envelope_hash(), state.envelope_hash());
-        assert_eq!(newer.render_key(), state.render_key());
-        assert!(state.with_revision(0).is_err());
     }
 
     #[test]

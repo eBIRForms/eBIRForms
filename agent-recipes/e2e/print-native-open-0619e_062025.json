@@ -9,8 +9,7 @@
    "name": "test.open_print_state",
    "args": {
     "fixture": "0619E-062025",
-    "key": "native-print-proof",
-    "revision": 3
+    "key": "native-print-proof"
    }
   }
  ]

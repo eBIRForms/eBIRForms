@@ -368,7 +368,7 @@ fn print_job_name(form: &str) -> String {
 }
 
 fn artifact_paths(root: &Path, stem: &str) -> (PathBuf, PathBuf) {
-    let dir = root.join(stem);
+    let dir = root.join(format!("job-{stem}"));
     let sheet = dir.join(sheet_file_name(stem));
     (dir, sheet)
 }
@@ -438,12 +438,11 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     options.open(path)?.write_all(bytes)
 }
 
-/// Writes the print PDF of a preview into its private folder, named by form
+/// Writes the print PDF of a preview into its marked private folder, named by form
 /// plus a random id rather than any window or sheet title.
-// Windows and Linux print the sheet themselves (`windows_print::print_document`, `linux_print::print_document`),
-// but Save as PDF still uses the same artifact handoff everywhere.
 fn write_pdf(dir: &Path, form: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
     private_dir(dir)?;
+    bir_core::platform::mark_print_job_folder(dir)?;
     // Reuse the random private preview folder's own stem for its one PDF. Repeated Print presses
     // then replace that file instead of leaving one random PDF copy each until the window closes.
     let stem = dir
@@ -3139,11 +3138,19 @@ mod mac {
     use objc2_foundation::NSData;
     use objc2_foundation::{NSString, NSURL};
     #[cfg(target_os = "macos")]
-    use objc2_foundation::NSSize;
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
 
     use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
     #[cfg(target_os = "ios")]
     use super::{CSS_PER_PT, assemble_pdf, capture_size, for_capture};
+
+    /// Twice the measured WK-real-path correction, in media-box origin points. PDFKit's recentered
+    /// midpoint cancels half of an origin move, so these produce the oracle's +0.265/+0.195 pt correction.
+    #[cfg(target_os = "macos")]
+    const WK_ORACLE_MEDIA_BOX_X_PT: f64 = -0.53;
+    #[cfg(target_os = "macos")]
+    const WK_ORACLE_MEDIA_BOX_Y_PT: f64 = 0.39;
+
 
     #[cfg(target_os = "ios")]
     #[link(name = "WebKit", kind = "framework")]
@@ -3312,9 +3319,10 @@ mod mac {
     /// The print operation for the PDF at `path`: PDFKit's, A4 (595.28 x 841.89 pt), no margins, no scaling, with the
     /// print panel. Main-thread work (AppKit objects), so it is built and run in the one block of `print_pdf`.
     #[cfg(target_os = "macos")]
-    pub(super) fn print_operation(
+    fn print_operation_for(
         path: &str,
         job_name: &str,
+        save_output: Option<&Path>,
     ) -> Result<Retained<AnyObject>, String> {
         // SAFETY: AppKit's and PDFKit's documented API.
         unsafe {
@@ -3323,6 +3331,24 @@ mod mac {
             let alloc: objc2::rc::Allocated<AnyObject> = msg_send![document_class, alloc];
             let document: Option<Retained<AnyObject>> = msg_send![alloc, initWithURL: &*url];
             let document = document.ok_or("The PDF did not open.")?;
+            // PDFKit centers the media box's midpoint in the printer's imageable area while drawing
+            // keeps the page coordinate origin. Moving the media-box origin by twice the measured
+            // WK-real-path correction moves the printed result by that correction (half of the move
+            // is canceled by the recentered midpoint). Quartz rounds the output A4 height to 842 pt;
+            // these are the exact corrections measured against the WK oracle.
+            let pages: usize = msg_send![&document, pageCount];
+            for index in 0..pages {
+                let page: Retained<AnyObject> = msg_send![&document, pageAtIndex: index];
+                let bounds: NSRect = msg_send![&page, boundsForBox: 0isize];
+                let adjusted = NSRect::new(
+                    NSPoint::new(
+                        bounds.origin.x + WK_ORACLE_MEDIA_BOX_X_PT,
+                        bounds.origin.y + WK_ORACLE_MEDIA_BOX_Y_PT,
+                    ),
+                    bounds.size,
+                );
+                let _: () = msg_send![&page, setBounds: adjusted, forBox: 0isize];
+            }
             let info_class = AnyClass::get(c"NSPrintInfo").ok_or("AppKit has no NSPrintInfo.")?;
             let info: Retained<AnyObject> = msg_send![info_class, new];
             let paper = NSSize::new(f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT));
@@ -3331,6 +3357,15 @@ mod mac {
             let _: () = msg_send![&info, setBottomMargin: 0.0f64];
             let _: () = msg_send![&info, setLeftMargin: 0.0f64];
             let _: () = msg_send![&info, setRightMargin: 0.0f64];
+            if let Some(output) = save_output {
+                let disposition = NSString::from_str("NSPrintSaveJob");
+                let _: () = msg_send![&info, setJobDisposition: &*disposition];
+                let output_string = NSString::from_str(&output.display().to_string());
+                let url = NSURL::fileURLWithPath(&output_string);
+                let dictionary: Retained<AnyObject> = msg_send![&info, dictionary];
+                let key = NSString::from_str("NSJobSavingURL");
+                let _: () = msg_send![&dictionary, setObject: &*url, forKey: &*key];
+            }
             // Today's print centers the sheet in the printer's imageable area. PDFKit moves every glyph and rule
             // uniformly there without scaling them; pinning the default keeps that behavior explicit.
             let _: () = msg_send![&info, setHorizontallyCentered: Bool::YES];
@@ -3347,6 +3382,46 @@ mod mac {
             let _: () = msg_send![&operation, setJobTitle: &*job_name];
             let _: () = msg_send![&operation, setShowsPrintPanel: Bool::YES];
             Ok(operation)
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn print_operation(
+        path: &str,
+        job_name: &str,
+    ) -> Result<Retained<AnyObject>, String> {
+        print_operation_for(path, job_name, None)
+    }
+
+    /// Print `path` to a PDF at `output` without a panel or printer. Tests use AppKit's save-job
+    /// disposition so the measured output is the same PDFKit print operation the Print button uses.
+    #[cfg(all(target_os = "macos", test))]
+    pub(super) fn print_pdf_to_file(path: &Path, output: &Path) -> Result<(), String> {
+        static PRINT_JOB_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _one = PRINT_JOB_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = std::fs::remove_file(output);
+        let path_string = path.display().to_string();
+        // SAFETY: AppKit's documented save-job print API. The no-panel operation runs synchronously;
+        // the test never sends output to a printer.
+        unsafe {
+            let operation = print_operation_for(
+                &path_string,
+                "PDFKit placement test",
+                Some(output),
+            )?;
+            let _: () = msg_send![&operation, setShowsPrintPanel: Bool::NO];
+            let _: () = msg_send![&operation, setShowsProgressPanel: Bool::NO];
+            let ran: Bool = msg_send![&operation, runOperation];
+            if !ran.as_bool() {
+                return Err("the PDFKit save-job print operation did not run".to_owned());
+            }
+        }
+        if output.is_file() {
+            Ok(())
+        } else {
+            Err("the PDFKit save-job print operation wrote no PDF".to_owned())
         }
     }
 
@@ -3575,23 +3650,21 @@ async fn pdf_bytes_of(
     }
 }
 
-/// The one PDF handoff Print and Save as PDF share. On macOS the bytes are the native painter's exact `write_pdf`
-/// output; other platforms keep their existing print-engine capture.
+/// The private PDF handoff Print uses. On macOS the bytes are the native painter's exact `write_pdf`
+/// output before PDFKit placement; other platforms keep their existing print-engine capture.
 struct PrintPdf {
     path: PathBuf,
-    title: String,
     form: String,
     request: PreviewRequest,
 }
 
 /// Make the preview's current PDF and write it in its private print-artifact folder.
 async fn pdf_for(key: &str) -> Result<PrintPdf, String> {
-    let (pdf, title, dir, request, form) = pdf_bytes_of(key).await?;
+    let (pdf, _title, dir, request, form) = pdf_bytes_of(key).await?;
     let path = write_pdf(&dir, &form, &pdf)
         .map_err(|error| format!("Could not write the PDF: {error}"))?;
     Ok(PrintPdf {
         path,
-        title,
         form,
         request,
     })
@@ -3878,14 +3951,26 @@ async fn print_now(key: String) -> Result<(), String> {
     }
 }
 
+/// Write already rendered Save as PDF bytes only when a destination exists. A cancelled panel
+/// reaches this with `None`, so neither a private handoff nor a user-visible file is written.
+fn write_saved_pdf(target: Option<PathBuf>, pdf: &[u8]) -> Result<Option<String>, String> {
+    let Some(target) = target else {
+        return Ok(None);
+    };
+    std::fs::write(&target, pdf).map_err(|error| format!("Could not save the PDF: {error}"))?;
+    Ok(Some(target.display().to_string()))
+}
+
 /// [`Print::save_pdf`]'s work.
 async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<String>, String> {
-    let pdf = pdf_for(&key).await?;
+    // Render in memory first. Unlike Print, Save as PDF has no private handoff: the first byte on
+    // disk is the destination chosen in the panel, and cancelling the panel writes nothing.
+    let (pdf, title, _dir, request, _form) = pdf_bytes_of(&key).await?;
     let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
-        Some(path) => path,
+        Some(path) => Some(path),
         None => {
             let mut dialog = SaveDialog::new()
-                .file_name(format!("{}.pdf", file_stem(&pdf.title)))
+                .file_name(format!("{}.pdf", file_stem(&title)))
                 .filter(FileFilter::new("PDF", ["pdf"]))
                 .title("Save as PDF")
                 .button_label("Save");
@@ -3902,17 +3987,14 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
             #[cfg(not(all(windows, target_env = "msvc")))]
             let picked = nsh_core::prelude::pick_save_path(dialog).await;
             match picked {
-                Ok(Some(path)) => with_pdf_extension(path),
-                Ok(None) => return Ok(None),
+                Ok(Some(path)) => Some(with_pdf_extension(path)),
+                Ok(None) => None,
                 Err(error) => return Err(format!("The save panel could not open: {error}")),
             }
         }
     };
-    pdf.request.check()?;
-    let bytes =
-        std::fs::read(&pdf.path).map_err(|error| format!("Could not read the PDF: {error}"))?;
-    std::fs::write(&target, bytes).map_err(|error| format!("Could not save the PDF: {error}"))?;
-    Ok(Some(target.display().to_string()))
+    request.check()?;
+    write_saved_pdf(target, &pdf)
 }
 
 /// `result` as it is, with a failure also written to the app's log file: the preview shows the person the sentence,
@@ -4290,7 +4372,7 @@ mod tests {
         assert!(symbol.contains("uppercase"), "unexpected err: {symbol}");
     }
 
-    fn macos_print_state(revision: u32) -> PrintState {
+    fn macos_print_state(revision: u64) -> PrintState {
         print_state(
             revision,
             &[
@@ -4341,6 +4423,140 @@ mod tests {
         let input = macos_print_state(1);
         assert_eq!(pdf, native_pdf(&input).expect("native PDF"));
         STATE.with(|state| state.borrow_mut().close_all());
+    }
+
+    /// The private print artifact is a real `job-*` folder with the exact ownership marker the
+    /// outside-app-data crash sweep requires. Re-marking it is idempotent because repeated Print
+    /// presses reuse the folder.
+    #[test]
+    fn print_artifacts_are_marked_for_the_crash_sweep() {
+        let folder = tempfile::tempdir().expect("temp folder");
+        let stem = artifact_stem("2551Q");
+        let (dir, _sheet) = artifact_paths(folder.path(), &stem);
+        let name = dir.file_name().and_then(|name| name.to_str()).expect("name");
+        assert!(name.starts_with("job-"), "{name}");
+        write_pdf(&dir, "2551Q", b"pdf").expect("write artifact");
+        assert_eq!(
+            std::fs::read_to_string(dir.join(".ebirforms-print-job")).expect("marker"),
+            format!("ebirforms-print-job-v1\n{name}\n")
+        );
+        bir_core::platform::mark_print_job_folder(&dir).expect("repeated marking is idempotent");
+        write_pdf(&dir, "2551Q", b"pdf").expect("repeated print artifact");
+    }
+
+    /// Save as PDF holds the rendered bytes in memory until a target is chosen; cancel writes neither
+    /// the target nor the private print handoff.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn save_as_pdf_writes_nothing_before_a_destination_is_chosen() {
+        let folder = tempfile::tempdir().expect("temp folder");
+        STATE.with(|state| *state.borrow_mut() = State::new(folder.path().join("print")));
+        STATE.with(|state| {
+            state
+                .borrow_mut()
+                .request(
+                    "2551Q",
+                    "BIR Form 2551Q".to_owned(),
+                    macos_print_state(1),
+                    "2551Q",
+                )
+                .expect("preview request");
+        });
+        let (pdf, _title, dir, _request, _form) =
+            futures::executor::block_on(pdf_bytes_of("2551Q")).expect("PDF bytes");
+        assert!(
+            !dir.exists(),
+            "rendering in memory created the private handoff folder {}",
+            dir.display()
+        );
+        assert_eq!(write_saved_pdf(None, &pdf).expect("cancel"), None);
+        assert!(!dir.exists(), "cancel created the private handoff folder");
+
+        let target = folder.path().join("chosen.pdf");
+        let written = write_saved_pdf(Some(target.clone()), &pdf).expect("write");
+        assert_eq!(written, Some(target.display().to_string()));
+        assert_eq!(std::fs::read(&target).expect("saved PDF"), pdf);
+        assert!(
+            !dir.exists(),
+            "Save as PDF still uses the private handoff folder"
+        );
+        STATE.with(|state| state.borrow_mut().close_all());
+    }
+
+    #[cfg(target_os = "macos")]
+    fn lopdf_number(object: &lopdf::Object) -> Option<f64> {
+        match object {
+            lopdf::Object::Integer(number) => Some(*number as f64),
+            lopdf::Object::Real(number) => Some(f64::from(*number)),
+            _ => None,
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn first_page_media_height(document: &lopdf::Document, page_id: lopdf::ObjectId) -> f64 {
+        document
+            .get_dictionary(page_id)
+            .ok()
+            .and_then(|page| page.get(b"MediaBox").ok())
+            .and_then(|media| media.as_array().ok())
+            .and_then(|media| {
+                Some(lopdf_number(media.get(3)?)? - lopdf_number(media.get(1)?)?)
+            })
+            .unwrap_or(0.0)
+    }
+
+    /// A real PDFKit print-to-PDF of the native print PDF lands at the measured WK real-path oracle:
+    /// +0.125 pt horizontally and -11.25 pt vertically in the oracle's top-left page measurement.
+    /// Quartz writes the output page as 595 x 842 pt while the input A4 is 595.28 x 841.89 pt, so
+    /// the vertical oracle comparison includes that 0.11 pt page-height rounding exactly as the
+    /// measured oracle did. No printer and no panel are involved.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn pdfkit_print_to_pdf_matches_the_wk_oracle_placement() {
+        let folder = tempfile::tempdir().expect("temp folder");
+        let source = folder.path().join("source.pdf");
+        let output = folder.path().join("printed.pdf");
+        let pdf = native_pdf(&macos_print_state(1)).expect("native PDF");
+        std::fs::write(&source, pdf).expect("source PDF");
+        mac::print_pdf_to_file(&source, &output).expect("PDFKit print-to-PDF");
+
+        let document = lopdf::Document::load(&output).expect("printed PDF");
+        let pages = document.get_pages();
+        let page_id = *pages.values().next().expect("first page");
+        let content = document
+            .get_and_decode_page_content(page_id)
+            .expect("printed page content");
+        // Quartz flattens vector input into the output stream. The native sheet's full-page white
+        // background is therefore the direct measurement of where PDFKit placed the source page:
+        // its width and height pin no scaling, and its x/y pin translation.
+        let placement = content
+            .operations
+            .iter()
+            .filter(|operation| operation.operator == "re" && operation.operands.len() == 4)
+            .map(|operation| {
+                operation
+                    .operands
+                    .iter()
+                    .map(|object| lopdf_number(object).expect("numeric rectangle operand"))
+                    .collect::<Vec<_>>()
+            })
+            .find(|rectangle| {
+                (rectangle[2] - f64::from(PAPER_WIDTH_PT)).abs() < 0.01
+                    && (rectangle[3] - f64::from(PAPER_HEIGHT_PT)).abs() < 0.01
+            })
+            .expect("full-page sheet rectangle");
+
+        let measured_x = placement[0];
+        let output_height = first_page_media_height(&document, page_id);
+        let measured_y = (output_height - f64::from(PAPER_HEIGHT_PT)) - placement[1];
+        assert!(
+            (measured_x - 0.125).abs() <= 0.05,
+            "x placement {measured_x} is outside the +0.125 pt oracle tolerance; rectangle {placement:?}"
+        );
+        assert!(
+            (measured_y - -11.25).abs() <= 0.05,
+            "y placement {measured_y} is outside the -11.25 pt oracle tolerance; rectangle {placement:?}, output height {output_height}"
+        );
     }
 
     /// What the system print panel is asked for: PDFKit's operation for the PDF, A4 with no margins, centered, with

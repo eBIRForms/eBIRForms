@@ -833,7 +833,7 @@
     {
       "name": "test.open_print_state",
       "kind": "invoke",
-      "description": "Test-environment print proof fixture: open a preview from an explicit structured PrintState print map, never HTML. Refused outside the test environment.",
+      "description": "Test-environment print proof fixture: open a preview from a structured PrintState print map at the production revision counter, never HTML. Refused outside the test environment.",
       "effects": [
         "write"
       ],
@@ -855,10 +855,6 @@
         },
         "key": {
           "type": "string",
-          "required": false
-        },
-        "revision": {
-          "type": "number",
           "required": false
         },
         "print_map": {

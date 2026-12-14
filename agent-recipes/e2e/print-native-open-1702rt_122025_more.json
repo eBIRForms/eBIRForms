@@ -9,8 +9,7 @@
    "name": "test.open_print_state",
    "args": {
     "fixture": "1702RT-122025-more",
-    "key": "native-print-proof",
-    "revision": 2
+    "key": "native-print-proof"
    }
   }
  ]

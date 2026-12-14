@@ -1935,8 +1935,9 @@ fn test_print_state_args(args: &Value) -> Result<(bir_sheet::PrintState, String,
     let form_code = string_arg("form_code")
         .ok_or("this print test invoke requires args.form_code or args.fixture")?;
     let key = string_arg("key").unwrap_or_else(|| form_code.clone());
-    let revision = args.get("revision").and_then(Value::as_u64).unwrap_or(1);
-    let revision = u32::try_from(revision).map_err(|_| "args.revision is too large".to_string())?;
+    // Test opens use the same process-wide ordering counter as production;
+    // a fixture never gets to choose or reset transport ordering.
+    let revision = crate::bir_module::next_print_revision();
     let print_map = args
         .get("print_map")
         .and_then(Value::as_object)
@@ -2186,16 +2187,6 @@ const INVOKES: &[Invoke] = &[
             return Err("test.open_print_state exists only in the test environment".into());
         }
         let (state, key, form_code) = test_print_state_args(args)?;
-        let next = crate::hooks::hooks()
-            .print_preview_revision(&key)
-            .saturating_add(1);
-        let state = if state.revision() < next {
-            state
-                .with_revision(next)
-                .map_err(|error| format!("the next test print state is invalid: {error}"))?
-        } else {
-            state
-        };
         let render_key = state.render_key();
         let revision = state.revision();
         let title = format!("BIR Form {form_code}");
@@ -3119,7 +3110,6 @@ mod tests {
                 "slug",
                 "form_code",
                 "key",
-                "revision",
                 "print_map",
                 "test_send",
             ],

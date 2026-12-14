@@ -12,7 +12,7 @@
   {
    "id": "doc",
    "op": "wait_until",
-   "target": "print-doc-revision-1",
+   "target": "print-sheet-loaded",
    "timeout_ms": 30000
   },
   {

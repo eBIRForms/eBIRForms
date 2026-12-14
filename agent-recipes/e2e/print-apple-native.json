@@ -24,6 +24,17 @@
    "required": true
   },
   {
+   "name": "fill-2551q",
+   "file": "print-apple-fill.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "real-open-2551q",
+   "macos": "print-native-real-open.json",
+   "required": true
+  },
+  {
    "name": "open-1701q_2025q2",
    "file": "print-native-open-1701q_2025q2.json",
    "plane": "data",

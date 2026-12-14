@@ -13,7 +13,8 @@
    "id": "page-1",
    "op": "wait_until",
    "target": "print-sheet-1",
-   "timeout_ms": 10000
+   "timeout_ms": 10000,
+   "in_viewport": true
   },
   {
    "id": "shot-p1",
