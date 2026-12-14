@@ -1,0 +1,146 @@
+{
+ "v": 1,
+ "name": "store-seed-forms",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "q1",
+   "op": "click",
+   "target": "tp-forms-edit"
+  },
+  {
+   "id": "q2",
+   "op": "wait_until",
+   "target": "tp-forms-search",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "q3",
+   "op": "set_value",
+   "target": "tp-forms-search",
+   "value": "1701Q"
+  },
+  {
+   "id": "q4",
+   "op": "wait_until",
+   "target": "tp-form-1701Q",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "q5",
+   "op": "click",
+   "target": "tp-form-1701Q"
+  },
+  {
+   "id": "q6",
+   "op": "click",
+   "target": "tp-forms-save"
+  },
+  {
+   "id": "q7",
+   "op": "wait_until",
+   "target": "tp-forms-save",
+   "exists": false,
+   "timeout_ms": 5000
+  },
+  {
+   "id": "q8-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "needs": [
+    "q7"
+   ]
+  },
+  {
+   "id": "q9-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 10000,
+   "needs": [
+    "q8-toast"
+   ]
+  },
+  {
+   "id": "x1",
+   "op": "click",
+   "target": "tp-forms-edit",
+   "needs": [
+    "q9-no-toast"
+   ]
+  },
+  {
+   "id": "x2",
+   "op": "wait_until",
+   "target": "tp-forms-search",
+   "timeout_ms": 5000,
+   "needs": [
+    "x1"
+   ]
+  },
+  {
+   "id": "x3",
+   "op": "set_value",
+   "target": "tp-forms-search",
+   "value": "0605",
+   "needs": [
+    "x2"
+   ]
+  },
+  {
+   "id": "x4",
+   "op": "wait_until",
+   "target": "tp-form-0605",
+   "timeout_ms": 5000,
+   "needs": [
+    "x3"
+   ]
+  },
+  {
+   "id": "x5",
+   "op": "click",
+   "target": "tp-form-0605",
+   "needs": [
+    "x4"
+   ]
+  },
+  {
+   "id": "x6",
+   "op": "click",
+   "target": "tp-forms-save",
+   "needs": [
+    "x5"
+   ]
+  },
+  {
+   "id": "x7",
+   "op": "wait_until",
+   "target": "tp-forms-save",
+   "exists": false,
+   "timeout_ms": 5000,
+   "needs": [
+    "x6"
+   ]
+  },
+  {
+   "id": "x8-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "needs": [
+    "x7"
+   ]
+  },
+  {
+   "id": "x9-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 10000,
+   "needs": [
+    "x8-toast"
+   ]
+  }
+ ]
+}

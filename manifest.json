@@ -1,0 +1,56 @@
+{
+  "size": [
+    1600,
+    900
+  ],
+  "shots": [
+    {
+      "file": "01-first-run.png",
+      "sha256": "af3dcb769c93f122368e999aff2d804d378adff1043a4977f46fa836cce11ee8",
+      "width": 1600,
+      "height": 900,
+      "source_recipe": "store-01-signin",
+      "source_step": "shot-start"
+    },
+    {
+      "file": "02-home.png",
+      "sha256": "66f92f67e8080031095807e9bcd76c73a9f85fedb16f3a1d38c9c5640b1f55b7",
+      "width": 1600,
+      "height": 900,
+      "source_recipe": "store-02-main",
+      "source_step": "s2"
+    },
+    {
+      "file": "03-form-library.png",
+      "sha256": "d716ddb3ee647da105b16dc40ec46c58b324c83e0ce10746a307b6af2b624370",
+      "width": 1600,
+      "height": 900,
+      "source_recipe": "store-03-forms",
+      "source_step": "s1"
+    },
+    {
+      "file": "04-filled-form-2551q.png",
+      "sha256": "a94ae62b06951bc71396417cff6f8f7f6197e82a2f7b7a3f838c43f174416e5b",
+      "width": 1600,
+      "height": 900,
+      "source_recipe": "msstore-04-filled-form",
+      "source_step": "shot-filled"
+    },
+    {
+      "file": "05-print-preview.png",
+      "sha256": "f50de74382938b49b7242296785e1ae136eaeeb3cd49311650d7051ddfc53a78",
+      "width": 1600,
+      "height": 900,
+      "source_recipe": "store-07-print",
+      "source_step": "s9"
+    },
+    {
+      "file": "06-tin-verification.png",
+      "sha256": "dfb7cd9e01640a06f489258bfa31cc11450ab5fbbc514aa30ac490eb52f1f070",
+      "width": 1600,
+      "height": 900,
+      "source_recipe": "msstore-06-verify",
+      "source_step": "shot-verify"
+    }
+  ]
+}

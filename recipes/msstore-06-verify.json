@@ -1,0 +1,118 @@
+{
+ "v": 1,
+ "name": "msstore-06-verify",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "home-1",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "home-2",
+   "op": "click",
+   "target": "nav-home",
+   "needs": [
+    "home-1"
+   ]
+  },
+  {
+   "id": "home-3",
+   "op": "click",
+   "target": "nav-home",
+   "needs": [
+    "home-2"
+   ]
+  },
+  {
+   "id": "home",
+   "op": "wait_until",
+   "target": "home-tile-drafts",
+   "timeout_ms": 20000,
+   "needs": [
+    "home-3"
+   ]
+  },
+  {
+   "id": "panel",
+   "op": "click",
+   "target": "tb-panel",
+   "needs": [
+    "home"
+   ]
+  },
+  {
+   "id": "panel-new",
+   "op": "wait_until",
+   "target": "panel-new-tp",
+   "timeout_ms": 5000,
+   "needs": [
+    "panel"
+   ]
+  },
+  {
+   "id": "open",
+   "op": "click",
+   "target": "panel-new-tp",
+   "needs": [
+    "panel-new"
+   ]
+  },
+  {
+   "id": "page",
+   "op": "wait_until",
+   "target": "new-tp-card",
+   "timeout_ms": 10000,
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "shot-verify-top",
+   "op": "wait_until",
+   "target": "verify-tin",
+   "timeout_ms": 5000,
+   "screenshot": true,
+   "needs": [
+    "page"
+   ]
+  },
+  {
+   "id": "scroll-verify",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 420,
+   "needs": [
+    "shot-verify-top"
+   ]
+  },
+  {
+   "id": "empty-tin-paper",
+   "op": "wait_until",
+   "target": "verify-tile-tin_id-add",
+   "timeout_ms": 5000,
+   "needs": [
+    "scroll-verify"
+   ]
+  },
+  {
+   "id": "empty-selfie-paper",
+   "op": "wait_until",
+   "target": "verify-tile-selfie-add",
+   "timeout_ms": 5000,
+   "needs": [
+    "empty-tin-paper"
+   ]
+  },
+  {
+   "id": "shot-verify",
+   "op": "wait_until",
+   "target": "verify-tin",
+   "timeout_ms": 5000,
+   "screenshot": true,
+   "needs": [
+    "empty-selfie-paper"
+   ]
+  }
+ ]
+}
