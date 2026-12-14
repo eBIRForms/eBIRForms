@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::SheetDataError;
-use crate::model::{FilledSheet, RuleData, TextAlign, TextAnchor, TextData};
+use crate::model::{ClipRect, FilledSheet, RuleData, TextAlign, TextAnchor, TextData};
 
 /// ISO A4 in PostScript points, rounded to the same hundredths the HTML path
 /// used. These remain the default paper constants; committed paper data may
@@ -90,6 +90,39 @@ pub fn fit_transform(
     )
 }
 
+/// The writer-visible part of the outer `.sheet`, expressed in the source
+/// coordinate frame of a scale/translate strip transform. The HTML writer's
+/// continuation pages use `height:auto;overflow:visible`, so the only outer
+/// clip is the A4 sheet box: its right edge is the paper width and its bottom
+/// edge is one point above the physical paper bottom (`height:840.89` on an
+/// 841.89 pt page), while the page itself carries the 10 pt safety inset.
+/// Returning the inverse in source units is what lets native flow output keep
+/// the writer's overflow geometry unchanged while clipping ink in the same
+/// place. A rotated or skewed strip has no axis-aligned source rectangle, so
+/// this affine-only seam declines it rather than silently clipping elsewhere.
+pub fn writer_visible_clip_rect(transform: [f64; 6]) -> Option<ClipRect> {
+    if !transform.iter().all(|value| value.is_finite()) {
+        return None;
+    }
+    let [a, b, c, d, e, f] = transform;
+    if a <= 0.0 || d <= 0.0 || b.abs() > 1e-9 || c.abs() > 1e-9 {
+        return None;
+    }
+    let x0 = -e / a;
+    let y0 = -f / d;
+    let x1 = (PAPER_WIDTH_PT - e) / a;
+    let y1 = (PAPER_HEIGHT_PT - 1.0 - f) / d;
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    Some(ClipRect {
+        x: x0,
+        y: y0,
+        w: x1 - x0,
+        h: y1 - y0,
+    })
+}
+
 /// The standard page placement from the HTML print path: horizontally centred
 /// on the paper (clamped at the left edge) and 10 points from the paper top.
 /// The returned affine maps y-down form-page coordinates into y-down paper
@@ -154,6 +187,23 @@ pub enum Op {
     Path(PathOp),
     Image(ImageOp),
     Text(TextOp),
+    Clip(ClipOp),
+    PopClip,
+}
+
+/// A rectangular group clip. Its coordinates are in the same source frame as
+/// the strip children it surrounds; `matrix` maps that frame into paper
+/// coordinates. Painters apply the clip before painting the following
+/// operations and remove it at `PopClip`, after each child's own alignment,
+/// wrapping and transform have been resolved.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ClipOp {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub matrix: [f64; 6],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -262,6 +312,8 @@ impl std::fmt::Debug for Op {
             Self::Path(op) => f.debug_tuple("Path").field(op).finish(),
             Self::Image(op) => f.debug_tuple("Image").field(op).finish(),
             Self::Text(op) => f.debug_tuple("Text").field(op).finish(),
+            Self::Clip(op) => f.debug_tuple("Clip").field(op).finish(),
+            Self::PopClip => f.write_str("PopClip"),
         }
     }
 }
@@ -324,6 +376,16 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
         font_fallback: text.font_fallback,
         colour: text.colour.clone(),
         text: text.text.clone(),
+    })
+}
+
+fn clip_op(clip: ClipRect, strip_matrix: [f64; 6]) -> Op {
+    Op::Clip(ClipOp {
+        x: clip.x,
+        y: clip.y,
+        w: clip.w,
+        h: clip.h,
+        matrix: strip_matrix,
     })
 }
 
@@ -403,10 +465,16 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             }
             let matrix = strip.transform;
             let mut ops = Vec::new();
+            if let Some(clip) = strip.clip {
+                ops.push(clip_op(clip, matrix));
+            }
             ops.extend(strip.rules.iter().map(|rule| rule_op(rule, matrix)));
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
             for cell in &strip.cells {
                 ops.extend(cell.runs.iter().map(|run| text_op(&run.text, matrix)));
+            }
+            if strip.clip.is_some() {
+                ops.push(Op::PopClip);
             }
             match strip.placement {
                 crate::FlowPlacement::Page => pages.push(PageOps {
@@ -449,6 +517,8 @@ pub trait Painter {
     fn path(&mut self, op: &PathOp) -> Result<(), Self::Error>;
     fn image(&mut self, op: &ImageOp) -> Result<(), Self::Error>;
     fn text(&mut self, op: &TextOp) -> Result<(), Self::Error>;
+    fn push_clip(&mut self, op: &ClipOp) -> Result<(), Self::Error>;
+    fn pop_clip(&mut self) -> Result<(), Self::Error>;
     fn end_page(&mut self, _page: &PageOps) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -465,6 +535,8 @@ pub fn paint<P: Painter + ?Sized>(pages: &[PageOps], painter: &mut P) -> Result<
                 Op::Path(op) => painter.path(op)?,
                 Op::Image(op) => painter.image(op)?,
                 Op::Text(op) => painter.text(op)?,
+                Op::Clip(op) => painter.push_clip(op)?,
+                Op::PopClip => painter.pop_clip()?,
             }
         }
         painter.end_page(page)?;

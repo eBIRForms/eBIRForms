@@ -13,7 +13,7 @@ use crate::metrics::{
     Face, TextMeasure, floor_size, is_breakable_whitespace, trim_wrap_end, trim_wrap_start,
 };
 use crate::model::*;
-use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
+use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform, writer_visible_clip_rect};
 
 const PAGE_BOTTOM_MARGIN_PT: f64 = 36.0;
 const PLAIN_TEXT_MIN_PT: f64 = 7.5;
@@ -3388,13 +3388,15 @@ fn render_band_schedule_strips(
         let row_end = (row_offset + max_rows_per_page).min(sched.rows.len());
         let is_last_page = row_end == sched.rows.len();
         let rows = &sched.rows[row_offset..row_end];
+        let transform = strip_transform(page.width, page.height);
         let mut strip = FlowStrip {
             kind: FlowStripKind::Band,
             id: format!("page-continuation-s{schedule_index}-p{continuation_page_index}"),
             placement: FlowPlacement::Page,
             width: page.width,
             height: page.height,
-            transform: strip_transform(page.width, page.height),
+            transform,
+            clip: writer_visible_clip_rect(transform),
             rules: Vec::new(),
             captions: Vec::new(),
             cells: Vec::new(),
@@ -3627,6 +3629,7 @@ mod tests {
             width: 612.0,
             height: 120.0,
             transform: IDENTITY_MATRIX,
+            clip: None,
             rules: Vec::new(),
             captions: Vec::new(),
             cells: Vec::new(),

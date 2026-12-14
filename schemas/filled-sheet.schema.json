@@ -39,6 +39,32 @@
       "minItems": 6,
       "maxItems": 6
     },
+    "clipRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "h": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
     "paper": {
       "type": "object",
       "additionalProperties": false,
@@ -1340,6 +1366,17 @@
             0,
             0
           ]
+        },
+        "clip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/clipRect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "rules": {
           "type": "array",

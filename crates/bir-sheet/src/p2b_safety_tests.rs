@@ -57,29 +57,6 @@ fn corpus_contains_value(
     false
 }
 
-fn generated_plain_value_box_visible(
-    slug: &str,
-    schedule: &crate::continuation::OverflowSchedule,
-    column_index: usize,
-    strip_width: f64,
-) -> bool {
-    let (widths, _, horizontal_padding) = crate::continuation::continuation_column_width_estimates(
-        schedule,
-        &schedule.rows,
-        schedule.has_total,
-        slug,
-    );
-    let Some(width) = widths.get(column_index).copied() else {
-        return false;
-    };
-    let column_x = 28.0
-        + crate::continuation::ROW_NUMBER_COLUMN_PT
-        + widths[..column_index].iter().sum::<f64>();
-    let text_x = column_x + horizontal_padding / 2.0;
-    let text_width = width - horizontal_padding;
-    text_width > 0.0 && text_x < strip_width && text_x + text_width > 0.0
-}
-
 fn assert_same_overflow_shape(
     slug: &str,
     native: &crate::continuation::OverflowReport,
@@ -286,7 +263,6 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
                     continue;
                 }
             };
-        let fallback_schedules = band_output.fallback_schedules.clone();
         let mut all_truncated_entries = truncated_entries.clone();
         all_truncated_entries.extend(band_output.truncated_entries.iter().cloned());
         let fallback_report = crate::continuation::OverflowReport {
@@ -356,22 +332,7 @@ fn every_form_repeatable_schedule_prints_all_overflow_rows_in_flow_strips() {
                         value,
                         is_amount,
                     );
-                    // Generated plain tables are clipped geometry, unlike the
-                    // oracle HTML DOM: text in a column trimmed narrower than
-                    // its padding, or entirely past the strip edge, cannot be
-                    // a visible native value. The oracle corpus still contains
-                    // that DOM text, so only the native expectation is relaxed.
-                    let is_plain = fallback_schedules
-                        .iter()
-                        .any(|fallback| fallback == schedule);
-                    let native_expected = !is_plain
-                        || generated_plain_value_box_visible(
-                            slug,
-                            schedule,
-                            column_index,
-                            first_page.width,
-                        );
-                    if (native_expected && !in_native) || !in_oracle {
+                    if !in_native || !in_oracle {
                         missing.push(format!(
                             "{} row {} column {}={value}",
                             schedule.heading, row.row_number, column_index

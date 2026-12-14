@@ -15,7 +15,7 @@ use crate::model::{
     CellData, FilledCell, FilledTextRun, FlowPlacement, FlowStrip, FlowStripKind, IDENTITY_MATRIX,
     RectRule, RuleData, SheetData, TextAlign, TextAnchor, TextData,
 };
-use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
+use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform, writer_visible_clip_rect};
 
 const MAX_ROWS_PER_PAGE: usize = 20;
 
@@ -2563,111 +2563,6 @@ fn border_rect(x: f64, y: f64, w: f64, h: f64) -> RuleData {
     })
 }
 
-fn clipped_box(
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-    width: f64,
-    height: f64,
-) -> Option<(f64, f64, f64, f64)> {
-    if ![x, y, w, h, width, height]
-        .iter()
-        .all(|value| value.is_finite())
-    {
-        return None;
-    }
-    let x0 = x.max(0.0);
-    let y0 = y.max(0.0);
-    let x1 = (x + w).min(width);
-    let y1 = (y + h).min(height);
-    if x1 - x0 <= 0.0 || y1 - y0 <= 0.0 {
-        return None;
-    }
-    Some((x0, y0, x1 - x0, y1 - y0))
-}
-
-fn push_border_rect(strip: &mut FlowStrip, x: f64, y: f64, w: f64, h: f64) {
-    if let Some((x, y, w, h)) = clipped_box(x, y, w, h, strip.width, strip.height) {
-        strip.rules.push(border_rect(x, y, w, h));
-    }
-}
-
-fn clipped_text(mut text: TextData, width: f64, height: f64) -> Option<TextData> {
-    let (x, y, w, h) = (text.x, text.y, text.w, text.h);
-    let (nx, ny, nw, nh) = clipped_box(x, y, w, h, width, height)?;
-    if (nx - x).abs() < 1e-9
-        && (ny - y).abs() < 1e-9
-        && (nw - w).abs() < 1e-9
-        && (nh - h).abs() < 1e-9
-    {
-        return Some(text);
-    }
-    text.x = nx;
-    text.y = ny;
-    text.w = nw;
-    text.h = nh;
-    text.pivot = [nw / 2.0, nh / 2.0];
-    text.clip = true;
-    // A horizontal clip must not rewrap the source line in the smaller visible
-    // box: the browser laid the text out at the table width, then the page
-    // clipped the overflowing ink. Vertical clipping keeps the source wrap.
-    if nw < w - 0.001 {
-        text.wrap = false;
-    }
-    if text.anchor_y < ny - 0.02 || text.anchor_y > ny + nh + 0.02 {
-        return None;
-    }
-    Some(text)
-}
-
-fn push_caption(strip: &mut FlowStrip, text: TextData) {
-    if let Some(text) = clipped_text(text, strip.width, strip.height) {
-        strip.captions.push(text);
-    }
-}
-
-fn push_cell(strip: &mut FlowStrip, mut cell: FilledCell) {
-    let Some((x, y, w, h)) = clipped_box(
-        cell.cell.x,
-        cell.cell.y,
-        cell.cell.w,
-        cell.cell.h,
-        strip.width,
-        strip.height,
-    ) else {
-        return;
-    };
-    let source_cell_bottom = cell.cell.y + cell.cell.h;
-    cell.cell.x = x;
-    cell.cell.y = y;
-    cell.cell.w = w;
-    cell.cell.h = h;
-    cell.runs = cell
-        .runs
-        .into_iter()
-        .filter_map(|mut run| {
-            let original = run.text.clone();
-            // Continuation runs keep the oracle's one-line layout box. Expand
-            // that box only for intersection testing so the ink of an over-tall
-            // row is clipped at the strip bottom instead of spilling past it;
-            // unclipped runs below restore the oracle box exactly.
-            let mut expanded = original.clone();
-            expanded.h = (source_cell_bottom - expanded.y).max(original.h);
-            expanded.pivot[1] = expanded.h / 2.0;
-            clipped_text(expanded, strip.width, strip.height).map(|mut text| {
-                if !text.clip {
-                    text.h = original.h;
-                    text.pivot = original.pivot;
-                }
-                run.text = text;
-                run
-            })
-        })
-        .collect();
-    strip.cells.push(cell);
-}
-
 /// Place a generated table header caption as the browser does for
 /// `vertical-align: bottom`: the wrapped line stack ends inside the cell's
 /// bottom padding rather than starting at the cell's top padding.
@@ -2704,37 +2599,31 @@ fn emit_schedule_chunk(
     let rows = chunk.rows;
     let first_row = rows.first().map(|row| row.row_number).unwrap_or(0);
     let last_row = rows.last().map(|row| row.row_number).unwrap_or(0);
-    push_caption(
-        strip,
-        continuation_text(
-            format!("continuation-schedule-{schedule_index}-heading"),
-            format!("{} (continued)", sched.heading),
-            28.0,
-            *y,
-            330.0,
-            9.5,
-            700,
-            "#000000",
-            TextAlign::Left,
+    strip.captions.push(continuation_text(
+        format!("continuation-schedule-{schedule_index}-heading"),
+        format!("{} (continued)", sched.heading),
+        28.0,
+        *y,
+        330.0,
+        9.5,
+        700,
+        "#000000",
+        TextAlign::Left,
+    ));
+    strip.captions.push(continuation_text(
+        format!("continuation-schedule-{schedule_index}-rows"),
+        format!(
+            "Rows {}–{} (continuing after {} printed rows)",
+            first_row, last_row, sched.printed_capacity
         ),
-    );
-    push_caption(
-        strip,
-        continuation_text(
-            format!("continuation-schedule-{schedule_index}-rows"),
-            format!(
-                "Rows {}–{} (continuing after {} printed rows)",
-                first_row, last_row, sched.printed_capacity
-            ),
-            320.0,
-            *y + 0.5,
-            264.0,
-            8.6,
-            400,
-            "#444444",
-            TextAlign::Right,
-        ),
-    );
+        320.0,
+        *y + 0.5,
+        264.0,
+        8.6,
+        400,
+        "#444444",
+        TextAlign::Right,
+    ));
     *y += 16.35;
 
     let wide_table = sched.columns.len() >= 10;
@@ -2760,23 +2649,24 @@ fn emit_schedule_chunk(
         + if wide_table { 4.75 } else { 6.75 };
     let total_width = ROW_NUMBER_COLUMN_PT + widths.iter().sum::<f64>();
 
-    push_border_rect(strip, row_x, *y, total_width, header_height);
-    push_caption(
-        strip,
-        bottom_aligned_header_text(
-            format!("continuation-schedule-{schedule_index}-number-heading"),
-            "#".to_string(),
-            row_x + 1.0,
-            *y,
-            header_height,
-            ROW_NUMBER_COLUMN_PT - 2.0,
-            font_size,
-            TextAlign::Center,
-            1,
-        ),
-    );
+    strip
+        .rules
+        .push(border_rect(row_x, *y, total_width, header_height));
+    strip.captions.push(bottom_aligned_header_text(
+        format!("continuation-schedule-{schedule_index}-number-heading"),
+        "#".to_string(),
+        row_x + 1.0,
+        *y,
+        header_height,
+        ROW_NUMBER_COLUMN_PT - 2.0,
+        font_size,
+        TextAlign::Center,
+        1,
+    ));
     for (column_index, column) in sched.columns.iter().enumerate() {
-        push_border_rect(strip, col_x, *y, widths[column_index], header_height);
+        strip
+            .rules
+            .push(border_rect(col_x, *y, widths[column_index], header_height));
         let heading_lines = estimated_wrapped_lines(
             &column.heading,
             widths[column_index],
@@ -2784,24 +2674,21 @@ fn emit_schedule_chunk(
             horizontal_padding,
             700,
         );
-        push_caption(
-            strip,
-            bottom_aligned_header_text(
-                format!("continuation-schedule-{schedule_index}-column-{column_index}"),
-                column.heading.clone(),
-                col_x + horizontal_padding / 2.0,
-                *y,
-                header_height,
-                widths[column_index] - horizontal_padding,
-                font_size,
-                if column.is_amount {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Left
-                },
-                heading_lines,
-            ),
-        );
+        strip.captions.push(bottom_aligned_header_text(
+            format!("continuation-schedule-{schedule_index}-column-{column_index}"),
+            column.heading.clone(),
+            col_x + horizontal_padding / 2.0,
+            *y,
+            header_height,
+            (widths[column_index] - horizontal_padding).max(0.1),
+            font_size,
+            if column.is_amount {
+                TextAlign::Right
+            } else {
+                TextAlign::Left
+            },
+            heading_lines,
+        ));
         col_x += widths[column_index];
     }
     *y += header_height;
@@ -2809,23 +2696,22 @@ fn emit_schedule_chunk(
     for (row_index, row) in rows.iter().enumerate() {
         let row_height =
             estimated_schedule_row_height(sched, row, &widths, font_size, horizontal_padding);
-        push_border_rect(strip, row_x, *y, ROW_NUMBER_COLUMN_PT, row_height);
+        strip
+            .rules
+            .push(border_rect(row_x, *y, ROW_NUMBER_COLUMN_PT, row_height));
         let row_text_top_padding = if wide_table { 2.0 } else { 3.0 };
-        push_cell(
-            strip,
-            continuation_value(
-                format!("continuation-s{schedule_index}-r{row_index}-number"),
-                row.row_number.to_string(),
-                row_x + 1.0,
-                *y + row_text_top_padding,
-                ROW_NUMBER_COLUMN_PT - 2.0,
-                row_height - row_text_top_padding,
-                font_size,
-                400,
-                "#333333",
-                TextAlign::Center,
-            ),
-        );
+        strip.cells.push(continuation_value(
+            format!("continuation-s{schedule_index}-r{row_index}-number"),
+            row.row_number.to_string(),
+            row_x + 1.0,
+            *y + row_text_top_padding,
+            ROW_NUMBER_COLUMN_PT - 2.0,
+            row_height - row_text_top_padding,
+            font_size,
+            400,
+            "#333333",
+            TextAlign::Center,
+        ));
         col_x = row_x + ROW_NUMBER_COLUMN_PT;
         for (column_index, column) in sched.columns.iter().enumerate() {
             let value = row.values.get(column_index).cloned().unwrap_or_default();
@@ -2836,26 +2722,27 @@ fn emit_schedule_chunk(
             } else {
                 value
             };
-            push_border_rect(strip, col_x, *y, widths[column_index], row_height);
-            push_cell(
-                strip,
-                continuation_value(
-                    format!("continuation-s{schedule_index}-r{row_index}-c{column_index}"),
-                    display,
-                    col_x + horizontal_padding / 2.0,
-                    *y + row_text_top_padding,
-                    widths[column_index] - horizontal_padding,
-                    row_height - row_text_top_padding,
-                    font_size,
-                    400,
-                    "#000000",
-                    if column.is_amount {
-                        TextAlign::Right
-                    } else {
-                        TextAlign::Left
-                    },
-                ),
+            strip
+                .rules
+                .push(border_rect(col_x, *y, widths[column_index], row_height));
+            let content_width = (widths[column_index] - horizontal_padding).max(0.1);
+            let cell = continuation_value(
+                format!("continuation-s{schedule_index}-r{row_index}-c{column_index}"),
+                display,
+                col_x + horizontal_padding / 2.0,
+                *y + row_text_top_padding,
+                content_width,
+                row_height - row_text_top_padding,
+                font_size,
+                400,
+                "#000000",
+                if column.is_amount {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Left
+                },
             );
+            strip.cells.push(cell);
             col_x += widths[column_index];
         }
         *y += row_height;
@@ -2881,43 +2768,47 @@ fn emit_schedule_chunk(
             })
             .unwrap_or(1);
         let subtotal_height = label_lines as f64 * print_line_height(font_size) + 7.75;
-        push_border_rect(strip, row_x, *y, ROW_NUMBER_COLUMN_PT, subtotal_height);
+        strip.rules.push(border_rect(
+            row_x,
+            *y,
+            ROW_NUMBER_COLUMN_PT,
+            subtotal_height,
+        ));
         col_x = row_x + ROW_NUMBER_COLUMN_PT;
         let mut labeled = false;
         for (column_index, column) in sched.columns.iter().enumerate() {
-            push_border_rect(strip, col_x, *y, widths[column_index], subtotal_height);
+            strip.rules.push(border_rect(
+                col_x,
+                *y,
+                widths[column_index],
+                subtotal_height,
+            ));
             if let Some(subtotal) = &column.subtotal {
-                push_cell(
-                    strip,
-                    continuation_value(
-                        format!("continuation-s{schedule_index}-subtotal-c{column_index}"),
-                        subtotal.clone(),
-                        col_x + SUBTOTAL_HORIZONTAL_PADDING_PT / 2.0,
-                        *y + 3.0,
-                        widths[column_index] - SUBTOTAL_HORIZONTAL_PADDING_PT,
-                        subtotal_height - 3.0,
-                        font_size,
-                        700,
-                        "#000000",
-                        TextAlign::Right,
-                    ),
-                );
+                strip.cells.push(continuation_value(
+                    format!("continuation-s{schedule_index}-subtotal-c{column_index}"),
+                    subtotal.clone(),
+                    col_x + SUBTOTAL_HORIZONTAL_PADDING_PT / 2.0,
+                    *y + 3.0,
+                    (widths[column_index] - SUBTOTAL_HORIZONTAL_PADDING_PT).max(0.1),
+                    subtotal_height - 3.0,
+                    font_size,
+                    700,
+                    "#000000",
+                    TextAlign::Right,
+                ));
             } else if !labeled {
                 labeled = true;
-                push_caption(
-                    strip,
-                    continuation_text(
-                        format!("continuation-s{schedule_index}-subtotal-label"),
-                        "Subtotal (additional rows)",
-                        col_x + SUBTOTAL_HORIZONTAL_PADDING_PT / 2.0,
-                        *y + 3.0,
-                        widths[column_index] - SUBTOTAL_HORIZONTAL_PADDING_PT,
-                        font_size,
-                        700,
-                        "#000000",
-                        TextAlign::Left,
-                    ),
-                );
+                strip.captions.push(continuation_text(
+                    format!("continuation-s{schedule_index}-subtotal-label"),
+                    "Subtotal (additional rows)",
+                    col_x + SUBTOTAL_HORIZONTAL_PADDING_PT / 2.0,
+                    *y + 3.0,
+                    (widths[column_index] - SUBTOTAL_HORIZONTAL_PADDING_PT).max(0.1),
+                    font_size,
+                    700,
+                    "#000000",
+                    TextAlign::Left,
+                ));
             }
             col_x += widths[column_index];
         }
@@ -2979,6 +2870,7 @@ pub fn plain_continuation_strips(
         } else {
             format!("Additional sheet ({page_number} of {total_pages})")
         };
+        let transform = strip_transform(width, height);
         let mut strip = FlowStrip {
             kind: FlowStripKind::Continuation,
             id: if page_index == 0 {
@@ -2989,7 +2881,8 @@ pub fn plain_continuation_strips(
             placement: FlowPlacement::Page,
             width,
             height,
-            transform: strip_transform(width, height),
+            transform,
+            clip: writer_visible_clip_rect(transform),
             rules: Vec::new(),
             captions: Vec::new(),
             cells: Vec::new(),
@@ -3972,54 +3865,30 @@ mod tests {
         }
     }
 
-    fn assert_strip_boxes_inside_frame(strip: &FlowStrip) {
-        for rule in &strip.rules {
-            let (x, y, w, h) = match rule {
-                RuleData::Rect(rect) => (rect.x, rect.y, rect.w, rect.h),
-                RuleData::Image(image) => (image.x, image.y, image.w, image.h),
-                RuleData::Path(_) => continue,
-            };
-            assert!(
-                x >= -0.02
-                    && y >= -0.02
-                    && x + w <= strip.width + 0.02
-                    && y + h <= strip.height + 0.02,
-                "rule box ({x}, {y}, {w}, {h}) outside {}x{}",
-                strip.width,
-                strip.height
-            );
-        }
-        for text in &strip.captions {
-            assert!(
-                text.x >= -0.02
-                    && text.y >= -0.02
-                    && text.x + text.w <= strip.width + 0.02
-                    && text.y + text.h <= strip.height + 0.02,
-                "caption {} box outside strip frame",
-                text.id
-            );
-        }
-        for cell in &strip.cells {
-            let cell = &cell.cell;
-            assert!(
-                cell.x >= -0.02
-                    && cell.y >= -0.02
-                    && cell.x + cell.w <= strip.width + 0.02
-                    && cell.y + cell.h <= strip.height + 0.02,
-                "cell {} box outside strip frame",
-                cell.id
-            );
-        }
+    fn assert_strip_has_writer_visible_clip(strip: &FlowStrip) {
+        let clip = strip.clip.expect("continuation strip carries a group clip");
+        assert!(
+            clip.x < 0.0 && clip.y < 0.0,
+            "the visible sheet rect starts before the strip origin: {clip:?}"
+        );
+        assert!(
+            clip.x + clip.w > strip.width && clip.y + clip.h > strip.height,
+            "the visible sheet rect is wider and taller than the nominal strip: {clip:?} for {}x{}",
+            strip.width,
+            strip.height
+        );
+        assert!((clip.x + clip.w - 644.95).abs() < 0.1);
+        assert!((clip.y + clip.h - 946.24).abs() < 0.1);
     }
 
-    fn assert_strips_layout(data: &SheetData, strips: Vec<FlowStrip>) {
+    fn assert_strips_layout(data: &SheetData, strips: Vec<FlowStrip>) -> Vec<crate::ops::PageOps> {
         assert!(!strips.is_empty());
         for strip in &strips {
-            assert_strip_boxes_inside_frame(strip);
+            assert_strip_has_writer_visible_clip(strip);
         }
         let mut filled = crate::model::FilledSheet::empty(data);
         filled.papers[0].strips.extend(strips);
-        crate::ops::layout(&filled).expect("clipped continuation strips lay out");
+        crate::ops::layout(&filled).expect("clipped continuation strips lay out")
     }
 
     #[test]
@@ -4066,6 +3935,7 @@ mod tests {
             width: 1200.0,
             height: 500.0,
             transform: IDENTITY_MATRIX,
+            clip: None,
             rules: Vec::new(),
             captions: Vec::new(),
             cells: Vec::new(),
@@ -4337,7 +4207,7 @@ mod tests {
     }
 
     #[test]
-    fn automatic_table_intrinsic_minima_clip_inside_the_strip_frame() {
+    fn automatic_table_intrinsic_minima_keep_geometry_under_the_writer_clip() {
         let mut columns = vec![continuation_column("Description", false)];
         columns.extend((0..8).map(|index| continuation_column(&format!("Amount {index}"), true)));
         let mut values = vec!["DESCRIPTION".to_string()];
@@ -4446,9 +4316,9 @@ mod tests {
     }
 
     #[test]
-    fn form_2200m_schedule1_formatted_values_clip_inside_the_strip_frame() {
+    fn form_2200m_schedule1_formatted_values_keep_geometry_under_the_writer_clip() {
         let (sched, fields) = form_2200m_schedule1_shape("100,000,000.00");
-        let (widths, _, _) =
+        let (widths, _, horizontal_padding) =
             continuation_column_width_estimates(&sched, &sched.rows, true, "2200m-2018");
         let column_width: f64 = widths.iter().sum();
         let border_right_edge = 28.0 + ROW_NUMBER_COLUMN_PT + column_width;
@@ -4467,25 +4337,85 @@ mod tests {
         };
         let strips = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0)
             .expect("2200M Schedule 1 follows the writer without a width error");
+        let strip = strips.first().expect("continuation strip");
+        let clip = strip.clip.expect("writer-visible group clip");
+        let clip_right = clip.x + clip.w;
         assert!(
-            strips.iter().any(|strip| strip
-                .cells
-                .iter()
-                .any(|cell| cell.runs.iter().any(|run| run.text.clip))),
-            "the overwide table must visibly clip at the strip edge"
+            clip_right > strip.width,
+            "the writer clip is wider than the nominal strip"
         );
-        assert_strips_layout(&data, strips);
+
+        let rightmost_rule_right = strip
+            .rules
+            .iter()
+            .filter_map(|rule| match rule {
+                RuleData::Rect(rect) => Some(rect.x + rect.w),
+                _ => None,
+            })
+            .fold(0.0_f64, f64::max);
+        assert!(
+            (rightmost_rule_right - border_right_edge).abs() < 0.02,
+            "border geometry is preserved at {rightmost_rule_right}, expected {border_right_edge}"
+        );
+        assert!(rightmost_rule_right > clip_right);
+        for rect in strip.rules.iter().filter_map(|rule| match rule {
+            RuleData::Rect(rect) => Some(rect),
+            _ => None,
+        }) {
+            assert!(
+                (rect.x - clip_right).abs() > 0.02 && (rect.x + rect.w - clip_right).abs() > 0.02,
+                "clipping must not invent a vertical border at the clip edge"
+            );
+        }
+
+        let amount_column = 12;
+        let amount = strip
+            .cells
+            .iter()
+            .find(|cell| cell.cell.id == "continuation-s0-r0-c12")
+            .expect("final amount cell");
+        let expected_right =
+            28.0 + ROW_NUMBER_COLUMN_PT + widths[..=amount_column].iter().sum::<f64>()
+                - horizontal_padding / 2.0;
+        let run = amount.runs.first().expect("amount run");
+        assert!(
+            !run.text.clip,
+            "the group clip must not rewrite the text box"
+        );
+        assert_eq!(run.text.x, amount.cell.x);
+        assert_eq!(run.text.w, amount.cell.w);
+        assert!(
+            (run.text.x + run.text.w - expected_right).abs() < 1e-9,
+            "right-aligned amount anchor geometry changed: {} + {} != {expected_right}",
+            run.text.x,
+            run.text.w
+        );
+
+        let pages = assert_strips_layout(&data, strips);
+        let op = pages
+            .iter()
+            .flat_map(|page| &page.ops)
+            .filter_map(|op| match op {
+                crate::ops::Op::Text(text) if text.text == "100,000,000.00" => Some(text),
+                _ => None,
+            })
+            .max_by(|left, right| left.x.total_cmp(&right.x))
+            .expect("rightmost amount text op");
+        assert!(
+            (op.x - expected_right).abs() < 1e-9,
+            "right alignment is anchored after the unchanged source geometry"
+        );
     }
 
     #[test]
-    fn pagination_keeps_an_over_tall_row_whole_like_the_writer() {
+    fn partly_visible_over_tall_row_ink_stays_under_the_writer_clip() {
         let sched = OverflowSchedule {
             heading: "Schedule".into(),
             printed_capacity: 1,
             columns: vec![continuation_column("Description", false)],
             rows: vec![continuation_row(
                 2,
-                &[&"very long wrapping text\n".repeat(80)],
+                &[&"very long wrapping text\n".repeat(140)],
             )],
             has_total: false,
         };
@@ -4506,12 +4436,44 @@ mod tests {
         };
         let strips = plain_continuation_strips(&data, &BTreeMap::new(), &report, &[], 612.0, 936.0)
             .expect("the over-tall row is kept whole and clipped like the writer");
+        let strip = strips.first().expect("continuation strip");
+        let clip = strip.clip.expect("writer-visible group clip");
+        let clip_bottom = clip.y + clip.h;
+        let cell = strip
+            .cells
+            .iter()
+            .find(|cell| cell.cell.id == "continuation-s0-r0-c0")
+            .expect("the partly visible row cell remains in the strip");
+        let run = cell
+            .runs
+            .first()
+            .expect("the partly visible row run remains");
         assert!(
-            strips.iter().any(|strip| strip
-                .cells
-                .iter()
-                .any(|cell| cell.runs.iter().any(|run| run.text.clip))),
-            "the over-tall row must visibly clip at the strip bottom"
+            !run.text.clip,
+            "the group clip must not rewrite the text box"
+        );
+        assert!(
+            run.text.anchor_y < clip_bottom,
+            "the first visible baseline is inside the writer clip: {} < {clip_bottom}",
+            run.text.anchor_y
+        );
+        assert!(
+            cell.cell.y + cell.cell.h > clip_bottom,
+            "the row box must retain its ink-bearing overflow past the clip bottom: {} + {} <= {clip_bottom}",
+            cell.cell.y,
+            cell.cell.h
+        );
+        assert!(
+            estimated_wrapped_lines(
+                &run.text.text,
+                run.text.w,
+                run.text.size,
+                0.0,
+                run.text.weight,
+            ) as f64
+                * run.text.line_height
+                > clip_bottom - run.text.y,
+            "the retained text must have ink beyond the clip bottom"
         );
         assert_strips_layout(&data, strips);
     }

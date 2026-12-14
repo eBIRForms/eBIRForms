@@ -439,6 +439,14 @@ fn paint_visits_ops_in_layout_order_and_propagates_errors() {
             self.0.push("text");
             Ok(())
         }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            self.0.push("clip");
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
+            self.0.push("pop");
+            Ok(())
+        }
     }
 
     let filled = FilledSheet::empty(&tiny_sheet());
@@ -462,8 +470,19 @@ fn paint_visits_ops_in_layout_order_and_propagates_errors() {
         fn text(&mut self, _: &TextOp) -> Result<(), Self::Error> {
             Ok(())
         }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
+            Ok(())
+        }
     }
     assert_eq!(paint(&pages, &mut Failing).unwrap_err(), "rect failed");
+
+    let pages = layout(&filled_with_strips()).expect("strip layout");
+    let mut seen = Seen::default();
+    paint(&pages, &mut seen).expect("strip paint");
+    assert_eq!(&seen.0[seen.0.len() - 3..], ["clip", "text", "pop"]);
 }
 
 fn strip_text() -> TextData {
@@ -502,17 +521,21 @@ fn filled_with_strips() -> FilledSheet {
         width: PAPER_WIDTH_PT,
         height: 9.0,
         transform: IDENTITY_MATRIX,
+        clip: None,
         rules: Vec::new(),
         captions: vec![strip_text()],
         cells: Vec::new(),
     });
+    let continuation_transform =
+        fit_transform(612.0, 936.0, 28.9, 10.0).expect("continuation transform");
     filled.papers[0].strips.push(FlowStrip {
         kind: FlowStripKind::Continuation,
         id: "continuation".to_owned(),
         placement: FlowPlacement::Page,
         width: 612.0,
         height: 936.0,
-        transform: fit_transform(612.0, 936.0, 28.9, 10.0).expect("continuation transform"),
+        transform: continuation_transform,
+        clip: writer_visible_clip_rect(continuation_transform),
         rules: Vec::new(),
         captions: vec![strip_text()],
         cells: Vec::new(),
@@ -530,7 +553,26 @@ fn filled_sheet_and_flow_strips_round_trip_and_lay_out() {
     let pages = layout(&filled).expect("layout");
     assert_eq!(pages.len(), 2);
     assert_eq!(pages[0].ops.len(), 6, "overlay appends to the base page");
-    assert_eq!(pages[1].ops.len(), 1, "continuation is its own page");
+    assert_eq!(
+        pages[1].ops.len(),
+        3,
+        "continuation wraps its text in one group clip"
+    );
+    assert!(matches!(pages[1].ops[0], Op::Clip(_)));
+    assert!(matches!(pages[1].ops[2], Op::PopClip));
+}
+
+#[test]
+fn clipped_strips_permit_overflow_geometry_and_unclipped_strips_reject_it() {
+    let mut filled = filled_with_strips();
+    let strip = &mut filled.papers[0].strips[1];
+    assert!(strip.clip.is_some());
+    strip.captions[0].x = strip.width + 1.0;
+    layout(&filled).expect("the group clip bounds overflow ink after layout");
+
+    filled.papers[0].strips[1].clip = None;
+    let error = layout(&filled).expect_err("unclipped overflow is invalid");
+    assert!(matches!(error, SheetDataError::Validation(_)));
 }
 
 #[test]
@@ -543,6 +585,7 @@ fn out_of_range_overlay_is_an_error_not_an_abort() {
         width: PAPER_WIDTH_PT,
         height: 9.0,
         transform: IDENTITY_MATRIX,
+        clip: None,
         rules: Vec::new(),
         captions: Vec::new(),
         cells: Vec::new(),
@@ -830,6 +873,12 @@ fn pdf_style_painter_flips_y_down_contract_coordinates() {
             }
             Ok(())
         }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
+            Ok(())
+        }
     }
 
     let filled = FilledSheet::empty(&tiny_sheet());
@@ -920,6 +969,12 @@ fn text_ops_carry_box_left_and_painters_clip_the_transformed_box() {
                 self.0
                     .push((left_top.0, left_top.1, right_bottom.0, right_bottom.1));
             }
+            Ok(())
+        }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
             Ok(())
         }
     }
