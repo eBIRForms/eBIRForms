@@ -9,7 +9,7 @@
    "id": "phone-width",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 206,
+   "elapsed_ms": 195,
    "result": {
     "height": 844.0,
     "width": 420.0
@@ -18,9 +18,9 @@
   {
    "id": "confirmed-line",
    "ok": true,
-   "elapsed_ms": 111,
+   "elapsed_ms": 135,
    "screenshot": {
-    "path": "%USERPROFILE%\\proof-media\\a6-1252-final\\runner-evidence\\08-feed-match-raw-proof\\002-confirmed-line.png",
+    "path": "%USERPROFILE%\\proof-media\\a6-1252-keep\\runner-evidence\\08-feed-match-raw-proof\\002-confirmed-line.png",
     "ok": true
    }
   },
@@ -28,23 +28,23 @@
    "id": "scroll-unmatched",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 891
+   "elapsed_ms": 926
   },
   {
    "id": "unmatched-line",
    "ok": true,
-   "elapsed_ms": 110,
+   "elapsed_ms": 373,
    "screenshot": {
-    "path": "%USERPROFILE%\\proof-media\\a6-1252-final\\runner-evidence\\08-feed-match-raw-proof\\004-unmatched-line.png",
+    "path": "%USERPROFILE%\\proof-media\\a6-1252-keep\\runner-evidence\\08-feed-match-raw-proof\\004-unmatched-line.png",
     "ok": true
    }
   },
   {
    "id": "shared-line",
    "ok": true,
-   "elapsed_ms": 108,
+   "elapsed_ms": 104,
    "screenshot": {
-    "path": "%USERPROFILE%\\proof-media\\a6-1252-final\\runner-evidence\\08-feed-match-raw-proof\\005-shared-line.png",
+    "path": "%USERPROFILE%\\proof-media\\a6-1252-keep\\runner-evidence\\08-feed-match-raw-proof\\005-shared-line.png",
     "ok": true
    }
   },
@@ -52,13 +52,13 @@
    "id": "back-top",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 891
+   "elapsed_ms": 920
   },
   {
    "id": "desktop-width",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 257,
+   "elapsed_ms": 192,
    "result": {
     "height": 900.0,
     "width": 1440.0
@@ -68,40 +68,40 @@
    "id": "open-raw",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 507
+   "elapsed_ms": 552
   },
   {
    "id": "raw-window",
    "ok": true,
-   "elapsed_ms": 55
+   "elapsed_ms": 283
   },
   {
    "id": "raw-loaded",
    "ok": true,
-   "elapsed_ms": 335
+   "elapsed_ms": 57
   },
   {
    "id": "raw-shot",
    "ok": true,
-   "elapsed_ms": 321,
+   "elapsed_ms": 303,
    "result": {
-    "path": "%USERPROFILE%\\proof-media\\a6-1252-final\\runner-evidence\\08-feed-match-raw-proof\\raw-shot-explicit.png"
+    "path": "%USERPROFILE%\\proof-media\\a6-1252-keep\\runner-evidence\\08-feed-match-raw-proof\\raw-shot-explicit.png"
    }
   }
  ],
  "screenshots": [
   {
-   "path": "%USERPROFILE%\\proof-media\\a6-1252-final\\runner-evidence\\08-feed-match-raw-proof\\002-confirmed-line.png",
+   "path": "%USERPROFILE%\\proof-media\\a6-1252-keep\\runner-evidence\\08-feed-match-raw-proof\\002-confirmed-line.png",
    "ok": true
   },
   {
-   "path": "%USERPROFILE%\\proof-media\\a6-1252-final\\runner-evidence\\08-feed-match-raw-proof\\004-unmatched-line.png",
+   "path": "%USERPROFILE%\\proof-media\\a6-1252-keep\\runner-evidence\\08-feed-match-raw-proof\\004-unmatched-line.png",
    "ok": true
   },
   {
-   "path": "%USERPROFILE%\\proof-media\\a6-1252-final\\runner-evidence\\08-feed-match-raw-proof\\005-shared-line.png",
+   "path": "%USERPROFILE%\\proof-media\\a6-1252-keep\\runner-evidence\\08-feed-match-raw-proof\\005-shared-line.png",
    "ok": true
   }
  ],
- "elapsed_ms": 3797
+ "elapsed_ms": 4045
 }

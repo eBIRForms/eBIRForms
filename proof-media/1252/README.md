@@ -1,6 +1,6 @@
 # #1252 Windows account-confirmations evidence
 
-App head: `bfa779a1` (`bfa779a196923e2bd1d1919fb03e1c155aff8e33`).
+App head: `7f960680` (`7f9606806645d64e3e134b1b5a76f1d2ea68acff`).
 
 Windows `account-confirmations` e2e with mock accounts: 8/8 recipes passed, 94/94 steps passed.
 
