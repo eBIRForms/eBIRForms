@@ -4,48 +4,48 @@
  "session_reused": true,
  "screenshots": [
   {
-   "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-143027\\05-copy-on\\system-slice-1-shots\\005-on-words.png",
+   "path": "%USERPROFILE%\\a7-1266-job\\evidence-video\\05-copy-on\\system-slice-1-shots\\005-on-words.png",
    "ok": true
   }
  ],
- "elapsed_ms": 3416,
+ "elapsed_ms": 4861,
  "recipe": "a7-copy-on-windows.json",
  "steps": [
   {
    "id": "return-home",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 516
+   "elapsed_ms": 406
   },
   {
    "id": "own-tile-visible",
    "ok": true,
-   "elapsed_ms": 80
+   "elapsed_ms": 89
   },
   {
    "id": "return-profile",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 472
+   "elapsed_ms": 987
   },
   {
    "id": "copy-button-visible",
    "ok": true,
    "delivery_status": "delivered_verified",
-   "elapsed_ms": 1049,
+   "elapsed_ms": 2183,
    "result": {
     "found": true,
     "node": "tp-copy-my-tins",
     "revision": null,
-    "steps": 1
+    "steps": 2
    }
   },
   {
    "id": "on-words",
    "ok": true,
-   "elapsed_ms": 368,
+   "elapsed_ms": 298,
    "screenshot": {
-    "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-143027\\05-copy-on\\system-slice-1-shots\\005-on-words.png",
+    "path": "%USERPROFILE%\\a7-1266-job\\evidence-video\\05-copy-on\\system-slice-1-shots\\005-on-words.png",
     "ok": true
    }
   },
@@ -58,7 +58,7 @@
    "id": "open-my-tins-again",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 841
+   "elapsed_ms": 806
   },
   {
    "id": "browser-wait",
