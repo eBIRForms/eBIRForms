@@ -1558,6 +1558,7 @@ fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     .validate(&run_value)
     .expect("filled text run matches schema");
 }
+
 #[test]
 fn malformed_paint_colours_are_rejected_at_validation() {
     for (field, value) in [
@@ -1676,7 +1677,6 @@ fn sheet_load_rejects_a_band_row_cell_without_static_cell_data() {
     };
     assert!(detail.contains("has no static cell data"), "{detail}");
 }
-
 
 #[test]
 fn sheet_load_rejects_a_rule6_field_outside_its_page_layout() {

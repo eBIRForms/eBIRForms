@@ -54,6 +54,24 @@ fn right_aligned_amounts_measure_before_encoded_value_padding() {
 }
 
 #[test]
+fn dotted_amount_cells_use_two_pt_padding_outside_the_peso_cents_split() {
+    let fields = BTreeMap::from([("frm0605:txtTax19".to_string(), "1,234".to_string())]);
+
+    let filled = fill_sheet("0605-1999", &fields).expect("fill dotted amount cell");
+    let cell = filled_cell(&filled, "p1c56").expect("dotted amount cell");
+    let run = cell
+        .runs
+        .iter()
+        .find(|run| run.input_id.as_deref() == Some("p1c56-i"))
+        .expect("whole-peso input run");
+    let right_gap = cell.cell.x + cell.cell.w - run.text.x - run.text.w;
+    assert!(
+        (right_gap - 2.75).abs() < 0.001,
+        "the writer's generic right padding is the input's 0.75 pt inset plus 2 pt, got {right_gap}"
+    );
+}
+
+#[test]
 fn encoded_numeric_padding_is_dynamic_by_printed_value() {
     let key = "frm1801v2018:sched1AArea_1";
     let mut data = sheet_data("1801-2018");
@@ -251,6 +269,46 @@ fn malformed_print_dates_leave_the_date_blank_without_failing_the_sheet() {
             );
         }
     }
+}
+
+#[test]
+fn date_join_geometry_defects_error_instead_of_printing_blank() {
+    let fields = BTreeMap::from([(
+        "frm1801v2018:cashDate".to_string(),
+        "03/03/2025".to_string(),
+    )]);
+
+    let mut missing = sheet_data("1801-2018");
+    missing.papers[0].pages[0]
+        .cells
+        .retain(|cell| cell.id != "p1c133");
+    let error = bir_sheet::fill::fill(&missing, &fields)
+        .expect_err("a missing date cell is sheet geometry corruption");
+    let bir_sheet::SheetDataError::Validation(detail) = error else {
+        panic!("expected a structural validation error: {error}");
+    };
+    assert!(detail.contains("p1c133"), "{detail}");
+
+    let mut short_comb = sheet_data("1801-2018");
+    let cell = short_comb.papers[0].pages[0]
+        .cells
+        .iter_mut()
+        .find(|cell| cell.id == "p1c134")
+        .expect("day cell");
+    cell.comb_slots.pop();
+    if let Some(comb) = &mut cell.comb {
+        comb.capacity = 1;
+        comb.slots = 1;
+    }
+    let error = bir_sheet::fill::fill(&short_comb, &fields)
+        .expect_err("a date slot-count mismatch is sheet geometry corruption");
+    let bir_sheet::SheetDataError::Validation(detail) = error else {
+        panic!("expected a structural validation error: {error}");
+    };
+    assert!(
+        detail.contains("target p1c134 has 1 usable comb slots for 2 date digits"),
+        "{detail}"
+    );
 }
 
 #[test]
