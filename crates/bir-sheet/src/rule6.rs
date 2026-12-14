@@ -817,6 +817,9 @@ fn shift_cell_contents(cell: &mut FilledCell, d_top: f64, d_bottom_delta: f64) {
         slot.y += d_top;
     }
     for run in &mut cell.runs {
+        if let Some(backing) = &mut run.backing {
+            backing.y += d_top;
+        }
         run.text.y += d_top;
         run.text.anchor_y += d_top;
         // A comb digit box is fixed-height inside the outer cell; only a

@@ -461,6 +461,43 @@ fn simultaneous_rule6_insertions_shift_like_the_oracle() {
 }
 
 #[test]
+fn rule6_band_shifts_preprinted_branch_backing_with_its_digit() {
+    let long = "ITEM 41 SPECIFY TEXT WITH ENOUGH WORDS TO WRAP INTO A RULE 6 BAND ".repeat(5);
+    let fields = BTreeMap::from([
+        ("frm1701A:txt41Desc".to_string(), long),
+        (
+            "frm1701A:txtSpouseBranchCode".to_string(),
+            "00001".to_string(),
+        ),
+    ]);
+    let sheet = bir_sheet::embedded_sheet("1701a-2018").unwrap();
+    let original_slot_y = sheet.papers[1].pages[0]
+        .cells
+        .iter()
+        .find(|cell| cell.id == "p2c124")
+        .unwrap()
+        .comb_slots[4]
+        .y;
+    let filled = bir_sheet::fill_sheet(&sheet, &fields).unwrap();
+    let cell = cell(&filled, "p2c124");
+    let final_slot = &cell.cell.comb_slots[4];
+    assert!(
+        final_slot.y > original_slot_y + 10.0,
+        "the Rule 6 band insertion shifts the spouse branch comb"
+    );
+    let final_run = cell
+        .runs
+        .iter()
+        .find(|run| run.slot_index == Some(4) && run.text.text == "1")
+        .expect("the final injected spouse branch digit");
+    let backing = final_run.backing.as_ref().expect("digit backing");
+    close(backing.x, final_slot.x);
+    close(backing.y, final_slot.y);
+    close(backing.w, final_slot.w);
+    close(backing.h, final_slot.h);
+}
+
+#[test]
 fn every_committed_rule6_field_matches_the_oracle_page() {
     let long = "UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY";
     let mut count = 0;

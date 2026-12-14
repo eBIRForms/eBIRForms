@@ -266,19 +266,20 @@ fn color(r: u8, g: u8, b: u8, a: u8) -> AlphaColor<Srgb> {
 
 fn parse_hex_color(text: &str) -> Option<AlphaColor<Srgb>> {
     let hex = text.trim().strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
+    let short = |index: usize| {
+        u8::from_str_radix(&hex[index..index + 1], 16)
+            .ok()
+            .map(|nibble| nibble * 17)
+    };
+    let long = |index: usize| u8::from_str_radix(&hex[index..index + 2], 16).ok();
     let (r, g, b, a) = match hex.len() {
-        6 => (
-            u8::from_str_radix(&hex[0..2], 16).ok()?,
-            u8::from_str_radix(&hex[2..4], 16).ok()?,
-            u8::from_str_radix(&hex[4..6], 16).ok()?,
-            255,
-        ),
-        8 => (
-            u8::from_str_radix(&hex[0..2], 16).ok()?,
-            u8::from_str_radix(&hex[2..4], 16).ok()?,
-            u8::from_str_radix(&hex[4..6], 16).ok()?,
-            u8::from_str_radix(&hex[6..8], 16).ok()?,
-        ),
+        3 => (short(0)?, short(1)?, short(2)?, 255),
+        4 => (short(0)?, short(1)?, short(2)?, short(3)?),
+        6 => (long(0)?, long(2)?, long(4)?, 255),
+        8 => (long(0)?, long(2)?, long(4)?, long(6)?),
         _ => return None,
     };
     Some(color(r, g, b, a))
