@@ -332,6 +332,18 @@ def main():
         ]
     )
     run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_compare_values.py"])
+    run(
+        [
+            venv_python,
+            ROOT / "scripts" / "fidelity_gate" / "test_oracle_self_compare.py",
+            media / "filled-v2",
+            media / "blank-oracle" / "manifest.json",
+            "--json",
+            out / "oracle-self-values.json",
+            "--workers",
+            args.workers,
+        ]
+    )
     run([sys.executable, ROOT / "scripts" / "fidelity_gate" / "test_run_fidelity_gate.py"])
 
     generator = ROOT / "target" / "release" / "fidelity_gate_harness"

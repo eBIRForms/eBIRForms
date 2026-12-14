@@ -47,10 +47,11 @@ def extract_segments(pdf_path):
     segments = []
     for page_index, page in enumerate(doc):
         chars = []
-        for block in page.get_text("rawdict")["blocks"]:
-            for line in block.get("lines", []):
-                for span in line.get("spans", []):
-                    for char in span.get("chars", []):
+        for block_index, block in enumerate(page.get_text("rawdict")["blocks"]):
+            for block_line_index, line in enumerate(block.get("lines", [])):
+                for span_index, span in enumerate(line.get("spans", [])):
+                    source = (block_index, block_line_index, span_index)
+                    for char_index, char in enumerate(span.get("chars", [])):
                         glyph = char["c"]
                         if glyph.isspace():
                             continue
@@ -61,6 +62,8 @@ def extract_segments(pdf_path):
                                 "x": x,
                                 "y": y,
                                 "bbox": tuple(char["bbox"]),
+                                "source": source,
+                                "source_index": char_index,
                             }
                         )
         chars.sort(key=lambda char: (char["y"], char["x"]))
@@ -124,8 +127,8 @@ def occurrence(segment, start, length):
 # continuation, while a visibly different gap ends the token.
 def token_continuation(char, numeric_needle):
     if numeric_needle:
-        return char.isdigit() or char in ",."
-    return char.isalnum() or char in ",."
+        return char.isdigit()
+    return char.isalnum()
 
 
 def char_gap(left, right):
@@ -143,6 +146,7 @@ def internally_continuous_numeric(segment, start, length, needle):
     gaps = [
         char_gap(chars[index], chars[index + 1])
         for index in range(start, start + length - 1)
+        if chars[index]["c"].isdigit() and chars[index + 1]["c"].isdigit()
     ]
     return all(similar_gap(left, right) for left, right in zip(gaps, gaps[1:]))
 
@@ -191,6 +195,139 @@ def search_segments(candidates, needle):
     return found
 
 
+def alnum_text(text):
+    return "".join(char for char in text if char.isalnum())
+
+
+def alnum_view(segment):
+    chars = []
+    dropped = False
+    for char in segment["chars"]:
+        if char["c"].isalnum():
+            copied = dict(char)
+            copied["punct_before"] = dropped
+            chars.append(copied)
+            dropped = False
+        else:
+            dropped = True
+    if not chars:
+        return None
+    view = dict(segment)
+    view["chars"] = chars
+    view["seq"] = "".join(char["c"] for char in chars)
+    view["raw_seq"] = segment["seq"]
+    return view
+
+
+def source_changed(left, right):
+    return left.get("source") != right.get("source")
+
+
+def date_or_year_text(text):
+    if not text.isdigit():
+        return False
+    if len(text) == 4:
+        return 1900 <= int(text) <= 2199
+    if len(text) in {6, 8}:
+        month = int(text[:2])
+        day = int(text[2:4])
+        return 1 <= month <= 12 and 1 <= day <= 31
+    return False
+
+
+def digit_run_bounds(sequence, start, end):
+    left = start
+    while left > 0 and sequence[left - 1].isdigit():
+        left -= 1
+    right = end
+    while right < len(sequence) and sequence[right].isdigit():
+        right += 1
+    return left, right
+
+
+def printed_form_token(segment, start, length, needle):
+    """Accept a value in the printed input geometry without treating ordinary
+    proportional substrings as independent tokens.
+
+    WebKit prints many inputs letter-by-letter. PDF extraction removes the
+    whitespace/comb separation but keeps the wide pitch, and table/browser input
+    boundaries are still visible in the original text-span structure. Money may
+    also be split either side of a preprinted decimal mark. Those are printed
+    forms of the value, not arbitrary substring permission: a plain contiguous
+    proportional run still fails the boundary test above.
+    """
+    if token_boundaries(segment, start, length, needle):
+        return True
+    sequence = segment["seq"]
+    chars = segment["chars"]
+    end = start + length
+    if not chars or end > len(chars):
+        return False
+
+    before = start > 0
+    after = end < len(chars)
+    start_unit = not before or source_changed(chars[start - 1], chars[start])
+    end_unit = not after or source_changed(chars[end - 1], chars[end])
+    punctuation_start = bool(chars[start].get("punct_before"))
+    punctuation_end = bool(after and chars[end].get("punct_before"))
+    punctuation_inside = any(
+        chars[index + 1].get("punct_before") for index in range(start, end - 1)
+    )
+
+    inner_gaps = [
+        char_gap(chars[index], chars[index + 1]) for index in range(start, end - 1)
+    ]
+    positive_gaps = [gap for gap in inner_gaps if gap > 0.5]
+    wide_input = bool(positive_gaps) and (
+        sorted(positive_gaps)[len(positive_gaps) // 2] >= 2.5 or max(positive_gaps) >= 8.0
+    )
+    uniform_comb = False
+    if len(positive_gaps) >= max(1, min(2, len(inner_gaps) - 1)):
+        median_gap = sorted(positive_gaps)[len(positive_gaps) // 2]
+        uniform_comb = median_gap >= 4.0 and all(
+            abs(gap - median_gap) <= 2.5 for gap in positive_gaps
+        )
+
+    if numericish(needle):
+        if punctuation_inside or punctuation_start or punctuation_end:
+            return True
+        run_start, run_end = digit_run_bounds(sequence, start, end)
+        run_length = run_end - run_start
+        if uniform_comb and run_length >= 9 and len(needle) in {3, 4, 5, 9, 11, 12, 13, 14}:
+            return True
+        if uniform_comb and date_or_year_text(needle):
+            return True
+        if inner_gaps and positive_gaps:
+            median_gap = sorted(positive_gaps)[len(positive_gaps) // 2]
+            if max(inner_gaps) >= 8.0 and max(inner_gaps) - median_gap >= 4.0:
+                return True
+        return bool(start_unit and end_unit and not before and not after)
+
+    if start_unit:
+        return True
+    if wide_input or uniform_comb:
+        return True
+    return bool(punctuation_inside and start_unit and end_unit)
+
+
+def search_printed_form_segments(candidates, needle):
+    found = []
+    for original in candidates:
+        segment = alnum_view(original)
+        if segment is None:
+            continue
+        sequence = segment["seq"]
+        start = 0
+        while True:
+            index = sequence.find(needle, start)
+            if index < 0:
+                break
+            if printed_form_token(segment, index, len(needle), needle):
+                found.append(occurrence(segment, index, len(needle)))
+            start = index + 1
+    return found
+
+
 def joined_line_segments(segments):
     grouped = {}
     for segment in segments:
@@ -232,7 +369,16 @@ def find_single(segments, value):
     direct = search_segments(segments, needle)
     if direct:
         return dedupe_occurrences(direct)
-    return dedupe_occurrences(search_segments(joined_line_segments(segments), needle))
+    joined = joined_line_segments(segments)
+    direct = search_segments(joined, needle)
+    if direct:
+        return dedupe_occurrences(direct)
+    printed_needle = alnum_text(needle)
+    if not printed_needle:
+        return []
+    printed = search_printed_form_segments(segments, printed_needle)
+    printed.extend(search_printed_form_segments(joined, printed_needle))
+    return dedupe_occurrences(printed)
 
 
 def find_occurrences(segments, value):
@@ -289,7 +435,7 @@ def choose_pair(oracle, native):
         "dx": dx,
         "dy": dy,
         "distance": distance,
-    }, right
+    }, right, left
 
 
 def occurrence_key(item):
@@ -313,7 +459,7 @@ def compare_sample(job):
 
     rows_by_index = {}
     counts = {"pass": 0, "misplaced": 0, "missing": 0, "oracle_unmatched": 0}
-    consumed_native = set()
+    consumed_native = {}
     entries.sort(
         key=lambda entry: (-len(norm(entry["value"])), len(entry["native"]), entry["index"])
     )
@@ -336,13 +482,40 @@ def compare_sample(job):
             row["status"] = "oracle_unmatched"
             counts["oracle_unmatched"] += 1
         elif not available_native:
-            row["status"] = "missing"
-            counts["missing"] += 1
-            row["oracle_page"] = oracle_occurrences[0]["page"] + 1
-            row["zone"] = "strip" if oracle_occurrences[0]["page"] >= base_pages else "base"
+            shared_pair = None
+            if native_occurrences:
+                pair, native_match, oracle_match = choose_pair(oracle_occurrences, native_occurrences)
+                consumer = consumed_native.get(occurrence_key(native_match))
+                value_norm = norm(value)
+                if consumer:
+                    consumer_norm, consumer_oracle_key = consumer
+                    nested = value_norm in consumer_norm or consumer_norm in value_norm
+                    if (
+                        consumer_norm != value_norm
+                        and nested
+                        and consumer_oracle_key == occurrence_key(oracle_match)
+                    ):
+                        shared_pair = pair
+            if shared_pair is None:
+                row["status"] = "missing"
+                counts["missing"] += 1
+                row["oracle_page"] = oracle_occurrences[0]["page"] + 1
+                row["zone"] = "strip" if oracle_occurrences[0]["page"] >= base_pages else "base"
+            else:
+                row.update(shared_pair)
+                row["zone"] = "strip" if row["oracle_page"] - 1 >= base_pages else "base"
+                if row["oracle_page"] == row["native_page"] and row["distance"] <= PASS_DISTANCE_PT:
+                    row["status"] = "pass"
+                    counts["pass"] += 1
+                else:
+                    row["status"] = "misplaced"
+                    counts["misplaced"] += 1
         else:
-            pair, native_match = choose_pair(oracle_occurrences, available_native)
-            consumed_native.add(occurrence_key(native_match))
+            pair, native_match, oracle_match = choose_pair(oracle_occurrences, available_native)
+            consumed_native[occurrence_key(native_match)] = (
+                norm(value),
+                occurrence_key(oracle_match),
+            )
             row.update(pair)
             row["zone"] = "strip" if row["oracle_page"] - 1 >= base_pages else "base"
             if row["oracle_page"] == row["native_page"] and row["distance"] <= PASS_DISTANCE_PT:

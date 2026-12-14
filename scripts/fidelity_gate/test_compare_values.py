@@ -61,6 +61,87 @@ class CompareValuesTest(unittest.TestCase):
         self.assertTrue(compare_values.token_boundaries(segment, 0, 6, "120000"))
         self.assertFalse(compare_values.token_boundaries(segment, 0, 7, "1200000"))
 
+    def test_comma_is_a_boundary_for_an_alphanumeric_value(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            text = "Taxpayer's Name: DUMMY, SAMPLE TAXPAYER"
+            write_text_pdf(oracle, text)
+            write_text_pdf(native, text)
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["DUMMY"], oracle, native, 1)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "pass")
+
+    def test_nested_values_may_share_an_oracle_identical_occurrence(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            for path in (oracle, native):
+                document = fitz.open()
+                page = document.new_page(width=595, height=842)
+                page.insert_text((50, 100), "1", fontsize=10)
+                page.insert_text((65, 100), "SPECIAL DEDUCTION", fontsize=10)
+                document.save(path)
+                document.close()
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["SPECIAL DEDUCTION", "SPECIAL"], oracle, native, 1)
+            )
+
+        self.assertEqual([row["status"] for row in report["rows"]], ["pass", "pass"])
+
+    def test_decimal_point_ends_an_integer_amount_token(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_text_pdf(oracle, "10000")
+            write_text_pdf(native, "10000.00")
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["10000"], oracle, native, 1)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "pass")
+
+    def spaced_segment(self, text, pitch=12.0):
+        chars = []
+        for index, char in enumerate(text):
+            x = index * pitch
+            chars.append({"c": char, "bbox": (x, 0.0, x + 4.0, 10.0)})
+        return {"seq": text, "chars": chars}
+
+    def test_comb_component_matches_inside_a_continuous_comb(self):
+        text = "12345678800000"
+        segment = compare_values.alnum_view(self.spaced_segment(text))
+        self.assertTrue(compare_values.printed_form_token(segment, 9, 5, "00000"))
+
+    def test_short_amount_is_not_a_comb_component(self):
+        segment = compare_values.alnum_view(self.spaced_segment("123456"))
+        self.assertFalse(compare_values.printed_form_token(segment, 0, 3, "123"))
+
+    def test_atc_matches_after_an_adjacent_table_item_number(self):
+        segment = compare_values.alnum_view(self.spaced_segment("13WB082"))
+        self.assertTrue(compare_values.printed_form_token(segment, 2, 5, "WB082"))
+
+    def test_money_matches_across_a_preprinted_decimal_mark(self):
+        segment = compare_values.alnum_view(self.spaced_segment("50●00"))
+        self.assertTrue(compare_values.printed_form_token(segment, 0, 4, "5000"))
+
+    def test_digit_to_percent_spacing_is_not_a_field_gap(self):
+        chars = [
+            {"c": "1", "bbox": (0.0, 0.0, 4.0, 10.0)},
+            {"c": "5", "bbox": (4.0, 0.0, 8.0, 10.0)},
+            {"c": "%", "bbox": (10.0, 0.0, 14.0, 10.0)},
+        ]
+        segment = {"seq": "15%", "chars": chars}
+        self.assertTrue(compare_values.token_boundaries(segment, 0, 3, "15%"))
+
     def test_each_native_occurrence_is_consumed_once(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
