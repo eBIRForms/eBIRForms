@@ -135,8 +135,27 @@ fn same_stored_tin(stored: &str, target: &str) -> bool {
             == super::profiles::canonical_legacy_filed_return_tin(&target_digits)
 }
 
-/// Clear email-box provenance on editable drafts, either for one stored TIN
-/// key or for every draft when `tin` is `None`. Filed history is not rewritten.
+/// Whether the draft's email value is the lent Buwiz address of its own TIN
+/// root. Only that value was account-derived: an ordinary address, an empty or
+/// missing box, and another root's `buwiz.com` address are the filer's typed
+/// value and keep their edit provenance across sign-out or grant loss.
+fn draft_email_is_own_lent_address(data: &serde_json::Value, stored_tin: &str) -> bool {
+    let digits: String = stored_tin.chars().filter(char::is_ascii_digit).collect();
+    let Some(root) = digits.get(..9) else {
+        return false;
+    };
+    ["email", "email_address"].into_iter().any(|field| {
+        data.get(field)
+            .and_then(serde_json::Value::as_str)
+            .and_then(crate::profile::buwiz_lent_root)
+            == Some(root)
+    })
+}
+
+/// Clear email-box provenance on editable drafts whose email is their own
+/// TIN root's lent Buwiz address, either for one stored TIN key or for every
+/// draft when `tin` is `None`. A typed address keeps its provenance. Filed
+/// history is not rewritten.
 pub(crate) fn clear_email_profile_edit_provenance(
     conn: &Connection,
     tin: Option<&str>,
@@ -166,6 +185,9 @@ pub(crate) fn clear_email_profile_edit_provenance(
         let Ok(mut data) = serde_json::from_str::<serde_json::Value>(&data_json) else {
             continue;
         };
+        if !draft_email_is_own_lent_address(&data, &stored_tin) {
+            continue;
+        }
         if clear_email_profile_edit_provenance_in_data(&mut data) {
             conn.execute(
                 "UPDATE form_drafts SET data_json = ?2 WHERE id = ?1",

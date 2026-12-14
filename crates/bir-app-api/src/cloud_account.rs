@@ -1844,20 +1844,15 @@ mod tests {
         /// The machine-native open for the rewritten safety-table tests: the production
         /// begin_open, its open completed through the machine's own commit as session's tests
         /// drive it.
-        fn open_machine_room(
+        fn open_machine_room_at(
             owner: &crate::session::Owner,
-        ) -> (
-            std::sync::Arc<std::sync::Mutex<bir_core::db::Database>>,
-            PathBuf,
-        ) {
+            path: &std::path::Path,
+        ) -> std::sync::Arc<std::sync::Mutex<bir_core::db::Database>> {
             crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
             let epoch = crate::session::snapshot().epoch;
-            let folder = tempfile::tempdir().unwrap();
-            let path = folder.keep().join("room.db");
             let handle = std::sync::Arc::new(std::sync::Mutex::new(
-                bir_core::db::Database::open(&path).unwrap(),
+                bir_core::db::Database::open(path).unwrap(),
             ));
-            let answer = (handle.clone(), path.clone());
             crate::session::commit(
                 epoch,
                 crate::session::Target::Room {
@@ -1865,9 +1860,21 @@ mod tests {
                     note: crate::session::Note::None,
                     count_opened: false,
                 },
-                Some((handle, path)),
+                Some((handle.clone(), path.to_path_buf())),
             );
-            answer
+            handle
+        }
+
+        fn open_machine_room(
+            owner: &crate::session::Owner,
+        ) -> (
+            std::sync::Arc<std::sync::Mutex<bir_core::db::Database>>,
+            PathBuf,
+        ) {
+            let folder = tempfile::tempdir().unwrap();
+            let path = folder.keep().join("room.db");
+            let handle = open_machine_room_at(owner, &path);
+            (handle, path)
         }
 
         /// Row 1/2, rewritten against the machine: sign out through the REAL sign_out_with —
@@ -1950,6 +1957,133 @@ mod tests {
                     crate::session::PhaseKind::Open,
                     "the same-owner re-sign-in did not reopen the room"
                 );
+            });
+        }
+
+        /// The exact owner-end regression: a real sign-out, the same owner's
+        /// re-sign-in and account read, then Queue. The typed email is the
+        /// filer's value throughout; only the row's own lent address may lose
+        /// its provenance.
+        #[test]
+        fn real_sign_out_then_re_sign_in_and_queue_keeps_a_typed_2551q_email() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
+            const TIN: &str = "12345678800000";
+            let _turn = crate::open_room::room_test_turn();
+            crate::session::reset_for_tests();
+            let device = tempfile::tempdir().unwrap();
+            bir_core::platform::set_device_dir_override(Some(device.path().to_path_buf()));
+            signed_in(|file| {
+                let stored = stored("access-typed-email", "refresh-typed-email");
+                save_stored(&stored).unwrap();
+                bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(
+                    &stored,
+                ));
+                let owner = crate::session::Owner::of_stored(&stored).expect("a room owner");
+                let folder = tempfile::tempdir().unwrap();
+                let room_path = folder.keep().join("room.db");
+                let handle = open_machine_room_at(&owner, &room_path);
+                let account_row = || bir_core::bir_submit::AccountTin {
+                    id: "claim-typed-email".into(),
+                    key: bir_core::bir_submit::TinKey::parse(TIN).unwrap(),
+                    registered_name: "Example Trading Corp".into(),
+                    status: bir_core::bir_submit::TinStatus::Approved,
+                    can_send: true,
+                    next: bir_core::bir_submit::Next::Send,
+                    message: None,
+                    test_only: false,
+                    reasons: Vec::new(),
+                    note: None,
+                    action_url: None,
+                    owned_elsewhere: false,
+                    access_request: None,
+                    shared: None,
+                    details: None,
+                    details_version: None,
+                    details_updated_at: None,
+                    confirmation_email: Some("123456788@buwiz.com".into()),
+                    copy: None,
+                };
+                {
+                    let db = handle.lock().unwrap();
+                    db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                        tin_root: "123456788".into(),
+                        name: "Example Trading Corp".into(),
+                        taxpayer_type: bir_core::profile::TaxpayerType::Corporation,
+                        birth_date: None,
+                        head_office: bir_core::tax_profile::BranchFacts {
+                            rdo_code: "040".into(),
+                            registered_address: "1 Example Street, Pasig".into(),
+                            zip_code: "1600".into(),
+                            phone: "0280000000".into(),
+                            email: "office@example.com".into(),
+                        },
+                    })
+                    .unwrap();
+                    db.set_year_facts(
+                        TIN,
+                        2026,
+                        &bir_core::tax_profile::YearFactsPatch {
+                            eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                            is_government_withholding_entity: Some(Some(false)),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                    bir_core::account_profile_sync::sync_account_profiles(&db, &[account_row()])
+                        .unwrap();
+                    let profile = db.get_profile(TIN).unwrap().unwrap();
+                    let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(
+                        &profile, 2026, 1,
+                    );
+                    draft.item_13_election =
+                        bir_core::forms::form_2551q::Item13Election::NotApplicable;
+                    draft.schedule_1[0].taxable_amount = 1_000.0;
+                    draft.recompute(None);
+                    draft.email = "filings@example.com".into();
+                    draft.profile_edits = vec!["txtEmail#occurrence-1".into()];
+                    db.save_2551q_draft(&draft).unwrap();
+                }
+                drop(handle);
+
+                let (seen_tx, _seen_rx) = mpsc::channel::<Seen>();
+                sign_out_with(Box::new(Logout {
+                    seen: seen_tx,
+                    release: None,
+                    file: file.clone(),
+                    answer: answered,
+                }))
+                .expect("the sign-out answers");
+                crate::session::join_device_forget_threads();
+                assert_eq!(
+                    crate::session::snapshot().phase_kind,
+                    crate::session::PhaseKind::SignedOut
+                );
+
+                save_stored(&stored).unwrap();
+                crate::session::signed_in(&stored, 1).expect("the re-sign-in persists");
+                let reopened = open_machine_room_at(&owner, &room_path);
+                crate::account_gate::set_unlocked(true);
+                {
+                    let db = reopened.lock().unwrap();
+                    bir_core::account_profile_sync::sync_account_profiles(&db, &[account_row()])
+                        .unwrap();
+                }
+                crate::bir_module::module()
+                    .call(
+                        "queue_form_draft",
+                        &HostArguments::new(vec![
+                            HostValue::Str(TIN.into()),
+                            HostValue::Str("2551Q".into()),
+                            HostValue::Number(2026.0),
+                            HostValue::Number(1.0),
+                        ]),
+                    )
+                    .unwrap_or_else(|error| panic!("2551Q queues: {}", error.message()));
+                let db = reopened.lock().unwrap();
+                let queued = db.get_2551q_draft(TIN, 2026, 1).unwrap().unwrap();
+                assert_eq!(queued.email, "filings@example.com");
             });
         }
 

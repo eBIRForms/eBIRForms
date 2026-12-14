@@ -684,7 +684,7 @@ impl std::fmt::Debug for TaxpayerProfile {
 /// The TIN root a Buwiz confirmation address belongs to. The account's lent
 /// addresses are exactly nine digits at `buwiz.com`; anything else is an
 /// ordinary typed address, never a row-owned one.
-fn buwiz_lent_root(address: &str) -> Option<&str> {
+pub(crate) fn buwiz_lent_root(address: &str) -> Option<&str> {
     let (root, domain) = address.trim().split_once('@')?;
     (root.len() == 9
         && root.bytes().all(|byte| byte.is_ascii_digit())

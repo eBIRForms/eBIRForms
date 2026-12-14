@@ -639,8 +639,10 @@ mod tests {
     }
 
     fn insert_draft_with_profile_edits(db: &Database, tin: &str) {
+        let lent = format!("{}@buwiz.com", &tin[..9]);
         let data = serde_json::json!({
             "tin": tin,
+            "email_address": lent,
             "profile_edits": ["txtEmail", "frm1601c:txtRDOCode"]
         });
         db.conn

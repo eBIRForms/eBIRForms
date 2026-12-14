@@ -6693,6 +6693,102 @@ mod tests {
         .unwrap();
     }
 
+    fn account_row_with_confirmation(
+        confirmation_email: Option<&str>,
+    ) -> bir_core::bir_submit::AccountTin {
+        bir_core::bir_submit::AccountTin {
+            id: "claim-2551q".into(),
+            key: bir_core::bir_submit::TinKey::parse(TIN).unwrap(),
+            registered_name: "Example Trading Corp".into(),
+            status: bir_core::bir_submit::TinStatus::Approved,
+            can_send: true,
+            next: bir_core::bir_submit::Next::Send,
+            message: None,
+            test_only: false,
+            reasons: Vec::new(),
+            note: None,
+            action_url: None,
+            owned_elsewhere: false,
+            access_request: None,
+            shared: None,
+            details: None,
+            details_version: None,
+            details_updated_at: None,
+            confirmation_email: confirmation_email.map(str::to_owned),
+            copy: None,
+        }
+    }
+
+    /// Save a queueable 2551Q whose email box the filer typed over. The row's
+    /// lent address is present first, so the loss paths have something to retire.
+    fn save_typed_2551q_draft() {
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                2026,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    is_government_withholding_entity: Some(Some(false)),
+                    ..Default::default()
+                },
+            )
+            .map_err(db_error)?;
+            bir_core::account_profile_sync::sync_account_profiles(
+                db,
+                &[account_row_with_confirmation(Some("123456788@buwiz.com"))],
+            )
+            .map_err(db_error)?;
+            let profile = db
+                .get_profile(TIN)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("profile missing"))?;
+            let mut draft =
+                bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 1);
+            draft.item_13_election = bir_core::forms::form_2551q::Item13Election::NotApplicable;
+            draft.schedule_1[0].taxable_amount = 1_000.0;
+            draft.recompute(None);
+            draft.email = "filings@example.com".into();
+            draft.profile_edits = vec!["txtEmail#occurrence-1".into()];
+            db.save_2551q_draft(&draft).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn queue_saved_2551q() -> String {
+        queue_form_draft(&args(vec![
+            s(TIN),
+            s("2551Q"),
+            HostValue::Number(2026.0),
+            HostValue::Number(1.0),
+        ]))
+        .unwrap_or_else(|error| panic!("2551Q queues: {}", error.message()));
+        with_database(|db| {
+            db.get_2551q_draft(TIN, 2026, 1)
+                .map_err(db_error)?
+                .map(|draft| draft.email)
+                .ok_or_else(|| HostError::new("queued 2551Q missing"))
+        })
+        .unwrap()
+    }
+
+    /// A grant loss must not make a typed email look profile-derived either:
+    /// the row is gone at the next account read, and Queue still keeps it.
+    #[test]
+    fn grant_loss_then_queue_keeps_a_typed_2551q_email() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        save_typed_2551q_draft();
+        with_database(|db| {
+            bir_core::account_profile_sync::sync_account_profiles(db, &[]).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(queue_saved_2551q(), "filings@example.com");
+    }
+
     /// Queue a saved 1601C whose email is a nine-digit Buwiz address, with the
     /// screen's email edit provenance present or absent as `edited` says, and
     /// return the email the queued row carries.
