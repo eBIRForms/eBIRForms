@@ -17398,6 +17398,43 @@ mod tests {
         );
     }
 
+    /// A blank return's structured print input is the map after RULES 7 zero
+    /// defaults, and the committed-sheet fill prints those official zeroes.
+    #[test]
+    fn a_blank_print_state_applies_zero_defaults_to_filled_output() {
+        setup_taxpayer_filing(&["1601C"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        let printed = call(
+            "screen_form_print",
+            vec!["1601C".into(), json(opened["draft"].clone())],
+        )
+        .unwrap();
+        let state = print_state_from(&printed);
+        let zero_key = "frm1601c:sched1:txtTaxPaid0";
+        assert_eq!(
+            state.print_map().get(zero_key).map(String::as_str),
+            Some("0.00"),
+            "PrintState carries the post-zero-default print map"
+        );
+
+        let filled = bir_sheet::filled_for(&state).expect("filled blank print");
+        let cell_text = |cell_id: &str| {
+            filled
+                .papers
+                .iter()
+                .flat_map(|paper| paper.pages.iter())
+                .flat_map(|page| page.cells.iter())
+                .find(|cell| cell.cell.id == cell_id)
+                .unwrap_or_else(|| panic!("{cell_id} exists"))
+                .runs
+                .iter()
+                .map(|run| run.text.text.as_str())
+                .collect::<String>()
+        };
+        assert_eq!(cell_text("p2c22"), "0", "zero-default peso comb");
+        assert_eq!(cell_text("p2c24"), "00", "zero-default centavos comb");
+    }
+
     #[test]
     fn a_test_send_print_preview_is_marked_from_the_opened_fact() {
         setup_taxpayer_filing(&["1601C"]);
