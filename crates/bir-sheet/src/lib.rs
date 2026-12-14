@@ -16,6 +16,8 @@ mod error;
 mod json_validate;
 mod model;
 mod ops;
+pub mod pdf;
+pub mod raster;
 pub mod validate;
 
 #[cfg(feature = "convert")]

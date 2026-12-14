@@ -3,6 +3,14 @@ use serde::{Deserialize, Serialize};
 use crate::SheetDataError;
 use crate::model::{FilledSheet, RuleData, TextAlign, TextAnchor, TextData};
 
+/// The self-contained raster image types both print painters support.
+pub(crate) fn supported_image_mime(mime: &str) -> bool {
+    matches!(
+        mime.to_ascii_lowercase().as_str(),
+        "image/png;base64" | "image/jpeg;base64" | "image/jpg;base64"
+    )
+}
+
 /// ISO A4 in PostScript points, rounded to the same hundredths the HTML path
 /// used. These remain the default paper constants; committed paper data may
 /// name another positive size and layout honours that size.

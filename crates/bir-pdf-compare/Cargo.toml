@@ -1,0 +1,15 @@
+[package]
+name = "bir-pdf-compare"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Oracle PDF comparison harness for native sheet print output."
+
+[dependencies]
+hayro = "0.10.0"
+lopdf = "0.34"
+thiserror.workspace = true
+
+[dev-dependencies]
+bir-sheet = { path = "../bir-sheet" }
+serde_json = "1"
