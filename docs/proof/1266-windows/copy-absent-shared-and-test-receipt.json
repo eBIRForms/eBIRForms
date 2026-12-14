@@ -4,44 +4,44 @@
  "session_reused": true,
  "screenshots": [
   {
-   "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
+   "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-235839\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
    "ok": true
   },
   {
-   "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
+   "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-235839\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
    "ok": true
   }
  ],
- "elapsed_ms": 4865,
+ "elapsed_ms": 4573,
  "recipe": "a7-copy-absent-windows.json",
  "steps": [
   {
    "id": "shared-home",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 525
+   "elapsed_ms": 516
   },
   {
    "id": "shared-tile-visible",
    "ok": true,
-   "elapsed_ms": 85
+   "elapsed_ms": 65
   },
   {
    "id": "shared-open",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 550
+   "elapsed_ms": 548
   },
   {
    "id": "shared-profile",
    "ok": true,
-   "elapsed_ms": 111
+   "elapsed_ms": 88
   },
   {
    "id": "shared-bottom",
    "ok": true,
    "delivery_status": "delivered_verified",
-   "elapsed_ms": 1129,
+   "elapsed_ms": 1059,
    "result": {
     "found": true,
     "node": "tp-sec-inbox",
@@ -52,9 +52,9 @@
   {
    "id": "shared-no-copy",
    "ok": true,
-   "elapsed_ms": 427,
+   "elapsed_ms": 355,
    "screenshot": {
-    "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
+    "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-235839\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
     "ok": true
    }
   },
@@ -62,29 +62,29 @@
    "id": "test-home",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 780
+   "elapsed_ms": 856
   },
   {
    "id": "test-tile-visible",
    "ok": true,
-   "elapsed_ms": 81
+   "elapsed_ms": 65
   },
   {
    "id": "test-open",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 524
+   "elapsed_ms": 481
   },
   {
    "id": "test-profile",
    "ok": true,
-   "elapsed_ms": 111
+   "elapsed_ms": 84
   },
   {
    "id": "test-bottom",
    "ok": true,
    "delivery_status": "delivered_verified",
-   "elapsed_ms": 118,
+   "elapsed_ms": 77,
    "result": {
     "found": true,
     "node": "tp-sec-inbox",
@@ -95,9 +95,9 @@
   {
    "id": "test-no-copy",
    "ok": true,
-   "elapsed_ms": 420,
+   "elapsed_ms": 375,
    "screenshot": {
-    "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
+    "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-235839\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
     "ok": true
    }
   }

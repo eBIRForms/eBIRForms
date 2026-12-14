@@ -4,35 +4,35 @@
  "session_reused": true,
  "screenshots": [
   {
-   "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\07-copy-waiting\\system-slice-1-shots\\005-waiting-state.png",
+   "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-235839\\07-copy-waiting\\system-slice-1-shots\\005-waiting-state.png",
    "ok": true
   }
  ],
- "elapsed_ms": 3431,
+ "elapsed_ms": 2847,
  "recipe": "a7-copy-waiting-windows.json",
  "steps": [
   {
    "id": "return-home",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 517
+   "elapsed_ms": 552
   },
   {
    "id": "own-tile-visible",
    "ok": true,
-   "elapsed_ms": 81
+   "elapsed_ms": 71
   },
   {
    "id": "return-profile",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 506
+   "elapsed_ms": 477
   },
   {
    "id": "copy-button-visible",
    "ok": true,
    "delivery_status": "delivered_verified",
-   "elapsed_ms": 1487,
+   "elapsed_ms": 1298,
    "result": {
     "found": true,
     "node": "tp-copy-my-tins",
@@ -43,16 +43,16 @@
   {
    "id": "waiting-state",
    "ok": true,
-   "elapsed_ms": 725,
+   "elapsed_ms": 362,
    "screenshot": {
-    "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-185125\\07-copy-waiting\\system-slice-1-shots\\005-waiting-state.png",
+    "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-235839\\07-copy-waiting\\system-slice-1-shots\\005-waiting-state.png",
     "ok": true
    }
   },
   {
    "id": "waiting-button",
    "ok": true,
-   "elapsed_ms": 112
+   "elapsed_ms": 84
   }
  ],
  "fingerprints": [

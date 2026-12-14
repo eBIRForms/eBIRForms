@@ -1,25 +1,27 @@
-2026-12-13T18:51:27.401Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --seed-tin owner-b@example.com 000-444-555-00000 SharedServices --tin-mail on --copy off --share owner-b@example.com 000444555 00000 file account-a@example.com	started	0ms
-2026-12-13T18:51:30.435Z	mock-account	127.0.0.1:3008	listening	3033ms
-2026-12-13T18:51:30.436Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261213-185125-65b01ef6\bir_data.db	started	0ms
-2026-12-13T18:51:52.964Z	wait	window plane	ready	22524ms
-2026-12-13T18:51:52.976Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261213-185125-65b01ef6\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-13T18:51:58.882Z	recipe	sign-in-mock	pass	5380ms
-2026-12-13T18:51:58.978Z	app.info	info	answered	94ms
-2026-12-13T18:51:59.957Z	recipe	finish-setup	pass	977ms
-2026-12-13T18:52:03.039Z	recipe	copy-off	pass	3082ms
-2026-12-13T18:52:03.106Z	runner	mock-copy	mock copy now on	0ms
-2026-12-13T18:52:03.106Z	recipe	copy-setting-on	pass	66ms
-2026-12-13T18:52:03.671Z	windows-system	defocus	eBIRForms minimized	0ms
-2026-12-13T18:52:05.594Z	windows-system	foreground	eBIRForms foregrounded	0ms
-2026-12-13T18:52:11.593Z	recipe	copy-on	pass	8486ms
-2026-12-13T18:52:11.594Z	runner	mock-copy	mock copy now waiting	0ms
-2026-12-13T18:52:11.595Z	recipe	copy-setting-waiting	pass	2ms
-2026-12-13T18:52:11.652Z	windows-system	defocus	eBIRForms minimized	0ms
-2026-12-13T18:52:11.968Z	windows-system	foreground	eBIRForms foregrounded	0ms
-2026-12-13T18:52:16.428Z	recipe	copy-waiting	pass	4832ms
-2026-12-13T18:52:16.484Z	windows-system	defocus	eBIRForms minimized	0ms
-2026-12-13T18:52:16.785Z	windows-system	foreground	eBIRForms foregrounded	0ms
-2026-12-13T18:52:22.688Z	recipe	copy-absent-shared-and-test	pass	6259ms
-2026-12-13T18:52:23.181Z	stop	app	stopped	493ms
-2026-12-13T18:52:23.293Z	stop	mock-account	stopped	111ms
-2026-12-13T18:52:23.302Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261213-185125-65b01ef6	mock device store and scratch database removed	0ms
+2026-12-13T23:58:41.496Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --seed-tin owner-b@example.com 000-444-555-00000 SharedServices --tin-mail on --copy off --share owner-b@example.com 000444555 00000 file account-a@example.com	started	0ms
+2026-12-13T23:58:44.521Z	mock-account	127.0.0.1:3008	listening	3024ms
+2026-12-13T23:58:44.522Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261213-235839-9a270f2e\bir_data.db	started	0ms
+2026-12-13T23:59:00.678Z	wait	window plane	ready	16153ms
+2026-12-13T23:59:00.680Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261213-235839-9a270f2e\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-13T23:59:05.558Z	recipe	sign-in-mock	pass	4798ms
+2026-12-13T23:59:05.613Z	app.info	info	answered	55ms
+2026-12-13T23:59:06.357Z	recipe	finish-setup	pass	741ms
+2026-12-13T23:59:09.238Z	recipe	copy-off	pass	2881ms
+2026-12-13T23:59:09.276Z	runner	mock-copy	mock copy now on	0ms
+2026-12-13T23:59:09.277Z	recipe	copy-setting-on	pass	38ms
+2026-12-13T23:59:09.355Z	windows-system	defocus	eBIRForms minimized	0ms
+2026-12-13T23:59:09.757Z	windows-system	foreground	eBIRForms foregrounded	0ms
+2026-12-13T23:59:09.758Z	windows-system	tin-read	mock account read 2 after 1	0ms
+2026-12-13T23:59:13.111Z	recipe	copy-on	pass	3833ms
+2026-12-13T23:59:13.125Z	runner	mock-copy	mock copy now waiting	0ms
+2026-12-13T23:59:13.125Z	recipe	copy-setting-waiting	pass	14ms
+2026-12-13T23:59:13.185Z	windows-system	defocus	eBIRForms minimized	0ms
+2026-12-13T23:59:13.445Z	windows-system	foreground	eBIRForms foregrounded	0ms
+2026-12-13T23:59:13.446Z	windows-system	tin-read	mock account read 3 after 2	0ms
+2026-12-13T23:59:16.367Z	recipe	copy-waiting	pass	3241ms
+2026-12-13T23:59:16.427Z	windows-system	defocus	eBIRForms minimized	0ms
+2026-12-13T23:59:16.719Z	windows-system	foreground	eBIRForms foregrounded	0ms
+2026-12-13T23:59:21.332Z	recipe	copy-absent-shared-and-test	pass	4963ms
+2026-12-13T23:59:21.457Z	stop	app	stopped	125ms
+2026-12-13T23:59:21.556Z	stop	mock-account	stopped	98ms
+2026-12-13T23:59:21.564Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261213-235839-9a270f2e	mock device store and scratch database removed	0ms
