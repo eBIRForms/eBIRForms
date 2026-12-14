@@ -3,6 +3,7 @@
 import { Canvas, effect, Path2D, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
+import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import type { SheetCell, SheetOp, SheetOpsPage } from "./native";
 
 /** Sheet points (1/72in) to canvas units (1/96in, 1pt = 4/3 units on screen at 100%). */
@@ -188,16 +189,16 @@ function drawSpacedText(
   letterSpacing: number,
   wordSpacing: number,
   align: number,
+  measureWidth: (s: string) => number,
 ) {
-  const measure = (part: string) => cx.measureText(part).width;
-  const width = spacedTextWidth(text, letterSpacing, wordSpacing, measure);
+  const width = spacedTextWidth(text, letterSpacing, wordSpacing, measureWidth);
   let cursor = align === TEXT_ALIGN_CENTER ? x - width / 2 : align === TEXT_ALIGN_RIGHT ? x - width : x;
   cx.textAlign = "left";
   const chars = Array.from(text);
   for (let index = 0; index < chars.length; index++) {
     const ch = chars[index];
     cx.fillText(ch, cursor, y);
-    cursor += measure(ch);
+    cursor += measureWidth(ch);
     if (/\s/u.test(ch)) cursor += wordSpacing;
     if (index + 1 < chars.length) cursor += letterSpacing;
   }
@@ -225,16 +226,16 @@ function layoutBaselineLines(
   return lines.map((line, index) => ({ text: line.text, y: anchorY + index * lh, paragraphEnd: line.paragraphEnd }));
 }
 
-function drawJustifiedLine(cx: CanvasRenderingContext2D, line: FieldLine, op: SheetOp, letterSpacing: number, y: number) {
+function drawJustifiedLine(cx: CanvasRenderingContext2D, line: FieldLine, op: SheetOp, letterSpacing: number, y: number, measureWidth: (s: string) => number) {
   let wordSpacing = op.wordSpacing || 0;
   if (op.align === TEXT_ALIGN_JUSTIFY && op.w > 0 && !line.paragraphEnd) {
     const spaces = Array.from(line.text).filter((ch) => /\s/u.test(ch)).length;
     if (spaces > 0) {
-      const natural = spacedTextWidth(line.text, letterSpacing, wordSpacing, (one) => cx.measureText(one).width);
+      const natural = spacedTextWidth(line.text, letterSpacing, wordSpacing, measureWidth);
       wordSpacing += Math.max(0, (op.w - natural) / spaces);
     }
   }
-  drawSpacedText(cx, line.text, op.x, y, letterSpacing, wordSpacing, op.align);
+  drawSpacedText(cx, line.text, op.x, y, letterSpacing, wordSpacing, op.align, measureWidth);
 }
 
 
@@ -251,7 +252,8 @@ function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   const lineHeight = op.lineHeight || op.size * 1.2;
   const letterSpacing = op.letterSpacing || 0;
   const wordSpacing = op.wordSpacing || 0;
-  const measure = (part: string) => spacedTextWidth(part, letterSpacing, wordSpacing, (one) => cx.measureText(one).width);
+  const glyphWidth = (one: string) => sheetGlyphAdvance(op.face ?? "", op.weight || 400, op.italic === true, one, op.size) ?? cx.measureText(one).width;
+  const measure = (part: string) => spacedTextWidth(part, letterSpacing, wordSpacing, glyphWidth);
   if (op.anchor === 1) {
     // A middle anchor is the font's own middle, as in the PDF painter, not the canvas em-box middle.
     const metrics = cx.measureText("Mg");
@@ -262,7 +264,7 @@ function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
     // Vertical dropping is clipping too: an unclipped run keeps every overflow line.
     const lines = layoutFieldLines(op.text, op.boxY, op.clip ? op.h : 0, op.anchorY, op.w, lineHeight, op.wrap, measure);
     for (const line of lines) {
-      if (line.text) drawJustifiedLine(cx, line, op, letterSpacing, line.y + middleOffset);
+      if (line.text) drawJustifiedLine(cx, line, op, letterSpacing, line.y + middleOffset, glyphWidth);
     }
     return;
   }
@@ -270,7 +272,7 @@ function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   cx.textBaseline = "alphabetic";
   const lines = layoutBaselineLines(op.text, op.anchorY, op.wrap ? op.w : 0, lineHeight, op.wrap, measure);
   for (const line of lines) {
-    if (line.text) drawJustifiedLine(cx, line, op, letterSpacing, line.y);
+    if (line.text) drawJustifiedLine(cx, line, op, letterSpacing, line.y, glyphWidth);
   }
 }
 

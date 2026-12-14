@@ -4,6 +4,7 @@
 // a canvas is given for the sheet's own, per system.
 import { expect, test } from "nsh/test";
 import { canvasFamily, computeHit, drawPage, layoutFieldLines, spacedTextWidth, wrapLineByWidth } from "./SheetCanvas";
+import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
 
@@ -290,7 +291,7 @@ test("the canvas painter places glyphs and clips exactly on the PDF painter's bo
     href: "",
     path: "",
     matrix: [1, 0, 0, 1, 5, 6],
-    face: "Arimo",
+    face: "TestFace",
     size: 10,
     weight: 400,
     italic: false,
@@ -326,4 +327,12 @@ test("the canvas painter places glyphs and clips exactly on the PDF painter's bo
     ["fillText", " ", 215, 50],
     ["fillText", "C", 220.5, 50],
   ]);
+});
+
+test("sheet font metrics expose the fractional advances the PDF painter uses", () => {
+  // Arimo lowercase i at wght 400 is 455/2048em; platform measureText rounds that to a whole unit.
+  expect(Math.abs((sheetGlyphAdvance("Arimo", 400, false, "i", 10) ?? 0) - 4550 / 2048) < 1e-8).toBe(true);
+  expect(Math.abs((sheetGlyphAdvance("Arimo", 700, false, "i", 10) ?? 0) - 5690 / 2048) < 1e-8).toBe(true);
+  expect(Math.abs((sheetGlyphAdvance("Tinos", 400, false, "i", 10) ?? 0) - 5690 / 2048) < 1e-8).toBe(true);
+  expect(sheetGlyphAdvance("Arimo", 400, false, "\u2603", 10)).toBe(undefined);
 });
