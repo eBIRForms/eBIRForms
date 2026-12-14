@@ -29,8 +29,19 @@ use crate::pdf::{
 };
 use crate::{TextAlign, TextAnchor};
 
+const MAX_RASTER_IMAGE_BYTES: u64 = 1 << 30;
+
+fn dimensions_within_limit(width_px: u32, height_px: u32) -> bool {
+    width_px <= u32::from(u16::MAX)
+        && height_px <= u32::from(u16::MAX)
+        && u64::from(width_px)
+            .checked_mul(u64::from(height_px))
+            .and_then(|pixels| pixels.checked_mul(4))
+            .is_some_and(|bytes| bytes <= MAX_RASTER_IMAGE_BYTES)
+}
+
 /// One rasterized page or band.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 #[non_exhaustive]
 pub struct RasterImage {
     /// Width in device pixels.
@@ -47,10 +58,27 @@ pub struct RasterImage {
     pub rgba: Vec<u8>,
 }
 
+impl std::fmt::Debug for RasterImage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RasterImage")
+            .field("width_px", &self.width_px)
+            .field("height_px", &self.height_px)
+            .field("band_y0_px", &self.band_y0_px)
+            .field("dpi_x", &self.dpi_x)
+            .field("dpi_y", &self.dpi_y)
+            .field("rgba", &format_args!("<{} bytes>", self.rgba.len()))
+            .finish()
+    }
+}
+
 impl RasterImage {
     /// The required byte length of `rgba`.
     pub fn byte_len(&self) -> usize {
-        self.width_px as usize * self.height_px as usize * 4
+        (self.width_px as usize)
+            .checked_mul(self.height_px as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .expect("raster image dimensions overflow usize")
     }
 }
 
@@ -123,7 +151,7 @@ pub fn rasterize_page_band_xy(
         });
     }
     let band_height_px = y1_px - y0_px;
-    if width_px > u32::from(u16::MAX) || height_px > u32::from(u16::MAX) {
+    if !dimensions_within_limit(width_px, height_px) {
         return Err(RasterError::Dimensions {
             width_px,
             height_px,
@@ -187,31 +215,31 @@ pub fn rasterize_page_band_xy(
 /// band-sized renderer so peak memory stays proportional to the band rather
 /// than the whole page. Keeping the page and prevalidated dimensions avoids
 /// repeating caller-side setup while preserving byte-exact stitching.
-pub struct PageRasterizer {
-    page: PageOps,
+pub struct PageRasterizer<'a> {
+    page: &'a PageOps,
     width_px: u32,
     height_px: u32,
     dpi_x: f64,
     dpi_y: f64,
 }
 
-impl PageRasterizer {
+impl<'a> PageRasterizer<'a> {
     /// Prepare one page at the same DPI in both axes.
-    pub fn new(page: &PageOps, dpi: f64) -> Result<Self, RasterError> {
+    pub fn new(page: &'a PageOps, dpi: f64) -> Result<Self, RasterError> {
         Self::new_xy(page, dpi, dpi)
     }
 
     /// Prepare one page with independent horizontal and vertical DPI.
-    pub fn new_xy(page: &PageOps, dpi_x: f64, dpi_y: f64) -> Result<Self, RasterError> {
+    pub fn new_xy(page: &'a PageOps, dpi_x: f64, dpi_y: f64) -> Result<Self, RasterError> {
         let (width_px, height_px) = page_dimensions_xy_px(page, dpi_x, dpi_y)?;
-        if width_px > u32::from(u16::MAX) || height_px > u32::from(u16::MAX) {
+        if !dimensions_within_limit(width_px, height_px) {
             return Err(RasterError::Dimensions {
                 width_px,
                 height_px,
             });
         }
         Ok(Self {
-            page: page.clone(),
+            page,
             width_px,
             height_px,
             dpi_x,
@@ -231,7 +259,7 @@ impl PageRasterizer {
 
     /// Rasterize rows `y0_px..y1_px` of the page; `y1_px` is exclusive.
     pub fn rasterize_band(&mut self, y0_px: u32, y1_px: u32) -> Result<RasterImage, RasterError> {
-        rasterize_page_band_xy(&self.page, self.dpi_x, self.dpi_y, y0_px, y1_px)
+        rasterize_page_band_xy(self.page, self.dpi_x, self.dpi_y, y0_px, y1_px)
     }
 }
 
@@ -269,11 +297,13 @@ fn parse_hex_color(text: &str) -> Option<AlphaColor<Srgb>> {
     Some(color(r, g, b, 255))
 }
 
-fn paint_color(text: &str) -> Option<AlphaColor<Srgb>> {
+fn paint_color(text: &str) -> Result<Option<AlphaColor<Srgb>>, RasterError> {
     if text == "none" || text.is_empty() {
-        None
+        Ok(None)
     } else {
         parse_hex_color(text)
+            .map(Some)
+            .ok_or_else(|| RasterError::Paint("invalid paint colour".to_owned()))
     }
 }
 
@@ -293,7 +323,7 @@ fn draw_op(
     match op {
         Op::Rect(op) => draw_rect(context, base, scene_y0_px, page_height_px, op),
         Op::Path(op) => draw_path(context, base, scene_y0_px, page_height_px, op),
-        Op::Image(op) => draw_image(context, base, op),
+        Op::Image(op) => draw_image(context, base, scene_y0_px, op),
         Op::Text(op) => draw_text(
             context,
             resources,
@@ -315,12 +345,14 @@ fn draw_rect(
 ) -> Result<(), RasterError> {
     let transform = base * affine(&op.matrix);
     let rect = Rect::new(op.x, op.y, op.x + op.w, op.y + op.h);
-    if let Some(fill) = paint_color(&op.fill) {
+    let fill = paint_color(&op.fill)?;
+    let stroke = paint_color(&op.stroke)?;
+    if let Some(fill) = fill {
         context.set_paint(fill);
         fill_rect_exact(context, transform, &rect, scene_y0_px, page_height_px);
     }
     if op.stroke_width > 0.0
-        && let Some(stroke) = paint_color(&op.stroke)
+        && let Some(stroke) = stroke
     {
         context.set_paint(stroke);
         let style = Stroke::new(op.stroke_width);
@@ -344,9 +376,11 @@ fn draw_path(
     op: &crate::PathOp,
 ) -> Result<(), RasterError> {
     let path = BezPath::from_svg(&op.d)
-        .map_err(|error| RasterError::Paint(format!("path {}: {error}", op.d)))?;
+        .map_err(|error| RasterError::Paint(format!("invalid path syntax: {error}")))?;
     let transform = base * affine(&op.matrix);
-    if let Some(fill) = paint_color(&op.fill) {
+    let fill = paint_color(&op.fill)?;
+    let stroke = paint_color(&op.stroke)?;
+    if let Some(fill) = fill {
         context.set_paint(fill);
         context.set_fill_rule(if op.fill_rule == "evenodd" {
             Fill::EvenOdd
@@ -357,7 +391,7 @@ fn draw_path(
         context.set_fill_rule(Fill::NonZero);
     }
     if op.stroke_width > 0.0
-        && let Some(stroke) = paint_color(&op.stroke)
+        && let Some(stroke) = stroke
     {
         context.set_paint(stroke);
         let style = Stroke::new(op.stroke_width);
@@ -376,6 +410,7 @@ fn draw_path(
 fn draw_image(
     context: &mut RenderContext,
     base: Affine,
+    scene_y0_px: u32,
     op: &crate::ImageOp,
 ) -> Result<(), RasterError> {
     let Some((mime, bytes)) = decode_data_url(&op.href) else {
@@ -409,7 +444,10 @@ fn draw_image(
         sampler: ImageSampler::default(),
     };
 
-    set_op_transform(context, base, &op.matrix);
+    context.set_transform(quantized_scene_transform(
+        base * affine(&op.matrix),
+        scene_y0_px,
+    ));
     context.set_paint(brush);
     context.set_paint_transform(
         Affine::translate((op.x, op.y))
@@ -432,17 +470,29 @@ fn shifted_whole_transform(transform: Affine, scene_y0_px: u32) -> Affine {
     Affine::new([a, b, c, d, e, f + f64::from(scene_y0_px)])
 }
 
+fn quantized_scene_transform(transform: Affine, scene_y0_px: u32) -> Affine {
+    let [a, b, c, d, e, f] = shifted_whole_transform(transform, scene_y0_px).as_coeffs();
+    Affine::new([
+        a,
+        b,
+        c,
+        d,
+        f64::from(e as f32),
+        f64::from(f as f32) - f64::from(scene_y0_px),
+    ])
+}
+
 fn full_page_cull(width: u16, page_height_px: u32) -> RectU16 {
     RectU16::new(0, 0, width, page_height_px.min(u32::from(u16::MAX)) as u16)
 }
 
-fn quantized_fill_path(
+fn quantized_flattened_fill_path(
     context: &mut RenderContext,
     transform: Affine,
     path: &BezPath,
     scene_y0_px: u32,
     page_height_px: u32,
-) {
+) -> BezPath {
     let whole_transform = shifted_whole_transform(transform, scene_y0_px);
     let cull_bbox = full_page_cull(context.width(), page_height_px);
     let mut lines = Vec::new();
@@ -455,7 +505,18 @@ fn quantized_fill_path(
         &mut flatten_ctx,
         cull_bbox,
     );
-    let flattened = flattened_lines_path(&lines, scene_y0_px);
+    flattened_lines_path(&lines, scene_y0_px)
+}
+
+fn quantized_fill_path(
+    context: &mut RenderContext,
+    transform: Affine,
+    path: &BezPath,
+    scene_y0_px: u32,
+    page_height_px: u32,
+) {
+    let flattened =
+        quantized_flattened_fill_path(context, transform, path, scene_y0_px, page_height_px);
     context.set_transform(Affine::IDENTITY);
     context.fill_path(&flattened);
 }
@@ -536,7 +597,6 @@ fn flattened_lines_path(lines: &[vello_common::flatten::Line], scene_y0_px: u32)
         let start = lines[index].p0;
         path.move_to(local_point(start, scene_y0_px));
         let mut current = start;
-        let mut closed = false;
         while index < lines.len() {
             let line = lines[index];
             if line.p0 != current {
@@ -546,13 +606,9 @@ fn flattened_lines_path(lines: &[vello_common::flatten::Line], scene_y0_px: u32)
             index += 1;
             if line.p1 == start {
                 path.close_path();
-                closed = true;
                 break;
             }
             path.line_to(local_point(line.p1, scene_y0_px));
-        }
-        if !closed {
-            path.close_path();
         }
     }
     path
@@ -781,6 +837,7 @@ fn draw_text(
     page_height_px: u32,
     op: &crate::TextOp,
 ) -> Result<(), RasterError> {
+    let paint = paint_color(&op.colour)?;
     if op.text.is_empty() {
         return Ok(());
     }
@@ -817,9 +874,20 @@ fn draw_text(
             horizontal_box_left(op) + op.w,
             vertical_box_top(op) + op.h,
         );
-        context.push_clip_path(&clip.to_path(0.0));
+        let transform = base * affine(&op.matrix);
+        let quantized = quantized_flattened_fill_path(
+            context,
+            transform,
+            &clip.to_path(0.0),
+            scene_y0_px,
+            page_height_px,
+        );
+        let draw_transform = *context.transform();
+        context.set_transform(Affine::IDENTITY);
+        context.push_clip_path(&quantized);
+        context.set_transform(draw_transform);
     }
-    let Some(paint) = paint_color(&op.colour) else {
+    let Some(paint) = paint else {
         if clipped {
             context.pop_clip();
         }

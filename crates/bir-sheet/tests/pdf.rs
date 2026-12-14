@@ -491,6 +491,81 @@ fn zero_width_stroke_is_not_a_pdf_hairline() {
     );
 }
 
+fn one_op_pdf(value: serde_json::Value) -> Result<Vec<u8>, PdfError> {
+    let op: Op = serde_json::from_value(value).expect("op");
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op],
+    };
+    write_pdf(&[page], &mut Fonts::default())
+}
+
+#[test]
+fn malformed_colours_are_pdf_errors_even_without_paint() {
+    for (kind, field) in [
+        ("rect", "fill"),
+        ("rect", "stroke"),
+        ("path", "fill"),
+        ("text", "colour"),
+    ] {
+        let mut value = if kind == "rect" {
+            json!({
+                "type": "rect", "x": 20.0, "y": 20.0, "w": 40.0, "h": 20.0,
+                "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
+                "matrix": IDENTITY_MATRIX,
+            })
+        } else if kind == "path" {
+            json!({
+                "type": "path", "d": "M 0 0 L 10 10", "fill": "#000000",
+                "stroke": "none", "stroke_width": 0.0, "fill_rule": "nonzero",
+                "matrix": IDENTITY_MATRIX,
+            })
+        } else {
+            json!({
+                "type": "text", "face": "Arimo", "size": 10.0, "weight": 400,
+                "italic": false, "x": 20.0, "box_x": 20.0, "box_y": 40.0,
+                "anchor_y": 50.0, "anchor": "baseline", "pivot": [0.0, 0.0],
+                "w": 200.0, "h": 20.0, "align": "left", "matrix": IDENTITY_MATRIX,
+                "spacing": {"letter": 0.0, "word": 0.0}, "line_height": 12.0,
+                "wrap": false, "clip": false, "colour": "#000000", "text": "SAMPLE",
+            })
+        };
+        value[field] = json!("not-a-colour");
+        let error = one_op_pdf(value).expect_err("malformed colour");
+        assert!(
+            matches!(error, PdfError::InvalidColour),
+            "{kind}.{field}: {error}"
+        );
+    }
+
+    let mut zero_width = json!({
+        "type": "rect", "x": 20.0, "y": 20.0, "w": 40.0, "h": 20.0,
+        "fill": "none", "stroke": "not-a-colour", "stroke_width": 0.0,
+        "matrix": IDENTITY_MATRIX,
+    });
+    let error = one_op_pdf(zero_width.clone()).expect_err("invalid zero-width stroke colour");
+    assert!(matches!(error, PdfError::InvalidColour));
+    zero_width["stroke"] = json!("#0000");
+    let error = one_op_pdf(zero_width).expect_err("alpha hex is invalid");
+    assert!(matches!(error, PdfError::InvalidColour));
+}
+
+#[test]
+fn unusable_pdf_images_are_errors() {
+    for href in [
+        "https://example.invalid/image.png",
+        "data:image/gif;base64,AAAA",
+        "data:image/png;base64,AAAA",
+    ] {
+        let error = one_op_pdf(json!({
+            "type": "image", "href": href, "x": 20.0, "y": 20.0, "w": 10.0, "h": 10.0,
+            "matrix": IDENTITY_MATRIX,
+        }))
+        .expect_err("unusable image");
+        assert!(matches!(error, PdfError::Image(_)), "{href}: {error}");
+    }
+}
+
 #[test]
 fn every_representative_filled_value_is_extractable_text() {
     let values = [

@@ -1337,3 +1337,32 @@ fn malformed_paint_colours_are_rejected_at_validation() {
     SheetData::from_json(&sheet.to_json().expect("serialize shorthand colour"))
         .expect("#RGB shorthand is valid hexadecimal CSS");
 }
+
+#[test]
+fn font_weights_are_limited_to_the_vendored_variable_axis() {
+    for weight in [0, 1, 399, 701, 1000] {
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].captions[0].weight = weight;
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("400..=700"),
+            "caption weight {weight} should be rejected: {error}"
+        );
+
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].cells[0].inputs[0].style.weight = weight;
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("400..=700"),
+            "input weight {weight} should be rejected: {error}"
+        );
+    }
+
+    for weight in [400, 500, 700] {
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].captions[0].weight = weight;
+        sheet.papers[0].pages[0].cells[0].inputs[0].style.weight = weight;
+        SheetData::from_json(&sheet.to_json().expect("serialize weight"))
+            .expect("weight inside the vendored axis is valid");
+    }
+}

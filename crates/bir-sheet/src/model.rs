@@ -145,8 +145,8 @@ fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>)
     if !positive(text.size) {
         errors.push(format!("{path}: text size must be positive"));
     }
-    if !(1..=1000).contains(&text.weight) {
-        errors.push(format!("{path}: weight must be in 1..=1000"));
+    if !(400..=700).contains(&text.weight) {
+        errors.push(format!("{path}: weight must be in 400..=700"));
     }
     if !finite(text.x)
         || !finite(text.y)
@@ -234,8 +234,8 @@ fn validate_input(
         errors.push(format!("{path}: input style size must be positive"));
     }
     validate_paint_colour(&input.style.colour, path, "style.colour", errors);
-    if !(1..=1000).contains(&input.style.weight) {
-        errors.push(format!("{path}: input style weight must be in 1..=1000"));
+    if !(400..=700).contains(&input.style.weight) {
+        errors.push(format!("{path}: input style weight must be in 400..=700"));
     }
     if !finite(input.style.line_height) || !finite(input.style.letter_spacing) {
         errors.push(format!("{path}: input style geometry must be finite"));
