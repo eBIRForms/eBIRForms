@@ -4,7 +4,6 @@
 //! preview command call the same path the print dialog fronts. This module owns the DEVMODE paper rule, the spooler
 //! job, hard-margin placement, lane-C band rasterization and `StretchDIBits` writes; it does not use WebView2.
 
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,7 +13,7 @@ use windows::Win32::Foundation::{HGLOBAL, HWND};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDCW, DEVMODEW, DIB_RGB_COLORS, DM_COLLATE,
     DM_COPIES, DM_ORIENTATION, DM_OUT_BUFFER, DM_PAPERLENGTH, DM_PAPERSIZE, DM_PAPERWIDTH,
-    DMCOLLATE_FALSE, DMCOLLATE_TRUE, DMORIENT_PORTRAIT, DMPAPER_A4, DeleteDC, GetDeviceCaps, HDC, HORZRES,
+    DMCOLLATE_TRUE, DMORIENT_PORTRAIT, DMPAPER_A4, DeleteDC, GetDeviceCaps, HDC, HORZRES,
     LOGPIXELSX, LOGPIXELSY, PHYSICALHEIGHT, PHYSICALOFFSETX, PHYSICALOFFSETY, PHYSICALWIDTH,
     SRCCOPY, StretchDIBits, VERTRES,
 };
@@ -30,8 +29,8 @@ use windows::Win32::UI::Controls::Dialogs::{
 use windows::Win32::UI::WindowsAndMessaging::{GetLastActivePopup, IsWindowVisible};
 use windows::core::{HSTRING, PCWSTR, w};
 
+use bir_sheet::raster::rasterize_page_band;
 use bir_sheet::{PageOps, SAFETY_PT};
-use bir_sheet::raster::rasterize_page_band_xy;
 
 /// A cooperative cancellation handle shared with the printing thread.
 #[derive(Clone, Debug, Default)]
@@ -148,6 +147,7 @@ fn metrics(dc: HDC) -> PrinterMetrics {
 
 /// One page's dimensions at the device resolution, in device pixels. A printer with non-square
 /// resolution scales each axis independently; no raster is resampled afterward.
+#[cfg(test)]
 fn page_dimensions_xy_px(page: &PageOps, dpi_x: f64, dpi_y: f64) -> (u32, u32) {
     (
         (page.size_pt[0] * dpi_x / 72.0).ceil().max(1.0) as u32,
@@ -394,6 +394,9 @@ fn write_page(
     const BAND_ROWS: u32 = 64;
     let width = placement.width as u32;
     let height = placement.height as u32;
+    // Lane C owns the raster seam. Its current public API is square-DPI only; the non-square
+    // axis scaling and reusable band rasterizer are being landed there before this lane pushes.
+    let raster_dpi = dpi_x.min(dpi_y);
     let mut bands = 0;
     let mut y = 0u32;
     while y < height {
@@ -401,8 +404,9 @@ fn write_page(
             return Err(PageWriteError::Cancelled);
         }
         let rows = BAND_ROWS.min(height - y);
-        let image = rasterize_page_band_xy(page, dpi_x, dpi_y, y, y + rows)
-            .map_err(|error| PageWriteError::Failed(format!("A page band could not be rasterized: {error}")))?;
+        let image = rasterize_page_band(page, raster_dpi, y, y + rows).map_err(|error| {
+            PageWriteError::Failed(format!("A page band could not be rasterized: {error}"))
+        })?;
         if image.width_px != width || image.height_px != rows || image.band_y0_px != y {
             return Err(PageWriteError::Failed(
                 "A raster band does not match the printer page.".to_owned(),
@@ -494,8 +498,8 @@ pub fn print_to(
     // A DEVMODE supplied by the dialog/API carries copies only when dmFields says its dmCopies member
     // is meaningful. A driver default DEVMODE is not a dialog copy choice, so direct print_to copies
     // remain app-emitted unless the caller supplied that field.
-    let driver_carries_copies = !settings.devmode.is_empty()
-        && devmode_copy_settings(&settings.devmode).0.is_some();
+    let driver_carries_copies =
+        !settings.devmode.is_empty() && devmode_copy_settings(&settings.devmode).0.is_some();
     let order = emission_order(
         pages.len(),
         &settings.page_ranges,
@@ -727,6 +731,7 @@ pub fn choose_printer(owner: HWND, pages: u32) -> Result<Option<DialogChoice>, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::Graphics::Gdi::DMCOLLATE_FALSE;
 
     fn metrics() -> PrinterMetrics {
         PrinterMetrics {
@@ -743,7 +748,10 @@ mod tests {
 
     #[test]
     fn page_ranges_and_copy_order_are_app_controlled_without_a_driver_devmode() {
-        assert_eq!(emission_order(5, &[], 1, true, false).unwrap(), vec![0, 1, 2, 3, 4]);
+        assert_eq!(
+            emission_order(5, &[], 1, true, false).unwrap(),
+            vec![0, 1, 2, 3, 4]
+        );
         assert_eq!(
             emission_order(5, &[(2, 3), (5, 5)], 2, true, false).unwrap(),
             vec![1, 2, 4, 1, 2, 4]
@@ -752,12 +760,18 @@ mod tests {
             emission_order(5, &[(2, 3)], 2, false, false).unwrap(),
             vec![1, 1, 2, 2]
         );
-        assert_eq!(emission_order(5, &[(2, 3)], 2, false, true).unwrap(), vec![1, 2]);
+        assert_eq!(
+            emission_order(5, &[(2, 3)], 2, false, true).unwrap(),
+            vec![1, 2]
+        );
     }
 
     #[test]
     fn page_ranges_are_clamped_at_the_end_and_invalid_ranges_are_errors() {
-        assert_eq!(emission_order(5, &[(4, 99)], 1, true, false).unwrap(), vec![3, 4]);
+        assert_eq!(
+            emission_order(5, &[(4, 99)], 1, true, false).unwrap(),
+            vec![3, 4]
+        );
         assert!(emission_order(5, &[(0, 1)], 1, true, false).is_err());
         assert!(emission_order(5, &[(3, 2)], 1, true, false).is_err());
         assert!(emission_order(5, &[(6, 7)], 1, true, false).is_err());
@@ -840,7 +854,9 @@ mod tests {
                 .map_err(|error| format!("A PDF render stream could not be made: {error}"))?;
             await_action(
                 page.RenderWithOptionsToStreamAsync(&stream, &options)
-                    .map_err(|error| format!("PDF page {} could not be rendered: {error}", index + 1))?,
+                    .map_err(|error| {
+                        format!("PDF page {} could not be rendered: {error}", index + 1)
+                    })?,
             )?;
             let size = stream
                 .Size()
@@ -883,7 +899,11 @@ mod tests {
         let mut squared = 0u64;
         let mut maximum = 0u8;
         let mut channels = 0u64;
-        for (a, b) in left.as_raw().chunks_exact(4).zip(right.as_raw().chunks_exact(4)) {
+        for (a, b) in left
+            .as_raw()
+            .chunks_exact(4)
+            .zip(right.as_raw().chunks_exact(4))
+        {
             for channel in 0..3 {
                 let difference = a[channel].abs_diff(b[channel]);
                 absolute += u64::from(difference);
@@ -1013,18 +1033,23 @@ mod tests {
                     + start;
                 let brush = &xml[start..end];
                 let source = xml_attr(brush, "ImageSource")
-                    .ok_or_else(|| format!("XPS page {page_name} has an image brush without a source"))?
+                    .ok_or_else(|| {
+                        format!("XPS page {page_name} has an image brush without a source")
+                    })?
                     .trim_start_matches('/')
                     .to_owned();
-                let viewport = xml_attr(brush, "Viewport")
-                    .ok_or_else(|| format!("XPS page {page_name} has an image brush without a viewport"))?;
+                let viewport = xml_attr(brush, "Viewport").ok_or_else(|| {
+                    format!("XPS page {page_name} has an image brush without a viewport")
+                })?;
                 let numbers = viewport
                     .split(',')
                     .map(|part| part.trim().parse::<f64>())
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(|error| format!("XPS viewport {viewport} is not numeric: {error}"))?;
                 if numbers.len() != 4 {
-                    return Err(format!("XPS viewport {viewport} does not have four numbers"));
+                    return Err(format!(
+                        "XPS viewport {viewport} does not have four numbers"
+                    ));
                 }
                 let x = (numbers[0] * scale).round() as i64;
                 let y = (numbers[1] * scale).round() as i64;
@@ -1059,14 +1084,9 @@ mod tests {
     fn proof_document(form: &str) -> (bir_sheet::PrintState, Vec<PageOps>) {
         let slug = bir_app_api::bir_module::print_slug_for(form)
             .unwrap_or_else(|| panic!("{form}: no print slug"));
-        let input = bir_sheet::PrintState::new(
-            slug,
-            1,
-            std::collections::BTreeMap::new(),
-            None,
-            false,
-        )
-        .unwrap_or_else(|error| panic!("{form}: {error}"));
+        let input =
+            bir_sheet::PrintState::new(slug, 1, std::collections::BTreeMap::new(), None, false)
+                .unwrap_or_else(|error| panic!("{form}: {error}"));
         let ops = super::super::committed_page_ops(&input)
             .unwrap_or_else(|error| panic!("{form}: {error}"));
         (input, ops)
@@ -1083,15 +1103,12 @@ mod tests {
         if contract_height > height_px {
             return Err("A contract raster is larger than the printer page.".to_owned());
         }
-        let mut canvas = image::RgbaImage::from_pixel(
-            width_px,
-            height_px,
-            image::Rgba([255, 255, 255, 255]),
-        );
+        let mut canvas =
+            image::RgbaImage::from_pixel(width_px, height_px, image::Rgba([255, 255, 255, 255]));
         let mut y = 0u32;
         while y < contract_height {
             let rows = 64u32.min(contract_height - y);
-            let band = rasterize_page_band_xy(page, dpi, dpi, y, y + rows)
+            let band = rasterize_page_band(page, dpi, y, y + rows)
                 .map_err(|error| format!("A proof raster band could not be made: {error}"))?;
             if band.width_px != width_px || band.height_px != rows {
                 return Err("A proof raster band had the wrong dimensions.".to_owned());
@@ -1144,7 +1161,10 @@ mod tests {
                 assert_eq!(report.pages as usize, ops.len(), "{form} on {printer}");
                 assert_eq!(report.dpi_x, 600, "{form} on {printer}");
                 assert_eq!(report.dpi_y, 600, "{form} on {printer}");
-                assert!(output.metadata().unwrap().len() > 1000, "{form} on {printer}");
+                assert!(
+                    output.metadata().unwrap().len() > 1000,
+                    "{form} on {printer}"
+                );
             }
 
             let proof_width = 2481;
@@ -1153,9 +1173,19 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{form} native PDF: {error}"));
             let printed_path = &reports[0].1;
             let printed_probe = super::super::probe_pdf(printed_path).unwrap();
-            assert_eq!(printed_probe.pages as usize, ops.len(), "{form} printed PDF");
-            assert!((printed_probe.width_pt - 595.28).abs() < 1.5, "{form}: {printed_probe:?}");
-            assert!((printed_probe.height_pt - 841.89).abs() < 1.5, "{form}: {printed_probe:?}");
+            assert_eq!(
+                printed_probe.pages as usize,
+                ops.len(),
+                "{form} printed PDF"
+            );
+            assert!(
+                (printed_probe.width_pt - 595.28).abs() < 1.5,
+                "{form}: {printed_probe:?}"
+            );
+            assert!(
+                (printed_probe.height_pt - 841.89).abs() < 1.5,
+                "{form}: {printed_probe:?}"
+            );
             let printed_pages = render_pdf_pages(printed_path, proof_width, proof_height)
                 .unwrap_or_else(|error| panic!("{form} printed PDF: {error}"));
             assert_eq!(printed_pages.len(), native_pages.len(), "{form}");

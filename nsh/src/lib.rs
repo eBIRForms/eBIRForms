@@ -37,8 +37,6 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
-#[cfg(any(windows, target_os = "linux"))]
-mod sheets;
 
 use nsh_core::JsonValue;
 use nsh_core::prelude::*;

@@ -1,37 +1,18 @@
-//! Print preview, the desktop glue (track D3).
+//! Print preview and platform print glue.
 //!
-//! NSH has no print API, so this file is ours. What the host functions ask (`print_preview_request`,
-//! `print_preview_has_live`, `print_preview_live_update`: see `hooks.rs`, which only delegates here) and what the
-//! preview window (TSX, `screens/print/`) needs are answered in four parts:
+//! The host hands this module a structured [`PrintState`]: the form slug, the exact print-writer map,
+//! and the receipt/test-send facts. No filled HTML, script, sheet file, or raw field map crosses the preview
+//! transport. `PrintEvent` carries only the privacy-safe render key and revision; the window asks
+//! `Print.sheetOps` for committed `PageOps` and draws them itself.
 //!
-//! 1. **The document.** The filled sheet arrives as static HTML (bir-app-api's `print_sheet` + `static_html`: one A4
-//!    paper per form page, script-free). It is copied into a folder of its own, one per form code, because the
-//!    macOS web view may read a file URL's own folder and nothing above it. Edits arrive as a producer; each
-//!    answer rewrites the file (atomically) and tells the window what changed.
-//! 2. **The live update.** The window is told by a script it runs in its page: the text of every field box, by
-//!    position, when the sheet has the same shape as the one shown, else the whole body. The page is never
-//!    reloaded, so the scroll position stays. A host function is a synchronous call of the engine (no task, no
-//!    reactive runtime), so the fill runs inside it and the events are posted to the TSX listener.
-//! 3. **The PDF.** macOS: a hidden WKWebView loads the same HTML and `createPDF` captures each `.sheet` as one A4
-//!    page; bir-print normalizes the pages and merges them (the reference app's way, see `internal/DECISIONS.md`
-//!    D24). Windows: the canvas sheet is translated to `PageOps` and written directly by `bir-sheet`'s krilla PDF
-//!    painter, one A4 page per sheet, which is checked. Save as PDF uses the host save panel.
-//! 4. **Print.** macOS: the system print panel for that PDF (PDFKit's print operation), A4, no scaling, as a sheet of
-//!    the key window, so the file has the pages the printer gets. Windows: the system print dialog (printer, copies,
-//!    pages, sides, colour), then the same `PageOps` are rasterized in bands onto the printer device context.
+//! Windows output is native: Save as PDF lays out the committed sheet and writes it through bir-sheet's krilla
+//! painter, while Print shows the system print dialog and rasterizes the same `PageOps` in bands onto the printer
+//! device context. macOS, iOS and Linux are transitional platform lanes: they reconstruct the old HTML document with
+//! `legacy_html_for` only inside their cfg-gated web-engine implementations until those lanes replace it.
 //!
-//! **What the window shows.** macOS: the sheet's page in a web view, which the live update patches by script. Windows
-//! and Linux: one picture per sheet, drawn on the CPU by Blitz and vello_cpu (`sheets.rs`), asked again at every
-//! revision. No web view and no GPU are involved there. On Windows the PDF and the printout come from the same native
-//! sheet operations rather than a browser engine.
-//!
-//! **The page rule** (kept from the old shell): paper is always A4, 595.28 x 841.89 pt, zero margins. A sheet
-//! whose own `@page` size is another (the frozen BIR forms are Folio, 612 x 936 pt) is scaled by
-//! min((595.28 - 20) / w, (841.89 - 20) / h, 1) with 10 pt of safety above it: down to fit, never up. One printed
-//! page per form page (`.sheet`).
-//!
-//! Linux: WebKitGTK's print operation makes the PDF (GTK's "Print to File" printer, the same page rule, checked as
-//! Windows' is) and prints after GTK's print dialog. Other systems answer "not available" honestly.
+//! The printed-page rule is unchanged from the WebView2 path being replaced: paper is A4 portrait, 595.28 x 841.89
+//! pt, with zero margins. A form page whose committed size is larger (the frozen BIR forms are Folio, 612 x 936 pt)
+//! is scaled down to fit, never up. One printed page is one committed sheet page.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -105,7 +86,7 @@ fn native_shown(request_id: &str) -> bool {
 pub enum PrintEventKind {
     /// A preview was asked for: open its window, or focus the one that is open (the title may have changed).
     Open,
-    /// The open preview has a newer document: run the event's script in its page.
+    /// The open preview has a newer structured input revision.
     Update,
     /// This device cannot open a preview window: say the event's message.
     Unavailable,
@@ -125,14 +106,14 @@ pub struct PrintEvent {
     /// The privacy-safe key of the structured print input (`print-state-v1:<hash>`),
     /// never filled HTML, script, or a file URL.
     pub render_key: String,
-    /// How many documents this preview has shown; grows with every change.
+    /// The structured input revision this event carries.
     pub revision: u32,
     /// How many printed pages the document has.
     pub pages: u32,
     /// The paper it prints on ("A4").
     pub paper: String,
     /// The paper's width in points (595.28 for A4): every sheet of the page is that wide, so the
-    /// window works out from it the zoom that Fit width gives a web view's page.
+    /// window works out from it the zoom that Fit width gives the sheet canvas.
     pub paper_width: f64,
     /// The size the form page itself is laid out in ("Folio"), before it is scaled onto the paper.
     pub sheet: String,
@@ -179,6 +160,7 @@ pub(crate) struct PageInfo {
 }
 
 /// The size an `@page { size: Wpt Hpt }` rule gives, the first one in `css`.
+#[cfg(target_os = "linux")]
 fn page_size_in(css: &str) -> Option<(f32, f32)> {
     let rest = &css[css.find("@page")?..];
     let rest = &rest[rest.find("size:")? + 5..];
@@ -209,6 +191,7 @@ fn size_name(width: f32, height: f32) -> &'static str {
 /// sheet's own `@page` is the first rule of the page, the paper is the rule `print_sheet::prepare_html` added
 /// (`<style id="preview-paper">`), whose `.sheet>.page` rule holds the scale — `transform:scale` on
 /// WebKit hosts, `zoom` on Chromium ones. A document with no such style prints on A4 at scale 1.
+#[cfg(target_os = "linux")]
 pub(crate) fn page_info(html: &str) -> PageInfo {
     let marker = html.find("id=\"preview-paper\"");
     let (head, paper_css) = match marker {
@@ -399,13 +382,6 @@ fn print_work_dir() -> PathBuf {
 
 /// What the OS print queue may call the job: the form number only, never the
 /// window title (which may name its own user).
-#[cfg(any(
-    target_os = "android",
-    target_os = "ios",
-    target_os = "linux",
-    target_os = "macos",
-    test
-))]
 fn print_job_name(form: &str) -> String {
     sanitize(form)
 }
@@ -892,6 +868,7 @@ fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
     snapshot_with_request(key).map(|(input, title, dir, form, _)| (input, title, dir, form))
 }
 
+#[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]
 fn legacy_html_for(input: &PrintState) -> Result<String, String> {
     bir_app_api::bir_module::html_document_for_print_state(input)
 }
@@ -964,28 +941,6 @@ pub(crate) fn assemble_pdf(pages: &[Vec<u8>]) -> Result<Vec<u8>, String> {
     merge_single_page_pdfs(&normalized).map_err(|error| error.to_string())
 }
 
-/// One sheet of a preview as a picture. The raster fallback that produces these is transitional;
-/// the structured preview transport is `SheetOpsDocument`.
-#[derive(Clone, PartialEq, JsObject)]
-pub struct SheetImage {
-    /// The picture: a PNG in a `data:` URI.
-    pub src: String,
-    /// Its width at 100%, in points of the window (CSS pixels of the sheet).
-    pub width: f64,
-    /// Its height at 100%.
-    pub height: f64,
-}
-
-impl std::fmt::Debug for SheetImage {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SheetImage")
-            .field("src", &format_args!("<{} bytes redacted>", self.src.len()))
-            .field("width", &self.width)
-            .field("height", &self.height)
-            .finish()
-    }
-}
-
 #[cfg(all(windows, target_env = "msvc"))]
 pub(crate) mod windows;
 
@@ -1037,7 +992,7 @@ pub struct SheetOpsPage {
 
 /// One drawing operation. `kind` is `rect`, `path`, `image` or `text`; fields of the other kinds
 /// are empty or zero. Keeping one flat object preserves the operation order without a JS enum.
-#[derive(Debug, Clone, PartialEq, JsObject)]
+#[derive(Clone, PartialEq, JsObject)]
 pub struct SheetOp {
     /// `rect`, `path`, `image` or `text`.
     pub kind: String,
@@ -1081,6 +1036,41 @@ pub struct SheetOp {
     /// CSS colour (`#000000`).
     pub colour: String,
     pub text: String,
+}
+
+impl std::fmt::Debug for SheetOp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SheetOp")
+            .field("kind", &self.kind)
+            .field("x", &self.x)
+            .field("y", &self.y)
+            .field("w", &self.w)
+            .field("h", &self.h)
+            .field("fill", &self.fill)
+            .field("stroke", &self.stroke)
+            .field("stroke_width", &self.stroke_width)
+            .field("fill_rule", &self.fill_rule)
+            .field("href", &format_args!("<{} bytes redacted>", self.href.len()))
+            .field("path", &format_args!("<{} bytes>", self.path.len()))
+            .field("matrix", &self.matrix)
+            .field("face", &self.face)
+            .field("size", &self.size)
+            .field("weight", &self.weight)
+            .field("italic", &self.italic)
+            .field("box_x", &self.box_x)
+            .field("box_y", &self.box_y)
+            .field("anchor_y", &self.anchor_y)
+            .field("anchor", &self.anchor)
+            .field("align", &self.align)
+            .field("letter_spacing", &self.letter_spacing)
+            .field("word_spacing", &self.word_spacing)
+            .field("line_height", &self.line_height)
+            .field("wrap", &self.wrap)
+            .field("clip", &self.clip)
+            .field("colour", &self.colour)
+            .field("text", &format_args!("<{} bytes redacted>", self.text.len()))
+            .finish()
+    }
 }
 
 impl Default for SheetOp {
@@ -2821,7 +2811,7 @@ fn watch_preview_liveness(
 #[cfg(all(windows, target_env = "msvc"))]
 fn native_windows_print(
     form: &str,
-    title: &str,
+    _title: &str,
     input: &PrintState,
     owner: isize,
     cancel: windows::PrintCancel,
@@ -2857,11 +2847,7 @@ fn native_windows_print(
             return Ok(PrintEnd::Cancelled);
         }
         let mut settings = choice.settings;
-        settings.job_name = if title.trim().is_empty() {
-            format!("BIR Form {form}")
-        } else {
-            title.to_owned()
-        };
+        settings.job_name = print_job_name(form);
         settings.cancel = cancel.clone();
         let done = Arc::new(AtomicBool::new(false));
         let watcher = watch_preview_liveness(request.clone(), cancel.clone(), Arc::clone(&done));
@@ -2895,7 +2881,14 @@ async fn print_now(key: String, anchor: Option<NodeRef>) -> Result<PrintEnd, Str
         if !request.is_live() {
             return Ok(PrintEnd::Cancelled);
         }
-        let owner = dialog_owner(&key, anchor).await?;
+        let owner = match dialog_owner(&key, anchor).await {
+            Ok(owner) => owner,
+            Err(error) if !request.is_live() => {
+                tracing::info!(%error, "Print cancelled because the preview closed before the dialog");
+                return Ok(PrintEnd::Cancelled);
+            }
+            Err(error) => return Err(error),
+        };
         if !request.is_live() {
             return Ok(PrintEnd::Cancelled);
         }
@@ -2991,8 +2984,6 @@ fn logged<T>(what: &str, result: Result<T, String>) -> Result<T, String> {
 
 fn forget(key: &str) {
     STATE.with(|state| state.borrow_mut().close(key));
-    #[cfg(any(windows, target_os = "linux"))]
-    crate::sheets::forget(key);
 }
 
 /// The app quits: every preview of this engine thread is forgotten and its folder (`ebirforms-print-<pid>`) deleted. The door's
@@ -3000,8 +2991,6 @@ fn forget(key: &str) {
 pub(crate) fn remove_all() {
     #[cfg(target_os = "android")]
     crate::print_android::invalidate();
-    #[cfg(any(windows, target_os = "linux"))]
-    crate::sheets::forget_all();
     let _ = STATE.try_with(|state| state.borrow_mut().close_all());
 }
 
@@ -3033,6 +3022,15 @@ mod tests {
         assert!(!debug.contains("draft-secret"), "{debug}");
         assert!(!debug.contains("request-secret"), "{debug}");
         assert!(!debug.contains("abc123"), "{debug}");
+
+        let mut operation = SheetOp::default();
+        operation.kind = "text".to_owned();
+        operation.text = "123-456-789".to_owned();
+        operation.href = "data:image/png;base64,taxpayer".to_owned();
+        let shown = format!("{operation:?}");
+        assert!(!shown.contains("123-456-789"), "{shown}");
+        assert!(!shown.contains("taxpayer"), "{shown}");
+        assert!(shown.contains("bytes redacted"), "{shown}");
     }
 
     #[test]
@@ -3064,6 +3062,21 @@ mod tests {
         assert!(!cancel.cancelled());
         request.revoke();
         assert!(cancel_if_preview_dead(&request, &cancel));
+        assert!(cancel.cancelled());
+    }
+
+    #[cfg(all(windows, target_env = "msvc"))]
+    #[test]
+    fn the_liveness_watcher_cancels_a_job_when_the_preview_dies() {
+        let request = PreviewRequest {
+            id: "test".to_owned(),
+            live: Arc::new(AtomicBool::new(true)),
+        };
+        let cancel = windows::PrintCancel::default();
+        let done = Arc::new(AtomicBool::new(false));
+        let watcher = watch_preview_liveness(request.clone(), cancel.clone(), done);
+        request.revoke();
+        watcher.join().expect("liveness watcher");
         assert!(cancel.cancelled());
     }
 }

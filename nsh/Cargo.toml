@@ -52,22 +52,6 @@ jni = "0.21"
 # constructor it self-installs with; same rev as the other platform crates.
 nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
 
-# The database guard on Windows: the account's profile folder from its token (GetUserProfileDirectoryW), never
-# USERPROFILE, and a file or folder known by volume and file index (GetFileInformationByHandle). The version the lock
-# already holds.
-# The print preview's sheets as pictures (src/sheets.rs): Blitz lays the static sheet HTML out and vello_cpu paints it
-# on the CPU, so the preview needs no web view and no GPU. The versions the retired app used.
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-blitz-dom = "=0.3.0-beta.3"
-blitz-html = "=0.3.0-beta.3"
-blitz-paint = "=0.3.0-beta.3"
-blitz-traits = "=0.3.0-beta.3"
-anyrender = "0.14"
-anyrender_vello_cpu = { version = "0.18", features = ["multithreading"] }
-peniko = "0.6"
-base64 = "0.22"
-png = "0.17"
-
 # Print and Save as PDF on Linux (src/print.rs): WebKitGTK's print operation on GTK's main thread, the GTK and WebKit
 # nsh's Linux backend links (the versions of nsh's workspace, so one copy of each is built).
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -79,6 +63,9 @@ webkit6 = "0.6"
 # resolve twice.
 nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
 
+# The database guard on Windows: the account's profile folder from its token (GetUserProfileDirectoryW), never
+# USERPROFILE, and a file or folder known by volume and file index (GetFileInformationByHandle). The version the lock
+# already holds.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Shell"] }
 windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Security_Credentials_UI", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_System_WinRT", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
