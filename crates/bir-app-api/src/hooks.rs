@@ -117,7 +117,9 @@ pub trait Hooks: Send + Sync + 'static {
         key: String,
         _form_code: &str,
     ) {
-        DEFAULT_LIVE_KEYS.with(|keys| keys.borrow_mut().insert(key));
+        DEFAULT_LIVE_KEYS.with(|keys| keys.borrow_mut().insert(key.clone()));
+        #[cfg(test)]
+        DEFAULT_PRINT_STATES.with(|states| states.borrow_mut().insert(key, _state));
     }
     /// Whether a preview for `key` is open and follows edits.
     fn print_preview_has_live(&self, key: &str) -> bool {
@@ -131,12 +133,29 @@ pub trait Hooks: Send + Sync + 'static {
         _started: Instant,
     ) {
         #[cfg(test)]
-        DEFAULT_LIVE_UPDATES.with(|updates| updates.borrow_mut().push(_key.to_owned()));
+        {
+            DEFAULT_PRINT_STATES.with(|states| states.borrow_mut().insert(_key.to_owned(), _state));
+            DEFAULT_LIVE_UPDATES.with(|updates| updates.borrow_mut().push(_key.to_owned()));
+        }
     }
 
     /// The newest revision `key`'s preview host has shown, or 0 when it has none.
-    fn print_preview_revision(&self, _key: &str) -> u32 {
-        0
+    fn print_preview_revision(&self, key: &str) -> u32 {
+        #[cfg(test)]
+        {
+            DEFAULT_PRINT_STATES.with(|states| {
+                states
+                    .borrow()
+                    .get(key)
+                    .map(|state| state.revision())
+                    .unwrap_or(0)
+            })
+        }
+        #[cfg(not(test))]
+        {
+            let _ = key;
+            0
+        }
     }
 
     /// Run the page's Validate on `draft` and queue it (the agent's send).
@@ -223,6 +242,10 @@ thread_local! {
     /// requested without a UI still counts as open, as it did in the old
     /// host's tests.
     static DEFAULT_LIVE_KEYS: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) };
+    /// The newest structured input the default stand-in holds for each key.
+    #[cfg(test)]
+    static DEFAULT_PRINT_STATES: RefCell<std::collections::BTreeMap<String, bir_sheet::PrintState>> =
+        const { RefCell::new(std::collections::BTreeMap::new()) };
     /// The keys the default stand-in was handed as live updates, newest last.
     #[cfg(test)]
     static DEFAULT_LIVE_UPDATES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -252,4 +275,10 @@ pub fn hooks() -> &'static dyn Hooks {
         Some(hooks) => hooks.as_ref(),
         None => &NoHooks,
     }
+}
+
+/// The newest structured print input the default stand-in holds for `key` (tests only).
+#[cfg(test)]
+pub(crate) fn default_print_preview_state(key: &str) -> Option<bir_sheet::PrintState> {
+    DEFAULT_PRINT_STATES.with(|states| states.borrow().get(key).cloned())
 }
