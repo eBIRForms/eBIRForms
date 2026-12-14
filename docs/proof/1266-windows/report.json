@@ -1,10 +1,10 @@
 {
  "suite": "a7-copy-state",
  "target": "windows",
- "started": "20261214-020005",
- "out": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-020005",
+ "started": "20261214-081602",
+ "out": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-081602",
  "cli_version": "0.5.0",
- "app_commit": "8983b6fa",
+ "app_commit": "0f1aef9b",
  "platform": "desktop",
  "os": "windows",
  "features": [
@@ -27,62 +27,62 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-020005-5303582f",
- "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-020005-5303582f\\rooms\\160262defce6b606294ef0dfbf3b33ad\\bir_data.db",
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-081602-f71b2987",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-081602-f71b2987\\rooms\\a86e0a2af7ccbf8a033ece50481a1bc2\\bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock",
    "status": "pass",
-   "ms": 5101,
+   "ms": 5007,
    "note": null,
    "file": "agent-recipes\\e2e\\a1-sign-in-mock.wants"
   },
   {
    "name": "finish-setup",
    "status": "pass",
-   "ms": 747,
+   "ms": 728,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-finish-setup.wants"
   },
   {
    "name": "copy-off",
    "status": "pass",
-   "ms": 2935,
+   "ms": 2747,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-copy-off-desktop.json"
   },
   {
    "name": "copy-setting-on",
    "status": "pass",
-   "ms": 23,
+   "ms": 21,
    "note": null,
    "file": null
   },
   {
    "name": "copy-on",
    "status": "pass",
-   "ms": 3876,
+   "ms": 4646,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-copy-on-windows.json"
   },
   {
    "name": "copy-setting-waiting",
    "status": "pass",
-   "ms": 23,
+   "ms": 18,
    "note": null,
    "file": null
   },
   {
    "name": "copy-waiting",
    "status": "pass",
-   "ms": 3513,
+   "ms": 3909,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-copy-waiting-windows.json"
   },
   {
    "name": "copy-absent-shared-and-test",
    "status": "pass",
-   "ms": 5101,
+   "ms": 5859,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-copy-absent-windows.json"
   }
