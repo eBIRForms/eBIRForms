@@ -636,3 +636,126 @@ fn every_representative_filled_value_is_extractable_text() {
         }
     }
 }
+
+fn ordered_input_run(
+    input: &InputData,
+    slot_index: Option<u32>,
+    text: &str,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) -> FilledTextRun {
+    FilledTextRun {
+        input_id: Some(input.id.clone()),
+        slot_index,
+        text: TextData {
+            id: String::new(),
+            source_index: None,
+            text: text.to_owned(),
+            x,
+            y,
+            w,
+            h,
+            face: input.style.face.clone(),
+            size: input.style.size,
+            weight: input.style.weight,
+            italic: input.style.italic,
+            colour: input.style.colour.clone(),
+            align: input.style.align,
+            anchor: TextAnchor::Middle,
+            anchor_y: y + h / 2.0,
+            pivot: [w / 2.0, h / 2.0],
+            transform: IDENTITY_MATRIX,
+            letter_spacing: input.style.letter_spacing,
+            word_spacing: 0.0,
+            line_height: input.style.line_height,
+            wrap: false,
+            clip: true,
+            font_fallback: false,
+        },
+    }
+}
+
+#[test]
+fn extracted_1707a_page_two_text_follows_source_document_order() {
+    let sheet = embedded_sheet("1707a-2021").expect("embedded 1707A");
+    let mut filled = FilledSheet::empty(&sheet);
+    let (c17, input17, c17_box, c19, slots19) = {
+        let page = &filled.papers[1].pages[0];
+        let c17 = page
+            .cells
+            .iter()
+            .position(|cell| cell.cell.id == "p2c17")
+            .expect("selling price cell");
+        let input17 = page.cells[c17].cell.inputs[0].clone();
+        let cell = &page.cells[c17].cell;
+        let c17_box = (
+            cell.x + input17.inset[3],
+            cell.y + input17.inset[0],
+            cell.w - input17.inset[1] - input17.inset[3],
+            cell.h - input17.inset[0] - input17.inset[2],
+        );
+        let c19 = page
+            .cells
+            .iter()
+            .position(|cell| cell.cell.id == "p2c19")
+            .expect("next row date cell");
+        let slots19: Vec<_> = page.cells[c19]
+            .cell
+            .comb_slots
+            .iter()
+            .filter(|slot| slot.index <= 1)
+            .map(|slot| {
+                (
+                    slot.index,
+                    slot.input.clone().expect("date digit input"),
+                    slot.x,
+                    slot.y,
+                    slot.w,
+                    slot.h,
+                )
+            })
+            .collect();
+        (c17, input17, c17_box, c19, slots19)
+    };
+    let page = &mut filled.papers[1].pages[0];
+    page.cells[c17].runs.push(ordered_input_run(
+        &input17,
+        None,
+        "500,000.00",
+        c17_box.0,
+        c17_box.1,
+        c17_box.2,
+        c17_box.3,
+    ));
+    for ((index, input, x, y, w, h), digit) in slots19.into_iter().zip(['0', '6']) {
+        page.cells[c19].runs.push(ordered_input_run(
+            &input,
+            Some(index),
+            &digit.to_string(),
+            x,
+            y,
+            w,
+            h,
+        ));
+    }
+
+    let pages = layout(&filled).expect("1707A layout");
+    let bytes = write_pdf(&pages, &mut Fonts::default()).expect("1707A PDF");
+    let extracted = pdf_extract::extract_text_from_mem(&bytes).expect("extract 1707A text");
+    let compact: String = extracted.chars().filter(|ch| !ch.is_whitespace()).collect();
+    let amount_at = compact
+        .find("500,000.00")
+        .expect("the v2 oracle's first schedule amount is rendered");
+    // The v2 oracle's compact extraction has the boundary `500,000.0006`:
+    // browser paint order emits the value layer after the captions. The print
+    // document order instead puts row ordinal caption p2t20 ("1") between the
+    // amount and the next row's 06 date month: p2c17-i 821, p2t20 822,
+    // p2c19-s0 823, p2c19-s1 824.
+    assert!(
+        compact[amount_at..].starts_with("500,000.00106"),
+        "amount, row ordinal and next-row date digits are out of document order: {:?}",
+        &compact[amount_at..compact.len().min(amount_at + 80)]
+    );
+}

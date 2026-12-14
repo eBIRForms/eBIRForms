@@ -336,7 +336,7 @@ fn filled_run_source_index(
     let Some(input_id) = run.input_id.as_deref() else {
         return Ok(None);
     };
-    let input = cell
+    let inputs: Vec<_> = cell
         .cell
         .inputs
         .iter()
@@ -346,7 +346,20 @@ fn filled_run_source_index(
                 .iter()
                 .filter_map(|slot| slot.input.as_ref()),
         )
+        .collect();
+    let input = inputs
+        .iter()
+        .copied()
         .find(|input| input.id == input_id)
+        .or_else(|| {
+            // A money fill can split one logical input into peso and centavo
+            // fragments. Both fragments keep the source position of their
+            // base input; equal indexes are stable, so peso stays before cents.
+            let base_id = input_id
+                .strip_suffix("-peso")
+                .or_else(|| input_id.strip_suffix("-cents"))?;
+            inputs.iter().copied().find(|input| input.id == base_id)
+        })
         .ok_or_else(|| {
             SheetDataError::Layout(format!(
                 "filled text run references missing input {input_id} in cell {}",
@@ -438,7 +451,9 @@ fn rule_op(rule: &RuleData, page_matrix: [f64; 6]) -> Op {
 }
 
 /// The one geometry source for preview canvas, PDF and raster output. Paint
-/// order is the sheet order: rules, captions, then final field value runs.
+/// order is the sheet order: rules first, then source-backed captions and
+/// field value runs in print-document order. Unsourced template or generated
+/// text remains anchored in its existing slot.
 ///
 /// The result is an error rather than a panic when committed or filled data
 /// is invalid. In particular an overlay index is checked against the owning

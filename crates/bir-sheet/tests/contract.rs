@@ -494,6 +494,27 @@ fn layout_orders_source_backed_text_in_print_document_order() {
 }
 
 #[test]
+fn split_money_fragment_ids_inherit_their_base_input_order() {
+    let mut filled = filled_tiny();
+    filled.papers[0].pages[0].cells[0].runs[0].input_id = Some("p1c0-i-peso".to_owned());
+    let pages = layout(&filled).expect("split money fragment layout");
+    let value_at = pages[0]
+        .ops
+        .iter()
+        .position(|op| matches!(op, Op::Text(text) if text.text == "JUANA"))
+        .expect("value op");
+    let caption_at = pages[0]
+        .ops
+        .iter()
+        .position(|op| matches!(op, Op::Text(text) if text.text == "TINY FORM"))
+        .expect("caption op");
+    assert!(
+        caption_at < value_at,
+        "caption index 0 must remain before input fragment index 1"
+    );
+}
+
+#[test]
 fn layout_rejects_a_filled_run_with_an_unknown_input_id() {
     let mut filled = filled_tiny();
     filled.papers[0].pages[0].cells[0].runs[0].input_id = Some("missing-input".to_owned());
