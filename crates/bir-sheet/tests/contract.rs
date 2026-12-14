@@ -326,10 +326,13 @@ fn joined_values_that_reach_nowhere_are_errors_but_control_keys_are_not() {
     ]);
     let error = bir_sheet::fill::fill(&sheet, &fields)
         .expect_err("a joined value that reaches nowhere is rejected");
-    assert!(error.to_string().contains("tiny:name"), "{error}");
+    let bir_sheet::SheetDataError::Validation(message) = &error else {
+        panic!("expected a validation error, got {error:?}")
+    };
+    assert!(message.contains("tiny:name"), "{message}");
     assert!(
-        !error.to_string().contains("ui:modal-counter"),
-        "unjoined control keys are report-only: {error}"
+        !message.contains("ui:modal-counter"),
+        "unjoined control keys are report-only: {message}"
     );
 }
 
@@ -1370,7 +1373,10 @@ fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
         runs: Vec::new(),
     });
     let error = page_bad.validate().expect_err("page comb direct input");
-    assert!(error.to_string().contains("not direct inputs"), "{error}");
+    let bir_sheet::SheetDataError::Validation(message) = &error else {
+        panic!("expected a validation error, got {error:?}")
+    };
+    assert!(message.contains("not direct inputs"), "{message}");
     let page_value = serde_json::to_value(&page_bad).expect("page filled value");
     assert!(
         !filled_validator.is_valid(&page_value),
@@ -1383,7 +1389,10 @@ fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
         runs: Vec::new(),
     });
     let error = strip_bad.validate().expect_err("strip comb direct input");
-    assert!(error.to_string().contains("not direct inputs"), "{error}");
+    let bir_sheet::SheetDataError::Validation(message) = &error else {
+        panic!("expected a validation error, got {error:?}")
+    };
+    assert!(message.contains("not direct inputs"), "{message}");
     let strip_value = serde_json::to_value(&strip_bad.papers[0].strips[1]).expect("strip value");
     assert!(
         !strip_validator.is_valid(&strip_value),

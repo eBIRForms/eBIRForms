@@ -71,10 +71,6 @@ impl Hooks for NshHooks {
         crate::print::live_update(key, state, started);
     }
 
-    fn print_preview_revision(&self, key: &str) -> u32 {
-        crate::print::revision(key)
-    }
-
     // Agent remote control (D6, `agent.rs`): the same validate-and-queue as the UI, and the commands the
     // session queued for the frame. Without the `agent` feature they answer honestly that there is none.
     fn agent_send_draft(

@@ -8181,7 +8181,7 @@ fn screen_form_preview_sync(arguments: &HostArguments) -> HostResult {
     with_database(|db| {
         let (fields, receipt, test_send) =
             page_print_map(db, kind, &draft, sample.as_ref(), opened_dry_run)?;
-        let revision = crate::hooks::hooks().print_preview_revision(&preview_key) + 1;
+        let revision = crate::bir_module::next_print_revision();
         let state = crate::bir_module::print_state_for(
             slug,
             revision,
@@ -17337,6 +17337,46 @@ mod tests {
         );
     }
 
+    /// Print revisions come from one process-wide counter: different preview
+    /// keys and a close/reopen never repeat or move backwards.
+    #[test]
+    fn print_revisions_stay_monotonic_across_previews_and_reopen() {
+        setup_taxpayer_filing(&["1601C"]);
+        let first_open = open_for(TIN, "1601C", 2026, 6);
+        save("1601C", &first_open["draft"]);
+        let first_open = open_for(TIN, "1601C", 2026, 6);
+        let first = print_state_from(
+            &call(
+                "screen_form_print",
+                vec!["1601C".into(), json(first_open["draft"].clone())],
+            )
+            .unwrap(),
+        );
+        let first_key = format!("draft-{}", first_open["draft"]["id"].as_i64().unwrap());
+
+        let second_open = open_for(TIN, "1601C", 2026, 5);
+        save("1601C", &second_open["draft"]);
+        let second_open = open_for(TIN, "1601C", 2026, 5);
+        let second = print_state_from(
+            &call(
+                "screen_form_print",
+                vec!["1601C".into(), json(second_open["draft"].clone())],
+            )
+            .unwrap(),
+        );
+        assert!(second.revision() > first.revision());
+
+        crate::hooks::close_default_print_preview(&first_key);
+        let third = print_state_from(
+            &call(
+                "screen_form_print",
+                vec!["1601C".into(), json(first_open["draft"].clone())],
+            )
+            .unwrap(),
+        );
+        assert!(third.revision() > second.revision());
+    }
+
     /// A second Print of the same preview bumps its revision and the canvas-bound
     /// PageOps carry the changed value; a same-revision refresh would leave the
     /// old sheet visible because the window refetches on revision changes.
@@ -17364,7 +17404,7 @@ mod tests {
         .unwrap();
         let second =
             crate::hooks::default_print_preview_state(&preview_key).expect("second print state");
-        assert_eq!(second.revision(), first.revision() + 1);
+        assert!(second.revision() > first.revision());
         assert_ne!(second.render_key(), first.render_key());
         let writer_key = "frm1601c:txtTaxpayerName";
         assert_eq!(
@@ -17468,7 +17508,9 @@ mod tests {
     fn blank_print_state_preserves_derived_zero_amount_contracts() {
         let codes = ["1701MS", "1702EX", "1700", "1701A"];
         setup_taxpayer_filing(&codes);
-        for (code, expected_zero_boxes) in [("1701MS", 54), ("1702EX", 52), ("1700", 0), ("1701A", 0)] {
+        for (code, expected_zero_boxes) in
+            [("1701MS", 54), ("1702EX", 52), ("1700", 0), ("1701A", 0)]
+        {
             let opened = open_for(TIN, code, 2026, 1);
             let printed = call(
                 "screen_form_print",

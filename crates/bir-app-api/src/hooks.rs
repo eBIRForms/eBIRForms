@@ -139,25 +139,6 @@ pub trait Hooks: Send + Sync + 'static {
         }
     }
 
-    /// The newest revision `key`'s preview host has shown, or 0 when it has none.
-    fn print_preview_revision(&self, key: &str) -> u32 {
-        #[cfg(test)]
-        {
-            DEFAULT_PRINT_STATES.with(|states| {
-                states
-                    .borrow()
-                    .get(key)
-                    .map(|state| state.revision())
-                    .unwrap_or(0)
-            })
-        }
-        #[cfg(not(test))]
-        {
-            let _ = key;
-            0
-        }
-    }
-
     /// Run the page's Validate on `draft` and queue it (the agent's send).
     fn agent_send_draft(
         &self,
@@ -281,4 +262,11 @@ pub fn hooks() -> &'static dyn Hooks {
 #[cfg(test)]
 pub(crate) fn default_print_preview_state(key: &str) -> Option<bir_sheet::PrintState> {
     DEFAULT_PRINT_STATES.with(|states| states.borrow().get(key).cloned())
+}
+
+/// Forget one default stand-in preview as a host close does (tests only).
+#[cfg(test)]
+pub(crate) fn close_default_print_preview(key: &str) {
+    DEFAULT_LIVE_KEYS.with(|keys| keys.borrow_mut().remove(key));
+    DEFAULT_PRINT_STATES.with(|states| states.borrow_mut().remove(key));
 }
