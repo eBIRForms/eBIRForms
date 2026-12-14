@@ -60,13 +60,43 @@ impl OverflowSchedule {
     }
 }
 
-/// One text cell whose rendered text was shortened with `"..."` at the 6.5 pt
-/// floor, carried onto the plain additional sheet with its full value.
-#[derive(Clone, PartialEq, Eq, Serialize)]
+/// How the fill altered a value that did not fit its printed box as-is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TruncationKind {
+    /// The whole value printed, at a smaller size than its box's default.
+    Shrunk,
+    /// The whole value printed over more than one line.
+    Wrapped,
+    /// The rendered text was shortened, normally with an ellipsis.
+    Truncated,
+}
+
+/// One writer value the fill had to shrink, wrap or truncate. `original_text`
+/// is the full print value known at the fit decision; `rendered_text` is the
+/// logical text that reached the official sheet. The additional sheet lists
+/// only the entries today's HTML writer lists, through
+/// [`TruncatedEntry::prints_on_additional_sheet`].
+#[derive(Clone, PartialEq, Serialize)]
 pub struct TruncatedEntry {
+    pub writer_key: String,
     pub page_number: usize,
     pub label: String,
-    pub full_text: String,
+    pub original_text: String,
+    pub rendered_text: String,
+    pub kind: TruncationKind,
+    pub font_size_pt: f64,
+}
+
+impl TruncatedEntry {
+    /// Whether today's HTML writer carries this entry onto the additional
+    /// sheet: truncated text, plus whole shrunk amounts and identifiers below
+    /// the writer's legibility threshold. Merely wrapped or slightly shrunk
+    /// text stays only on the official sheet, exactly as the HTML print does.
+    pub fn prints_on_additional_sheet(&self) -> bool {
+        matches!(self.kind, TruncationKind::Truncated)
+            || (matches!(self.kind, TruncationKind::Shrunk) && self.font_size_pt < 5.0)
+    }
 }
 
 /// Structured overflow report for one filled return.
@@ -145,9 +175,19 @@ impl fmt::Debug for OverflowSchedule {
 impl fmt::Debug for TruncatedEntry {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TruncatedEntry")
+            .field("writer_key", &self.writer_key)
             .field("page_number", &self.page_number)
             .field("label", &crate::model::RedactedText(&self.label))
-            .field("full_text", &crate::model::RedactedText(&self.full_text))
+            .field(
+                "original_text",
+                &crate::model::RedactedText(&self.original_text),
+            )
+            .field(
+                "rendered_text",
+                &crate::model::RedactedText(&self.rendered_text),
+            )
+            .field("kind", &self.kind)
+            .field("font_size_pt", &self.font_size_pt)
             .finish()
     }
 }
@@ -903,7 +943,7 @@ fn paginate_plain_pages<'a>(
     let mut current_is_cont = false;
 
     for entry in truncated_entries {
-        let entry_cost = ((entry.full_text.chars().count() / 70) + 1).clamp(1, 6);
+        let entry_cost = ((entry.original_text.chars().count() / 70) + 1).clamp(1, 6);
         let header_cost = if current_truncated.is_empty() { 2 } else { 0 };
         let has_content = !current_scheds.is_empty() || !current_truncated.is_empty();
         if has_content && used_rows + header_cost + entry_cost > max_rows_per_page {
@@ -2417,12 +2457,12 @@ pub fn plain_continuation_strips(
             }
             y += header_height;
             for (entry_index, entry) in page.truncated_entries.iter().enumerate() {
-                let lines = ((entry.full_text.chars().count() / 70) + 1).clamp(1, 6) as f64;
+                let lines = ((entry.original_text.chars().count() / 70) + 1).clamp(1, 6) as f64;
                 let row_height = lines * 11.2 + 7.0;
                 let values = [
                     format!("Page {}", entry.page_number),
                     entry.label.clone(),
-                    entry.full_text.clone(),
+                    entry.original_text.clone(),
                 ];
                 x = 28.0;
                 for (column_index, (width, value)) in widths.iter().zip(values).enumerate() {
