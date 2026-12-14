@@ -1,10 +1,10 @@
 {
  "suite": "account-confirmations",
  "target": "windows",
- "started": "20261214-105827",
- "out": "%USERPROFILE%\\proof-media\\a6-1252-keep\\runner-evidence",
+ "started": "20261214-131951",
+ "out": "%USERPROFILE%\\proof-media\\a6-1252-privacy\\runner-evidence",
  "cli_version": "0.5.0",
- "app_commit": "7f960680",
+ "app_commit": "f52cf0f7",
  "platform": "desktop",
  "os": "windows",
  "features": [
@@ -27,13 +27,13 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-105827-bce91a30",
- "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-105827-bce91a30\\rooms\\23759c5e9ac7f8b146015f322379c72f\\bir_data.db",
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-131951-e3e412be",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-131951-e3e412be\\rooms\\6bb9f5584134db09d3727f3e36e8b76d\\bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock-fresh",
    "status": "pass",
-   "ms": 5483,
+   "ms": 7327,
    "note": null,
    "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants",
    "video": null
@@ -41,7 +41,7 @@
   {
    "name": "setup-start",
    "status": "pass",
-   "ms": 893,
+   "ms": 1031,
    "note": null,
    "file": "agent-recipes\\e2e\\setup-start.wants",
    "video": null
@@ -49,7 +49,7 @@
   {
    "name": "sign-up",
    "status": "pass",
-   "ms": 9649,
+   "ms": 8651,
    "note": null,
    "file": "agent-recipes\\e2e\\sign-up.wants",
    "video": null
@@ -57,7 +57,7 @@
   {
    "name": "tax-year",
    "status": "pass",
-   "ms": 4563,
+   "ms": 4499,
    "note": null,
    "file": "agent-recipes\\e2e\\tax-year.wants",
    "video": null
@@ -65,7 +65,7 @@
   {
    "name": "profile-facts",
    "status": "pass",
-   "ms": 98,
+   "ms": 62,
    "note": null,
    "file": "agent-recipes\\e2e\\profile-facts.wants",
    "video": null
@@ -73,7 +73,7 @@
   {
    "name": "fill-valid-2551q",
    "status": "pass",
-   "ms": 14727,
+   "ms": 15782,
    "note": null,
    "file": "agent-recipes\\e2e\\queue-windows.wants",
    "video": null
@@ -81,7 +81,7 @@
   {
    "name": "feed-stage-sync",
    "status": "pass",
-   "ms": 345,
+   "ms": 367,
    "note": null,
    "file": "agent-recipes\\e2e\\account-confirmations-stage.json",
    "video": null
@@ -89,7 +89,7 @@
   {
    "name": "feed-match-raw-proof",
    "status": "pass",
-   "ms": 4078,
+   "ms": 4870,
    "note": null,
    "file": "agent-recipes\\e2e\\account-confirmations-proof.json",
    "video": null
