@@ -2175,7 +2175,7 @@ fn emit_schedule_chunk(
             strip
                 .rules
                 .push(border_rect(col_x, *y, widths[column_index], row_height));
-            strip.cells.push(continuation_value(
+            let mut cell = continuation_value(
                 format!("continuation-s{schedule_index}-r{row_index}-c{column_index}"),
                 display,
                 col_x + horizontal_padding / 2.0,
@@ -2190,7 +2190,9 @@ fn emit_schedule_chunk(
                 } else {
                     TextAlign::Left
                 },
-            ));
+            );
+            cell.cell.writer_key = row.keys.get(column_index).cloned().unwrap_or_default();
+            strip.cells.push(cell);
             col_x += widths[column_index];
         }
         *y += row_height;

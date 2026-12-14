@@ -470,6 +470,35 @@ fn form_pages(data: &SheetData) -> Vec<(usize, &FormPageData)> {
     pages
 }
 
+fn cell_printed_caption<'a>(data: &'a SheetData, html_id: &str) -> Option<&'a str> {
+    for join in &data.writer_cells.joins {
+        if join.html_ids.iter().any(|id| id == html_id) {
+            return join.printed.as_deref();
+        }
+    }
+    for join in &data.writer_cells.peso_joins {
+        if join.html_ids.iter().any(|id| id == html_id) {
+            return join.printed.as_deref();
+        }
+    }
+    for join in &data.writer_cells.money_joins {
+        if join.cells.iter().any(|cells| {
+            cells.peso_html_id == html_id || cells.cent_html_id.as_deref() == Some(html_id)
+        }) {
+            return join.printed.as_deref();
+        }
+    }
+    for join in &data.writer_cells.date_joins {
+        if join.mm_html_id == html_id
+            || join.dd_html_id.as_deref() == Some(html_id)
+            || join.yyyy_html_id == html_id
+        {
+            return join.printed.as_deref();
+        }
+    }
+    None
+}
+
 fn cell_writer_key(data: &SheetData, html_id: &str) -> Option<String> {
     for join in &data.writer_cells.joins {
         if join.html_ids.iter().any(|id| id == html_id) {
@@ -566,6 +595,14 @@ fn match_schedule_to_bands<'a>(
                 }) else {
                     continue;
                 };
+                if let Some(printed) = cell_printed_caption(data, &cell.id)
+                    && let Some((printed_schedule, _, _)) =
+                        parse_schedule_row_and_column_pub(printed)
+                            .or_else(|| parse_non_schedule_band_caption(printed, &template_key))
+                    && !printed_schedule.eq_ignore_ascii_case(&sched.heading)
+                {
+                    continue;
+                }
                 if let Some((col_idx, _)) = first_row
                     .keys
                     .iter()
@@ -1116,7 +1153,7 @@ fn filled_cell_with_format_key(
             text.text = fit.text;
             text.size = html_font_size(fit.font_size_pt);
             text.line_height = if fit.two_lines {
-                fit.font_size_pt * 1.04
+                crate::fill::multiline_input_pitch(fit.font_size_pt)
             } else {
                 input.style.line_height
             };
@@ -1632,6 +1669,7 @@ fn emit_band_rows(
             }
         }
 
+        let row_cells_start = strip.cells.len();
         let mut money_parts_by_col: MoneyPartsByCol = BTreeMap::new();
         let mut date_parts_by_col: DatePartsByCol = BTreeMap::new();
         let mut whole_peso_slots: BTreeMap<usize, usize> = BTreeMap::new();
@@ -1870,8 +1908,33 @@ fn emit_band_rows(
                     cell: month_cell,
                     runs: Vec::new(),
                 });
+                if let Some(day_cell) = day {
+                    strip.cells.push(FilledCell {
+                        cell: day_cell,
+                        runs: Vec::new(),
+                    });
+                }
+                if let Some(year_cell) = year {
+                    strip.cells.push(FilledCell {
+                        cell: year_cell,
+                        runs: Vec::new(),
+                    });
+                }
             }
         }
+
+        let template_order: BTreeMap<&str, usize> = template_row
+            .cells
+            .iter()
+            .enumerate()
+            .map(|(index, cell)| (cell.id.as_str(), index))
+            .collect();
+        strip.cells[row_cells_start..].sort_by_key(|cell| {
+            continuation_source_cell_id(&cell.cell.id)
+                .and_then(|source_id| template_order.get(source_id))
+                .copied()
+                .unwrap_or(usize::MAX)
+        });
     }
 }
 

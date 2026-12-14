@@ -579,9 +579,13 @@ fn blanked_row_blanks_the_paired_centavo_comb() {
     );
     let written = rect_box(&doc, "p1c56");
     let blank = rect_box(&doc, "p1c61");
+    assert_eq!(
+        written.0, blank.0,
+        "the covering rectangles share a left edge"
+    );
     assert!(
-        (written.2 - blank.2).abs() < 1.0,
-        "the blank row's covering rectangle must span the centavo comb too: written right edge {}, blank right edge {}",
+        (blank.2 - written.2).abs() < 0.02,
+        "the blank row uses the same generated input rectangle as the written row, spanning the centavo comb: written right edge {}, blank right edge {}",
         written.2,
         blank.2
     );

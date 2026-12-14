@@ -621,6 +621,14 @@ impl SheetData {
                 errors.push("not_joined_cells contains an empty reason".to_owned());
             }
         }
+        if let Err(structural) = crate::validate::validate_sheet(self) {
+            errors.extend(
+                structural
+                    .issues()
+                    .iter()
+                    .map(|issue| format!("{}: {}", issue.path, issue.message)),
+            );
+        }
         if errors.is_empty() {
             Ok(())
         } else {

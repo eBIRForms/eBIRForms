@@ -31,6 +31,10 @@ mod model {
     include!("src/model.rs");
 }
 
+#[allow(dead_code)]
+#[path = "src/validate.rs"]
+mod validate;
+
 fn embedded_font_codepoints() -> std::collections::BTreeSet<u32> {
     let mut codepoints = std::collections::BTreeSet::new();
     for bytes in [
