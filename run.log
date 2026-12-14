@@ -1,0 +1,29 @@
+2026-12-14T15:09:24.958Z	fresh	emulator-5554:files/nsh/dev.goldcoders.bir/test-data/bir_data.db	removed	24ms
+2026-12-14T15:09:24.958Z	launch	nsh-run-agent android /data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261214-150924-f106c8f9/test-data/bir_data.db	started	0ms
+2026-12-14T15:11:35.219Z	wait	window plane	ready	130259ms
+2026-12-14T15:11:35.251Z	device-marker	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261214-150924-f106c8f9/.ebirforms-test-device.json	rooms-mode Android device marker proved	0ms
+2026-12-14T15:11:35.673Z	sign-in-test	/home/ubuntu/jobs/play-screens/evidence/01-first-run.png	first-run screenshot	315ms
+2026-12-14T15:11:36.413Z	sign-in-test	gate-start-continue	start	740ms
+2026-12-14T15:11:36.489Z	sign-in-test	gate-email	email page	75ms
+2026-12-14T15:11:38.122Z	sign-in-test	gate-email	email	1632ms
+2026-12-14T15:11:41.139Z	sign-in-test	gate-continue	continue	3016ms
+2026-12-14T15:11:41.696Z	sign-in-test	gate-code-boxes	code page	556ms
+2026-12-14T15:11:42.660Z	sign-in-test	gate-code-boxes	code	964ms
+2026-12-14T15:11:45.184Z	sign-in-test	set-pin-page	set PIN page	2523ms
+2026-12-14T15:11:46.979Z	sign-in-test	set-pin-first	set PIN	1795ms
+2026-12-14T15:11:48.139Z	sign-in-test	set-pin-again	set PIN again	1159ms
+2026-12-14T15:11:49.412Z	sign-in-test	set-pin-done	set PIN done	1272ms
+2026-12-14T15:11:49.432Z	sign-in-test	setup-solo	signed in	19ms
+2026-12-14T15:11:49.443Z	app.info	info	answered	10ms
+2026-12-14T15:11:53.050Z	recipe	setup-start	pass	3300ms
+2026-12-14T15:11:55.941Z	resolve	$tin_field	new-tp-tin	54ms
+2026-12-14T15:12:11.787Z	recipe	sign-up	pass	18356ms
+2026-12-14T15:12:32.127Z	recipe	tax-year	pass	20083ms
+2026-12-14T15:12:51.536Z	recipe	store-seed-forms	pass	19104ms
+2026-12-14T15:12:54.171Z	recipe	store-seed-facts	pass	2534ms
+2026-12-14T15:13:02.082Z	recipe	open-2551q	pass	7622ms
+2026-12-14T15:13:24.137Z	recipe	store-capture	pass	21738ms
+2026-12-14T15:13:29.304Z	sign-in-test	sign-out	signed out	0ms
+2026-12-14T15:13:29.772Z	stop	app	stopped	466ms
+2026-12-14T15:13:29.980Z	close	android	the app stopped on the device	208ms
+2026-12-14T15:13:30.015Z	clean	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261214-150924-f106c8f9	Android mock device store removed	0ms

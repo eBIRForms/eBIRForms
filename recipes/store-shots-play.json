@@ -1,0 +1,80 @@
+{
+ "v": 1,
+ "description": "Google Play phone screenshots for 1.0.2 at 1206x2412 portrait: first run, home, form library, a filled 2551Q, and empty TIN-verification start. Android has only the system print preview outside the app surface, so there is no in-app print-preview shot. Production test-account sign-in uses jane@buwiz.com; all taxpayer/form values are invented synthetic data.",
+ "params": {
+  "tin": "12345678800000",
+  "name": "Sampaguita Trading (Sample)",
+  "address": "1 Sample Street",
+  "zip": "1000",
+  "rdo": "040",
+  "year": "2026",
+  "period": 1,
+  "prior": "100.00",
+  "amount": "1234.56",
+  "tin_root": "123456788",
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "amount_shown": "1,234.56",
+  "bstart": "10/01/2026",
+  "quarter": "4",
+  "period_shown": "December 2026",
+  "total_tax_shown": "Total Tax Due: 4,500.00"
+ },
+ "recipes": [
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "android": "play-sign-up-android.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "tax-year",
+   "required": true,
+   "phone": "tax-year-narrow.wants",
+   "may_scroll": {
+    "android": [
+     "s20"
+    ]
+   },
+   "may_scroll_reason": {
+    "android": "s20 may scroll once because the narrow phone forms list places 2551Q below the first viewport; the final wait proves the row was selected."
+   }
+  },
+  {
+   "name": "store-seed-forms",
+   "file": "store-seed-forms.json",
+   "required": true,
+   "android": "store-seed-forms-android.json"
+  },
+  {
+   "name": "store-seed-facts",
+   "file": "store-seed-facts.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "open-2551q",
+   "required": true,
+   "phone": "store-open-2551q-phone.wants"
+  },
+  {
+   "name": "store-capture",
+   "required": true,
+   "android": "store-capture-android.json"
+  }
+ ]
+}
