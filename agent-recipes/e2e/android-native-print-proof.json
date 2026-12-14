@@ -2,9 +2,6 @@
  "v": 1,
  "name": "e2e-android-native-print-proof",
  "app": "bir-shell",
- "params": [
-  "code"
- ],
  "steps": [
   {
    "id": "form-page",
