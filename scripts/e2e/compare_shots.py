@@ -53,7 +53,8 @@ def normalized_absolute(path):
     return os.path.normcase(os.path.realpath(os.path.abspath(path))).replace(os.sep, "/")
 
 
-def grandfathered_entry(root, entries, key=None, step=None, report_problem=False):
+def grandfathered_entry(root, entries, key=None, step=None, report_problem=False,
+                        path_keyed=False):
     """The allowlist entry covering one strict proof problem in `root`, when exactly one applies."""
     root_abs = normalized_absolute(root)
     for entry in entries:
@@ -77,7 +78,8 @@ def grandfathered_entry(root, entries, key=None, step=None, report_problem=False
             candidate = normalized_absolute(key)
         else:
             candidate = normalized_absolute(os.path.join(root_abs, *key.split("/")))
-        if kind == "folder" and candidate == entry_abs:
+        direct_child = path_keyed and os.path.dirname(candidate) == entry_abs
+        if kind == "folder" and (candidate == entry_abs or direct_child):
             return entry
         else:
             evidence_folder = entry.get("evidence_folder")
@@ -317,7 +319,8 @@ def capture_warning_problems(before_root, after_root, declared, grandfathered=No
         for item in ordered:
             capture = warning_declaration_key(item, declared)
             if capture:
-                entry = grandfathered_entry(root, entries, key=capture, step=item.get("step"))
+                entry = grandfathered_entry(root, entries, key=capture, step=item.get("step"),
+                                            path_keyed=bool(item.get("capture")))
                 if entry:
                     exempt(entry)
                     continue
