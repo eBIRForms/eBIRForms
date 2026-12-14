@@ -68,13 +68,25 @@ fn test_send_warns_every_base_and_flow_page() {
         strip.kind == FlowStripKind::Receipt
             && strip.captions.iter().any(|line| line.text == warning)
     }));
-    for strip in filled
-        .papers
-        .iter()
-        .flat_map(|paper| &paper.strips)
-        .filter(|strip| strip.kind == FlowStripKind::TestSend)
-    {
-        assert!(strip.captions.iter().any(|line| line.text == warning));
+    for paper in &filled.papers {
+        for strip in paper
+            .strips
+            .iter()
+            .filter(|strip| strip.kind == FlowStripKind::TestSend)
+        {
+            assert!(strip.captions.iter().any(|line| line.text == warning));
+            assert_eq!(strip.width, paper.width);
+            assert_eq!(strip.height, 9.0);
+            assert_eq!(strip.transform, IDENTITY_MATRIX);
+            let FlowPlacement::Overlay { page_index } = strip.placement else {
+                panic!("a test-send warning overlays a form page")
+            };
+            let page_top = paper.pages[page_index].transform[5];
+            assert!(
+                strip.height <= page_top,
+                "the warning stays in the {page_top} pt paper margin above the scaled form"
+            );
+        }
     }
     filled.validate().expect("flow strips validate");
     let pages = layout(&filled).expect("flow layout");

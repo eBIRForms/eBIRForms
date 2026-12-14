@@ -450,19 +450,23 @@ pub fn apply_test_send_strips(filled: &mut FilledSheet) {
                 test_send_caption(format!("test-send-warning-{}", strip.id), strip.width),
             );
         }
+        let paper_width = paper.width;
         let mut strips = Vec::new();
-        for (page_index, page) in paper.pages.iter().enumerate() {
+        for (page_index, _) in paper.pages.iter().enumerate() {
             strips.push(FlowStrip {
                 kind: FlowStripKind::TestSend,
                 id: format!("test-send-p{page_index}"),
                 placement: FlowPlacement::Overlay { page_index },
-                width: page.width,
+                width: paper_width,
                 height: 9.0,
-                transform: page.transform,
-                rules: vec![test_send_rule(page.width)],
+                // The writer puts this strip in the sheet wrapper's reserved
+                // paper margin above the scaled form page, not inside the
+                // form page's own transform.
+                transform: IDENTITY_MATRIX,
+                rules: vec![test_send_rule(paper_width)],
                 captions: vec![test_send_caption(
                     format!("test-send-warning-p{page_index}"),
-                    page.width,
+                    paper_width,
                 )],
                 cells: Vec::new(),
             });
