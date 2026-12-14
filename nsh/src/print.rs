@@ -305,7 +305,7 @@ fn has_sheets(html: &str) -> bool {
 }
 
 /// The script that sets every field box of the open page to `texts` (the page must have as many), then marks the revision.
-fn patch_script(texts: &[String], revision: u32) -> String {
+fn patch_script(texts: &[String], revision: u64) -> String {
     let texts = serde_json::to_string(texts).unwrap_or_else(|_| "[]".to_owned());
     format!(
         "(function(t,r){{var n=document.querySelectorAll(\"span.fs\");if(n.length!==t.length)return \"shape\";\
@@ -315,7 +315,7 @@ document.documentElement.setAttribute(\"data-rev\",String(r));return \"patch\";}
 }
 
 /// The script that replaces the open page's body (a sheet of another shape: a receipt page grew or shrank).
-fn body_script(body: &str, revision: u32) -> String {
+fn body_script(body: &str, revision: u64) -> String {
     let body = serde_json::to_string(body).unwrap_or_else(|_| "\"\"".to_owned());
     format!(
         "(function(h,r){{document.body.innerHTML=h;document.documentElement.setAttribute(\"data-rev\",String(r));\
@@ -679,7 +679,7 @@ fn legacy_doc_for(input: &PrintState) -> Result<Doc, String> {
 }
 
 /// The live-update script between two legacy documents. Empty where there is no web fallback.
-fn legacy_update_script(before: &Doc, after: &Doc, revision: u32) -> String {
+fn legacy_update_script(before: &Doc, after: &Doc, revision: u64) -> String {
     if !uses_legacy_html_preview() {
         String::new()
     } else if before.shape == after.shape && before.texts.len() == after.texts.len() {
