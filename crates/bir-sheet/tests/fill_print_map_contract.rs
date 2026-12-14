@@ -91,10 +91,10 @@ fn malformed_print_dates_are_fill_errors() {
         "not-a-date".to_string(),
     )]);
     let error = bir_sheet::fill::fill(&data, &fields).expect_err("malformed date is rejected");
-    assert!(
-        error.to_string().contains("frm1801v2018:cashDate"),
-        "{error}"
-    );
+    let bir_sheet::SheetDataError::Validation(message) = &error else {
+        panic!("expected a validation error, got {error:?}")
+    };
+    assert!(message.contains("frm1801v2018:cashDate"), "{message}");
 }
 
 #[test]
@@ -108,7 +108,10 @@ fn invalid_donor_or_estate_short_date_parts_are_fill_errors() {
         let fields = BTreeMap::from([(key.to_string(), value.to_string())]);
         let error =
             bir_sheet::fill::fill(&data, &fields).expect_err("invalid short-date part is rejected");
-        assert!(error.to_string().contains(key), "{error}");
+        let bir_sheet::SheetDataError::Validation(message) = &error else {
+            panic!("expected a validation error, got {error:?}")
+        };
+        assert!(message.contains(key), "{message}");
     }
 
     let blank_zeroes = BTreeMap::from([

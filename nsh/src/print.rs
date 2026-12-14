@@ -108,7 +108,7 @@ pub struct PrintEvent {
     /// never filled HTML, script, or a file URL.
     pub render_key: String,
     /// The structured input revision this event carries.
-    pub revision: u32,
+    pub revision: u64,
     /// How many printed pages the document has.
     pub pages: u32,
     /// The paper it prints on ("A4").
@@ -537,7 +537,7 @@ fn event(
     key: &str,
     title: &str,
     render_key: String,
-    revision: u32,
+    revision: u64,
     info: Option<&PageInfo>,
 ) -> PrintEvent {
     PrintEvent {
@@ -828,18 +828,6 @@ pub(crate) fn live_update(key: &str, input: PrintState, started: Instant) {
         "print preview followed an edit"
     );
     events.into_iter().for_each(|event| backend.emit(event));
-}
-
-/// The newest revision `key`'s preview holds, or 0 when it has none.
-pub(crate) fn revision(key: &str) -> u32 {
-    STATE.with(|state| {
-        state
-            .borrow()
-            .previews
-            .get(key)
-            .map(|open| open.state.revision())
-            .unwrap_or(0)
-    })
 }
 
 /// The structured input, title, print folder, form and liveness token of `key`'s preview.
@@ -3071,7 +3059,7 @@ mod tests {
 
     use super::*;
 
-    fn print_state(revision: u32, values: &[(&str, &str)]) -> PrintState {
+    fn print_state(revision: u64, values: &[(&str, &str)]) -> PrintState {
         let fields = values
             .iter()
             .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
