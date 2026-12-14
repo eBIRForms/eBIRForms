@@ -584,6 +584,7 @@ version = "1.0.1"
 name = "bir-sheet"
 version = "1.0.1"
 dependencies = [
+ "bir-core",
  "bir-print",
  "jsonschema",
  "serde",
