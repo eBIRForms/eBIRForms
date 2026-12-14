@@ -26,6 +26,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$GhostscriptVersion = '10.8.1'
+$GhostscriptWingetVersion = '10.08.1'
 
 function Write-Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
@@ -127,18 +129,38 @@ function Find-Ghostscript {
     return $null
 }
 
+function Get-GhostscriptVersion([string]$Path) {
+    $output = & $Path --version 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $output) {
+        return $null
+    }
+    return ([string]($output | Select-Object -First 1)).Trim()
+}
+
+function Test-PinnedGhostscript([string]$Path) {
+    $version = Get-GhostscriptVersion $Path
+    if (-not $version) {
+        return $false
+    }
+    try {
+        return [version]$version -eq [version]$GhostscriptVersion
+    } catch {
+        return $false
+    }
+}
+
 function Install-Ghostscript {
     if (Get-Command choco.exe -ErrorAction SilentlyContinue) {
-        Write-Step 'Installing Ghostscript with Chocolatey'
-        & choco.exe install ghostscript -y --no-progress
+        Write-Step "Installing Ghostscript $GhostscriptVersion with Chocolatey"
+        & choco.exe install ghostscript --version=$GhostscriptVersion -y --no-progress
         if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) {
             throw "Chocolatey Ghostscript install failed with exit code $LASTEXITCODE"
         }
         return
     }
     if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
-        Write-Step 'Installing Ghostscript with winget'
-        & winget.exe install --id ArtifexSoftware.Ghostscript --exact --accept-package-agreements --accept-source-agreements --disable-interactivity
+        Write-Step "Installing Ghostscript $GhostscriptWingetVersion with winget"
+        & winget.exe install --id ArtifexSoftware.Ghostscript --exact --version $GhostscriptWingetVersion --accept-package-agreements --accept-source-agreements --disable-interactivity
         if ($LASTEXITCODE -ne 0) {
             throw "winget Ghostscript install failed with exit code $LASTEXITCODE"
         }
@@ -174,6 +196,14 @@ showpage
 
 function Test-LetterRegion {
     $culture = [Globalization.CultureInfo]::CurrentCulture.Name
+    try {
+        $persisted = Get-ItemProperty 'HKCU:\Control Panel\International' -Name LocaleName -ErrorAction Stop
+        if ($persisted.LocaleName) {
+            $culture = [string]$persisted.LocaleName
+        }
+    } catch {
+        # An uncustomized user can have no LocaleName value; the current culture is the fallback.
+    }
     $geoId = $null
     if (Get-Command Get-WinHomeLocation -ErrorAction SilentlyContinue) {
         $geoId = (Get-WinHomeLocation).GeoId
@@ -217,6 +247,14 @@ Ensure-Printer $PostScriptPrinterName 'Microsoft PS Class Driver' 'FILE:' $true
 
 Write-Step 'Checking Ghostscript'
 $ghostscript = Find-Ghostscript
+if ($ghostscript -and -not (Test-PinnedGhostscript $ghostscript)) {
+    $foundVersion = Get-GhostscriptVersion $ghostscript
+    if ($Check) {
+        throw "Ghostscript is version $foundVersion, expected pinned version $GhostscriptVersion"
+    }
+    Write-Step "Ghostscript $foundVersion is not the pinned version"
+    $ghostscript = $null
+}
 if (-not $ghostscript) {
     if ($Check) {
         throw 'Ghostscript is missing'
@@ -226,6 +264,10 @@ if (-not $ghostscript) {
 }
 if (-not $ghostscript) {
     throw 'Ghostscript was installed but gswin64c.exe could not be found'
+}
+if (-not (Test-PinnedGhostscript $ghostscript)) {
+    $foundVersion = Get-GhostscriptVersion $ghostscript
+    throw "Ghostscript is version $foundVersion, expected pinned version $GhostscriptVersion"
 }
 Test-Ghostscript $ghostscript
 

@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -8,7 +9,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_PATH = ROOT / "scripts/compare_native_pdf_baseline.py"
+CI_WORKFLOW_PATH = ROOT / ".github/workflows/ci.yml"
 SCRIPT = SCRIPT_PATH.read_text(encoding="utf-8")
+CI_WORKFLOW = CI_WORKFLOW_PATH.read_text(encoding="utf-8")
 
 try:
     from PIL import Image
@@ -38,12 +41,20 @@ class NativePdfCompareStaticTests(unittest.TestCase):
             "OVER16_MAX = 0.08",
             "MEAN_DIFF_MAX = 12.0",
             "SHIFT_LIMIT = 3",
+            "GHOSTSCRIPT_TIMEOUT_SECONDS",
+            "timeout=GHOSTSCRIPT_TIMEOUT_SECONDS",
         ):
             self.assertIn(needle, SCRIPT)
 
     def test_public_script_carries_no_machine_path_or_secret(self):
         for needle in ("C:\\Users", "devinbox", "GH_EBIRFORMS_PAT", "support@"):
             self.assertNotIn(needle, SCRIPT)
+
+    def test_ci_script_lanes_install_the_comparison_dependencies(self):
+        self.assertEqual(
+            CI_WORKFLOW.count("python -m pip install --disable-pip-version-check numpy==2.2.6 Pillow==11.3.0"),
+            2,
+        )
 
 
 @unittest.skipIf(compare_native is None, "Pillow/numpy comparison dependencies are unavailable")
@@ -74,6 +85,41 @@ class NativePdfCompareImageTests(unittest.TestCase):
             self.assertFalse(failed["passes"])
             self.assertGreater(failed["metrics"]["mean_diff"], compare_native.MEAN_DIFF_MAX)
             self.assertGreater(failed["metrics"]["over16"], compare_native.OVER16_MAX)
+
+    def test_a_three_pixel_shift_is_refined_to_exact_alignment(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            ref = folder / "ref.png"
+            shifted = folder / "shifted.png"
+            self.write_png(ref, (100, 100, 300, 300), size=(1240, 1754))
+            self.write_png(shifted, (103, 103, 303, 303), size=(1240, 1754))
+
+            result = compare_native.compare_images(ref, shifted)
+            self.assertTrue(result["passes"])
+            self.assertEqual(result["metrics"]["dx"], 3)
+            self.assertEqual(result["metrics"]["dy"], 3)
+            self.assertEqual(result["metrics"]["mean_diff"], 0.0)
+            self.assertEqual(result["metrics"]["over16"], 0.0)
+
+    def test_negative_control_uses_the_most_similar_wrong_candidate(self):
+        candidates = [
+            {"metrics": {"mean_diff": 50.0, "over16": 0.9}},
+            {"metrics": {"mean_diff": 1.0, "over16": 0.01}},
+            {"metrics": {"mean_diff": 20.0, "over16": 0.4}},
+        ]
+        self.assertIs(compare_native.stronger_control(candidates), candidates[1])
+
+    def test_ghostscript_timeout_is_returned_as_a_render_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.object(
+                compare_native.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired(["gs"], compare_native.GHOSTSCRIPT_TIMEOUT_SECONDS),
+            ):
+                render = compare_native.render_pdf("gs", "input.pdf", Path(folder))
+            self.assertEqual(render["returncode"], 124)
+            self.assertIn("timed out", render["stderr"])
+            self.assertEqual(render["pages"], [])
 
 
 @unittest.skipIf(compare_native is None, "Pillow/numpy comparison dependencies are unavailable")

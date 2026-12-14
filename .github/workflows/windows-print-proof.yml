@@ -1,10 +1,10 @@
 name: Windows print proof
 
-# Manual proof lane for the HTML-removal printing work. The job intentionally
+# Label-gated proof lane for the HTML-removal printing work. The job intentionally
 # runs on GitHub's hosted Windows runner: it has no GPU, while the direct
 # spooler proof must still reach Microsoft Print to PDF and the Microsoft XPS
-# Document Writer. The checkout under test is selected with the ref input so
-# lane branches can be proven before they reach the integration branch.
+# Document Writer. Manual dispatches select the ref input; pull-request runs prove
+# lane D because this workflow's own head does not carry the printing module.
 on:
   workflow_dispatch:
     inputs:
@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: buwiz-forms
-          ref: ${{ inputs.ref || github.event.pull_request.head.sha }}
+          ref: ${{ inputs.ref || 'html-removal/d-windows-print' }}
           fetch-depth: 0
 
       - name: Read the kit pins
@@ -97,4 +97,11 @@ jobs:
         shell: pwsh
         working-directory: buwiz-forms
         run: |
-          cargo test --manifest-path nsh/Cargo.toml print::windows::tests::virtual_printers_accept_one_banded_a4_page -- --ignored --exact --nocapture --test-threads=1
+          $log = Join-Path $env:RUNNER_TEMP 'print-to-proof.log'
+          $env:CARGO_TERM_COLOR = 'never'
+          cargo test --manifest-path nsh/Cargo.toml --lib print::windows::tests::virtual_printers_accept_one_banded_a4_page -- --ignored --exact --nocapture --test-threads=1 2>&1 | Tee-Object -FilePath $log
+          $code = $LASTEXITCODE
+          $text = Get-Content -Raw $log
+          if ($code -ne 0) { exit $code }
+          if ($text -notmatch '(?m)^running 1 test\r?$') { throw 'the exact print_to spooler test did not start' }
+          if ($text -notmatch 'test result: ok\. 1 passed;') { throw 'the exact print_to spooler test did not pass exactly once' }

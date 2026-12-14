@@ -24,11 +24,14 @@ class WindowsPrinterMatrixScriptTests(unittest.TestCase):
         self.assertIn("Ensure-Printer $PostScriptPrinterName 'Microsoft PS Class Driver' 'FILE:' $true", SCRIPT)
         self.assertIn("[string]$PostScriptPrinterName = 'eBIRForms PostScript FILE'", SCRIPT)
 
-    def test_starts_spooler_and_installs_ghostscript_without_a_machine_path(self):
+    def test_starts_spooler_and_installs_pinned_ghostscript_without_a_machine_path(self):
         self.assertIn("Set-Service -Name Spooler -StartupType Automatic", SCRIPT)
         self.assertIn("Start-Service -Name Spooler", SCRIPT)
-        self.assertIn("choco.exe install ghostscript -y --no-progress", SCRIPT)
-        self.assertIn("winget.exe install --id ArtifexSoftware.Ghostscript", SCRIPT)
+        self.assertIn("$GhostscriptVersion = '10.8.1'", SCRIPT)
+        self.assertIn("choco.exe install ghostscript --version=$GhostscriptVersion -y --no-progress", SCRIPT)
+        self.assertIn("$GhostscriptWingetVersion = '10.08.1'", SCRIPT)
+        self.assertIn("winget.exe install --id ArtifexSoftware.Ghostscript --exact --version $GhostscriptWingetVersion", SCRIPT)
+        self.assertIn("Test-PinnedGhostscript $ghostscript", SCRIPT)
         self.assertIn("Test-Ghostscript $ghostscript", SCRIPT)
         self.assertNotIn("C:\\Users", SCRIPT)
         self.assertNotIn("devinbox", SCRIPT.lower())
@@ -36,6 +39,7 @@ class WindowsPrinterMatrixScriptTests(unittest.TestCase):
     def test_letter_region_is_explicitly_verified_not_assumed(self):
         self.assertIn("[switch]$RequireLetterRegion", SCRIPT)
         self.assertIn("[switch]$SetLetterRegion", SCRIPT)
+        self.assertIn("HKCU:\\Control Panel\\International", SCRIPT)
         self.assertIn("$culture -eq 'en-US' -and $geoId -eq 244", SCRIPT)
         self.assertIn("A Letter-default region is required", SCRIPT)
 
@@ -61,20 +65,23 @@ class WindowsPrinterMatrixScriptTests(unittest.TestCase):
 
 
 class WindowsPrintProofWorkflowTests(unittest.TestCase):
-    def test_manual_no_gpu_job_runs_lane_d_print_to_proof(self):
+    def test_label_gated_no_gpu_job_runs_lane_d_print_to_proof_once(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
         self.assertIn("pull_request:", WORKFLOW)
         self.assertIn("types: [labeled, synchronize]", WORKFLOW)
         self.assertIn('default: "html-removal/d-windows-print"', WORKFLOW)
+        self.assertIn("ref: ${{ inputs.ref || 'html-removal/d-windows-print' }}", WORKFLOW)
         self.assertIn("runs-on: windows-2025", WORKFLOW)
         self.assertIn("timeout-minutes: 60", WORKFLOW)
         self.assertIn("contains(github.event.pull_request.labels.*.name, 'ci:windows-print')", WORKFLOW)
         self.assertIn("print_to spooler proof, no GPU", WORKFLOW)
         self.assertIn(
-            "cargo test --manifest-path nsh/Cargo.toml "
+            "cargo test --manifest-path nsh/Cargo.toml --lib "
             "print::windows::tests::virtual_printers_accept_one_banded_a4_page -- --ignored --exact --nocapture",
             WORKFLOW,
         )
+        self.assertIn("(?m)^running 1 test\\r?$", WORKFLOW)
+        self.assertIn("test result: ok\\. 1 passed;", WORKFLOW)
 
     def test_workflow_repeats_machine_setup_and_pins_the_nsh_checkout(self):
         self.assertIn("setup-windows-printer-matrix.ps1 -RequireLetterRegion", WORKFLOW)

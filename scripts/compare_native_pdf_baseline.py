@@ -22,6 +22,8 @@ SHIFT_LIMIT = 3
 OVER16_MAX = 0.08
 MEAN_DIFF_MAX = 12.0
 SIZE_TOLERANCE_PX = 3
+LATTICE_STEP = 4
+GHOSTSCRIPT_TIMEOUT_SECONDS = 120
 
 
 def read_rgb(path):
@@ -63,8 +65,12 @@ def diff_at(ref, out, dx, dy):
 
 
 def gray_lattice(array):
-    small = array[::4, ::4]
+    small = array[::LATTICE_STEP, ::LATTICE_STEP]
     return np.mean(small, axis=2, dtype=np.float32)
+
+
+def shift_error_passes(metrics):
+    return metrics["mean_diff"] <= MEAN_DIFF_MAX and metrics["over16"] <= OVER16_MAX
 
 
 def best_shift(ref, out, limit=SHIFT_LIMIT):
@@ -87,11 +93,37 @@ def best_shift(ref, out, limit=SHIFT_LIMIT):
                 best = (dx, dy, value)
     if best is None:
         return None
-    dx, dy, _ = best
-    exact = diff_at(ref, out, dx, dy)
-    if exact is None:
+
+    center_dx, center_dy, _ = best
+    center_dx *= LATTICE_STEP
+    center_dy *= LATTICE_STEP
+    x0 = max(-limit, center_dx - LATTICE_STEP)
+    x1 = min(limit, center_dx + LATTICE_STEP)
+    y0 = max(-limit, center_dy - LATTICE_STEP)
+    y1 = min(limit, center_dy + LATTICE_STEP)
+    if x0 > x1:
+        x0, x1 = -limit, limit
+    if y0 > y1:
+        y0, y1 = -limit, limit
+
+    candidates = []
+    for dy in range(y0, y1 + 1):
+        for dx in range(x0, x1 + 1):
+            exact = diff_at(ref, out, dx, dy)
+            if exact is not None:
+                candidates.append({"dx": dx, "dy": dy, **exact})
+    if not candidates:
         return None
-    return {"dx": dx, "dy": dy, **exact}
+    passing = [candidate for candidate in candidates if shift_error_passes(candidate)]
+    ranked = passing or candidates
+    return min(
+        ranked,
+        key=lambda candidate: (
+            candidate["mean_diff"],
+            candidate["over16"],
+            abs(candidate["dx"]) + abs(candidate["dy"]),
+        ),
+    )
 
 
 def center_fit_to_reference(ref, out):
@@ -195,12 +227,30 @@ def render_pdf(ghostscript, source, target_dir):
         f"-sOutputFile={pattern}",
         str(source),
     ]
-    completed = subprocess.run(command, capture_output=True, text=True)
+    try:
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=GHOSTSCRIPT_TIMEOUT_SECONDS,
+        )
+        returncode = completed.returncode
+        stdout = completed.stdout[-2000:]
+        stderr = completed.stderr[-2000:]
+    except subprocess.TimeoutExpired as error:
+        def output_text(value):
+            if isinstance(value, bytes):
+                return value.decode("utf-8", errors="replace")
+            return value or ""
+
+        returncode = 124
+        stdout = output_text(error.stdout)[-2000:]
+        stderr = (output_text(error.stderr) + f"\nGhostscript timed out after {GHOSTSCRIPT_TIMEOUT_SECONDS} seconds")[-2000:]
     pages = sorted(target_dir.glob("page-*.png"), key=natural_key)
     return {
-        "returncode": completed.returncode,
-        "stdout": completed.stdout[-2000:],
-        "stderr": completed.stderr[-2000:],
+        "returncode": returncode,
+        "stdout": stdout,
+        "stderr": stderr,
         "pages": pages,
     }
 
@@ -233,7 +283,10 @@ def baseline_paths(sample, raster_dir):
 def stronger_control(candidates):
     if not candidates:
         return None
-    return max(candidates, key=lambda item: item["metrics"]["mean_diff"] if item["metrics"] else -1.0)
+    return min(
+        candidates,
+        key=lambda item: item["metrics"]["mean_diff"] if item["metrics"] else float("inf"),
+    )
 
 
 def control_result(kind, comparison, candidate):
