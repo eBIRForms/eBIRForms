@@ -9,18 +9,18 @@
       "id": "open-profile",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 900
+      "elapsed_ms": 995
     },
     {
       "id": "profile",
       "ok": true,
-      "elapsed_ms": 76
+      "elapsed_ms": 80
     },
     {
       "id": "copy-visible",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 2072,
+      "elapsed_ms": 2117,
       "result": {
         "found": true,
         "node": "tp-copy-my-tins",
@@ -31,34 +31,34 @@
     {
       "id": "off-words",
       "ok": true,
-      "elapsed_ms": 247,
+      "elapsed_ms": 241,
       "screenshot": {
-        "path": "%USERPROFILE%\\a7-1266-role-job\\evidence\\03-copy-off\\004-off-words.png",
+        "path": "%USERPROFILE%\\a7-1266-race-job\\evidence-recorded\\03-copy-off\\004-off-words.png",
         "ok": true
       }
     },
     {
       "id": "off-button",
       "ok": true,
-      "elapsed_ms": 89
+      "elapsed_ms": 103
     },
     {
       "id": "open-my-tins",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 775
+      "elapsed_ms": 710
     },
     {
       "id": "browser-wait",
       "ok": true,
-      "elapsed_ms": 2
+      "elapsed_ms": 3
     }
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\a7-1266-role-job\\evidence\\03-copy-off\\004-off-words.png",
+      "path": "%USERPROFILE%\\a7-1266-race-job\\evidence-recorded\\03-copy-off\\004-off-words.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 4164
+  "elapsed_ms": 4252
 }

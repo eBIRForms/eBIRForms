@@ -1,10 +1,10 @@
 {
  "suite": "a7-copy-state",
  "target": "windows",
- "started": "20261214-212455",
- "out": "%USERPROFILE%\\a7-1266-role-job\\evidence",
+ "started": "20261214-230644",
+ "out": "%USERPROFILE%\\a7-1266-race-job\\evidence-recorded",
  "cli_version": "0.5.0",
- "app_commit": "81d1869a",
+ "app_commit": "4e8cf29f",
  "platform": "desktop",
  "os": "windows",
  "features": [
@@ -27,64 +27,79 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-212455-bf05463c",
- "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-212455-bf05463c\\rooms\\e6d35ddb7dfbef5adba06ba659cf9f66\\bir_data.db",
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-230644-292ef0a5",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-230644-292ef0a5\\rooms\\9512755521a1f0e071c0ef9828155a4a\\bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock",
    "status": "pass",
-   "ms": 4906,
+   "ms": 5008,
    "note": null,
    "file": "agent-recipes\\e2e\\a1-sign-in-mock.wants"
   },
   {
    "name": "finish-setup",
    "status": "pass",
-   "ms": 736,
+   "ms": 760,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-finish-setup.wants"
   },
   {
    "name": "copy-off",
    "status": "pass",
-   "ms": 4195,
+   "ms": 4281,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-copy-off-desktop.json"
   },
   {
    "name": "copy-setting-on",
    "status": "pass",
-   "ms": 28,
+   "ms": 33,
    "note": null,
    "file": null
   },
   {
    "name": "copy-on",
    "status": "pass",
-   "ms": 6094,
+   "ms": 6183,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-copy-on-windows.json"
   },
   {
    "name": "copy-setting-waiting",
    "status": "pass",
-   "ms": 13,
+   "ms": 12,
    "note": null,
    "file": null
   },
   {
    "name": "copy-waiting",
    "status": "pass",
-   "ms": 5238,
+   "ms": 5237,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-copy-waiting-windows.json"
   },
   {
    "name": "copy-absent-shared-and-test",
    "status": "pass",
-   "ms": 8600,
+   "ms": 8738,
    "note": null,
    "file": "agent-recipes\\e2e\\a7-copy-absent-windows.json"
   }
- ]
+ ],
+ "head": "4e8cf29f236e7a185f8619e7228da460c32748a4",
+ "host_executable": "nsh-app-nsh-app-ebirforms-d97e3e8f-windows-host.exe",
+ "host_sha256": "608f81779a330847e7735dce39c71e78e2b5a42946ab76bed546197e32ccd7fc",
+ "verification_tests": {
+  "windows_a7_copy_state": "8/8 pass",
+  "busy_lock_close_resignin_race": "1/1 pass",
+  "session_tests": "162/162 pass",
+  "account_profile_sync": "24/24 pass",
+  "2551q_email": "5/5 pass",
+  "queueing_1601c": "2/2 pass",
+  "tin_move": "1/1 pass",
+  "cargo_check_bir_app_api": "pass",
+  "e2e_check_a7_copy_state": "pass",
+  "cargo_fmt": "pass"
+ }
 }
