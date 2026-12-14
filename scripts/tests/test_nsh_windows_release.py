@@ -95,6 +95,50 @@ class NshWindowsReleaseTests(unittest.TestCase):
                     self.assertIn(error, result.stderr)
                     self.assertFalse(out.exists())
 
+    @unittest.skipUnless(shutil.which('pwsh'), 'requires PowerShell')
+    def test_inno_upgrade_rewrite_deletes_exact_legacy_shortcuts(self):
+        package_script = (ROOT / 'scripts/package_nsh_windows.ps1').read_text(encoding='utf-8')
+        self.assertIn("packaging/windows/InnoInstaller.ps1", package_script)
+        self.assertIn('Add-LegacyShortcutInstallDeletes $iss', package_script)
+
+        def quoted(path):
+            return "'" + str(path).replace("'", "''") + "'"
+
+        cases = {
+            'existing': '[InstallDelete]\nType: filesandordirs; Name: "{app}\\nsh"\n\n[Icons]\n',
+            'missing': '[Icons]\nName: "{autoprograms}\\Buwiz Forms"\n',
+        }
+        for name, source in cases.items():
+            with self.subTest(section=name), tempfile.TemporaryDirectory() as scratch:
+                scratch = Path(scratch)
+                installer = scratch / 'input.iss'
+                rewritten_path = scratch / 'rewritten.iss'
+                driver = scratch / 'rewrite.ps1'
+                installer.write_text(source, encoding='utf-8')
+                driver.write_text(
+                    '. ' + quoted(ROOT / 'packaging/windows/InnoInstaller.ps1') + '\n'
+                    + '$text = [IO.File]::ReadAllText(' + quoted(installer) + ')\n'
+                    + '$text = Add-LegacyShortcutInstallDeletes $text\n'
+                    + '[IO.File]::WriteAllText(' + quoted(rewritten_path) + ', $text)\n',
+                    encoding='utf-8',
+                )
+                result = subprocess.run(
+                    ['pwsh', '-NoProfile', '-File', str(driver)],
+                    capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                rewritten = rewritten_path.read_text(encoding='utf-8')
+                self.assertIn('Type: files; Name: "{userprograms}\\eBIRForms.lnk"', rewritten)
+                self.assertIn('Type: files; Name: "{userdesktop}\\eBIRForms.lnk"', rewritten)
+                self.assertEqual(rewritten.count('eBIRForms.lnk'), 2)
+                self.assertNotIn('Buwiz Forms.lnk', rewritten)
+                self.assertNotIn('*.lnk', rewritten)
+                if name == 'existing':
+                    self.assertLess(rewritten.index('{userdesktop}\\eBIRForms.lnk'), rewritten.index('filesandordirs'))
+                    self.assertEqual(rewritten.count('[InstallDelete]'), 1)
+                else:
+                    self.assertIn('[InstallDelete]\nType: files; Name: "{userprograms}\\eBIRForms.lnk"', rewritten)
+
     def test_msi_has_new_per_user_identity_and_distinct_install_directory(self):
         ns = {'w': 'http://schemas.microsoft.com/wix/2006/wi'}
         product = ET.parse(ROOT / 'packaging/windows/nsh.wxs').find('w:Product', ns)
