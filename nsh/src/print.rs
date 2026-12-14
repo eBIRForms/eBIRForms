@@ -1179,6 +1179,224 @@ pub struct SheetImage {
     pub height: f64,
 }
 
+/// A preview's document parsed for native drawing: what `SheetPage` (TSX)
+/// paints with a canvas instead of a web view. Produced by `sheetdoc::parse`
+/// from the same static HTML the page loads.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetDocument {
+    /// One per `.sheet` (one printed page of paper). Empty for a document the canvases do not
+    /// draw (`sheet_document_for`: another form, or a document they cannot draw whole): the window
+    /// then shows it as it did before them.
+    pub sheets: Vec<SheetPaper>,
+    /// The return's form code ("2551Q").
+    pub form: String,
+}
+
+/// One `.sheet`: the paper box and the form pages fitted onto it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetPaper {
+    /// `data-preview-label` ("Page 1 of 2"), drawn as the sheet's corner tag on screen.
+    pub label: String,
+    /// A flow sheet grows with its content instead of a fixed A4 height.
+    pub flow: bool,
+    /// Paper size in points (595.28 x 840.89 for A4).
+    pub width: f64,
+    pub height: f64,
+    /// The form `.page`s on the paper, top to bottom.
+    pub pages: Vec<SheetFormPage>,
+}
+
+/// One `.page` (the form, e.g. 612x936 Folio) fitted onto its sheet.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetFormPage {
+    /// Form-page point -> sheet point affine `[a,b,c,d,e,f]`; apply with `ctx.transform`.
+    pub transform: Vec<f64>,
+    /// The `.rl` rule layer in document order.
+    pub rules: Vec<SheetRule>,
+    /// `.t` caption runs (they paint under the cells).
+    pub texts: Vec<SheetText>,
+    /// `.fi.fs` field values (they paint over the captions).
+    pub fields: Vec<SheetText>,
+    /// The fillable cells with their writer keys, in form-page points, for the
+    /// preview's hover/click hit testing (the desktop field links).
+    pub cells: Vec<SheetCell>,
+}
+
+/// One `<rect>`, `<path>`, or `<image>` of the `.rl` svg layer.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetRule {
+    /// `true` for `<image>` (draw `href`), `false` for `<rect>` or `<path>`.
+    pub image: bool,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// The element's CSS fill color (`#000000`).
+    pub fill: String,
+    /// The image's `data:` URI.
+    pub href: String,
+    /// The `<path>` element's `d` attribute, empty for `<rect>`/`<image>`.
+    pub path: String,
+    /// The element's CSS stroke color, empty when absent.
+    pub stroke: String,
+    /// The element's `stroke-width` in points, `0.0` when absent.
+    pub stroke_width: f64,
+    /// The element's `fill-rule` (`"evenodd"` or empty).
+    pub fill_rule: String,
+    /// The svg element's `matrix(...)`, identity `[1,0,0,1,0,0]` when absent.
+    pub matrix: Vec<f64>,
+}
+
+/// A positioned text run, resolved to points by `sheetdoc`.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetText {
+    /// The element id (`p1t0`, `p1c4-s2`), for tests.
+    pub id: String,
+    pub text: String,
+    /// Box top-left in form-page points (the field's content box, or the `.t` div's left/top).
+    pub x: f64,
+    pub y: f64,
+    /// The alignment box (fields only; 0 for captions).
+    pub w: f64,
+    pub h: f64,
+    /// Canvas font family ("Arimo", "Tinos").
+    pub family: String,
+    /// Font size in points.
+    pub size: f64,
+    /// Font weight (400/700).
+    pub weight: u16,
+    pub italic: bool,
+    /// CSS color (`#000000`).
+    pub color: String,
+    /// 0 left, 1 center, 2 right (canvas `textAlign`).
+    pub align: u32,
+    /// Pass with `textBaseline: "middle"`: the line box's vertical centre.
+    pub mid_y: f64,
+    /// `transform-origin` in points relative to (`x`, `y`).
+    pub origin: Vec<f64>,
+    /// The element's `transform` affine `[a,b,c,d,e,f]` (identity when none).
+    pub transform: Vec<f64>,
+    /// CSS `letter-spacing` in points, 0.0 when none.
+    pub letter_spacing: f64,
+    /// CSS `word-spacing` in points, 0.0 when none.
+    pub word_spacing: f64,
+    /// CSS `line-height` in points.
+    pub line_height: f64,
+    /// Whether CSS `white-space` wraps lines by box width.
+    pub wrap: bool,
+}
+
+fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
+    SheetText {
+        id: t.id,
+        text: t.text,
+        x: t.x,
+        y: t.y,
+        w: t.w,
+        h: t.h,
+        family: t.family,
+        size: t.size,
+        weight: t.weight,
+        italic: t.italic,
+        color: t.color,
+        align: t.align,
+        mid_y: t.mid_y,
+        origin: t.origin.to_vec(),
+        transform: t.transform.to_vec(),
+        letter_spacing: t.letter_spacing,
+        word_spacing: t.word_spacing,
+        line_height: t.line_height,
+        wrap: t.wrap,
+    }
+}
+
+/// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
+/// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
+/// the parsed pages carry their cells' writer keys for the desktop field links. Any other form's
+/// document names the form and holds no sheets: its HTML is not read, so the canvases cost and
+/// change nothing in a preview they do not draw.
+///
+/// Nor do the canvases draw a document they cannot draw whole. They draw what the parser reads:
+/// captions, fields and rules. A document with other words in a sheet (a confirmed return's receipt
+/// page, a plain continuation table, the "Test send: not filed" strip), with a caption or a value the
+/// parser has no place for, or with a flow sheet, whose height only an HTML layout gives, holds no
+/// sheets either: the window shows it as it did before the canvases, with nothing left out.
+fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
+    let kept = || SheetDocument {
+        sheets: Vec::new(),
+        form: form.to_owned(),
+    };
+    if !CANVAS_FORMS.contains(&form) {
+        return kept();
+    }
+    let writers = bir_app_api::print_slug_for(form)
+        .map(bir_print::frozen_html::cell_writer_map)
+        .unwrap_or_default();
+    let parsed = crate::sheetdoc::parse_with_writers(html, &writers);
+    if parsed.unread.is_some() || parsed.sheets.iter().any(|sheet| sheet.flow) {
+        return kept();
+    }
+    let mut doc = sheet_document_of(parsed);
+    doc.form = form.to_owned();
+    doc
+}
+
+/// The parsed sheets as the canvases take them (the HTML->NSH spike).
+fn sheet_document_of(doc: crate::sheetdoc::SheetDoc) -> SheetDocument {
+    SheetDocument {
+        form: String::new(),
+        sheets: doc
+            .sheets
+            .into_iter()
+            .map(|s| SheetPaper {
+                label: s.label,
+                flow: s.flow,
+                width: s.width,
+                height: s.height,
+                pages: s
+                    .pages
+                    .into_iter()
+                    .map(|p| SheetFormPage {
+                        transform: p.transform.to_vec(),
+                        rules: p
+                            .rules
+                            .into_iter()
+                            .map(|r| SheetRule {
+                                image: r.image,
+                                x: r.x,
+                                y: r.y,
+                                w: r.w,
+                                h: r.h,
+                                fill: r.fill,
+                                href: r.href,
+                                path: r.path,
+                                stroke: r.stroke,
+                                stroke_width: r.stroke_width,
+                                fill_rule: r.fill_rule,
+                                matrix: r.matrix.to_vec(),
+                            })
+                            .collect(),
+                        texts: p.texts.into_iter().map(sheet_text).collect(),
+                        fields: p.fields.into_iter().map(sheet_text).collect(),
+                        cells: p
+                            .cells
+                            .into_iter()
+                            .map(|c| SheetCell {
+                                id: c.id,
+                                writer_key: c.writer_key,
+                                x: c.x,
+                                y: c.y,
+                                w: c.w,
+                                h: c.h,
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
 /// One fillable cell's hit box and the writer key whose value fills it.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetCell {
@@ -1873,10 +2091,9 @@ fn native_raster_pages_for(pages: &[bir_sheet::PageOps]) -> Result<Vec<SheetImag
 }
 
 // The forms with parser-oracle coverage: assembled at build time by `nsh/build.rs` from
-// `nsh/canvas-forms/` in sorted order (one file per form, no shared edited line). The runtime
-// canvas is data-driven for every committed sheet; these markers only include the form-specific
-// tests in `nsh/canvas-form-tests/`.
-#[cfg(test)]
+// `nsh/canvas-forms/` in sorted order (one file per form, no shared edited line). Linux and
+// Android draw the committed sheet for every committed form; macOS and Windows keep this
+// parser-oracle canvas gate until their committed-canvas runs pass.
 include!(concat!(env!("OUT_DIR"), "/canvas_forms.rs"));
 
 /// What a PDF holds (a probe for tests, and for the toolbar's "Saved" note).
@@ -4286,6 +4503,20 @@ impl Print {
     /// the committed-sheet canvas instead.
     pub fn draws_sheets() -> bool {
         cfg!(windows)
+    }
+
+    /// The sheets of `key`'s document parsed for the legacy HTML-oracle canvas. macOS and Windows
+    /// use it until their committed-canvas runs pass; Linux and Android use `sheet_ops` instead.
+    /// A form outside the parser-oracle gate comes back with no sheets, as does a document the
+    /// legacy canvas cannot draw whole.
+    pub async fn sheet_doc(key: String) -> Result<SheetDocument, String> {
+        let (html, _, _, form) = snapshot(&key).ok_or("The preview is closed.")?;
+        blocking(move || sheet_document_for(&form, &html))
+            .await
+            .map_err(|error| {
+                tracing::warn!("the preview's document for the canvases failed: {error}");
+                error.to_string()
+            })
     }
 
     /// The sheets of `key`'s document as pictures, one per printed page, where [`Print::draws_sheets`] says so. Asked

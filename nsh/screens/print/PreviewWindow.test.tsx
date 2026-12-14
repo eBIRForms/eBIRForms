@@ -118,6 +118,23 @@ test("the PageOps canvas mounts the sheet, asks for the data at each revision, a
   expect(app.texts()).toContain("page loads: 1");
 });
 
+test("macOS keeps the legacy HTML-oracle canvas instead of asking for committed PageOps", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  await app.waitFor("id:print-sheet-1");
+  expect(app.texts()).toContain("asked: doc");
+  expect(app.texts()).not.toContain("asked: ops");
+  await app.press("id:pd-revise");
+  await app.waitFor("text:asked: doc, doc");
+  expect(app.texts()).toContain("page loads: 1");
+});
+
+test("Windows keeps the legacy HTML-oracle canvas instead of asking for committed PageOps", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "windows" });
+  await app.waitFor("id:print-sheet-1");
+  expect(app.texts()).toContain("asked: doc");
+  expect(app.texts()).not.toContain("asked: ops");
+});
+
 test("a PageOps failure says why; there is no web-view or raster fallback", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "linux", host: { params: { mode: "no-doc" } } });
   await app.waitFor("id:print-window");

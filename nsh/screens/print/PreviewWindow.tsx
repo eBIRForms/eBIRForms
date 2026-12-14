@@ -6,7 +6,8 @@ import { cleanup, colorScheme, effect, Image, keymap, platform, Scroll, signal, 
 import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
-import { printFlush, type PrintActions, REAL_ACTIONS, type SheetImage, type SheetOpsDocument } from "./native";
+import { printFlush, type PrintActions, REAL_ACTIONS, type SheetDocument, type SheetImage, type SheetOpsDocument } from "./native";
+import { HtmlSheetCanvas } from "./HtmlSheetCanvas";
 import { SHEET_PT, SheetCanvas } from "./SheetCanvas";
 import { previews } from "./store";
 import { baseName, chromeScript, fitZoom, pageSummary } from "./titles";
@@ -40,22 +41,25 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // The form guide (desktop only, OFF by default): hovering the preview draws the field's bounding
   // boxes, clicking scrolls the form page to it with a fading highlight.
   const formGuide = signal(false);
-  const interactive = () => committedCanvas && platform.desktop && formGuide();
-  // Linux and Android draw the committed sheet from PageOps. Windows keeps the CPU-painted
-  // pictures and macOS the web view until their own committed-canvas runs pass. While the first
-  // PageOps answer is pending nothing is mounted, so no fallback renderer starts only to be replaced.
+  const interactive = () => platform.desktop && formGuide();
+  // Linux and Android draw the committed sheet from PageOps. macOS and Windows keep today's
+  // parser-oracle canvas, CPU-painted pictures, or web view until their own committed-canvas
+  // runs pass. While a canvas answer is pending nothing is mounted, so no fallback renderer
+  // starts only to be replaced.
   const actions = props.actions ?? REAL_ACTIONS;
   // The committed-sheet canvas is proved only on Linux and Android in this lane. macOS and Windows keep
   // today's preview path until their own committed-canvas runs pass.
   const committedCanvas = platform.os === "linux" || platform.os === "android";
   const draw = committedCanvas ? undefined : actions.sheets;
   const drawOps = committedCanvas ? actions.sheetOps : undefined;
+  const drawDoc = committedCanvas ? undefined : actions.sheetDoc;
   /** What shows a document the canvases do not draw. */
   const kept: SheetView = draw ? "pictures" : "web";
-  const view = signal<SheetView | null>(drawOps ? null : kept);
+  const view = signal<SheetView | null>(drawOps || drawDoc ? null : kept);
   const native = () => view() === "canvas";
   const sheets = signal<SheetImage[]>([]);
   const opsDoc = signal<SheetOpsDocument | null>(null);
+  const htmlDoc = signal<SheetDocument | null>(null);
   /** The page of a web view that starts after the canvases: the document as it was then ("": the page the preview opened with). */
   const page = signal("");
   /** The preview's document as it is now ("" when it cannot be read: the preview is closing). */
@@ -95,6 +99,40 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       });
   });
 
+  // macOS and Windows' legacy parser-oracle document: asked when the window opens and, while its
+  // canvas shows the sheet, again at every revision. A document it cannot draw whole returns no
+  // sheets, and the preview keeps the platform's previous renderer from there on.
+  effect(() => {
+    const revision = info()?.revision;
+    const now = view();
+    if (!drawDoc || (now !== null && now !== "canvas") || revision === undefined || revision === docRevision) return;
+    docRevision = revision;
+    const mine = ++askedDoc;
+    void drawDoc(props.previewKey)
+      .then((parsed) => {
+        if (mine !== askedDoc) return;
+        if (parsed.sheets.length === 0) {
+          if (view() === "canvas") {
+            if (kept === "web") page.set(readPage());
+            loaded.set(false);
+            htmlDoc.set(null);
+          }
+          view.set(kept);
+          return;
+        }
+        htmlDoc.set(parsed);
+        if (view() !== null) return;
+        view.set("canvas");
+        previews.noteLoad(props.previewKey);
+        loaded.set(true);
+      })
+      .catch((error) => {
+        if (mine !== askedDoc) return;
+        if (view() === null) view.set(kept);
+        else note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
+      });
+  });
+
   // The pictures of the newest document, where they show the sheet: asked again at every revision (the Rust side draws
   // only the sheets that changed). An answer that a newer question overtook is dropped.
   effect(() => {
@@ -131,8 +169,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       return paper > 0 ? Math.round(fitZoom(width(), paper) * 100) : 100;
     }
     const firstOps = opsDoc()?.pages[0];
+    const firstHtml = htmlDoc()?.sheets[0];
     const pic = sheets()[0];
-    const sheetW = firstOps ? firstOps.width * SHEET_PT : pic?.width;
+    const sheetW = firstOps ? firstOps.width * SHEET_PT : firstHtml ? firstHtml.width * SHEET_PT : pic?.width;
     if (!sheetW) return 100;
     return Math.round((fitWidth(sheetW) / sheetW) * 100);
   };
@@ -329,6 +368,22 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
                   page={page}
                   width={shownSheet(page()).width}
                   height={shownSheet(page()).height}
+                  previewKey={props.previewKey}
+                  interactive={interactive}
+                />
+              )}
+            </Each>
+          </Scroll>
+        </If>
+        <If when={native() && htmlDoc() !== null}>
+          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
+            <Each of={(htmlDoc()?.sheets ?? []).map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
+              {(sheet) => (
+                <HtmlSheetCanvas
+                  testID={`print-sheet-${sheet().page}`}
+                  sheet={sheet}
+                  width={shownSheet(sheet()).width}
+                  height={shownSheet(sheet()).height}
                   previewKey={props.previewKey}
                   interactive={interactive}
                 />
