@@ -688,8 +688,11 @@ fn free_text_column(column: &OverflowColumn) -> bool {
 /// measured with the Arimo advances at the 7.5 pt floor plus the cell padding.
 /// What is left of the content width goes to the free-text columns (Place of
 /// Removal and the Description columns), whose values vary most. Every
-/// declared width is a multiple of 0.1 pt rounded up, and they sum to at most
-/// the 534 pt the row-number column leaves of the 556 pt content width.
+/// declared width is a multiple of 0.1 pt rounded up. Widths are trimmed
+/// toward the 534 pt the row-number column leaves of the 556 pt content
+/// width, but fixed amount columns and measured numeric floors can sum above
+/// that budget; like the writer, the table then keeps its intrinsic width
+/// instead of failing.
 fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
     let mut widths: Vec<f64> = sched
         .columns
@@ -744,7 +747,7 @@ fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
     widths
 }
 
-/// Keep the declared widths inside the content budget: take the excess out of
+/// Trim the declared widths toward the content budget: take the excess out of
 /// the widest shrinkable text column, subject to that pass's floor.
 fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f64) {
     // Description/place columns give up room first, then other text columns.
@@ -1071,31 +1074,6 @@ fn continuation_column_width_estimates(
     }
 }
 
-fn validate_chunk_column_widths_fit(chunk: &ScheduleChunk<'_>, slug: &str) -> Result<(), String> {
-    // Narrow tables use the writer's automatic browser layout. A minimum-content
-    // overflow there is a reachable shipped-schedule behavior and must match the
-    // oracle rather than become a native-only failure. Fixed-layout wide tables
-    // declare their column widths explicitly, so an impossible minimum would go
-    // off the paper; reject that pathological shape instead.
-    if chunk.schedule.columns.len() < 10 {
-        return Ok(());
-    }
-    let (widths, _, _) = continuation_column_width_estimates(
-        chunk.schedule,
-        chunk.rows,
-        chunk.is_last_chunk_of_schedule,
-        slug,
-    );
-    let right_edge = ROW_NUMBER_COLUMN_PT + widths.iter().sum::<f64>();
-    if right_edge > CONTINUATION_CONTENT_WIDTH_PT + 0.01 {
-        return Err(format!(
-            "plain continuation table for {} exceeds the {:.0} pt content width ({right_edge:.2} pt)",
-            chunk.schedule.heading, CONTINUATION_CONTENT_WIDTH_PT
-        ));
-    }
-    Ok(())
-}
-
 fn estimated_schedule_row_height(
     sched: &OverflowSchedule,
     row: &OverflowRow,
@@ -1257,7 +1235,7 @@ fn paginate_plain_pages<'a>(
     max_rows_per_page: usize,
     max_rendered_height: f64,
     slug: &str,
-) -> Result<Vec<PlainPagePlan<'a>>, String> {
+) -> Vec<PlainPagePlan<'a>> {
     let mut pages: Vec<PlainPagePlan<'a>> = Vec::new();
     let mut current_scheds: Vec<ScheduleChunk<'a>> = Vec::new();
     let mut used_rows = 0usize;
@@ -1334,9 +1312,10 @@ fn paginate_plain_pages<'a>(
                     && used_height + estimated_height + row_height > max_rendered_height
                 {
                     if current_scheds.is_empty() {
-                        return Err(
-                            "plain continuation row exceeds the page body budget".to_owned()
-                        );
+                        // One pathological row can be taller than a sheet. The
+                        // writer keeps that row boundary whole rather than
+                        // failing or dropping the continuation flow.
+                        end += 1;
                     }
                     break;
                 }
@@ -1355,7 +1334,10 @@ fn paginate_plain_pages<'a>(
                     used_height = 0.0;
                     continue;
                 }
-                return Err("plain continuation row cannot fit on a fresh page".to_owned());
+                // The row loop keeps one over-tall row whole on an empty
+                // page; force the same termination guarantee if future fitting
+                // logic reaches this branch.
+                end = offset + 1;
             }
             // Re-fit the selected rows with the column widths this chunk will
             // actually render. Automatic table columns are content-dependent:
@@ -1378,10 +1360,10 @@ fn paginate_plain_pages<'a>(
                         if !current_scheds.is_empty() {
                             break (fitted_end, f64::INFINITY);
                         }
-                        return Err(
-                            "rendered plain continuation row exceeds the page body budget"
-                                .to_owned(),
-                        );
+                        // A freshly started row is emitted whole even when its
+                        // rendered height crosses the page body, matching the
+                        // writer's row-boundary rule.
+                        break (fitted_end, rendered_height);
                     }
                     fitted_end -= 1;
                 }
@@ -1417,7 +1399,7 @@ fn paginate_plain_pages<'a>(
                 truncated_is_continuation: false,
             });
         }
-        return Ok(pages);
+        return pages;
     }
 
     let line_capacity = truncated_entry_fresh_line_capacity(max_rows_per_page, max_rendered_height);
@@ -1475,7 +1457,7 @@ fn paginate_plain_pages<'a>(
         });
     }
 
-    Ok(pages)
+    pages
 }
 
 struct ScheduleChunk<'a> {
@@ -2865,7 +2847,7 @@ pub fn plain_continuation_strips(
         MAX_ROWS_PER_PAGE,
         page_body_budget,
         slug,
-    )?;
+    );
     let total_pages = pages.len();
     let mut out = Vec::new();
 
@@ -3049,7 +3031,6 @@ pub fn plain_continuation_strips(
         // WebKit leaves one device pixel after the header rule in print.
         let mut y = metadata_top + metadata_table_height + 8.0 + 1.5 + 12.0 + 0.75;
         for (schedule_index, chunk) in page.schedule_chunks.iter().enumerate() {
-            validate_chunk_column_widths_fit(chunk, slug)?;
             emit_schedule_chunk(&mut strip, chunk, slug, &mut y, schedule_index);
         }
 
@@ -4028,7 +4009,7 @@ mod tests {
         let max_height = (wide_height + narrow_height) / 2.0;
 
         let schedules = [sched.clone()];
-        let pages = paginate_plain_pages(&schedules, &[], 20, max_height, "1702ex-2018").unwrap();
+        let pages = paginate_plain_pages(&schedules, &[], 20, max_height, "1702ex-2018");
         assert!(!pages.is_empty());
         assert!(
             pages[0].schedule_chunks[0].rows.len() < 18,
@@ -4104,8 +4085,7 @@ mod tests {
         };
         let entries = [&entry];
         let schedules = [sched.clone()];
-        let pages = paginate_plain_pages(&schedules, &entries, 20, 650.0, "fixture")
-            .expect("a tall entry is split rather than failing the whole flow");
+        let pages = paginate_plain_pages(&schedules, &entries, 20, 650.0, "fixture");
         assert!(
             pages.len() > 1,
             "the tall entry must span additional sheets"
@@ -4160,13 +4140,13 @@ mod tests {
     }
 
     #[test]
-    fn impossible_wide_column_minima_are_an_error_instead_of_off_paper_output() {
+    fn overwide_fixed_columns_follow_the_writer_without_a_native_only_error() {
         let mut columns = vec![continuation_column("Description", false)];
         columns.extend((0..10).map(|index| continuation_column(&format!("Amount {index}"), true)));
         let mut values = vec!["DESCRIPTION".to_string()];
         values.extend((0..10).map(|_| "1,000.00".to_string()));
         let sched = OverflowSchedule {
-            heading: "Impossible Wide Schedule".into(),
+            heading: "Overwide Fixed Schedule".into(),
             printed_capacity: 1,
             columns,
             rows: vec![OverflowRow {
@@ -4180,16 +4160,74 @@ mod tests {
         let report = OverflowReport {
             schedules: vec![sched],
         };
-        let error = plain_continuation_strips(&data, &BTreeMap::new(), &report, &[], 612.0, 936.0)
-            .expect_err("ten fixed amount columns cannot fit the continuation content width");
-        assert!(
-            error.contains("exceeds") && error.contains("content width"),
-            "{error}"
-        );
+        let strips = plain_continuation_strips(&data, &BTreeMap::new(), &report, &[], 612.0, 936.0)
+            .expect("the writer emits the fixed-width table instead of failing");
+        assert!(!strips.is_empty());
     }
 
     #[test]
-    fn pagination_rejects_a_row_that_cannot_fit_a_fresh_page() {
+    fn form_2200m_schedule1_nine_digit_floors_stay_inside_the_paper_frame() {
+        let columns = vec![
+            continuation_column("Place of Removal", false),
+            continuation_column("(A)", false),
+            continuation_column("(B)", false),
+            continuation_column("(F)", true),
+            continuation_column("(C)", false),
+            continuation_column("(D)", false),
+            continuation_column("Description", false),
+            continuation_column("(E)", false),
+            continuation_column("(G)", false),
+            continuation_column("(H)", false),
+            continuation_column("(J)", true),
+            continuation_column("(K)", true),
+            continuation_column("(L) Total Tax Due", true),
+        ];
+        let values = [
+            "PROVINCE",
+            "999999999",
+            "999999999",
+            "999,999,999.99",
+            "20.00",
+            "3.00",
+            "MINERAL",
+            "4.00",
+            "999999999",
+            "999999999",
+            "999,999,999.99",
+            "999,999,999.99",
+            "999,999,999.99",
+        ];
+        let sched = OverflowSchedule {
+            heading: "Schedule 1".into(),
+            printed_capacity: 10,
+            columns,
+            rows: vec![continuation_row(11, &values)],
+            has_total: true,
+        };
+        let (widths, _, _) =
+            continuation_column_width_estimates(&sched, &sched.rows, true, "2200m-2018");
+        let column_width: f64 = widths.iter().sum();
+        assert!(
+            column_width > CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT,
+            "test shape must exceed the nominal column budget: {column_width}"
+        );
+        let paper_right_edge = 28.0 + ROW_NUMBER_COLUMN_PT + column_width;
+        assert!(
+            paper_right_edge <= 612.0,
+            "writer table must remain inside the 612 pt continuation frame: right edge {paper_right_edge}"
+        );
+
+        let data = crate::embedded_sheet("2200m-2018").expect("embedded 2200M");
+        let report = OverflowReport {
+            schedules: vec![sched],
+        };
+        let strips = plain_continuation_strips(&data, &BTreeMap::new(), &report, &[], 612.0, 936.0)
+            .expect("2200M Schedule 1 follows the writer without a width error");
+        assert!(!strips.is_empty());
+    }
+
+    #[test]
+    fn pagination_keeps_an_over_tall_row_whole_like_the_writer() {
         let sched = OverflowSchedule {
             heading: "Schedule".into(),
             printed_capacity: 1,
@@ -4200,13 +4238,15 @@ mod tests {
             )],
             has_total: false,
         };
-        let error = match paginate_plain_pages(&[sched], &[], 20, 120.0, "fixture") {
-            Err(error) => error,
-            Ok(_) => panic!("an impossible row must not overflow the page"),
-        };
+        let schedules = [sched.clone()];
+        let pages = paginate_plain_pages(&schedules, &[], 20, 120.0, "fixture");
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].schedule_chunks.len(), 1);
+        assert_eq!(pages[0].schedule_chunks[0].rows.len(), 1);
+        let rendered_height = estimated_rendered_chunk_height(&sched, &sched.rows, true, "fixture");
         assert!(
-            error.contains("cannot fit") || error.contains("exceeds"),
-            "{error}"
+            rendered_height > 120.0,
+            "test shape must exceed the page budget: {rendered_height}"
         );
     }
 }

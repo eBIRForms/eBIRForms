@@ -835,7 +835,7 @@ fn truncated_entries_are_measured_and_repaginated_with_real_widths() {
 }
 
 #[test]
-fn low_committed_content_bottom_is_not_clamped_and_errors_instead_of_overflowing() {
+fn low_committed_content_bottom_keeps_an_over_tall_row_whole_like_the_writer() {
     let mut data = sheet("2000-ot-2018");
     let mut fields = BTreeMap::new();
     fields.insert("derived:tin".into(), "00012345300000".into());
@@ -850,10 +850,7 @@ fn low_committed_content_bottom_is_not_clamped_and_errors_instead_of_overflowing
     let report = detect_overflow(&data, &fields).unwrap();
     assert_eq!(report.schedules[0].rows.len(), 1);
     data.papers[0].content_bottom = 150.0;
-    let error = bir_sheet::plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0)
-        .expect_err("a valid low content_bottom leaves no room for the row");
-    assert!(
-        error.contains("exceeds") || error.contains("cannot fit"),
-        "{error}"
-    );
+    let strips = bir_sheet::plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0)
+        .expect("the writer keeps one over-tall row whole instead of failing");
+    assert!(!strips.is_empty());
 }
