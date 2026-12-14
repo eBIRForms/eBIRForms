@@ -1,6 +1,6 @@
 //! The banded raster seam used by native print backends.
 
-use bir_sheet::raster::{RasterError, rasterize_page, rasterize_page_band, rasterize_page_band_xy};
+use bir_sheet::raster::{RasterError, rasterize_page, rasterize_page_band};
 use bir_sheet::*;
 use serde_json::json;
 
@@ -78,35 +78,6 @@ fn banded_rasters_stitch_to_the_whole_page_byte_for_byte() {
         y0 = y1;
     }
     assert_eq!(stitched, whole.rgba);
-}
-
-
-#[test]
-fn non_square_dpi_scales_x_and_y_independently() {
-    let page = PageOps {
-        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
-        ops: vec![op(json!({
-            "type": "rect", "x": 72.0, "y": 72.0, "w": 72.0, "h": 72.0,
-            "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
-            "matrix": IDENTITY_MATRIX,
-        }))],
-    };
-    let dpi_x = 72.0;
-    let dpi_y = 144.0;
-    let height_px = (PAPER_HEIGHT_PT * dpi_y / 72.0).ceil() as u32;
-    let raster = rasterize_page_band_xy(&page, dpi_x, dpi_y, 0, height_px).expect("raster");
-    assert_eq!(raster.width_px, (PAPER_WIDTH_PT * dpi_x / 72.0).ceil() as u32);
-    assert_eq!(raster.height_px, height_px);
-    assert_eq!(raster.dpi_x, dpi_x);
-    assert_eq!(raster.dpi_y, dpi_y);
-
-    let px = |x: usize, y: usize| {
-        let at = (y * raster.width_px as usize + x) * 4;
-        raster.rgba[at..at + 3].iter().all(|channel| *channel < 10)
-    };
-    assert!(px(100, 200), "the 72pt square reaches x=100,y=200");
-    assert!(!px(100, 100), "vertical scaling is independent, not the horizontal DPI");
-    assert!(!px(150, 200), "horizontal scaling is independent, not the vertical DPI");
 }
 
 #[test]

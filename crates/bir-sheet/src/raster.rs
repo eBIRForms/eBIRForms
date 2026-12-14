@@ -32,10 +32,8 @@ pub struct RasterImage {
     pub height_px: u32,
     /// First whole-page device-pixel row present in `rgba`. Zero for a whole page.
     pub band_y0_px: u32,
-    /// The horizontal DPI used to convert sheet points to device pixels.
-    pub dpi_x: f64,
-    /// The vertical DPI used to convert sheet points to device pixels.
-    pub dpi_y: f64,
+    /// The DPI used to convert sheet points to device pixels.
+    pub dpi: f64,
     /// Top-down, tightly packed, premultiplied RGBA8 bytes (`R, G, B, A`).
     pub rgba: Vec<u8>,
 }
@@ -93,21 +91,7 @@ pub fn rasterize_page_band(
     y0_px: u32,
     y1_px: u32,
 ) -> Result<RasterImage, RasterError> {
-    rasterize_page_band_xy(page, dpi, dpi, y0_px, y1_px)
-}
-
-/// Rasterize rows `y0_px..y1_px` of one page with independent horizontal and vertical DPI.
-///
-/// Printers with non-square resolution need both axes scaled independently; the output pixels are
-/// already at device resolution, so the print backend must not resample them afterward.
-pub fn rasterize_page_band_xy(
-    page: &PageOps,
-    dpi_x: f64,
-    dpi_y: f64,
-    y0_px: u32,
-    y1_px: u32,
-) -> Result<RasterImage, RasterError> {
-    let (width_px, height_px) = page_dimensions_xy_px(page, dpi_x, dpi_y)?;
+    let (width_px, height_px) = page_dimensions_px(page, dpi)?;
     if y0_px >= y1_px || y1_px > height_px {
         return Err(RasterError::InvalidBand {
             y0_px,
@@ -124,11 +108,9 @@ pub fn rasterize_page_band_xy(
     }
 
     let width = width_px as u16;
+    let height = height_px as u16;
     let band_height = band_height_px as u16;
-    // The context is only the band being emitted, not the whole page. Translating the page by the
-    // whole-number band origin preserves the same device-pixel coordinates and edge coverage while
-    // bounding rasterizer memory to one band.
-    let mut context = RenderContext::new(width, band_height);
+    let mut context = RenderContext::new(width, height);
     let mut resources = Resources::new();
     let mut fonts = pdf::Fonts::default();
 
@@ -138,26 +120,34 @@ pub fn rasterize_page_band_xy(
         0.0,
         0.0,
         f64::from(width_px),
-        f64::from(band_height_px),
+        f64::from(height_px),
     ));
 
-    let scale_x = dpi_x / 72.0;
-    let scale_y = dpi_y / 72.0;
-    let base = Affine::new([scale_x, 0.0, 0.0, scale_y, 0.0, -f64::from(y0_px)]);
+    let scale = dpi / 72.0;
+    let base = Affine::new([scale, 0.0, 0.0, scale, 0.0, 0.0]);
     for op in &page.ops {
         draw_op(&mut context, &mut resources, &mut fonts, base, op)?;
     }
 
     context.flush();
     let mut pixmap = Pixmap::new(width, band_height);
-    context.render_with(&mut pixmap, &mut resources, RasterizerSettings::default());
+    let settings = RasterizerSettings {
+        offset: (
+            0,
+            -i32::try_from(y0_px).map_err(|_| RasterError::Dimensions {
+                width_px,
+                height_px,
+            })?,
+        ),
+        ..RasterizerSettings::default()
+    };
+    context.render_with(&mut pixmap, &mut resources, settings);
     let rgba = pixmap.data_as_u8_slice().to_vec();
     let image = RasterImage {
         width_px,
         height_px: band_height_px,
         band_y0_px: y0_px,
-        dpi_x,
-        dpi_y,
+        dpi,
         rgba,
     };
     debug_assert_eq!(image.rgba.len(), image.byte_len());
@@ -165,21 +155,12 @@ pub fn rasterize_page_band_xy(
 }
 
 fn page_dimensions_px(page: &PageOps, dpi: f64) -> Result<(u32, u32), RasterError> {
-    page_dimensions_xy_px(page, dpi, dpi)
-}
-
-fn page_dimensions_xy_px(
-    page: &PageOps,
-    dpi_x: f64,
-    dpi_y: f64,
-) -> Result<(u32, u32), RasterError> {
-    for dpi in [dpi_x, dpi_y] {
-        if !dpi.is_finite() || dpi <= 0.0 {
-            return Err(RasterError::InvalidDpi(dpi));
-        }
+    if !dpi.is_finite() || dpi <= 0.0 {
+        return Err(RasterError::InvalidDpi(dpi));
     }
-    let width = (page.size_pt[0] * dpi_x / 72.0).ceil();
-    let height = (page.size_pt[1] * dpi_y / 72.0).ceil();
+    let scale = dpi / 72.0;
+    let width = (page.size_pt[0] * scale).ceil();
+    let height = (page.size_pt[1] * scale).ceil();
     if width > f64::from(u32::MAX) || height > f64::from(u32::MAX) {
         return Err(RasterError::Dimensions {
             width_px: u32::MAX,
