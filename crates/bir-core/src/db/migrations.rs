@@ -5132,7 +5132,7 @@ mod tests {
         let err = migrate_database(&conn).unwrap_err();
         let text = err.to_string();
         assert!(
-            text.contains("newer version of eBIRForms"),
+            text.contains("newer version of Buwiz Forms"),
             "the refusal is clear: {text}"
         );
         // and a database AT this version still opens fine

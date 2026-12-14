@@ -245,7 +245,7 @@ fn share_error(error: ClientError, ask: bool) -> ShareError {
 fn unreadable_share() -> ShareError {
     ShareError::Other {
         code: "unreadable".into(),
-        message: "Buwiz answered in a way eBIRForms could not read.".into(),
+        message: "Buwiz answered in a way Buwiz Forms could not read.".into(),
     }
 }
 
@@ -308,7 +308,7 @@ impl AccountInvite {
 fn unreadable() -> PaperError {
     PaperError::Other {
         code: "unreadable".into(),
-        message: "Buwiz answered in a way eBIRForms could not read.".into(),
+        message: "Buwiz answered in a way Buwiz Forms could not read.".into(),
     }
 }
 

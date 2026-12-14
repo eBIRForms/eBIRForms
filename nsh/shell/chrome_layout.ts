@@ -85,9 +85,9 @@ export function chromeLayout(input: ChromeInput): ChromeLayout {
   };
 }
 
-/** The Alt+letter that opens a menu of the row: its title's first letter ("eBIRForms" is B, as E is Edit's). */
+/** The Alt+letter that opens a menu of the row: its title's first letter ("Buwiz Forms" is B, as E is Edit's). */
 export function menuKey(title: string, taken: readonly string[]): string | null {
-  const letters = title === "eBIRForms" ? ["b", ...title.toLowerCase()] : [...title.toLowerCase()];
+  const letters = title === "Buwiz Forms" ? ["b", ...title.toLowerCase()] : [...title.toLowerCase()];
   for (const c of letters) if (/[a-z]/.test(c) && !taken.includes(c)) return c;
   return null;
 }

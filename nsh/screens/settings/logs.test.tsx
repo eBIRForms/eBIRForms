@@ -7,7 +7,7 @@ import { backToList, expectTexts, goSection, openSettings, SIZES, WIDE } from ".
 
 test("startup writes today's log and Logs shows its lines", async () => {
   const app = await openSettings(WIDE, {}, "logs");
-  await app.waitFor("text:/eBIRForms started/");
+  await app.waitFor("text:/Buwiz Forms started/");
   const today = new Date().toISOString().slice(0, 10);
   expect(app.texts().some((text) => text.includes(`ebirforms.${today}.log`))).toBe(true);
   await shoot(app, "nsh-startup-log");

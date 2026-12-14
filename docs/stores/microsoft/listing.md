@@ -4,7 +4,7 @@ Paste-ready text. Do not paste audit notes or line references into Partner Cente
 
 ## App name
 
-eBIRForms
+Buwiz Forms
 
 ## Short description
 
@@ -23,8 +23,6 @@ Receipt tracking is optional. If you turn it on, eBIRForms reads the mailbox you
 A device PIN protects the app when it is locked. Windows Hello can unlock it where you turn that on, and the PIN remains available as the fallback.
 
 eBIRForms covers the 43 forms of the official eBIRForms package, with validation, print sheets, draft amendments, filing status, and a calendar of deadlines.
-
-eBIRForms is independent software and is not affiliated with the Bureau of Internal Revenue. The official forms are published at https://www.bir.gov.ph/bir-forms.
 
 Privacy policy: https://ebirforms.buwiz.com/privacy
 
