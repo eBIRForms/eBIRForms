@@ -643,6 +643,7 @@ struct FillPass<'a> {
     fields: BTreeMap<String, String>,
     cells: BTreeMap<String, CellWork>,
     input_cells: BTreeMap<String, String>,
+    writer_value_padding_encoded: bool,
 }
 
 impl fmt::Debug for FillPass<'_> {
@@ -653,6 +654,30 @@ impl fmt::Debug for FillPass<'_> {
             .field("input_cells_len", &self.input_cells.len())
             .finish()
     }
+}
+
+/// Whether this committed sheet comes from the lane-A conversion that folds
+/// the HTML writer's right value padding into input insets. That conversion is
+/// atomic for a sheet. The pre-padding frozen corpus never positions an
+/// ordinary input's right edge on the converted grid values this scans for;
+/// this compatibility test keeps pre-padding sheets measurable until the
+/// schema carries the padding as an explicit field.
+fn sheet_has_encoded_writer_value_padding(data: &SheetData) -> bool {
+    const GRID_FRACTION_HUNDREDTHS: [i32; 13] = [0, 24, 25, 44, 46, 47, 48, 50, 72, 75, 80, 92, 96];
+    data.papers.iter().any(|paper| {
+        paper.pages.iter().any(|page| {
+            page.cells.iter().any(|cell| {
+                cell.inputs.iter().any(|input| {
+                    let hundredths = (input.inset[1] * 100.0).round() as i32;
+                    // 1.75 is the preprinted-decimal corpus's 0.75 + 1 pt;
+                    // 2.00-4.00 on the input grid is an ordinary inset + 2 pt.
+                    hundredths == 175
+                        || (200..=400).contains(&hundredths)
+                            && GRID_FRACTION_HUNDREDTHS.contains(&(hundredths % 100))
+                })
+            })
+        })
+    })
 }
 
 impl<'a> FillPass<'a> {
@@ -691,7 +716,19 @@ impl<'a> FillPass<'a> {
             fields,
             cells,
             input_cells,
+            writer_value_padding_encoded: sheet_has_encoded_writer_value_padding(data),
         }
+    }
+
+    /// The input geometry the HTML writer measures before it applies the
+    /// generated right value padding. Newer sheet data folds that padding into
+    /// the drawing inset; older sheet data does not.
+    fn fitting_input(&self, input: &InputData, value_padding: f64) -> InputData {
+        let mut fitting = input.clone();
+        if self.writer_value_padding_encoded {
+            fitting.inset[1] = (fitting.inset[1] - value_padding).max(0.0);
+        }
+        fitting
     }
 
     fn run(mut self, forced: &BTreeSet<String>) -> Self {
@@ -1507,7 +1544,9 @@ impl<'a> FillPass<'a> {
             let peso_right = (cell_width - dot_rel_x + 1.8).max(10.0);
             let peso_width = (dot_rel_x - 3.0).max(10.0);
             let cents_left = (dot_rel_x + 1.8).min(cell_width - 8.0);
-            let peso_fit = self.fit_plain_text(peso_width, 12.0, &input, &peso_text, false, true);
+            let fitting_input = self.fitting_input(&input, 1.0);
+            let peso_fit =
+                self.fit_plain_text(peso_width, 12.0, &fitting_input, &peso_text, false, true);
             let size = peso_fit
                 .as_ref()
                 .map(|fit| fit.font_size_pt)
@@ -1581,19 +1620,21 @@ impl<'a> FillPass<'a> {
         // style. Lane-A sheet data encodes that padding in the input inset for
         // drawing; fitting must remove it again or every borderline amount is
         // smaller than the oracle.
-        let mut fit_input = input.clone();
-        if right_align_numeric {
-            let value_padding = if self.preprinted_decimal_mark(&cell).is_some() {
-                1.0
-            } else {
-                2.0
-            };
-            fit_input.inset[1] = (fit_input.inset[1] - value_padding).max(0.0);
-        }
+        let value_padding = if self.preprinted_decimal_mark(&cell).is_some() {
+            1.0
+        } else {
+            2.0
+        };
+        let padded_fit_input = self.fitting_input(&input, value_padding);
+        let fit_input = if right_align_numeric {
+            &padded_fit_input
+        } else {
+            &input
+        };
         let fit = self.fit_plain_text(
             cell.w,
             cell.h,
-            &fit_input,
+            fit_input,
             display,
             !right_align_numeric,
             figure,
