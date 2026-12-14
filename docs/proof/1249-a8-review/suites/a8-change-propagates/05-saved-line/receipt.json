@@ -9,7 +9,7 @@
       "id": "scroll-to-sync",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 956,
+      "elapsed_ms": 986,
       "result": {
         "found": true,
         "node": "tp-account-sync",
@@ -20,14 +20,14 @@
     {
       "id": "saved-wait",
       "ok": true,
-      "elapsed_ms": 97
+      "elapsed_ms": 90
     },
     {
       "id": "saved-desktop",
       "ok": true,
-      "elapsed_ms": 542,
+      "elapsed_ms": 257,
       "screenshot": {
-        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-142132\\05-saved-line\\003-saved-desktop.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-162830\\05-saved-line\\003-saved-desktop.png",
         "ok": true
       }
     },
@@ -35,7 +35,7 @@
       "id": "narrow",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 220,
+      "elapsed_ms": 479,
       "result": {
         "height": 700.0,
         "width": 420.0
@@ -44,22 +44,22 @@
     {
       "id": "saved-390",
       "ok": true,
-      "elapsed_ms": 422,
+      "elapsed_ms": 240,
       "screenshot": {
-        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-142132\\05-saved-line\\005-saved-390.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-162830\\05-saved-line\\005-saved-390.png",
         "ok": true
       }
     },
     {
       "id": "never-waiting",
       "ok": true,
-      "elapsed_ms": 65
+      "elapsed_ms": 63
     },
     {
       "id": "wide-again",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 211,
+      "elapsed_ms": 191,
       "result": {
         "height": 750.0,
         "width": 1150.0
@@ -68,13 +68,13 @@
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-142132\\05-saved-line\\003-saved-desktop.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-162830\\05-saved-line\\003-saved-desktop.png",
       "ok": true
     },
     {
-      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-142132\\05-saved-line\\005-saved-390.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-162830\\05-saved-line\\005-saved-390.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 2516
+  "elapsed_ms": 2309
 }
