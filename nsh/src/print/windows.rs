@@ -29,7 +29,7 @@ use windows::Win32::UI::Controls::Dialogs::{
 use windows::Win32::UI::WindowsAndMessaging::{GetLastActivePopup, IsWindowVisible};
 use windows::core::{HSTRING, PCWSTR, w};
 
-use bir_sheet::raster::rasterize_page_band;
+use bir_sheet::raster::PageRasterizer;
 use bir_sheet::{PageOps, SAFETY_PT};
 
 /// A cooperative cancellation handle shared with the printing thread.
@@ -394,9 +394,14 @@ fn write_page(
     const BAND_ROWS: u32 = 64;
     let width = placement.width as u32;
     let height = placement.height as u32;
-    // Lane C owns the raster seam. Its current public API is square-DPI only; the non-square
-    // axis scaling and reusable band rasterizer are being landed there before this lane pushes.
-    let raster_dpi = dpi_x.min(dpi_y);
+    let mut rasterizer = PageRasterizer::new_xy(page, dpi_x, dpi_y).map_err(|error| {
+        PageWriteError::Failed(format!("The page could not be rasterized: {error}"))
+    })?;
+    if rasterizer.width_px() != width || rasterizer.height_px() != height {
+        return Err(PageWriteError::Failed(
+            "The raster page does not match the printer placement.".to_owned(),
+        ));
+    }
     let mut bands = 0;
     let mut y = 0u32;
     while y < height {
@@ -404,7 +409,7 @@ fn write_page(
             return Err(PageWriteError::Cancelled);
         }
         let rows = BAND_ROWS.min(height - y);
-        let image = rasterize_page_band(page, raster_dpi, y, y + rows).map_err(|error| {
+        let image = rasterizer.rasterize_band(y, y + rows).map_err(|error| {
             PageWriteError::Failed(format!("A page band could not be rasterized: {error}"))
         })?;
         if image.width_px != width || image.height_px != rows || image.band_y0_px != y {
@@ -1105,10 +1110,13 @@ mod tests {
         }
         let mut canvas =
             image::RgbaImage::from_pixel(width_px, height_px, image::Rgba([255, 255, 255, 255]));
+        let mut rasterizer = PageRasterizer::new(page, dpi)
+            .map_err(|error| format!("The proof raster page could not be made: {error}"))?;
         let mut y = 0u32;
         while y < contract_height {
             let rows = 64u32.min(contract_height - y);
-            let band = rasterize_page_band(page, dpi, y, y + rows)
+            let band = rasterizer
+                .rasterize_band(y, y + rows)
                 .map_err(|error| format!("A proof raster band could not be made: {error}"))?;
             if band.width_px != width_px || band.height_px != rows {
                 return Err("A proof raster band had the wrong dimensions.".to_owned());

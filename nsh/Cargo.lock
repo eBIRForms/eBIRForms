@@ -607,13 +607,16 @@ name = "bir-sheet"
 version = "1.0.1"
 dependencies = [
  "base64 0.22.1",
+ "glifo",
  "image",
  "krilla",
+ "kurbo",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "skrifa 0.42.1",
  "thiserror 2.0.21",
+ "vello_common",
  "vello_cpu",
 ]
 
