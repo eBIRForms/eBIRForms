@@ -531,6 +531,9 @@ impl SheetData {
                         &mut errors,
                     );
                 }
+                for (index, band) in page.bands.iter().enumerate() {
+                    band.validate(&format!("{page_path}.bands[{index}]"), &mut errors);
+                }
             }
         }
 

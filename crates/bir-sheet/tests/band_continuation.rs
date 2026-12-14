@@ -545,6 +545,7 @@ fn popup_detection_is_ported_for_the_other_registered_popup_forms() {
 #[test]
 fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
     let data = sheet("1707-2021");
+    let long_amount = format!("{}.99", "9".repeat(90));
     let fields = BTreeMap::from([
         ("derived:tin".into(), "00012345300000".into()),
         ("frm1707:txtSellerName".into(), "JUANA SANTOS".into()),
@@ -554,7 +555,7 @@ fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
         ),
         (
             "frm1707:txtPg2Pt4S3_1Col2".into(),
-            "999999999999999.99".into(),
+            long_amount.clone(),
         ),
     ]);
     let report = detect_overflow(&data, &fields).unwrap();
@@ -564,8 +565,23 @@ fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
     assert!(
         text.contains("EXTREMELY LONG DOCUMENTARY STAMP TAX AND BROKERAGE EXPENSE DESCRIPTION")
     );
-    assert!(text.contains("999999999999999"), "{text}");
+    assert!(text.contains(&"9".repeat(90)), "{text}");
     assert!(text.contains("99"), "{text}");
+    let amount_entries = output
+        .truncated_entries
+        .iter()
+        .filter(|entry| entry.writer_key == "frm1707:txtPg2Pt4S3_1Col2")
+        .collect::<Vec<_>>();
+    assert_eq!(amount_entries.len(), 1, "{:?}", output.truncated_entries);
+    let amount_entry = amount_entries[0];
+    assert_eq!(amount_entry.kind, TruncationKind::Shrunk);
+    assert_eq!(amount_entry.original_text, long_amount);
+    assert_eq!(amount_entry.rendered_text, long_amount);
+    assert!(
+        amount_entry.prints_on_additional_sheet(),
+        "whole shrunk amount must be listed: {:?}",
+        amount_entry.font_size_pt
+    );
     let description = output.strips[0]
         .cells
         .iter()
@@ -618,6 +634,28 @@ fn malformed_band_row_positions_return_an_error() {
     band.row_y.clear();
     let error = build_band_continuation_strips(&data, &fields, &report)
         .expect_err("short row_y must not be indexed");
+    assert!(error.contains("row_y"), "{error}");
+}
+
+#[test]
+fn malformed_band_row_positions_are_rejected_on_load() {
+    let data = sheet("2000-ot-2018");
+    let mut value = serde_json::to_value(&data).unwrap();
+    let band = value
+        .get_mut("papers")
+        .and_then(serde_json::Value::as_array_mut)
+        .and_then(|papers| papers.get_mut(1))
+        .and_then(|paper| paper.get_mut("pages"))
+        .and_then(serde_json::Value::as_array_mut)
+        .and_then(|pages| pages.first_mut())
+        .and_then(|page| page.get_mut("bands"))
+        .and_then(serde_json::Value::as_array_mut)
+        .and_then(|bands| bands.first_mut())
+        .expect("2000-OT band");
+    band["row_y"] = serde_json::json!([]);
+    let error = SheetData::from_json(&serde_json::to_string(&value).unwrap())
+        .expect_err("short row_y must be rejected while loading")
+        .to_string();
     assert!(error.contains("row_y"), "{error}");
 }
 

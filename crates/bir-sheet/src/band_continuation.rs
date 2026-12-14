@@ -2732,17 +2732,18 @@ fn emit_band_rows(
             }
         }
 
-        for (_, (peso, cents)) in money_parts_by_col {
+        for (col_idx, (peso, cents)) in money_parts_by_col {
             let Some((peso_cell, value)) = peso else {
                 continue;
             };
+            let entry_writer_key = peso_cell.writer_key.clone();
             let parts = money_parts(&value);
-            if let Some((peso_text, cents_text)) = parts {
-                strip.cells.push(filled_cell_formatted(
+            let (peso_fitted, cents_fitted) = if let Some((peso_text, cents_text)) = parts {
+                let peso_fitted = filled_cell_formatted_with_fit(
                     data, peso_cell, &peso_text, true, false, false, false,
-                ));
-                if let Some(cents_cell) = cents {
-                    strip.cells.push(filled_cell_formatted(
+                );
+                let cents_fitted = cents.map(|cents_cell| {
+                    filled_cell_formatted_with_fit(
                         data,
                         cents_cell,
                         &cents_text,
@@ -2750,18 +2751,54 @@ fn emit_band_rows(
                         false,
                         false,
                         false,
-                    ));
-                }
+                    )
+                });
+                (peso_fitted, cents_fitted)
             } else {
-                strip.cells.push(filled_cell_formatted(
+                let peso_fitted = filled_cell_formatted_with_fit(
                     data, peso_cell, &value, true, false, false, false,
-                ));
-                if let Some(cents_cell) = cents {
-                    strip.cells.push(FilledCell {
-                        cell: cents_cell,
-                        runs: Vec::new(),
-                    });
-                }
+                );
+                let cents_fitted = cents.map(|cents_cell| {
+                    (
+                        FilledCell {
+                            cell: cents_cell,
+                            runs: Vec::new(),
+                        },
+                        None,
+                    )
+                });
+                (peso_fitted, cents_fitted)
+            };
+            let fit_font_size = [
+                peso_fitted.1.as_ref(),
+                cents_fitted
+                    .as_ref()
+                    .and_then(|(_, outcome)| outcome.as_ref()),
+            ]
+            .into_iter()
+            .flatten()
+            .map(|outcome| outcome.font_size_pt)
+            .min_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            if let Some(font_size_pt) = fit_font_size
+                && !value.is_empty()
+            {
+                truncated_entries.push(crate::continuation::TruncatedEntry {
+                    writer_key: entry_writer_key,
+                    page_number,
+                    label: band_entry_label(
+                        schedule_heading,
+                        row.row_number,
+                        columns.get(col_idx).map(|column| column.heading.as_str()),
+                    ),
+                    original_text: value.clone(),
+                    rendered_text: value.clone(),
+                    kind: crate::continuation::TruncationKind::Shrunk,
+                    font_size_pt,
+                });
+            }
+            strip.cells.push(peso_fitted.0);
+            if let Some((cents_cell, _)) = cents_fitted {
+                strip.cells.push(cents_cell);
             }
         }
         for (_, (month, day, year)) in date_parts_by_col {
