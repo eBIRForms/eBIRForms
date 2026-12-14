@@ -123,7 +123,7 @@ function Demo() {
     const root = p.taxpayerScope;
     effect(() => {
       if (!app.booted()) return;
-      untracked(() => store.setScope(root));
+      untracked(() => app.startSession({ kind: "taxpayer", root }));
     });
   }
   if (p.go) {
