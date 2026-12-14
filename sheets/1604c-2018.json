@@ -13329,7 +13329,8 @@
               "word_spacing": 0.0,
               "line_height": 11.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t8",
@@ -15309,7 +15310,8 @@
               "word_spacing": 0.0,
               "line_height": 7.76,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t68",

@@ -44819,7 +44819,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t52",
@@ -44951,7 +44952,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t56",
@@ -45116,7 +45118,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t61",
@@ -45248,7 +45251,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t65",
@@ -45347,7 +45351,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t68",
@@ -45578,7 +45583,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t75",
@@ -45677,7 +45683,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t78",
@@ -45809,7 +45816,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t82",
@@ -45941,7 +45949,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t86",
@@ -46073,7 +46082,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t90",

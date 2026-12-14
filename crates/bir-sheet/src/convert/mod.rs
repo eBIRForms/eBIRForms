@@ -23,6 +23,10 @@ use sheetdoc::{
     resolve_family, sheet_css, white_space_wraps,
 };
 
+fn conversion_error(message: impl Into<String>) -> SheetDataError {
+    SheetDataError::Validation(message.into())
+}
+
 /// Convert `html` (already prepared, overridden and staticized) into static
 /// sheet data. `writers` must be the merged writer-cells JSON for `slug`.
 pub fn convert(
@@ -37,7 +41,7 @@ pub fn convert(
     let input_html = promote_empty_joined_cells(input_html, &writer_cells);
     let (scanned, page_sizes) = scan_inputs(&input_html);
     let css = sheet_css(html);
-    let mut bands = scan_bands(&input_html, &css);
+    let mut bands = scan_bands(&input_html, &css)?;
     let join_contexts = cell_join_contexts(&writer_cells);
     let mut papers = Vec::new();
     let mut page_sequence = 0usize;
@@ -412,6 +416,7 @@ fn text_data(text: &sheetdoc::Text) -> TextData {
         line_height: text.line_height,
         wrap: text.wrap,
         clip: false,
+        font_fallback: text.font_fallback,
     }
 }
 
@@ -441,6 +446,7 @@ fn legacy_text(text: &TextData) -> sheetdoc::Text {
         word_spacing: text.word_spacing,
         line_height: text.line_height,
         wrap: text.wrap,
+        font_fallback: text.font_fallback,
     }
 }
 
@@ -508,12 +514,7 @@ fn cell_join_contexts(
     let mut out: BTreeMap<String, Vec<(&str, Option<&str>)>> = BTreeMap::new();
     for join in &writer_cells.joins {
         for cell in &join.html_ids {
-            insert_join_context(
-                &mut out,
-                cell,
-                &join.writer_key,
-                join.printed.as_deref(),
-            );
+            insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
         }
     }
     for join in &writer_cells.money_joins {
@@ -534,12 +535,7 @@ fn cell_join_contexts(
     }
     for join in &writer_cells.peso_joins {
         for cell in &join.html_ids {
-            insert_join_context(
-                &mut out,
-                cell,
-                &join.writer_key,
-                join.printed.as_deref(),
-            );
+            insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
         }
     }
     out
@@ -594,7 +590,12 @@ fn key_tokens(key: &str) -> Vec<String> {
 fn is_non_numeric_writer_key(key: &str) -> bool {
     let tokens = key_tokens(key);
     let lower = key.to_ascii_lowercase();
-    if lower.rsplit(':').next().unwrap_or(&lower).starts_with("txtreceipt") {
+    if lower
+        .rsplit(':')
+        .next()
+        .unwrap_or(&lower)
+        .starts_with("txtreceipt")
+    {
         return true;
     }
     if lower.contains("officialreceiptnumber") {
@@ -727,27 +728,138 @@ fn is_amount_typed_key(key: &str) -> bool {
         return false;
     }
     for excluded in [
-        "rate", "percent", "pct", "area", "share", "qty", "quantity", "volume", "metric",
-        "liter", "gram", "kilo", "weight", "ratio", "unit", "count", "taxdec", "taxdebit",
-        "taxpayer", "taxagent", "taxableyear", "txttin", "_tin", "tin_", "tin1", "tin2",
-        "tin3", "tin4", "zip", "rdo", "date", "month", "year", "day", "name", "title",
-        "addr", "email", "phone", "tel", "atc", "desc", "particular", "location", "class",
-        "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check", "ror",
-        "drawee", "num", "no_", "code", "kind", "type", "status", "remarks",
+        "rate",
+        "percent",
+        "pct",
+        "area",
+        "share",
+        "qty",
+        "quantity",
+        "volume",
+        "metric",
+        "liter",
+        "gram",
+        "kilo",
+        "weight",
+        "ratio",
+        "unit",
+        "count",
+        "taxdec",
+        "taxdebit",
+        "taxpayer",
+        "taxagent",
+        "taxableyear",
+        "txttin",
+        "_tin",
+        "tin_",
+        "tin1",
+        "tin2",
+        "tin3",
+        "tin4",
+        "zip",
+        "rdo",
+        "date",
+        "month",
+        "year",
+        "day",
+        "name",
+        "title",
+        "addr",
+        "email",
+        "phone",
+        "tel",
+        "atc",
+        "desc",
+        "particular",
+        "location",
+        "class",
+        "oct",
+        "tct",
+        "cct",
+        "sheet",
+        "page",
+        "seq",
+        "memo",
+        "bank",
+        "check",
+        "ror",
+        "drawee",
+        "num",
+        "no_",
+        "code",
+        "kind",
+        "type",
+        "status",
+        "remarks",
     ] {
         if tail.contains(excluded) {
             return false;
         }
     }
     [
-        "_base", "_withheld", "amount", "amt", "fairmarketvalue", "fmv", "zonal", "ftd",
-        "total", "tax", "income", "payment", "payable", "value", "gross", "net", "deduct",
-        "credit", "surcharge", "interest", "compromise", "penalt", "remit", "price", "cost",
-        "sales", "receipt", "purchase", "loss", "claim", "estate", "realprop", "fam_",
-        "personalprop", "business_", "transfer", "gift", "asset", "liab", "equity", "capital",
-        "profit", "expense", "revenue", "allowance", "exemption", "withholding", "withheld",
-        "base", "shed7_", "shed8_", "due", "paid", "overpay", "refund", "balance", "dividend",
-        "royalt", "compensation", "benefit", "gain", "proceed", "consideration",
+        "_base",
+        "_withheld",
+        "amount",
+        "amt",
+        "fairmarketvalue",
+        "fmv",
+        "zonal",
+        "ftd",
+        "total",
+        "tax",
+        "income",
+        "payment",
+        "payable",
+        "value",
+        "gross",
+        "net",
+        "deduct",
+        "credit",
+        "surcharge",
+        "interest",
+        "compromise",
+        "penalt",
+        "remit",
+        "price",
+        "cost",
+        "sales",
+        "receipt",
+        "purchase",
+        "loss",
+        "claim",
+        "estate",
+        "realprop",
+        "fam_",
+        "personalprop",
+        "business_",
+        "transfer",
+        "gift",
+        "asset",
+        "liab",
+        "equity",
+        "capital",
+        "profit",
+        "expense",
+        "revenue",
+        "allowance",
+        "exemption",
+        "withholding",
+        "withheld",
+        "base",
+        "shed7_",
+        "shed8_",
+        "due",
+        "paid",
+        "overpay",
+        "refund",
+        "balance",
+        "dividend",
+        "royalt",
+        "compensation",
+        "benefit",
+        "gain",
+        "proceed",
+        "consideration",
     ]
     .iter()
     .any(|token| tail.contains(token))
@@ -763,18 +875,33 @@ fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
             .filter(|word| !word.is_empty())
             .collect();
         for excluded_phrase in [
-            "%", "percent", "taxable year", "calendar year", "fiscal year", "year ended",
-            "year incurred", "year of", "description", "classification", "remarks",
-            "taxpayer identification", "address", "email", "phone", "title", "quantity", "volume",
+            "%",
+            "percent",
+            "taxable year",
+            "calendar year",
+            "fiscal year",
+            "year ended",
+            "year incurred",
+            "year of",
+            "description",
+            "classification",
+            "remarks",
+            "taxpayer identification",
+            "address",
+            "email",
+            "phone",
+            "title",
+            "quantity",
+            "volume",
         ] {
             if pl.contains(excluded_phrase) {
                 return false;
             }
         }
         for excluded_word in [
-            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes",
-            "seq", "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share",
-            "shares", "qty", "unit", "units", "count", "stock", "stocks",
+            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes", "seq",
+            "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share", "shares",
+            "qty", "unit", "units", "count", "stock", "stocks",
         ] {
             if words.contains(&excluded_word) {
                 return false;
@@ -787,12 +914,49 @@ fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
             return true;
         }
         return [
-            "sales", "receipt", "revenue", "fees", "returns", "cost", "gross", "income",
-            "deduct", "nolco", "credit", "payment", "tax", "mcit", "amount", "total", "balance",
-            "payable", "overpay", "excess", "loss", "allowance", "exemption", "dividend", "royalt",
-            "compensation", "expense", "asset", "liabilit", "equity", "capital", "profit", "fmv",
-            "zonal", "value", "surcharge", "interest", "compromise", "penalt", "withheld",
-            "withholding", "remit", "refund",
+            "sales",
+            "receipt",
+            "revenue",
+            "fees",
+            "returns",
+            "cost",
+            "gross",
+            "income",
+            "deduct",
+            "nolco",
+            "credit",
+            "payment",
+            "tax",
+            "mcit",
+            "amount",
+            "total",
+            "balance",
+            "payable",
+            "overpay",
+            "excess",
+            "loss",
+            "allowance",
+            "exemption",
+            "dividend",
+            "royalt",
+            "compensation",
+            "expense",
+            "asset",
+            "liabilit",
+            "equity",
+            "capital",
+            "profit",
+            "fmv",
+            "zonal",
+            "value",
+            "surcharge",
+            "interest",
+            "compromise",
+            "penalt",
+            "withheld",
+            "withholding",
+            "remit",
+            "refund",
         ]
         .iter()
         .any(|token| pl.contains(token));
@@ -806,19 +970,72 @@ fn is_quantity_typed_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     let tail = lower.rsplit(':').next().unwrap_or(&lower);
     for excluded in [
-        "rate", "percent", "pct", "taxdec", "taxpayer", "taxagent", "taxableyear", "txttin",
-        "_tin", "tin_", "tin1", "tin2", "tin3", "tin4", "zip", "rdo", "date", "month", "year",
-        "day", "name", "title", "addr", "email", "phone", "tel", "atc", "desc", "particular",
-        "location", "class", "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check",
-        "ror", "drawee", "code", "kind", "type", "status", "remarks", "cert",
+        "rate",
+        "percent",
+        "pct",
+        "taxdec",
+        "taxpayer",
+        "taxagent",
+        "taxableyear",
+        "txttin",
+        "_tin",
+        "tin_",
+        "tin1",
+        "tin2",
+        "tin3",
+        "tin4",
+        "zip",
+        "rdo",
+        "date",
+        "month",
+        "year",
+        "day",
+        "name",
+        "title",
+        "addr",
+        "email",
+        "phone",
+        "tel",
+        "atc",
+        "desc",
+        "particular",
+        "location",
+        "class",
+        "oct",
+        "tct",
+        "cct",
+        "sheet",
+        "page",
+        "seq",
+        "memo",
+        "bank",
+        "check",
+        "ror",
+        "drawee",
+        "code",
+        "kind",
+        "type",
+        "status",
+        "remarks",
+        "cert",
     ] {
         if tail.contains(excluded) {
             return false;
         }
     }
     [
-        "area", "share", "qty", "quantity", "volume", "metric", "liter", "gram", "kilo",
-        "weight", "installment", "txttotaln",
+        "area",
+        "share",
+        "qty",
+        "quantity",
+        "volume",
+        "metric",
+        "liter",
+        "gram",
+        "kilo",
+        "weight",
+        "installment",
+        "txttotaln",
     ]
     .iter()
     .any(|token| tail.contains(token))
@@ -844,8 +1061,16 @@ fn is_rate_cell(key: &str, caption: Option<&str>) -> bool {
         return false;
     }
     if [
-        "amount", "income", "tax due", "payment", "export", "taxable", "stock", "(whole)",
-        "(tenths)", "(decimals)",
+        "amount",
+        "income",
+        "tax due",
+        "payment",
+        "export",
+        "taxable",
+        "stock",
+        "(whole)",
+        "(tenths)",
+        "(decimals)",
     ]
     .iter()
     .any(|bad| caption_lower.contains(bad))
@@ -1317,97 +1542,152 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
             .unwrap_or_default()
     };
     let text = |row: &Value, name: &str| row.get(name).and_then(Value::as_str).map(str::to_string);
-    let joins = rows("joins")
-        .iter()
-        .filter_map(|row| {
-            Some(TextJoin {
-                writer_key: text(row, "writer_key")?,
-                html_ids: string_list(row, "html_id", "html_ids"),
-                catalog_id: text(row, "catalog_id"),
-                printed: text(row, "printed"),
-                reason: text(row, "reason"),
+    let required_text =
+        |row: &Value, name: &str, context: &str| -> Result<String, SheetDataError> {
+            text(row, name)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| conversion_error(format!("{context}: missing or empty {name}")))
+        };
+    let required_ids = |row: &Value,
+                        one: &str,
+                        many: &str,
+                        context: &str|
+     -> Result<Vec<String>, SheetDataError> {
+        let ids = string_list(row, one, many);
+        if ids.is_empty() || ids.iter().any(|id| id.is_empty()) {
+            Err(conversion_error(format!(
+                "{context}: missing or empty {one}/{many} target"
+            )))
+        } else {
+            Ok(ids)
+        }
+    };
+
+    let mut joins = Vec::new();
+    for (at, row) in rows("joins").iter().enumerate() {
+        let context = format!("writer_cells.joins[{at}]");
+        joins.push(TextJoin {
+            writer_key: required_text(row, "writer_key", &context)?,
+            html_ids: required_ids(row, "html_id", "html_ids", &context)?,
+            catalog_id: text(row, "catalog_id"),
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut money_joins = Vec::new();
+    for (at, row) in rows("money_joins").iter().enumerate() {
+        let context = format!("writer_cells.money_joins[{at}]");
+        let writer_key = required_text(row, "writer_key", &context)?;
+        let pesos = string_list(row, "peso_html_id", "peso_html_ids");
+        let cents = string_list(row, "cent_html_id", "cent_html_ids");
+        let decimals = string_list(row, "decimal_html_id", "decimal_html_ids");
+        if pesos.len() != cents.len() {
+            return Err(conversion_error(format!(
+                "{context}: {} peso targets do not match {} cent targets",
+                pesos.len(),
+                cents.len()
+            )));
+        }
+        if pesos.iter().any(|id| id.is_empty())
+            || cents.iter().any(|id| id.is_empty())
+            || decimals.iter().any(|id| id.is_empty())
+        {
+            return Err(conversion_error(format!(
+                "{context}: money target id is empty"
+            )));
+        }
+        let point_slot = row
+            .get("point_slot")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let mut cells: Vec<MoneyCells> = pesos
+            .into_iter()
+            .zip(cents)
+            .map(|(peso_html_id, cent_html_id)| MoneyCells {
+                peso_html_id,
+                cent_html_id: Some(cent_html_id),
+                decimal_html_id: None,
+                point_slot: false,
+                peso_catalog_id: text(row, "peso_catalog_id"),
+                cent_catalog_id: text(row, "cent_catalog_id"),
             })
-        })
-        .collect();
+            .collect();
+        cells.extend(decimals.into_iter().map(|peso_html_id| MoneyCells {
+            peso_html_id,
+            cent_html_id: None,
+            decimal_html_id: None,
+            point_slot,
+            peso_catalog_id: text(row, "peso_catalog_id"),
+            cent_catalog_id: None,
+        }));
+        if cells.is_empty() {
+            return Err(conversion_error(format!(
+                "{context}: money join has no target cells"
+            )));
+        }
+        money_joins.push(MoneyJoin {
+            writer_key,
+            cells,
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut peso_joins = Vec::new();
+    for (at, row) in rows("peso_joins").iter().enumerate() {
+        let context = format!("writer_cells.peso_joins[{at}]");
+        peso_joins.push(PesoJoin {
+            writer_key: required_text(row, "writer_key", &context)?,
+            html_ids: required_ids(row, "html_id", "html_ids", &context)?,
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut date_joins = Vec::new();
+    for (at, row) in rows("date_joins").iter().enumerate() {
+        let context = format!("writer_cells.date_joins[{at}]");
+        date_joins.push(DateJoin {
+            writer_key: required_text(row, "writer_key", &context)?,
+            mm_html_id: required_text(row, "mm_html_id", &context)?,
+            dd_html_id: text(row, "dd_html_id"),
+            yyyy_html_id: required_text(row, "yyyy_html_id", &context)?,
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut xbox_joins = Vec::new();
+    for (at, row) in rows("xbox_joins").iter().enumerate() {
+        let context = format!("writer_cells.xbox_joins[{at}]");
+        xbox_joins.push(XboxJoin {
+            writer_key: required_text(row, "writer_key", &context)?,
+            html_ids: required_ids(row, "html_id", "html_ids", &context)?,
+            catalog_id: text(row, "catalog_id"),
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut not_joined_cells = Vec::new();
+    for (at, row) in rows("not_joined_cells").iter().enumerate() {
+        let context = format!("writer_cells.not_joined_cells[{at}]");
+        not_joined_cells.push(NotJoinedCell {
+            html_id: required_text(row, "html_id", &context)?,
+            reason: text(row, "reason").unwrap_or_default(),
+        });
+    }
+
     let mut data = WriterCellsData {
         form_id: text(writers, "form_id").unwrap_or_default(),
         html_slug: text(writers, "html_slug").unwrap_or_default(),
         rule: text(writers, "rule").unwrap_or_default(),
         joins,
-        money_joins: rows("money_joins")
-            .iter()
-            .filter_map(|row| {
-                let pesos = string_list(row, "peso_html_id", "peso_html_ids");
-                let cents = string_list(row, "cent_html_id", "cent_html_ids");
-                let decimals = string_list(row, "decimal_html_id", "decimal_html_ids");
-                let point_slot = row
-                    .get("point_slot")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                let mut cells: Vec<MoneyCells> = pesos
-                    .into_iter()
-                    .zip(cents)
-                    .map(|(peso_html_id, cent_html_id)| MoneyCells {
-                        peso_html_id,
-                        cent_html_id: Some(cent_html_id),
-                        decimal_html_id: None,
-                        point_slot: false,
-                        peso_catalog_id: text(row, "peso_catalog_id"),
-                        cent_catalog_id: text(row, "cent_catalog_id"),
-                    })
-                    .collect();
-                cells.extend(decimals.into_iter().map(|peso_html_id| MoneyCells {
-                    peso_html_id,
-                    cent_html_id: None,
-                    decimal_html_id: None,
-                    point_slot,
-                    peso_catalog_id: text(row, "peso_catalog_id"),
-                    cent_catalog_id: None,
-                }));
-                (!cells.is_empty()).then(|| MoneyJoin {
-                    writer_key: text(row, "writer_key").unwrap_or_default(),
-                    cells,
-                    printed: text(row, "printed"),
-                    reason: text(row, "reason"),
-                })
-            })
-            .collect(),
-        peso_joins: rows("peso_joins")
-            .iter()
-            .filter_map(|row| {
-                Some(PesoJoin {
-                    writer_key: text(row, "writer_key")?,
-                    html_ids: string_list(row, "html_id", "html_ids"),
-                    printed: text(row, "printed"),
-                    reason: text(row, "reason"),
-                })
-            })
-            .collect(),
-        date_joins: rows("date_joins")
-            .iter()
-            .filter_map(|row| {
-                Some(DateJoin {
-                    writer_key: text(row, "writer_key")?,
-                    mm_html_id: text(row, "mm_html_id")?,
-                    dd_html_id: text(row, "dd_html_id"),
-                    yyyy_html_id: text(row, "yyyy_html_id")?,
-                    printed: text(row, "printed"),
-                    reason: text(row, "reason"),
-                })
-            })
-            .collect(),
-        xbox_joins: rows("xbox_joins")
-            .iter()
-            .filter_map(|row| {
-                Some(XboxJoin {
-                    writer_key: text(row, "writer_key")?,
-                    html_ids: string_list(row, "html_id", "html_ids"),
-                    catalog_id: text(row, "catalog_id"),
-                    printed: text(row, "printed"),
-                    reason: text(row, "reason"),
-                })
-            })
-            .collect(),
+        money_joins,
+        peso_joins,
+        date_joins,
+        xbox_joins,
         derived_joins: donor_estate_joins(slug),
         rewrites: donor_estate_rewrites(slug),
         not_joined: rows("not_joined")
@@ -1417,21 +1697,34 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
                 reason: text(row, "reason").unwrap_or_default(),
             })
             .collect(),
-        not_joined_cells: rows("not_joined_cells")
-            .iter()
-            .filter_map(|row| {
-                Some(NotJoinedCell {
-                    html_id: text(row, "html_id")?,
-                    reason: text(row, "reason").unwrap_or_default(),
-                })
-            })
-            .collect(),
+        not_joined_cells,
     };
     remove_donor_estate_exclusions(&mut data);
     Ok(data)
 }
 
 // ------------------------------------------------------------------------------------------------ band templates
+
+fn required_json_string(row: &Value, name: &str, context: &str) -> Result<String, SheetDataError> {
+    row.get(name)
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| conversion_error(format!("{context}: missing or empty {name}")))
+}
+
+fn required_json_u32(row: &Value, name: &str, context: &str) -> Result<u32, SheetDataError> {
+    row.get(name)
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .ok_or_else(|| conversion_error(format!("{context}: missing or invalid {name}")))
+}
+
+fn required_json_f64(row: &Value, name: &str, context: &str) -> Result<f64, SheetDataError> {
+    row.get(name)
+        .and_then(Value::as_f64)
+        .ok_or_else(|| conversion_error(format!("{context}: missing or invalid {name}")))
+}
 
 fn json_string(row: &Value, name: &str) -> String {
     row.get(name)
@@ -1558,39 +1851,59 @@ fn scan_templates(html: &str, css: &sheetdoc::SheetCss) -> BTreeMap<String, RowT
     out
 }
 
-fn scan_bands(html: &str, css: &sheetdoc::SheetCss) -> Vec<(u32, BandTemplateData)> {
+fn scan_bands(
+    html: &str,
+    css: &sheetdoc::SheetCss,
+) -> Result<Vec<(u32, BandTemplateData)>, SheetDataError> {
     let Some(id_pos) = html.find("id=\"formgen-bands\"") else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let Some(gt_rel) = html[id_pos..].find('>') else {
-        return Vec::new();
+        return Err(conversion_error("formgen-bands script tag is unterminated"));
     };
     let content_start = id_pos + gt_rel + 1;
     let Some(end_rel) = html[content_start..].find("</script>") else {
-        return Vec::new();
+        return Err(conversion_error("formgen-bands script tag has no close"));
     };
     let json_str = html[content_start..content_start + end_rel].trim();
-    let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(json_str) else {
-        return Vec::new();
+    let rows = match serde_json::from_str::<Value>(json_str) {
+        Ok(Value::Array(rows)) => rows,
+        Ok(_) => return Err(conversion_error("formgen-bands JSON is not an array")),
+        Err(error) => return Err(conversion_error(format!("formgen-bands JSON: {error}"))),
     };
     let templates = scan_templates(html, css);
     rows.iter()
-        .map(|band| {
-            let id = json_string(band, "id");
-            let page = json_u32(band, "page");
+        .enumerate()
+        .map(|(band_at, band)| {
+            let context = format!("formgen-bands[{band_at}]");
+            let id = required_json_string(band, "id", &context)?;
+            let page = required_json_u32(band, "page", &context)?;
+            if page == 0 {
+                return Err(conversion_error(format!("{context}: page must be 1-based")));
+            }
+            let capacity = required_json_u32(band, "capacity", &context)?;
+            let rendered_rows = required_json_u32(band, "rendered_rows", &context)?;
             let data = BandTemplateData {
                 id: id.clone(),
                 kind: BandKind::RepeatingRows,
-                capacity: json_u32(band, "capacity"),
-                rendered_rows: json_u32(band, "rendered_rows"),
-                row_pitch: json_f64(band, "row_pitch_pt"),
-                row_y: band
-                    .get("row_y")
-                    .and_then(Value::as_array)
-                    .map(|rows| rows.iter().filter_map(Value::as_f64).collect())
-                    .unwrap_or_default(),
-                template_row: json_u32(band, "template_row"),
-                template_boundary: json_u32(band, "template_boundary"),
+                capacity,
+                rendered_rows,
+                row_pitch: required_json_f64(band, "row_pitch_pt", &context)?,
+                row_y: {
+                    let values = band.get("row_y").and_then(Value::as_array).ok_or_else(|| {
+                        conversion_error(format!("{context}: missing row_y array"))
+                    })?;
+                    values
+                        .iter()
+                        .map(|value| {
+                            value.as_f64().ok_or_else(|| {
+                                conversion_error(format!("{context}: non-numeric row_y entry"))
+                            })
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                },
+                template_row: required_json_u32(band, "template_row", &context)?,
+                template_boundary: required_json_u32(band, "template_boundary", &context)?,
                 ordinal_column: band
                     .get("ordinal_column")
                     .and_then(Value::as_array)
@@ -1630,14 +1943,17 @@ fn scan_bands(html: &str, css: &sheetdoc::SheetCss) -> Vec<(u32, BandTemplateDat
                             .collect()
                     })
                     .unwrap_or_default(),
-                rows: band
-                    .get("rows")
-                    .and_then(Value::as_array)
-                    .map(|rows| {
-                        rows.iter()
-                            .map(|row| BandRowData {
-                                index: json_u32(row, "index"),
-                                y: json_f64(row, "y"),
+                rows: {
+                    let rows = band.get("rows").and_then(Value::as_array).ok_or_else(|| {
+                        conversion_error(format!("{context}: missing rows array"))
+                    })?;
+                    rows.iter()
+                        .enumerate()
+                        .map(|(row_at, row)| {
+                            let row_context = format!("{context}.rows[{row_at}]");
+                            Ok::<BandRowData, SheetDataError>(BandRowData {
+                                index: required_json_u32(row, "index", &row_context)?,
+                                y: required_json_f64(row, "y", &row_context)?,
                                 rules: row
                                     .get("rules")
                                     .and_then(Value::as_array)
@@ -1690,12 +2006,12 @@ fn scan_bands(html: &str, css: &sheetdoc::SheetCss) -> Vec<(u32, BandTemplateDat
                                     })
                                     .unwrap_or_default(),
                             })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                },
                 template: templates.get(&id).cloned(),
             };
-            (page, data)
+            Ok((page, data))
         })
         .collect()
 }
@@ -1762,8 +2078,7 @@ fn remove_donor_estate_exclusions(data: &mut WriterCellsData) {
         removed_cells.insert(join.html_id.clone());
     }
     for row in &mut data.not_joined {
-        row.writer_keys
-            .retain(|key| !removed_keys.contains(key));
+        row.writer_keys.retain(|key| !removed_keys.contains(key));
     }
     data.not_joined.retain(|row| !row.writer_keys.is_empty());
     data.not_joined_cells

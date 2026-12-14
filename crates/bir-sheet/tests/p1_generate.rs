@@ -200,7 +200,6 @@ fn whole_peso_date_and_xbox_targets_carry_writer_key_metadata() {
     }
 }
 
-
 #[test]
 fn empty_joined_schedule_total_cells_carry_promoted_inputs() {
     let (data, _) = converted("1600wp-2010");
@@ -212,8 +211,14 @@ fn empty_joined_schedule_total_cells_carry_promoted_inputs() {
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
     for html_id in ["p1c241", "p1c243"] {
-        let cell = cells.get(html_id).unwrap_or_else(|| panic!("missing {html_id}"));
-        assert_eq!(cell.inputs.len(), 1, "{html_id} must carry one promoted input");
+        let cell = cells
+            .get(html_id)
+            .unwrap_or_else(|| panic!("missing {html_id}"));
+        assert_eq!(
+            cell.inputs.len(),
+            1,
+            "{html_id} must carry one promoted input"
+        );
         let input = &cell.inputs[0];
         assert_eq!(input.id, format!("{html_id}-i"));
         assert_eq!(input.name, html_id);
@@ -251,8 +256,8 @@ fn donor_estate_derived_joins_remove_superseded_exclusions() {
                 "frm1801v2018:txtInstallmentYear",
             ],
             vec![
-                "p1c4", "p1c31", "p1c32", "p1c33", "p1c38", "p1c50", "p1c51", "p1c52",
-                "p1c53", "p1c197", "p1c201",
+                "p1c4", "p1c31", "p1c32", "p1c33", "p1c38", "p1c50", "p1c51", "p1c52", "p1c53",
+                "p1c197", "p1c201",
             ],
         ),
     ] {
@@ -281,6 +286,224 @@ fn donor_estate_derived_joins_remove_superseded_exclusions() {
 }
 
 #[test]
+fn every_join_target_is_keyed_or_routes_by_html_input_id() {
+    let mut keyed = 0usize;
+    let mut input_targets = 0usize;
+    let mut promoted = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        let cells: BTreeMap<_, _> = data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells)
+            .map(|cell| (cell.id.as_str(), cell))
+            .collect();
+        let input_ids = data_input_ids(&data);
+        let mut check = |kind: &str, id: &str, key: &str| {
+            if let Some(cell) = cells.get(id) {
+                if cell.writer_key == key {
+                    keyed += 1;
+                    return;
+                }
+                let is_promoted_join_input = cell.field_kind.is_none()
+                    && cell.hit_box.is_none()
+                    && cell.inputs.len() == 1
+                    && cell.inputs[0].name == id
+                    && cell.inputs[0].id == format!("{id}-i");
+                assert!(
+                    is_promoted_join_input,
+                    "{slug}: {kind} target cell {id} neither carries {key} nor routes by html_id input"
+                );
+                promoted += 1;
+            } else {
+                assert!(
+                    input_ids.contains(id),
+                    "{slug}: {kind} target {id} is neither a cell nor a committed input id"
+                );
+                input_targets += 1;
+            }
+        };
+        for join in &data.writer_cells.joins {
+            for id in &join.html_ids {
+                check("text", id, &join.writer_key);
+            }
+        }
+        for join in &data.writer_cells.money_joins {
+            for money_cells in &join.cells {
+                for id in [
+                    Some(money_cells.peso_html_id.as_str()),
+                    money_cells.cent_html_id.as_deref(),
+                    money_cells.decimal_html_id.as_deref(),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    check("money", id, &join.writer_key);
+                }
+            }
+        }
+        for join in &data.writer_cells.peso_joins {
+            for id in &join.html_ids {
+                check("peso", id, &join.writer_key);
+            }
+        }
+        for join in &data.writer_cells.date_joins {
+            for id in [
+                Some(join.mm_html_id.as_str()),
+                join.dd_html_id.as_deref(),
+                Some(join.yyyy_html_id.as_str()),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                check("date", id, &join.writer_key);
+            }
+        }
+        for join in &data.writer_cells.xbox_joins {
+            for id in &join.html_ids {
+                check("xbox", id, &join.writer_key);
+            }
+        }
+    }
+    assert_eq!(keyed, 6976, "join target cells keyed on their hit boxes");
+    assert_eq!(promoted, 2, "1600WP promoted html_id-input targets");
+    assert_eq!(
+        input_targets, 22,
+        "xbox targets naming one input inside a cell"
+    );
+}
+
+#[test]
+fn font_fallback_is_committed_for_every_bullet_caption() {
+    let mut bullet_forms = BTreeSet::new();
+    let mut fallback_forms = BTreeSet::new();
+    let mut bullets = 0usize;
+    let mut fallback = 0usize;
+    for slug in slugs() {
+        let (data, _) = converted(&slug);
+        for caption in data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.captions)
+        {
+            if caption.font_fallback {
+                fallback += 1;
+                fallback_forms.insert(slug.clone());
+            }
+            if caption.text.contains('●') {
+                bullets += 1;
+                bullet_forms.insert(slug.clone());
+                assert!(
+                    caption.font_fallback,
+                    "{slug}: caption {} needs the U+25CF fallback but does not say so",
+                    caption.id
+                );
+                assert!(
+                    caption.size > 0.0 && caption.colour != "#00000000" && caption.colour != "none",
+                    "{slug}: caption {} has no visible ink geometry",
+                    caption.id
+                );
+            }
+        }
+    }
+    assert_eq!(bullets, 471, "U+25CF caption inventory");
+    assert_eq!(bullet_forms.len(), 23, "forms using U+25CF captions");
+    assert_eq!(fallback, 550, "font-fallback caption inventory");
+    assert_eq!(fallback_forms.len(), 26, "forms using font fallback");
+}
+
+#[test]
+fn malformed_writer_and_band_data_are_errors() {
+    let writers = |extra: serde_json::Value| {
+        let mut value = serde_json::json!({
+            "form_id": "test-form",
+            "joins": [],
+            "money_joins": [],
+            "peso_joins": [],
+            "date_joins": [],
+            "xbox_joins": []
+        });
+        for (key, child) in extra.as_object().expect("object") {
+            value[key] = child.clone();
+        }
+        value
+    };
+    let convert_with = |input_html: &str, writers: &serde_json::Value| {
+        bir_sheet::convert::convert("0605-1999", "", input_html, writers)
+    };
+    assert!(
+        convert_with(
+            r#"<script type="application/json" id="formgen-bands">not json</script>"#,
+            &writers(serde_json::json!({})),
+        )
+        .is_err(),
+        "bad band JSON must not become an empty band list"
+    );
+    assert!(
+        convert_with(
+            r#"<script type="application/json" id="formgen-bands">[{"id":"b","page":0,"capacity":1,"rendered_rows":1,"row_y":[0,1]}]</script>"#,
+            &writers(serde_json::json!({})),
+        )
+        .is_err(),
+        "band page zero must be an error"
+    );
+    assert!(
+        convert_with(
+            "",
+            &writers(serde_json::json!({
+                "money_joins": [{
+                    "writer_key": "frm:test",
+                    "peso_html_ids": ["p1c1", "p1c2"],
+                    "cent_html_ids": ["p1c3"]
+                }]
+            })),
+        )
+        .is_err(),
+        "zip-truncated money targets must be an error"
+    );
+    assert!(
+        convert_with(
+            "",
+            &writers(serde_json::json!({
+                "money_joins": [{
+                    "writer_key": "",
+                    "peso_html_id": "p1c1",
+                    "cent_html_id": "p1c3"
+                }]
+            })),
+        )
+        .is_err(),
+        "an empty money writer key must be an error"
+    );
+}
+
+#[test]
+fn unsupported_css_units_are_errors_and_px_converts() {
+    let html = |left: &str| {
+        format!(
+            r#"<html><body><div class="sheet"><div class="page" style="width:612pt;height:936pt"><div class="t" style="left:{left};top:10pt;font-size:8pt;line-height:8pt">X</div></div></div></body></html>"#
+        )
+    };
+    let doc = bir_sheet::convert::sheetdoc::parse_with_writers(
+        &html("1px"),
+        &std::collections::BTreeMap::new(),
+    );
+    assert_eq!(doc.sheets[0].pages[0].texts[0].x, 0.75);
+    assert!(
+        std::panic::catch_unwind(|| {
+            bir_sheet::convert::sheetdoc::parse_with_writers(
+                &html("1em"),
+                &std::collections::BTreeMap::new(),
+            );
+        })
+        .is_err(),
+        "em geometry must be rejected instead of reading as zero"
+    );
+}
+
+#[test]
 fn writer_right_aligned_amounts_carry_print_value_padding() {
     let (data, _) = converted("1600-pt-2018");
     let cells: BTreeMap<_, _> = data
@@ -303,7 +526,10 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
         .flat_map(|page| &page.cells)
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
-    let decimal = decimal_cells["p1c56"].inputs.first().expect("decimal input");
+    let decimal = decimal_cells["p1c56"]
+        .inputs
+        .first()
+        .expect("decimal input");
     assert_eq!(
         decimal.inset[1], 1.75,
         "preprinted-decimal peso values use 1 pt"
@@ -317,13 +543,22 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
         .flat_map(|page| &page.cells)
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
-    let description = text_cells["p1c34"].inputs.first().expect("description input");
+    let description = text_cells["p1c34"]
+        .inputs
+        .first()
+        .expect("description input");
     assert_eq!(
         description.inset[1], 0.96,
         "description text is not numeric padding"
     );
-    let month_amount = text_cells["p1c195"].inputs.first().expect("month amount input");
-    assert_eq!(month_amount.inset[1], 2.96, "month amount columns are numeric");
+    let month_amount = text_cells["p1c195"]
+        .inputs
+        .first()
+        .expect("month amount input");
+    assert_eq!(
+        month_amount.inset[1], 2.96,
+        "month amount columns are numeric"
+    );
 
     let (quarterly_data, _) = converted("2550q-2024");
     let quarterly_cells: BTreeMap<_, _> = quarterly_data
@@ -350,9 +585,18 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
         .flat_map(|page| &page.cells)
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
-    let nature = quarterly_cells["p2c19"].inputs.first().expect("nature input");
-    assert_eq!(nature.inset[1], 0.48, "nature-of-payment text is not numeric");
-    let amount = quarterly_cells["p2c20"].inputs.first().expect("amount input");
+    let nature = quarterly_cells["p2c19"]
+        .inputs
+        .first()
+        .expect("nature input");
+    assert_eq!(
+        nature.inset[1], 0.48,
+        "nature-of-payment text is not numeric"
+    );
+    let amount = quarterly_cells["p2c20"]
+        .inputs
+        .first()
+        .expect("amount input");
     assert_eq!(amount.inset[1], 2.48, "the paired amount column is numeric");
 }
 

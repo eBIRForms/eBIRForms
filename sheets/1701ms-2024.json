@@ -70447,7 +70447,8 @@
               "word_spacing": 0.0,
               "line_height": 4.0,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t83",
@@ -70480,7 +70481,8 @@
               "word_spacing": 0.0,
               "line_height": 4.0,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t84",

@@ -49,6 +49,20 @@ fn issue(path: String, message: impl Into<String>) -> ValidationIssue {
     }
 }
 
+fn validate_text_alphabet(text: &str, path: String, issues: &mut Vec<ValidationIssue>) {
+    for ch in text.chars() {
+        let allowed = ch.is_ascii() && !ch.is_control()
+            || matches!(ch, '½' | '–' | '‘' | '’' | '“' | '”' | '…' | '●');
+        if !allowed {
+            issues.push(issue(
+                path,
+                format!("text contains unsupported code point U+{:04X}", ch as u32),
+            ));
+            return;
+        }
+    }
+}
+
 /// Every structural issue in `data`, in deterministic document order.
 pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
     let mut issues = Vec::new();
@@ -165,6 +179,13 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
     for (paper_at, paper) in data.papers.iter().enumerate() {
         for (page_at, page) in paper.pages.iter().enumerate() {
             let page_path = format!("papers[{paper_at}].pages[{page_at}]");
+            for (caption_at, caption) in page.captions.iter().enumerate() {
+                validate_text_alphabet(
+                    &caption.text,
+                    format!("{page_path}.captions[{caption_at}].text"),
+                    &mut issues,
+                );
+            }
             let mut cell_ids = BTreeSet::new();
             for (cell_at, cell) in page.cells.iter().enumerate() {
                 if !cell.id.is_empty() {
@@ -272,7 +293,12 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
                             ));
                         }
                     }
-                    for text in &row.texts {
+                    for (text_at, text) in row.texts.iter().enumerate() {
+                        validate_text_alphabet(
+                            &text.text,
+                            format!("{path}.rows[{row_at}].texts[{text_at}].text"),
+                            &mut issues,
+                        );
                         if !page.captions.iter().any(|caption| caption.id == text.id) {
                             issues.push(issue(
                                 format!("{path}.rows[{row_at}].texts"),

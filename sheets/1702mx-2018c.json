@@ -58820,7 +58820,8 @@
               "word_spacing": 0.0,
               "line_height": 5.62,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t43",
@@ -61460,7 +61461,8 @@
               "word_spacing": 0.0,
               "line_height": 6.69,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t123",
@@ -61493,7 +61495,8 @@
               "word_spacing": 0.0,
               "line_height": 6.69,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t124",

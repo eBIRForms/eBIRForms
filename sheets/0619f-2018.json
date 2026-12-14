@@ -17842,7 +17842,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t65",
@@ -17974,7 +17975,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t69",
@@ -18106,7 +18108,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t73",
@@ -18238,7 +18241,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t77",
@@ -18370,7 +18374,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t81",
@@ -18535,7 +18540,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t86",
@@ -18634,7 +18640,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t89",
@@ -18733,7 +18740,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t92",
@@ -18865,7 +18873,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t96",
@@ -18997,7 +19006,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t100",
@@ -19921,7 +19931,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t128",
@@ -20020,7 +20031,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t131",
@@ -20119,7 +20131,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t134",
@@ -20251,7 +20264,8 @@
               "word_spacing": 0.0,
               "line_height": 5.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t138",

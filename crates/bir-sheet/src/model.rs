@@ -645,6 +645,7 @@ pub struct FormPageData {
     /// Repeating-row bands on this form page, in source order. Band and row
     /// geometry is in this page's point frame except where a nested type
     /// documents row-relative coordinates.
+    #[serde(default)]
     pub bands: Vec<BandTemplateData>,
 }
 
@@ -793,6 +794,11 @@ pub struct TextData {
     /// Required explicitly: unclipped runs must say `false`, even when the
     /// box dimensions are zero.
     pub clip: bool,
+    /// Whether this run needs font fallback beyond its nominal embedded face:
+    /// the frozen HTML marked the family unresolved, or the text carries a
+    /// glyph the embedded face does not cover.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub font_fallback: bool,
 }
 
 fn default_weight() -> u16 {
@@ -964,8 +970,10 @@ pub struct WriterCellsData {
     pub xbox_joins: Vec<XboxJoin>,
     /// Explicit derived writer values (donor/estate line, concat, short-date
     /// and tick semantics), the single source for those operations.
+    #[serde(default)]
     pub derived_joins: Vec<DerivedJoinData>,
     /// Print-only rewrites applied before writer values are joined.
+    #[serde(default)]
     pub rewrites: Vec<WriterRewriteData>,
     #[serde(default)]
     pub not_joined: Vec<NotJoined>,
@@ -1397,6 +1405,7 @@ impl fmt::Debug for TextData {
             .field("line_height", &self.line_height)
             .field("wrap", &self.wrap)
             .field("clip", &self.clip)
+            .field("font_fallback", &self.font_fallback)
             .finish()
     }
 }
