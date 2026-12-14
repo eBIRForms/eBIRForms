@@ -296,9 +296,11 @@ fn continuation_strip_carries_header_columns_rows_and_subtotal() {
     for expected in [
         "BIR Form No. 2000-OT",
         "Documentary Stamp Tax Declaration/Return (One-Time Transactions)",
-        "Additional sheet",
-        "TIN: 000-123-453-00000",
-        "Taxpayer's Name: JUANA SANTOS",
+        "ADDITIONAL SHEET",
+        "TIN:",
+        "000-123-453-00000",
+        "Taxpayer's Name:",
+        "JUANA SANTOS",
         "01/15/2026",
         "Schedule 1.A (continued)",
         "TCT-2026-006",
@@ -388,7 +390,7 @@ fn one_column_schedule(
 #[test]
 fn a_last_rows_subtotal_counts_against_the_remaining_page_height() {
     let short_schedule = one_column_schedule("Schedule A", 13, |row| format!("SHORT {row}"), None);
-    let tall_text = "x".repeat(4550);
+    let tall_text = "x ".repeat(7000);
     let total_schedule = OverflowSchedule {
         heading: "Schedule B".into(),
         printed_capacity: 5,
@@ -545,5 +547,115 @@ fn form_2550m_header_period_includes_the_filing_month() {
     assert_eq!(
         extract_header_meta_pub("2550m-2007", &fields).period,
         "06/2026"
+    );
+}
+
+#[test]
+fn continuation_header_uses_oracle_casing_spacing_and_print_line_boxes() {
+    let data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    let strips = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0);
+    let strip = strips.first().expect("continuation strip");
+    let sheet_label = strip
+        .captions
+        .iter()
+        .find(|caption| caption.id == "continuation-p1-sheet-label")
+        .expect("sheet label");
+    assert_eq!(sheet_label.text, "ADDITIONAL SHEET");
+    assert_eq!(sheet_label.letter_spacing, 0.4);
+    let first_value = strip
+        .cells
+        .iter()
+        .find(|cell| cell.cell.id == "continuation-s0-r0-c0")
+        .and_then(|cell| cell.runs.first())
+        .expect("first continuation value");
+    assert_eq!(first_value.text.line_height, 10.5);
+    assert_eq!(first_value.text.h, 10.5);
+    let tin = strip
+        .cells
+        .iter()
+        .find(|cell| cell.cell.id == "continuation-p1-tin")
+        .and_then(|cell| cell.runs.first())
+        .expect("TIN metadata");
+    assert!((tin.text.y - 61.35).abs() < 0.001, "{}", tin.text.y);
+    assert!(
+        strip.rules.iter().any(|rule| matches!(
+            rule,
+            RuleData::Path(path) if path.d == "M 28 82.5 L 584 82.5"
+        )),
+        "missing continuation header rule at the oracle flow position"
+    );
+}
+
+#[test]
+fn continuation_metadata_splits_bold_labels_from_regular_values() {
+    let data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    let strips = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0);
+    let strip = strips.first().expect("continuation strip");
+    let tin_label = strip
+        .captions
+        .iter()
+        .find(|caption| caption.id == "continuation-p1-tin-label")
+        .expect("TIN label");
+    assert_eq!(tin_label.text, "TIN:");
+    assert_eq!(tin_label.weight, 700);
+    let tin_value = strip
+        .cells
+        .iter()
+        .find(|cell| cell.cell.id == "continuation-p1-tin")
+        .and_then(|cell| cell.runs.first())
+        .expect("TIN value");
+    assert_eq!(tin_value.text.text, "000-123-453-00000");
+    assert_eq!(tin_value.text.weight, 400);
+    assert!(tin_value.text.x > tin_label.x + tin_label.w);
+}
+
+#[test]
+fn popup_table_widths_use_bold_intrinsic_widths_and_webkit_distribution() {
+    let data = sheet("1702ex-2018");
+    let mut fields = BTreeMap::new();
+    for (row, description, basis, amount) in [
+        (1, "DEDUCTION FOUR", "RA 0004", "4,000.00"),
+        (2, "DEDUCTION FIVE", "RA 0005", "5,000.00"),
+    ] {
+        fields.insert(
+            format!("frm1702EX:txtPg3Pt6S2I4_{row}Col1"),
+            description.into(),
+        );
+        fields.insert(format!("frm1702EX:txtPg3Pt6S2I4_{row}Col2"), basis.into());
+        fields.insert(format!("frm1702EX:txtPg3Pt6S2I4_{row}Col3"), amount.into());
+    }
+    let report = detect_overflow(&data, &fields).unwrap();
+    let strips = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0);
+    let strip = strips.first().expect("continuation strip");
+    let widths = (0..3)
+        .map(|column| {
+            strip
+                .cells
+                .iter()
+                .find(|cell| cell.cell.id == format!("continuation-s0-r0-c{column}"))
+                .unwrap_or_else(|| panic!("missing column {column}"))
+                .cell
+                .w
+                + 8.0
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        (284.0..=290.0).contains(&widths[0]),
+        "description column width {:?}",
+        widths
+    );
+    assert!(
+        (139.0..=146.0).contains(&widths[1]),
+        "legal-basis column width {:?}",
+        widths
+    );
+    assert!(
+        (101.0..=108.0).contains(&widths[2]),
+        "amount column width {:?}",
+        widths
     );
 }

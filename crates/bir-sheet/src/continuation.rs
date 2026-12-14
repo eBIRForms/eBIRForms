@@ -402,15 +402,21 @@ fn arimo_em_width(c: char) -> f64 {
         '0'..='9' => 0.556,
         'a' | 'b' | 'd' | 'e' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' => 0.556,
         'c' | 'k' | 's' | 'v' | 'x' | 'y' | 'z' => 0.5,
-        'f' | 't' | '.' | ',' | ' ' | '!' | ':' | ';' => 0.278,
-        'i' | 'j' | 'l' | '\'' | '|' => 0.222,
+        'f' | 't' | '.' | ',' | ' ' | '!' | ':' | ';' => 0.277832,
+        'i' | 'j' | 'l' => 0.222168,
+        '\'' => 0.190918,
+        '|' => 0.259766,
         'r' => 0.333,
         'm' => 0.833,
         'w' => 0.722,
-        '(' | ')' | '[' | ']' | '{' | '}' => 0.333,
-        '-' | '_' => 0.333,
+        '(' | ')' => 0.333008,
+        '[' | ']' => 0.277832,
+        '{' | '}' => 0.333984,
+        '-' => 0.333008,
+        '_' => 0.556152,
         '/' | '\\' => 0.278,
-        'A' | 'B' | 'E' | 'K' | 'S' | 'V' | 'X' | 'Y' => 0.667,
+        'A' | 'E' | 'K' | 'S' | 'V' | 'X' | 'Y' => 0.667,
+        'B' => 0.722,
         'C' | 'D' | 'H' | 'N' | 'R' | 'U' => 0.722,
         'F' | 'T' | 'Z' => 0.611,
         'G' | 'O' | 'Q' => 0.778,
@@ -420,16 +426,95 @@ fn arimo_em_width(c: char) -> f64 {
         'M' => 0.833,
         'P' => 0.667,
         'W' => 0.944,
-        '#' | '%' | '@' | '&' | '*' | '+' | '=' | '<' | '>' | '?' | '$' | '"' | '^' | '~' | '`'
-        | '\u{00a0}' => 0.556,
+        '#' | '?' | '$' => 0.556152,
+        '%' => 0.88916,
+        '@' => 1.015137,
+        '&' => 0.666992,
+        '*' => 0.38916,
+        '+' | '=' | '<' | '>' | '~' => 0.583984,
+        '"' => 0.35498,
+        '^' => 0.469238,
+        '`' => 0.333008,
+        '\u{00a0}' => 0.277832,
+        '\u{2013}' => 0.556152,
+        '\u{2014}' => 1.0,
+        '\u{2018}' | '\u{2019}' => 0.222168,
+        '\u{201c}' | '\u{201d}' => 0.333008,
+        '\u{2022}' => 0.350098,
+        _ => 0.5,
+    }
+}
+
+/// Width of one character in bold Arimo, in em. Static bold Arimo is not
+/// width-compatible with regular Arimo: most lowercase letters and a few
+/// capitals are wider. Continuation column sizing must use these widths for
+/// bold headers and subtotal rows because that is what the browser's automatic
+/// table layout measures.
+fn arimo_bold_em_width(c: char) -> f64 {
+    match c {
+        '0'..='9' => 0.556,
+        'a' => 0.556,
+        'b' | 'd' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' => 0.611,
+        'c' | 'e' | 'k' | 's' | 'v' | 'x' | 'y' | 'z' => 0.556,
+        'f' | 't' => 0.333,
+        '.' | ',' | ' ' | '!' | ';' => 0.278,
+        ':' => 0.333,
+        'i' | 'j' | 'l' => 0.278,
+        '\'' => 0.238,
+        '|' => 0.26,
+        'r' => 0.389,
+        'm' => 0.889,
+        'w' => 0.778,
+        '(' | ')' => 0.333,
+        '[' | ']' => 0.278,
+        '{' | '}' => 0.334,
+        '-' => 0.333,
+        '_' => 0.556,
+        '/' | '\\' => 0.278,
+        'A' | 'B' | 'C' | 'D' | 'H' | 'K' | 'N' | 'R' | 'U' => 0.722,
+        'E' | 'S' | 'V' | 'X' | 'Y' => 0.667,
+        'F' | 'L' | 'T' | 'Z' => 0.611,
+        'G' | 'O' | 'Q' => 0.778,
+        'I' => 0.278,
+        'J' => 0.5,
+        'M' => 0.833,
+        'P' => 0.667,
+        'W' => 0.944,
+        '#' | '?' | '$' => 0.556,
+        '%' => 0.889,
+        '@' => 1.015,
+        '&' => 0.667,
+        '*' => 0.389,
+        '+' | '=' | '<' | '>' | '~' => 0.584,
+        '"' => 0.355,
+        '^' => 0.469,
+        '`' => 0.333,
+        '\u{00a0}' => 0.278,
+        '\u{2013}' => 0.556,
+        '\u{2014}' => 1.0,
+        '\u{2018}' | '\u{2019}' => 0.222,
+        '\u{201c}' | '\u{201d}' => 0.333,
+        '\u{2022}' => 0.35,
         _ => 0.5,
     }
 }
 
 /// The width of `text` in Arimo at `font_size` points, summed over the
+/// per-character advances. Bold text uses the static bold face's advances;
+/// they differ from regular even when the painter instances a variable font.
+fn arimo_width_pt_weight(text: &str, font_size: f64, weight: u16) -> f64 {
+    let width = if weight >= 600 {
+        arimo_bold_em_width
+    } else {
+        arimo_em_width
+    };
+    text.chars().map(width).sum::<f64>() * font_size
+}
+
+/// The width of regular `text` in Arimo at `font_size` points, summed over the
 /// per-character advances.
 pub(crate) fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
-    text.chars().map(arimo_em_width).sum::<f64>() * font_size
+    arimo_width_pt_weight(text, font_size, 400)
 }
 
 fn round_up_tenth(width: f64) -> f64 {
@@ -610,6 +695,7 @@ fn estimated_wrapped_lines(
     width: f64,
     font_size: f64,
     horizontal_padding: f64,
+    weight: u16,
 ) -> usize {
     let available = (width - horizontal_padding - 1.0).max(font_size * 0.8);
     let mut lines = 0usize;
@@ -617,7 +703,7 @@ fn estimated_wrapped_lines(
         let mut current = 0.0f64;
         let mut line_count = 1usize;
         for word in source_line.split_whitespace() {
-            let word_width = arimo_width_pt(word, font_size);
+            let word_width = arimo_width_pt_weight(word, font_size, weight);
             if word_width > available {
                 let extra = (word_width / available).ceil() as usize;
                 if current > 0.0 {
@@ -629,7 +715,7 @@ fn estimated_wrapped_lines(
                 continue;
             }
             let needed = if current > 0.0 {
-                current + arimo_width_pt(" ", font_size) + word_width
+                current + arimo_width_pt_weight(" ", font_size, weight) + word_width
             } else {
                 word_width
             };
@@ -645,17 +731,141 @@ fn estimated_wrapped_lines(
     lines.max(1)
 }
 
-fn continuation_column_width_estimates(sched: &OverflowSchedule) -> (Vec<f64>, f64, f64) {
+fn longest_word_width_pt(text: &str, font_size: f64, weight: u16) -> f64 {
+    text.split_whitespace()
+        .map(|word| arimo_width_pt_weight(word, font_size, weight))
+        .fold(0.0, f64::max)
+}
+
+/// Approximate WebKit's automatic table layout for the plain continuation
+/// tables. Columns first receive their intrinsic minimum and maximum content
+/// widths, measured with bold advances for bold headers and subtotals. The
+/// fixed row-number column is removed before the auto columns are distributed.
+/// This keeps date and description columns wide enough for the oracle's
+/// two-line headers instead of the equal-width columns wrapping to three lines.
+fn auto_column_widths(
+    sched: &OverflowSchedule,
+    rows: &[OverflowRow],
+    include_subtotal: bool,
+    slug: &str,
+    font_size: f64,
+    horizontal_padding: f64,
+) -> Vec<f64> {
+    // Collapsed 0.75 pt borders contribute one border width to a column, not
+    // one full border on each side.
+    let frame_width = horizontal_padding + 0.75;
+    let mut minimum = Vec::with_capacity(sched.columns.len());
+    let mut maximum = Vec::with_capacity(sched.columns.len());
+    let subtotal_label_column = sched
+        .columns
+        .iter()
+        .position(|column| column.subtotal.is_none());
+    for (index, column) in sched.columns.iter().enumerate() {
+        let mut max_content = arimo_width_pt_weight(&column.heading, font_size, 700);
+        let mut min_content = longest_word_width_pt(&column.heading, font_size, 700);
+        for row in rows {
+            let Some(value) = row.values.get(index) else {
+                continue;
+            };
+            let display = if column.is_amount {
+                parse_amount(value)
+                    .map(|amount| format_amount(amount, slug))
+                    .unwrap_or_else(|| value.clone())
+            } else {
+                value.clone()
+            };
+            let full_width = arimo_width_pt(&display, font_size);
+            max_content = max_content.max(full_width);
+            if column.is_amount {
+                min_content = min_content.max(full_width);
+            } else {
+                min_content = min_content.max(longest_word_width_pt(&display, font_size, 400));
+            }
+        }
+        if include_subtotal {
+            if let Some(subtotal) = &column.subtotal {
+                let width = arimo_width_pt_weight(subtotal, font_size, 700);
+                max_content = max_content.max(width);
+                min_content = min_content.max(width);
+            } else if subtotal_label_column == Some(index) {
+                let label = "Subtotal (additional rows)";
+                max_content = max_content.max(arimo_width_pt_weight(label, font_size, 700));
+                min_content = min_content.max(longest_word_width_pt(label, font_size, 700));
+            }
+        }
+        maximum.push(max_content + frame_width);
+        minimum.push((min_content + frame_width).min(max_content + frame_width));
+    }
+    // WebKit's automatic table layout starts every auto column at its
+    // intrinsic minimum, then redistributes the table's remaining width in
+    // column order in proportion to each remaining column's intrinsic maximum.
+    // This is deliberately sequential: columns already visited are removed
+    // from both the remaining width and the remaining maximum total. If that
+    // over-allocates, columns are shrunk in reverse order in proportion to
+    // their width beyond the minimum.
+    let table_auto_width = CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT;
+    let mut computed = minimum.clone();
+    let mut available = table_auto_width - computed.iter().sum::<f64>();
+    if available > 0.0 {
+        available += computed.iter().sum::<f64>();
+        let mut total_auto: f64 = maximum.iter().sum();
+        for index in 0..computed.len() {
+            if total_auto <= 0.0 {
+                break;
+            }
+            let candidate = available * maximum[index] / total_auto;
+            computed[index] = computed[index].max(candidate);
+            available -= computed[index];
+            total_auto -= maximum[index];
+        }
+        if available > 0.0 {
+            let mut remaining = computed.len();
+            for index in (0..computed.len()).rev() {
+                if remaining == 0 {
+                    break;
+                }
+                let extra = available / remaining as f64;
+                computed[index] += extra;
+                available -= extra;
+                remaining -= 1;
+            }
+        }
+    }
+    if available < 0.0 {
+        let mut width_beyond_minimum: f64 = computed
+            .iter()
+            .zip(&minimum)
+            .map(|(width, min)| width - min)
+            .sum();
+        for index in (0..computed.len()).rev() {
+            if width_beyond_minimum <= 0.0 {
+                break;
+            }
+            let beyond = computed[index] - minimum[index];
+            let reduction = available * beyond / width_beyond_minimum;
+            computed[index] += reduction;
+            available -= reduction;
+            width_beyond_minimum -= beyond;
+            if available >= 0.0 {
+                break;
+            }
+        }
+    }
+    computed
+}
+
+fn continuation_column_width_estimates(
+    sched: &OverflowSchedule,
+    rows: &[OverflowRow],
+    include_subtotal: bool,
+    slug: &str,
+) -> (Vec<f64>, f64, f64) {
     let wide = sched.columns.len() >= 10;
     if wide {
         (wide_column_widths(sched), 7.5, 2.0)
     } else {
-        let count = sched.columns.len().max(1) as f64;
         (
-            vec![
-                (CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT) / count;
-                sched.columns.len()
-            ],
+            auto_column_widths(sched, rows, include_subtotal, slug, 8.6, 8.0),
             8.6,
             8.0,
         )
@@ -670,18 +880,22 @@ fn estimated_schedule_row_height(
     horizontal_padding: f64,
 ) -> f64 {
     let wide = sched.columns.len() >= 10;
-    let vertical_padding = if wide { 5.0 } else { 7.0 };
+    let vertical_padding = if wide { 4.75 } else { 6.75 };
     let lines = sched
         .columns
         .iter()
         .enumerate()
-        .map(|(index, _)| {
+        .map(|(index, column)| {
+            if column.is_amount {
+                // Amount cells are white-space:nowrap in the HTML writer.
+                return 1usize;
+            }
             let value = row.values.get(index).map(String::as_str).unwrap_or("");
-            estimated_wrapped_lines(value, widths[index], font_size, horizontal_padding)
+            estimated_wrapped_lines(value, widths[index], font_size, horizontal_padding, 400)
         })
         .max()
         .unwrap_or(1) as f64;
-    lines * font_size * 1.3 + vertical_padding
+    lines * print_line_height(font_size) + vertical_padding
 }
 
 fn estimated_schedule_overhead(sched: &OverflowSchedule, widths: &[f64], font_size: f64) -> f64 {
@@ -696,16 +910,17 @@ fn estimated_schedule_overhead(sched: &OverflowSchedule, widths: &[f64], font_si
                 widths[index],
                 font_size,
                 horizontal_padding,
+                700,
             )
         })
         .max()
         .unwrap_or(1) as f64;
     // Section heading and table margin, plus the repeating table header.
-    4.0 + font_size * 1.3 + 4.0 + header_lines * font_size * 1.3 + 5.0 + 14.0
+    4.0 + print_line_height(font_size) + 4.0 + header_lines * print_line_height(font_size) + 5.0 + 14.0
 }
 
 fn estimated_schedule_subtotal_height(font_size: f64) -> f64 {
-    font_size * 1.3 + 8.0
+    print_line_height(font_size) + 7.75
 }
 
 fn paginate_plain_pages<'a>(
@@ -713,6 +928,7 @@ fn paginate_plain_pages<'a>(
     truncated_entries: &'a [TruncatedEntry],
     max_rows_per_page: usize,
     max_rendered_height: f64,
+    slug: &str,
 ) -> Vec<PlainPagePlan<'a>> {
     let mut pages: Vec<PlainPagePlan<'a>> = Vec::new();
     let mut current_scheds: Vec<ScheduleChunk<'a>> = Vec::new();
@@ -721,7 +937,12 @@ fn paginate_plain_pages<'a>(
     let mut used_height = 0.0f64;
     for sched in schedules {
         let mut offset = 0usize;
-        let (widths, font_size, horizontal_padding) = continuation_column_width_estimates(sched);
+        let (widths, font_size, horizontal_padding) = continuation_column_width_estimates(
+            sched,
+            &sched.rows,
+            sched.has_total,
+            slug,
+        );
         let overhead = estimated_schedule_overhead(sched, &widths, font_size);
         while offset < sched.rows.len() {
             let header_cost = 2usize;
@@ -1851,6 +2072,27 @@ fn strip_transform(width: f64, height: f64) -> [f64; 6] {
     fit_transform(width, height, left, 10.0).expect("positive continuation strip geometry")
 }
 
+/// WebKit snaps the continuation table's CSS-pixel line boxes to whole
+/// device pixels at print scale. In points that is `floor(size * 1.3 * 4/3)`
+/// times 0.75, so the 8.6 pt table face has a 10.5 pt line box rather than
+/// the unrounded 11.18 pt CSS default.
+fn print_line_height(size: f64) -> f64 {
+    ((size * 1.3 * 4.0 / 3.0).floor() * 0.75).max(size)
+}
+
+fn continuation_baseline_y(face: &str, size: f64, line_height: f64, line_box_top: f64) -> f64 {
+    let (ascent, descent, units) = match face {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    };
+    let size_px = size * 4.0 / 3.0;
+    let line_px = line_height * 4.0 / 3.0;
+    let ascent_px = (ascent / units * size_px).round();
+    let descent_px = (descent / units * size_px).round();
+    let baseline_px = ((line_px - (ascent_px + descent_px)) / 2.0 + ascent_px).floor();
+    line_box_top + baseline_px * 0.75
+}
+
 #[allow(clippy::too_many_arguments)]
 fn continuation_text(
     id: impl Into<String>,
@@ -1869,7 +2111,7 @@ fn continuation_text(
         x,
         y,
         w,
-        h: size * 1.3,
+        h: print_line_height(size),
         face: "Arimo".to_string(),
         size,
         weight,
@@ -1877,12 +2119,12 @@ fn continuation_text(
         colour: colour.to_string(),
         align,
         anchor: TextAnchor::Baseline,
-        anchor_y: crate::model::baseline_y_for_middle("Arimo", size, y + size),
-        pivot: [w / 2.0, size * 0.65],
+        anchor_y: continuation_baseline_y("Arimo", size, print_line_height(size), y),
+        pivot: [w / 2.0, print_line_height(size) / 2.0],
         transform: IDENTITY_MATRIX,
         letter_spacing: 0.0,
         word_spacing: 0.0,
-        line_height: size * 1.3,
+        line_height: print_line_height(size),
         wrap: true,
         clip: false,
     }
@@ -1985,10 +2227,15 @@ fn emit_schedule_chunk(
         "#444444",
         TextAlign::Right,
     ));
-    *y += 16.0;
+    *y += 16.35;
 
     let wide_table = sched.columns.len() >= 10;
-    let (widths, font_size, horizontal_padding) = continuation_column_width_estimates(sched);
+    let (widths, font_size, horizontal_padding) = continuation_column_width_estimates(
+        sched,
+        rows,
+        chunk.is_last_chunk_of_schedule,
+        slug,
+    );
     let row_x = 28.0;
     let mut col_x = row_x + ROW_NUMBER_COLUMN_PT;
     let header_height = sched
@@ -2001,12 +2248,12 @@ fn emit_schedule_chunk(
                 widths[index],
                 font_size,
                 horizontal_padding,
+                700,
             ) as f64
         })
         .fold(1.0_f64, f64::max)
-        * font_size
-        * 1.3
-        + if wide_table { 4.0 } else { 7.0 };
+        * print_line_height(font_size)
+        + if wide_table { 4.75 } else { 6.75 };
     let total_width = ROW_NUMBER_COLUMN_PT + widths.iter().sum::<f64>();
 
     strip
@@ -2102,7 +2349,7 @@ fn emit_schedule_chunk(
         && sched.has_total
         && sched.columns.iter().any(|column| column.subtotal.is_some())
     {
-        let subtotal_height = font_size * 1.3 + 8.0;
+        let subtotal_height = print_line_height(font_size) + 7.75;
         strip.rules.push(border_rect(
             row_x,
             *y,
@@ -2178,6 +2425,7 @@ pub fn plain_continuation_strips(
         truncated_entries,
         MAX_ROWS_PER_PAGE,
         page_body_budget,
+        slug,
     );
     let total_pages = pages.len();
     let mut out = Vec::new();
@@ -2216,23 +2464,26 @@ pub fn plain_continuation_strips(
             "#000000",
             TextAlign::Left,
         ));
-        strip.captions.push(continuation_text(
+        let mut sheet_label_text = continuation_text(
             format!("continuation-p{page_number}-sheet-label"),
-            sheet_label,
+            sheet_label.to_uppercase(),
             330.0,
-            25.0,
+            26.25,
             254.0,
             9.0,
             700,
             "#000000",
             TextAlign::Right,
-        ));
+        );
+        sheet_label_text.letter_spacing = 0.4;
+        strip.captions.push(sheet_label_text);
+        let form_title_y = 24.0 + 11.0 * 1.3 + 2.0;
         if !meta.form_title.is_empty() {
             strip.captions.push(continuation_text(
                 format!("continuation-p{page_number}-form-title"),
                 meta.form_title.clone(),
                 28.0,
-                41.0,
+                form_title_y,
                 556.0,
                 8.5,
                 400,
@@ -2240,59 +2491,114 @@ pub fn plain_continuation_strips(
                 TextAlign::Left,
             ));
         }
+        let mut metadata_top = form_title_y + 8.5 * 1.3 + 8.0;
         if !page.truncated_entries.is_empty() {
+            let note_y = form_title_y + 8.5 * 1.3 + 3.0;
             strip.captions.push(continuation_text(
                 format!("continuation-p{page_number}-truncated-note"),
                 "Entries shortened with \"...\" on the form are printed in full below.",
                 28.0,
-                55.0,
+                note_y,
                 556.0,
                 7.5,
                 400,
                 "#444444",
                 TextAlign::Left,
             ));
+            metadata_top = note_y + 7.5 * 1.3 + 8.0;
         }
+        let metadata_text_y = metadata_top + 2.0;
+        // The HTML metadata row bolds only the labels. Keeping label and value
+        // in separate runs matters because static bold Arimo has wider advances
+        // than regular Arimo; one regular run would place every metadata value
+        // several points too far left.
+        let tin_label = "TIN:";
+        let tin_label_w = arimo_width_pt_weight(tin_label, 8.0, 700);
+        let metadata_space_w = arimo_width_pt(" ", 8.0);
+        strip.captions.push(continuation_text(
+            format!("continuation-p{page_number}-tin-label"),
+            tin_label,
+            28.0,
+            metadata_text_y,
+            tin_label_w,
+            8.0,
+            700,
+            "#444444",
+            TextAlign::Left,
+        ));
+        let tin_value_x = 28.0 + tin_label_w + metadata_space_w;
         strip.cells.push(continuation_value(
             format!("continuation-p{page_number}-tin"),
-            format!("TIN: {}", meta.tin),
-            28.0,
-            70.0,
-            156.0,
-            12.0,
+            meta.tin.clone(),
+            tin_value_x,
+            metadata_text_y,
+            156.0 - (tin_value_x - 28.0),
+            10.4,
             8.0,
             400,
             "#000000",
             TextAlign::Left,
         ));
+        let taxpayer_label = "Taxpayer's Name:";
+        let taxpayer_label_w = arimo_width_pt_weight(taxpayer_label, 8.0, 700);
+        strip.captions.push(continuation_text(
+            format!("continuation-p{page_number}-taxpayer-label"),
+            taxpayer_label,
+            184.0,
+            metadata_text_y,
+            taxpayer_label_w,
+            8.0,
+            700,
+            "#444444",
+            TextAlign::Left,
+        ));
+        let taxpayer_value_x = 184.0 + taxpayer_label_w + metadata_space_w;
         strip.cells.push(continuation_value(
             format!("continuation-p{page_number}-taxpayer"),
-            format!("Taxpayer's Name: {}", meta.taxpayer_name),
-            184.0,
-            70.0,
-            256.0,
-            12.0,
+            meta.taxpayer_name.clone(),
+            taxpayer_value_x,
+            metadata_text_y,
+            256.0 - (taxpayer_value_x - 184.0),
+            10.4,
             8.0,
             400,
             "#000000",
             TextAlign::Left,
         ));
         if let Some((label, value)) = &meta.period {
+            let period_label = format!("{label}:");
+            let period_label_w = arimo_width_pt_weight(&period_label, 8.0, 700);
+            let value_w = arimo_width_pt(value, 8.0);
+            let right = 440.0 + 144.0;
+            let value_x = right - value_w;
+            let label_x = value_x - metadata_space_w - period_label_w;
+            strip.captions.push(continuation_text(
+                format!("continuation-p{page_number}-period-label"),
+                period_label,
+                label_x,
+                metadata_text_y,
+                period_label_w,
+                8.0,
+                700,
+                "#444444",
+                TextAlign::Left,
+            ));
             strip.cells.push(continuation_value(
                 format!("continuation-p{page_number}-period"),
-                format!("{label}: {value}"),
+                value.clone(),
                 440.0,
-                70.0,
+                metadata_text_y,
                 144.0,
-                12.0,
+                10.4,
                 8.0,
                 400,
                 "#000000",
                 TextAlign::Right,
             ));
         }
+        let header_rule_y = metadata_top + 14.4 + 8.0 + 0.75;
         strip.rules.push(RuleData::Path(crate::model::PathRule {
-            d: "M 28 87 L 584 87".to_string(),
+            d: format!("M 28 {header_rule_y} L 584 {header_rule_y}"),
             fill: String::new(),
             stroke: "#000000".to_string(),
             stroke_width: 1.5,
@@ -2300,7 +2606,7 @@ pub fn plain_continuation_strips(
             matrix: IDENTITY_MATRIX,
         }));
 
-        let mut y = 99.0;
+        let mut y = metadata_top + 14.4 + 8.0 + 1.5 + 12.0;
         for (schedule_index, chunk) in page.schedule_chunks.iter().enumerate() {
             emit_schedule_chunk(&mut strip, chunk, slug, &mut y, schedule_index);
         }
@@ -2333,10 +2639,10 @@ pub fn plain_continuation_strips(
                 "#444444",
                 TextAlign::Right,
             ));
-            y += 16.0;
+            y += 16.35;
             let widths = [55.6, 177.92, 322.48];
             let headings = ["Page", "Item / Field", "Full Entry"];
-            let header_height = 17.0;
+            let header_height = print_line_height(8.6) + 6.75;
             let mut x = 28.0;
             for (column_index, (width, heading)) in widths.iter().zip(headings).enumerate() {
                 strip.rules.push(border_rect(x, y, *width, header_height));
@@ -2360,7 +2666,7 @@ pub fn plain_continuation_strips(
             y += header_height;
             for (entry_index, entry) in page.truncated_entries.iter().enumerate() {
                 let lines = ((entry.full_text.chars().count() / 70) + 1).clamp(1, 6) as f64;
-                let row_height = lines * 11.2 + 7.0;
+                let row_height = lines * print_line_height(8.6) + 6.75;
                 let values = [
                     format!("Page {}", entry.page_number),
                     entry.label.clone(),
