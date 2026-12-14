@@ -11,7 +11,7 @@ Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google
 | Does the app collect or share user data? | Yes, it collects data; it does not share data for advertising or sale |
 | Encrypted in transit? | Yes for Buwiz account and relay connections; the filing protocol's possible BIR plain-HTTP first lookup is disclosed in the privacy policy |
 | Can users request deletion? | Yes: `https://ebirforms.buwiz.com/delete-account` |
-| Data shared with third parties? | No advertising/analytics sharing or sale. Operational processors named in the privacy policy are service providers. Separately, a TIN owner can share profile registration details with another Buwiz account by invite or by approving Ask to file; answer the live form's sharing questions with that fact |
+| Data shared with third parties? | No advertising/analytics sharing or sale. Operational processors named in the privacy policy are service providers. Separately, a TIN owner can let another Buwiz account see the shared TIN and registered name by invite or by approving Ask to file; answer the live form's sharing questions with that fact |
 | Security practices | Follow the policy exactly; do not claim encrypted local storage. The local database is a standard unencrypted SQLite file |
 
 ## Data types
@@ -33,7 +33,7 @@ Answer Play Console consistently with this sheet and `PRIVACY_POLICY.md`. Google
 
 Account management is declared for photos and files because the papers verify a TIN on the person's own Buwiz account, which Google's definition (the setup or management of a user's account with the developer) covers. Declaring a purpose that applies is safe; leaving one out is not.
 
-Account sync does not add a data type: the same name, email, phone, physical address and birth-date fields of a tax profile are synced so they come back on the person's devices. The server stores synced detail fields encrypted; the registered and trade names are also held with the TIN verification record. PINs, authenticator secrets, device keys, mailbox passwords and sign-in tokens are not in the sync. Sharing is never public: only the owner can invite another account or approve its Ask to file request, and the receiving account can read the shared profile details while the share is live. BIR confirmation mail received at a TIN's Buwiz address is account data/content used to show filing state; the optional copy address is covered by Email address.
+Account sync does not add a data type: the same name, email, phone, physical address and birth-date fields of a tax profile are synced so they come back on the person's devices. The server stores synced detail fields encrypted; the registered and trade names are also held with the TIN verification record. PINs, authenticator secrets, device keys, mailbox passwords and sign-in tokens are not in the sync. Sharing is never public: only the owner can invite another account or approve its Ask to file request, and the receiving account can see the shared TIN and registered name while the share is live. BIR confirmation mail received at a TIN's Buwiz address is account data/content used to show filing state; the optional copy address is covered by Email address.
 
 ## Declared Android permissions
 

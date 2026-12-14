@@ -13,11 +13,11 @@ Google Play uses the same IARC questionnaire as the Microsoft Store; the questio
 | Alcohol, tobacco or drugs | None | No such content exists in the app or listing text. |
 | Gambling | None | The app has no gambling or simulated gambling. |
 | Hate, discrimination or harassment content | None | No such content exists in the app or listing text. |
-| User-generated content visible to other users | Yes, limited account sharing | There are no public posts. A TIN owner can invite another account or approve an Ask to file request; while that share is live the receiving account can read the shared TIN's registration details and prepare returns for it. |
+| User-generated content visible to other users | Yes, limited account sharing | There are no public posts. A TIN owner can invite another account or approve an Ask to file request; while that share is live the receiving account can see the shared TIN and registered name and prepare returns for it. |
 | Chat or social interaction | No | No user-to-user messaging or social feature exists; sharing carries no messages. |
 | Location collection or sharing | No precise-location feature | No location API is used; the bundle declares `INTERNET`, `POST_NOTIFICATIONS` and install-time `ACCESS_NETWORK_STATE`, never a location permission (`scripts/android_bundle.py`). |
 | Internet connectivity | Yes | The app contacts Buwiz for sign-in, account/profile sync, filing and the BIR-confirmation feed, and can read a user-chosen mailbox for BIR confirmations. |
-| Personal or financial information | Yes, private user input connected with tax filing | Taxpayer identity and return amounts are entered by the user; nothing is filed until Queue (`crates/bir-submit/src/client.rs` seals only after the queue transition). Shared profile details are visible only inside an owner-approved share; there is no public user content. Use `docs/stores/google/data-safety.md` for the data practices. |
+| Personal or financial information | Yes, private user input connected with tax filing | Taxpayer identity and return amounts are entered by the user; nothing is filed until Queue (`crates/bir-submit/src/client.rs` seals only after the queue transition). The shared TIN and registered name are visible only inside an owner-approved share; there is no public user content. Use `docs/stores/google/data-safety.md` for the data practices. |
 | In-app purchases | None present in the repository | No purchase UI exists in the repository. Any external Buwiz account/billing fact is confirmed by the owner in Play Console: OWNER. |
 | Advertising | None | The app carries no advertising; no analytics or remote logging sender exists in the repository (`crates/bir-core/src/log_files.rs:23` is local-only). |
 

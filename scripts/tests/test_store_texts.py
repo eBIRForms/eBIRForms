@@ -123,7 +123,6 @@ class StoreTextTests(unittest.TestCase):
             "sealed with AES-256-GCM",
             "invite",
             "Ask to file",
-            "copied by account sync to the devices",
             "Practice accounts",
             "at most 400 days",
             "24 hours after confirmation",
@@ -143,6 +142,8 @@ class StoreTextTests(unittest.TestCase):
             self.assertIn(phrase, policy)
         self.assertNotIn("TINs do\n  appear in them", policy)
         self.assertNotIn("No sale or sharing of personal data.", policy)
+        self.assertNotIn("owner's profile details", policy.lower())
+        self.assertNotIn("copied by account sync to the devices", policy.lower())
         self.assertIn("or for a TIN another account has shared with yours for filing", policy)
 
     def test_claim_audits_and_readmes_are_102(self):
@@ -153,7 +154,7 @@ class StoreTextTests(unittest.TestCase):
             lower = audit.lower()
             for phrase in ("account sync", "verification", "sharing", "buwiz confirmation", "copy"):
                 self.assertIn(phrase, lower, f"{store}: {phrase}")
-            self.assertIn("43 forms in the official ebirforms package", lower)
+            self.assertIn("44 bir forms in this release", lower)
             self.assertIn("2307", lower)
         microsoft_readme = text("docs/stores/microsoft/README.md")
         self.assertIn("Partner Center signs the Store package", microsoft_readme)

@@ -7,9 +7,9 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 | Claim | Evidence | Verdict |
 |---|---|---|
 | The app name is “Buwiz Forms” | `nsh/nsh.json` names the app `Buwiz Forms`; the lock screen says `Unlock Buwiz Forms` in `nsh/screens/auth/LockPage.tsx`. | TRUE |
-| The keyword `eBIRForms` remains | Apple keywords in `docs/stores/apple/listing.md` include `eBIRForms`; the app description also says it covers the official eBIRForms package. | TRUE |
+| The keyword `eBIRForms` remains | Apple keywords in `docs/stores/apple/listing.md` include `eBIRForms`. | TRUE |
 | “Prepare, validate, print and file Philippine BIR returns” on iPhone, iPad and Mac | Form data, validation, print and filing paths are in `crates/bir-core`, `crates/bir-print` and `crates/bir-submit`; iOS families and macOS/iOS packaging are in `nsh/nsh.json` and `justfile`. | TRUE for the repository; re-check the exact release artifact |
-| The app covers the 43 forms of the official eBIRForms package | `docs/FORMS.md` lists the 43 forms in the official eBIRForms package; the app registry has those 43 plus BIR Form 2307 as an additional print-only form. This is coverage of the package format, not a claim of affiliation. | TRUE |
+| Covers 44 BIR forms in this release | `docs/FORMS.md` lists the 43 forms in the official eBIRForms package, and the app registry adds BIR Form 2307 as an additional print-only form for 44 total; merged `cf86c8c07` says every one of the 44 frozen BIR forms prints. | TRUE |
 | Drafts and returns stay on the device; filing starts only at Queue | Profiles/returns are local rows in `crates/bir-core/src/profile.rs` and the draft database; the send worker acts only after the queue transition in `crates/bir-core/src/background_cron.rs`, and the payload is sealed in `crates/bir-submit/src/client.rs`. | TRUE |
 | Account sign-in uses an email code and no password | `crates/bir-core/src/email_sign_in.rs` starts and verifies six-digit email-code sign-in. | TRUE |
 | Tax-profile registration details sync to the account and back on other devices | The app reads `GET /api/tax-profiles?include=all,details` and applies rows in `crates/bir-core/src/account_profile_sync.rs`; detail fields and versioned writes are the A8 account-protocol behavior. | TRUE for the read side in this repository; PROTOCOL for the complete encrypted server write/merge behavior |
@@ -74,8 +74,8 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 ## App Privacy, age rating and policy consistency
 
 - `assets/ios/PrivacyInfo.xcprivacy` declares Photos or Videos and Other User Content for verification photos/papers, linked to the person, not tracking, purpose App Functionality. `scripts/ios_verification_permissions.py` and `scripts/tests/test_ios_verification_permissions.py` check the camera sentence, its absence from macOS, and those manifest entries.
-- The age-rating sheet now answers user-generated content as limited account sharing: no public posts, no chat, but shared profile details can be visible to an invited/approved account.
-- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, copies of shared profiles on other devices, practice accounts, Buwiz confirmation retention and the optional copy. The live website page remains an owner publishing step.
+- The age-rating sheet now answers user-generated content as limited account sharing: no public posts, no chat, but the shared TIN and registered name can be visible to an invited/approved account.
+- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Buwiz confirmation retention and the optional copy. The live website page remains an owner publishing step.
 
 ## Remaining owner-only steps
 

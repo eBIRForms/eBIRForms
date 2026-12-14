@@ -64,8 +64,8 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 ## Data-safety and age-rating consistency
 
 - `docs/stores/microsoft/data-safety.md` already covers account/contact/profile data and the verification photos/documents. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
-- `docs/stores/microsoft/age-rating.md` now answers user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose shared profile details.
-- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, copies of shared profiles on other devices, practice accounts, Buwiz confirmation retention and the optional copy. Publishing the website policy page is an owner step.
+- `docs/stores/microsoft/age-rating.md` now answers user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN and registered name.
+- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Buwiz confirmation retention and the optional copy. Publishing the website policy page is an owner step.
 
 ## Remaining owner-only steps
 

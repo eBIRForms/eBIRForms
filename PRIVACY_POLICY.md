@@ -93,9 +93,8 @@ the owner approves. There is no public directory and no open user-to-user messag
 - For an invitation, the invitee sees the inviter's email address, the TIN in masked form, the registered name, and
   the role offered. An invite address is normalized and stored only in scrambled (HMAC) form; the owner's list shows
   a hint such as `r***@example.com`, not the address itself.
-- While a share is live, the receiving account can read the owner's profile details needed to prepare the owner's
-  returns, read-only. Those details may then be copied by account sync to the devices where the receiving account is
-  signed in.
+- While a share is live, the receiving account can see the shared TIN and registered name and prepare returns for
+  it under the role the owner allowed.
 - Each account's sign-in, devices, verification papers, locks and returns remain separate. A share never hands over
   the owner's passwordless sign-in, device keys, verification documents or local database.
 
@@ -135,8 +134,7 @@ The app keeps its data in one folder:
 It holds:
 
 - **Taxpayer profiles:** name, TIN, RDO code, line of business, registered address, phone, email, taxpayer type and
-  the other registration details you enter. For a shared profile this can be the copy of the owner's details that
-  account sync brought to the device.
+  the other registration details you enter.
 - **Returns:** drafts, sent copies, amendments, the signed receipt for each send made through Buwiz, and BIR
   confirmation emails the app has downloaded.
 - **The saved sign-in,** and the device's key where the system has no credential store.

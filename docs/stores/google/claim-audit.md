@@ -16,7 +16,7 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 | Queue starts filing; editing/checking/printing alone sends nothing; Buwiz checks permission and the app seals the return for the filing service | `crates/bir-core/src/background_cron.rs` and `crates/bir-submit/src/client.rs`. | TRUE |
 | Receipt tracking can read a user-chosen mailbox from the device with an app password | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
 | A device PIN protects the locked app | `nsh/screens/auth/LockPage.tsx` and the PIN code in `crates/bir-core`. | TRUE |
-| Covers the 43 forms of the official eBIRForms package | `docs/FORMS.md` lists the 43 forms in the official eBIRForms package; the app registry has those 43 plus BIR Form 2307 as an additional print-only form. This is package coverage, not affiliation. | TRUE |
+| Covers 44 BIR forms in this release | `docs/FORMS.md` lists the 43 forms in the official eBIRForms package, and the app registry adds BIR Form 2307 as an additional print-only form for 44 total; merged `cf86c8c07` says every one of the 44 frozen BIR forms prints. | TRUE |
 
 ## What's New text
 
@@ -53,8 +53,8 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 ## Data safety and content-rating consistency
 
 - `docs/stores/google/data-safety.md` already covers account/contact/profile data and the verification photos/documents. Server-side retention remains PROTOCOL/OWNER-confirmed rather than independently proven by this app repository.
-- `docs/stores/google/content-rating.md` now answers user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose shared profile details.
-- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, copies of shared profiles on other devices, practice accounts, Buwiz confirmation retention and the optional copy. Publishing the website policy page is an owner step.
+- `docs/stores/google/content-rating.md` now answers user-generated content as limited account sharing: no public posts or chat, but an owner-approved share can expose the shared TIN and registered name.
+- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Buwiz confirmation retention and the optional copy. Publishing the website policy page is an owner step.
 
 ## Remaining owner-only steps
 
