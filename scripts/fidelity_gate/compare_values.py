@@ -214,22 +214,119 @@ def alnum_text(text):
 
 def alnum_view(segment):
     chars = []
-    dropped = False
-    for char in segment["chars"]:
+    dropped = []
+    for raw_index, char in enumerate(segment["chars"]):
         if char["c"].isalnum():
             copied = dict(char)
-            copied["punct_before"] = dropped
+            copied["punct_before"] = "".join(dropped)
+            copied["raw_index"] = raw_index
             chars.append(copied)
-            dropped = False
+            dropped = []
         else:
-            dropped = True
+            dropped.append(char["c"])
     if not chars:
         return None
     view = dict(segment)
     view["chars"] = chars
     view["seq"] = "".join(char["c"] for char in chars)
     view["raw_seq"] = segment["seq"]
+    view["trailing_punct"] = "".join(dropped)
     return view
+
+
+SIGNIFICANT_NUMERIC_PUNCTUATION = set(".,%()+/")
+SIGNIFICANT_BOUNDARY_SIGNS = set("+-")
+
+
+def significant_punctuation(text, boundary=None):
+    kept = []
+    for char in text:
+        if char in SIGNIFICANT_NUMERIC_PUNCTUATION:
+            kept.append(char)
+        elif char in SIGNIFICANT_BOUNDARY_SIGNS and boundary in {"leading", "trailing"}:
+            kept.append(char)
+    return "".join(kept)
+
+
+def punctuation_positions(text):
+    leading = ""
+    internal = {}
+    pending = ""
+    alnum_index = 0
+    for char in text:
+        if char.isspace():
+            continue
+        if char.isalnum():
+            filtered = significant_punctuation(
+                pending, "leading" if alnum_index == 0 else None
+            )
+            if alnum_index == 0:
+                leading = filtered
+            else:
+                internal[alnum_index] = filtered
+            alnum_index += 1
+            pending = ""
+        else:
+            pending += char
+    trailing = significant_punctuation(pending, "trailing")
+    return leading, internal, trailing
+
+
+def candidate_punctuation(segment, start, length):
+    chars = segment["chars"]
+    end = start + length
+    leading = significant_punctuation(chars[start].get("punct_before", ""), "leading")
+    internal = {
+        index - start: significant_punctuation(chars[index].get("punct_before", ""))
+        for index in range(start + 1, end)
+    }
+    if end < len(chars):
+        after = chars[end].get("punct_before", "")
+        trailing = significant_punctuation(after)
+    else:
+        after = segment.get("trailing_punct", "")
+        trailing = significant_punctuation(after, "trailing")
+    return leading, internal, trailing, after
+
+
+def punctuation_compatible(segment, start, length, original_needle):
+    expected_leading, expected_internal, expected_trailing = punctuation_positions(
+        original_needle
+    )
+    actual_leading, actual_internal, actual_trailing, _ = candidate_punctuation(
+        segment, start, length
+    )
+    for index in range(1, length):
+        if expected_internal.get(index, "") != actual_internal.get(index, ""):
+            return False
+    if expected_leading:
+        if expected_leading != actual_leading:
+            return False
+    elif any(char in actual_leading for char in "+-("):
+        return False
+    if expected_trailing:
+        return expected_trailing == actual_trailing
+    if numericish(original_needle):
+        return not actual_trailing
+    return not any(char in actual_trailing for char in "%+-()")
+
+
+def alphanumeric_end_boundary(segment, start, length, after_punctuation):
+    chars = segment["chars"]
+    end = start + length
+    if end >= len(chars):
+        return True
+    if after_punctuation:
+        return True
+    if source_changed(chars[end - 1], chars[end]):
+        return True
+    boundary_gap = char_gap(chars[end - 1], chars[end])
+    if boundary_gap < 2.0:
+        return False
+    if length < 2:
+        return True
+    inner_gap = char_gap(chars[end - 2], chars[end - 1])
+    return not similar_gap(inner_gap, boundary_gap)
 
 
 def source_changed(left, right):
@@ -258,24 +355,35 @@ def digit_run_bounds(sequence, start, end):
     return left, right
 
 
-def printed_form_token(segment, start, length, needle):
+def printed_form_token(segment, start, length, needle, original_needle=None):
     """Accept a value in the printed input geometry without treating ordinary
     proportional substrings as independent tokens.
 
     WebKit prints many inputs letter-by-letter. PDF extraction removes the
     whitespace/comb separation but keeps the wide pitch, and table/browser input
     boundaries are still visible in the original text-span structure. Money may
-    also be split either side of a preprinted decimal mark. Those are printed
-    forms of the value, not arbitrary substring permission: a plain contiguous
-    proportional run still fails the boundary test above.
+    also be split either side of a preprinted decimal mark. The alphanumeric
+    view only finds candidates: decimal/grouping punctuation, percent signs,
+    signs and parentheses must agree with the source value, and alphanumeric
+    candidates need a real end boundary. Those are printed forms of the value,
+    not arbitrary substring permission.
     """
-    if token_boundaries(segment, start, length, needle):
-        return True
+    if original_needle is None:
+        original_needle = needle
     sequence = segment["seq"]
     chars = segment["chars"]
     end = start + length
     if not chars or end > len(chars):
         return False
+    _, _, _, after_punctuation = candidate_punctuation(segment, start, length)
+    if not punctuation_compatible(segment, start, length, original_needle):
+        return False
+    if any(char.isalpha() for char in original_needle) and not alphanumeric_end_boundary(
+        segment, start, length, after_punctuation
+    ):
+        return False
+    if token_boundaries(segment, start, length, needle):
+        return True
 
     before = start > 0
     after = end < len(chars)
@@ -366,7 +474,7 @@ def printed_form_token(segment, start, length, needle):
     return bool(punctuation_inside and start_unit and end_unit)
 
 
-def search_printed_form_segments(candidates, needle):
+def search_printed_form_segments(candidates, needle, original_needle=None):
     found = []
     for original in candidates:
         segment = alnum_view(original)
@@ -378,7 +486,7 @@ def search_printed_form_segments(candidates, needle):
             index = sequence.find(needle, start)
             if index < 0:
                 break
-            if printed_form_token(segment, index, len(needle), needle):
+            if printed_form_token(segment, index, len(needle), needle, original_needle):
                 found.append(occurrence(segment, index, len(needle)))
             start = index + 1
     return found
@@ -432,8 +540,8 @@ def find_single(segments, value):
     printed_needle = alnum_text(needle)
     if not printed_needle:
         return []
-    printed = search_printed_form_segments(segments, printed_needle)
-    printed.extend(search_printed_form_segments(joined, printed_needle))
+    printed = search_printed_form_segments(segments, printed_needle, needle)
+    printed.extend(search_printed_form_segments(joined, printed_needle, needle))
     return dedupe_occurrences(printed)
 
 

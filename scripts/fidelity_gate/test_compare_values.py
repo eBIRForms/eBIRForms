@@ -134,6 +134,39 @@ class CompareValuesTest(unittest.TestCase):
 
         self.assertEqual([row["status"] for row in report["rows"]], ["pass", "pass"])
 
+    def assert_wrong_printed_form_is_missing(self, value, printed):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_text_pdf(oracle, value)
+            write_text_pdf(native, printed)
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", [value], oracle, native, 1)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "missing")
+        self.assertEqual(report["rows"][0]["native_occurrences"], 0)
+
+    def test_decimal_point_is_significant_in_a_numeric_printed_form(self):
+        self.assert_wrong_printed_form_is_missing("1.00", "100")
+
+    def test_grouping_and_decimal_points_are_significant_in_a_numeric_printed_form(self):
+        self.assert_wrong_printed_form_is_missing("1,000.00", "100000")
+
+    def test_percent_is_significant_in_a_mixed_printed_form(self):
+        self.assert_wrong_printed_form_is_missing("6/10 OF 1%", "6/10 OF 1")
+
+    def test_comma_grouping_cannot_be_inserted_in_a_numeric_printed_form(self):
+        self.assert_wrong_printed_form_is_missing("5000", "50,000")
+
+    def test_alphanumeric_printed_form_requires_an_end_boundary(self):
+        self.assert_wrong_printed_form_is_missing("SPECIAL", "SPECIALIZED")
+
+    def test_a_numeric_sign_is_significant_in_a_printed_form(self):
+        self.assert_wrong_printed_form_is_missing("-100", "100")
+
     def test_decimal_point_ends_an_integer_amount_token(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
