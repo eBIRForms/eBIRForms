@@ -1547,7 +1547,6 @@ fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     .validate(&run_value)
     .expect("filled text run matches schema");
 }
-
 #[test]
 fn malformed_paint_colours_are_rejected_at_validation() {
     for (field, value) in [
@@ -1609,6 +1608,45 @@ fn font_weights_are_limited_to_the_vendored_variable_axis() {
         sheet.papers[0].pages[0].cells[0].inputs[0].style.weight = weight;
         SheetData::from_json(&sheet.to_json().expect("serialize weight"))
             .expect("weight inside the vendored axis is valid");
+    }
+}
+
+#[test]
+fn validation_rejects_tinos_italic_because_no_italic_face_is_vendored() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].face = "Tinos".to_owned();
+    sheet.papers[0].pages[0].captions[0].italic = true;
+    let error = match sheet.validate() {
+        Err(error) => error.to_string(),
+        Ok(()) => panic!("Tinos italic must be rejected"),
+    };
+    assert!(
+        error.contains("Tinos has no vendored italic face"),
+        "{error}"
+    );
+}
+
+#[test]
+fn validation_accepts_only_the_painter_image_types() {
+    for href in [
+        "data:image/gif;base64,AAAA",
+        "data:image/svg+xml;base64,AAAA",
+        "data:image/x-png;base64,AAAA",
+    ] {
+        let mut sheet = tiny_sheet();
+        for rule in &mut sheet.papers[0].pages[0].rules {
+            if let RuleData::Image(image) = rule {
+                image.href = href.to_owned();
+            }
+        }
+        let error = match sheet.validate() {
+            Err(error) => error.to_string(),
+            Ok(()) => panic!("{href} must be rejected"),
+        };
+        assert!(
+            error.contains("base64 PNG or JPEG data:image URL"),
+            "{href}: {error}"
+        );
     }
 }
 

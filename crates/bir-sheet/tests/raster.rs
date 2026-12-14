@@ -286,6 +286,29 @@ fn zero_six_one_nine_e_decimal_dots_render_through_the_fallback_font() {
 }
 
 #[test]
+fn none_and_empty_text_colours_paint_nothing_in_the_raster() {
+    for colour in ["none", ""] {
+        let page = PageOps {
+            size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+            ops: vec![op(json!({
+                "type": "text", "face": "Arimo", "size": 10.0,
+                "weight": 400, "italic": false, "x": 30.0, "box_x": 30.0, "box_y": 40.0, "anchor_y": 50.0,
+                "anchor": "baseline", "pivot": [0.0, 0.0], "w": 200.0, "h": 20.0,
+                "align": "left", "matrix": IDENTITY_MATRIX,
+                "spacing": {"letter": 0.0, "word": 0.0},
+                "line_height": 12.0, "wrap": false, "clip": false, "colour": colour,
+                "text": "INVISIBLE SAMPLE",
+            }))],
+        };
+        let raster = rasterize_page(&page, 72.0).expect("raster");
+        assert!(
+            raster.rgba.iter().all(|byte| *byte == 255),
+            "colour {colour:?} must leave the white paper untouched"
+        );
+    }
+}
+
+#[test]
 fn shorthand_hex_colours_match_the_pdf_painter() {
     for (hex, expected) in [("#000", [0, 0, 0]), ("#f00", [255, 0, 0])] {
         let page = PageOps {
@@ -315,6 +338,39 @@ fn shorthand_hex_colours_match_the_pdf_painter() {
     assert!(
         matches!(error, RasterError::Paint(ref message) if message == "invalid paint colour"),
         "#RGBA is outside validation and the PDF painter's accepted hex forms: {error}"
+    );
+}
+
+#[test]
+fn overlarge_decoded_images_error_before_decoding() {
+    // Only the PNG header is real here: dimension preflight must reject the
+    // 576 MiB decoded size before the truncated pixel stream is read.
+    let huge_header_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAALuAAAC7gCAYAAABRRYzxAAAACUlEQVR4nGMAAAABAAFe/335AAAAAElFTkSuQmCC";
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op(json!({
+            "type": "image", "href": huge_header_png, "x": 20.0, "y": 20.0, "w": 40.0, "h": 40.0,
+            "matrix": IDENTITY_MATRIX,
+        }))],
+    };
+    let error = rasterize_page(&page, 72.0).expect_err("oversized decoded image");
+    assert!(
+        matches!(error, RasterError::Image(ref message) if message.contains("-byte limit")),
+        "{error}"
+    );
+
+    let mismatched = huge_header_png.replacen("data:image/png;", "data:image/jpeg;", 1);
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op(json!({
+            "type": "image", "href": mismatched, "x": 20.0, "y": 20.0, "w": 40.0, "h": 40.0,
+            "matrix": IDENTITY_MATRIX,
+        }))],
+    };
+    let error = rasterize_page(&page, 72.0).expect_err("MIME/image mismatch");
+    assert!(
+        matches!(error, RasterError::Image(ref message) if message.contains("do not match")),
+        "{error}"
     );
 }
 

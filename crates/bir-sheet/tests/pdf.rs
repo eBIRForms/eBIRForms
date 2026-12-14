@@ -460,6 +460,18 @@ fn svg_smooth_and_arc_commands_are_supported_and_malformed_paths_error() {
     assert!(matches!(error, PdfError::InvalidPath(_)));
 }
 
+#[test]
+fn pdf_path_errors_do_not_echo_path_input() {
+    let secretish_path = "M taxpayer-secret 0 L 10 10";
+    let error = one_path_pdf(secretish_path).expect_err("malformed path");
+    let message = error.to_string();
+    assert!(message.contains("invalid path syntax"), "{message}");
+    assert!(
+        !message.contains("taxpayer-secret") && !message.contains("Unknown command"),
+        "path input and parser details must not leak into errors: {message}"
+    );
+}
+
 fn rect_pdf(stroke: &str, stroke_width: f64) -> Vec<u8> {
     let op: Op = serde_json::from_value(json!({
         "type": "rect",
@@ -563,6 +575,47 @@ fn unusable_pdf_images_are_errors() {
         }))
         .expect_err("unusable image");
         assert!(matches!(error, PdfError::Image(_)), "{href}: {error}");
+    }
+}
+
+#[test]
+fn overlarge_decoded_pdf_images_error_before_embedding() {
+    // Only the PNG header is real here: dimension preflight must reject the
+    // 12000x12000 (576 MiB decoded) size before the truncated pixel stream is read.
+    let huge_header_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAALuAAAC7gCAYAAABRRYzxAAAACUlEQVR4nGMAAAABAAFe/335AAAAAElFTkSuQmCC";
+    let error = one_op_pdf(json!({
+        "type": "image", "href": huge_header_png, "x": 20.0, "y": 20.0, "w": 10.0, "h": 10.0,
+        "matrix": IDENTITY_MATRIX,
+    }))
+    .expect_err("oversized decoded image");
+    assert!(
+        matches!(error, PdfError::Image(ref message) if message.contains("-byte limit")),
+        "{error}"
+    );
+}
+
+#[test]
+fn none_and_empty_text_colours_emit_no_pdf_glyphs() {
+    for colour in ["none", ""] {
+        let op: Op = serde_json::from_value(json!({
+            "type": "text", "face": "Arimo", "size": 10.0, "weight": 400,
+            "italic": false, "x": 20.0, "box_x": 20.0, "box_y": 40.0,
+            "anchor_y": 50.0, "anchor": "baseline", "pivot": [0.0, 0.0],
+            "w": 200.0, "h": 20.0, "align": "left", "matrix": IDENTITY_MATRIX,
+            "spacing": {"letter": 0.0, "word": 0.0}, "line_height": 12.0,
+            "wrap": false, "clip": false, "colour": colour, "text": "INVISIBLE SAMPLE",
+        }))
+        .expect("text op");
+        let page = PageOps {
+            size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+            ops: vec![op],
+        };
+        let bytes = write_pdf(&[page], &mut Fonts::default()).expect("invisible text PDF");
+        let extracted = pdf_extract::extract_text_from_mem(&bytes).expect("extract PDF text");
+        assert!(
+            !extracted.contains("INVISIBLE"),
+            "colour {colour:?} must not emit glyphs: {extracted:?}"
+        );
     }
 }
 

@@ -46,7 +46,13 @@ fn main() {
             }
         }
         Err(error) => {
-            eprintln!("{error}");
+            let kind = match error {
+                bir_pdf_compare::CompareError::Io { .. } => "input/output",
+                bir_pdf_compare::CompareError::Pdf { .. } => "PDF parse",
+                bir_pdf_compare::CompareError::MissingPage { .. } => "missing page",
+                bir_pdf_compare::CompareError::Dimensions { .. } => "dimensions",
+            };
+            eprintln!("comparison failed: {kind}");
             std::process::exit(2);
         }
     }
