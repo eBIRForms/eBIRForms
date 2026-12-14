@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "kind": "windows-print-ui-proof",
+  "pr": 1277,
+  "created_at_utc": "2026-12-14T17:31:33Z",
+  "head": "c8af186fee1c70cb9d480ee335ec27bece4d26c5",
+  "recipes": [
+    "sign-in-mock-fresh",
+    "setup-start",
+    "print-dialog-open",
+    "print-ui-proof-windows"
+  ],
+  "sample": {
+    "form": "2551Q",
+    "tin": "12345678800000",
+    "name": "E2E PRINT DIALOG TAXPAYER",
+    "address": "1 TEST ST",
+    "zip": "1000",
+    "rdo": "040",
+    "year": "2026",
+    "synthetic": true
+  },
+  "result": "4/4 recipes passed",
+  "environment": {
+    "mock_accounts": true,
+    "BUWIZ_NO_KEYCHAIN": "1",
+    "EBIR_TEST_ENV": "1",
+    "BIR_SFTP_DRY_RUN": "1",
+    "BIR_AUTH_BYPASS": "0 (required by the mock-account runner)",
+    "BIR_SFTP_LIVE": "unset"
+  },
+  "virtual_printers": [
+    "Microsoft Print to PDF",
+    "Microsoft XPS Document Writer"
+  ],
+  "output_pdf": {
+    "file": "media/1277/c8af186fe/proof1277-save.pdf",
+    "bytes": 81933,
+    "sha256": "a0da4540193b6ec46172ddf89ed9816dcdf54c4c0aab21ed2fd492111042d6a3"
+  },
+  "notes": [
+    "The native Print dialog was cancelled; nothing was printed.",
+    "The included PDF is the Save as PDF output from the synthetic filled 2551Q preview.",
+    "gpui-agent drove semantic in-app targets; exact UI Automation controls were used only for the native Windows Print and Save dialogs."
+  ],
+  "files": [
+    {
+      "path": "media/1277/c8af186fe/proof1277-preview.png",
+      "bytes": 336232,
+      "sha256": "bc4ac7f6114298518d21da601468121b0e03d2e62301ded0cf9296d1077cf459"
+    },
+    {
+      "path": "media/1277/c8af186fe/proof1277-print-dialog.png",
+      "bytes": 539253,
+      "sha256": "b9114b5051a54c75d72821719a6510e2d011c49b2181fb8834e3571e66876075"
+    },
+    {
+      "path": "media/1277/c8af186fe/proof1277-after-cancel.png",
+      "bytes": 337880,
+      "sha256": "830179bc481b8cc83945f4b4b5835b82cbc34a4539e39ee6fc985cd949e776c5"
+    },
+    {
+      "path": "media/1277/c8af186fe/proof1277-save-dialog.png",
+      "bytes": 417538,
+      "sha256": "af09c8fbc2d23faea86058c24b9cae67e0d1cf0d90e651fdf443c641c0f174f0"
+    },
+    {
+      "path": "media/1277/c8af186fe/proof1277-after-save.png",
+      "bytes": 339787,
+      "sha256": "6cc442308c14f2d76359ccdd43986a1bcfbac036083ddaa821f81d1e83b9cb9e"
+    },
+    {
+      "path": "media/1277/c8af186fe/proof1277-windows-print-ui-proof.mp4",
+      "bytes": 1089727,
+      "sha256": "aa917db44cbc666104b02220a9d2796916598acff99d65df4424c3d78421abd1"
+    },
+    {
+      "path": "media/1277/c8af186fe/proof1277-save.pdf",
+      "bytes": 81933,
+      "sha256": "a0da4540193b6ec46172ddf89ed9816dcdf54c4c0aab21ed2fd492111042d6a3"
+    }
+  ]
+}
