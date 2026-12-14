@@ -8,18 +8,18 @@
     {
       "id": "saved",
       "ok": true,
-      "elapsed_ms": 88
+      "elapsed_ms": 85
     },
     {
       "id": "never-waiting",
       "ok": true,
-      "elapsed_ms": 83
+      "elapsed_ms": 79
     },
     {
       "id": "to-address",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 1021,
+      "elapsed_ms": 986,
       "result": {
         "found": true,
         "node": "tp-read-registered_address",
@@ -30,28 +30,28 @@
     {
       "id": "address",
       "ok": true,
-      "elapsed_ms": 87
+      "elapsed_ms": 92
     },
     {
       "id": "zip",
       "ok": true,
-      "elapsed_ms": 86
+      "elapsed_ms": 93
     },
     {
       "id": "phone",
       "ok": true,
-      "elapsed_ms": 98
+      "elapsed_ms": 85
     },
     {
       "id": "email",
       "ok": true,
-      "elapsed_ms": 112
+      "elapsed_ms": 89
     },
     {
       "id": "narrow",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 468,
+      "elapsed_ms": 474,
       "result": {
         "height": 700.0,
         "width": 420.0
@@ -61,7 +61,7 @@
       "id": "to-address-narrow",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 943,
+      "elapsed_ms": 961,
       "result": {
         "found": true,
         "node": "tp-read-registered_address",
@@ -72,9 +72,9 @@
     {
       "id": "values-shot",
       "ok": true,
-      "elapsed_ms": 408,
+      "elapsed_ms": 135,
       "screenshot": {
-        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\10-values-arrived\\010-values-shot.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-091542\\10-values-arrived\\010-values-shot.png",
         "ok": true
       }
     },
@@ -82,7 +82,7 @@
       "id": "wide-again",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 173,
+      "elapsed_ms": 302,
       "result": {
         "height": 750.0,
         "width": 1150.0
@@ -91,9 +91,9 @@
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\10-values-arrived\\010-values-shot.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-091542\\10-values-arrived\\010-values-shot.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 3572
+  "elapsed_ms": 3385
 }

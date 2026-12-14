@@ -9,7 +9,7 @@
       "id": "pin",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 155,
+      "elapsed_ms": 221,
       "result": {
         "height": 750.0,
         "width": 1150.0
@@ -19,33 +19,33 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 632
+      "elapsed_ms": 686
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 63
+      "elapsed_ms": 58
     },
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 59
+      "elapsed_ms": 55
     },
     {
       "id": "s4",
       "ok": true,
-      "elapsed_ms": 358,
+      "elapsed_ms": 679,
       "screenshot": {
-        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\02-setup-finish\\005-s4.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-091542\\02-setup-finish\\005-s4.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261213-230900\\02-setup-finish\\005-s4.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-091542\\02-setup-finish\\005-s4.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 1270
+  "elapsed_ms": 1700
 }

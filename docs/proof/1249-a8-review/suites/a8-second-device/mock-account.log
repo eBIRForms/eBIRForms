@@ -1,8 +1,18 @@
 cargo run --locked -p bir-core --features mock-account --bin mock_account -- --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices
-    Finished `dev` profile [unoptimized] target(s) in 0.59s
+warning: ignoring the configured target directory (--target-dir, CARGO_TARGET_DIR, build.target-dir); this cargo always uses `./target`
+warning: unused field `repository` in `workspace.package`
+  --> Cargo.toml:20:1
+   |
+20 | repository = "https://github.com/eBIRForms/eBIRForms"
+   | ^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.repository`
+warning: workspace (manifest) generated 1 warning
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.68s
 warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-     Running `%USERPROFILE%\BuwizNsh\target-a8-review-fix\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices`
+     Running `target\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices`
 [mock-account] listening on http://127.0.0.1:3008 (auto-approve: true, email sign-in: on, code: •••••••• and up, one per request, code life: 300s, resend after: 300s)
 [mock-account] each email sign-in code is printed below as it is sent ("sign-in code for <email>: <code>")
 [mock-account] DEVELOPMENT ONLY: no passwords; all state disappears on exit
@@ -14,6 +24,7 @@ note: to see what the problems were, use the option `--future-incompat-report`, 
 [mock-account] GET /api/tax-profiles
 [mock-account] GET /api/access-requests
 [mock-account] GET /api/access-requests
-[mock-account] GET /api/tax-profiles/307064a7-2a43-44ba-bf3e-b6a5351628b2
+[mock-account] GET /api/tax-profiles/00487ec2-9d61-4ced-9df4-1d30a49ac4e4
 [mock-account] GET /me
-error: process didn't exit successfully: `%USERPROFILE%\BuwizNsh\target-a8-review-fix\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)
+
+error: process didn't exit successfully: `target\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)

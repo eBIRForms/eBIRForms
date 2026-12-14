@@ -9,11 +9,11 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 36,
+      "elapsed_ms": 33,
       "result": {
         "status": "ok"
       }
     }
   ],
-  "elapsed_ms": 36
+  "elapsed_ms": 33
 }
