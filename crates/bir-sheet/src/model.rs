@@ -79,6 +79,24 @@ fn validate_transformed_page_bounds(
     }
 }
 
+fn valid_paint_colour(value: &str) -> bool {
+    if value.is_empty() || value == "none" {
+        return true;
+    }
+    let Some(hex) = value.trim().strip_prefix('#') else {
+        return false;
+    };
+    matches!(hex.len(), 3 | 6) && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn validate_paint_colour(value: &str, path: &str, field: &str, errors: &mut Vec<String>) {
+    if !valid_paint_colour(value) {
+        errors.push(format!(
+            "{path}: {field} must be empty, none, #RGB or #RRGGBB hexadecimal"
+        ));
+    }
+}
+
 fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
     match rule {
         RuleData::Rect(rule) => {
@@ -93,6 +111,8 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
                 ));
             }
             validate_affine(rule.matrix, path, errors);
+            validate_paint_colour(&rule.fill, path, "fill", errors);
+            validate_paint_colour(&rule.stroke, path, "stroke", errors);
         }
         RuleData::Path(rule) => {
             if !finite(rule.stroke_width) || rule.stroke_width < 0.0 {
@@ -101,11 +121,21 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
                 ));
             }
             validate_affine(rule.matrix, path, errors);
+            validate_paint_colour(&rule.fill, path, "fill", errors);
+            validate_paint_colour(&rule.stroke, path, "stroke", errors);
         }
         RuleData::Image(rule) => {
-            if !rule.href.starts_with("data:image/") {
+            let lower_href = rule.href.to_ascii_lowercase();
+            let supported_href = [
+                "data:image/png;base64,",
+                "data:image/jpeg;base64,",
+                "data:image/jpg;base64,",
+            ]
+            .iter()
+            .any(|prefix| lower_href.starts_with(prefix));
+            if !supported_href {
                 errors.push(format!(
-                    "{path}: image href must be a self-contained data:image URL"
+                    "{path}: image href must be a base64 PNG or JPEG data:image URL"
                 ));
             }
             if !finite(rule.x) || !finite(rule.y) || !positive(rule.w) || !positive(rule.h) {
@@ -143,14 +173,18 @@ fn validate_child_box(
 }
 
 fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>) {
+    validate_paint_colour(&text.colour, path, "colour", errors);
     if text.face.is_empty() {
         errors.push(format!("{path}: text face is empty"));
+    }
+    if text.face.eq_ignore_ascii_case("tinos") && text.italic {
+        errors.push(format!("{path}: Tinos has no vendored italic face"));
     }
     if !positive(text.size) {
         errors.push(format!("{path}: text size must be positive"));
     }
-    if !(1..=1000).contains(&text.weight) {
-        errors.push(format!("{path}: weight must be in 1..=1000"));
+    if !(400..=700).contains(&text.weight) {
+        errors.push(format!("{path}: weight must be in 400..=700"));
     }
     if !finite(text.x)
         || !finite(text.y)
@@ -237,8 +271,9 @@ fn validate_input(
     if !positive(input.style.size) {
         errors.push(format!("{path}: input style size must be positive"));
     }
-    if !(1..=1000).contains(&input.style.weight) {
-        errors.push(format!("{path}: input style weight must be in 1..=1000"));
+    validate_paint_colour(&input.style.colour, path, "style.colour", errors);
+    if !(400..=700).contains(&input.style.weight) {
+        errors.push(format!("{path}: input style weight must be in 400..=700"));
     }
     if !finite(input.style.line_height) || !finite(input.style.letter_spacing) {
         errors.push(format!("{path}: input style geometry must be finite"));
@@ -706,6 +741,9 @@ impl SheetData {
             validate_join_key(&mut writer_keys, &join.writer_key, &mut errors);
             check_target_list(&targets, &join.html_ids, "xbox join", &mut errors);
         }
+        for join in &cells.derived_joins {
+            check_target(&targets, &join.html_id, "derived join", &mut errors);
+        }
         for not_joined in &cells.not_joined {
             if not_joined.writer_keys.is_empty() {
                 errors.push("not_joined has no writer keys".to_owned());
@@ -1110,6 +1148,10 @@ pub struct CombSlotData {
 
 /// The geometry-independent input data the fill needs. `inset` is the input's
 /// inset inside its cell or slot box `[top, right, bottom, left]`, in points.
+/// Lane-A sheet data has no explicit writer-value-padding marker yet; newer
+/// sheets fold the HTML writer's generated 1/2 pt right padding into this
+/// inset. The fill therefore detects that conversion from the uniform inset
+/// fractions for compatibility with pre-padding sheets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputData {

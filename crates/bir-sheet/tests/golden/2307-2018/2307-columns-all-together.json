@@ -1,0 +1,848 @@
+{
+  "schema_version": 1,
+  "slug": "2307-2018",
+  "sample": "2307-columns-all-together",
+  "unprinted_keys": [],
+  "cells": {
+    "p1c100": {
+      "text": "ACI",
+      "font_size_pt": 7.584
+    },
+    "p1c101": {
+      "text": "ADC",
+      "font_size_pt": 7.584
+    },
+    "p1c102": {
+      "text": "ABE",
+      "font_size_pt": 7.584
+    },
+    "p1c103": {
+      "text": "ABZ",
+      "font_size_pt": 7.584
+    },
+    "p1c104": {
+      "text": "ACJ",
+      "font_size_pt": 7.584
+    },
+    "p1c105": {
+      "text": "ADD",
+      "font_size_pt": 7.584
+    },
+    "p1c106": {
+      "text": "ABF",
+      "font_size_pt": 7.584
+    },
+    "p1c107": {
+      "text": "ACA",
+      "font_size_pt": 7.584
+    },
+    "p1c108": {
+      "text": "ACK",
+      "font_size_pt": 7.584
+    },
+    "p1c109": {
+      "text": "ADE",
+      "font_size_pt": 7.584
+    },
+    "p1c11": {
+      "text": "AGO",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "O"
+      ]
+    },
+    "p1c110": {
+      "text": "ABG",
+      "font_size_pt": 7.584
+    },
+    "p1c111": {
+      "text": "ACB",
+      "font_size_pt": 7.584
+    },
+    "p1c112": {
+      "text": "ACL",
+      "font_size_pt": 7.584
+    },
+    "p1c113": {
+      "text": "ADF",
+      "font_size_pt": 7.584
+    },
+    "p1c114": {
+      "text": "ABH",
+      "font_size_pt": 7.584
+    },
+    "p1c115": {
+      "text": "ACC",
+      "font_size_pt": 7.584
+    },
+    "p1c116": {
+      "text": "ACM",
+      "font_size_pt": 7.584
+    },
+    "p1c117": {
+      "text": "ADG",
+      "font_size_pt": 7.584
+    },
+    "p1c118": {
+      "text": "AAZ",
+      "font_size_pt": 7.584
+    },
+    "p1c119": {
+      "text": "ABU",
+      "font_size_pt": 7.584
+    },
+    "p1c120": {
+      "text": "ACE",
+      "font_size_pt": 7.584
+    },
+    "p1c121": {
+      "text": "ACY",
+      "font_size_pt": 7.584
+    },
+    "p1c123": {
+      "text": "ADI",
+      "font_size_pt": 7.584
+    },
+    "p1c124": {
+      "text": "ADJ",
+      "font_size_pt": 7.584
+    },
+    "p1c125": {
+      "text": "ABI",
+      "font_size_pt": 7.584
+    },
+    "p1c127": {
+      "text": "AAN",
+      "font_size_pt": 7.584
+    },
+    "p1c13": {
+      "text": "AGP",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "P"
+      ]
+    },
+    "p1c130": {
+      "text": "AGU",
+      "font_size_pt": 7.584
+    },
+    "p1c131": {
+      "text": "AAL",
+      "font_size_pt": 9.0
+    },
+    "p1c132": {
+      "text": "AAK",
+      "font_size_pt": 9.0
+    },
+    "p1c133": {
+      "text": "AAM",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "A",
+        "M",
+        ""
+      ]
+    },
+    "p1c134": {
+      "text": "AAI",
+      "font_size_pt": 9.0
+    },
+    "p1c135": {
+      "text": "AAH",
+      "font_size_pt": 9.0
+    },
+    "p1c136": {
+      "text": "AAJ",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "A",
+        "J",
+        ""
+      ]
+    },
+    "p1c139": {
+      "text": "AGM",
+      "font_size_pt": 7.584
+    },
+    "p1c141": {
+      "text": "AAE",
+      "font_size_pt": 9.0
+    },
+    "p1c142": {
+      "text": "AAD",
+      "font_size_pt": 9.0
+    },
+    "p1c143": {
+      "text": "AAF",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "A",
+        "F",
+        ""
+      ]
+    },
+    "p1c145": {
+      "text": "AAB",
+      "font_size_pt": 9.0
+    },
+    "p1c146": {
+      "text": "AAA",
+      "font_size_pt": 9.0
+    },
+    "p1c147": {
+      "text": "AAC",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "A",
+        "C",
+        ""
+      ]
+    },
+    "p1c15": {
+      "text": "AGJ",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "J",
+        "",
+        ""
+      ]
+    },
+    "p1c17": {
+      "text": "AGL",
+      "font_size_pt": 7.584
+    },
+    "p1c18": {
+      "text": "AGI",
+      "font_size_pt": 7.584
+    },
+    "p1c19": {
+      "text": "AGQ",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "Q",
+        ""
+      ]
+    },
+    "p1c193": {
+      "text": "AAG",
+      "font_size_pt": 7.584
+    },
+    "p1c194": {
+      "text": "ADL",
+      "font_size_pt": 7.584
+    },
+    "p1c195": {
+      "text": "AEG",
+      "font_size_pt": 7.584
+    },
+    "p1c196": {
+      "text": "AFK",
+      "font_size_pt": 7.584
+    },
+    "p1c197": {
+      "text": "ADN",
+      "font_size_pt": 7.584
+    },
+    "p1c198": {
+      "text": "AEI",
+      "font_size_pt": 7.584
+    },
+    "p1c199": {
+      "text": "AFM",
+      "font_size_pt": 7.584
+    },
+    "p1c20": {
+      "text": "AGK",
+      "font_size_pt": 7.584
+    },
+    "p1c200": {
+      "text": "ADO",
+      "font_size_pt": 7.584
+    },
+    "p1c201": {
+      "text": "AEJ",
+      "font_size_pt": 7.584
+    },
+    "p1c202": {
+      "text": "AFN",
+      "font_size_pt": 7.584
+    },
+    "p1c203": {
+      "text": "ADP",
+      "font_size_pt": 7.584
+    },
+    "p1c204": {
+      "text": "AEK",
+      "font_size_pt": 7.584
+    },
+    "p1c205": {
+      "text": "AFO",
+      "font_size_pt": 7.584
+    },
+    "p1c206": {
+      "text": "ADQ",
+      "font_size_pt": 7.584
+    },
+    "p1c207": {
+      "text": "AEL",
+      "font_size_pt": 7.584
+    },
+    "p1c208": {
+      "text": "AFP",
+      "font_size_pt": 7.584
+    },
+    "p1c209": {
+      "text": "ADR",
+      "font_size_pt": 7.584
+    },
+    "p1c21": {
+      "text": "AGV",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "V"
+      ]
+    },
+    "p1c210": {
+      "text": "AEM",
+      "font_size_pt": 7.584
+    },
+    "p1c211": {
+      "text": "AFQ",
+      "font_size_pt": 7.584
+    },
+    "p1c212": {
+      "text": "ADS",
+      "font_size_pt": 7.584
+    },
+    "p1c213": {
+      "text": "AEN",
+      "font_size_pt": 7.584
+    },
+    "p1c214": {
+      "text": "AFR",
+      "font_size_pt": 7.584
+    },
+    "p1c215": {
+      "text": "ADT",
+      "font_size_pt": 7.584
+    },
+    "p1c216": {
+      "text": "AEO",
+      "font_size_pt": 7.584
+    },
+    "p1c217": {
+      "text": "AFS",
+      "font_size_pt": 7.584
+    },
+    "p1c218": {
+      "text": "ADU",
+      "font_size_pt": 7.584
+    },
+    "p1c219": {
+      "text": "AEP",
+      "font_size_pt": 7.584
+    },
+    "p1c220": {
+      "text": "AFT",
+      "font_size_pt": 7.584
+    },
+    "p1c221": {
+      "text": "ADM",
+      "font_size_pt": 7.584
+    },
+    "p1c222": {
+      "text": "AEH",
+      "font_size_pt": 7.584
+    },
+    "p1c223": {
+      "text": "AFL",
+      "font_size_pt": 7.584
+    },
+    "p1c224": {
+      "text": "AAO",
+      "font_size_pt": 7.584
+    },
+    "p1c225": {
+      "text": "ABJ",
+      "font_size_pt": 7.584
+    },
+    "p1c226": {
+      "text": "ACN",
+      "font_size_pt": 7.584
+    },
+    "p1c227": {
+      "text": "AAQ",
+      "font_size_pt": 7.584
+    },
+    "p1c228": {
+      "text": "ABL",
+      "font_size_pt": 7.584
+    },
+    "p1c229": {
+      "text": "ACP",
+      "font_size_pt": 7.584
+    },
+    "p1c23": {
+      "text": "AGW",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "W"
+      ]
+    },
+    "p1c230": {
+      "text": "AAR",
+      "font_size_pt": 7.584
+    },
+    "p1c231": {
+      "text": "ABM",
+      "font_size_pt": 7.584
+    },
+    "p1c232": {
+      "text": "ACQ",
+      "font_size_pt": 7.584
+    },
+    "p1c233": {
+      "text": "AAS",
+      "font_size_pt": 7.584
+    },
+    "p1c234": {
+      "text": "ABN",
+      "font_size_pt": 7.584
+    },
+    "p1c235": {
+      "text": "ACR",
+      "font_size_pt": 7.584
+    },
+    "p1c236": {
+      "text": "AAT",
+      "font_size_pt": 7.584
+    },
+    "p1c237": {
+      "text": "ABO",
+      "font_size_pt": 7.584
+    },
+    "p1c238": {
+      "text": "ACS",
+      "font_size_pt": 7.584
+    },
+    "p1c239": {
+      "text": "AAU",
+      "font_size_pt": 7.584
+    },
+    "p1c240": {
+      "text": "ABP",
+      "font_size_pt": 7.584
+    },
+    "p1c241": {
+      "text": "ACT",
+      "font_size_pt": 7.584
+    },
+    "p1c242": {
+      "text": "AAV",
+      "font_size_pt": 7.584
+    },
+    "p1c243": {
+      "text": "ABQ",
+      "font_size_pt": 7.584
+    },
+    "p1c244": {
+      "text": "ACU",
+      "font_size_pt": 7.584
+    },
+    "p1c245": {
+      "text": "AAW",
+      "font_size_pt": 7.584
+    },
+    "p1c246": {
+      "text": "ABR",
+      "font_size_pt": 7.584
+    },
+    "p1c247": {
+      "text": "ACV",
+      "font_size_pt": 7.584
+    },
+    "p1c248": {
+      "text": "AAX",
+      "font_size_pt": 7.584
+    },
+    "p1c249": {
+      "text": "ABS",
+      "font_size_pt": 7.584
+    },
+    "p1c25": {
+      "text": "AGX",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "X"
+      ]
+    },
+    "p1c250": {
+      "text": "ACW",
+      "font_size_pt": 7.584
+    },
+    "p1c251": {
+      "text": "AAP",
+      "font_size_pt": 7.584
+    },
+    "p1c252": {
+      "text": "ABK",
+      "font_size_pt": 7.584
+    },
+    "p1c253": {
+      "text": "ACO",
+      "font_size_pt": 7.584
+    },
+    "p1c254": {
+      "text": "AGE",
+      "font_size_pt": 7.584
+    },
+    "p1c255": {
+      "text": "AGH",
+      "font_size_pt": 7.584
+    },
+    "p1c256": {
+      "text": "ADH",
+      "font_size_pt": 7.584
+    },
+    "p1c257": {
+      "text": "ADK",
+      "font_size_pt": 7.584
+    },
+    "p1c27": {
+      "text": "AGS",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "S",
+        "",
+        ""
+      ]
+    },
+    "p1c29": {
+      "text": "AGT",
+      "font_size_pt": 7.584
+    },
+    "p1c3": {
+      "text": "AHD",
+      "font_size_pt": 9.0
+    },
+    "p1c30": {
+      "text": "AGR",
+      "font_size_pt": 7.584
+    },
+    "p1c31": {
+      "text": "AGY",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "Y",
+        ""
+      ]
+    },
+    "p1c34": {
+      "text": "ADV",
+      "font_size_pt": 7.584
+    },
+    "p1c35": {
+      "text": "AEQ",
+      "font_size_pt": 7.584
+    },
+    "p1c36": {
+      "text": "AFA",
+      "font_size_pt": 7.584
+    },
+    "p1c37": {
+      "text": "AFU",
+      "font_size_pt": 7.584
+    },
+    "p1c38": {
+      "text": "ADX",
+      "font_size_pt": 7.584
+    },
+    "p1c39": {
+      "text": "AES",
+      "font_size_pt": 7.584
+    },
+    "p1c4": {
+      "text": "AHC",
+      "font_size_pt": 9.0
+    },
+    "p1c40": {
+      "text": "AFC",
+      "font_size_pt": 7.584
+    },
+    "p1c41": {
+      "text": "AFW",
+      "font_size_pt": 7.584
+    },
+    "p1c42": {
+      "text": "ADY",
+      "font_size_pt": 7.584
+    },
+    "p1c43": {
+      "text": "AET",
+      "font_size_pt": 7.584
+    },
+    "p1c44": {
+      "text": "AFD",
+      "font_size_pt": 7.584
+    },
+    "p1c45": {
+      "text": "AFX",
+      "font_size_pt": 7.584
+    },
+    "p1c46": {
+      "text": "ADZ",
+      "font_size_pt": 7.584
+    },
+    "p1c47": {
+      "text": "AEU",
+      "font_size_pt": 7.584
+    },
+    "p1c48": {
+      "text": "AFE",
+      "font_size_pt": 7.584
+    },
+    "p1c49": {
+      "text": "AFY",
+      "font_size_pt": 7.584
+    },
+    "p1c5": {
+      "text": "AHE",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "H",
+        "E",
+        ""
+      ]
+    },
+    "p1c50": {
+      "text": "AEA",
+      "font_size_pt": 7.584
+    },
+    "p1c51": {
+      "text": "AEV",
+      "font_size_pt": 7.584
+    },
+    "p1c52": {
+      "text": "AFF",
+      "font_size_pt": 7.584
+    },
+    "p1c53": {
+      "text": "AFZ",
+      "font_size_pt": 7.584
+    },
+    "p1c54": {
+      "text": "AEB",
+      "font_size_pt": 7.584
+    },
+    "p1c55": {
+      "text": "AEW",
+      "font_size_pt": 7.584
+    },
+    "p1c56": {
+      "text": "AFG",
+      "font_size_pt": 7.584
+    },
+    "p1c57": {
+      "text": "AGA",
+      "font_size_pt": 7.584
+    },
+    "p1c58": {
+      "text": "AEC",
+      "font_size_pt": 7.584
+    },
+    "p1c59": {
+      "text": "AEX",
+      "font_size_pt": 7.584
+    },
+    "p1c6": {
+      "text": "AHA",
+      "font_size_pt": 9.0
+    },
+    "p1c60": {
+      "text": "AFH",
+      "font_size_pt": 7.584
+    },
+    "p1c61": {
+      "text": "AGB",
+      "font_size_pt": 7.584
+    },
+    "p1c62": {
+      "text": "AED",
+      "font_size_pt": 7.584
+    },
+    "p1c63": {
+      "text": "AEY",
+      "font_size_pt": 7.584
+    },
+    "p1c64": {
+      "text": "AFI",
+      "font_size_pt": 7.584
+    },
+    "p1c65": {
+      "text": "AGC",
+      "font_size_pt": 7.584
+    },
+    "p1c66": {
+      "text": "AEE",
+      "font_size_pt": 7.584
+    },
+    "p1c67": {
+      "text": "AEZ",
+      "font_size_pt": 7.584
+    },
+    "p1c68": {
+      "text": "AFJ",
+      "font_size_pt": 7.584
+    },
+    "p1c69": {
+      "text": "AGD",
+      "font_size_pt": 7.584
+    },
+    "p1c7": {
+      "text": "AGZ",
+      "font_size_pt": 9.0
+    },
+    "p1c70": {
+      "text": "ADW",
+      "font_size_pt": 7.584
+    },
+    "p1c71": {
+      "text": "AER",
+      "font_size_pt": 7.584
+    },
+    "p1c72": {
+      "text": "AFB",
+      "font_size_pt": 7.584
+    },
+    "p1c73": {
+      "text": "AFV",
+      "font_size_pt": 7.584
+    },
+    "p1c75": {
+      "text": "AGF",
+      "font_size_pt": 7.584
+    },
+    "p1c76": {
+      "text": "AGG",
+      "font_size_pt": 7.584
+    },
+    "p1c77": {
+      "text": "AEF",
+      "font_size_pt": 7.584
+    },
+    "p1c8": {
+      "text": "AHB",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "H",
+        "B",
+        ""
+      ]
+    },
+    "p1c82": {
+      "text": "AAY",
+      "font_size_pt": 7.584
+    },
+    "p1c83": {
+      "text": "ABT",
+      "font_size_pt": 7.584
+    },
+    "p1c84": {
+      "text": "ACD",
+      "font_size_pt": 7.584
+    },
+    "p1c85": {
+      "text": "ACX",
+      "font_size_pt": 7.584
+    },
+    "p1c86": {
+      "text": "ABA",
+      "font_size_pt": 7.584
+    },
+    "p1c87": {
+      "text": "ABV",
+      "font_size_pt": 7.584
+    },
+    "p1c88": {
+      "text": "ACF",
+      "font_size_pt": 7.584
+    },
+    "p1c89": {
+      "text": "ACZ",
+      "font_size_pt": 7.584
+    },
+    "p1c9": {
+      "text": "AGN",
+      "font_size_pt": 7.584,
+      "slots": [
+        "A",
+        "G",
+        "N"
+      ]
+    },
+    "p1c90": {
+      "text": "ABB",
+      "font_size_pt": 7.584
+    },
+    "p1c91": {
+      "text": "ABW",
+      "font_size_pt": 7.584
+    },
+    "p1c92": {
+      "text": "ACG",
+      "font_size_pt": 7.584
+    },
+    "p1c93": {
+      "text": "ADA",
+      "font_size_pt": 7.584
+    },
+    "p1c94": {
+      "text": "ABC",
+      "font_size_pt": 7.584
+    },
+    "p1c95": {
+      "text": "ABX",
+      "font_size_pt": 7.584
+    },
+    "p1c96": {
+      "text": "ACH",
+      "font_size_pt": 7.584
+    },
+    "p1c97": {
+      "text": "ADB",
+      "font_size_pt": 7.584
+    },
+    "p1c98": {
+      "text": "ABD",
+      "font_size_pt": 7.584
+    },
+    "p1c99": {
+      "text": "ABY",
+      "font_size_pt": 7.584
+    }
+  }
+}

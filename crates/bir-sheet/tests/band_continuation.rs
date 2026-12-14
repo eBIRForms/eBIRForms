@@ -403,6 +403,52 @@ fn band_continuation_handles_1701a_popup_rows_on_cloned_bands() {
 }
 
 #[test]
+fn negative_money_uses_the_writer_rectangle_for_each_negative_style() {
+    let mut parentheses = BTreeMap::new();
+    parentheses.insert("frm1702RT:txtPg3Sc2I4.1C1".into(), "LOSS ITEM".into());
+    parentheses.insert("frm1702RT:txtPg3Sc2I4.1C2".into(), "LEGAL".into());
+    parentheses.insert("frm1702RT:txtPg3Sc2I4.1C3".into(), "-5000.01".into());
+    let data = sheet("1702rt-2018c");
+    let report = detect_overflow(&data, &parentheses).unwrap();
+    let output = build_band_continuation_strips(&data, &parentheses, &report).unwrap();
+    let text = output
+        .strips
+        .iter()
+        .map(strip_text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        text.contains("(5,000.01)"),
+        "parenthesised negative must leave the split boxes as one rectangle\n{text}"
+    );
+    assert!(!text.contains("-5000.01"), "{text}");
+
+    let long_amount = "-12345678901234.99".to_string();
+    let minus_fields = BTreeMap::from([
+        ("derived:tin".into(), "00012345300000".into()),
+        ("frm1707:txtSellerName".into(), "JUANA SANTOS".into()),
+        (
+            "frm1707:txtPg2Pt4S3_1Col1".into(),
+            "NEGATIVE OVER CAPACITY".into(),
+        ),
+        ("frm1707:txtPg2Pt4S3_1Col2".into(), long_amount),
+    ]);
+    let data = sheet("1707-2021");
+    let report = detect_overflow(&data, &minus_fields).unwrap();
+    let output = build_band_continuation_strips(&data, &minus_fields, &report).unwrap();
+    let text = output
+        .strips
+        .iter()
+        .map(strip_text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        text.contains("-12,345,678,901,234.99"),
+        "over-capacity minus negative must use one union rectangle\n{text}"
+    );
+}
+
+#[test]
 fn popup_detection_is_ported_for_explicit_runtime_rows() {
     let mut f1707a = BTreeMap::new();
     f1707a.insert(

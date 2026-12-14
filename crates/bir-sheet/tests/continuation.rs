@@ -443,7 +443,7 @@ fn a_last_rows_subtotal_counts_against_the_remaining_page_height() {
 }
 
 #[test]
-fn wide_tables_keep_their_rows_inside_the_continuation_content_width() {
+fn wide_tables_keep_original_geometry_under_the_writer_clip() {
     let mut columns = vec![
         OverflowColumn {
             heading: "Description".into(),
@@ -461,7 +461,7 @@ fn wide_tables_keep_their_rows_inside_the_continuation_content_width() {
             subtotal: None,
         },
     ];
-    for index in 0..5 {
+    for index in 0..9 {
         columns.push(OverflowColumn {
             heading: format!("Amount {index}"),
             is_amount: true,
@@ -476,7 +476,7 @@ fn wide_tables_keep_their_rows_inside_the_continuation_content_width() {
         });
     }
     let mut values = vec!["X".repeat(20), "X".repeat(20), "999,999,999,999.99".into()];
-    values.extend((0..5).map(|_| "1,000.00".to_string()));
+    values.extend((0..9).map(|_| "1,000.00".to_string()));
     values.extend((0..5).map(|_| "4%".to_string()));
     let report = OverflowReport {
         schedules: vec![OverflowSchedule {
@@ -494,23 +494,31 @@ fn wide_tables_keep_their_rows_inside_the_continuation_content_width() {
     let data = sheet("2200m-2018");
     let strips = plain_continuation_strips(&data, &BTreeMap::new(), &report, &[], 612.0, 936.0);
     assert_eq!(strips.len(), 1);
-    let native_width = strips[0].width;
-    for caption in &strips[0].captions {
+    let strip = &strips[0];
+    let clip = strip
+        .clip
+        .expect("wide continuation table has a group clip");
+    assert!(
+        clip.x + clip.w > strip.width,
+        "the writer-visible clip is wider than the nominal strip"
+    );
+    let rightmost_cell = strip
+        .cells
+        .iter()
+        .map(|cell| cell.cell.x + cell.cell.w)
+        .fold(0.0_f64, f64::max);
+    assert!(
+        rightmost_cell > strip.width,
+        "the original overwide geometry must not be rewritten to the strip width: rightmost {rightmost_cell}, strip {}",
+        strip.width
+    );
+    for column in 0..17 {
         assert!(
-            caption.x + caption.w <= native_width + 0.5,
-            "caption {:?} escapes {}pt: x={} w={}",
-            caption.text,
-            native_width,
-            caption.x,
-            caption.w
-        );
-    }
-    for cell in &strips[0].cells {
-        assert!(
-            cell.cell.x + cell.cell.w <= native_width + 0.5,
-            "cell {} escapes {}pt",
-            cell.cell.id,
-            native_width
+            strip
+                .cells
+                .iter()
+                .any(|cell| cell.cell.id == format!("continuation-s0-r0-c{column}")),
+            "column {column} value cell was dropped"
         );
     }
 }
@@ -519,13 +527,13 @@ fn wide_tables_keep_their_rows_inside_the_continuation_content_width() {
 fn truncated_entries_produce_plain_pages_even_without_row_overflow() {
     let data = sheet("1702mx-2018c");
     let truncated = vec![TruncatedEntry {
-        writer_key: "frm1702MX:txtTaxpayerName".into(),
+        writer_key: "writer:registeredName".into(),
         page_number: 1,
         label: "Registered Name".into(),
         original_text: "VERY LONG REGISTERED NAME FOR TEST".into(),
         rendered_text: "VERY LONG REGISTERED...".into(),
-        kind: TruncationKind::Truncated,
-        font_size_pt: 7.5,
+        kind: bir_sheet::TruncationKind::Truncated,
+        font_size_pt: 6.5,
     }];
     let strips = plain_continuation_strips(
         &data,

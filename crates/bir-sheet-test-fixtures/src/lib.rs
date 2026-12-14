@@ -815,3 +815,22 @@ pub fn print_map_sample(slug: &str, sample: &str) -> Option<PrintMapSample> {
         .into_iter()
         .find(|fixture| fixture.slug == slug && fixture.sample == sample)
 }
+
+/// Fill the embedded sheet for one named print-map sample.
+///
+/// This is the committed fixture entry point for native renderers and PDF
+/// generators: pass the same slug/sample pair used by the golden harness and
+/// receive the ready-to-layout `FilledSheet`, with no local adapter or HTML
+/// writer input conversion.
+pub fn filled_print_map_sample(
+    slug: &str,
+    sample: &str,
+) -> Result<bir_sheet::FilledSheet, bir_sheet::SheetDataError> {
+    let fixture = print_map_sample(slug, sample).ok_or_else(|| {
+        bir_sheet::SheetDataError::Validation(format!(
+            "unknown print-map sample {sample} for sheet {slug}"
+        ))
+    })?;
+    let sheet = bir_sheet::embedded_sheet(fixture.slug)?;
+    bir_sheet::fill_sheet(&sheet, &fixture.fields)
+}

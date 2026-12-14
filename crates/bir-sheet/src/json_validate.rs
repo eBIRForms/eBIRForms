@@ -740,6 +740,16 @@ pub(crate) fn validate_sheet_value(value: &Value) -> Result<(), String> {
                 }
             }
         }
+        if let Some(joins) = writer_cells.get("derived_joins").and_then(Value::as_array) {
+            for join in joins {
+                if let Some(key) = join.get("writer_key").and_then(Value::as_str) {
+                    validate_join_key(&mut writer_keys, key, &mut errors);
+                }
+                if let Some(id) = join.get("html_id").and_then(Value::as_str) {
+                    check_target(&targets, id, "derived join", &mut errors);
+                }
+            }
+        }
     }
 
     if errors.is_empty() {

@@ -517,7 +517,7 @@ fn validate_pdf_document(
     Ok(report)
 }
 
-fn validate_pdf_structure(
+pub(crate) fn validate_pdf_structure(
     document: &Document,
     expectation: &PdfExpectation,
 ) -> Result<PdfValidationReport, HtmlOutputError> {
@@ -617,7 +617,7 @@ fn validate_pdf_evidence(
     Ok(())
 }
 
-fn apply_pdf_evidence(
+pub(crate) fn apply_pdf_evidence(
     document: &mut Document,
     expectation: &PdfExpectation,
     render_binding_hash: &str,
@@ -643,7 +643,7 @@ fn apply_pdf_evidence(
     document.trailer.set("Info", info_id);
 }
 
-fn ensure_reserved_evidence_absent(document: &Document) -> Result<(), HtmlOutputError> {
+pub(crate) fn ensure_reserved_evidence_absent(document: &Document) -> Result<(), HtmlOutputError> {
     let Some(info) = document_info_dictionary(document) else {
         return Ok(());
     };
@@ -742,7 +742,7 @@ fn contains_external_stream(root: &Object) -> bool {
     false
 }
 
-fn render_binding_hash(
+pub(crate) fn render_binding_hash(
     document: &Document,
     expectation: &PdfExpectation,
 ) -> Result<String, HtmlOutputError> {
