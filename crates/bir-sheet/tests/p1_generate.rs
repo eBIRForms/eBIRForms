@@ -37,22 +37,24 @@ fn oracle_writer_map(writers: &serde_json::Value) -> BTreeMap<String, String> {
             out.insert(cell.to_string(), key.to_string());
         }
     };
-    if let Some(rows) = writers.get("joins").and_then(|rows| rows.as_array()) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(|v| v.as_str());
-            for cell in row
-                .get("html_id")
-                .and_then(|v| v.as_str())
-                .into_iter()
-                .chain(
-                    row.get("html_ids")
-                        .and_then(|v| v.as_array())
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|v| v.as_str()),
-                )
-            {
-                insert(Some(cell), key);
+    for group in ["joins", "peso_joins", "xbox_joins"] {
+        if let Some(rows) = writers.get(group).and_then(|rows| rows.as_array()) {
+            for row in rows {
+                let key = row.get("writer_key").and_then(|v| v.as_str());
+                for cell in row
+                    .get("html_id")
+                    .and_then(|v| v.as_str())
+                    .into_iter()
+                    .chain(
+                        row.get("html_ids")
+                            .and_then(|v| v.as_array())
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|v| v.as_str()),
+                    )
+                {
+                    insert(Some(cell), key);
+                }
             }
         }
     }
@@ -76,6 +78,14 @@ fn oracle_writer_map(writers: &serde_json::Value) -> BTreeMap<String, String> {
                     }
                     _ => {}
                 }
+            }
+        }
+    }
+    if let Some(rows) = writers.get("date_joins").and_then(|rows| rows.as_array()) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(|v| v.as_str());
+            for name in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
+                insert(row.get(name).and_then(|v| v.as_str()), key);
             }
         }
     }
@@ -163,6 +173,32 @@ fn money_join_targets_carry_writer_key_metadata() {
     }
     assert_eq!(targets, 1144, "money join target inventory");
 }
+
+#[test]
+fn whole_peso_date_and_xbox_targets_carry_writer_key_metadata() {
+    let (data, _) = converted("1701-2018");
+    let cells: BTreeMap<_, _> = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    for (html_id, writer_key) in [
+        ("p1c87", "frm1701:txtPg1I22ATaxDue"),
+        ("p1c45", "frm1701:txtPg1I10BirthDate"),
+        ("p1c46", "frm1701:txtPg1I10BirthDate"),
+        ("p1c47", "frm1701:txtPg1I10BirthDate"),
+        ("p1c7", "frm1701:rdoPg1I2AmendedYes"),
+    ] {
+        assert_eq!(
+            cells.get(html_id).map(|cell| cell.writer_key.as_str()),
+            Some(writer_key),
+            "1701-2018 target {html_id} lost its writer key"
+        );
+    }
+}
+
 
 #[test]
 fn writer_right_aligned_amounts_carry_print_value_padding() {

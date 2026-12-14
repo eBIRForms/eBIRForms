@@ -1163,22 +1163,24 @@ fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
             out.insert(cell.to_string(), key.to_string());
         }
     };
-    if let Some(rows) = writers.get("joins").and_then(Value::as_array) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(Value::as_str);
-            for cell in row
-                .get("html_id")
-                .and_then(Value::as_str)
-                .into_iter()
-                .chain(
-                    row.get("html_ids")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str),
-                )
-            {
-                insert(Some(cell), key);
+    for group in ["joins", "peso_joins", "xbox_joins"] {
+        if let Some(rows) = writers.get(group).and_then(Value::as_array) {
+            for row in rows {
+                let key = row.get("writer_key").and_then(Value::as_str);
+                for cell in row
+                    .get("html_id")
+                    .and_then(Value::as_str)
+                    .into_iter()
+                    .chain(
+                        row.get("html_ids")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_str),
+                    )
+                {
+                    insert(Some(cell), key);
+                }
             }
         }
     }
@@ -1202,6 +1204,14 @@ fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
                     }
                     _ => {}
                 }
+            }
+        }
+    }
+    if let Some(rows) = writers.get("date_joins").and_then(Value::as_array) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(Value::as_str);
+            for name in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
+                insert(row.get(name).and_then(Value::as_str), key);
             }
         }
     }

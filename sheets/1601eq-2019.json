@@ -28559,7 +28559,7 @@
             },
             {
               "id": "p1c10",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optQuarter:1",
               "field_name": "p1c10",
               "field_kind": "text",
               "x": 117.6,
@@ -28610,7 +28610,7 @@
             },
             {
               "id": "p1c11",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optQuarter:2",
               "field_name": "p1c11",
               "field_kind": "text",
               "x": 161.64,
@@ -28661,7 +28661,7 @@
             },
             {
               "id": "p1c12",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optQuarter:3",
               "field_name": "p1c12",
               "field_kind": "text",
               "x": 204.6,
@@ -28712,7 +28712,7 @@
             },
             {
               "id": "p1c13",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optQuarter:4",
               "field_name": "p1c13",
               "field_kind": "text",
               "x": 248.64,
@@ -28777,7 +28777,7 @@
             },
             {
               "id": "p1c14",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optAmend:Y",
               "field_name": "p1c14",
               "field_kind": "text",
               "x": 305.64,
@@ -28828,7 +28828,7 @@
             },
             {
               "id": "p1c15",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optAmend:N",
               "field_name": "p1c15",
               "field_kind": "text",
               "x": 349.56,
@@ -28893,7 +28893,7 @@
             },
             {
               "id": "p1c16",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optWithheld:Y",
               "field_name": "p1c16",
               "field_kind": "text",
               "x": 406.56,
@@ -28944,7 +28944,7 @@
             },
             {
               "id": "p1c17",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optWithheld:N",
               "field_name": "p1c17",
               "field_kind": "text",
               "x": 449.64,
@@ -33571,7 +33571,7 @@
             },
             {
               "id": "p1c39",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optCategory:P",
               "field_name": "p1c39",
               "field_kind": "text",
               "x": 447.48,
@@ -33622,7 +33622,7 @@
             },
             {
               "id": "p1c40",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:optCategory:G",
               "field_name": "p1c40",
               "field_kind": "text",
               "x": 519.6,
@@ -47203,7 +47203,7 @@
             },
             {
               "id": "p1c155",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:ifCarriedOver",
               "field_name": "p1c155",
               "field_kind": "text",
               "x": 413.16,
@@ -47254,7 +47254,7 @@
             },
             {
               "id": "p1c156",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:ifRefund",
               "field_name": "p1c156",
               "field_kind": "text",
               "x": 191.16,
@@ -47291,7 +47291,7 @@
             },
             {
               "id": "p1c157",
-              "writer_key": "",
+              "writer_key": "frm1601EQ:ifIssueCert",
               "field_name": "p1c157",
               "field_kind": "text",
               "x": 267.36,
