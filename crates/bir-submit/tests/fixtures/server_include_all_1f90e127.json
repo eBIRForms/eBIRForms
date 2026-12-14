@@ -1,0 +1,178 @@
+{
+ "include": "all",
+ "profiles": [
+  {
+   "id": "10101010-0000-4000-8000-000000000001",
+   "tin": "000-000-000-00000",
+   "tin_masked": "***-***-000-00000",
+   "registered_name": "SYNTHETIC APPROVED COPY OFF",
+   "activated_at": 1767225600,
+   "permissions": [
+    "profile.view",
+    "filing.prepare",
+    "filing.submit"
+   ],
+   "status": "approved",
+   "can_send": true,
+   "next": "send",
+   "message": "Active. You can send returns for this TIN.",
+   "action": null,
+   "owned_elsewhere": false,
+   "access_request": null,
+   "shared": null,
+   "confirmation_email": "000000000@buwiz.com",
+   "copy": {
+    "state": "off"
+   }
+  },
+  {
+   "id": "10101010-0000-4000-8000-000000000002",
+   "tin": "000-000-000-00001",
+   "tin_masked": "***-***-000-00001",
+   "registered_name": "SYNTHETIC APPROVED COPY WAITING",
+   "activated_at": 1767225600,
+   "permissions": [
+    "profile.view",
+    "filing.prepare",
+    "filing.submit"
+   ],
+   "status": "approved",
+   "can_send": true,
+   "next": "send",
+   "message": "Active. You can send returns for this TIN.",
+   "action": null,
+   "owned_elsewhere": false,
+   "access_request": null,
+   "shared": null,
+   "confirmation_email": "000000000@buwiz.com",
+   "copy": {
+    "state": "waiting",
+    "hint": "n***@example.com",
+    "current_hint": "i***@example.com",
+    "effective_at": 1767312000
+   }
+  },
+  {
+   "id": "10101010-0000-4000-8000-000000000003",
+   "tin": "111-111-114-00000",
+   "tin_masked": "***-***-114-00000",
+   "registered_name": "SYNTHETIC SHARED GRANTEE",
+   "activated_at": null,
+   "permissions": [
+    "profile.view",
+    "filing.prepare",
+    "filing.submit"
+   ],
+   "status": "approved",
+   "can_send": true,
+   "next": "send",
+   "message": "Active. You can send returns for this TIN.",
+   "action": null,
+   "owned_elsewhere": true,
+   "access_request": {
+    "state": "file",
+    "asked_at": 1767220000,
+    "answered_at": 1767221000
+   },
+   "shared": {
+    "role": "file",
+    "since": 1767221000
+   },
+   "confirmation_email": "111111114@buwiz.com"
+  },
+  {
+   "id": "10101010-0000-4000-8000-000000000004",
+   "tin": "000-000-000-00002",
+   "tin_masked": "***-***-000-00002",
+   "registered_name": "SYNTHETIC PAUSED",
+   "activated_at": 1767225600,
+   "permissions": [
+    "profile.view",
+    "filing.prepare"
+   ],
+   "status": "paused",
+   "can_send": false,
+   "next": "wait",
+   "message": "Sending is paused for this TIN. Write to support@buwiz.com.",
+   "action": null,
+   "owned_elsewhere": false,
+   "access_request": null,
+   "shared": null,
+   "confirmation_email": "000000000@buwiz.com",
+   "copy": {
+    "state": "on",
+    "hint": "c***@example.com"
+   }
+  },
+  {
+   "id": "10101010-0000-4000-8000-000000000005",
+   "tin": "000-000-000-00003",
+   "tin_masked": "***-***-000-00003",
+   "registered_name": "SYNTHETIC UNVERIFIED",
+   "activated_at": null,
+   "permissions": [
+    "profile.view",
+    "filing.prepare"
+   ],
+   "status": "unverified",
+   "can_send": false,
+   "next": "fix",
+   "message": "Not verified. Verify it with its papers to send returns.",
+   "action": {
+    "label": "Verify to send",
+    "url": "https://account.buwiz.com/tins/claims/10101010-0000-4000-8000-000000000005/verify"
+   },
+   "owned_elsewhere": false,
+   "access_request": null,
+   "shared": null
+  },
+  {
+   "id": "10101010-0000-4000-8000-000000000006",
+   "tin": "000-000-000-00004",
+   "tin_masked": "***-***-000-00004",
+   "registered_name": "SYNTHETIC PENDING",
+   "activated_at": null,
+   "permissions": [
+    "profile.view",
+    "filing.prepare"
+   ],
+   "status": "pending",
+   "can_send": false,
+   "next": "wait",
+   "message": "Waiting for review, usually within one business day.",
+   "action": null,
+   "owned_elsewhere": false,
+   "access_request": null,
+   "shared": null
+  },
+  {
+   "id": "10101010-0000-4000-8000-000000000007",
+   "tin": "000-000-000-00005",
+   "tin_masked": "***-***-000-00005",
+   "registered_name": "SYNTHETIC NEEDS FIX",
+   "activated_at": null,
+   "permissions": [
+    "profile.view",
+    "filing.prepare"
+   ],
+   "status": "needs_fix",
+   "can_send": false,
+   "next": "fix",
+   "message": "Sent back for a fix: A photo is too blurry to read.",
+   "action": {
+    "label": "Fix and send again",
+    "url": "https://account.buwiz.com/tins/claims/10101010-0000-4000-8000-000000000007/fix"
+   },
+   "reasons": [
+    "A photo is too blurry to read."
+   ],
+   "reason_codes": [
+    "blurry"
+   ],
+   "note": "Retake it in daylight.",
+   "owned_elsewhere": false,
+   "access_request": null,
+   "shared": null
+  }
+ ]
+}
