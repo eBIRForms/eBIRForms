@@ -312,9 +312,11 @@ pub(crate) struct BranchSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Whether the visible label is a branch edit the account has not yet
-    /// agreed. It is set when a branch edit changes the label and cleared once
-    /// the account-agreed name is that label; only while pending may it become
-    /// a registered-name write, and only while the row is unverified.
+    /// agreed. It is set when a branch edit changes the label. An edit made
+    /// before this device has an account-agreed name baseline is cleared when
+    /// that baseline first arrives; a later edit is cleared once the
+    /// account-agreed name is that label. Only while pending may it become a
+    /// registered-name write, and only while the row is unverified.
     #[serde(default, skip_serializing_if = "is_false")]
     pub name_edit_pending: bool,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]

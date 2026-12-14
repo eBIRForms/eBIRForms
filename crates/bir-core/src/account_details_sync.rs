@@ -380,6 +380,15 @@ fn merge_one_row_effect(
     // the account's own value, or the next read would call it unchanged and
     // hand the field back to the server.
     write_memory_full(conn, tin, row_id, version, server, registered_name, state)?;
+    if !memory_existed && !head_office_tin(tin) {
+        // The first memory row is the first name baseline this device has
+        // agreed with the account. A label edit already typed before that
+        // baseline cannot be a rename measured against it, so its pending
+        // provenance ends here rather than becoming a write on the next sync.
+        conv(crate::db::taxpayers::clear_branch_settings_name_edit_on(
+            conn, tin,
+        ))?;
+    }
     if !outcome.losses.is_empty() {
         add_merge_notice(conn, tin, &outcome.losses)?;
     }
@@ -1240,6 +1249,44 @@ mod tests {
                 .unwrap()
                 .as_deref(),
             Some("Acme North Store"),
+            "the local label itself is preserved"
+        );
+    }
+
+    /// A label edit typed before activation is measured against no agreed
+    /// account name yet. The first refresh adopts the account row as that
+    /// baseline, so the second refresh must not send the old edit as a
+    /// registered rename.
+    #[test]
+    fn a_label_edit_before_activation_is_not_sent_after_the_second_refresh() {
+        let (db, branch) = inheriting_branch_db();
+        db.update_branch(
+            branch,
+            crate::tax_profile::BranchUpdate {
+                name: Some("Cebu Store".into()),
+                fields: std::collections::BTreeMap::new(),
+            },
+        )
+        .unwrap();
+        assert!(
+            crate::db::taxpayers::branch_settings_name_edit_pending_on(db.connection(), branch)
+                .unwrap(),
+            "the edit is pending before activation"
+        );
+        let rows = head_and_branch_rows("Acme", head_details(), 3);
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(outbox_list(db.connection()).unwrap().is_empty());
+
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "the pre-activation edit must not be sent as the account's registered name"
+        );
+        assert_eq!(
+            crate::db::taxpayers::branch_settings_name_on(db.connection(), branch)
+                .unwrap()
+                .as_deref(),
+            Some("Cebu Store"),
             "the local label itself is preserved"
         );
     }
