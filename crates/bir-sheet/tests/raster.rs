@@ -264,3 +264,36 @@ fn zero_six_one_nine_e_decimal_dots_render_through_the_fallback_font() {
         "all twelve decimal dots are visible at print resolution, got {total_ink} dark pixels"
     );
 }
+
+#[test]
+fn shorthand_hex_colours_match_the_pdf_painter() {
+    for (hex, expected) in [("#000", [0, 0, 0]), ("#f00", [255, 0, 0])] {
+        let page = PageOps {
+            size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+            ops: vec![op(json!({
+                "type": "rect", "x": 20.0, "y": 20.0, "w": 4.0, "h": 4.0,
+                "fill": hex, "stroke": "none", "stroke_width": 0.0,
+                "matrix": IDENTITY_MATRIX,
+            }))],
+        };
+        let raster = rasterize_page(&page, 72.0).expect("raster");
+        let x = 22usize;
+        let y = 22usize;
+        let at = (y * raster.width_px as usize + x) * 4;
+        assert_eq!(&raster.rgba[at..at + 3], &expected, "{hex}");
+    }
+
+    let alpha_hex_page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op(json!({
+            "type": "rect", "x": 20.0, "y": 20.0, "w": 4.0, "h": 4.0,
+            "fill": "#0000", "stroke": "none", "stroke_width": 0.0,
+            "matrix": IDENTITY_MATRIX,
+        }))],
+    };
+    assert_eq!(
+        ink_pixels(&alpha_hex_page),
+        0,
+        "#RGBA is outside validation and the PDF painter's accepted hex forms"
+    );
+}
