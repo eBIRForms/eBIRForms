@@ -1,27 +1,27 @@
-2026-12-14T10:29:44.034Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --seed-tin owner-b@example.com 000-444-555-00000 SharedServices --tin-mail on --copy off --share owner-b@example.com 000444555 00000 file account-a@example.com	started	0ms
-2026-12-14T10:29:47.049Z	mock-account	127.0.0.1:3008	listening	3014ms
-2026-12-14T10:29:47.050Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-102942-cfcc5829\bir_data.db	started	0ms
-2026-12-14T10:29:58.025Z	wait	window plane	ready	10973ms
-2026-12-14T10:29:58.027Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-102942-cfcc5829\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T10:30:03.325Z	recipe	sign-in-mock	pass	5211ms
-2026-12-14T10:30:03.352Z	app.info	info	answered	27ms
-2026-12-14T10:30:03.978Z	recipe	finish-setup	pass	622ms
-2026-12-14T10:30:06.777Z	recipe	copy-off	pass	2799ms
-2026-12-14T10:30:06.797Z	runner	mock-copy	mock copy now on	0ms
-2026-12-14T10:30:06.797Z	recipe	copy-setting-on	pass	19ms
-2026-12-14T10:30:06.862Z	windows-system	defocus	Buwiz Forms minimized	0ms
-2026-12-14T10:30:07.144Z	windows-system	foreground	Buwiz Forms foregrounded	0ms
-2026-12-14T10:30:08.145Z	windows-system	tin-read	mock account read 2 after 1	0ms
-2026-12-14T10:30:11.335Z	recipe	copy-on	pass	4537ms
-2026-12-14T10:30:11.348Z	runner	mock-copy	mock copy now waiting	0ms
-2026-12-14T10:30:11.349Z	recipe	copy-setting-waiting	pass	14ms
-2026-12-14T10:30:11.408Z	windows-system	defocus	Buwiz Forms minimized	0ms
-2026-12-14T10:30:11.697Z	windows-system	foreground	Buwiz Forms foregrounded	0ms
-2026-12-14T10:30:12.698Z	windows-system	tin-read	mock account read 3 after 2	0ms
-2026-12-14T10:30:15.362Z	recipe	copy-waiting	pass	4013ms
-2026-12-14T10:30:15.423Z	windows-system	defocus	Buwiz Forms minimized	0ms
-2026-12-14T10:30:15.697Z	windows-system	foreground	Buwiz Forms foregrounded	0ms
-2026-12-14T10:30:21.011Z	recipe	copy-absent-shared-and-test	pass	5648ms
-2026-12-14T10:30:21.153Z	stop	app	stopped	142ms
-2026-12-14T10:30:21.274Z	stop	mock-account	stopped	120ms
-2026-12-14T10:30:21.280Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-102942-cfcc5829	mock device store and scratch database removed	0ms
+2026-12-14T14:30:29.017Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --seed-tin owner-b@example.com 000-444-555-00000 SharedServices --tin-mail on --copy off --share owner-b@example.com 000444555 00000 file account-a@example.com	started	0ms
+2026-12-14T14:30:32.038Z	mock-account	127.0.0.1:3008	listening	3021ms
+2026-12-14T14:30:32.039Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-143027-5262a878\bir_data.db	started	0ms
+2026-12-14T14:30:44.548Z	wait	window plane	ready	12506ms
+2026-12-14T14:30:44.549Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-143027-5262a878\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T14:30:49.553Z	recipe	sign-in-mock	pass	4924ms
+2026-12-14T14:30:49.586Z	app.info	info	answered	32ms
+2026-12-14T14:30:50.348Z	recipe	finish-setup	pass	760ms
+2026-12-14T14:30:53.208Z	recipe	copy-off	pass	2858ms
+2026-12-14T14:30:53.238Z	runner	mock-copy	mock copy now on	0ms
+2026-12-14T14:30:53.238Z	recipe	copy-setting-on	pass	30ms
+2026-12-14T14:30:53.313Z	windows-system	defocus	Buwiz Forms minimized	0ms
+2026-12-14T14:30:53.593Z	windows-system	foreground	Buwiz Forms foregrounded	0ms
+2026-12-14T14:30:54.594Z	windows-system	tin-read	mock account read 2 after 1	0ms
+2026-12-14T14:30:58.034Z	recipe	copy-on	pass	4795ms
+2026-12-14T14:30:58.047Z	runner	mock-copy	mock copy now waiting	0ms
+2026-12-14T14:30:58.047Z	recipe	copy-setting-waiting	pass	14ms
+2026-12-14T14:30:58.106Z	windows-system	defocus	Buwiz Forms minimized	0ms
+2026-12-14T14:30:58.418Z	windows-system	foreground	Buwiz Forms foregrounded	0ms
+2026-12-14T14:30:59.419Z	windows-system	tin-read	mock account read 3 after 2	0ms
+2026-12-14T14:31:01.968Z	recipe	copy-waiting	pass	3920ms
+2026-12-14T14:31:02.030Z	windows-system	defocus	Buwiz Forms minimized	0ms
+2026-12-14T14:31:02.301Z	windows-system	foreground	Buwiz Forms foregrounded	0ms
+2026-12-14T14:31:07.862Z	recipe	copy-absent-shared-and-test	pass	5893ms
+2026-12-14T14:31:07.956Z	stop	app	stopped	94ms
+2026-12-14T14:31:08.071Z	stop	mock-account	stopped	114ms
+2026-12-14T14:31:08.079Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-143027-5262a878	mock device store and scratch database removed	0ms
