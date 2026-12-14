@@ -579,6 +579,14 @@ class TestLaneTests(unittest.TestCase):
                 self.assertTrue(plan["screens"])
                 self.assertTrue(ci_plan.NSH_INPUTS.match(path))
 
+    def test_the_blank_oracle_inputs_run_the_macos_nsh_suite(self):
+        for path in ("html-frozen/2551q-2018/index.html", "docs/proof/print-oracle/blank-v2-manifest.json"):
+            with self.subTest(path=path):
+                plan = push_to("test/macos/x", path)
+                self.assertEqual(plan["nsh_systems"], ["macos"])
+                self.assertTrue(plan["screens"])
+                self.assertTrue(ci_plan.NSH_INPUTS.match(path))
+
     def test_only_screen_tests_run_only_the_screen_tests(self):
         plan = push_to("test/linux/x", "nsh/screens/form/Form.test.tsx", "nsh/lib/dates.test.ts", "docs/x.md")
         self.assertEqual(plan["check_systems"], [])
