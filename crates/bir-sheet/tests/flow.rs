@@ -145,13 +145,15 @@ fn test_send_flow_page_warning_uses_the_absolute_writer_strip() {
     let height = 936.0;
     let scale = fit_scale(width, height).expect("flow strip scale");
     let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
+    let transform = fit_transform(width, height, left, 10.0).expect("flow strip transform");
     filled.papers[0].strips.push(FlowStrip {
         kind: FlowStripKind::Continuation,
         id: "page-continuation".to_string(),
         placement: FlowPlacement::Page,
         width,
         height,
-        transform: fit_transform(width, height, left, 10.0).expect("flow strip transform"),
+        transform,
+        clip: writer_visible_clip_rect(transform),
         rules: Vec::new(),
         captions: Vec::new(),
         cells: Vec::new(),

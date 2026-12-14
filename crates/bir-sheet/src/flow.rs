@@ -7,7 +7,7 @@
 use std::fmt;
 
 use crate::model::*;
-use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
+use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform, writer_visible_clip_rect};
 
 /// BIR's receipt confirmation, printed as one more page after the form.
 /// `body_html` must already be sanitised by the caller, as in the HTML path.
@@ -168,13 +168,15 @@ fn horizontal_rule(x: f64, y: f64, width: f64, colour: &str) -> RuleData {
 }
 
 fn empty_receipt_strip(id: String, width: f64, height: f64) -> FlowStrip {
+    let transform = strip_transform(width, height);
     FlowStrip {
         kind: FlowStripKind::Receipt,
         id,
         placement: FlowPlacement::Page,
         width,
         height,
-        transform: strip_transform(width, height),
+        transform,
+        clip: writer_visible_clip_rect(transform),
         rules: Vec::new(),
         captions: Vec::new(),
         cells: Vec::new(),
@@ -491,6 +493,7 @@ pub fn apply_test_send_strips(filled: &mut FilledSheet) {
                 // paper margin above the scaled form page, not inside the
                 // form page's own transform.
                 transform: IDENTITY_MATRIX,
+                clip: None,
                 rules: vec![test_send_rule(paper_width, IDENTITY_MATRIX)],
                 captions: vec![test_send_caption(
                     format!("test-send-warning-p{page_index}"),

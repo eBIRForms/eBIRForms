@@ -3330,7 +3330,7 @@ pub(crate) fn is_formatted_whole_peso_amount(value: &str) -> bool {
         && s.bytes().all(|b| b.is_ascii_digit() || b == b',')
 }
 
-fn is_whole_peso_writer_key(key: &str) -> bool {
+pub(crate) fn is_whole_peso_writer_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     [
         "frm1700:",
@@ -3347,7 +3347,10 @@ fn is_whole_peso_writer_key(key: &str) -> bool {
     .any(|prefix| lower.starts_with(prefix))
 }
 
-fn format_plain_whole_peso_with_commas(text: &str, style: NegativeStyle) -> Option<String> {
+pub(crate) fn format_plain_whole_peso_with_commas(
+    text: &str,
+    style: NegativeStyle,
+) -> Option<String> {
     let trimmed = text.trim();
     let (negative, inner) =
         if let Some(inner) = trimmed.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
@@ -3965,7 +3968,7 @@ pub(crate) fn is_amount_comb_value(text: &str) -> bool {
     digits > 0 && dots <= 1
 }
 
-fn split_writer_money(value: &str) -> Option<(bool, String, String)> {
+pub(crate) fn split_writer_money(value: &str) -> Option<(bool, String, String)> {
     let cleaned: String = value
         .chars()
         .filter(|ch| *ch != ',' && !ch.is_whitespace())
@@ -3993,7 +3996,7 @@ fn split_writer_money(value: &str) -> Option<(bool, String, String)> {
     Some((negative, peso.to_string(), format!("{cents:0<2}")))
 }
 
-fn format_rect_amount(
+pub(crate) fn format_rect_amount(
     negative: bool,
     peso_digits: &str,
     cents: Option<&str>,
@@ -4046,7 +4049,12 @@ fn right_aligned_slot_values(slots: usize, digits: &str) -> Option<Vec<String>> 
     Some(values)
 }
 
-fn signed_digits(negative: bool, digits: &str, cents: &str, style: NegativeStyle) -> String {
+pub(crate) fn signed_digits(
+    negative: bool,
+    digits: &str,
+    cents: &str,
+    style: NegativeStyle,
+) -> String {
     let zero = digits.chars().chain(cents.chars()).all(|ch| ch == '0');
     if !negative || zero {
         return digits.to_string();
