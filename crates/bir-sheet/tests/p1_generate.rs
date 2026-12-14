@@ -112,6 +112,123 @@ fn converted(slug: &str) -> (SheetData, sheetdoc::SheetDoc) {
     (data, oracle)
 }
 
+fn oracle_rule6_pages(slug: &str) -> BTreeMap<usize, serde_json::Value> {
+    let html =
+        fs::read_to_string(root().join("html-frozen").join(slug).join("index.html")).unwrap();
+    const START_TAG: &str = "<script type=\"application/json\" id=\"formgen-page-layout\">";
+    let Some((start, _)) = html.match_indices(START_TAG).next() else {
+        return BTreeMap::new();
+    };
+    let json_start = start + START_TAG.len();
+    let end = html[json_start..].find("</script>").unwrap();
+    let script: serde_json::Value =
+        serde_json::from_str(&html[json_start..json_start + end]).unwrap();
+    script
+        .get("pages")
+        .and_then(|pages| pages.as_array())
+        .unwrap()
+        .iter()
+        .filter(|page| {
+            page.get("rule6_fields")
+                .and_then(|fields| fields.as_array())
+                .is_some_and(|fields| !fields.is_empty())
+        })
+        .map(|page| {
+            (
+                page.get("page").and_then(|page| page.as_u64()).unwrap() as usize,
+                page.clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn rule6_inventory_matches_the_writer_page_layout_metadata() {
+    let mut forms = Vec::new();
+    let mut page_count = 0usize;
+    let mut field_count = 0usize;
+    for slug in slugs() {
+        let oracle = oracle_rule6_pages(&slug);
+        let (data, _) = converted(&slug);
+        let committed: BTreeMap<_, _> = data
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .enumerate()
+            .filter_map(|(index, page)| {
+                page.rule6_layout.as_ref().map(|layout| (index + 1, layout))
+            })
+            .collect();
+        assert_eq!(
+            committed.keys().copied().collect::<Vec<_>>(),
+            oracle.keys().copied().collect::<Vec<_>>(),
+            "{slug}: Rule 6 page inventory"
+        );
+        if !oracle.is_empty() {
+            forms.push(slug.clone());
+        }
+        for (page_number, oracle_page) in &oracle {
+            let layout = committed[page_number];
+            assert_eq!(layout.page as usize, *page_number, "{slug}");
+            let oracle_fields = oracle_page.get("rule6_fields").unwrap();
+            assert_eq!(
+                serde_json::to_value(&layout.rule6_fields).unwrap(),
+                *oracle_fields,
+                "{slug}: page {page_number} Rule 6 fields"
+            );
+            let oracle_bands: BTreeMap<_, _> = oracle_page
+                .get("bands")
+                .and_then(|bands| bands.as_array())
+                .unwrap()
+                .iter()
+                .map(|band| (band.get("id").and_then(|id| id.as_str()).unwrap(), band))
+                .collect();
+            assert_eq!(
+                layout.bands.len(),
+                oracle_bands.len(),
+                "{slug}: page {page_number} Rule 6 band inventory"
+            );
+            for band in &layout.bands {
+                let oracle_band = oracle_bands[band.id.as_str()];
+                for (committed, key) in [
+                    (serde_json::json!(band.kind), "kind"),
+                    (serde_json::json!(band.y0), "y0"),
+                    (serde_json::json!(band.y1), "y1"),
+                    (serde_json::json!(band.min_height_pt), "min_height_pt"),
+                ] {
+                    assert_eq!(
+                        &committed,
+                        oracle_band.get(key).unwrap(),
+                        "{slug}: page {page_number} band {} {key}",
+                        band.id
+                    );
+                }
+            }
+            page_count += 1;
+            field_count += layout.rule6_fields.len();
+        }
+    }
+    assert_eq!(
+        forms,
+        [
+            "1601c-2018",
+            "1603q-2018",
+            "1606-2018",
+            "1700-2018",
+            "1701-2018",
+            "1701a-2018",
+            "1701ms-2024",
+            "1701q-2018",
+            "1702mx-2018c",
+            "1706-2018",
+            "2000-ot-2018",
+            "2550q-2024",
+            "2551q-2018",
+        ]
+    );
+    assert_eq!((page_count, field_count), (16, 31));
+}
+
 #[test]
 fn generated_sheets_match_or_check() {
     let regenerate = std::env::var_os("BIR_SHEET_GENERATE").is_some();
