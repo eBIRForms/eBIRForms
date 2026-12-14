@@ -6298,8 +6298,15 @@ class ExternalSystemTests(unittest.TestCase):
 
         user32 = FakeUser32()
         log = FakeLog()
+        marks = []
+
+        def return_started():
+            marks.append(list(user32.calls))
+
         with mock.patch.object(E2E.time, "sleep", return_value=None):
-            self.assertIsNone(E2E.windows_defocus_refocus(user32, 77, "eBIRForms", log))
+            self.assertIsNone(E2E.windows_defocus_refocus(
+                user32, 77, "eBIRForms", log, return_started=return_started))
+        self.assertEqual(marks, [[("show", 77, 11)]])
         shows = [call for call in user32.calls if call[0] == "show"]
         self.assertEqual(shows, [("show", 77, 11), ("show", 77, 9)])
         self.assertIn(("foreground", 77), user32.calls)
@@ -6402,30 +6409,52 @@ class ExternalSystemTests(unittest.TestCase):
             out = Path(folder)
             (out / "mock-account.log").write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
             context = {"target": "windows", "accounts": "mock", "out": out}
-            with mock.patch.object(E2E, "windows_system_foreground", return_value=None), \
+            def marked(*_args, **kwargs):
+                kwargs["return_started"]()
+                return None
+
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=marked), \
                     mock.patch.object(E2E, "wait_for_mock_tin_read", return_value=None) as waited:
                 self.assertIsNone(E2E.perform_external_system(
                     "foreground", context, FakeLog(), foreground_wait="tin-read"))
             waited.assert_called_once()
             self.assertEqual(waited.call_args.args[2], 1)
 
-    def test_external_foreground_wait_ignores_a_read_started_before_the_return_finished(self):
+    def test_external_foreground_wait_ignores_a_read_started_before_the_return_began(self):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
             log_path = out / "mock-account.log"
             log_path.write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
             context = {"target": "windows", "accounts": "mock", "out": out}
 
-            def during_return(*_args):
+            def before_return(*_args, **kwargs):
                 with log_path.open("a", encoding="utf-8") as log:
                     log.write("[mock-account] GET /api/tax-profiles\n")
+                kwargs["return_started"]()
                 return None
 
-            with mock.patch.object(E2E, "windows_system_foreground", side_effect=during_return), \
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=before_return), \
                     mock.patch.object(E2E, "wait_for_mock_tin_read", return_value=None) as waited:
                 self.assertIsNone(E2E.perform_external_system(
                     "foreground", context, FakeLog(), foreground_wait="tin-read"))
             self.assertEqual(waited.call_args.args[2], 2)
+
+    def test_external_foreground_wait_counts_a_fast_read_inside_the_foreground_poll(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            log_path = out / "mock-account.log"
+            log_path.write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
+            context = {"target": "windows", "accounts": "mock", "out": out}
+
+            def fast_read(*_args, **kwargs):
+                kwargs["return_started"]()
+                with log_path.open("a", encoding="utf-8") as log:
+                    log.write("[mock-account] GET /api/tax-profiles\n")
+                return None
+
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=fast_read):
+                self.assertIsNone(E2E.perform_external_system(
+                    "foreground", context, FakeLog(), foreground_wait="tin-read"))
 
     def test_external_foreground_wait_is_a_mock_foreground_contract_only(self):
         with tempfile.TemporaryDirectory() as folder:

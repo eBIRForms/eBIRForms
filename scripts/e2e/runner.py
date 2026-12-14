@@ -2154,7 +2154,7 @@ def write_external_system_recipe_parts(path, positions, folder):
     return sequence
 
 
-def windows_defocus_refocus(user32, hwnd, title, log, timeout=10):
+def windows_defocus_refocus(user32, hwnd, title, log, timeout=10, return_started=None):
     """Minimize then restore one Windows window so its focus loss and return are real."""
     deadline = time.monotonic() + timeout
     # SW_FORCEMINIMIZE: Windows documents this one for a different thread minimizing the window.
@@ -2169,6 +2169,13 @@ def windows_defocus_refocus(user32, hwnd, title, log, timeout=10):
         return f"Windows did not defocus the app window within {timeout}s"
 
     time.sleep(0.2)
+    # The read watermark belongs here, after the app is certainly away and
+    # immediately before the restore sequence starts: the mock writes a
+    # request line when that request starts, so a later TIN-list line cannot
+    # be an earlier account read and, by the shell's no-timer rule, is the
+    # return's unfocused-to-focused read.
+    if return_started is not None:
+        return_started()
     # The foreground lock refuses a quiet background process unless it appears to have just heard input.
     # Pulsing Alt is the documented test harness workaround; no key reaches the app because both events are up/down
     # outside its window and the press itself is only window management, not recipe input.
@@ -2219,7 +2226,7 @@ def wait_for_mock_tin_read(context, log, before, verb, timeout=10):
     return f"the return to the app did not re-read the account's TINs within {timeout}s"
 
 
-def windows_system_foreground(log, timeout=10):
+def windows_system_foreground(log, timeout=10, return_started=None):
     """Bring the visible app window back to the Windows foreground; answer an error string or None.
 
     The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
@@ -2288,7 +2295,8 @@ def windows_system_foreground(log, timeout=10):
     if not candidates:
         return "no visible NSH Windows host window is present to foreground"
     window = max(candidates, key=lambda item: item["area"])
-    return windows_defocus_refocus(user32, window["hwnd"], window["title"], log, timeout)
+    return windows_defocus_refocus(
+        user32, window["hwnd"], window["title"], log, timeout, return_started=return_started)
 
 
 def macos_host_pids():
@@ -2310,7 +2318,7 @@ def macos_host_pids():
     return pids
 
 
-def macos_system_foreground(log, timeout=10):
+def macos_system_foreground(log, timeout=10, return_started=None):
     """Activate the macOS test app process and wait for the OS to foreground it; answer an error string or None.
 
     The window-plane host deliberately runs test apps in the background, so its semantic press cannot make the
@@ -2387,6 +2395,8 @@ def macos_system_foreground(log, timeout=10):
         else:
             return f"macOS did not defocus the already-frontmost app process {pid} within {timeout}s"
 
+    if return_started is not None:
+        return_started()
     first = osascript(activate)
     if not isinstance(first, subprocess.CompletedProcess):
         return f"macos foreground could not run osascript: {first}"
@@ -2403,7 +2413,7 @@ def macos_system_foreground(log, timeout=10):
     return f"macOS did not foreground the app process {pid} within {timeout}s"
 
 
-def android_system_foreground(log, timeout=10):
+def android_system_foreground(log, timeout=10, return_started=None):
     """Bring the Android test host's single-task activity forward; answer an error string or None."""
     adb = android_adb(os.environ)
     if not adb:
@@ -2412,6 +2422,8 @@ def android_system_foreground(log, timeout=10):
     if not serial:
         return "android foreground found no online emulator"
     component = f"{ANDROID_HOST}/com.longbridge.nsh.DevActivity"
+    if return_started is not None:
+        return_started()
     started = run_child([adb, "-s", serial, "shell", "am", "start", "-n", component],
                         capture_output=True, text=True, timeout=30)
     if started.returncode != 0:
@@ -2436,32 +2448,41 @@ def perform_external_system(action, context, log, foreground_wait=None):
             return f"system.{action} cannot use foreground_wait {foreground_wait!r}"
         if context.get("accounts") != "mock":
             return "foreground_wait tin-read needs the loopback mock account server"
+    watermark = {}
+
+    def return_started():
+        watermark["before"] = mock_tax_profile_reads(Path(context.get("out") or "") / "mock-account.log")
+
+    marker = return_started if foreground_wait == "tin-read" else None
     if context.get("target") == "ios":
         error = ios_system_simctl(action, context.get("ios_udid") or booted_simulator(),
-                                  log, relaunch=context.get("ios_relaunch"))
+                                  log, relaunch=context.get("ios_relaunch"), return_started=marker)
     elif context.get("target") == "windows" and action == "foreground":
-        error = windows_system_foreground(log)
+        error = windows_system_foreground(log, return_started=marker)
     elif context.get("target") == "macos" and action == "foreground":
-        error = macos_system_foreground(log)
+        error = macos_system_foreground(log, return_started=marker)
     elif context.get("target") == "android" and action == "foreground":
-        error = android_system_foreground(log)
+        error = android_system_foreground(log, return_started=marker)
     else:
         error = f"the runner cannot perform system.{action} on {context.get('target')}"
     if error:
         return error
     if foreground_wait == "tin-read":
-        # The mock writes its request line when the read starts. Count only a
-        # line that was not already there when the return step finished: a
-        # read started before or during the return is not proof that the
-        # unfocused-to-focused transition caused it.
-        before = mock_tax_profile_reads(Path(context.get("out") or "") / "mock-account.log")
+        # The target marks the watermark after the app is certainly away and
+        # immediately before it starts the return. The mock writes a request
+        # line when that request starts, so only a read caused by the return
+        # can raise the count; a fast read inside the foreground poll counts
+        # because it still started after the return began.
+        if "before" not in watermark:
+            return "the foreground step did not mark where the return started"
+        before = watermark["before"]
         if before is None:
             return "foreground_wait tin-read cannot read the mock account log"
         return wait_for_mock_tin_read(context, log, before, f"{context.get('target')}-system")
     return None
 
 
-def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
+def ios_system_simctl(action, udid, log, relaunch=None, timeout=30, return_started=None):
     """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None.
 
     `udid` is the run's own Simulator (never simctl's `booted` guess, which can be another machine's
@@ -2492,6 +2513,8 @@ def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
         if run.returncode:
             return f"simctl {action} failed: {output}"
     else:
+        if return_started is not None:
+            return_started()
         refused = relaunch()
         log.line("ios-system", action, refused or "relaunched through the agent path", 0)
         if refused:
