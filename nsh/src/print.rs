@@ -27,7 +27,7 @@
 //! printers that accept PDF; other printers paint lane C's raster pages in draw-page. Other systems answer honestly.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 #[cfg(target_os = "ios")]
 use std::collections::HashSet;
 use std::fmt;
@@ -1618,54 +1618,21 @@ fn affine_box(matrix: [f64; 6], x: f64, y: f64, w: f64, h: f64) -> (f64, f64, f6
     (min_x, min_y, max_x - min_x, max_y - min_y)
 }
 
-fn hit_writer_key(
-    cell: &bir_sheet::CellData,
-    targets: &BTreeMap<String, Vec<String>>,
-) -> String {
-    if let Some(key) = targets
-        .get(&cell.id)
-        .and_then(|keys| keys.first())
-    {
-        return key.clone();
-    }
-    if !cell.writer_key.is_empty() {
-        return cell.writer_key.clone();
-    }
-    cell.inputs
-        .iter()
-        .chain(
-            cell.comb_slots
-                .iter()
-                .filter_map(|slot| slot.input.as_ref()),
-        )
-        .find(|input| !input.name.is_empty())
-        .map(|input| input.name.clone())
-        .unwrap_or_default()
-}
-
-fn hit_cells(
-    cells: &[bir_sheet::FilledCell],
-    transform: [f64; 6],
-    targets: &BTreeMap<String, Vec<String>>,
-) -> Vec<SheetCell> {
+fn hit_cells(cells: &[bir_sheet::FilledCell], transform: [f64; 6]) -> Vec<SheetCell> {
     cells
         .iter()
-        .filter(|cell| cell.cell.fillable())
-        .filter_map(|cell| {
-            let writer_key = hit_writer_key(&cell.cell, targets);
-            if writer_key.is_empty() {
-                return None;
-            }
+        .filter(|cell| cell.cell.fillable() && !cell.cell.writer_key.is_empty())
+        .map(|cell| {
             let hit = cell.cell.hit_box();
             let (x, y, w, h) = affine_box(transform, hit.x, hit.y, hit.w, hit.h);
-            Some(SheetCell {
+            SheetCell {
                 id: cell.cell.id.clone(),
-                writer_key,
+                writer_key: cell.cell.writer_key.clone(),
                 x,
                 y,
                 w,
                 h,
-            })
+            }
         })
         .collect()
 }
@@ -1838,21 +1805,18 @@ struct PageMeta {
 }
 
 /// The metadata `PageOps` does not carry: paper labels and form-guide hit boxes.
-fn page_metas(
-    filled: &bir_sheet::FilledSheet,
-    targets: &BTreeMap<String, Vec<String>>,
-) -> Result<Vec<PageMeta>, String> {
+fn page_metas(filled: &bir_sheet::FilledSheet) -> Result<Vec<PageMeta>, String> {
     let mut metas = Vec::new();
     for paper in &filled.papers {
         let base = metas.len();
         for page in &paper.pages {
             metas.push(PageMeta {
                 label: paper.label.clone(),
-                cells: hit_cells(&page.cells, page.transform, targets),
+                cells: hit_cells(&page.cells, page.transform),
             });
         }
         for strip in &paper.strips {
-            let cells = hit_cells(&strip.cells, strip.transform, targets);
+            let cells = hit_cells(&strip.cells, strip.transform);
             match strip.placement {
                 bir_sheet::FlowPlacement::Page => metas.push(PageMeta {
                     label: paper.label.clone(),
@@ -1882,13 +1846,10 @@ fn page_metas(
 /// The preview document from committed sheet data: `SheetData -> FilledSheet -> layout() ->
 /// PageOps`, flattened only at the JS boundary.
 fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocument, String> {
-    let data = bir_sheet::embedded_sheet(input.slug())
-        .map_err(|error| format!("The committed sheet could not be read: {error}"))?;
-    let targets = bir_sheet::fill::writer_keys_by_target(&data);
     let filled = filled_sheet_for(input)?;
     let pages = bir_sheet::layout(&filled)
         .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
-    let metas = page_metas(&filled, &targets)?;
+    let metas = page_metas(&filled)?;
     if pages.len() != metas.len() {
         return Err(format!(
             "The committed sheet laid out {} pages for {} page descriptions.",
@@ -4766,26 +4727,6 @@ mod print_state_tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, PrintEventKind::Update);
         assert_eq!(events[0].revision, 3);
-    }
-
-    #[test]
-    fn sheet_ops_hit_boxes_use_writer_join_targets() {
-        let input = PrintState::new("1702rt-2018c", 1, BTreeMap::new(), None, false)
-            .expect("1702RT print state");
-        let document = sheet_ops_document_for(&input, "1702RT").expect("canvas operations");
-        let page = &document.pages[0];
-        let yes = page
-            .cells
-            .iter()
-            .find(|cell| cell.id == "p1c12")
-            .expect("amended-yes hit box");
-        assert_eq!(yes.writer_key, "frm1702RT:rdoPg1I3AmmendYes");
-        let no = page
-            .cells
-            .iter()
-            .find(|cell| cell.id == "p1c13")
-            .expect("amended-no hit box");
-        assert_eq!(no.writer_key, "frm1702RT:rdoPg1I3AmmendNo");
     }
 
     #[test]
