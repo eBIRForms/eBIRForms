@@ -2477,7 +2477,7 @@ pub fn plain_continuation_strips(
         );
         sheet_label_text.letter_spacing = 0.4;
         strip.captions.push(sheet_label_text);
-        let form_title_y = 24.0 + 11.0 * 1.3 + 2.0;
+        let form_title_y = 24.0 + print_line_height(11.0) + 2.0;
         if !meta.form_title.is_empty() {
             strip.captions.push(continuation_text(
                 format!("continuation-p{page_number}-form-title"),
@@ -2491,9 +2491,9 @@ pub fn plain_continuation_strips(
                 TextAlign::Left,
             ));
         }
-        let mut metadata_top = form_title_y + 8.5 * 1.3 + 8.0;
+        let mut metadata_top = form_title_y + print_line_height(8.5) + 8.0;
         if !page.truncated_entries.is_empty() {
-            let note_y = form_title_y + 8.5 * 1.3 + 3.0;
+            let note_y = form_title_y + print_line_height(8.5) + 3.0;
             strip.captions.push(continuation_text(
                 format!("continuation-p{page_number}-truncated-note"),
                 "Entries shortened with \"...\" on the form are printed in full below.",
@@ -2505,7 +2505,7 @@ pub fn plain_continuation_strips(
                 "#444444",
                 TextAlign::Left,
             ));
-            metadata_top = note_y + 7.5 * 1.3 + 8.0;
+            metadata_top = note_y + print_line_height(7.5) + 8.0;
         }
         let metadata_text_y = metadata_top + 2.0;
         // The HTML metadata row bolds only the labels. Keeping label and value
@@ -2520,7 +2520,7 @@ pub fn plain_continuation_strips(
             tin_label,
             28.0,
             metadata_text_y,
-            tin_label_w,
+            120.0,
             8.0,
             700,
             "#444444",
@@ -2546,7 +2546,7 @@ pub fn plain_continuation_strips(
             taxpayer_label,
             184.0,
             metadata_text_y,
-            taxpayer_label_w,
+            180.0,
             8.0,
             700,
             "#444444",
@@ -2577,7 +2577,7 @@ pub fn plain_continuation_strips(
                 period_label,
                 label_x,
                 metadata_text_y,
-                period_label_w,
+                120.0,
                 8.0,
                 700,
                 "#444444",
@@ -2596,7 +2596,8 @@ pub fn plain_continuation_strips(
                 TextAlign::Right,
             ));
         }
-        let header_rule_y = metadata_top + 14.4 + 8.0 + 0.75;
+        let metadata_table_height = print_line_height(8.0) + 4.0;
+        let header_rule_y = metadata_top + metadata_table_height + 8.0 + 0.75;
         strip.rules.push(RuleData::Path(crate::model::PathRule {
             d: format!("M 28 {header_rule_y} L 584 {header_rule_y}"),
             fill: String::new(),
@@ -2606,7 +2607,8 @@ pub fn plain_continuation_strips(
             matrix: IDENTITY_MATRIX,
         }));
 
-        let mut y = metadata_top + 14.4 + 8.0 + 1.5 + 12.0;
+        // WebKit leaves one device pixel after the header rule in print.
+        let mut y = metadata_top + metadata_table_height + 8.0 + 1.5 + 12.0 + 0.75;
         for (schedule_index, chunk) in page.schedule_chunks.iter().enumerate() {
             emit_schedule_chunk(&mut strip, chunk, slug, &mut y, schedule_index);
         }

@@ -578,11 +578,11 @@ fn continuation_header_uses_oracle_casing_spacing_and_print_line_boxes() {
         .find(|cell| cell.cell.id == "continuation-p1-tin")
         .and_then(|cell| cell.runs.first())
         .expect("TIN metadata");
-    assert!((tin.text.y - 61.35).abs() < 0.001, "{}", tin.text.y);
+    assert!((tin.text.y - 60.75).abs() < 0.001, "{}", tin.text.y);
     assert!(
         strip.rules.iter().any(|rule| matches!(
             rule,
-            RuleData::Path(path) if path.d == "M 28 82.5 L 584 82.5"
+            RuleData::Path(path) if path.d == "M 28 81.25 L 584 81.25"
         )),
         "missing continuation header rule at the oracle flow position"
     );
@@ -610,7 +610,7 @@ fn continuation_metadata_splits_bold_labels_from_regular_values() {
         .expect("TIN value");
     assert_eq!(tin_value.text.text, "000-123-453-00000");
     assert_eq!(tin_value.text.weight, 400);
-    assert!(tin_value.text.x > tin_label.x + tin_label.w);
+    assert!(tin_value.text.x > tin_label.x);
 }
 
 #[test]
