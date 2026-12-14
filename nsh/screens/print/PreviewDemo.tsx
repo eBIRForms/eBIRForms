@@ -1,7 +1,7 @@
 // A test fixture, not a screen: the preview window's content (PreviewWindow) in the main window, over a made-up
 // preview of the demo form, with buttons that only record what they were asked (the real ones make a PDF and open
 // a panel). `open(entry, { host: { params } })`: `mode` "ok" (default), "fail" (every button fails), "cancel"
-// (Save as PDF is cancelled), "hang" (Save as PDF never answers), "no-doc" (the PageOps call fails) or
+// (Save as PDF is cancelled), "cancel-print" (the system print panel is cancelled), "hang" (Save as PDF never answers), "no-doc" (the PageOps call fails) or
 // "fail-revision" (the first PageOps call answers and a revision fails). The recorded
 // calls are the text under the window (testID pd-log); under it, the window's PageOps questions (pd-asked), the
 // counted loads (pd-loads), and `Test: a newer document`, which brings the preview's next revision as an edit does.
@@ -204,6 +204,7 @@ function Demo() {
       calls.update((all) => [...all, `print ${key}`]);
       await wait(250);
       if (mode === "fail") throw new Error("No printer is available.");
+      return mode !== "cancel-print";
     },
     async savePdf(key) {
       calls.update((all) => [...all, `save ${key}`]);

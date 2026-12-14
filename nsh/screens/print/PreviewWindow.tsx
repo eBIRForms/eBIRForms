@@ -230,7 +230,8 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       // when nothing is staged.
       printFlush.run?.();
       if (kind === "print") {
-        await actions.print(key);
+        const printed = await actions.print(key);
+        if (mine === ticket && printed === false) note.set({ tone: "fg2", text: "Print cancelled." });
       } else {
         const path = await actions.savePdf(key);
         if (mine === ticket && path) note.set({ tone: "fg2", text: `Saved ${baseName(path)}` });

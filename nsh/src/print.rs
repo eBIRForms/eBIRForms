@@ -2898,7 +2898,7 @@ mod linux_print {
         height_pt: f64,
         form: &str,
         raster: RasterFactory,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let title = super::print_job_name(form);
         let raster = Arc::new(Mutex::new(Some(raster)));
@@ -2975,7 +2975,6 @@ mod linux_print {
             });
             dialog.present();
         })
-        .map(|_| ())
     }
 }
 
@@ -3451,7 +3450,7 @@ mod windows_print {
     /// Prints `html`: the system print dialog (printer, copies, pages, sides, colour), then WebView2 prints the
     /// document there by the same page rule as the PDF. Resolves once the job is with the printer, or when the
     /// person cancels the dialog; rejects with a sentence.
-    pub(super) fn print_document(form: &str, html: &str, root: PathBuf) -> Result<(), String> {
+    pub(super) fn print_document(form: &str, html: &str, root: PathBuf) -> Result<bool, String> {
         let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let pages = page_info(html).pages.max(1);
         let (folder, sheet) = job_folder_in(&root, form, html)?;
@@ -3467,7 +3466,7 @@ mod windows_print {
                 HWND(owner as *mut c_void)
             };
             let Some(choice) = choose_printer(owner, pages)? else {
-                return Ok(());
+                return Ok(false);
             };
             page.load(&url_for(&sheet))?;
             let settings = page.settings()?;
@@ -3483,7 +3482,7 @@ mod windows_print {
             // SAFETY: live objects of this thread; the handler is kept until it is called (the wait below).
             unsafe { web.Print(&settings, &handler) }.map_err(text)?;
             match wait_with_pump(rx).map_err(text)?.map_err(text)? {
-                status if status == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED => Ok(()),
+                status if status == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED => Ok(true),
                 status if status == COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE => {
                     Err(format!("The printer {} is not available.", choice.printer))
                 }
@@ -4439,7 +4438,7 @@ impl Print {
         if !Self::current(key.clone(), request_id) {
             return Err("The preview is closed or was replaced.".to_owned());
         }
-        Self::print(key).await
+        Self::print(key).await.map(|_| ())
     }
 
     /// Whether this device previews in the system's print sheet (iOS) instead of a preview window: the host calls
@@ -4557,8 +4556,9 @@ impl Print {
     /// scaling) as a sheet of the front window, and resolves once the panel is up. Windows: shows the system print
     /// dialog, then prints the document by the PDF's page rule, and resolves once the job is with the printer (or the
     /// dialog was cancelled). iOS: makes the same PDF, then shows the system print sheet with its page previews, and
-    /// resolves once the sheet is dismissed or finished. Rejects with a sentence.
-    pub async fn print(key: String) -> Result<(), String> {
+    /// resolves once the sheet is dismissed or finished. The answer is `false` when the system says the person
+    /// cancelled, `true` when the job or panel finished; systems without a cancel result answer `true`. Rejects with a sentence.
+    pub async fn print(key: String) -> Result<bool, String> {
         logged("Print", print_now(key).await)
     }
 
@@ -4587,7 +4587,7 @@ impl Print {
 }
 
 /// [`Print::print`]'s work.
-async fn print_now(key: String) -> Result<(), String> {
+async fn print_now(key: String) -> Result<bool, String> {
     #[cfg(all(windows, target_env = "msvc"))]
     {
         let form = key.clone();
@@ -4633,6 +4633,7 @@ async fn print_now(key: String) -> Result<(), String> {
         blocking(move || platform_print(&path, &form, request))
             .await
             .map_err(|error| error.to_string())?
+            .map(|()| true)
     }
 }
 

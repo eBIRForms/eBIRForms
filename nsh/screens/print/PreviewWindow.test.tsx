@@ -32,6 +32,14 @@ test("desktop: the info popover says the page rule; Print and Save as PDF ask fo
   expect(app.enabled("id:print-print")).toBe(true);
 });
 
+test("desktop: a cancelled print says so plainly, not as a failure", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "linux", host: { params: { mode: "cancel-print" } } });
+  await app.press("id:print-print");
+  await app.waitFor("text:Print cancelled.");
+  expect(app.texts()).not.toContain("No printer is available.");
+  expect(app.enabled("id:print-print")).toBe(true);
+});
+
 test("desktop: a cancelled save says nothing; a failure says why, in words", async () => {
   const cancelled = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "cancel" } } });
   await cancelled.press("id:print-save-pdf");
