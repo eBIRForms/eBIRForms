@@ -81,38 +81,52 @@ fn joined_writer_keys(data: &SheetData) -> BTreeSet<&str> {
         .collect()
 }
 
-fn date_join_would_print(data: &SheetData, join: &crate::model::DateJoin, value: &str) -> bool {
+fn date_join_would_print(
+    data: &SheetData,
+    join: &crate::model::DateJoin,
+    value: &str,
+) -> Result<bool, SheetDataError> {
     let Some((month, day, year)) = split_writer_date(value) else {
-        return false;
+        return Ok(false);
     };
     let day_cells = match (&join.dd_html_id, day) {
         (Some(html_id), Some(day)) => Some((html_id.as_str(), day)),
         (None, None) => None,
-        _ => return false,
+        _ => return Ok(false),
     };
-    std::iter::once((join.mm_html_id.as_str(), month))
+    for (html_id, mut digits) in std::iter::once((join.mm_html_id.as_str(), month))
         .chain(day_cells)
         .chain(std::iter::once((join.yyyy_html_id.as_str(), year)))
-        .all(|(html_id, mut digits)| {
-            let Some(cell) = data
-                .papers
-                .iter()
-                .flat_map(|paper| paper.pages.iter())
-                .flat_map(|page| page.cells.iter())
-                .find(|cell| cell.id == html_id)
-            else {
-                return false;
-            };
-            let slots = cell
-                .comb_slots
-                .iter()
-                .filter(|slot| slot.input.is_some())
-                .count();
-            if slots == 2 && digits.len() == 4 {
-                digits = digits[2..].to_string();
-            }
-            slots == digits.len()
-        })
+    {
+        let Some(cell) = data
+            .papers
+            .iter()
+            .flat_map(|paper| paper.pages.iter())
+            .flat_map(|page| page.cells.iter())
+            .find(|cell| cell.id == html_id)
+        else {
+            return Err(SheetDataError::Validation(format!(
+                "date join {} target {html_id} is missing",
+                join.writer_key
+            )));
+        };
+        let slots = cell
+            .comb_slots
+            .iter()
+            .filter(|slot| slot.input.is_some())
+            .count();
+        if slots == 2 && digits.len() == 4 {
+            digits = digits[2..].to_string();
+        }
+        if slots != digits.len() {
+            return Err(SheetDataError::Validation(format!(
+                "date join {} target {html_id} has {slots} usable comb slots for {} date digits",
+                join.writer_key,
+                digits.len()
+            )));
+        }
+    }
+    Ok(true)
 }
 
 fn validate_joined_values_reached(
@@ -143,12 +157,18 @@ fn validate_joined_values_reached(
         // The writer drops an unprintable date without failing the sheet: the
         // raw value only rides the MM input's warning metadata in HTML. The
         // native sheet has no such hidden run, but the key has been handled.
-        if data
+        let mut value_shape_failure = false;
+        for join in data
             .writer_cells
             .date_joins
             .iter()
-            .any(|join| join.writer_key == key && !date_join_would_print(data, join, value))
+            .filter(|join| join.writer_key == key)
         {
+            if !date_join_would_print(data, join, value)? {
+                value_shape_failure = true;
+            }
+        }
+        if value_shape_failure {
             continue;
         }
         if entries.iter().any(|entry| entry.writer_key == key) {
@@ -978,11 +998,10 @@ pub(crate) fn input_with_writer_value_padding(
     let mut padded = input_without_encoded_writer_value_padding(data, key, caption, input, cell)
         .unwrap_or_else(|| input.clone());
     if writer_statically_right_aligned(key, caption) {
-        padded.inset[1] += if preprinted_decimal_mark_in_sheet(data, cell).is_some() {
-            1.0
-        } else {
-            2.0
-        };
+        // The writer's 1 pt padding exists only on the generated peso/cents
+        // pair of a preprinted-decimal money split, which returns before this
+        // generic input path. Every other right-aligned value gets 2 pt.
+        padded.inset[1] += 2.0;
     }
     padded
 }
@@ -4258,6 +4277,12 @@ fn truncate_with_ellipsis_mode(
     Some(format!("{prefix}..."))
 }
 
+fn plain_line_size_rank(size: f64) -> i64 {
+    // Exactly the writer's hundredth-point rank, including the IEEE-754 edge
+    // where some exact hundredths multiply to just below their integer.
+    (size * 100.0).floor() as i64
+}
+
 #[allow(clippy::needless_range_loop, clippy::too_many_arguments)]
 fn plain_lines(
     text: &str,
@@ -4310,18 +4335,20 @@ fn plain_lines(
         })
         .collect();
 
-    // Maximize the bottleneck line size first. Empty lines are legal, as in
-    // the oracle, so each line may consume zero or more words.
-    let mut bottleneck = vec![None::<f64>; word_count + 1];
-    bottleneck[0] = Some(PLAIN_MAX_PT);
+    // Maximize the writer's bottleneck rank first, not the exact floating-point
+    // size: the oracle ties sizes whose hundredth-point ranks are equal before
+    // comparing line-share deviation. Empty lines are legal, as in the oracle,
+    // so each line may consume zero or more words.
+    let mut bottleneck = vec![None::<i64>; word_count + 1];
+    bottleneck[0] = Some(plain_line_size_rank(PLAIN_MAX_PT));
     for line in 0..line_count {
-        let mut next = vec![None::<f64>; word_count + 1];
+        let mut next = vec![None::<i64>; word_count + 1];
         for start in 0..=word_count {
             let Some(before) = bottleneck[start] else {
                 continue;
             };
             for end in start..=word_count {
-                let candidate = before.min(fits[line][start][end]);
+                let candidate = before.min(plain_line_size_rank(fits[line][start][end]));
                 if next[end].is_none_or(|best| candidate > best) {
                     next[end] = Some(candidate);
                 }
@@ -4329,7 +4356,7 @@ fn plain_lines(
         }
         bottleneck = next;
     }
-    let best_size = bottleneck[word_count].unwrap_or(0.0);
+    let best_rank = bottleneck[word_count].unwrap_or(0);
 
     // The tie-break objective is additive. Its cumulative character count is
     // fully determined by the number of words consumed and the number of
@@ -4360,7 +4387,7 @@ fn plain_lines(
         line_count: usize,
         word_count: usize,
         fits: &[Vec<Vec<f64>>],
-        best_size: f64,
+        best_rank: i64,
         cumulative_shares: &[f64],
         length: usize,
         cumulative_chars: &dyn Fn(usize, usize) -> usize,
@@ -4375,7 +4402,7 @@ fn plain_lines(
         }
         let mut best = None::<f64>;
         for end in start..=word_count {
-            if fits[line][start][end] + 1e-9 < best_size {
+            if plain_line_size_rank(fits[line][start][end]) < best_rank {
                 continue;
             }
             let next_nonempty = nonempty_lines + usize::from(end > start);
@@ -4388,7 +4415,7 @@ fn plain_lines(
                 line_count,
                 word_count,
                 fits,
-                best_size,
+                best_rank,
                 cumulative_shares,
                 length,
                 cumulative_chars,
@@ -4412,7 +4439,7 @@ fn plain_lines(
         line_count,
         word_count,
         &fits,
-        best_size,
+        best_rank,
         &cumulative_shares,
         length,
         &cumulative_chars,
@@ -4427,7 +4454,7 @@ fn plain_lines(
         for line in 0..line_count {
             let mut chosen = None;
             for end in start..=word_count {
-                if fits[line][start][end] + 1e-9 < best_size {
+                if plain_line_size_rank(fits[line][start][end]) < best_rank {
                     continue;
                 }
                 let next_nonempty = nonempty_lines + usize::from(end > start);
@@ -5001,7 +5028,10 @@ mod tests {
                 .expect("preprinted decimal padding");
         assert!((unpadded.inset[1] - 0.75).abs() < 0.001);
         let padded = input_with_writer_value_padding(&data, key, caption, &input, &cell);
-        assert!((padded.inset[1] - input.inset[1]).abs() < 0.001);
+        assert!(
+            (padded.inset[1] - (input.inset[1] + 1.0)).abs() < 0.001,
+            "a dotted amount cell's generic right-aligned value takes the writer's 2 pt padding, not the decimal-split pair's 1 pt"
+        );
 
         let data = crate::embedded_sheet("1801-2018").expect("1801 sheet");
         let (cell, input) = input_in_cell(&data, "p2c140");
@@ -5095,6 +5125,26 @@ mod tests {
             let actual = plain_lines(text, &widths, &measure, 4.5);
             assert_eq!(actual, expected, "{text}");
         }
+    }
+
+    #[test]
+    fn plain_lines_tie_the_writers_hundredth_rank_before_deviation() {
+        let measure = TextMeasure {
+            face: Face::Arimo,
+            word_spacing_pt: 0.0,
+            letter_spacing_pt: 0.0,
+        };
+        let text = "aa aaaaaaaaa aaaaaaaaaa";
+        let widths = vec![55.51, 92.84];
+        let expected = plain_lines_exhaustive_reference(text, &widths, &measure, 4.5);
+        let actual = plain_lines(text, &widths, &measure, 4.5);
+        assert_eq!(actual, expected);
+        // The first cut reaches 8.37 pt and the second 8.36 pt, but the
+        // writer's `floor(size * 100)` rank ties them at 836 because 8.37's
+        // binary value multiplies to 836.999.... The lower-deviation second
+        // cut therefore wins even though its exact size is lower.
+        assert_eq!(actual.0, vec!["aa aaaaaaaaa", "aaaaaaaaaa"]);
+        assert_eq!(actual.1, 8.36);
     }
 
     #[test]
