@@ -79,6 +79,9 @@ fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
     fields.insert("derived:tin".into(), "00012345300000".into());
     fields.insert("frm1801v2018:txtTaxpayerName".into(), "JUANA SANTOS".into());
     fields.insert("frm1801v2018:sched1Area_3".into(), "120000".into());
+    fields.insert("frm1801v2018:sched1Fmv_3".into(), "270000".into());
+    fields.insert("frm1801v2018:sched1Zonal_3".into(), "300000".into());
+    fields.insert("frm1801v2018:sched1Exc_3".into(), "300,000.38".into());
     let report = detect_overflow(&data, &fields).unwrap();
     assert!(
         !report.schedules.is_empty(),
@@ -100,6 +103,23 @@ fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
         cell.cell.inputs[0].style.size,
         run.text.size
     );
+    for (cell_fragment, expected) in [
+        ("p2c115", TextAlign::Right),
+        ("p2c116", TextAlign::Right),
+        ("p2c117", TextAlign::Left),
+    ] {
+        let cell = output
+            .strips
+            .iter()
+            .flat_map(|strip| &strip.cells)
+            .find(|cell| cell.cell.id.contains(cell_fragment))
+            .unwrap_or_else(|| panic!("missing {cell_fragment}"));
+        assert_eq!(
+            cell.runs.first().expect("numeric run").text.align,
+            expected,
+            "{cell_fragment}"
+        );
+    }
 }
 
 #[test]

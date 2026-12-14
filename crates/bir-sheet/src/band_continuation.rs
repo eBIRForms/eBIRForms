@@ -858,20 +858,168 @@ fn is_quantity_typed_key(key: &str) -> bool {
     .any(|token| tail.contains(token))
 }
 
-fn numeric_figure_value(value: &str) -> bool {
+fn is_formatted_money_amount(value: &str) -> bool {
+    let value = value.trim().strip_prefix('-').unwrap_or(value.trim());
+    let Some((whole, cents)) = value.split_once('.') else {
+        return false;
+    };
+    cents.len() == 2
+        && cents.bytes().all(|byte| byte.is_ascii_digit())
+        && !whole.is_empty()
+        && whole.bytes().any(|byte| byte.is_ascii_digit())
+        && whole
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b',')
+}
+
+fn is_formatted_whole_peso_amount(value: &str) -> bool {
     let trimmed = value.trim();
-    !trimmed.is_empty()
-        && trimmed.bytes().any(|byte| byte.is_ascii_digit())
-        && trimmed.bytes().all(|byte| {
-            byte.is_ascii_digit() || matches!(byte, b',' | b'.' | b'-' | b'+' | b'(' | b')' | b' ')
-        })
+    let value = if let Some(inner) = trimmed
+        .strip_prefix('(')
+        .and_then(|value| value.strip_suffix(')'))
+    {
+        inner.trim()
+    } else {
+        trimmed.strip_prefix('-').unwrap_or(trimmed)
+    };
+    !value.is_empty()
+        && !value.contains('.')
+        && value.bytes().any(|byte| byte.is_ascii_digit())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b',')
+}
+
+fn is_formatted_numeric_quantity(value: &str) -> bool {
+    let value = value.trim().strip_prefix('-').unwrap_or(value.trim());
+    if value.is_empty() {
+        return false;
+    }
+    let (whole, fraction) = match value.split_once('.') {
+        Some((whole, fraction)) => (whole, Some(fraction)),
+        None => (value, None),
+    };
+    if whole.is_empty()
+        || !whole.bytes().any(|byte| byte.is_ascii_digit())
+        || !whole
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b',')
+    {
+        return false;
+    }
+    fraction.is_none_or(|fraction| {
+        !fraction.is_empty() && fraction.bytes().all(|byte| byte.is_ascii_digit())
+    })
+}
+
+fn is_amount_typed_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let tail = lower.rsplit(':').next().unwrap_or(&lower);
+    if tail.starts_with("txtreceipt") || tail.starts_with("txttotaln") {
+        return false;
+    }
+    for excluded in [
+        "rate", "percent", "pct", "area", "share", "qty", "quantity", "volume", "metric",
+        "liter", "gram", "kilo", "weight", "ratio", "unit", "count", "taxdec", "taxdebit",
+        "taxpayer", "taxagent", "taxableyear", "txttin", "_tin", "tin_", "tin1", "tin2",
+        "tin3", "tin4", "zip", "rdo", "date", "month", "year", "day", "name", "title",
+        "addr", "email", "phone", "tel", "atc", "desc", "particular", "location", "class",
+        "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check", "ror",
+        "drawee", "num", "no_", "code", "kind", "type", "status", "remarks",
+    ] {
+        if tail.contains(excluded) {
+            return false;
+        }
+    }
+    [
+        "_base", "_withheld", "amount", "amt", "fairmarketvalue", "fmv", "zonal", "ftd",
+        "total", "tax", "income", "payment", "payable", "value", "gross", "net", "deduct",
+        "credit", "surcharge", "interest", "compromise", "penalt", "remit", "price", "cost",
+        "sales", "receipt", "purchase", "loss", "claim", "estate", "realprop", "fam_",
+        "personalprop", "business_", "transfer", "gift", "asset", "liab", "equity", "capital",
+        "profit", "expense", "revenue", "allowance", "exemption", "withholding", "withheld",
+        "base", "shed7_", "shed8_", "due", "paid", "overpay", "refund", "balance", "dividend",
+        "royalt", "compensation", "benefit", "gain", "proceed", "consideration",
+    ]
+    .iter()
+    .any(|token| tail.contains(token))
+}
+
+fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
+    if let Some(caption) = caption {
+        let lower = caption.to_ascii_lowercase();
+        let words: Vec<&str> = lower
+            .split(|ch: char| !ch.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .collect();
+        for excluded_phrase in [
+            "%",
+            "percent",
+            "taxable year",
+            "calendar year",
+            "fiscal year",
+            "year ended",
+            "year incurred",
+            "year of",
+            "description",
+            "classification",
+            "remarks",
+            "taxpayer identification",
+            "address",
+            "email",
+            "phone",
+            "title",
+            "quantity",
+            "volume",
+        ] {
+            if lower.contains(excluded_phrase) {
+                return false;
+            }
+        }
+        for excluded_word in [
+            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes",
+            "seq", "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share",
+            "shares", "qty", "unit", "units", "count", "stock", "stocks",
+        ] {
+            if words.contains(&excluded_word) {
+                return false;
+            }
+        }
+        if lower.ends_with(" year") {
+            return false;
+        }
+        if is_amount_typed_key(key) {
+            return true;
+        }
+        return [
+            "sales", "receipt", "revenue", "fees", "returns", "cost", "gross", "income",
+            "deduct", "nolco", "credit", "payment", "tax", "mcit", "amount", "total", "balance",
+            "payable", "overpay", "excess", "loss", "allowance", "exemption", "dividend", "royalt",
+            "compensation", "expense", "asset", "liabilit", "equity", "capital", "profit", "fmv",
+            "zonal", "value", "surcharge", "interest", "compromise", "penalt", "withheld",
+            "withholding", "remit", "refund",
+        ]
+        .iter()
+        .any(|token| lower.contains(token));
+    }
+    is_amount_typed_key(key)
+}
+
+/// The plain-input half of the HTML writer's numeric placement rule. Amounts
+/// right-align only when the key or caption is amount-typed; quantity columns
+/// right-align numeric quantities. A decimal in an untyped column such as
+/// 1801's EXCLUSIVE column stays left-aligned, as today's print does.
+fn writer_right_align_numeric(key: &str, caption: Option<&str>, value: &str) -> bool {
+    (is_amount_typed_cell(key, caption)
+        && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
+        || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value))
 }
 
 fn filled_cell(
     cell: CellData,
     value: &str,
     right_align_comb: bool,
-    amount_column: bool,
+    right_align_numeric: bool,
 ) -> FilledCell {
     let mut runs = Vec::new();
     if !cell.comb_slots.is_empty() {
@@ -944,7 +1092,7 @@ fn filled_cell(
         let w = (cell.w - input.inset[3] - input.inset[1]).max(0.0);
         let h = (cell.h - input.inset[0] - input.inset[2]).max(0.0);
         let mut text = input_text_data(&cell, input, value.to_string(), x, y, w, h);
-        if amount_column && numeric_figure_value(value) {
+        if right_align_numeric {
             text.align = TextAlign::Right;
             let fitting_room = (w - 1.0).max(1.0);
             let width_at_style_size =
@@ -1454,11 +1602,9 @@ fn emit_band_rows(
                     } else {
                         value
                     };
-                    let amount_column = columns
-                        .get(*col_idx)
-                        .is_some_and(|column| column.is_amount)
-                        || is_quantity_typed_key(writer_key);
-                    strip.cells.push(filled_cell(cloned, &print, false, amount_column));
+                    let caption = columns.get(*col_idx).map(|column| column.heading.as_str());
+                    let right_align_numeric = writer_right_align_numeric(writer_key, caption, &print);
+                    strip.cells.push(filled_cell(cloned, &print, false, right_align_numeric));
                 }
                 CellJoinKind::Peso {
                     col_idx,
