@@ -428,6 +428,10 @@
         },
         "clip": {
           "type": "boolean"
+        },
+        "font_fallback": {
+          "type": "boolean",
+          "default": false
         }
       },
       "allOf": [

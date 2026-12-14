@@ -239,6 +239,9 @@ pub struct TextOp {
     pub line_height: f64,
     pub wrap: bool,
     pub clip: bool,
+    /// Whether the source run needs glyph fallback beyond its nominal face.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub font_fallback: bool,
     pub colour: String,
     pub text: String,
 }
@@ -284,6 +287,7 @@ impl std::fmt::Debug for TextOp {
             .field("line_height", &self.line_height)
             .field("wrap", &self.wrap)
             .field("clip", &self.clip)
+            .field("font_fallback", &self.font_fallback)
             .field("colour", &self.colour)
             .field("text", &crate::model::RedactedText(&self.text))
             .finish()
@@ -317,6 +321,7 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
         line_height: text.line_height,
         wrap: text.wrap,
         clip: text.clip,
+        font_fallback: text.font_fallback,
         colour: text.colour.clone(),
         text: text.text.clone(),
     })
