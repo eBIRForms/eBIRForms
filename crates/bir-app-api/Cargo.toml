@@ -25,6 +25,7 @@ test-support = []
 gpui_shell = { package = "bir-host-shim", path = "../bir-host-shim" }
 bir-core = { path = "../bir-core", default-features = false }
 bir-print = { path = "../bir-print", default-features = false }
+bir-sheet = { path = "../bir-sheet" }
 
 anyhow = "1"
 chrono = "0.4"

@@ -305,9 +305,9 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { path: string; preview_key: string };
+export function screen_form_print(form_code: string, draft: object): { render_key: string; preview_key: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string; preview_key: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { render_key: string; preview_key: string };
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
@@ -7991,7 +7991,7 @@ pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> Pr
     };
     let (mut fields, page, test_send) = res?;
     if let Some(slug) = crate::bir_module::print_slug_for(kind.form_code()) {
-        let printed_keys = bir_print::frozen_html::printed_writer_keys(slug);
+        let printed_keys = bir_sheet::printed_writer_keys(slug);
         bir_core::official_xml::apply_print_zero_defaults(
             kind.form_code(),
             &printed_keys,
@@ -8181,13 +8181,16 @@ fn screen_form_preview_sync(arguments: &HostArguments) -> HostResult {
     with_database(|db| {
         let (fields, receipt, test_send) =
             page_print_map(db, kind, &draft, sample.as_ref(), opened_dry_run)?;
-        let slug = slug.to_string();
-        // Template fill + prepare + staticize run off the UI thread.
-        let produce = Box::new(move || {
-            crate::bir_module::preview_document(&slug, &fields, receipt.as_ref(), test_send)
-                .unwrap_or_default()
-        });
-        crate::hooks::hooks().print_preview_live_update(&preview_key, produce, started);
+        let revision = crate::hooks::hooks().print_preview_revision(&preview_key) + 1;
+        let state = crate::bir_module::print_state_for(
+            slug,
+            revision,
+            &fields,
+            receipt.as_ref(),
+            test_send,
+        )
+        .map_err(|error| host_error(error.to_string()))?;
+        crate::hooks::hooks().print_preview_live_update(&preview_key, state, started);
         Ok(HostValue::Bool(true))
     })
 }
@@ -23915,6 +23918,70 @@ mod tests {
             "frm2551Qv2018:qtr_4",
         ] {
             assert_eq!(printed[key], "false", "{key}");
+        }
+    }
+
+    /// The production print chain and the structured print-state fill see the
+    /// exact same inputs on every real Print-button v2 sample.
+    #[test]
+    fn v2_print_input_identity() {
+        use_ephemeral_database();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/v2-print-input");
+        let mut paths: Vec<_> = std::fs::read_dir(&root)
+            .unwrap_or_else(|error| panic!("read {}: {error}", root.display()))
+            .map(|entry| entry.expect("fixture entry").path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "json")
+            })
+            .collect();
+        paths.sort();
+        assert_eq!(paths.len(), 80, "the v2 provenance set is complete");
+        for path in paths {
+            let fixture: Value = serde_json::from_str(
+                &std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display())),
+            )
+            .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()));
+            let stem = fixture["stem"].as_str().expect("fixture stem");
+            let form_code = fixture["form_code"].as_str().expect("fixture form code");
+            let slug = fixture["slug"].as_str().expect("fixture slug");
+            let kind = kind_of(form_code).unwrap_or_else(|error| panic!("{stem}: {error}"));
+            let (fields, receipt, test_send) =
+                with_database(|db| print_map(db, kind, &fixture["draft"]))
+                    .unwrap_or_else(|error| panic!("{stem}: print map: {error}"));
+            let expected_fields: BTreeMap<String, String> =
+                serde_json::from_value(fixture["print_map_fields"].clone())
+                    .expect("fixture print map");
+            assert_eq!(
+                fields, expected_fields,
+                "{stem}: production print-chain input"
+            );
+            assert_eq!(
+                receipt.is_some(),
+                fixture["receipt_page"]
+                    .as_bool()
+                    .expect("fixture receipt fact"),
+                "{stem}: receipt fact"
+            );
+            assert_eq!(
+                test_send,
+                fixture["test_send"]
+                    .as_bool()
+                    .expect("fixture test-send fact"),
+                "{stem}: test-send fact"
+            );
+
+            let state =
+                crate::bir_module::print_state_for(slug, 1, &fields, receipt.as_ref(), test_send)
+                    .unwrap_or_else(|error| panic!("{stem}: print state: {error}"));
+            assert_eq!(state.print_map(), &fields, "{stem}: PrintState input");
+            let filled = bir_sheet::filled_for(&state)
+                .unwrap_or_else(|error| panic!("{stem}: structured fill: {error}"));
+            assert!(
+                !filled.papers.is_empty(),
+                "{stem}: structured fill has output"
+            );
         }
     }
 

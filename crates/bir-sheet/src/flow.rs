@@ -11,7 +11,7 @@ use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
 
 /// BIR's receipt confirmation, printed as one more page after the form.
 /// `body_html` must already be sanitised by the caller, as in the HTML path.
-#[derive(Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ReceiptPage {
     pub filename: String,
     pub subject: String,

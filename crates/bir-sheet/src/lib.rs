@@ -21,6 +21,8 @@ mod json_validate;
 mod metrics;
 mod model;
 mod ops;
+mod print_keys;
+mod print_state;
 pub mod validate;
 
 #[cfg(test)]
@@ -36,6 +38,8 @@ pub use fill::fill as fill_sheet;
 pub use flow::*;
 pub use model::*;
 pub use ops::*;
+pub use print_keys::*;
+pub use print_state::*;
 pub use validate::*;
 
 use std::collections::HashMap;

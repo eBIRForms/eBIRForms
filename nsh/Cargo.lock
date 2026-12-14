@@ -563,6 +563,7 @@ dependencies = [
  "bir-core",
  "bir-host-shim",
  "bir-print",
+ "bir-sheet",
  "chrono",
  "data-encoding",
  "futures",
@@ -666,6 +667,16 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+]
+
+[[package]]
+name = "bir-sheet"
+version = "1.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -4704,6 +4715,7 @@ dependencies = [
  "bir-app-api",
  "bir-core",
  "bir-print",
+ "bir-sheet",
  "blitz-dom",
  "blitz-html",
  "blitz-paint",
@@ -10955,7 +10967,15 @@ name = "nsh-bundler"
 version = "0.8.1"
 
 [[patch.unused]]
+name = "nsh-cli"
+version = "0.8.1"
+
+[[patch.unused]]
 name = "nsh-ios-app"
+version = "0.8.1"
+
+[[patch.unused]]
+name = "nsh-ios-host"
 version = "0.8.1"
 
 [[patch.unused]]
@@ -10984,12 +11004,4 @@ version = "0.8.1"
 
 [[patch.unused]]
 name = "nsh-windows-app"
-version = "0.8.1"
-
-[[patch.unused]]
-name = "nsh-cli"
-version = "0.8.1"
-
-[[patch.unused]]
-name = "nsh-ios-host"
 version = "0.8.1"

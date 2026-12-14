@@ -418,6 +418,7 @@ dependencies = [
  "bir-core",
  "bir-host-shim",
  "bir-print",
+ "bir-sheet",
  "chrono",
  "clap",
  "data-encoding",
