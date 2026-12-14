@@ -359,7 +359,8 @@ fn rule_op(rule: &RuleData, page_matrix: [f64; 6]) -> Op {
 }
 
 /// The one geometry source for preview canvas, PDF and raster output. Paint
-/// order is the sheet order: rules, captions, then final field value runs.
+/// order is the sheet order: rules, captions, then final field value runs;
+/// a run's backing rectangle immediately precedes that run.
 ///
 /// The result is an error rather than a panic when committed or filled data
 /// is invalid. In particular an overlay index is checked against the owning
@@ -387,7 +388,12 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             ops.extend(page.rules.iter().map(|rule| rule_op(rule, page_matrix)));
             ops.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
             for cell in &page.cells {
-                ops.extend(cell.runs.iter().map(|run| text_op(&run.text, page_matrix)));
+                for run in &cell.runs {
+                    if let Some(backing) = &run.backing {
+                        ops.push(rule_op(&RuleData::Rect(backing.clone()), page_matrix));
+                    }
+                    ops.push(text_op(&run.text, page_matrix));
+                }
             }
             pages.push(PageOps {
                 size_pt: [paper.width, paper.height],
@@ -406,7 +412,12 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             ops.extend(strip.rules.iter().map(|rule| rule_op(rule, matrix)));
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
             for cell in &strip.cells {
-                ops.extend(cell.runs.iter().map(|run| text_op(&run.text, matrix)));
+                for run in &cell.runs {
+                    if let Some(backing) = &run.backing {
+                        ops.push(rule_op(&RuleData::Rect(backing.clone()), matrix));
+                    }
+                    ops.push(text_op(&run.text, matrix));
+                }
             }
             match strip.placement {
                 crate::FlowPlacement::Page => pages.push(PageOps {

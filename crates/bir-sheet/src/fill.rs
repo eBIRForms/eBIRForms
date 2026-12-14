@@ -14,8 +14,8 @@ use crate::metrics::{
     Face, TextMeasure, floor_size, is_breakable_whitespace, trim_wrap_end, trim_wrap_start,
 };
 use crate::model::{
-    CellData, CombSlotData, FilledSheet, FilledTextRun, InputData, NegativeStyle, RuleData,
-    SheetData, TextAlign, TextAnchor, TextData,
+    CellData, CombSlotData, FilledSheet, FilledTextRun, InputData, NegativeStyle, RectRule,
+    RuleData, SheetData, TextAlign, TextAnchor, TextData,
 };
 
 const PLAIN_MAX_PT: f64 = 9.0;
@@ -1280,6 +1280,7 @@ impl<'a> FillPass<'a> {
             return;
         };
         work.runs.push(FilledTextRun {
+            backing: None,
             input_id,
             slot_index,
             text: TextData {
@@ -1767,6 +1768,7 @@ impl<'a> FillPass<'a> {
         text: &str,
         fallback_input: Option<&InputData>,
     ) {
+        let injected_replacement = slot.input.is_none();
         let input = slot.input.clone().or_else(|| {
             self.cell(cell_id).and_then(|work| {
                 work.cell
@@ -1795,6 +1797,26 @@ impl<'a> FillPass<'a> {
             size,
             Some(slot.index),
         );
+        if injected_replacement {
+            // The writer's generated replacement input carries
+            // `background:#fff`: it covers the preprinted branch digit before
+            // the injected digit paints. Generated inputs have zero inset, so
+            // their backing box is the committed slot box.
+            if let Some(work) = self.work(cell_id)
+                && let Some(run) = work.runs.last_mut()
+            {
+                run.backing = Some(RectRule {
+                    x: slot.x,
+                    y: slot.y,
+                    w: slot.w,
+                    h: slot.h,
+                    fill: "#fff".to_string(),
+                    stroke: String::new(),
+                    stroke_width: 0.0,
+                    matrix: crate::model::IDENTITY_MATRIX,
+                });
+            }
+        }
     }
 
     fn amount_rect(

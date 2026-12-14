@@ -166,6 +166,7 @@ fn filled_tiny() -> FilledSheet {
     let sheet = tiny_sheet();
     let mut filled = FilledSheet::empty(&sheet);
     filled.papers[0].pages[0].cells[0].runs.push(FilledTextRun {
+        backing: None,
         input_id: Some("p1c0-i".to_owned()),
         slot_index: None,
         text: value_run(),
@@ -995,6 +996,7 @@ fn text_ops_carry_box_left_and_painters_clip_the_transformed_box() {
         let mut text = base.clone();
         text.align = align;
         filled.papers[0].pages[0].cells[0].runs.push(FilledTextRun {
+            backing: None,
             input_id: None,
             slot_index: None,
             text,
@@ -1530,13 +1532,39 @@ fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
 
     let run_value =
         serde_json::to_value(&filled.papers[0].pages[0].cells[0].runs[0]).expect("run value");
-    schema_validator(
+    let run_validator = schema_validator(
         &root
             .join("schemas/filled-text-run.schema.json")
             .to_string_lossy(),
-    )
-    .validate(&run_value)
-    .expect("filled text run matches schema");
+    );
+    run_validator
+        .validate(&run_value)
+        .expect("filled text run matches schema");
+
+    let backing = RectRule {
+        x: 1.0,
+        y: 2.0,
+        w: 3.0,
+        h: 4.0,
+        fill: "#fff".to_owned(),
+        stroke: String::new(),
+        stroke_width: 0.0,
+        matrix: IDENTITY_MATRIX,
+    };
+    let mut backed_run = filled.papers[0].pages[0].cells[0].runs[0].clone();
+    backed_run.backing = Some(backing.clone());
+    let backed_value = serde_json::to_value(&backed_run).expect("backed run value");
+    run_validator
+        .validate(&backed_value)
+        .expect("a run backing rectangle matches schema");
+    let parsed: FilledTextRun = serde_json::from_value(backed_value).expect("backed run parses");
+    assert_eq!(parsed.backing, backed_run.backing);
+
+    let mut backed_filled = filled.clone();
+    backed_filled.papers[0].pages[0].cells[0].runs[0].backing = Some(backing);
+    filled_validator
+        .validate(&serde_json::to_value(&backed_filled).expect("backed filled sheet value"))
+        .expect("a filled sheet accepts a run backing rectangle");
 }
 
 #[test]

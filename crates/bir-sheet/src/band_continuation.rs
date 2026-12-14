@@ -1036,6 +1036,7 @@ fn filled_amount_rect_cell(
     FilledCell {
         cell: cell.clone(),
         runs: vec![FilledTextRun {
+            backing: None,
             input_id: None,
             slot_index: None,
             text,
@@ -1114,6 +1115,7 @@ fn filled_cell_with_format_key(
                 text.align = TextAlign::Left;
                 text.size = size;
                 runs.push(FilledTextRun {
+                    backing: None,
                     input_id: None,
                     slot_index: None,
                     text,
@@ -1136,6 +1138,7 @@ fn filled_cell_with_format_key(
                     .cloned()
                     .unwrap_or_default();
                 runs.push(FilledTextRun {
+                    backing: None,
                     input_id: Some(input.id.clone()),
                     slot_index: Some(slot.index),
                     text: input_text_data(data, &cell, input, ch, slot.x, slot.y, slot.w, slot.h),
@@ -1183,6 +1186,7 @@ fn filled_cell_with_format_key(
             text.size = default_input_size(data, draw_input);
         }
         runs.push(FilledTextRun {
+            backing: None,
             input_id: Some(input.id.clone()),
             slot_index: None,
             text,

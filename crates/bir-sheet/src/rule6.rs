@@ -351,6 +351,7 @@ fn replace_cell_text_run(cell: &mut FilledCell, text: &str, size: f64) {
         let box_w = (cell.cell.w - input.inset[3] - input.inset[1]).max(1.0);
         let box_h = (cell.cell.h - input.inset[0] - input.inset[2]).max(1.0);
         cell.runs.push(FilledTextRun {
+            backing: None,
             input_id: (!input.id.is_empty()).then(|| input.id.clone()),
             slot_index: None,
             text: TextData {
@@ -852,6 +853,7 @@ fn generated_band_run(
 ) -> FilledTextRun {
     let face = input.map_or("Arimo".to_string(), |input| input.style.face.clone());
     FilledTextRun {
+        backing: None,
         input_id: None,
         slot_index: None,
         text: TextData {
