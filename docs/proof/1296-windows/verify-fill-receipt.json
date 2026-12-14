@@ -1,0 +1,153 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:29f50ee698d92402",
+ "session_reused": true,
+ "elapsed_ms": 8465,
+ "screenshots": [
+  {
+   "path": "%USERPROFILE%\\jobs\\click-to-add-20261215\\evidence\\windows-verify-add-hint-video-final\\03-verify-fill\\slice-2-shots\\011-s11.png",
+   "ok": true
+  },
+  {
+   "path": "%USERPROFILE%\\jobs\\click-to-add-20261215\\evidence\\windows-verify-add-hint-video-final\\03-verify-fill\\slice-2-shots\\016-s16.png",
+   "ok": true
+  }
+ ],
+ "recipe": "verify-fill-desktop.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 506
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "elapsed_ms": 48
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 418
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 438
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 395
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 406
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 442
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 434
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 395
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 611
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "elapsed_ms": 62
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 337
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "elapsed_ms": 87
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 723,
+   "screenshot": {
+    "path": "%USERPROFILE%\\jobs\\click-to-add-20261215\\evidence\\windows-verify-add-hint-video-final\\03-verify-fill\\slice-2-shots\\011-s11.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 500
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "elapsed_ms": 68
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 374
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "elapsed_ms": 44
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 720,
+   "screenshot": {
+    "path": "%USERPROFILE%\\jobs\\click-to-add-20261215\\evidence\\windows-verify-add-hint-video-final\\03-verify-fill\\slice-2-shots\\016-s16.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1397
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 51
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:93f8d21e81fecb8c",
+  "fnv1a64:29f50ee698d92402"
+ ],
+ "split": true,
+ "ok": true
+}

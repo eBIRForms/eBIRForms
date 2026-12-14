@@ -1,0 +1,62 @@
+{
+ "suite": "verify-tin-create",
+ "target": "windows",
+ "started": "20261214-191345",
+ "out": "%USERPROFILE%\\jobs\\click-to-add-20261215\\evidence\\windows-verify-add-hint-video-final",
+ "cli_version": "0.5.0",
+ "app_commit": "1f155052",
+ "platform": "desktop",
+ "os": "windows",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-191345-e3821be4",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-191345-e3821be4\\rooms\\d06f4037c512f54c25de01ab9f26f6a9\\bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 5232,
+   "note": null,
+   "file": "agent-recipes\\e2e\\sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 823,
+   "note": null,
+   "file": "agent-recipes\\e2e\\setup-start.wants"
+  },
+  {
+   "name": "verify-fill",
+   "status": "pass",
+   "ms": 8581,
+   "note": null,
+   "file": "agent-recipes\\e2e\\verify-fill-desktop.wants"
+  },
+  {
+   "name": "verify-add-hint",
+   "status": "pass",
+   "ms": 340,
+   "note": null,
+   "file": "agent-recipes\\e2e\\verify-add-hint-desktop.wants"
+  }
+ ]
+}

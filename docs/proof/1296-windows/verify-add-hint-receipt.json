@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "verify-add-hint-desktop",
+  "fingerprint": "fnv1a64:42da8baa8ba74959",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 312,
+      "screenshot": {
+        "path": "%USERPROFILE%\\jobs\\click-to-add-20261215\\evidence\\windows-verify-add-hint-video-final\\04-verify-add-hint\\001-s1.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%USERPROFILE%\\jobs\\click-to-add-20261215\\evidence\\windows-verify-add-hint-video-final\\04-verify-add-hint\\001-s1.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 312
+}
