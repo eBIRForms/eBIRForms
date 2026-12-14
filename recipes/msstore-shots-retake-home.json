@@ -1,0 +1,94 @@
+{
+ "v": 1,
+ "description": "Microsoft Store 1.0.2 six-shot walk at 1600x900: first-run/welcome, home, form library, a clean filled 2551Q, print preview, and TIN verification start with no papers. Invented data only; every action is a gpui-agent recipe step. Retake account variation: the mock account already owns the sample TIN, so first-run setup reaches Home and the suite opens the taxpayer instead of creating it.",
+ "params": {
+  "tin": "12345678800000",
+  "name": "Sampaguita Trading (Sample)",
+  "address": "1 Sample Street",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "prior": "500.25",
+  "amount": "1234.56",
+  "amount_shown": "1,234.56",
+  "tin_root": "123456788",
+  "year": "2026",
+  "bstart": "01/01/2020",
+  "owner_pin": "1357"
+ },
+ "recipes": [
+  {
+   "name": "store-00-window",
+   "observe": true,
+   "required": true,
+   "desktop": "store-00-window.json",
+   "linux": "store-00-window-linux.json",
+   "macos": "store-00-window-mac.json"
+  },
+  {
+   "name": "store-01-signin",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock",
+   "desktop": "store-01-signin.json"
+  },
+  {
+   "name": "store-open-taxpayer",
+   "file": "msstore-retake-open-taxpayer.wants",
+   "required": true
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "required": true
+  },
+  {
+   "name": "store-seed-forms",
+   "file": "store-seed-forms.json",
+   "required": true
+  },
+  {
+   "name": "store-seed-facts",
+   "file": "msstore-seed-facts.json",
+   "required": true,
+   "plane": "data"
+  },
+  {
+   "name": "store-02-main",
+   "required": true,
+   "desktop": "store-02-main.json"
+  },
+  {
+   "name": "store-03-forms",
+   "required": true,
+   "desktop": "store-03-forms.json"
+  },
+  {
+   "name": "store-04-form",
+   "required": true,
+   "desktop": "store-04-form.json"
+  },
+  {
+   "name": "msstore-04-filled-form",
+   "required": true,
+   "desktop": "msstore-04-filled-form.json",
+   "may_scroll": {
+    "windows": [
+     "open-part2"
+    ]
+   }
+  },
+  {
+   "name": "store-07-print",
+   "required": true,
+   "desktop": "store-07-print.json",
+   "macos": "store-07-print-mac.json"
+  },
+  {
+   "name": "msstore-06-verify",
+   "required": true,
+   "desktop": "msstore-06-verify.json"
+  }
+ ]
+}

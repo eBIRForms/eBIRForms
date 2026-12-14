@@ -1,0 +1,6 @@
+# msstore retake: the mock account already owns the sample TIN, so choosing solo setup reaches Home
+# with that taxpayer present instead of opening the empty New taxpayer form. Open its taxpayer page.
+click setup-solo
+wait_until nav-home --timeout-ms 10000
+click home-tp-$tin_root
+wait_until tp-tabs-profile --timeout-ms 10000
