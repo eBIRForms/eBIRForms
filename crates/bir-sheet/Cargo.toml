@@ -14,6 +14,9 @@ thiserror.workspace = true
 krilla = "0.8.2"
 skrifa = "0.42"
 base64 = "0.22"
+kurbo = "=0.13.1"
+glifo = "=0.5.0"
+vello_common = "=0.4.0"
 vello_cpu = { version = "0.4.0", features = ["multithreading"] }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 sha2.workspace = true
@@ -30,6 +33,7 @@ bir-print = { path = "../bir-print", default-features = false }
 jsonschema = { version = "=0.26.1", default-features = false }
 lopdf = "0.34"
 bir-sheet-test-fixtures = { path = "../bir-sheet-test-fixtures" }
+pdf-extract = "=0.12.1"
 
 [features]
 default = []
