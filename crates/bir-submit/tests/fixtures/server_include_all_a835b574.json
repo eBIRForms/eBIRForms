@@ -266,6 +266,37 @@
         "answered_at": null
       },
       "shared": null
+    },
+    {
+      "id": "10101010-0000-4000-8000-000000000012",
+      "tin": "123-456-789-00003",
+      "tin_masked": "***-***-789-00003",
+      "registered_name": "SYNTHETIC NON-TEST BRANCH BLANK DETAILS",
+      "activated_at": 1767225600,
+      "permissions": [
+        "profile.view",
+        "filing.prepare",
+        "filing.submit"
+      ],
+      "status": "approved",
+      "can_send": true,
+      "next": "send",
+      "message": "Active. You can send returns for this TIN.",
+      "action": null,
+      "owned_elsewhere": false,
+      "access_request": null,
+      "shared": null,
+      "confirmation_email": "123456789@buwiz.com",
+      "copy": {
+        "state": "off"
+      },
+      "details": {
+        "registered_address": "Synthetic branch address",
+        "email": "",
+        "phone": ""
+      },
+      "details_version": 7,
+      "details_updated_at": 1767226200
     }
   ]
 }
