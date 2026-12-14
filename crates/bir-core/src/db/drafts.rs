@@ -1,6 +1,6 @@
 //! Form drafts repository — save, load, and list tax form drafts.
 
-use rusqlite::{OptionalExtension, Transaction, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
 use super::{Database, DbError, SettingsWriter, write_settings_in_transaction};
 use crate::forms::form_1601c::Form1601CDraft;
@@ -98,6 +98,83 @@ pub(super) fn filing_status_from_db(status: &str) -> FilingStatus {
         "Queued" => FilingStatus::Queued,
         _ => FilingStatus::Draft,
     }
+}
+
+fn email_profile_edit_key(key: &str) -> bool {
+    key.to_ascii_lowercase().contains("email")
+}
+
+fn clear_email_edits_in_object(object: &mut serde_json::Value) -> bool {
+    let Some(edits) = object
+        .get_mut("profile_edits")
+        .and_then(serde_json::Value::as_array_mut)
+    else {
+        return false;
+    };
+    let before = edits.len();
+    edits.retain(|key| key.as_str().is_none_or(|key| !email_profile_edit_key(key)));
+    edits.len() != before
+}
+
+/// Remove only email-box provenance from one draft's `profile_edits`, at the
+/// draft's top level or under its lifecycle object. Other typed profile boxes
+/// keep their provenance so the next profile follow cannot overwrite them.
+pub(crate) fn clear_email_profile_edit_provenance_in_data(data: &mut serde_json::Value) -> bool {
+    let mut changed = clear_email_edits_in_object(data);
+    if let Some(lifecycle) = data.get_mut("lifecycle") {
+        changed |= clear_email_edits_in_object(lifecycle);
+    }
+    changed
+}
+
+fn same_stored_tin(stored: &str, target: &str) -> bool {
+    let stored_digits: String = stored.chars().filter(char::is_ascii_digit).collect();
+    let target_digits: String = target.chars().filter(char::is_ascii_digit).collect();
+    stored_digits == target_digits
+        || super::profiles::canonical_legacy_filed_return_tin(&stored_digits)
+            == super::profiles::canonical_legacy_filed_return_tin(&target_digits)
+}
+
+/// Clear email-box provenance on editable drafts, either for one stored TIN
+/// key or for every draft when `tin` is `None`. Filed history is not rewritten.
+pub(crate) fn clear_email_profile_edit_provenance(
+    conn: &Connection,
+    tin: Option<&str>,
+) -> Result<usize, DbError> {
+    let rows: Vec<(i64, String, String, String)> = {
+        let mut stmt = conn.prepare("SELECT id, tin, status, data_json FROM form_drafts")?;
+        stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+            ))
+        })?
+        .collect::<std::result::Result<_, _>>()?
+    };
+    let mut changed = 0;
+    for (id, stored_tin, status, data_json) in rows {
+        if filing_status_from_db(&status) != FilingStatus::Draft {
+            continue;
+        }
+        if let Some(tin) = tin
+            && !same_stored_tin(&stored_tin, tin)
+        {
+            continue;
+        }
+        let Ok(mut data) = serde_json::from_str::<serde_json::Value>(&data_json) else {
+            continue;
+        };
+        if clear_email_profile_edit_provenance_in_data(&mut data) {
+            conn.execute(
+                "UPDATE form_drafts SET data_json = ?2 WHERE id = ?1",
+                params![id, serde_json::to_string(&data)?],
+            )?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
 }
 
 fn quarter_state_from_db(status: &str) -> QuarterState {

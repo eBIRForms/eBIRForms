@@ -379,8 +379,10 @@ fn write_server_owned_facts(
 /// Clear every account-lent confirmation address and copy state in this room.
 /// Sign-out and an owner change use this before the room handle drops: those
 /// facts belong to the account row that lent them, never to the taxpayer
-/// profile itself. The profile and the person's own email stay untouched.
-/// Returns how many stored profiles changed.
+/// profile itself. Editable drafts also lose only their email-box edit
+/// provenance, so a lent address typed under this account can re-resolve;
+/// every other typed profile box keeps its provenance. The profile and the
+/// person's own email stay untouched. Returns how many stored profiles changed.
 pub fn clear_lent_profile_facts(db: &Database) -> Result<usize, DbError> {
     let tx = db.conn.unchecked_transaction()?;
     let stored: Vec<(String, String)> = tx
@@ -405,6 +407,7 @@ pub fn clear_lent_profile_facts(db: &Database) -> Result<usize, DbError> {
             changed += 1;
         }
     }
+    crate::db::drafts::clear_email_profile_edit_provenance(&tx, None)?;
     tx.commit()?;
     Ok(changed)
 }
@@ -550,8 +553,10 @@ pub fn sync_account_profiles(
     // does not carry lost its lent Buwiz address and its copy state with the
     // row: the TIN was removed, revoked or contested away, or its share
     // ended. Clear both so nothing keeps sending to the address or showing a
-    // copy the account no longer holds; the profile itself and the person's
-    // own email stay exactly as they are. Keys are built exactly as the
+    // copy the account no longer holds, and retire only email-box provenance
+    // on that TIN's editable drafts so a typed lent address can re-resolve.
+    // The profile itself, the person's own email and every other typed box's
+    // provenance stay exactly as they are. Keys are built exactly as the
     // per-root loop builds them, so a carried legacy key the loop wrote is
     // never stripped here; only rows the seed accepts count as carried, so a
     // row the loop skips cannot keep stale facts either. A failed or cached
@@ -572,6 +577,7 @@ pub fn sync_account_profiles(
         if carried.contains(&format!("{root}{branch}")) {
             continue;
         }
+        crate::db::drafts::clear_email_profile_edit_provenance(&tx, Some(&tin))?;
         let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
             continue;
         };
@@ -632,6 +638,37 @@ mod tests {
         row
     }
 
+    fn insert_draft_with_profile_edits(db: &Database, tin: &str) {
+        let data = serde_json::json!({
+            "tin": tin,
+            "profile_edits": ["txtEmail", "frm1601c:txtRDOCode"]
+        });
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, status, data_json)
+                 VALUES (?1, '1601C', 2026, 3, 'Draft', ?2)",
+                params![tin, serde_json::to_string(&data).unwrap()],
+            )
+            .unwrap();
+    }
+
+    fn stored_profile_edits(db: &Database, tin: &str) -> Vec<String> {
+        let data_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE tin = ?1",
+                [tin],
+                |row| row.get(0),
+            )
+            .unwrap();
+        serde_json::from_str::<Value>(&data_json).unwrap()["profile_edits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|key| key.as_str().unwrap().to_owned())
+            .collect()
+    }
+
     #[test]
     fn the_rows_buwiz_address_is_written_and_cleared_with_the_read() {
         let db = Database::open_in_memory_for_tests().unwrap();
@@ -688,6 +725,8 @@ mod tests {
                 [],
             )
             .unwrap();
+        insert_draft_with_profile_edits(&db, "22345678900000");
+        insert_draft_with_profile_edits(&db, "12345678900000");
         let rows = vec![row_with_email(
             "123456789",
             "00000",
@@ -696,6 +735,15 @@ mod tests {
         )];
         let report = sync_account_profiles(&db, &rows).unwrap();
         assert_eq!(report.branches_server_facts_changed, 1);
+        assert_eq!(
+            stored_profile_edits(&db, "22345678900000"),
+            ["frm1601c:txtRDOCode"]
+        );
+        assert_eq!(
+            stored_profile_edits(&db, "12345678900000"),
+            ["txtEmail", "frm1601c:txtRDOCode"],
+            "a carried row keeps all of its typed-box provenance"
+        );
         let dropped = db.get_profile("22345678900000").unwrap().unwrap();
         assert_eq!(dropped.confirmation_email, None);
         assert_eq!(dropped.copy, None, "the copy state clears with the row");
@@ -727,8 +775,13 @@ mod tests {
                 [],
             )
             .unwrap();
+        insert_draft_with_profile_edits(&db, "12345678900000");
 
         assert_eq!(clear_lent_profile_facts(&db).unwrap(), 1);
+        assert_eq!(
+            stored_profile_edits(&db, "12345678900000"),
+            ["frm1601c:txtRDOCode"]
+        );
         let profile = db.get_profile("12345678900000").unwrap().unwrap();
         assert_eq!(profile.confirmation_email, None);
         assert_eq!(profile.copy, None);

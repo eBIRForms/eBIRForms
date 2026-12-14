@@ -937,8 +937,10 @@ fn ensure_nothing_queued(conn: &Connection, mv: &KeyMove, what: &str) -> Result<
 }
 
 /// Re-key every TIN-keyed row (not `profiles` / `taxpayers`). Editable
-/// Draft returns also get the `tin` inside their data rewritten; filed
-/// history (returns, submissions, receipts, snapshots) keeps its content.
+/// Draft returns also get the `tin` inside their data rewritten and lose only
+/// their email-box edit provenance, because a lent address belonged to the old
+/// row; every other typed profile box keeps its provenance. Filed history
+/// (returns, submissions, receipts, snapshots) keeps its content.
 fn move_keyed_rows(conn: &Connection, mv: &KeyMove) -> Result<()> {
     let drafts: Vec<(i64, String, String)> = {
         let mut stmt = conn.prepare(&format!(
@@ -961,8 +963,13 @@ fn move_keyed_rows(conn: &Connection, mv: &KeyMove) -> Result<()> {
             .get("tin")
             .and_then(Value::as_str)
             .and_then(|text| mv.moved_text(text));
+        let mut dirty = false;
         if let (Some(moved), Some(object)) = (moved, data.as_object_mut()) {
             object.insert("tin".into(), Value::from(moved));
+            dirty = true;
+        }
+        dirty |= super::drafts::clear_email_profile_edit_provenance_in_data(&mut data);
+        if dirty {
             conn.execute(
                 "UPDATE form_drafts SET data_json = ?2 WHERE id = ?1",
                 params![id, serde_json::to_string(&data)?],

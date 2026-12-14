@@ -6756,6 +6756,64 @@ mod tests {
         assert_eq!(queued_1601c_email(false), "office@example.com");
     }
 
+    /// Moving the TIN retires only the email box's edit provenance: a lent
+    /// address typed for the old root follows the moved row, while the other
+    /// typed profile boxes still keep theirs.
+    #[test]
+    fn moving_a_tin_clears_only_email_provenance_and_queue_uses_the_new_rows_address() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let moved_tin = "12345678900000";
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                2026,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    is_government_withholding_entity: Some(Some(false)),
+                    ..Default::default()
+                },
+            )
+            .map_err(db_error)?;
+            let profile = db.get_profile(TIN).unwrap().unwrap();
+            let mut draft = bir_core::forms::Form1601CDraft::new_from_profile(&profile, 2026, 3);
+            draft.any_taxes_withheld = false;
+            draft.email_address = "123456788@buwiz.com".into();
+            draft.profile_edits = vec!["txtEmail".into(), "frm1601c:txtRDOCode".into()];
+            db.save_1601c_draft(&draft).map_err(db_error)?;
+            db.move_taxpayer_tin("123456788", "123456789")
+                .map_err(db_error)?;
+            let mut moved_profile = db
+                .get_profile(moved_tin)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("moved profile missing"))?;
+            moved_profile.confirmation_email = Some("123456789@buwiz.com".into());
+            db.save_profile(moved_profile).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+
+        queue_form_draft(&args(vec![
+            s(moved_tin),
+            s("1601C"),
+            HostValue::Number(2026.0),
+            HostValue::Number(3.0),
+        ]))
+        .unwrap_or_else(|error| panic!("moved 1601C queues: {}", error.message()));
+        with_database(|db| {
+            let draft = db
+                .get_1601c_draft(moved_tin, 2026, 3)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("queued moved 1601C missing"))?;
+            assert_eq!(draft.email_address, "123456789@buwiz.com");
+            assert_eq!(draft.profile_edits, vec!["frm1601c:txtRDOCode".to_string()]);
+            Ok(())
+        })
+        .unwrap();
+    }
+
     /// 2307 is a certificate handed to the payee and never filed with the BIR:
     /// every filing entry point a form code can reach refuses it with the
     /// certificate's own reason, never the "not yet" wording of the other forms.
