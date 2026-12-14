@@ -89,7 +89,7 @@ pub fn values_to_json(values: &DetailsValues) -> Value {
     Value::Object(object)
 }
 
-fn get<'a>(values: &'a DetailsValues, field: &str) -> &'a Option<String> {
+pub(crate) fn get<'a>(values: &'a DetailsValues, field: &str) -> &'a Option<String> {
     match field {
         "taxpayer_type" => &values.taxpayer_type,
         "registered_address" => &values.registered_address,
@@ -295,28 +295,27 @@ pub fn validate_value(
     }
 }
 
-/// The last agreed value a refused field can safely carry in the payload.
-/// A cross-field refusal can make the last agreed value invalid in the new
-/// object too — the classic case is a birth date after the type became a
-/// corporation. Then the field is left out of the write; only the refused
-/// field drops, never the rest of the row.
+/// The last agreed value a refused field carries in the payload. The account
+/// already holds that value, so re-sending it never clears data merely because
+/// this build's static list or rule is older than the server's. The one
+/// exception is the cross-field birth-date rule: after the type stops being
+/// individual no birth date can be part of a valid write, so only that field
+/// is left out while the rest still save. Every other last-agreed value goes
+/// back exactly as the account already holds it.
 pub fn refusal_fallback(
     field: &str,
     merged: &DetailsValues,
     base: &DetailsValues,
 ) -> Option<String> {
     let fallback = get(base, field).clone()?;
-    let type_context = if field == "birth_date" {
-        merged.taxpayer_type.as_deref()
-    } else {
-        None
-    };
-    validate_value(field, &fallback, type_context).ok()?;
+    if field == "birth_date" && merged.taxpayer_type.as_deref() != Some("individual") {
+        return None;
+    }
     Some(fallback)
 }
 
 /// Split a merged object into what the account will take and what it refuses.
-/// A refused field keeps a valid last-agreed value in the payload when one
+/// A refused field keeps its last agreed account value in the payload when one
 /// exists, or is left out when it does not; the typed value stays on the
 /// device with the refusal shown. `(payload, refusals)`.
 pub fn split_refusals(
@@ -672,6 +671,39 @@ mod tests {
         let merged = values(Some("12345"), None, None);
         let (payload, _) = split_refusals(&merged, &base);
         assert_eq!(payload.zip_code, None);
+    }
+
+    #[test]
+    fn an_account_value_this_build_cannot_validate_is_resent_not_cleared() {
+        let mut base = values(Some("1600"), None, None);
+        base.rdo_code = Some("999".to_owned());
+        let mut merged = base.clone();
+        merged.registered_address = Some("2 New Street".to_owned());
+        let (payload, refusals) = split_refusals(&merged, &base);
+        assert_eq!(
+            payload.rdo_code.as_deref(),
+            Some("999"),
+            "the account's own value goes back unchanged instead of being cleared"
+        );
+        assert_eq!(
+            payload.registered_address.as_deref(),
+            Some("2 New Street"),
+            "the valid edit still saves"
+        );
+        assert_eq!(refusals.len(), 1);
+        assert_eq!(refusals[0].0, "rdo_code");
+    }
+
+    #[test]
+    fn an_invalid_account_birth_date_is_resent_while_the_type_stays_individual() {
+        let mut base = values(Some("1600"), None, None);
+        base.taxpayer_type = Some("individual".to_owned());
+        base.birth_date = Some("not-a-date".to_owned());
+        let merged = base.clone();
+        let (payload, refusals) = split_refusals(&merged, &base);
+        assert_eq!(payload.birth_date.as_deref(), Some("not-a-date"));
+        assert_eq!(refusals.len(), 1);
+        assert_eq!(refusals[0].0, "birth_date");
     }
 
     #[test]

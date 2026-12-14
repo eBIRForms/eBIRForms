@@ -944,6 +944,35 @@ pub(crate) fn inherited_profile_keys_on(conn: &Connection, tin: &str) -> Result<
         .collect())
 }
 
+/// The branch name the person explicitly keeps for this branch, when the
+/// branch settings carry one. `profiles.data_json.full_name` is not this:
+/// taxpayer-level saves copy the taxpayer's name into every row, so only the
+/// branch settings can say whether the branch itself was named.
+pub(crate) fn branch_settings_name_on(conn: &Connection, tin: &str) -> Result<Option<String>> {
+    Ok(load_branch_settings(conn, tin)?.name)
+}
+
+/// Write only the branch settings' display name, preserving inheritance and
+/// tax-year state. Details sync uses this after a merge has shown that the
+/// branch has no local rename to send, so the account row's current name is
+/// the baseline the next merge measures against.
+pub(crate) fn write_branch_settings_name_on(
+    conn: &Connection,
+    tin: &str,
+    name: Option<&str>,
+) -> Result<()> {
+    let mut settings = load_branch_settings(conn, tin)?;
+    if settings.name.as_deref() == name {
+        return Ok(());
+    }
+    settings.name = name.map(str::to_owned);
+    conn.execute(
+        "UPDATE profiles SET branch_json = ?2 WHERE tin = ?1",
+        params![tin, serde_json::to_string(&settings)?],
+    )?;
+    Ok(())
+}
+
 /// Remember `year` as one of the branch's tax years (idempotent).
 fn record_tax_year(conn: &Connection, tin: &str, year: u16) -> Result<()> {
     let mut settings = load_branch_settings(conn, tin)?;
@@ -2534,7 +2563,18 @@ impl Database {
 
         let mut settings = row.settings.clone();
         if let Some(name) = &update.name {
-            settings.name = Some(non_empty(name, "Branch name")?);
+            let name = non_empty(name, "Branch name")?;
+            let current = row
+                .settings
+                .name
+                .clone()
+                .unwrap_or_else(|| default_branch_name(&row.code()));
+            // Branch edit forms post the visible name with every save. Only a
+            // different one is a name the person changed; rewriting the same
+            // visible name must not manufacture a rename for the account.
+            if name != current {
+                settings.name = Some(name);
+            }
         }
         let mut writes = Vec::new();
         for (field, setting) in &update.fields {
@@ -3415,6 +3455,37 @@ mod tests {
             },
         );
         assert!(matches!(head_inherit, Err(TaxProfileError::Invalid(_))));
+    }
+
+    #[test]
+    fn an_unchanged_branch_name_does_not_become_an_explicit_rename() {
+        let db = db_with_taxpayer(TaxpayerType::Individual);
+        let branch = add_branch(&db, "00001", &[]);
+        db.connection()
+            .execute(
+                "UPDATE profiles SET branch_json = NULL WHERE tin = ?1",
+                [&branch],
+            )
+            .unwrap();
+        assert_eq!(
+            db.get_branch(&branch).unwrap().unwrap().name,
+            "Branch 00001"
+        );
+
+        db.update_branch(
+            &branch,
+            BranchUpdate {
+                name: Some("Branch 00001".into()),
+                fields: BTreeMap::new(),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(
+            branch_settings_name_on(db.connection(), &branch).unwrap(),
+            None,
+            "a branch form saving its unchanged visible name is not a rename"
+        );
     }
 
     #[test]

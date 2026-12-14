@@ -10,7 +10,7 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 
 use crate::account_details::{
-    DetailsValues, memory_read, memory_write, merge_three_way, normalize_text, outbox_upsert,
+    DetailsValues, get, memory_read, memory_write, merge_three_way, normalize_text, outbox_upsert,
     values_from_json,
 };
 use crate::db::{Database, DbError};
@@ -122,6 +122,64 @@ pub fn local_details_values(
         line_of_business,
         birth_date: birth_date.map(|date| date.to_string()),
     }))
+}
+
+fn head_office_tin(tin: &str) -> bool {
+    match tin.get(9..) {
+        None | Some("") => true,
+        Some(code) => crate::tax_profile::is_head_office_code(code),
+    }
+}
+
+/// The name this device may offer for the account row. The head office row
+/// carries the taxpayer's registered name; every other branch carries only a
+/// name explicitly kept for that branch. The copied `full_name` on a branch
+/// profile is not such a name: a taxpayer-level save writes it into every row.
+pub fn local_account_name(
+    conn: &rusqlite::Connection,
+    tin: &str,
+) -> Result<Option<String>, DbError> {
+    let head = head_office_tin(tin);
+    if head {
+        let name: Option<String> = conn
+            .query_row(
+                "SELECT json_extract(data_json, '$.full_name') FROM profiles WHERE tin = ?1",
+                [tin],
+                |row| row.get(0),
+            )
+            .optional()?
+            .flatten();
+        return Ok(name.and_then(|name| normalize_text(&name)));
+    }
+    conv(crate::db::taxpayers::branch_settings_name_on(conn, tin))
+        .map(|name| name.and_then(|name| normalize_text(&name)))
+}
+
+/// Inherited branch facts are a view of the head office, not this branch's
+/// answer. For merge and write comparison they stand at the account's last
+/// agreed value: otherwise a resolved head-office value would be uploaded as
+/// though the branch had overridden the account row with it.
+fn neutralize_inherited_values(
+    conn: &rusqlite::Connection,
+    tin: &str,
+    local: &mut DetailsValues,
+    base: &DetailsValues,
+) -> Result<(), DbError> {
+    let inherited = conv(crate::db::taxpayers::inherited_profile_keys_on(conn, tin))?;
+    for key in inherited {
+        if crate::account_details::DETAILS_VALUE_FIELDS.contains(&key.as_str()) {
+            let value = get(base, &key).clone();
+            match key.as_str() {
+                "registered_address" => local.registered_address = value,
+                "zip_code" => local.zip_code = value,
+                "rdo_code" => local.rdo_code = value,
+                "phone" => local.phone = value,
+                "email" => local.email = value,
+                _ => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Write the merged values back onto the device. Only what changed moves;
@@ -292,7 +350,10 @@ fn merge_one_row_effect(
     state: Option<&str>,
     type_birth_base: Option<(Option<String>, Option<String>)>,
 ) -> Result<(bool, bool), DbError> {
-    let memory = memory_read(conn, tin)?.unwrap_or_default();
+    let memory_row = memory_read(conn, tin)?;
+    let memory_existed = memory_row.is_some();
+    let memory = memory_row.unwrap_or_default();
+    let (base_name_before_merge, _) = memory_companions(conn, tin)?;
     let mut base = memory.base;
     if let Some((base_type, base_birth)) = type_birth_base {
         base.taxpayer_type = base_type;
@@ -304,6 +365,7 @@ fn merge_one_row_effect(
     if local.taxpayer_type.is_none() && type_unconfirmed(conn, tin) {
         local.taxpayer_type = base.taxpayer_type.clone();
     }
+    neutralize_inherited_values(conn, tin, &mut local, &base)?;
     let outcome = merge_three_way(&base, &local, server);
     let device_changed = apply_details_values(conn, tin, &outcome.values)?;
     // The base is the account's details as read — what the device and the
@@ -325,16 +387,57 @@ fn merge_one_row_effect(
     if !refusals.is_empty() {
         add_refusal_notice(conn, tin, &refusals)?;
     }
+    // Rename intent is measured against the name this device last agreed with
+    // the account before this merge, not the server name just written into the
+    // memory. That distinction keeps an account-side rename from looking like a
+    // local edit while still preserving a rename this device typed and queued.
+    let (_, current_row_state) = memory_companions(conn, tin)?;
+    let local_name = local_account_name(conn, tin)?;
+    let rename_pending = memory_existed
+        && current_row_state.as_deref() == Some("unverified")
+        && local_name
+            .as_deref()
+            .is_some_and(|local_name| base_name_before_merge.as_deref() != Some(local_name));
+    if !rename_pending
+        && !head_office_tin(tin)
+        && let Some(server_name) = registered_name
+        && (memory_existed || local_name.is_none())
+    {
+        // The branch's settings name is the baseline the next merge measures.
+        // Once this merge proves there is no local rename, move it to the
+        // account row's current name. A name already typed before the row's
+        // first merge is left alone so it can become the local rename on the
+        // next pass rather than being overwritten here.
+        conv(crate::db::taxpayers::write_branch_settings_name_on(
+            conn,
+            tin,
+            Some(server_name),
+        ))?;
+    }
     if write_needed {
         outbox_upsert(conn, tin, &outcome.values, version)?;
-    } else if !local_rename_pending(conn, tin)? {
+    } else if rename_pending {
+        // A rename-only write has no difference in the eight details values,
+        // but it still needs a row for the drain to carry `registered_name`.
+        // Keep the queued payload when it already matches the merge, moving only
+        // its base version forward; a conflict merge replaces it with the merged
+        // details. Either way the rename is never deleted merely because the
+        // details half converged.
+        let queued_matches = crate::account_details::outbox_list(conn)?
+            .into_iter()
+            .find(|(row_tin, _, _, _, _)| row_tin == tin)
+            .is_some_and(|(_, payload, _, _, _)| payload == outcome.values);
+        if queued_matches {
+            crate::account_details::outbox_rebase(conn, tin, version)?;
+        } else {
+            outbox_upsert(conn, tin, &outcome.values, version)?;
+        }
+    } else {
         // Nothing needs to go up: a row still queued for this TIN is stale —
-        // what it carried either just converged or can never be written. A
-        // rename-only row is the exception: its payload is in the companion,
-        // not the eight details values.
+        // what it carried either just converged or can never be written.
         crate::account_details::outbox_drop(conn, tin)?;
     }
-    Ok((write_needed, device_changed))
+    Ok((write_needed || rename_pending, device_changed))
 }
 
 /// [`merge_one_row`] with the root's agreed type and birth as the base for
@@ -576,19 +679,10 @@ pub fn local_rename_pending(conn: &rusqlite::Connection, tin: &str) -> Result<bo
     if row_state.as_deref() != Some("unverified") {
         return Ok(false);
     }
-    let local_name: Option<String> = conn
-        .query_row(
-            "SELECT json_extract(data_json, '$.full_name') FROM profiles WHERE tin = ?1",
-            [tin],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
-    let Some(local_name) = local_name else {
+    let Some(local_name) = local_account_name(conn, tin)? else {
         return Ok(false);
     };
-    let local_name = local_name.trim();
-    Ok(!local_name.is_empty() && base_name.as_deref() != Some(local_name))
+    Ok(base_name.as_deref() != Some(local_name.as_str()))
 }
 
 /// Queue one row's write after a local edit, when the account lists the TIN
@@ -609,6 +703,7 @@ pub fn enqueue_details_write(conn: &rusqlite::Connection, tin: &str) -> Result<b
     if local.taxpayer_type.is_none() && type_unconfirmed(conn, tin) {
         local.taxpayer_type = memory.base.taxpayer_type.clone();
     }
+    neutralize_inherited_values(conn, tin, &mut local, &memory.base)?;
     let rename_pending = local_rename_pending(conn, tin)?;
     if local == memory.base && !rename_pending {
         // A value typed and then changed back while its write still waited
@@ -781,6 +876,58 @@ mod tests {
         serde_json::from_str(&raw).unwrap()
     }
 
+    fn inheriting_branch_db() -> (crate::db::Database, &'static str) {
+        let db = open();
+        db.create_taxpayer(crate::tax_profile::NewTaxpayer {
+            tin_root: "123-456-789".into(),
+            name: "Acme".into(),
+            taxpayer_type: crate::profile::TaxpayerType::Individual,
+            birth_date: None,
+            head_office: crate::tax_profile::BranchFacts {
+                rdo_code: "039".into(),
+                registered_address: "1 Rizal St, Quezon City".into(),
+                zip_code: "1100".into(),
+                phone: "09171234567".into(),
+                email: "head@example.com".into(),
+            },
+        })
+        .unwrap();
+        db.create_branch(
+            "123456789",
+            crate::tax_profile::NewBranch {
+                branch_code: "00001".into(),
+                name: "Acme North Store".into(),
+                fields: std::collections::BTreeMap::new(),
+            },
+        )
+        .unwrap();
+        (db, "12345678900001")
+    }
+
+    fn head_details() -> serde_json::Value {
+        json!({
+            "taxpayer_type": "individual",
+            "registered_address": "1 Rizal St, Quezon City",
+            "zip_code": "1100",
+            "rdo_code": "039",
+            "phone": "09171234567",
+            "email": "head@example.com",
+            "line_of_business": "Services",
+            "birth_date": "1990-01-02",
+        })
+    }
+
+    fn head_and_branch_rows(
+        branch_name: &str,
+        branch_details: serde_json::Value,
+        version: u64,
+    ) -> Vec<AccountTin> {
+        vec![
+            row_with_details("123456789", "00000", "Acme", head_details(), version),
+            row_with_details("123456789", "00001", branch_name, branch_details, version),
+        ]
+    }
+
     #[test]
     fn applying_account_values_preserves_inherited_branch_keys() {
         let db = open();
@@ -895,6 +1042,157 @@ mod tests {
             outbox_list(db.connection()).unwrap().is_empty(),
             "a second in-step sync must not write"
         );
+    }
+
+    /// A branch inheriting a head-office value never uploads that value as its
+    /// own answer on the next sync. This is the second-device failure shape:
+    /// the account row itself carries a different value, while inheritance is
+    /// only a local view.
+    #[test]
+    fn inherited_values_never_enter_the_outbox_on_the_second_sync() {
+        let (db, branch) = inheriting_branch_db();
+        let mut branch_details = head_details();
+        branch_details["email"] = json!("branch@account.test");
+        let rows = head_and_branch_rows("Acme North Store", branch_details, 3);
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(outbox_list(db.connection()).unwrap().is_empty());
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "the inherited head-office email must not become a queued branch edit"
+        );
+        let memory = memory_read(db.connection(), branch).unwrap().unwrap();
+        assert_eq!(memory.base.email.as_deref(), Some("branch@account.test"));
+
+        db.update_branch(
+            branch,
+            crate::tax_profile::BranchUpdate {
+                name: None,
+                fields: std::collections::BTreeMap::from([(
+                    crate::tax_profile::BranchField::ZipCode,
+                    crate::tax_profile::FieldSetting::Override("2222".into()),
+                )]),
+            },
+        )
+        .unwrap();
+        assert!(enqueue_details_write(db.connection(), branch).unwrap());
+        let queued = outbox_list(db.connection()).unwrap();
+        let row = queued
+            .iter()
+            .find(|(tin, _, _, _, _)| tin == branch)
+            .expect("the owned ZIP edit queues");
+        assert_eq!(row.1.zip_code.as_deref(), Some("2222"));
+        assert_eq!(
+            row.1.email.as_deref(),
+            Some("branch@account.test"),
+            "the inherited head-office email stays out of the write as a branch value"
+        );
+    }
+
+    /// A taxpayer-level save copies the taxpayer's name into every profile for
+    /// legacy readers. That copy is not a branch rename: the account row keeps
+    /// the explicit branch settings name, so no `registered_name` is pending.
+    #[test]
+    fn a_taxpayer_type_save_does_not_turn_a_copied_name_into_a_branch_rename() {
+        let (db, branch) = inheriting_branch_db();
+        let rows = head_and_branch_rows("Acme North Store", head_details(), 3);
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        db.update_taxpayer(
+            "123456789",
+            crate::tax_profile::TaxpayerUpdate {
+                name: Some("Acme".into()),
+                taxpayer_type: Some(crate::profile::TaxpayerType::Corporation),
+                birth_date: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            profile_facts(&db, branch)["full_name"].as_str(),
+            Some("Acme"),
+            "the legacy-facing copy is still written"
+        );
+        assert_eq!(
+            local_account_name(db.connection(), branch)
+                .unwrap()
+                .as_deref(),
+            Some("Acme North Store"),
+            "the branch's own settings name is the only account rename source"
+        );
+        assert!(!local_rename_pending(db.connection(), branch).unwrap());
+    }
+
+    /// An account-side rename is adopted as the new baseline instead of being
+    /// reverted: because the settings name matched the last agreed account
+    /// name before the merge, it was not a local edit.
+    #[test]
+    fn an_account_side_branch_rename_does_not_become_a_local_rename() {
+        let (db, branch) = inheriting_branch_db();
+        let first = head_and_branch_rows("Acme North Store", head_details(), 3);
+        crate::account_profile_sync::sync_account_profiles(&db, &first).unwrap();
+        assert!(outbox_list(db.connection()).unwrap().is_empty());
+
+        let renamed = head_and_branch_rows("Account Renamed Store", head_details(), 4);
+        crate::account_profile_sync::sync_account_profiles(&db, &renamed).unwrap();
+        assert_eq!(
+            crate::db::taxpayers::branch_settings_name_on(db.connection(), branch)
+                .unwrap()
+                .as_deref(),
+            Some("Account Renamed Store")
+        );
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "the account-side rename must not be written back"
+        );
+        crate::account_profile_sync::sync_account_profiles(&db, &renamed).unwrap();
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "the adopted baseline must stay stable on the next sync"
+        );
+    }
+
+    /// The conflict half of a rename-only write: another device has moved the
+    /// ZIP to version 2, while this device renamed at version 1. Merging the
+    /// details must rebase and keep the rename row rather than delete it.
+    #[test]
+    fn a_version_conflict_rebases_and_keeps_a_rename_only_write() {
+        let (db, branch) = inheriting_branch_db();
+        db.update_branch(
+            branch,
+            crate::tax_profile::BranchUpdate {
+                name: Some("Original".into()),
+                fields: std::collections::BTreeMap::new(),
+            },
+        )
+        .unwrap();
+        let first = head_and_branch_rows("Original", head_details(), 1);
+        crate::account_profile_sync::sync_account_profiles(&db, &first).unwrap();
+        db.update_branch(
+            branch,
+            crate::tax_profile::BranchUpdate {
+                name: Some("Acme North Store".into()),
+                fields: std::collections::BTreeMap::new(),
+            },
+        )
+        .unwrap();
+        assert!(enqueue_details_write(db.connection(), branch).unwrap());
+        assert!(local_rename_pending(db.connection(), branch).unwrap());
+
+        let mut conflict_details = head_details();
+        conflict_details["zip_code"] = json!("2222");
+        let second = head_and_branch_rows("Original", conflict_details, 2);
+        crate::account_profile_sync::sync_account_profiles(&db, &second).unwrap();
+
+        assert!(
+            local_rename_pending(db.connection(), branch).unwrap(),
+            "the rename survives the conflict merge"
+        );
+        let queued = outbox_list(db.connection()).unwrap();
+        let row = queued
+            .iter()
+            .find(|(tin, _, _, _, _)| tin == branch)
+            .expect("the rename-only write is still queued");
+        assert_eq!(row.2, 2, "the write is rebased onto the server's version");
+        assert_eq!(row.1.zip_code.as_deref(), Some("2222"));
     }
 
     /// First contact: the account's row carries no details yet, the device

@@ -1540,12 +1540,12 @@ fn drain_step_read(
                 .map_err(|error| HostError::new(error.to_string()))?;
             continue;
         };
-        let name = match db.connection().query_row(
+        match db.connection().query_row(
             "SELECT json_extract(data_json, '$.full_name') FROM profiles WHERE tin = ?1",
             [&tin],
             |row| row.get::<_, Option<String>>(0),
         ) {
-            Ok(name) => name.unwrap_or_default(),
+            Ok(_) => {}
             Err(rusqlite::Error::QueryReturnedNoRows) => {
                 // The profile itself is gone (deleted on this device): its write
                 // is gone with it; the TIN and its details stay on the account.
@@ -1561,7 +1561,16 @@ fn drain_step_read(
                 continue;
             }
         };
-        let local_name = name;
+        let local_name = match bir_core::account_details_sync::local_account_name(
+            db.connection(),
+            &tin,
+        ) {
+            Ok(name) => name.unwrap_or_default(),
+            Err(error) => {
+                tracing::warn!(error = %error, "Details drain skipped an unreadable branch name");
+                continue;
+            }
+        };
         let (payload_values, refusals) = ad::split_refusals(&values, &memory.base);
         let mut payload = ad::values_to_json(&payload_values);
         let (base_name, row_state) =
@@ -1767,8 +1776,10 @@ async fn drain_details_outbox(
             }
             Err(DetailsError::BadField(field, reason)) => {
                 // Rule drift: the client validator passed what the server
-                // refuses. Carry a valid last-agreed value when one exists,
-                // otherwise drop only that field, mark it, and write again.
+                // refuses. Carry the account's last agreed value when one
+                // exists — never clear it merely because this build cannot
+                // validate it — otherwise drop only that field, mark it, and
+                // write again.
                 bad_field_retries += 1;
                 if bad_field_retries > 2 {
                     return;
@@ -6997,6 +7008,87 @@ mod tests {
         });
     }
 
+    /// D2 moves the ZIP to version 2 while D1's rename-only write is still at
+    /// version 1. The conflict merge must keep and rebase the rename instead
+    /// of deleting its row because the details half converged.
+    #[test]
+    fn a_conflicted_rename_only_write_is_rebased_and_retried() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        let branch = "12345678800001";
+        ok(
+            create_branch,
+            vec![
+                json!(ROOT),
+                json!({"branch_code": "00001", "name": "SYNTHETIC TAXPAYER", "fields": {"zip_code": "1700"}}),
+            ],
+        );
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00001",
+                TinState::Unverified,
+            );
+            mock.seed_details("12345678800001", &[("zip_code", "1700")]);
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+
+            // Another device saves ZIP v2 before this device's v1 rename reaches
+            // the account, making the first PUT conflict deterministically.
+            mock.seed_details("12345678800001", &[("zip_code", "2222")]);
+            ok(
+                update_branch,
+                vec![json!(branch), json!({"name": "User Renamed Branch"})],
+            );
+            let mut puts = mock.details_puts();
+            for _ in 0..120 {
+                if puts >= 2 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(
+                puts >= 2,
+                "the conflicted rename must be rebased and retried (puts {puts})"
+            );
+            let mut drained = false;
+            for _ in 0..100 {
+                with_database(|db| {
+                    drained = bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty();
+                    Ok(())
+                })
+                .unwrap();
+                if drained {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            assert!(drained, "the rebased rename reaches the account");
+            let rows = mock.tins_of("filer@example.test");
+            let row = rows
+                .iter()
+                .find(|(_, tin, _, _)| tin == "123-456-788-00001")
+                .expect("the branch row is on the account");
+            assert_eq!(row.2, "User Renamed Branch");
+            with_database(|db| {
+                let memory = bir_core::account_details::memory_read(db.connection(), branch)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    memory.base.zip_code.as_deref(),
+                    Some("2222"),
+                    "the retry keeps the other device's newer ZIP"
+                );
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
     /// The type and the birth date are the taxpayer's: the drain's conflict
     /// merge measures them against the root's agreed memory (head office
     /// first), never the branch row's own stale details, or a branch could
@@ -7111,6 +7203,100 @@ mod tests {
         assert_eq!(step.sent_registered_name, None);
         assert_eq!(step.payload_values.zip_code.as_deref(), Some("1111"));
         assert_eq!(ad::outbox_list(conn).unwrap().len(), 1);
+    }
+
+    /// A taxpayer-level save copies its name into every branch's `full_name`
+    /// for legacy readers. That copy is not a branch rename: the drain uses the
+    /// explicit branch settings name, so a type-only taxpayer save cannot
+    /// overwrite the account row's branch name.
+    #[test]
+    fn a_copied_taxpayer_name_is_not_sent_as_a_branch_rename() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let tin = "12345678800001";
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json, branch_json) VALUES (?1, ?2, ?3)",
+            rusqlite::params![
+                tin,
+                r#"{"full_name":"Acme","zip_code":"1111"}"#,
+                r#"{"name":"Acme North Store"}"#
+            ],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        bir_core::account_details_sync::write_memory_full(
+            conn,
+            tin,
+            "row-1",
+            1,
+            &values,
+            Some("Acme North Store"),
+            Some("unverified"),
+        )
+        .unwrap();
+        ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+
+        let step = drain_step_read(&db, &std::collections::BTreeSet::new())
+            .unwrap()
+            .expect("the queued branch details write drains");
+        assert_eq!(step.sent_registered_name, None);
+        assert!(
+            !step
+                .payload
+                .as_object()
+                .unwrap()
+                .contains_key("registered_name")
+        );
+    }
+
+    /// The explicit branch settings name is still the rename source when it
+    /// differs from the account's agreed name.
+    #[test]
+    fn an_explicit_branch_rename_is_sent_with_the_details_write() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let tin = "12345678800001";
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json, branch_json) VALUES (?1, ?2, ?3)",
+            rusqlite::params![
+                tin,
+                r#"{"full_name":"Acme","zip_code":"1111"}"#,
+                r#"{"name":"User Renamed Branch"}"#
+            ],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        bir_core::account_details_sync::write_memory_full(
+            conn,
+            tin,
+            "row-1",
+            1,
+            &values,
+            Some("Acme North Store"),
+            Some("unverified"),
+        )
+        .unwrap();
+        ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+
+        let step = drain_step_read(&db, &std::collections::BTreeSet::new())
+            .unwrap()
+            .expect("the queued branch rename drains");
+        assert_eq!(
+            step.sent_registered_name.as_deref(),
+            Some("User Renamed Branch")
+        );
+        assert_eq!(
+            step.payload.get("registered_name").and_then(Value::as_str),
+            Some("User Renamed Branch")
+        );
     }
 
     /// A SQLite error is not proof that the profile is gone. The bad row is
