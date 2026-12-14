@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 import { bir } from "../../bir";
-import { createVerifyDraft, handoffPaperKinds, requiredPaperKinds, type PaperKind } from "./verification";
+import { createVerifyDraft, handoffPaperKinds, paperAddHint, requiredPaperKinds, type PaperKind } from "./verification";
 
 const paper = (kind: PaperKind) => ({
   kind,
@@ -8,6 +8,11 @@ const paper = (kind: PaperKind) => ({
   contentType: "image/jpeg",
   size: 1200,
   dataBase64: "AAAA",
+});
+
+test("the empty paper tile says click with a pointer and tap on touch", () => {
+  expect(paperAddHint(false)).toBe("Click to add");
+  expect(paperAddHint(true)).toBe("Tap to add");
 });
 
 test("the verification kind decides the required papers", () => {
