@@ -11,6 +11,7 @@ pub mod certification_observation;
 pub mod continuation;
 pub mod frozen_html;
 pub mod html_output;
+pub mod pdf_output;
 pub mod pdf_util;
 #[cfg(test)]
 mod print_bounds_proof;

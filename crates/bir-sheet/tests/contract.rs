@@ -1355,3 +1355,38 @@ fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     .validate(&run_value)
     .expect("filled text run matches schema");
 }
+
+#[test]
+fn malformed_paint_colours_are_rejected_at_validation() {
+    for (field, value) in [
+        ("caption", "black"),
+        ("caption", "#12"),
+        ("caption", "#12345g"),
+        ("caption", "#11223344"),
+        ("rect", "rgb(0,0,0)"),
+        ("input", "transparent"),
+    ] {
+        let mut sheet = tiny_sheet();
+        match field {
+            "caption" => sheet.papers[0].pages[0].captions[0].colour = value.to_owned(),
+            "rect" => {
+                let RuleData::Rect(rule) = &mut sheet.papers[0].pages[0].rules[0] else {
+                    panic!("first rule is a rect")
+                };
+                rule.fill = value.to_owned();
+            }
+            "input" => sheet.papers[0].pages[0].cells[0].inputs[0].style.colour = value.to_owned(),
+            _ => unreachable!(),
+        }
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("hexadecimal"),
+            "{field} value {value:?} should be rejected: {error}"
+        );
+    }
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].colour = "#123".to_owned();
+    SheetData::from_json(&sheet.to_json().expect("serialize shorthand colour"))
+        .expect("#RGB shorthand is valid hexadecimal CSS");
+}

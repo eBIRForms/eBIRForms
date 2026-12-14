@@ -21,6 +21,8 @@ mod json_validate;
 mod metrics;
 mod model;
 mod ops;
+pub mod pdf;
+pub mod raster;
 pub mod validate;
 
 #[cfg(test)]
