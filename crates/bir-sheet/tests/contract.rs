@@ -794,6 +794,10 @@ fn money_peso_date_and_xbox_join_targets_are_validated() {
             "html_id": html_id,
             "op": {"type": "key", "source": "tiny:zip"}
         }]);
+        value["writer_cells"]["not_joined"] = serde_json::json!([{
+            "writer_keys": ["tiny:zip"],
+            "reason": "derived source inventory"
+        }]);
         let result = SheetData::from_json(&value.to_string());
         assert_eq!(result.is_ok(), valid, "derived target {html_id}");
     }
@@ -817,6 +821,56 @@ fn money_peso_date_and_xbox_join_targets_are_validated() {
         let error = SheetData::from_json(&value.to_string()).expect_err("missing join target");
         assert!(matches!(error, SheetDataError::Validation(_)), "{list}");
     }
+
+    for (op, reason) in [
+        (
+            serde_json::json!({"type": "key", "source": ""}),
+            "empty source",
+        ),
+        (
+            serde_json::json!({"type": "concat", "sources": ["tiny:zip"]}),
+            "one-source concat",
+        ),
+        (
+            serde_json::json!({"type": "key", "source": "tiny:other"}),
+            "direct source differs from the derived key",
+        ),
+    ] {
+        let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+        value["writer_cells"]["derived_joins"] = serde_json::json!([{
+            "writer_key": "tiny:zip",
+            "html_id": "p1c0",
+            "op": op
+        }]);
+        value["writer_cells"]["not_joined"] = serde_json::json!([{
+            "writer_keys": ["tiny:zip", "tiny:other"],
+            "reason": "derived source inventory"
+        }]);
+        let error = SheetData::from_json(&value.to_string())
+            .expect_err("invalid derived op shape is rejected on load");
+        assert!(matches!(error, SheetDataError::Validation(_)), "{reason}");
+    }
+
+    let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+    value["writer_cells"]["derived_joins"] = serde_json::json!([
+        {
+            "writer_key": "tiny:zip",
+            "html_id": "p1c0",
+            "op": {"type": "key", "source": "tiny:zip"}
+        },
+        {
+            "writer_key": "tiny:zip-2",
+            "html_id": "p1c0",
+            "op": {"type": "key", "source": "tiny:zip-2"}
+        }
+    ]);
+    value["writer_cells"]["not_joined"] = serde_json::json!([{
+        "writer_keys": ["tiny:zip", "tiny:zip-2"],
+        "reason": "derived source inventory"
+    }]);
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("duplicate derived target cell is rejected on load");
+    assert!(matches!(error, SheetDataError::Validation(_)));
 
     let mut value = serde_json::to_value(&sheet).expect("join sheet value");
     value["writer_cells"]["money_joins"][0]["writer_key"] = Value::from("tiny:name");

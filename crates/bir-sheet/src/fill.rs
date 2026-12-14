@@ -1307,6 +1307,17 @@ impl<'a> FillPass<'a> {
         Some(((work.cell.x, work.cell.y, work.cell.w, work.cell.h), input))
     }
 
+    /// The HTML writer's generated overflow input is always plain `.fi`: it
+    /// does not inherit the `.fh*` size class's letter-spacing. The base
+    /// class's size/face still come from the slot input this rectangle replaces.
+    fn generated_plain_input(input: Option<&InputData>) -> Option<InputData> {
+        input.map(|input| {
+            let mut input = input.clone();
+            input.style.letter_spacing = 0.0;
+            input
+        })
+    }
+
     fn amountless_text_rect(
         &mut self,
         cell_id: &str,
@@ -1316,17 +1327,18 @@ impl<'a> FillPass<'a> {
         input: Option<&InputData>,
     ) {
         let (x, y, w, h) = rect;
+        let input = Self::generated_plain_input(input);
         self.add_generated_run(
             cell_id,
             None,
             None,
             text,
-            (x + 1.0, y + 0.75, (w - 2.0).max(1.0), (h - 1.5).max(1.0)),
-            input,
+            (x + 2.0, y + 0.75, (w - 3.0).max(1.0), (h - 1.5).max(1.0)),
+            input.as_ref(),
             html_font_size(size),
             TextAlign::Left,
             if text.contains('\n') {
-                size * 1.04
+                multiline_input_pitch(size)
             } else {
                 0.0
             },
@@ -1448,31 +1460,21 @@ impl<'a> FillPass<'a> {
         }
         if chars.len() > ordered.len() {
             let identifier = is_identifier_cell(key, caption);
+            let generated_input = Self::generated_plain_input(ordered[0].input.as_ref());
+            let measure = self.plain_measure(generated_input.as_ref());
             let size = if identifier || is_amount_comb_value(print) {
-                let measure = self.plain_measure(ordered[0].input.as_ref());
                 measure.fit((cell.w - 4.0).max(1.0), print, PLAIN_MAX_PT)
             } else {
-                fit_line(
-                    &self.plain_measure(ordered[0].input.as_ref()),
-                    cell.w,
-                    print,
-                    self.print_floor(),
-                )
+                fit_line(&measure, cell.w, print, self.print_floor())
             };
             let fitted = if identifier || is_amount_comb_value(print) {
                 (print.to_string(), size, false)
             } else {
-                self.overflow_text_fit(cell.w, cell.h, print, size, ordered[0].input.as_ref())
+                self.overflow_text_fit(cell.w, cell.h, print, size, generated_input.as_ref())
             };
             let rect = (cell.x, cell.y, cell.w, cell.h);
             self.record_overflow_text(key, cell_id, print, &fitted.0, fitted.1, fitted.2, caption);
-            self.amountless_text_rect(
-                cell_id,
-                &fitted.0,
-                fitted.1,
-                rect,
-                ordered[0].input.as_ref(),
-            );
+            self.amountless_text_rect(cell_id, &fitted.0, fitted.1, rect, generated_input.as_ref());
             if amount_comb && let Some(work) = self.work(cell_id) {
                 work.converted_amount = true;
                 work.rect_value = print.to_string();
@@ -1558,7 +1560,8 @@ impl<'a> FillPass<'a> {
             return;
         };
         let cell = work.cell.clone();
-        let input = first_slot.and_then(|slot| slot.input.clone());
+        let input =
+            Self::generated_plain_input(first_slot.and_then(|slot| slot.input.clone()).as_ref());
         let measure = self.plain_measure(input.as_ref());
         let size = measure.fit((cell.w - 4.0).max(1.0), text, PLAIN_MAX_PT);
         if size + FIT_EPSILON_PT < PLAIN_MAX_PT {
@@ -1580,7 +1583,7 @@ impl<'a> FillPass<'a> {
             (
                 cell.x + 1.0,
                 cell.y + 0.75,
-                (cell.w - 2.0).max(1.0),
+                (cell.w - 3.0).max(1.0),
                 (cell.h - 1.5).max(1.0),
             ),
             input.as_ref(),
@@ -1668,7 +1671,7 @@ impl<'a> FillPass<'a> {
         let boxes = cell.inputs.len();
         if !fits_one_per_box(print, boxes) {
             let identifier = is_identifier_cell(key, caption);
-            let input = cell.inputs.first().cloned();
+            let input = Self::generated_plain_input(cell.inputs.first());
             let measure = self.plain_measure(input.as_ref());
             let size = if identifier || is_amount_comb_value(print) {
                 measure.fit((cell.w - 4.0).max(1.0), print, PLAIN_MAX_PT)
@@ -1731,7 +1734,10 @@ impl<'a> FillPass<'a> {
             id: format!("{cell_id}-i"),
             name: cell_id.to_string(),
             max_length: None,
-            inset: [0.96, 1.92, 0.96, 2.0],
+            // The writer's promoted amount input sits at inset right 1.92 pt
+            // and then keeps 2 pt of right value padding. Sheet geometry
+            // encodes that padding in the input inset.
+            inset: [0.96, 3.92, 0.96, 2.0],
             style,
         })
     }
@@ -1810,7 +1816,7 @@ impl<'a> FillPass<'a> {
                 (
                     cell.x + 1.0,
                     cell.y + 0.75,
-                    (cell_width - peso_right - 1.0).max(1.0),
+                    (cell_width - peso_right - 2.0).max(1.0),
                     (cell.h - 1.5).max(1.0),
                 ),
                 Some(&input),
@@ -1824,9 +1830,9 @@ impl<'a> FillPass<'a> {
                 Some(1),
                 &cents_text,
                 (
-                    cell.x + cents_left,
+                    cell.x + cents_left + 1.0,
                     cell.y + 0.75,
-                    (cell_width - cents_left - 1.0).max(1.0),
+                    (cell_width - cents_left - 2.0).max(1.0),
                     (cell.h - 1.5).max(1.0),
                 ),
                 Some(&input),
@@ -1912,7 +1918,7 @@ impl<'a> FillPass<'a> {
                 fit.text.as_str(),
                 fit.font_size_pt,
                 if fit.two_lines {
-                    fit.font_size_pt * 1.04
+                    multiline_input_pitch(fit.font_size_pt)
                 } else {
                     input.style.line_height
                 },
@@ -2214,7 +2220,12 @@ impl<'a> FillPass<'a> {
                 let Some(rect) = union else {
                     continue;
                 };
-                let input = peso_ordered.first().and_then(|slot| slot.input.clone());
+                let input = Self::generated_plain_input(
+                    peso_ordered
+                        .first()
+                        .and_then(|slot| slot.input.clone())
+                        .as_ref(),
+                );
                 let measure = self.plain_measure(input.as_ref());
                 let size = measure.fit((rect.2 - 4.0).max(1.0), &rect_text, PLAIN_MAX_PT);
                 if size + FIT_EPSILON_PT < PLAIN_MAX_PT {
@@ -2236,7 +2247,7 @@ impl<'a> FillPass<'a> {
                     (
                         rect.0 + 1.0,
                         rect.1 + 0.75,
-                        (rect.2 - 2.0).max(1.0),
+                        (rect.2 - 3.0).max(1.0),
                         (rect.3 - 1.5).max(1.0),
                     ),
                     input.as_ref(),
@@ -2682,12 +2693,14 @@ impl<'a> FillPass<'a> {
             let Some(rect) = rect else {
                 continue;
             };
-            let input = work
-                .cell
-                .comb_slots
-                .iter()
-                .find_map(|slot| slot.input.clone())
-                .or_else(|| self.promoted_input(cell_id));
+            let input = Self::generated_plain_input(
+                work.cell
+                    .comb_slots
+                    .iter()
+                    .find_map(|slot| slot.input.clone())
+                    .or_else(|| self.promoted_input(cell_id))
+                    .as_ref(),
+            );
             self.add_generated_run(
                 cell_id,
                 None,
@@ -2696,7 +2709,7 @@ impl<'a> FillPass<'a> {
                 (
                     rect.0 + 1.0,
                     rect.1 + 0.75,
-                    (rect.2 - 2.0).max(1.0),
+                    (rect.2 - 3.0).max(1.0),
                     (rect.3 - 1.5).max(1.0),
                 ),
                 input.as_ref(),
@@ -4124,6 +4137,14 @@ pub(crate) fn html_font_size(size: f64) -> f64 {
     (size * 100.0).round() / 100.0
 }
 
+/// The effective pitch of a browser-rendered multiline form-control value.
+/// Print HTML writes `line-height: 1.04`, but measured browser output uses a
+/// pitch indistinguishable from the font's em size at these small print sizes.
+/// The fitting budget stays conservative; painting uses the effective pitch.
+pub(crate) fn multiline_input_pitch(size: f64) -> f64 {
+    size
+}
+
 fn negative_sign(style: NegativeStyle, body: &str) -> String {
     match style {
         NegativeStyle::Minus => format!("-{body}"),
@@ -4226,6 +4247,7 @@ impl<'a> FillPass<'a> {
                 continue;
             };
             let (stem, line) = caption_line(caption);
+            let generated_input = Self::generated_plain_input(Some(input));
             items.entry(stem).or_default().insert(
                 line,
                 LineCell {
@@ -4233,7 +4255,10 @@ impl<'a> FillPass<'a> {
                     key: join.writer_key.clone(),
                     slots: comb.slots as usize,
                     width: work.cell.w,
-                    measure: self.measure(input),
+                    measure: generated_input
+                        .as_ref()
+                        .map(|input| self.measure(input))
+                        .unwrap_or_else(|| self.measure(input)),
                     caption: caption.to_string(),
                 },
             );
