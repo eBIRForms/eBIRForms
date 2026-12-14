@@ -32,6 +32,17 @@ def write_text_pdf(path, text):
     document.close()
 
 
+def write_spaced_text_pdf(path, text, pitch=8):
+    document = fitz.open()
+    page = document.new_page(width=595, height=842)
+    x = 50
+    for char in text:
+        page.insert_text((x, 100), char, fontsize=10)
+        x += pitch
+    document.save(path)
+    document.close()
+
+
 class CompareValuesTest(unittest.TestCase):
     def test_omitted_short_value_inside_a_longer_one_is_missing(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -178,6 +189,56 @@ class CompareValuesTest(unittest.TestCase):
 
     def test_direct_alphanumeric_match_rejects_a_trailing_percent(self):
         self.assert_wrong_printed_form_is_missing("ABC", "ABC%")
+
+    def test_direct_numeric_match_rejects_grouping_after_one_digit(self):
+        self.assert_wrong_printed_form_is_missing("1", "1,000")
+
+    def test_direct_numeric_match_rejects_grouping_after_three_digits(self):
+        self.assert_wrong_printed_form_is_missing("100", "100,000")
+
+    def test_direct_numeric_match_rejects_short_grouping_digits(self):
+        self.assert_wrong_printed_form_is_missing("100", "100,00")
+
+    def test_direct_numeric_match_rejects_a_nonzero_decimal_suffix(self):
+        self.assert_wrong_printed_form_is_missing("100", "100.99")
+
+    def test_direct_numeric_comb_match_rejects_a_leading_grouped_digit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_spaced_text_pdf(oracle, "100")
+            write_spaced_text_pdf(native, "1,100")
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["100"], oracle, native, 1)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "missing")
+        self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
+
+    def test_every_multiline_occurrence_line_checks_punctuation_context(self):
+        def write_lines(path, suffix):
+            document = fitz.open()
+            page = document.new_page(width=595, height=842)
+            page.insert_text((50, 100), "ABC", fontsize=10)
+            page.insert_text((50, 112), "DEF" + suffix, fontsize=10)
+            document.save(path)
+            document.close()
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_lines(oracle, "")
+            write_lines(native, "%")
+
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["ABC\nDEF"], oracle, native, 1)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "missing")
+        self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
 
     def test_decimal_point_ends_an_integer_amount_token(self):
         with tempfile.TemporaryDirectory() as temporary:

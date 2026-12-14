@@ -230,8 +230,6 @@ def direct_trailing_context(segment, end, numeric_needle):
     if significant_trailing and all(char in ".," for char in significant_trailing):
         if not numeric_needle:
             return ""
-        if after_index < len(segment["chars"]) and segment["chars"][after_index]["c"].isdigit():
-            return ""
     return significant_trailing
 
 
@@ -246,10 +244,7 @@ def direct_match_context(segment, start, length, needle):
     leading = significant_punctuation(contiguous_punctuation_before(segment, start), "leading")
     numeric_needle = numericish(needle)
     if leading and all(char in ".," for char in leading):
-        before_index = start - len(leading) - 1
-        if not numeric_needle:
-            leading = ""
-        elif before_index >= 0 and segment["chars"][before_index]["c"].isdigit():
+        if not numeric_needle or set(leading) == {"."}:
             leading = ""
     suffix = ""
     if end < len(segment["chars"]) and segment["chars"][end]["c"].isalnum():
@@ -744,13 +739,23 @@ def occurrence_contains(container, containee):
     return False
 
 
+def direct_contexts_match(left, right):
+    left_lines = occurrence_lines(left)
+    right_lines = occurrence_lines(right)
+    if len(left_lines) != len(right_lines):
+        return False
+    return all(
+        left_line.get("direct_context", ("", "", ""))
+        == right_line.get("direct_context", ("", "", ""))
+        for left_line, right_line in zip(left_lines, right_lines)
+    )
+
+
 def greedy_position_matches(oracle, native):
     candidates = []
     for oracle_index, left in enumerate(oracle):
         for native_index, right in enumerate(native):
-            if left.get("direct_context", ("", "", "")) != right.get(
-                "direct_context", ("", "", "")
-            ):
+            if not direct_contexts_match(left, right):
                 continue
             pair = pair_metrics(left, right)
             candidates.append(
