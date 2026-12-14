@@ -20,7 +20,7 @@ VERSION := if os_family() == "windows" {
 }
 PYTHON := if os_family() == "windows" { "python" } else { "python3" }
 ISCC := "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe"
-BUILD_NUMBER := env_var_or_default("BUILD_NUMBER", "26")
+BUILD_NUMBER := env_var_or_default("BUILD_NUMBER", "34")
 
 # Default task: format, lint, and type check
 default: check
