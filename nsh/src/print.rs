@@ -1892,6 +1892,19 @@ fn native_pages_for(input: &PrintState) -> Result<Vec<bir_sheet::PageOps>, Strin
         .map_err(|error| format!("The committed sheet did not lay out: {error}"))
 }
 
+/// The form revision encoded as the print slug's last component (`2551q-2018` -> `2018`).
+/// `PrintState::revision` is transport ordering, not the form revision evidence key.
+fn form_revision_for_slug(slug: &str) -> Result<&str, String> {
+    slug.rsplit_once('-')
+        .map(|(_, revision)| revision)
+        .filter(|revision| {
+            !revision.is_empty()
+                && revision.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                && revision.bytes().any(|byte| byte.is_ascii_digit())
+        })
+        .ok_or_else(|| format!("The print slug {slug} does not carry a form revision."))
+}
+
 /// The native PDF bytes of already laid-out committed-sheet pages.
 fn native_pdf_pages_for(
     input: &PrintState,
@@ -1913,7 +1926,7 @@ fn native_pdf_pages_for(
     }
     let expectation = PdfExpectation {
         form_code: form.to_owned(),
-        revision: input.revision().to_string(),
+        revision: form_revision_for_slug(input.slug())?.to_owned(),
         envelope_hash: input.envelope_hash().to_owned(),
         expected_page_count: pages.len(),
         width_points: width,
@@ -4358,13 +4371,13 @@ impl Print {
         #[cfg(target_os = "android")]
         {
             let generation = crate::print_android::generation();
-            let (html, _, _, form) =
+            let (input, _, _, form) =
                 snapshot(&key).ok_or("The print preview is no longer available.")?;
             let request =
                 preview_request(&key).ok_or("The print preview is no longer available.")?;
             let pdf_form = form.clone();
             let (pdf, width, height, page_count) =
-                blocking(move || native_pdf_for(&pdf_form, &html))
+                blocking(move || native_pdf_for(&input, &pdf_form))
                     .await
                     .map_err(|error| error.to_string())??;
             // PrintManager.print's job name is this string. It must be the
@@ -4842,6 +4855,47 @@ mod print_state_tests {
         assert!(document.pages[0].width > 0.0);
         assert!(document.pages[0].height > 0.0);
         assert!(!document.pages[0].ops.is_empty());
+    }
+
+    fn resolved_pdf_object<'a>(
+        document: &'a lopdf::Document,
+        object: &'a lopdf::Object,
+    ) -> Option<&'a lopdf::Object> {
+        match object {
+            lopdf::Object::Reference(id) => document.get_object(*id).ok(),
+            object => Some(object),
+        }
+    }
+
+    fn pdf_info_string(document: &lopdf::Document, key: &[u8]) -> Option<String> {
+        let info = document.trailer.get(b"Info").ok()?;
+        let info = resolved_pdf_object(document, info)?.as_dict().ok()?;
+        let value = info.get(key).ok()?;
+        Some(
+            resolved_pdf_object(document, value)?
+                .as_string()
+                .ok()?
+                .into_owned(),
+        )
+    }
+
+    #[test]
+    fn native_pdf_marks_the_form_revision_and_input_envelope() {
+        assert_eq!(
+            form_revision_for_slug("1702rt-2018c").expect("revision"),
+            "2018c"
+        );
+        let input = print_state(7, &[]);
+        let (pdf, _, _, _) = native_pdf_for(&input, "2551Q").expect("native PDF");
+        let document = lopdf::Document::load_mem(&pdf).expect("native PDF parses");
+        assert_eq!(
+            pdf_info_string(&document, b"BirFormRevision").as_deref(),
+            Some("2018")
+        );
+        assert_eq!(
+            pdf_info_string(&document, b"BirEnvelopeSha256").as_deref(),
+            Some(input.envelope_hash())
+        );
     }
 
     #[test]
