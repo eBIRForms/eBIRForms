@@ -130,6 +130,8 @@ try {
         # The payload is staged under its compatibility name, so the generated relative icon path moves with it.
         $iss = $iss.Replace($source, 'Source: "{#StageDir}\*"').Replace('{app}', '{app}\eBIRForms-app')
         $iss = $iss.Replace("$appName\nsh\icon.ico", '{#StageDir}\nsh\icon.ico')
+        . (Join-Path $repo 'packaging/windows/InnoInstaller.ps1')
+        $iss = Add-LegacyShortcutInstallDeletes $iss
         $iss += "`n[UninstallDelete]`nType: filesandordirs; Name: `"{app}\eBIRForms-app`"`n"
         Set-Content -LiteralPath $auditIss -Value $iss -Encoding utf8
         & python (Join-Path $PSScriptRoot 'audit_installer_sources.py') --installer $auditIss --stage-dir $stage

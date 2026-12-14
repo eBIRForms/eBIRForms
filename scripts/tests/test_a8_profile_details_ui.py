@@ -28,13 +28,13 @@ class A8ProfileDetailsUiTest(unittest.TestCase):
         self.assertIn("const key = tin();", sync_line)
         self.assertIn('const key = tin() ?? "";', sync_line)
 
-    def test_agent_wrapper_metadata_names_the_fixture_feature_it_builds(self):
+    def test_agent_wrapper_metadata_names_the_fixture_features_it_builds(self):
         for name in ("cargo-with-agent.sh", "cargo-with-agent.cmd"):
             source = (REPO / "nsh/agent" / name).read_text(encoding="utf-8")
             header = "\n".join(source.splitlines()[:6])
-            self.assertIn("agent-test-fixtures", header, name)
+            self.assertIn("`agent` feature", header, name)
             self.assertIn("guarded e2e agent host", header, name)
-            self.assertIn("app_nsh_app_ebirforms/agent-test-fixtures", source, name)
+            self.assertIn("app_nsh_app_ebirforms/agent,app_nsh_app_ebirforms/test-support", source, name)
 
 
 if __name__ == "__main__":

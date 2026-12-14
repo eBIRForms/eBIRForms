@@ -1,6 +1,6 @@
 @echo off
 rem Windows counterpart of cargo-with-agent.sh: stands in for `cargo` while nsh builds the guarded e2e agent host,
-rem so it carries the app's `agent-test-fixtures` feature (which enables `agent` and the recipes' test-only invokes).
+rem so it carries the app's `agent` feature and `test-support` feature (agent control and the recipes' test-only invokes).
 rem Only a `cargo build` in the generated workspace (nsh\.nsh\rust) is changed;
 rem every other command passes through. Used by `just nsh-run-agent` on Windows; nothing else sets %CARGO%.
 rem NSH_AGENT_PATCH_ONLY=1 only mirrors the generated workspace's NSH patch, for CI's cargo-tree proof.
@@ -37,7 +37,7 @@ echo cargo-with-agent: "%manifest%" has no [patch.crates-io] NSH table to mirror
 exit /b 1
 :build
 if /I "%NSH_AGENT_PATCH_ONLY%"=="1" exit /b 0
-"%real%" %* --features app_nsh_app_ebirforms/agent-test-fixtures
+"%real%" %* --features app_nsh_app_ebirforms/agent,app_nsh_app_ebirforms/test-support
 exit /b %errorlevel%
 :pass
 "%real%" %*

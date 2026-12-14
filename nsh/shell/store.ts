@@ -48,13 +48,13 @@ export const DETAILS_WRITE_FUNCTIONS: ReadonlySet<string> = new Set([
 export const DETAILS_KEYS = /^details:/;
 
 /** What the worker changes behind the app's back: the returns lists, their deadlines and yearly form rows, the jobs, the drafts count, the as-needed forms. */
-export const WORKER_KEYS = /^(returns:|deadlines|forms:|jobs$|saved_returns$|as_needed:)/;
+export const WORKER_KEYS = /^(returns:|deadlines|forms:|jobs$|saved_returns$|as_needed:|account_confirmations$)/;
 /**
  * What the plain 30 s events poll drops: WORKER_KEYS less the drafts count and the as-needed forms. The drafts count (SAVED_RETURNS_KEY) is
  * kept past this poll on purpose, so a visit to Home finds it held and draws at once (Home reads it again in the background after it is
  * up). The Queued watch and the queue actions use the wider WORKER_KEYS: a return that leaves the queue changes both.
  */
-export const POLL_KEYS = /^(returns:|deadlines|forms:|jobs$)/;
+export const POLL_KEYS = /^(returns:|deadlines|forms:|jobs$|account_confirmations$)/;
 
 type Bir = typeof bir;
 type BirName = keyof Bir;
@@ -466,6 +466,10 @@ export const store = {
   },
   returns(which: "filed" | "saved" | "all") {
     return read(`returns:${which}`, () => bir.list_returns(which), []).filter((r) => store.canSee(r.tin_root));
+  },
+  /** BIR confirmations from the account server that matched nothing here, newest first. */
+  accountConfirmations() {
+    return read("account_confirmations", () => bir.list_account_confirmations(), []);
   },
   /** The saved (Draft) returns, for Home's Drafts count: outside the 30 s poll's returns sweep; Home forgets it on each visit. */
   savedReturns() {

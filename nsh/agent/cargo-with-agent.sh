@@ -1,6 +1,6 @@
 #!/bin/sh
 # Stands in for `cargo` while nsh builds the guarded e2e agent host, so it carries the app's
-# `agent-test-fixtures` feature (which enables `agent` and the recipes' test-only invokes).
+# `agent` feature and `test-support` feature (agent control and the recipes' test-only invokes).
 #
 # The generated workspace (nsh/.nsh/rust) lists this crate with no features and nsh's CLI has no flag for one, but it runs the
 # program named by $CARGO, and cargo takes `--features <dependency>/<feature>` for a dependency of the host it builds. Only a
@@ -37,7 +37,7 @@ if [ "$1" = "build" ]; then
                 if [ "${NSH_AGENT_PATCH_ONLY:-}" = 1 ]; then
                     exit 0
                 fi
-                exec "$real" build "$@" --features app_nsh_app_ebirforms/agent-test-fixtures
+                exec "$real" build "$@" --features app_nsh_app_ebirforms/agent,app_nsh_app_ebirforms/test-support
                 ;;
         esac
     done

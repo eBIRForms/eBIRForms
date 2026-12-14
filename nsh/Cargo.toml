@@ -139,9 +139,8 @@ mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # Agent remote control, as the old app (`bir --features agent`): the shared gpui-agent session over a loopback listener,
 # and the plug's window control plane on every native platform. Compiled in only here; the listener still needs GPUI_AGENT=1 (see src/agent.rs).
 agent = ["bir-app-api/agent", "dep:gpui-agent", "dep:nsh-gpui-agent-macos", "dep:nsh-gpui-agent-linux", "dep:nsh-gpui-agent-windows", "dep:nsh-gpui-agent", "dep:nsh-gpui-agent-android"]
-# The guarded e2e runner's build: agent control plus the destructive cross-device fixture.
-# Ordinary agent builds use `agent` alone and do not carry that fixture.
-agent-test-fixtures = ["agent", "bir-app-api/agent-test-fixtures"]
+# The generated agent/e2e host alone enables fixture actions. Never on in a build that ships.
+test-support = ["bir-app-api/test-support", "bir-core/test-support"]
 
 # The module uses the published upstream crates so the generated workspace can patch them to this checkout. Give
 # direct cargo builds the same one-kit rule here; otherwise Linux links a second nsh-core through nsh-global-menu.
