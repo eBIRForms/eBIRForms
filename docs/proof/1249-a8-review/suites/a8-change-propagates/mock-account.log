@@ -24,9 +24,9 @@ note: to see what the problems were, use the option `--future-incompat-report`, 
 [mock-account] GET /api/tax-profiles
 [mock-account] GET /api/access-requests
 [mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles/24ad5961-8c7c-41ee-82cf-954daa8bc9ac
 [mock-account] GET /me
-[mock-account] GET /api/tax-profiles/8366aa0c-4819-4d67-91ff-4c0cc8ced47d
-[mock-account] PUT /api/tax-profiles/8366aa0c-4819-4d67-91ff-4c0cc8ced47d/details
+[mock-account] PUT /api/tax-profiles/24ad5961-8c7c-41ee-82cf-954daa8bc9ac/details
 [mock-account] GET /me
 [mock-account] POST /api/auth/logout
 [mock-account] POST /auth/email/start
@@ -38,6 +38,6 @@ note: to see what the problems were, use the option `--future-incompat-report`, 
 [mock-account] GET /api/tax-profiles
 [mock-account] GET /api/access-requests
 [mock-account] GET /api/access-requests
-[mock-account] GET /api/tax-profiles/8366aa0c-4819-4d67-91ff-4c0cc8ced47d
+[mock-account] GET /api/tax-profiles/24ad5961-8c7c-41ee-82cf-954daa8bc9ac
 
 error: process didn't exit successfully: `target\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)

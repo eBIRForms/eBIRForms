@@ -9,72 +9,72 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 496
+      "elapsed_ms": 539
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 85
+      "elapsed_ms": 83
     },
     {
       "id": "s3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 453
+      "elapsed_ms": 459
     },
     {
       "id": "s4",
       "ok": true,
-      "elapsed_ms": 42
+      "elapsed_ms": 43
     },
     {
       "id": "s5",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 556
+      "elapsed_ms": 444
     },
     {
       "id": "s6",
       "ok": true,
-      "elapsed_ms": 65
+      "elapsed_ms": 73
     },
     {
       "id": "s7",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 658
+      "elapsed_ms": 604
     },
     {
       "id": "s8",
       "ok": true,
-      "elapsed_ms": 62
+      "elapsed_ms": 60
     },
     {
       "id": "s9",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 748
+      "elapsed_ms": 636
     },
     {
       "id": "s10",
       "ok": true,
-      "elapsed_ms": 10
+      "elapsed_ms": 21
     },
     {
       "id": "s11",
       "ok": true,
-      "elapsed_ms": 137,
+      "elapsed_ms": 361,
       "screenshot": {
-        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-114607\\07-sign-out\\011-s11.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-142132\\07-sign-out\\011-s11.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-114607\\07-sign-out\\011-s11.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-142132\\07-sign-out\\011-s11.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 3318
+  "elapsed_ms": 3329
 }
