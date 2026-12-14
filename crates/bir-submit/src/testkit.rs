@@ -68,6 +68,13 @@ impl Answer {
         self.headers.push((name, value.into()));
         self
     }
+
+    /// Answer with no Content-Length, exercising a client's streaming cap.
+    pub fn without_content_length(mut self) -> Self {
+        self.headers
+            .push(("x-testkit-no-content-length", "1".into()));
+        self
+    }
 }
 
 /// A loopback server answering each request with `answer`.
@@ -142,15 +149,32 @@ pub(crate) fn serve(
                 let _ = stream.flush();
                 continue;
             }
+            let content_type = reply
+                .headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("content-type"))
+                .map(|(_, value)| value.clone())
+                .unwrap_or_else(|| "application/json".to_owned());
+            let no_content_length = reply
+                .headers
+                .iter()
+                .any(|(name, _)| name.eq_ignore_ascii_case("x-testkit-no-content-length"));
             let mut head = format!(
-                "HTTP/1.1 {} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n",
-                reply.status,
-                reply.body.len()
+                "HTTP/1.1 {} X\r\ncontent-type: {content_type}\r\nconnection: close\r\n",
+                reply.status
             );
-            for (name, value) in reply.headers {
+            if !no_content_length {
+                head.push_str(&format!("content-length: {}\r\n", reply.body.len()));
+            }
+            for (name, value) in reply.headers.into_iter().filter(|(name, _)| {
+                !name.eq_ignore_ascii_case("content-type")
+                    && !name.eq_ignore_ascii_case("x-testkit-no-content-length")
+            }) {
                 head.push_str(&format!("{name}: {value}\r\n"));
             }
-            let _ = write!(stream, "{head}\r\n{}", reply.body);
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(b"\r\n");
+            let _ = stream.write_all(reply.body.as_bytes());
         }
     });
     (format!("http://{addr}"), seen)

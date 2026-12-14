@@ -22,7 +22,7 @@ for (const look of LOOKS) {
     await app.wait(400);
     await shoot(app, "desktop-" + look.name + "-update-banner");
 
-    await app.press("id:run:eBIRForms > About eBIRForms");
+    await app.press("id:run:Buwiz Forms > About Buwiz Forms");
     await app.waitFor("id:about");
     await app.wait(400);
     await shoot(app, "desktop-" + look.name + "-about");
@@ -36,7 +36,7 @@ for (const look of LOOKS) {
   test("the warning before a quit while returns are sending, and Settings > Keyboard, " + look.name, async () => {
     const app = await open(ENTRY, { width: 1440, height: 900, platform: "macos", colorScheme: look.colorScheme, ...asking({ quit: "fake", sending: 2 }) });
     await app.waitFor("id:sidebar");
-    await app.press("id:tray:Quit eBIRForms");
+    await app.press("id:tray:Quit Buwiz Forms");
     await app.waitFor("id:sending-ask");
     await app.wait(400);
     await shoot(app, "desktop-" + look.name + "-sending");
@@ -44,7 +44,7 @@ for (const look of LOOKS) {
     await app.waitFor("id:sending-ask", { state: "gone" });
     expect(app.texts()).toContain("quits=0");
 
-    await app.press("id:run:eBIRForms > Settings…");
+    await app.press("id:run:Buwiz Forms > Settings…");
     await app.waitFor("id:settings-nav-keyboard");
     await app.press("id:settings-nav-keyboard");
     await app.waitFor("id:settings-keys");
@@ -84,7 +84,7 @@ test("the close button hides the window, and Show brings it back where it was", 
   await app.window("main").pressClose();
   await app.waitUntil(() => app.window("main").state()?.visible === false, { timeout: 10_000 });
 
-  await app.host.send("run", { id: "tray:Show eBIRForms" });
+  await app.host.send("run", { id: "tray:Show Buwiz Forms" });
   await app.waitUntil(() => app.window("main").state()?.visible === true, { timeout: 10_000 });
   const after = app.window("main").state();
   // Same place, same size: hiding is not closing. (A headless window comes back at the default viewport, so only a real window is held to it.)

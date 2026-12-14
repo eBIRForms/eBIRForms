@@ -8,7 +8,7 @@ import type { SchemaItem } from "./contract";
 import { controlGroups, dateRanges, onePeriods, splitOptionKey } from "./schema";
 import { focusPreviewTarget, resolvePreviewCell, storedPreviewKey } from "../print/focusBridge";
 import { Print } from "../print/native";
-import { FormSession, bindError, type FormTarget } from "./session";
+import { FormSession, bindError, sentStatusLine, type FormTarget } from "./session";
 
 // The first form call of a process builds every form's schema; a test's JS call has 2 s on the headless runner, a file's load 10 s.
 warmForms();
@@ -22,6 +22,32 @@ async function opened(target: FormTarget = Q1): Promise<FormSession> {
   await s.idle();
   return s;
 }
+
+
+test("the immutable header names a confirmation from the Buwiz account and warns when its BIR time is missing", () => {
+  const confirmation = {
+    id: "conf-1", tin: "12345678800000", file_name: null, form_type: null, period: null, bir_received_at: null, received_at: 1,
+    stored_at: 1, size_bytes: 1, sent_through_share: false, match_state: "matched" as const, receipt_id: 1, raw_fetched: false,
+  };
+  const sentAt = "2026-10-09T13:04:00Z";
+  const confirmedAt = "2026-10-09T13:10:00Z";
+  const line = sentStatusLine(sentAt, false, false, false, confirmedAt, confirmation);
+  expect(line).toContain("Confirmed by the BIR through your Buwiz account. Nothing here can be changed.");
+  expect(line).not.toContain("confirmed Oct");
+  expect(sentStatusLine(sentAt, false, false, false, null, { ...confirmation, match_state: "missing_time" })).toContain(
+    "The BIR's filing time could not be read from this confirmation.",
+  );
+  expect(sentStatusLine(sentAt, false, false, false, confirmedAt, null)).toContain("confirmed Oct");
+  const missingTimeLink = sentStatusLine(sentAt, false, false, false, confirmedAt, {
+    ...confirmation,
+    match_state: "missing_time",
+  });
+  expect(missingTimeLink).toContain("confirmed Oct");
+  expect(missingTimeLink).not.toContain("through your Buwiz account");
+  expect(sentStatusLine(sentAt, false, false, true, null, null)).toContain(
+    "The BIR's confirmation for this return goes to the TIN owner's Buwiz account.",
+  );
+});
 
 test("a 2551Q opens: its schema, the profile's locked boxes, a fresh Draft not saved yet", async () => {
   const s = await opened();

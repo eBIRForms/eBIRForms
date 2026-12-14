@@ -34,7 +34,7 @@ function pageTitle(): string {
   if (view === "form") return `Form ${(app.route().params.target as FormTarget | undefined)?.formCode ?? ""}`;
   const section = settingsSection();
   if (section) return sectionTitle(section);
-  return view === "home" ? "eBIRForms" : ROUTES[view].label;
+  return view === "home" ? "Buwiz Forms" : ROUTES[view].label;
 }
 
 /** Back from the header: one step of history; a Settings section opened by name has none behind it and goes to the list. */

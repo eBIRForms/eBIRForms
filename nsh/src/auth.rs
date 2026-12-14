@@ -66,7 +66,7 @@ mod tests {
     #[test]
     fn a_test_environment_answers_false_without_asking_the_os() {
         let mut asked = false;
-        assert!(!answer(true, "reset the eBIRForms admin PIN", |_| {
+        assert!(!answer(true, "reset the Buwiz Forms admin PIN", |_| {
             asked = true;
             true
         }));

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    One-shot Windows dev environment setup for E-BIRForms (buwiz-forms).
+    One-shot Windows dev environment setup for Buwiz Forms (buwiz-forms).
 
 .DESCRIPTION
     Idempotent -  safe to re-run; installed pieces are skipped. Installs:

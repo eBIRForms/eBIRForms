@@ -458,6 +458,19 @@ jobs:
             exit 1
           fi
 
+      # The app ships its agent without the test fixture actions. The shipping feature set
+      # (`agent` and `mas_build`, never `test-support`) must not enable bir-core's test-only feature.
+      - name: The app does not enable test fixtures
+        if: env.LEAD_SHARD == 'true'
+        working-directory: buwiz-forms
+        run: |
+          tree=$(cargo tree --manifest-path nsh/Cargo.toml --features agent,mas_build --target all -e features,no-dev -i bir-core)
+          if grep -q 'test-support' <<<"$tree"; then
+            echo "$tree" | grep -B2 -A2 'test-support'
+            echo "::error::the app enables bir-core's test-support feature"
+            exit 1
+          fi
+
       # The app as an Android phone runs it. Nothing else here compiles the Android target, and the relay client
       # brings C and assembly (ring) that need the NDK's compiler. The runner image carries the NDK
       # (ANDROID_NDK_LATEST_HOME); API level 24 is the oldest the toolchain names.

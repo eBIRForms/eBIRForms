@@ -26,7 +26,7 @@ export function loadMigrationNoteShown(): void {
 /** The note's sentence, in plain words, shared by Home and Settings › Account. */
 export function migrationNoteSentence(detail: string): string {
   const suffix = detail.length > 0 ? ` (${detail})` : "";
-  return `Tax profiles from an earlier version of eBIRForms could not be moved${suffix}. They are still on this device, unchanged. Write to support@buwiz.com.`;
+  return `Tax profiles from an earlier version of Buwiz Forms could not be moved${suffix}. They are still on this device, unchanged. Write to support@buwiz.com.`;
 }
 
 /** Home's once-per-account note: shows while the failure stands and Home has not shown it for this room. */

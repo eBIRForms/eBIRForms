@@ -328,6 +328,18 @@ jobs:
           exit 1
         fi
 
+    # The agent ships, its fixture actions do not. A shipping feature set (`agent`, without the
+    # test-only feature) must never pull bir-core's `test-support` into the dependency tree.
+    - name: A shipping agent build has no test fixtures
+      shell: bash
+      run: |
+        tree=$(cargo tree --locked -p bir-app-api --features agent -e features,no-dev -i bir-core)
+        if grep -q 'test-support' <<<"$tree"; then
+          echo "$tree" | grep -B2 -A2 'test-support'
+          echo "::error::a shipping agent build enables bir-core's test-support feature"
+          exit 1
+        fi
+
     # One command per line: this job's default shell is pwsh on windows-latest,
     # and bash `\` continuations are a parse error there.
     - name: Frozen HTML inventory and TIN name stamps
@@ -563,6 +575,18 @@ jobs:
         if grep -q 'direct-bir' <<<"$tree"; then
           echo "$tree" | grep -B2 -A2 'direct-bir'
           echo "::error::the app enables bir-core's direct-bir feature"
+          exit 1
+        fi
+
+    # The NSH feature map must not put the test fixtures in a shipping agent build
+    # (`test-support` itself is for the generated e2e host alone).
+    - name: The app does not enable test fixtures
+      working-directory: buwiz-forms
+      run: |
+        tree=$(cargo tree --manifest-path nsh/Cargo.toml --features agent,mas_build --target all -e features,no-dev -i bir-core)
+        if grep -q 'test-support' <<<"$tree"; then
+          echo "$tree" | grep -B2 -A2 'test-support'
+          echo "::error::the app enables bir-core's test-support feature"
           exit 1
         fi
 

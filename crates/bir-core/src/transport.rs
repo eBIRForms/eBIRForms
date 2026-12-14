@@ -110,8 +110,18 @@ pub enum TransportError {
 pub struct StoreReport {
     /// The Buwiz relay's signed receipt (a compact JWS), when the send went through it.
     pub relay_receipt: Option<String>,
+    /// The `jti` inside that verified receipt, kept plaintext for the account
+    /// confirmation feed's exact match.
+    pub relay_ticket_jti: Option<String>,
     /// The relay's receipt says nothing reached the BIR: the server ran in its `dry_run` or `lab` mode.
     pub simulated: bool,
+    /// The send was made through a live file grant, so the BIR's confirmation
+    /// mail belongs to the TIN owner's account feed, never this account's.
+    /// Recorded from the TIN-list row in use at send time.
+    pub confirmation_owner_only: bool,
+    /// The send was feed-path but no TIN-list row could be read at send time;
+    /// the first later list read resolves `confirmation_owner_only`.
+    pub confirmation_owner_unknown: bool,
 }
 
 impl TransportError {
@@ -617,10 +627,10 @@ pub const fn direct_filing_built_in() -> bool {
 
 /// What a build without `direct-bir` says where it would have filed with the BIR.
 pub const SENDING_UNAVAILABLE: &str =
-    "This version of eBIRForms cannot send returns to the BIR yet.";
+    "This version of Buwiz Forms cannot send returns to the BIR yet.";
 
 /// What a refused Queue says while [`sending_unavailable`] holds.
-pub const QUEUE_UNAVAILABLE: &str = "This version of eBIRForms cannot send returns to the BIR yet. The return was not queued and stays a draft.";
+pub const QUEUE_UNAVAILABLE: &str = "This version of Buwiz Forms cannot send returns to the BIR yet. The return was not queued and stays a draft.";
 
 /// Where a send goes, in the order [`resolve_sftp_endpoint`] decides it. Reads
 /// settings only: no network, no keychain.

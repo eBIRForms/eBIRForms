@@ -3143,16 +3143,19 @@ fn keep_stored_trigger_flag(
     Ok(())
 }
 
-/// `submitted_dry_run` and `submitted_via_relay` are the submission worker's (bir-core
-/// `background_cron`, at the moment it marks a return Submitted): a save
-/// never stores a client's. Whatever this save writes did not come from
-/// the worker's send (a stored return that left Draft cannot be saved over).
+/// `submitted_dry_run`, `submitted_via_relay` and `confirmation_owner_only`
+/// are the submission worker's (bir-core `background_cron`, at the moment it
+/// marks a return Submitted): a save never stores a client's. Whatever this
+/// save writes did not come from the worker's send (a stored return that left
+/// Draft cannot be saved over).
 pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
     let Some(object) = data.as_object_mut() else {
         return;
     };
     object.remove("submitted_dry_run");
     object.remove("submitted_via_relay");
+    object.remove("confirmation_owner_only");
+    object.remove("confirmation_owner_unknown");
     // The shapes that keep their lifecycle in a `lifecycle` object.
     if let Some(lifecycle) = object
         .get_mut("lifecycle")
@@ -3160,6 +3163,8 @@ pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
     {
         lifecycle.remove("submitted_dry_run");
         lifecycle.remove("submitted_via_relay");
+        lifecycle.remove("confirmation_owner_only");
+        lifecycle.remove("confirmation_owner_unknown");
     }
 }
 
@@ -3436,7 +3441,7 @@ fn cancel_queued(arguments: &gpui_shell::HostArguments) -> HostResult {
 const NOT_WAITING_FOR_AN_ANSWER: &str =
     "This return is not waiting for your answer about the BIR's email.";
 /// The sentence while this process's worker is sending the return.
-const SENDING_NOW: &str = "eBIRForms is sending this return now. Wait until it finishes.";
+const SENDING_NOW: &str = "Buwiz Forms is sending this return now. Wait until it finishes.";
 /// The sentence when the stored return moved on while the person answered.
 const CHANGED_WHILE_ANSWERING: &str =
     "This return changed while you answered. Open it again to see where it is.";
@@ -4081,7 +4086,7 @@ pub(crate) fn preview_unique_name() -> String {
 
 /// Makes `dir` (and any folder above it that is missing) readable by this user only (0700 where modes exist). A folder that
 /// is there already must be a real folder of this user (not a link someone left at the predictable name); it is made 0700 too.
-fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -4108,7 +4113,7 @@ fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
 
 /// Writes `bytes` to a NEW file at `path` that only this user can read (0600 where modes exist): `create_new`, so a
 /// name someone else made first — or a link left at it — is an error, never a file written through.
-fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -4120,9 +4125,11 @@ fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Resul
     options.open(path)?.write_all(bytes)
 }
 
-/// `{ path, preview_key }`. The file is transient: the host reads it synchronously and this
-/// function removes anything still left when the host returns. The privacy-safe key lets the
-/// form page recognize the preview window it just opened without putting taxpayer identity in it.
+/// `{ preview_key }`. The source file is transient: the host reads it
+/// synchronously and this function removes anything still left when the host
+/// returns, so no path is returned to name a file already gone. The
+/// privacy-safe key lets the form page recognize the preview window it just
+/// opened without putting taxpayer identity in it.
 pub(crate) fn open_print_preview(
     slug: &str,
     form_code: &str,
@@ -4161,10 +4168,7 @@ pub(crate) fn open_print_preview(
     {
         tracing::warn!(path = %path.display(), %error, "print preview source not removed");
     }
-    Ok(HostObject::new()
-        .field("path", path.display().to_string())
-        .field("preview_key", preview_key)
-        .into())
+    Ok(HostObject::new().field("preview_key", preview_key).into())
 }
 
 /// Launch the platform's default HTML viewer on `path` — detached, so the
@@ -5841,6 +5845,7 @@ pub fn module() -> HostModule {
         .function("agent_take", |_| agent_take())
         .function("pull_device_filings", |_| pull_device_filings())
         .function("shell_set_chrome", shell_set_chrome);
+    let module = crate::account_confirmations_module::register(module);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
     let module = crate::cloud_pin_reset::register(module);
@@ -5856,7 +5861,8 @@ pub fn module() -> HostModule {
     module
         .hook_functions(crate::client_scope::before, crate::client_scope::after)
         .declarations(format!(
-            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}",
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}{}",
+            crate::account_confirmations_module::DECLARATIONS,
             crate::cloud_account::DECLARATIONS,
             crate::cloud_email::DECLARATIONS,
             crate::cloud_pin_reset::DECLARATIONS,
@@ -6082,10 +6088,7 @@ export interface ExportResult {
 }
 /** The taxpayer's profile archive under the host's save dialog. A taxpayer with a PIN needs it as `pin`; the page never passes a path — the host chooses the file. */
 export function export_profile(tin: string, pin?: string | null): Promise<ExportResult>;
-export interface PrintPreview {
-    path: string;
-}
-export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): PrintPreview;
+export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): void;
 export interface BackgroundJob {
     kind: "job" | "submission";
     id: number | null;
@@ -6843,15 +6846,15 @@ mod tests {
             false,
         )
         .expect("preview two");
-        let path_of = |opened: &HostValue| {
-            std::path::PathBuf::from(
-                opened
-                    .get("path")
-                    .and_then(HostValue::as_str)
-                    .expect("path"),
-            )
-        };
-        let (one, two) = (path_of(&one), path_of(&two));
+        let one_answer = to_json(&one);
+        let two_answer = to_json(&two);
+        assert!(one_answer["path"].is_null(), "{one_answer}");
+        assert!(two_answer["path"].is_null(), "{two_answer}");
+        assert_eq!(one_answer["preview_key"], "draft-test");
+        assert_eq!(two_answer["preview_key"], "draft-test");
+        let paths = crate::hooks::take_default_print_preview_paths();
+        assert_eq!(paths.len(), 2, "{paths:?}");
+        let (one, two) = (paths[0].clone(), paths[1].clone());
         assert_ne!(one, two, "two prints in the same second never collide");
         let name = one.file_name().unwrap().to_string_lossy().to_string();
         assert!(name.starts_with("bir-2551Q-2026-"), "{name}");
@@ -6900,12 +6903,12 @@ mod tests {
             false,
         )
         .expect("preview");
-        let path = std::path::PathBuf::from(
-            opened
-                .get("path")
-                .and_then(HostValue::as_str)
-                .expect("path"),
-        );
+        let opened_answer = to_json(&opened);
+        assert!(opened_answer["path"].is_null(), "{opened_answer}");
+        assert_eq!(opened_answer["preview_key"], "draft-test");
+        let paths = crate::hooks::take_default_print_preview_paths();
+        assert_eq!(paths.len(), 1, "{paths:?}");
+        let path = paths[0].clone();
         assert_eq!(
             path.parent(),
             Some(bir_core::platform::print_previews_dir().as_path()),
