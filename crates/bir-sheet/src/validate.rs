@@ -4,7 +4,7 @@
 //! checks internal referential integrity, unique ids in their owning scopes,
 //! and the shape invariants continuation filling relies on.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::derived::WriterRewrite;
 use crate::model::SheetData;
@@ -60,6 +60,24 @@ fn validate_text_alphabet(text: &str, path: String, issues: &mut Vec<ValidationI
             ));
             return;
         }
+    }
+}
+
+fn validate_source_index(
+    source_index: Option<u32>,
+    path: String,
+    seen: &mut BTreeMap<u32, String>,
+    issues: &mut Vec<ValidationIssue>,
+) {
+    let Some(index) = source_index else {
+        issues.push(issue(path, "missing source index"));
+        return;
+    };
+    if let Some(first) = seen.insert(index, path.clone()) {
+        issues.push(issue(
+            path,
+            format!("source index {index} duplicates {first}"),
+        ));
     }
 }
 
@@ -176,6 +194,7 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
     let mut sheet_cell_ids = BTreeSet::new();
     let mut sheet_input_ids = BTreeSet::new();
     let mut sheet_band_ids = BTreeSet::new();
+    let mut source_indices = BTreeMap::new();
     for (paper_at, paper) in data.papers.iter().enumerate() {
         for (page_at, page) in paper.pages.iter().enumerate() {
             let page_path = format!("papers[{paper_at}].pages[{page_at}]");
@@ -183,6 +202,12 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
                 validate_text_alphabet(
                     &caption.text,
                     format!("{page_path}.captions[{caption_at}].text"),
+                    &mut issues,
+                );
+                validate_source_index(
+                    caption.source_index,
+                    format!("{page_path}.captions[{caption_at}].source_index"),
+                    &mut source_indices,
                     &mut issues,
                 );
             }
@@ -202,6 +227,12 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
                         .iter()
                         .filter_map(|slot| slot.input.as_ref()),
                 ) {
+                    validate_source_index(
+                        input.source_index,
+                        format!("{page_path}.cells[{cell_at}].inputs.source_index"),
+                        &mut source_indices,
+                        &mut issues,
+                    );
                     if !input.id.is_empty() && !sheet_input_ids.insert(input.id.as_str()) {
                         issues.push(issue(
                             format!("{page_path}.cells[{cell_at}]"),

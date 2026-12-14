@@ -756,6 +756,11 @@ pub enum TextAnchor {
 pub struct TextData {
     #[serde(default)]
     pub id: String,
+    /// Zero-based ordinal of the source text element in the print document.
+    /// Captions and field-value spans share one ordering. Generated text that
+    /// did not come from the source document leaves this unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_index: Option<u32>,
     pub text: String,
     pub x: f64,
     pub y: f64,
@@ -912,6 +917,11 @@ pub struct CombSlotData {
 pub struct InputData {
     #[serde(default)]
     pub id: String,
+    /// Zero-based ordinal of this input's replacement span in the print
+    /// document. Captions and field-value spans share one ordering. Inputs in
+    /// row templates are not rendered source elements and leave this unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_index: Option<u32>,
     #[serde(default)]
     pub name: String,
     #[serde(default)]
@@ -1385,6 +1395,7 @@ impl fmt::Debug for TextData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("TextData")
             .field("id", &self.id)
+            .field("source_index", &self.source_index)
             .field("text", &RedactedText(&self.text))
             .field("x", &self.x)
             .field("y", &self.y)
