@@ -760,7 +760,7 @@ mod tests {
         assert_eq!(profile.confirmation_email, None);
         // The draft's lent address re-resolves to the profile's own email.
         assert_eq!(
-            profile.reresolve_confirmation_email("123456789@buwiz.com"),
+            profile.reresolve_confirmation_email("123456789@buwiz.com", false),
             "juan@example.test"
         );
     }

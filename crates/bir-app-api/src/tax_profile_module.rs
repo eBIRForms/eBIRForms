@@ -5547,6 +5547,58 @@ mod tests {
         .unwrap()
     }
 
+    /// Queue a saved 2551Q whose email is a nine-digit Buwiz address, with
+    /// the screen's email edit provenance present or absent as `edited` says,
+    /// and return the email the queued row carries.
+    fn queued_2551q_email(edited: bool) -> String {
+        setup_individual();
+        ok(
+            set_year_facts,
+            vec![
+                json!(JUANA_HEAD),
+                json!(2025),
+                json!({"tax_classification": "SelfEmployed"}),
+            ],
+        );
+        let mut draft = save_year_return(JUANA_HEAD, 2025, true);
+        draft.email = "987654321@buwiz.com".into();
+        if edited {
+            draft.profile_edits = vec!["txtEmail#occurrence-1".into()];
+        }
+        with_database(|db| {
+            db.save_2551q_draft(&draft)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+        bir_call(
+            "queue_form_draft",
+            vec![json!(JUANA_HEAD), json!("2551Q"), json!(2025), json!(1)],
+        )
+        .unwrap_or_else(|error| panic!("2551Q queues: {error}"));
+        with_database(|db| {
+            db.get_2551q_draft(JUANA_HEAD, 2025, 1)
+                .map_err(|error| HostError::new(error.to_string()))?
+                .map(|draft| draft.email)
+                .ok_or_else(|| HostError::new("queued 2551Q missing"))
+        })
+        .unwrap()
+    }
+
+    /// A different TIN root's Buwiz address typed into the return's email box
+    /// is the filer's value: Queue does not silently replace it.
+    #[test]
+    fn queueing_a_2551q_keeps_an_edited_other_root_buwiz_address() {
+        assert_eq!(queued_2551q_email(true), "987654321@buwiz.com");
+    }
+
+    /// The same address without the return's edit provenance is a stale
+    /// profile-derived value and still re-resolves to the person's own email.
+    #[test]
+    fn queueing_a_2551q_replaces_an_unedited_stale_buwiz_address() {
+        assert_eq!(queued_2551q_email(false), "juana@example.com");
+    }
+
     #[test]
     fn year_facts_round_trip_through_the_host() {
         setup_individual();

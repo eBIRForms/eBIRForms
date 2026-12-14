@@ -4122,7 +4122,7 @@ mod tests {
         assert_eq!(profile.confirmation_email, None);
         assert_eq!(profile.copy, None);
         assert_eq!(
-            profile.reresolve_confirmation_email("123456789@buwiz.com"),
+            profile.reresolve_confirmation_email("123456789@buwiz.com", false),
             "head@example.com",
             "an old root's lent address on a queueing draft re-resolves to the person's own email"
         );

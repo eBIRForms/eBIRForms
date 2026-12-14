@@ -711,14 +711,15 @@ impl TaxpayerProfile {
         self.lent_confirmation_email().unwrap_or(self.email.trim())
     }
 
-    /// Re-resolve a return's confirmation email when it is queued. A drafted
-    /// Buwiz address was never typed: the account lent it, so it follows the
+    /// Re-resolve a return's confirmation email when it is queued. An
+    /// unedited drafted Buwiz address was profile-derived, so it follows the
     /// row — the row's own current address while one is stored, the profile's
     /// own email once the row stops or the address belongs to another TIN
-    /// root. Anything else (the profile's own email, a typed address) is the
-    /// person's and is never overwritten.
-    pub fn reresolve_confirmation_email(&self, drafted: &str) -> String {
-        if buwiz_lent_root(drafted).is_some() {
+    /// root. `edited_on_return` is the return's own profile-box provenance:
+    /// a value in its edited email box is the person's and is never
+    /// overwritten, even when it is a nine-digit `buwiz.com` address.
+    pub fn reresolve_confirmation_email(&self, drafted: &str, edited_on_return: bool) -> String {
+        if !edited_on_return && buwiz_lent_root(drafted).is_some() {
             self.confirmation_email().to_owned()
         } else {
             drafted.to_owned()
@@ -2385,20 +2386,25 @@ mod tests {
         profile.confirmation_email = Some("987654321@buwiz.com".into());
         assert_eq!(profile.confirmation_email(), "filer@example.com");
         assert_eq!(
-            profile.reresolve_confirmation_email("987654321@buwiz.com"),
+            profile.reresolve_confirmation_email("987654321@buwiz.com", false),
             "filer@example.com"
         );
 
         profile.confirmation_email = Some("123456789@buwiz.com".into());
         assert_eq!(profile.confirmation_email(), "123456789@buwiz.com");
         assert_eq!(
-            profile.reresolve_confirmation_email("123456789@buwiz.com"),
+            profile.reresolve_confirmation_email("123456789@buwiz.com", false),
             "123456789@buwiz.com"
         );
         assert_eq!(
-            profile.reresolve_confirmation_email("typed@example.com"),
+            profile.reresolve_confirmation_email("typed@example.com", false),
             "typed@example.com",
             "a typed non-Buwiz address is never overwritten"
+        );
+        assert_eq!(
+            profile.reresolve_confirmation_email("987654321@buwiz.com", true),
+            "987654321@buwiz.com",
+            "a Buwiz address in the return's edited email box is never overwritten"
         );
     }
 

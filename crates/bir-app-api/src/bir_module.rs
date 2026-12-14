@@ -3239,22 +3239,34 @@ fn list_queued() -> HostResult {
 }
 
 /// Re-resolve a queueing return's confirmation email against the current
-/// profile. A drafted email that IS the TIN root's Buwiz address was
-/// profile-derived and follows the row: the profile's own email once the
-/// account no longer carries the address. A typed email is never overwritten.
+/// profile. A Buwiz address in an email box the filer did not edit on the
+/// return was profile-derived and follows the row: the row's current address
+/// while one belongs to this TIN, otherwise the profile's own email. A value
+/// in an edited email box is never overwritten, even when it names another
+/// TIN root at `buwiz.com`.
 fn reresolve_queue_email(
     db: &bir_core::db::Database,
     tin: &str,
     year: u16,
     email: &mut String,
+    edited_on_return: bool,
 ) -> Result<(), HostError> {
     if let Some(profile) = db
         .get_profile_for_year(tin, year)
         .map_err(|error| HostError::new(error.to_string()))?
     {
-        *email = profile.reresolve_confirmation_email(email);
+        *email = profile.reresolve_confirmation_email(email, edited_on_return);
     }
     Ok(())
+}
+
+/// The provenance the screen keeps on the draft: whether its email profile
+/// box was edited on this return. A serialization failure is treated as
+/// unedited, the same state every draft saved before `profile_edits` had.
+fn email_edited_on_return<T: serde::Serialize>(form_code: &str, draft: &T) -> bool {
+    serde_json::to_value(draft).is_ok_and(|draft| {
+        crate::screen_form_module::email_profile_box_edited_on_return(form_code, &draft)
+    })
 }
 
 /// Move a saved draft into the queue. Generic forms go through
@@ -3294,7 +3306,8 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     // Validate (`filing_errors`).
                     let _ = draft.reconcile_with_effective_profile(&profile);
                 }
-                reresolve_queue_email(db, &tin, year, &mut draft.email)?;
+                let edited_email = email_edited_on_return("2551Q", &draft);
+                reresolve_queue_email(db, &tin, year, &mut draft.email, edited_email)?;
                 // A tax fact not set that changes what it files (decision 3).
                 crate::screen_form_module::refuse_unset_facts_of(db, "2551Q", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
@@ -3316,7 +3329,8 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     .get_1601c_draft(&tin, year, month)
                     .map_err(|error| HostError::new(error.to_string()))?
                     .ok_or_else(|| HostError::new("No saved 1601C draft for that period"))?;
-                reresolve_queue_email(db, &tin, year, &mut draft.email_address)?;
+                let edited_email = email_edited_on_return("1601C", &draft);
+                reresolve_queue_email(db, &tin, year, &mut draft.email_address, edited_email)?;
                 crate::screen_form_module::refuse_unset_facts_of(db, "1601C", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
                     HostError::new(
@@ -3344,7 +3358,8 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     {
                         let current = draft.submission_email().to_owned();
                         let mut resolved = current.clone();
-                        reresolve_queue_email(db, &tin, year, &mut resolved)?;
+                        let edited_email = email_edited_on_return(&form_code, &draft);
+                        reresolve_queue_email(db, &tin, year, &mut resolved, edited_email)?;
                         if resolved != current {
                             *draft.submission_email_mut() = resolved;
                         }
@@ -6676,6 +6691,69 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    /// Queue a saved 1601C whose email is a nine-digit Buwiz address, with the
+    /// screen's email edit provenance present or absent as `edited` says, and
+    /// return the email the queued row carries.
+    fn queued_1601c_email(edited: bool) -> String {
+        setup();
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                2026,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    is_government_withholding_entity: Some(Some(false)),
+                    ..Default::default()
+                },
+            )
+            .map_err(db_error)?;
+            let profile = db.get_profile(TIN).unwrap().unwrap();
+            let mut draft = bir_core::forms::Form1601CDraft::new_from_profile(&profile, 2026, 3);
+            draft.any_taxes_withheld = false;
+            draft.email_address = "987654321@buwiz.com".into();
+            if edited {
+                draft.profile_edits = vec!["txtEmail".into()];
+            }
+            db.save_1601c_draft(&draft).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        queue_form_draft(&args(vec![
+            s(TIN),
+            s("1601C"),
+            HostValue::Number(2026.0),
+            HostValue::Number(3.0),
+        ]))
+        .unwrap_or_else(|error| panic!("1601C queues: {}", error.message()));
+        with_database(|db| {
+            db.get_1601c_draft(TIN, 2026, 3)
+                .map_err(db_error)?
+                .map(|draft| draft.email_address)
+                .ok_or_else(|| HostError::new("queued 1601C missing"))
+        })
+        .unwrap()
+    }
+
+    /// A different TIN root's Buwiz address typed into the return's email box
+    /// is the filer's value: Queue does not silently replace it.
+    #[test]
+    fn queueing_a_1601c_keeps_an_edited_other_root_buwiz_address() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        assert_eq!(queued_1601c_email(true), "987654321@buwiz.com");
+    }
+
+    /// The same address without the return's edit provenance is a stale
+    /// profile-derived value and still re-resolves to the person's own email.
+    #[test]
+    fn queueing_a_1601c_replaces_an_unedited_stale_buwiz_address() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        assert_eq!(queued_1601c_email(false), "office@example.com");
     }
 
     /// 2307 is a certificate handed to the payee and never filed with the BIR:

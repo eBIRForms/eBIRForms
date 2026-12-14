@@ -2902,6 +2902,18 @@ fn edited_profile_paths(kind: AgentFormKind, draft: &Value) -> BTreeSet<&'static
         .collect()
 }
 
+/// Whether the return's own email box was edited on this return. The draft
+/// field is `/email_address` on 1601C and `/email` on the other queueable
+/// forms; pooled or grouped on-screen keys resolve to those paths through
+/// `edited_profile_paths`.
+pub(crate) fn email_profile_box_edited_on_return(form_code: &str, draft: &Value) -> bool {
+    let Some(kind) = AgentFormKind::from_code(form_code) else {
+        return false;
+    };
+    let edited = edited_profile_paths(kind, draft);
+    edited.contains("/email") || edited.contains("/email_address")
+}
+
 /// The profile notes for `before` -> `after`, one per box whose shown
 /// value differs, in `style`.
 fn profile_notes(
@@ -8870,6 +8882,36 @@ mod tests {
             open("0619E", 7)["draft"]["email"],
             json!("person@example.com"),
             "a typed email is never overwritten"
+        );
+    }
+
+    /// The generic queue path reads the same provenance: a different TIN
+    /// root's Buwiz address typed into the return's email box survives Queue.
+    #[test]
+    fn a_typed_other_root_buwiz_confirmation_email_survives_the_queue() {
+        setup();
+        let opened = open("0619E", 7);
+        let filled = fill_unlocked(
+            "0619E",
+            &opened["draft"],
+            json!({"txtEmail": "987654321@buwiz.com"}),
+            &["txtEmail"],
+        );
+        assert!(
+            profile_edits(&filled["draft"]).contains("txtEmail"),
+            "the screen records the email box edit on the return"
+        );
+        let saved = save("0619E", &filled["draft"]);
+        set_eopt_tier_for_a_late_queue(&saved["draft"]);
+        call(
+            "queue_form_draft",
+            vec![TIN.into(), "0619E".into(), YEAR.into(), 7i64.into()],
+        )
+        .unwrap_or_else(|error| panic!("queue_form_draft: {}", error.message()));
+        assert_eq!(
+            open("0619E", 7)["draft"]["email"],
+            json!("987654321@buwiz.com"),
+            "the edited email box is never overwritten"
         );
     }
 
