@@ -5,6 +5,7 @@
 //! `sheetdoc.rs` so the committed data can be compared against the HTML oracle
 //! while that oracle still exists.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
@@ -32,10 +33,11 @@ pub fn convert(
 ) -> Result<SheetData, SheetDataError> {
     let writer_map = cell_writer_map(writers);
     let doc = sheetdoc::parse_with_writers(html, &writer_map);
-    let (scanned, page_sizes) = scan_inputs(input_html);
-    let css = sheet_css(html);
-    let mut bands = scan_bands(input_html, &css);
     let writer_cells = writer_cells_data(slug, writers)?;
+    let input_html = promote_empty_joined_cells(input_html, &writer_cells);
+    let (scanned, page_sizes) = scan_inputs(&input_html);
+    let css = sheet_css(html);
+    let mut bands = scan_bands(&input_html, &css);
     let join_contexts = cell_join_contexts(&writer_cells);
     let mut papers = Vec::new();
     let mut page_sequence = 0usize;
@@ -983,6 +985,74 @@ struct ScannedCell {
 struct OpenDiv {
     role: &'static str,
     cell: usize,
+}
+
+fn raw_input_names(html: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=end];
+        if tag.starts_with("<input")
+            && let Some(name) = attr(&attrs(tag), "name")
+        {
+            out.insert(name.to_string());
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+/// Apply the print filler's empty-joined-cell promotion before scanning.
+///
+/// The upstream 1600WP sheet emits its Schedule 1.1 total cells as empty
+/// label boxes; the HTML fill injects exactly this input shape at fill time.
+/// The committed sheet must therefore carry those inputs without editing the
+/// frozen HTML fixture. Text-like derived donor/estate joins are included for
+/// the same reason the print engine inserts them into its text joins.
+fn promote_empty_joined_cells<'a>(html: &'a str, writer_cells: &WriterCellsData) -> Cow<'a, str> {
+    let mut targets = BTreeSet::new();
+    for join in &writer_cells.joins {
+        targets.extend(join.html_ids.iter().cloned());
+    }
+    for join in &writer_cells.derived_joins {
+        if matches!(
+            join.op,
+            DerivedJoinOp::Key { .. } | DerivedJoinOp::Line { .. } | DerivedJoinOp::Concat { .. }
+        ) {
+            targets.insert(join.html_id.clone());
+        }
+    }
+    let existing = raw_input_names(html);
+    let missing: Vec<String> = targets
+        .into_iter()
+        .filter(|target| !existing.contains(target))
+        .collect();
+    if missing.is_empty() {
+        return Cow::Borrowed(html);
+    }
+    let mut out = html.to_string();
+    for html_id in missing {
+        let needle = format!("<div id=\"{html_id}\"");
+        let Some(start) = out.find(&needle) else {
+            continue;
+        };
+        let Some(gt_rel) = out[start..].find('>') else {
+            continue;
+        };
+        let open_end = start + gt_rel + 1;
+        if !out[open_end..].starts_with("</div>") {
+            continue;
+        }
+        let injected = format!(
+            "<input type=\"text\" class=\"fi fh5\" id=\"{html_id}-i\" name=\"{html_id}\" style=\"inset:0.96pt 1.92pt 0.96pt 2pt\" autocomplete=\"off\" spellcheck=\"false\">"
+        );
+        out.insert_str(open_end, &injected);
+    }
+    Cow::Owned(out)
 }
 
 fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {

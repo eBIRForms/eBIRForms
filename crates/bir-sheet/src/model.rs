@@ -264,11 +264,6 @@ fn validate_cell(
         }
         validate_input(input, &input_path, ids, enforce_unique_ids, errors);
     }
-    if !cell.inputs.is_empty() && cell.field_kind.is_none() {
-        errors.push(format!(
-            "{path}: a cell with inputs must have a fillable field_kind"
-        ));
-    }
     if !cell.inputs.is_empty() && cell.field_kind == Some(FieldKind::Comb) {
         errors.push(format!(
             "{path}: a comb cell fills comb slot inputs, not direct inputs"
@@ -831,8 +826,10 @@ pub struct CellHitBox {
 
 /// A catalogued cell and the geometry its inputs need. `x/y/w/h` are the raw
 /// cell box in form-page points. Direct inputs fill the cell box; comb inputs
-/// fill their slot boxes. Non-fillable cells stay in the data because overflow
-/// and continuation layout use their positions.
+/// fill their slot boxes. Inputs can also belong to a label cell when the print
+/// filler promotes an explicitly joined empty box; that carriage does not make
+/// the cell a hit-testable form field. Non-fillable cells stay in the data
+/// because overflow and continuation layout use their positions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CellData {
@@ -867,7 +864,8 @@ impl CellData {
         })
     }
 
-    /// A cell is fillable exactly when the generator gave it a field kind.
+    /// A cell hit-tests as a form field exactly when the generator gave it a
+    /// field kind. Promoted inputs on label cells are fill data carriage only.
     pub fn fillable(&self) -> bool {
         self.field_kind.is_some()
     }

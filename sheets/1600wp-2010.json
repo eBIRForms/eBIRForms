@@ -23651,7 +23651,30 @@
               "w": 95.36,
               "h": 11.85,
               "hit_box": null,
-              "inputs": [],
+              "inputs": [
+                {
+                  "id": "p1c241-i",
+                  "name": "p1c241",
+                  "max_length": null,
+                  "inset": [
+                    0.96,
+                    3.92,
+                    0.96,
+                    2.0
+                  ],
+                  "style": {
+                    "face": "Arimo",
+                    "size": 8.064,
+                    "line_height": 9.75,
+                    "letter_spacing": -0.0207,
+                    "weight": 400,
+                    "italic": false,
+                    "colour": "#000000",
+                    "align": "left",
+                    "wrap": false
+                  }
+                }
+              ],
               "comb": null,
               "comb_slots": []
             },
@@ -23679,7 +23702,30 @@
               "w": 102.61,
               "h": 11.85,
               "hit_box": null,
-              "inputs": [],
+              "inputs": [
+                {
+                  "id": "p1c243-i",
+                  "name": "p1c243",
+                  "max_length": null,
+                  "inset": [
+                    0.96,
+                    3.92,
+                    0.96,
+                    2.0
+                  ],
+                  "style": {
+                    "face": "Arimo",
+                    "size": 8.064,
+                    "line_height": 9.75,
+                    "letter_spacing": -0.0207,
+                    "weight": 400,
+                    "italic": false,
+                    "colour": "#000000",
+                    "align": "left",
+                    "wrap": false
+                  }
+                }
+              ],
               "comb": null,
               "comb_slots": []
             },

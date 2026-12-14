@@ -8,6 +8,7 @@ use bir_print::frozen_html::{filled_document, merged_writer_cells_json};
 use bir_print::print_html::{inject_override, prepare_html, staticize};
 use bir_sheet::SheetData;
 use bir_sheet::convert::{convert, sheetdoc, sheetdoc_from_data};
+use bir_sheet::derived::DerivedJoinOp;
 use sha2::{Digest, Sha256};
 
 fn root() -> PathBuf {
@@ -199,6 +200,28 @@ fn whole_peso_date_and_xbox_targets_carry_writer_key_metadata() {
     }
 }
 
+
+#[test]
+fn empty_joined_schedule_total_cells_carry_promoted_inputs() {
+    let (data, _) = converted("1600wp-2010");
+    let cells: BTreeMap<_, _> = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .map(|cell| (cell.id.as_str(), cell))
+        .collect();
+    for html_id in ["p1c241", "p1c243"] {
+        let cell = cells.get(html_id).unwrap_or_else(|| panic!("missing {html_id}"));
+        assert_eq!(cell.inputs.len(), 1, "{html_id} must carry one promoted input");
+        let input = &cell.inputs[0];
+        assert_eq!(input.id, format!("{html_id}-i"));
+        assert_eq!(input.name, html_id);
+        // Amount value-padding normalization widens the print filler injected
+        // input's raw 1.92 pt right inset by two trailing slots.
+        assert_eq!(input.inset, [0.96, 3.92, 0.96, 2.0]);
+    }
+}
 
 #[test]
 fn writer_right_aligned_amounts_carry_print_value_padding() {
@@ -650,6 +673,63 @@ fn raw_input_ids(slug: &str) -> std::collections::BTreeSet<String> {
     out
 }
 
+fn raw_input_names(slug: &str) -> BTreeSet<String> {
+    let html =
+        fs::read_to_string(root().join("html-frozen").join(slug).join("index.html")).unwrap();
+    let mut out = BTreeSet::new();
+    let mut rest = html.as_str();
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=end];
+        if tag.starts_with("<input")
+            && let Some(name) = quoted_attr(tag, "name")
+        {
+            out.insert(name);
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+fn expected_input_ids(slug: &str, data: &SheetData) -> BTreeSet<String> {
+    let mut out = raw_input_ids(slug);
+    let mut targets = BTreeSet::new();
+    for join in &data.writer_cells.joins {
+        targets.extend(join.html_ids.iter().cloned());
+    }
+    for join in &data.writer_cells.derived_joins {
+        if matches!(
+            join.op,
+            DerivedJoinOp::Key { .. } | DerivedJoinOp::Line { .. } | DerivedJoinOp::Concat { .. }
+        ) {
+            targets.insert(join.html_id.clone());
+        }
+    }
+    let html =
+        fs::read_to_string(root().join("html-frozen").join(slug).join("index.html")).unwrap();
+    let names = raw_input_names(slug);
+    for html_id in targets {
+        if names.contains(&html_id) {
+            continue;
+        }
+        let needle = format!("<div id=\"{html_id}\"");
+        let Some(start) = html.find(&needle) else {
+            continue;
+        };
+        let Some(gt_rel) = html[start..].find('>') else {
+            continue;
+        };
+        let open_end = start + gt_rel + 1;
+        if html[open_end..].starts_with("</div>") {
+            out.insert(format!("{html_id}-i"));
+        }
+    }
+    out
+}
+
 fn data_input_ids(data: &SheetData) -> std::collections::BTreeSet<String> {
     let mut out = std::collections::BTreeSet::new();
     for paper in &data.papers {
@@ -680,7 +760,7 @@ fn every_non_template_input_is_committed_exactly_once() {
         let (data, _) = converted(&slug);
         assert_eq!(
             data_input_ids(&data),
-            raw_input_ids(&slug),
+            expected_input_ids(&slug, &data),
             "{slug}: input inventory differs"
         );
     }

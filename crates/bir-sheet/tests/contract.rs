@@ -1004,8 +1004,12 @@ fn flow_content_bottom_cross_field_rules_are_validated() {
 fn field_kind_agrees_with_comb_slots_and_inputs() {
     let mut sheet = tiny_sheet();
     sheet.papers[0].pages[0].cells[0].field_kind = None;
-    let error = expect_sheet_validation_error(&sheet);
-    assert!(error.contains("cell with inputs"), "{error}");
+    let sheet = SheetData::from_json(&sheet.to_json().expect("serialize promoted input"))
+        .expect("a joined label cell can carry a promoted input");
+    assert!(
+        !sheet.papers[0].pages[0].cells[0].fillable(),
+        "input carriage alone must not create a hit-testable field"
+    );
 
     let mut sheet = tiny_sheet();
     sheet.papers[0].pages[0].cells.push(comb_cell());
