@@ -943,7 +943,7 @@ fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct ScannedInput {
     id: String,
     name: String,
@@ -963,7 +963,7 @@ struct ScannedSlot {
     h: f64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct ScannedCell {
     page: usize,
     id: String,

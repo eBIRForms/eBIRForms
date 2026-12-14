@@ -630,7 +630,9 @@ name = "bir-sheet"
 version = "1.0.1"
 dependencies = [
  "base64 0.22.1",
+ "bir-core",
  "bir-print",
+ "bir-sheet-test-fixtures",
  "image",
  "jsonschema",
  "krilla",
@@ -641,6 +643,19 @@ dependencies = [
  "skrifa 0.42.1",
  "thiserror",
  "vello_cpu",
+]
+
+[[package]]
+name = "bir-sheet-test-fixtures"
+version = "1.0.1"
+dependencies = [
+ "bir-core",
+ "bir-sheet",
+ "chrono",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
