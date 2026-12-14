@@ -22,6 +22,7 @@ sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+skrifa = "0.42"
 
 [dev-dependencies]
 bir-core = { path = "../bir-core", default-features = false }
