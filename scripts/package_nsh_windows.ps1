@@ -31,7 +31,9 @@ if ([int]$major -gt 255 -or [int]$minor -gt 255 -or [int]$patch -gt 65535) {
 if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
     throw "Release tag $env:GITHUB_REF_NAME does not match Windows app version $version"
 }
-$packagedApp = Get-Content -Raw -LiteralPath (Join-Path $PackageRoot 'eBIRForms/nsh/app.json') | ConvertFrom-Json
+$appName = [string]$config.name
+$packageDir = Join-Path $PackageRoot $appName
+$packagedApp = Get-Content -Raw -LiteralPath (Join-Path $packageDir 'nsh/app.json') | ConvertFrom-Json
 if ($packagedApp.version -cne $version -or $packagedApp.id -cne $config.id) {
     throw "NSH payload identity or version does not match nsh/nsh.json (expected $($config.id) $version)"
 }
@@ -92,7 +94,14 @@ function Test-Payload([string] $Path, [bool] $Managed) {
 
 try {
     New-Item -ItemType Directory -Path $scratch | Out-Null
-    Copy-Item -LiteralPath (Join-Path $PackageRoot 'eBIRForms') -Destination $stage -Recurse
+    Copy-Item -LiteralPath $packageDir -Destination $stage -Recurse
+    # The executable keeps its compatibility file name across the rename: it is
+    # part of the installed layout and Store payload.
+    $generatedExeName = [IO.Path]::GetFileNameWithoutExtension($appName) + '.exe'
+    $generatedExe = Join-Path $stage $generatedExeName
+    if ($generatedExeName -cne 'eBIRForms.exe' -and (Test-Path -LiteralPath $generatedExe -PathType Leaf)) {
+        Move-Item -LiteralPath $generatedExe -Destination $exe
+    }
     Copy-Item -LiteralPath (Join-Path $repo 'print-overrides') -Destination $stage -Recurse
     Test-Payload $stage $false
 
@@ -108,14 +117,19 @@ try {
     if (-not $MsixOnly) {
         # Recompile NSH's per-user Setup and rebuild its ZIP from the signed payload,
         # including the print overrides. Neither should carry the package-manager marker.
-        $iss = Get-Content -LiteralPath (Join-Path $PackageRoot 'eBIRForms.iss') -Raw
-        $source = 'Source: "eBIRForms\*"'
+        $iss = Get-Content -LiteralPath (Join-Path $PackageRoot ($appName + '.iss')) -Raw
+        $source = 'Source: "' + $appName + '\*"'
+        if ($generatedExeName -cne 'eBIRForms.exe') {
+            $iss = $iss.Replace($generatedExeName, 'eBIRForms.exe')
+        }
         if (-not $iss.Contains("$source; DestDir: `"{app}`"") -or $iss -notmatch '(?m)^PrivilegesRequired=lowest\r?$') {
             throw 'The generated NSH Setup no longer uses the expected per-user layout'
         }
         $auditIss = Join-Path $scratch 'eBIRForms.iss'
         # NSH swaps everything beside the executable. Keep Inno's uninstaller one level up.
+        # The payload is staged under its compatibility name, so the generated relative icon path moves with it.
         $iss = $iss.Replace($source, 'Source: "{#StageDir}\*"').Replace('{app}', '{app}\eBIRForms-app')
+        $iss = $iss.Replace("$appName\nsh\icon.ico", '{#StageDir}\nsh\icon.ico')
         $iss += "`n[UninstallDelete]`nType: filesandordirs; Name: `"{app}\eBIRForms-app`"`n"
         Set-Content -LiteralPath $auditIss -Value $iss -Encoding utf8
         & python (Join-Path $PSScriptRoot 'audit_installer_sources.py') --installer $auditIss --stage-dir $stage

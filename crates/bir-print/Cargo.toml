@@ -3,7 +3,7 @@ name = "bir-print"
 version = "1.0.1"
 edition = "2021"
 license.workspace = true
-description = "eBIRForms print and frozen-HTML rendering."
+description = "Buwiz Forms print and frozen-HTML rendering."
 repository = "https://github.com/eBIRForms/eBIRForms"
 
 [features]

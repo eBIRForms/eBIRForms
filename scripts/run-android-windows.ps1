@@ -98,7 +98,7 @@ try {
     nsh package --target android --abi x86_64 --out "$work\package"
     Assert-Native 'Android packaging failed'
 } finally { Pop-Location }
-$apk = "$work\package\eBIRForms.apk"
+$apk = "$work\package\Buwiz Forms.apk"
 if (-not (Test-Path $apk)) { throw "Packaged APK missing: $apk" }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $extract = "$work\repack"

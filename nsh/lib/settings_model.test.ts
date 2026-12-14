@@ -67,7 +67,8 @@ describe("settingsView", () => {
   });
   test("a query keeps the rows whose own words match", () => {
     expect(settingsView("theme", true).map((s) => [s.id, s.rows])).toEqual([["general", ["theme"]]]);
-    expect(settingsView("buwiz", true).map((s) => [s.id, s.rows])).toEqual([["account", ["buwiz"]]]);
+    expect(settingsView("buwiz", true).map((s) => [s.id, s.rows])).toEqual([["account", ["buwiz"]], ["computer", ["version"]]]);
+    expect(settingsView("Buwiz Forms", true).map((s) => [s.id, s.rows])).toEqual([["computer", ["version"]]]);
     expect(settingsView("HOTKEY", true).map((s) => [s.id, s.rows])).toEqual([["computer", ["hotkey"]]]);
     expect(settingsView("tray", false).map((s) => [s.id, s.rows])).toEqual([["keyboard", ["hide", "close"]]]);
     expect(settingsView("keyboard", true).map((s) => [s.id, s.rows])).toEqual([["keyboard", ["quit", "hide", "close"]], ["computer", ["hotkey"]]]);

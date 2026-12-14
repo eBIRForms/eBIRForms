@@ -57,7 +57,7 @@ function AboutDialog() {
     <Dialog testID="about" open={aboutOpen()} onOpenChange={(open) => aboutOpen.set(open)} width={320}>
       <View class="gap-1 p-5">
         <Text testID="about-title" variant="title">
-          About eBIRForms
+          About Buwiz Forms
         </Text>
         <Text testID="about-version" tone="fg2">
           {"Version " + (store.systemInfo().app_version ?? "")}
@@ -87,7 +87,7 @@ function whileOpen(open: () => boolean, keys: Record<string, () => void>): void 
 }
 
 /**
- * "Close eBIRForms?" (Windows and Linux, the close button and Alt+F4): Quit or Hide to tray, and "Don't ask again". Enter hides, Esc keeps
+ * "Close Buwiz Forms?" (Windows and Linux, the close button and Alt+F4): Quit or Hide to tray, and "Don't ask again". Enter hides, Esc keeps
  * the window. With no tray icon (Linux without a panel that hosts one: GNOME without the AppIndicator extension) a hidden window could not
  * come back: the question offers Quit and Cancel, Quit is the default (Enter), and it says why.
  */
@@ -230,7 +230,7 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
       if (up) windowShown();
       const trayMenu = buildTrayMenu((action) => perform(action, os), up);
       trayNow.set(trayMenu);
-      Tray.set({ icon, tooltip: "eBIRForms", onClick: () => showMain(), menu: trayMenu });
+      Tray.set({ icon, tooltip: "Buwiz Forms", onClick: () => showMain(), menu: trayMenu });
     });
   });
   cleanup(() => Tray.set(null));

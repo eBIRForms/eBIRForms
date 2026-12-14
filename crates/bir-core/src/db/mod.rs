@@ -517,7 +517,7 @@ pub enum DbError {
     )]
     LiveDatabaseInUse(PathBuf),
     #[error(
-        "This database was written by a newer version of eBIRForms. Update the app to open it."
+        "This database was written by a newer version of Buwiz Forms. Update the app to open it."
     )]
     NewerVersion,
     /// Exporting a profile whose taxpayer has a PIN, without it. The text is

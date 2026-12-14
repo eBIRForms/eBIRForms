@@ -1,4 +1,4 @@
-# eBIRForms NSH app: platforms
+# Buwiz Forms NSH app: platforms
 
 The NSH (TSX) app in `nsh/`, updated 2026-11-24. Plan and hard rules: [docs/plans/nsh-tsx-migration.md](../plans/nsh-tsx-migration.md) (a dated migration plan, kept as a record). Working notes and commands:
 [nsh/AGENTS.md](../../nsh/AGENTS.md). The other pages here ([macos.md](macos.md), [windows.md](windows.md), [linux.md](linux.md)) describe this app.

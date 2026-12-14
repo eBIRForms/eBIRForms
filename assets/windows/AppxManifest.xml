@@ -13,7 +13,7 @@
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>eBIRForms</DisplayName>
+    <DisplayName>Buwiz Forms</DisplayName>
     <PublisherDisplayName>GoldCoders Corp</PublisherDisplayName>
     <Logo>assets\icon-store.png</Logo>
     <Description>Prepare, check, print and file Philippine BIR tax returns. Totals are worked out as you type, returns are checked against the BIR's validation rules, and they print or save as PDF on the official form layout.</Description>
@@ -33,7 +33,7 @@
       Executable="bir.exe"
       EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="eBIRForms"
+        DisplayName="Buwiz Forms"
         Description="Philippine BIR tax return filing application"
         BackgroundColor="#FFFFFF"
         Square150x150Logo="assets\icon-tile.png"

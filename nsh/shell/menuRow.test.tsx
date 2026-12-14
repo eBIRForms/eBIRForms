@@ -10,7 +10,7 @@ test("Windows and Linux wide: the menu row above the toolbar, titles in order, W
     const app = await open(ENTRY, { width: 1440, height: 900, platform, ...asking() });
     await app.waitFor("id:menu-row");
     expect(app.shows("id:title-bar")).toBe(true); // row 2: the toolbar
-    for (const title of ["eBIRForms", "File", "Edit", "View", "Window", "Help", "Profiles"]) expect(app.shows(`id:menu-${title}`)).toBe(true);
+    for (const title of ["Buwiz Forms", "File", "Edit", "View", "Window", "Help", "Profiles"]) expect(app.shows(`id:menu-${title}`)).toBe(true);
     expect(app.shows("id:menu-app-icon")).toBe(platform === "windows");
     expect(app.shows("id:context-pill-tin")).toBe(true);
     expect(app.shows("id:nb-menu")).toBe(false);
@@ -49,12 +49,12 @@ test("a title opens its menu; Profiles switches the taxpayer; New tax profile…
   await app.waitFor(`text:Switched to ${other.label}`);
 });
 
-test("the eBIRForms menu on Windows: About, Settings…, Hide, Sign Out, Quit", async () => {
+test("the Buwiz Forms menu on Windows: About, Settings…, Hide, Sign Out, Quit", async () => {
   const app = await open(ENTRY, { width: 1440, height: 900, platform: "windows", ...asking() });
-  await app.waitFor("id:menu-eBIRForms");
-  await app.press("id:menu-eBIRForms");
+  await app.waitFor("id:menu-Buwiz Forms");
+  await app.press("id:menu-Buwiz Forms");
   await app.waitUntil(() => app.menu() !== null);
-  expect((app.menu() ?? []).map((e) => e.label)).toEqual(["About eBIRForms", "Settings…", "Hide eBIRForms", "Sign Out", "Quit eBIRForms"]);
+  expect((app.menu() ?? []).map((e) => e.label)).toEqual(["About Buwiz Forms", "Settings…", "Hide Buwiz Forms", "Sign Out", "Quit Buwiz Forms"]);
   await app.chooseMenuItem("Settings…");
   await app.waitFor("id:settings");
 });
@@ -82,7 +82,7 @@ test("F10 puts the keyboard on the row, Right moves along it, Down opens the men
 test("a keyboard choice lets go of the row: Space and Enter in a text field afterwards open no menu", async () => {
   const app = await open(ENTRY, { width: 1440, height: 900, platform: "windows", ...asking({ demo: false }) });
   await app.waitFor("id:menu-row");
-  // F10, Right to View (eBIRForms File Edit View), Down opens it, then an item is chosen: the menu closes.
+  // F10, Right to View (Buwiz Forms File Edit View), Down opens it, then an item is chosen: the menu closes.
   await app.keyboard.press("f10");
   for (let i = 0; i < 3; i++) await app.keyboard.press("right");
   await app.keyboard.press("down");

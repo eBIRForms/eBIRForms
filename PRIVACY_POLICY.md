@@ -1,8 +1,8 @@
-# Privacy Policy for eBIRForms
+# Privacy Policy for Buwiz Forms
 
 **Last updated:** December 12, 2026
 
-This policy covers eBIRForms for macOS, Windows, Linux, iPhone, iPad and Android, version 1.0.0 and later, published by
+This policy covers Buwiz Forms for macOS, Windows, Linux, iPhone, iPad and Android, version 1.0.0 and later, published by
 Goldcoders Corp. It says what the app stores, what it sends, and to whom.
 
 ## In short
@@ -28,7 +28,7 @@ The app asks you to sign in to a Buwiz account before it can be used. Sign-in ha
   member who took it.
 - A record of each sign-in code you asked for: the email address, the times, the number of attempts, and the code
   only in scrambled form. These records are deleted after 30 days.
-- Each device you have signed in on: the name the app gives it (such as "eBIRForms on macos"), a public key the app
+- Each device you have signed in on: the name the app gives it (such as "Buwiz Forms on macos"), a public key the app
   created on that device, and when it was registered and last used. A device you remove is marked as removed; its
   record stays.
 - The sign-in sessions and tokens needed to keep you signed in.
@@ -233,7 +233,7 @@ for that. It does not withdraw returns the BIR has already received.
 
 ## 9. Children
 
-eBIRForms is a tool for filing tax returns and is not directed at children.
+Buwiz Forms is a tool for filing tax returns and is not directed at children.
 
 ## 10. Changes
 

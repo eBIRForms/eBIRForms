@@ -3436,7 +3436,7 @@ fn cancel_queued(arguments: &gpui_shell::HostArguments) -> HostResult {
 const NOT_WAITING_FOR_AN_ANSWER: &str =
     "This return is not waiting for your answer about the BIR's email.";
 /// The sentence while this process's worker is sending the return.
-const SENDING_NOW: &str = "eBIRForms is sending this return now. Wait until it finishes.";
+const SENDING_NOW: &str = "Buwiz Forms is sending this return now. Wait until it finishes.";
 /// The sentence when the stored return moved on while the person answered.
 const CHANGED_WHILE_ANSWERING: &str =
     "This return changed while you answered. Open it again to see where it is.";

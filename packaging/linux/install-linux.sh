@@ -9,6 +9,7 @@ USE_TARBALL=0
 UNINSTALL=0
 FROM_DIR=""
 TEMP_DIR=""
+STAGE_DIR=""
 
 usage() {
     cat <<'USAGE'
@@ -50,6 +51,9 @@ while [ "$#" -gt 0 ]; do
 done
 
 cleanup() {
+    if [ -n "$STAGE_DIR" ] && [ -d "$STAGE_DIR" ]; then
+        rm -rf "$STAGE_DIR"
+    fi
     if [ -n "$TEMP_DIR" ] && [ -d "$TEMP_DIR" ]; then
         rm -rf "$TEMP_DIR"
     fi
@@ -82,7 +86,7 @@ if [ "$UNINSTALL" -eq 1 ]; then
     rm -f "$HOME/.local/share/applications/dev.goldcoders.bir.desktop"
     rm -f "$HOME/.local/share/icons/hicolor/512x512/apps/dev.goldcoders.bir.png"
     rm -rf "$HOME/.local/share/ebirforms"
-    echo "Removed eBIRForms."
+    echo "Removed Buwiz Forms."
     exit 0
 fi
 
@@ -97,7 +101,7 @@ if [ -z "$APP_VERSION" ]; then
         exit 1
     }
     APP_VERSION=$(curl -fsSL "$RELEASE_API" | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
-    [ -n "$APP_VERSION" ] || { echo "Could not resolve the latest eBIRForms release tag" >&2; exit 1; }
+    [ -n "$APP_VERSION" ] || { echo "Could not resolve the latest Buwiz Forms release tag" >&2; exit 1; }
 fi
 APP_VERSION=${APP_VERSION#v}
 case "$APP_VERSION" in
@@ -187,17 +191,31 @@ install_tarball() {
     asset="eBIRForms-Linux-${ARCH}-${APP_VERSION}.tar.gz"
     download_and_verify "$asset"
     install_root="$HOME/.local/share/ebirforms"
+    install_parent="$HOME/.local/share"
     bin_dir="$HOME/.local/bin"
-    mkdir -p "$install_root" "$bin_dir"
-    tar -xzf "$TEMP_DIR/$asset" -C "$install_root" --strip-components=1
-    test -x "$install_root/eBIRForms"
-    test ! -e "$install_root/ebirforms-no-self-update"
-    ln -sf "$install_root/eBIRForms" "$bin_dir/ebirforms"
+    mkdir -p "$install_parent" "$bin_dir"
+    STAGE_DIR=$(mktemp -d "$install_parent/.ebirforms-install.XXXXXX")
+    mkdir "$STAGE_DIR/payload"
+    tar -xzf "$TEMP_DIR/$asset" -C "$STAGE_DIR/payload" --strip-components=1
+    if [ -x "$STAGE_DIR/payload/BuwizForms" ]; then
+        executable=BuwizForms
+    elif [ -x "$STAGE_DIR/payload/eBIRForms" ]; then
+        executable=eBIRForms
+    else
+        echo "The verified tarball has no supported Buwiz Forms executable" >&2
+        exit 1
+    fi
+    test ! -e "$STAGE_DIR/payload/ebirforms-no-self-update"
+    rm -rf "$install_root"
+    mv "$STAGE_DIR/payload" "$install_root"
+    rmdir "$STAGE_DIR"
+    STAGE_DIR=""
+    ln -sf "$install_root/$executable" "$bin_dir/ebirforms"
     mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/512x512/apps"
-    sed "s|^Exec=.*|Exec=\"$install_root/eBIRForms\"|" \
+    sed "s|^Exec=.*|Exec=\"$install_root/$executable\"|" \
         "$install_root/dev.goldcoders.bir.desktop" > "$HOME/.local/share/applications/dev.goldcoders.bir.desktop"
     cp "$install_root/dev.goldcoders.bir.png" "$HOME/.local/share/icons/hicolor/512x512/apps/dev.goldcoders.bir.png"
-    echo "Installed eBIRForms to $install_root"
+    echo "Installed Buwiz Forms to $install_root"
     echo "Add $bin_dir to PATH if it is not already present."
 }
 
