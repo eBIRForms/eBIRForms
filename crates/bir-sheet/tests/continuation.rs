@@ -505,9 +505,13 @@ fn wide_tables_keep_their_rows_inside_the_continuation_content_width() {
 fn truncated_entries_produce_plain_pages_even_without_row_overflow() {
     let data = sheet("1702mx-2018c");
     let truncated = vec![TruncatedEntry {
+        writer_key: "writer:registeredName".into(),
         page_number: 1,
         label: "Registered Name".into(),
-        full_text: "VERY LONG REGISTERED NAME FOR TEST".into(),
+        original_text: "VERY LONG REGISTERED NAME FOR TEST".into(),
+        rendered_text: "VERY LONG REGISTERED...".into(),
+        kind: bir_sheet::TruncationKind::Truncated,
+        font_size_pt: 6.5,
     }];
     let strips = plain_continuation_strips(
         &data,

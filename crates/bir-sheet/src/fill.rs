@@ -502,9 +502,19 @@ fn scan_truncated_page_cells(
                 .or_else(|| nearest_printed_caption(captions, &cell.cell))
                 .unwrap_or_else(|| "Form entry".to_string());
             entries.push(crate::continuation::TruncatedEntry {
+                writer_key: preferred.first().cloned().unwrap_or_default(),
                 page_number,
                 label,
-                full_text,
+                original_text: full_text,
+                rendered_text: printed.to_string(),
+                kind: if truncated {
+                    crate::continuation::TruncationKind::Truncated
+                } else if printed.contains('\n') {
+                    crate::continuation::TruncationKind::Wrapped
+                } else {
+                    crate::continuation::TruncationKind::Shrunk
+                },
+                font_size_pt: run.text.size,
             });
             break;
         }

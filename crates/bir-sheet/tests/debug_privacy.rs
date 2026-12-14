@@ -33,9 +33,13 @@ fn continuation_debug_masks_values() {
     assert_masks(format!("{row:?}"));
 
     let entry = bir_sheet::TruncatedEntry {
+        writer_key: "writer-key".to_string(),
         page_number: 1,
         label: PLANTED.to_string(),
-        full_text: PLANTED.to_string(),
+        original_text: PLANTED.to_string(),
+        rendered_text: PLANTED.to_string(),
+        kind: bir_sheet::TruncationKind::Truncated,
+        font_size_pt: 6.5,
     };
     assert_masks(format!("{entry:?}"));
 
