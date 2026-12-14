@@ -565,8 +565,18 @@ fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
     assert!(
         text.contains("EXTREMELY LONG DOCUMENTARY STAMP TAX AND BROKERAGE EXPENSE DESCRIPTION")
     );
-    assert!(text.contains(&"9".repeat(90)), "{text}");
-    assert!(text.contains("99"), "{text}");
+    let digits = "9".repeat(90);
+    let mut groups = Vec::new();
+    let mut rest = digits.as_str();
+    while rest.len() > 3 {
+        let split = rest.len() - 3;
+        groups.push(&rest[split..]);
+        rest = &rest[..split];
+    }
+    groups.push(rest);
+    groups.reverse();
+    let rect_amount = format!("{}.99", groups.join(","));
+    assert!(text.contains(&rect_amount), "{text}");
     let amount_entries = output
         .truncated_entries
         .iter()

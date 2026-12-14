@@ -61,6 +61,8 @@ enum CellJoinKind {
         col_idx: usize,
         writer_key: String,
         is_peso: bool,
+        cent_shares_peso_comb: bool,
+        point_slot: bool,
     },
     Peso {
         col_idx: usize,
@@ -76,7 +78,14 @@ enum CellJoinKind {
     },
 }
 
-type MoneyPartsByCol = BTreeMap<usize, (Option<(CellData, String)>, Option<CellData>)>;
+struct MoneyPesoPart {
+    cell: CellData,
+    value: String,
+    cent_shares_peso_comb: bool,
+    point_slot: bool,
+}
+
+type MoneyPartsByCol = BTreeMap<usize, (Option<MoneyPesoPart>, Option<CellData>)>;
 type DatePartsByCol = BTreeMap<
     usize,
     (
@@ -104,6 +113,8 @@ struct TotalJoinInfo {
     writer_key: String,
     html_id: String,
     cents_html_id: Option<String>,
+    cent_shares_peso_comb: bool,
+    point_slot: bool,
     is_money: bool,
     is_peso: bool,
 }
@@ -307,6 +318,8 @@ fn caption_joins(
                     col_idx,
                     writer_key: join.writer_key.clone(),
                     is_peso: true,
+                    cent_shares_peso_comb: cells.cent_html_id.is_none(),
+                    point_slot: cells.point_slot,
                 },
             );
             if row_num == 1 {
@@ -319,6 +332,8 @@ fn caption_joins(
                         col_idx,
                         writer_key: join.writer_key.clone(),
                         is_peso: false,
+                        cent_shares_peso_comb: false,
+                        point_slot: false,
                     },
                 );
             }
@@ -601,6 +616,8 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
                         printed: Option<&str>,
                         html_id: Option<&str>,
                         cents_html_id: Option<&str>,
+                        cent_shares_peso_comb: bool,
+                        point_slot: bool,
                         is_money: bool,
                         is_peso: bool| {
         let printed = printed.unwrap_or("");
@@ -627,6 +644,8 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
             writer_key: writer_key.to_string(),
             html_id: html_id.to_string(),
             cents_html_id: cents_html_id.map(str::to_string),
+            cent_shares_peso_comb,
+            point_slot,
             is_money,
             is_peso,
         };
@@ -645,6 +664,8 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
             None,
             false,
             false,
+            false,
+            false,
         );
     }
     for join in &data.writer_cells.money_joins {
@@ -654,6 +675,8 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
                 join.printed.as_deref(),
                 Some(cells.peso_html_id.as_str()),
                 cells.cent_html_id.as_deref(),
+                cells.cent_html_id.is_none(),
+                cells.point_slot,
                 true,
                 false,
             );
@@ -665,6 +688,8 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
             join.printed.as_deref(),
             join.html_ids.first().map(String::as_str),
             None,
+            false,
+            false,
             false,
             true,
         );
@@ -728,30 +753,48 @@ fn copy_total_strip(
         let cents_cell = total
             .cents_html_id
             .as_deref()
-            .and_then(|cents_id| page.cells.iter().find(|cell| cell.id == cents_id));
-        match money_join_print(&value, data.negative_style) {
+            .and_then(|cents_id| page.cells.iter().find(|cell| cell.id == cents_id))
+            .map(|cell| {
+                clone_cell(
+                    cell,
+                    format!(
+                        "{}-total-{}",
+                        strip.id,
+                        total.cents_html_id.as_deref().unwrap_or_default()
+                    ),
+                    dy,
+                )
+            });
+        let (render_peso_cell, render_cents_cell) = money_render_cells(
+            &cloned_total,
+            cents_cell.as_ref(),
+            total.cent_shares_peso_comb,
+            total.point_slot,
+        );
+        let peso_slot_count = render_peso_cell.comb_slots.len();
+        let cent_slot_count = render_cents_cell
+            .as_ref()
+            .map_or(0, |cell| cell.comb_slots.len());
+        match money_join_print(
+            &value,
+            data.negative_style,
+            peso_slot_count,
+            cent_slot_count,
+        ) {
             MoneyJoinPrint::Split { peso, cents } => {
                 strip.cells.push(filled_cell_formatted(
                     data,
-                    cloned_total,
+                    render_peso_cell,
                     &peso,
                     true,
                     false,
                     false,
                     false,
                 ));
-                if let Some(cents_cell) = cents_cell {
+                if let Some(render_cents_cell) = render_cents_cell {
                     strip.cells.push(filled_cell_formatted(
                         data,
-                        clone_cell(
-                            cents_cell,
-                            format!(
-                                "{}-total-{}",
-                                strip.id,
-                                total.cents_html_id.as_deref().unwrap_or_default()
-                            ),
-                            dy,
-                        ),
+                        render_cents_cell,
                         &cents,
                         true,
                         false,
@@ -761,9 +804,9 @@ fn copy_total_strip(
                 }
             }
             MoneyJoinPrint::Rect(text) => {
-                strip
-                    .cells
-                    .push(filled_money_rect_with_fit(data, &cloned_total, cents_cell, &text).0);
+                strip.cells.push(
+                    filled_money_rect_with_fit(data, &cloned_total, cents_cell.as_ref(), &text).0,
+                );
             }
         }
     } else if total.is_peso {
@@ -2228,7 +2271,12 @@ enum MoneyJoinPrint {
     Rect(String),
 }
 
-fn money_join_print(value: &str, negative_style: NegativeStyle) -> MoneyJoinPrint {
+fn money_join_print(
+    value: &str,
+    negative_style: NegativeStyle,
+    peso_slot_count: usize,
+    cent_slot_count: usize,
+) -> MoneyJoinPrint {
     match split_writer_money(value) {
         Some((negative, peso, cents)) => {
             let zero = peso.chars().chain(cents.chars()).all(|ch| ch == '0');
@@ -2240,14 +2288,114 @@ fn money_join_print(value: &str, negative_style: NegativeStyle) -> MoneyJoinPrin
                     negative_style,
                 ))
             } else {
-                MoneyJoinPrint::Split {
-                    peso: signed_digits(negative, &peso, &cents, negative_style),
-                    cents,
+                let signed_peso = signed_digits(negative, &peso, &cents, negative_style);
+                if cent_slot_count == 2 && signed_peso.chars().count() <= peso_slot_count {
+                    MoneyJoinPrint::Split {
+                        peso: signed_peso,
+                        cents,
+                    }
+                } else {
+                    MoneyJoinPrint::Rect(format_rect_amount(
+                        negative,
+                        &peso,
+                        Some(&cents),
+                        negative_style,
+                    ))
                 }
             }
         }
         None => MoneyJoinPrint::Rect(format_comb_amount_for_rect(value, negative_style)),
     }
+}
+
+fn subset_comb_cell(template: &CellData, suffix: &str, slots: &[CombSlotData]) -> CellData {
+    let mut cell = template.clone();
+    cell.id = format!("{}{}", template.id, suffix);
+    cell.comb_slots = slots.to_vec();
+    if let Some(comb) = &mut cell.comb {
+        comb.capacity = slots.len() as u32;
+        comb.slots = slots.len() as u32;
+    }
+    if !slots.is_empty() {
+        let left = slots
+            .iter()
+            .map(|slot| slot.x)
+            .fold(f64::INFINITY, f64::min);
+        let top = slots
+            .iter()
+            .map(|slot| slot.y)
+            .fold(f64::INFINITY, f64::min);
+        let right = slots
+            .iter()
+            .map(|slot| slot.x + slot.w)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let bottom = slots
+            .iter()
+            .map(|slot| slot.y + slot.h)
+            .fold(f64::NEG_INFINITY, f64::max);
+        cell.x = left;
+        cell.y = top;
+        cell.w = right - left;
+        cell.h = bottom - top;
+        if let Some(hit_box) = &mut cell.hit_box {
+            hit_box.x = cell.x;
+            hit_box.y = cell.y;
+            hit_box.w = cell.w;
+            hit_box.h = cell.h;
+        }
+    }
+    cell
+}
+
+fn input_comb_slots(cell: &CellData) -> Vec<CombSlotData> {
+    let mut slots: Vec<CombSlotData> = cell
+        .comb_slots
+        .iter()
+        .filter(|slot| slot.input.is_some())
+        .cloned()
+        .collect();
+    slots.sort_by_key(|slot| slot.index);
+    slots
+}
+
+fn writable_comb_cell(template: &CellData, suffix: &str) -> CellData {
+    let slots = input_comb_slots(template);
+    if slots.len() == template.comb_slots.len() {
+        template.clone()
+    } else {
+        subset_comb_cell(template, suffix, &slots)
+    }
+}
+
+/// Returns the logical peso and centavo cells the writer fills. A money join
+/// without a separate centavo cell stores both parts in the peso comb: the
+/// last two slots are centavos and a real decimal-point slot is blank.
+fn money_render_cells(
+    peso_cell: &CellData,
+    cents_cell: Option<&CellData>,
+    cent_shares_peso_comb: bool,
+    point_slot: bool,
+) -> (CellData, Option<CellData>) {
+    if let Some(cents_cell) = cents_cell {
+        return (
+            writable_comb_cell(peso_cell, "-money-peso"),
+            Some(writable_comb_cell(cents_cell, "-money-cents")),
+        );
+    }
+    let input_slots = input_comb_slots(peso_cell);
+    if !cent_shares_peso_comb || input_slots.len() < 5 {
+        return (peso_cell.clone(), None);
+    }
+    let len = input_slots.len();
+    let cent_start = len - 2;
+    let cent_first_index = input_slots[cent_start].index;
+    let before_cent_index = input_slots[cent_start - 1].index;
+    let point_is_gap = cent_first_index > before_cent_index + 1;
+    let point_len = usize::from(point_slot && !point_is_gap);
+    let peso_end = len - 2 - point_len;
+    let peso = subset_comb_cell(peso_cell, "-money-peso", &input_slots[..peso_end]);
+    let cents = subset_comb_cell(peso_cell, "-money-cents", &input_slots[cent_start..]);
+    (peso, Some(cents))
 }
 
 enum PesoPrint {
@@ -2343,7 +2491,7 @@ fn filled_money_rect_with_fit(
         false,
         true,
         false,
-        false,
+        true,
     )
 }
 
@@ -2908,14 +3056,18 @@ fn emit_band_rows(
                     col_idx,
                     writer_key,
                     is_peso,
+                    cent_shares_peso_comb,
+                    point_slot,
                 } => {
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let entry = money_parts_by_col.entry(*col_idx).or_default();
                     if *is_peso {
-                        entry.0 = Some((
-                            cloned,
-                            row.values.get(*col_idx).cloned().unwrap_or_default(),
-                        ));
+                        entry.0 = Some(MoneyPesoPart {
+                            cell: cloned,
+                            value: row.values.get(*col_idx).cloned().unwrap_or_default(),
+                            cent_shares_peso_comb: *cent_shares_peso_comb,
+                            point_slot: *point_slot,
+                        });
                     } else {
                         entry.1 = Some(cloned);
                     }
@@ -2954,19 +3106,42 @@ fn emit_band_rows(
         }
 
         for (col_idx, (peso, cents)) in money_parts_by_col {
-            let Some((peso_cell, value)) = peso else {
+            let Some(peso_part) = peso else {
                 continue;
             };
+            let peso_cell = peso_part.cell;
+            let value = peso_part.value;
+            let (render_peso_cell, render_cents_cell) = money_render_cells(
+                &peso_cell,
+                cents.as_ref(),
+                peso_part.cent_shares_peso_comb,
+                peso_part.point_slot,
+            );
+            let peso_slot_count = render_peso_cell.comb_slots.len();
+            let cent_slot_count = render_cents_cell
+                .as_ref()
+                .map_or(0, |cell| cell.comb_slots.len());
             let entry_writer_key = peso_cell.writer_key.clone();
-            let (peso_fitted, cents_fitted) = match money_join_print(&value, data.negative_style) {
+            let (peso_fitted, cents_fitted) = match money_join_print(
+                &value,
+                data.negative_style,
+                peso_slot_count,
+                cent_slot_count,
+            ) {
                 MoneyJoinPrint::Split {
                     peso: peso_text,
                     cents: cents_text,
                 } => {
                     let peso_fitted = filled_cell_formatted_with_fit(
-                        data, peso_cell, &peso_text, true, false, false, false,
+                        data,
+                        render_peso_cell,
+                        &peso_text,
+                        true,
+                        false,
+                        false,
+                        false,
                     );
-                    let cents_fitted = cents.map(|cents_cell| {
+                    let cents_fitted = render_cents_cell.map(|cents_cell| {
                         filled_cell_formatted_with_fit(
                             data,
                             cents_cell,
@@ -3317,14 +3492,37 @@ mod tests {
     #[test]
     fn nonzero_parenthesised_negative_money_uses_one_rectangle() {
         for value in ["-1234.50", "(1234.50)"] {
-            let MoneyJoinPrint::Rect(text) = money_join_print(value, NegativeStyle::Parentheses)
+            let MoneyJoinPrint::Rect(text) =
+                money_join_print(value, NegativeStyle::Parentheses, 10, 2)
             else {
                 panic!("parenthesised negative money must leave the split boxes");
             };
             assert_eq!(text, "(1,234.50)");
         }
         assert!(matches!(
-            money_join_print("-0.00", NegativeStyle::Parentheses),
+            money_join_print("-0.00", NegativeStyle::Parentheses, 10, 2),
+            MoneyJoinPrint::Split { .. }
+        ));
+    }
+
+    #[test]
+    fn over_capacity_money_uses_one_union_rectangle() {
+        let MoneyJoinPrint::Rect(text) =
+            money_join_print("12345678901.00", NegativeStyle::Minus, 10, 2)
+        else {
+            panic!("an eleven-digit peso amount cannot fit ten peso boxes");
+        };
+        assert_eq!(text, "12,345,678,901.00");
+
+        let MoneyJoinPrint::Rect(negative) =
+            money_join_print("-1234567890.00", NegativeStyle::Minus, 10, 2)
+        else {
+            panic!("the minus sign occupies one peso box in the capacity check");
+        };
+        assert_eq!(negative, "-1,234,567,890.00");
+
+        assert!(matches!(
+            money_join_print("1234567890.00", NegativeStyle::Minus, 10, 2),
             MoneyJoinPrint::Split { .. }
         ));
     }
@@ -3332,11 +3530,28 @@ mod tests {
     #[test]
     fn negative_money_split_boxes_use_the_minus_style() {
         let MoneyJoinPrint::Split { peso, cents } =
-            money_join_print("-1234.50", NegativeStyle::Minus)
+            money_join_print("-1234.50", NegativeStyle::Minus, 10, 2)
         else {
             panic!("minus-style negative money still fits its split boxes");
         };
         assert_eq!((peso, cents), ("-1234".to_owned(), "50".to_owned()));
+    }
+
+    #[test]
+    fn shared_money_comb_splits_input_slots_around_the_printed_point() {
+        let data = crate::embedded_sheet("2200s-2018").expect("embedded 2200S");
+        let cell = data.papers[0]
+            .pages
+            .iter()
+            .flat_map(|page| page.cells.iter())
+            .find(|cell| cell.id == "p1c60")
+            .expect("2200S shared money comb");
+        let (peso, cents) = money_render_cells(cell, None, true, true);
+        let peso_indexes: Vec<u32> = peso.comb_slots.iter().map(|slot| slot.index).collect();
+        let cents = cents.expect("the last two input slots are centavos");
+        let cent_indexes: Vec<u32> = cents.comb_slots.iter().map(|slot| slot.index).collect();
+        assert_eq!(peso_indexes, (0..=10).collect::<Vec<_>>());
+        assert_eq!(cent_indexes, vec![12, 13]);
     }
 
     #[test]

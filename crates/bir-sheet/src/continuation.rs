@@ -478,6 +478,7 @@ struct PlainPagePlan<'a> {
 // minus 28 pt of padding on each side.
 const CONTINUATION_CONTENT_WIDTH_PT: f64 = 556.0;
 const ROW_NUMBER_COLUMN_PT: f64 = 22.0;
+const SUBTOTAL_HORIZONTAL_PADDING_PT: f64 = 8.0;
 // An amount column of a wide continuation table fits "999,999,999.99" at the
 // 7.5 pt print floor (#576) with room to spare: in Arimo that string is about
 // 44 pt of figures (eleven digits at 0.556 em plus two commas and a period at
@@ -1112,7 +1113,7 @@ fn estimated_schedule_subtotal_height(
     sched: &OverflowSchedule,
     widths: &[f64],
     font_size: f64,
-    horizontal_padding: f64,
+    _horizontal_padding: f64,
 ) -> f64 {
     let label_lines = sched
         .columns
@@ -1123,7 +1124,7 @@ fn estimated_schedule_subtotal_height(
                 "Subtotal (additional rows)",
                 widths[index],
                 font_size,
-                horizontal_padding,
+                SUBTOTAL_HORIZONTAL_PADDING_PT,
                 700,
             )
         })
@@ -2694,7 +2695,7 @@ fn emit_schedule_chunk(
                     "Subtotal (additional rows)",
                     widths[index],
                     font_size,
-                    horizontal_padding,
+                    SUBTOTAL_HORIZONTAL_PADDING_PT,
                     700,
                 )
             })
@@ -2719,9 +2720,9 @@ fn emit_schedule_chunk(
                 strip.cells.push(continuation_value(
                     format!("continuation-s{schedule_index}-subtotal-c{column_index}"),
                     subtotal.clone(),
-                    col_x + horizontal_padding / 2.0,
+                    col_x + SUBTOTAL_HORIZONTAL_PADDING_PT / 2.0,
                     *y + 3.0,
-                    widths[column_index] - horizontal_padding,
+                    widths[column_index] - SUBTOTAL_HORIZONTAL_PADDING_PT,
                     subtotal_height - 3.0,
                     font_size,
                     700,
@@ -2733,9 +2734,9 @@ fn emit_schedule_chunk(
                 strip.captions.push(continuation_text(
                     format!("continuation-s{schedule_index}-subtotal-label"),
                     "Subtotal (additional rows)",
-                    col_x + horizontal_padding / 2.0,
+                    col_x + SUBTOTAL_HORIZONTAL_PADDING_PT / 2.0,
                     *y + 3.0,
-                    widths[column_index] - horizontal_padding,
+                    widths[column_index] - SUBTOTAL_HORIZONTAL_PADDING_PT,
                     font_size,
                     700,
                     "#000000",
@@ -3793,6 +3794,73 @@ mod tests {
             values: values.iter().map(|value| (*value).to_string()).collect(),
             keys: Vec::new(),
         }
+    }
+
+    #[test]
+    fn wide_subtotals_use_the_writer_four_point_side_padding() {
+        let mut columns = vec![continuation_column("Description", false)];
+        columns.extend((0..9).map(|index| OverflowColumn {
+            heading: format!("Amount {index}"),
+            is_amount: true,
+            subtotal: Some("1,000.00".into()),
+        }));
+        let sched = OverflowSchedule {
+            heading: "Wide Schedule".into(),
+            printed_capacity: 1,
+            columns,
+            rows: vec![continuation_row(
+                2,
+                &[
+                    "DESCRIPTION",
+                    "1.00",
+                    "1.00",
+                    "1.00",
+                    "1.00",
+                    "1.00",
+                    "1.00",
+                    "1.00",
+                    "1.00",
+                    "1.00",
+                ],
+            )],
+            has_total: true,
+        };
+        let (widths, _, _) =
+            continuation_column_width_estimates(&sched, &sched.rows, true, "2200m-2018");
+        let rows = sched.rows.as_slice();
+        let chunk = ScheduleChunk {
+            schedule: &sched,
+            rows,
+            is_last_chunk_of_schedule: true,
+        };
+        let mut strip = FlowStrip {
+            kind: FlowStripKind::Continuation,
+            id: "test".into(),
+            placement: FlowPlacement::Page,
+            width: PAPER_WIDTH_PT,
+            height: 200.0,
+            transform: IDENTITY_MATRIX,
+            rules: Vec::new(),
+            captions: Vec::new(),
+            cells: Vec::new(),
+        };
+        let mut y = 20.0;
+        emit_schedule_chunk(&mut strip, &chunk, "2200m-2018", &mut y, 0);
+        let label = strip
+            .captions
+            .iter()
+            .find(|caption| caption.id == "continuation-s0-subtotal-label")
+            .expect("subtotal label");
+        assert_eq!(label.x, 28.0 + ROW_NUMBER_COLUMN_PT + 4.0);
+        assert_eq!(label.w, widths[0] - 8.0);
+        let amount = strip
+            .cells
+            .iter()
+            .flat_map(|cell| cell.runs.iter())
+            .find(|run| run.text.id == "continuation-s0-subtotal-c1-run")
+            .expect("first subtotal amount");
+        assert_eq!(amount.text.x, 28.0 + ROW_NUMBER_COLUMN_PT + widths[0] + 4.0);
+        assert_eq!(amount.text.w, widths[1] - 8.0);
     }
 
     #[test]
