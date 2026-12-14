@@ -77,9 +77,8 @@ def grandfathered_entry(root, entries, key=None, step=None, report_problem=False
             candidate = normalized_absolute(key)
         else:
             candidate = normalized_absolute(os.path.join(root_abs, *key.split("/")))
-        if kind == "folder":
-            if candidate == entry_abs or candidate.startswith(entry_abs + "/"):
-                return entry
+        if kind == "folder" and candidate == entry_abs:
+            return entry
         else:
             evidence_folder = entry.get("evidence_folder")
             artifact_inside_root = entry_abs == root_abs or entry_abs.startswith(root_abs + "/")
