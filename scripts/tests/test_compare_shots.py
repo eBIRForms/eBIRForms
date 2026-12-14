@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from datetime import date
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "e2e"))
@@ -92,9 +93,45 @@ def base_allowlist_entries(repo, allowlist_path):
     return (entries if isinstance(entries, list) else []), None
 
 
+def raw_first_parent(repo):
+    """HEAD's first parent read from the commit object, even in a shallow checkout."""
+    commit = subprocess.run(["git", "cat-file", "commit", "HEAD"], cwd=repo,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+    if commit.returncode != 0:
+        return None
+    for line in commit.stdout.splitlines():
+        if not line:
+            break
+        if line.startswith("parent "):
+            return line.split(None, 1)[1].strip()
+    return None
+
+
+def allowlist_comparison_base(repo):
+    """The merge-base commit for the branch diff, including GitHub's shallow pull merge checkout."""
+    base_ref = allowlist_base_ref()
+    merge_base = subprocess.run(["git", "merge-base", base_ref, "HEAD"], cwd=repo,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+    if merge_base.returncode == 0 and merge_base.stdout.strip():
+        return merge_base.stdout.strip().splitlines()[0]
+
+    # CI checks out refs/pull/N/merge with depth 1 and then fetches the base ref with depth 1.
+    # Both commits are shallow boundaries, so `merge-base` reports none even though the merge
+    # commit object still carries the base commit as its first parent.
+    resolved = subprocess.run(["git", "rev-parse", "--verify", base_ref], cwd=repo,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+    first_parent = raw_first_parent(repo)
+    if resolved.returncode == 0 and first_parent and first_parent == resolved.stdout.strip():
+        return first_parent
+    return None
+
+
 def head_adds_allowlist(repo, allowlist_path):
     """Whether the tested head adds the allowlist relative to the base ref's merge-base."""
-    diff = subprocess.run(["git", "diff", "--name-status", f"{allowlist_base_ref()}...HEAD", "--", allowlist_path],
+    comparison_base = allowlist_comparison_base(repo)
+    if not comparison_base:
+        return False
+    diff = subprocess.run(["git", "diff", "--name-status", comparison_base, "HEAD", "--", allowlist_path],
                           cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
     return diff.returncode == 0 and any(line.startswith("A") for line in diff.stdout.splitlines())
 
@@ -123,6 +160,86 @@ class GrandfatheredProofsListTests(unittest.TestCase):
                                 <= ALLOWLIST_BOOTSTRAP_CUTOFF for entry in entries))
         else:
             self.fail(f"base-copy comparison cannot run: {skip_reason}")
+
+    def git(self, cwd, *args):
+        result = subprocess.run(["git", *args], cwd=cwd, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, check=False)
+        if result.returncode != 0:
+            self.fail(f"git {' '.join(args)} failed: {result.stderr.strip()}")
+        return result.stdout.strip()
+
+    def commit_repo_file(self, repo, repo_path, content, message):
+        full = os.path.join(repo, *repo_path.split("/"))
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        self.git(repo, "add", "--", repo_path)
+        self.git(repo, "commit", "-qm", message)
+
+    def make_allowlist_repo(self, repo, add_allowlist):
+        self.git(repo, "init", "-q", "-b", "main")
+        self.git(repo, "config", "user.name", "Proof Test")
+        self.git(repo, "config", "user.email", "proof-user")
+        self.commit_repo_file(repo, "base.txt", "base\n", "base")
+        base = self.git(repo, "rev-parse", "HEAD")
+        self.git(repo, "update-ref", "refs/remotes/origin/main", base)
+        self.git(repo, "checkout", "-qb", "topic")
+        if add_allowlist:
+            self.commit_repo_file(repo, BASE_ALLOWLIST, '{"entries": []}\n', "add the allowlist")
+        else:
+            self.commit_repo_file(repo, "unrelated.txt", "unrelated\n", "change something else")
+
+    def test_the_introduction_is_detected_when_the_base_lacks_the_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = os.path.join(tmp, "repo")
+            os.mkdir(repo)
+            self.make_allowlist_repo(repo, add_allowlist=True)
+            with mock.patch.dict(os.environ, {"GRANDFATHERED_PROOFS_BASE_REF": "origin/main"}):
+                base_entries, skip_reason = base_allowlist_entries(repo, BASE_ALLOWLIST)
+                self.assertIsNone(base_entries)
+                self.assertIn("has no", skip_reason)
+                self.assertTrue(head_adds_allowlist(repo, BASE_ALLOWLIST))
+
+    def test_a_missing_base_ref_is_not_an_introduction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = os.path.join(tmp, "repo")
+            os.mkdir(repo)
+            self.make_allowlist_repo(repo, add_allowlist=True)
+            with mock.patch.dict(os.environ, {"GRANDFATHERED_PROOFS_BASE_REF": "origin/missing"}):
+                base_entries, skip_reason = base_allowlist_entries(repo, BASE_ALLOWLIST)
+                self.assertIsNone(base_entries)
+                self.assertIn("is unavailable", skip_reason)
+                self.assertFalse(head_adds_allowlist(repo, BASE_ALLOWLIST))
+
+    def test_a_diff_without_the_allowlist_is_not_an_introduction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = os.path.join(tmp, "repo")
+            os.mkdir(repo)
+            self.make_allowlist_repo(repo, add_allowlist=False)
+            with mock.patch.dict(os.environ, {"GRANDFATHERED_PROOFS_BASE_REF": "origin/main"}):
+                base_entries, skip_reason = base_allowlist_entries(repo, BASE_ALLOWLIST)
+                self.assertIsNone(base_entries)
+                self.assertIn("has no", skip_reason)
+                self.assertFalse(head_adds_allowlist(repo, BASE_ALLOWLIST))
+
+    def test_the_introduction_is_detected_in_a_shallow_pull_merge_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            remote = os.path.join(tmp, "remote")
+            clone = os.path.join(tmp, "clone")
+            os.mkdir(remote)
+            self.make_allowlist_repo(remote, add_allowlist=True)
+            self.git(remote, "checkout", "-q", "main")
+            self.git(remote, "merge", "--no-ff", "--no-edit", "topic")
+            merge_head = self.git(remote, "rev-parse", "HEAD")
+            self.git(remote, "branch", "pull-merge", merge_head)
+            self.git(remote, "reset", "-q", "--hard", "refs/remotes/origin/main")
+
+            self.git(tmp, "clone", "-q", "--depth=1", "--no-checkout", Path(remote).resolve().as_uri(), clone)
+            self.git(clone, "fetch", "-q", "--depth=1", "origin", "+refs/heads/pull-merge:refs/remotes/pull/merge")
+            self.git(clone, "checkout", "-q", "refs/remotes/pull/merge")
+            self.git(clone, "fetch", "-q", "--depth=1", "origin", "+refs/heads/main:refs/remotes/origin/main")
+            with mock.patch.dict(os.environ, {"GRANDFATHERED_PROOFS_BASE_REF": "origin/main"}):
+                self.assertTrue(head_adds_allowlist(clone, BASE_ALLOWLIST))
 
     def test_the_shrink_check_rejects_added_entries(self):
         entry = {"path": "docs/proof/new", "kind": "folder", "reason": "real gap",
