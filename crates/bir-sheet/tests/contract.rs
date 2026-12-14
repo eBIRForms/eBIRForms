@@ -709,6 +709,17 @@ fn money_peso_date_and_xbox_join_targets_are_validated() {
     let sheet = sheet_with_every_join_kind();
     SheetData::from_json(&sheet.to_json().expect("serialize joins")).expect("all join kinds valid");
 
+    for (html_id, valid) in [("p1c0", true), ("missing-target", false)] {
+        let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+        value["writer_cells"]["derived_joins"] = serde_json::json!([{
+            "writer_key": "tiny:zip",
+            "html_id": html_id,
+            "op": {"type": "key", "source": "tiny:zip"}
+        }]);
+        let result = SheetData::from_json(&value.to_string());
+        assert_eq!(result.is_ok(), valid, "derived target {html_id}");
+    }
+
     for (list, path) in [
         ("money_joins", "cells/0/peso_html_id"),
         ("peso_joins", "html_ids/0"),

@@ -652,7 +652,11 @@ fn sheet_fill_matches_html_oracle_goldens() {
 "
         )
     );
-    std::fs::write("/tmp/laneb-fill-diff.txt", failures.join("\n")).unwrap();
+    std::fs::write(
+        std::env::temp_dir().join("laneb-fill-diff.txt"),
+        failures.join("\n"),
+    )
+    .unwrap();
     assert!(
         failures.is_empty(),
         "{} samples differ: {}",
