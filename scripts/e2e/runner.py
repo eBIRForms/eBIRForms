@@ -2187,6 +2187,10 @@ def windows_defocus_refocus(user32, hwnd, title, log, timeout=10, return_started
     while time.monotonic() < deadline:
         if user32.GetForegroundWindow() == hwnd:
             log.line("windows-system", "foreground", f"{title} foregrounded", 0)
+            # The focus event is proved already; this settle only keeps the
+            # next recipe press behind the app's focus-refresh work, as the
+            # Android and iOS foreground paths already do.
+            time.sleep(1.0)
             return None
         user32.SetForegroundWindow(hwnd)
         time.sleep(0.1)
@@ -2407,6 +2411,9 @@ def macos_system_foreground(log, timeout=10, return_started=None):
         state = osascript(check)
         if isinstance(state, subprocess.CompletedProcess) and state.returncode == 0 and state.stdout.strip() == "true":
             log.line("macos-system", "foreground", f"pid {pid} foregrounded", 0)
+            # As on Windows, let the proved focus refresh settle before the
+            # next recipe press.
+            time.sleep(1.0)
             return None
         osascript(activate)
         time.sleep(0.2)
