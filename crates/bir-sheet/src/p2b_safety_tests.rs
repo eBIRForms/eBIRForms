@@ -347,7 +347,10 @@ fn continuation_exact_failures(
             if !mismatch.is_empty() {
                 band_failures += 1;
                 if band_failures <= 5 {
-                    failures.push(format!("band cell {index} ({oracle_id}): {}", mismatch.join("; ")));
+                    failures.push(format!(
+                        "band cell {index} ({oracle_id}): {}",
+                        mismatch.join("; ")
+                    ));
                 }
             }
         }
