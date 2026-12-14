@@ -37,7 +37,8 @@
   },
   {
    "name": "guide-1601eq",
-   "file": "canvas-1601eq-guide.json",
+   "linux": "canvas-1601eq-guide.json",
+   "android": "canvas-1601eq-guide.json",
    "required": true
   }
  ]

@@ -39,7 +39,8 @@
   },
   {
    "name": "guide-1702ex",
-   "file": "canvas-1702ex-guide.json",
+   "linux": "canvas-1702ex-guide.json",
+   "android": "canvas-1702ex-guide.json",
    "required": true
   }
  ]

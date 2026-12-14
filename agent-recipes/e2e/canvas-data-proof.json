@@ -2,9 +2,6 @@
  "v": 1,
  "name": "e2e-canvas-data-proof",
  "app": "bir-shell",
- "params": [
-  "code"
- ],
  "steps": [
   {
    "id": "form-page",

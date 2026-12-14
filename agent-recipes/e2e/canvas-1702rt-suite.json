@@ -44,7 +44,8 @@
   },
   {
    "name": "guide-1702rt",
-   "file": "canvas-1702rt-guide.json",
+   "linux": "canvas-1702rt-guide.json",
+   "android": "canvas-1702rt-guide.json",
    "required": true
   }
  ]
