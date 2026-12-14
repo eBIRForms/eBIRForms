@@ -2,6 +2,9 @@
 """Regression tests for positioned-value extraction and matching."""
 
 import importlib.util
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -180,6 +183,69 @@ class CompareValuesTest(unittest.TestCase):
             [row["status"] for row in report["rows"]],
             ["pass", "missing"],
         )
+
+    def test_misplaced_value_is_fatal_and_exclusions_are_listed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle_dir = root / "oracle"
+            native_dir = root / "native"
+            oracle_dir.mkdir()
+            native_dir.mkdir()
+            write_text_pdf(oracle_dir / "planted.pdf", "123")
+            document = fitz.open()
+            page = document.new_page(width=595, height=842)
+            page.insert_text((54, 100), "123", fontsize=10)
+            document.save(native_dir / "planted.pdf")
+            document.close()
+            (oracle_dir / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "artifacts": [
+                            {
+                                "stem": "planted",
+                                "slug": "planted",
+                                "pdf_file": "planted.pdf",
+                                "text_values": ["123", "OMITTED"],
+                                "text_values_missing": ["OMITTED"],
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            blank_manifest = root / "blank-manifest.json"
+            blank_manifest.write_text(
+                json.dumps({"artifacts": [{"slug": "planted", "pages": 1}]}),
+                encoding="utf-8",
+            )
+            out_json = root / "out.json"
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    MODULE_PATH,
+                    oracle_dir,
+                    native_dir,
+                    blank_manifest,
+                    "--csv",
+                    root / "out.csv",
+                    "--json",
+                    out_json,
+                    "--workers",
+                    "1",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            summary = json.loads(out_json.read_text(encoding="utf-8"))["summary"]
+
+        self.assertNotEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(summary["totals"]["misplaced"], 1)
+        self.assertEqual(summary["misplaced_pages"][0]["stem"], "planted")
+        self.assertEqual(summary["misplaced_pages"][0]["oracle_page"], 1)
+        self.assertEqual(summary["misplaced_locations"][0]["value"], "123")
+        self.assertEqual(summary["excluded_text_values_total"], 1)
+        self.assertEqual(summary["excluded_text_values"][0]["values"], ["OMITTED"])
 
     def test_missing_blank_caption_text_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

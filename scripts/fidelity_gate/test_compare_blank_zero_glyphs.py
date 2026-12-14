@@ -60,6 +60,19 @@ class CompareBlankZeroGlyphsTest(unittest.TestCase):
         self.assertEqual(report["pages"]["1"]["matched"], 1)
         self.assertEqual(report["pages"]["1"]["missing"], 1)
 
+    def test_a_stray_native_zero_is_fatal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_zero_pdf(oracle, [(50, 100)])
+            write_zero_pdf(native, [(50, 100), (200, 100)])
+            report = compare_blank_zero_glyphs.compare_file(oracle, native)
+        self.assertFalse(report["pass"])
+        self.assertEqual(report["pages"]["1"]["matched"], 1)
+        self.assertEqual(report["pages"]["1"]["extra"], 1)
+        self.assertEqual(report["extra"][0]["page"], 1)
+
     def test_empty_zero_pair_is_fatal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

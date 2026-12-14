@@ -2,7 +2,7 @@ name: Linux print fidelity gate
 
 # Gated proof lane for the HTML-removal printing migration. It compares native
 # committed-sheet PDFs with the pinned Apple blank and corrected filled-v2
-# oracle PDFs. Missing positioned values are fatal.
+# oracle PDFs. Missing or misplaced positioned values are fatal.
 on:
   workflow_dispatch:
   pull_request:
@@ -88,8 +88,14 @@ jobs:
             buwiz-forms/target/print-fidelity-gate/fidelity-gate-report.md
             buwiz-forms/target/print-fidelity-gate/oracle-verification.json
             buwiz-forms/target/print-fidelity-gate/pixel-report.json
-            buwiz-forms/target/print-fidelity-gate/values.json
-            buwiz-forms/target/print-fidelity-gate/values.csv
+            buwiz-forms/target/print-fidelity-gate/blank-values.json
+            buwiz-forms/target/print-fidelity-gate/blank-values.csv
+            buwiz-forms/target/print-fidelity-gate/filled-values.json
+            buwiz-forms/target/print-fidelity-gate/filled-values.csv
+            buwiz-forms/target/print-fidelity-gate/blank-oracle-self-values.json
+            buwiz-forms/target/print-fidelity-gate/filled-oracle-self-values.json
+            buwiz-forms/target/print-fidelity-gate/blank-zero-glyphs.json
+            buwiz-forms/target/print-fidelity-gate/blank-zero-oracle-self.json
             buwiz-forms/target/print-fidelity-gate/blank-captions.json
           if-no-files-found: warn
           retention-days: 14

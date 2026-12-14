@@ -30,8 +30,7 @@ def self_jobs(oracle_dir, blank_manifest):
     base_pages = {entry["slug"]: entry["pages"] for entry in blank["artifacts"]}
     jobs = []
     for artifact in manifest["artifacts"]:
-        omitted = set(artifact.get("text_values_missing", []))
-        values = [value for value in artifact["text_values"] if value not in omitted]
+        values = compare_values.included_text_values(artifact)
         pdf_path = os.path.join(oracle_dir, artifact["pdf_file"])
         jobs.append(
             (

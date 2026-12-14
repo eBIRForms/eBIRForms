@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Run the committed Linux print-fidelity gate.
 
-The gate verifies the pinned Apple oracle checkout, generates native PDFs from
+The gate verifies the pinned Apple oracle checkout, proves the committed blank
+inputs against the production PrintState path, generates native PDFs from
 committed sheet data, compares pixels with the pure-Rust subpixel harness, and
-checks positioned values and blank caption extraction.
+checks positioned values, blank caption extraction and positioned zero glyphs.
 """
 
 import argparse
@@ -149,6 +150,9 @@ def load_json(path):
 
 
 def write_report(out, pixel, value_reports, blank_captions, blank_zero_glyphs, verification, cargo_statuses):
+    def points(value):
+        return "n/a" if value is None else f"{value:.3f}"
+
     samples = pixel.get("samples", [])
     pages = [
         {**page, "stem": sample["stem"], "kind": sample["kind"]}
@@ -239,10 +243,15 @@ def write_report(out, pixel, value_reports, blank_captions, blank_zero_glyphs, v
             f"missing tokens {caption_summary['missing_tokens']}, "
             f"extra tokens {caption_summary['extra_tokens']}"
         )
+        if caption_summary.get("failing_samples"):
+            lines.append(
+                "- blank caption extraction failures: "
+                + ", ".join(caption_summary["failing_samples"])
+            )
     if blank_zero_glyphs:
         zero_totals = blank_zero_glyphs.get("totals", {})
         lines.append(
-            "- blank positioned zero glyphs (missing fatal): "
+            "- blank positioned zero glyphs (missing and extra fatal): "
             f"matched {zero_totals.get('matched', 0)}/{zero_totals.get('oracle_zero_glyphs', 0)}, "
             f"missing {zero_totals.get('missing', 0)}, extra {zero_totals.get('extra', 0)}, "
             f"median delta {blank_zero_glyphs.get('median_match_distance', 0.0):.3f} pt"
@@ -254,17 +263,81 @@ def write_report(out, pixel, value_reports, blank_captions, blank_zero_glyphs, v
         value_summary = values["summary"]
         totals = value_summary["totals"]
         lines.append(
-            f"- {kind} values (missing fatal, misplaced informational, PyMuPDF "
+            f"- {kind} values (missing and misplaced fatal, PyMuPDF "
             f"{value_summary.get('extractor', {}).get('pymupdf', 'unknown')}): "
             f"pass {totals['pass']}, misplaced {totals['misplaced']}, "
             f"missing {totals['missing']}, oracle-unmatched {totals['oracle_unmatched']}"
         )
+        if value_summary.get("excluded_text_values_total"):
+            lines.append(
+                f"- {kind} oracle values explicitly excluded by the oracle manifest: "
+                f"{value_summary['excluded_text_values_total']} values in "
+                f"{len(value_summary['excluded_text_values'])} samples (listed below)"
+            )
         for zone in ("base", "strip"):
             zone_summary = value_summary["zones"][zone]
             lines.append(
                 f"- misplaced {kind} {zone} median dx/dy: "
-                f"{zone_summary['median_dx']} / {zone_summary['median_dy']} pt"
+                f"{points(zone_summary['median_dx'])} / {points(zone_summary['median_dy'])} pt"
             )
+
+    def md_cell(value):
+        return str(value).replace("|", "\\|").replace("\n", " / ")
+
+    misplaced_locations = []
+    excluded_values = []
+    for kind in ("blank", "filled"):
+        values = value_reports.get(kind)
+        if not (values and values.get("summary")):
+            continue
+        summary = values["summary"]
+        for row in summary.get("misplaced_locations", []):
+            misplaced_locations.append({"kind": kind, **row})
+        for sample in summary.get("excluded_text_values", []):
+            for value in sample["values"]:
+                excluded_values.append(
+                    {
+                        "kind": kind,
+                        "stem": sample["stem"],
+                        "slug": sample["slug"],
+                        "value": value,
+                    }
+                )
+
+    lines.extend(
+        [
+            "",
+            "## Misplaced value locations (fatal)",
+            "",
+            "| kind | form/page | value | dx/dy pt |",
+            "|---|---|---|---:|",
+        ]
+    )
+    if misplaced_locations:
+        for row in misplaced_locations:
+            lines.append(
+                f"| {row['kind']} | {row['stem']} p{row.get('oracle_page')} | "
+                f"{md_cell(row['value'])} | {points(row.get('dx'))} / {points(row.get('dy'))} |"
+            )
+    else:
+        lines.append("| none | | | |")
+    lines.extend(
+        [
+            "",
+            "## Oracle values excluded from positional comparison",
+            "",
+            "| kind | sample | excluded oracle value |",
+            "|---|---|---|",
+        ]
+    )
+    if excluded_values:
+        for row in excluded_values:
+            lines.append(
+                f"| {row['kind']} | {row['stem']} | {md_cell(row['value'])} |"
+            )
+    else:
+        lines.append("| none | | |")
+
     lines.extend(
         [
             "",
@@ -339,6 +412,21 @@ def main():
     cargo_statuses["negative controls"] = control.returncode
     if control.returncode:
         raise RuntimeError("bir-pdf-compare negative-control tests failed")
+
+    blank_production = run(
+        [
+            cargo,
+            "test",
+            "--locked",
+            "-p",
+            "bir-app-api",
+            "blank_print_input_fixtures_match_production_print_state",
+        ],
+        check=False,
+    )
+    cargo_statuses["blank production print-state fixtures"] = blank_production.returncode
+    if blank_production.returncode:
+        raise RuntimeError("blank print-input fixtures do not match the production PrintState path")
 
     run([cargo, "build", "--locked", "--release", "-p", "bir-pdf-compare", "--bins"])
 

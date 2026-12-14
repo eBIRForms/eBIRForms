@@ -4,9 +4,9 @@
 Values are located in extracted PDF text runs, using visual baseline clustering
 and horizontal comb segmentation. The metric is per unique manifest value: pass
 when the closest same-page occurrence is within one point, misplaced when
-present elsewhere or farther away, missing when absent. Missing values are
-fatal; misplaced values remain informational because extraction ambiguity can
-move a real value across these heuristic positions.
+present elsewhere or farther away, missing when absent. Missing and misplaced
+values are fatal; the report names the oracle omissions and the misplaced
+form/page locations explicitly.
 """
 
 import argparse
@@ -36,6 +36,15 @@ PASS_DISTANCE_PT = 1.0
 
 def norm(text):
     return "".join(text.split())
+
+
+def omitted_text_values(artifact):
+    return list(dict.fromkeys(artifact.get("text_values_missing", [])))
+
+
+def included_text_values(artifact):
+    omitted = set(omitted_text_values(artifact))
+    return [value for value in artifact["text_values"] if value not in omitted]
 
 
 def numericish(text):
@@ -600,17 +609,17 @@ def main():
     base_pages = {entry["slug"]: entry["pages"] for entry in blank["artifacts"]}
 
     jobs = []
+    excluded = []
     for artifact in manifest["artifacts"]:
         stem = artifact["stem"]
+        omitted = omitted_text_values(artifact)
+        if omitted:
+            excluded.append({"stem": stem, "slug": artifact["slug"], "values": omitted})
         jobs.append(
             (
                 stem,
                 artifact["slug"],
-                [
-                    value
-                    for value in artifact["text_values"]
-                    if value not in set(artifact.get("text_values_missing", []))
-                ],
+                included_text_values(artifact),
                 os.path.join(args.oracle_dir, artifact["pdf_file"]),
                 os.path.join(args.native_dir, f"{stem}.pdf"),
                 base_pages.get(artifact["slug"], 10**6),
@@ -641,6 +650,30 @@ def main():
             "median_dy": median([row["dy"] for row in misplaced]),
         }
 
+    misplaced_rows = [row for row in rows if row["status"] == "misplaced"]
+    page_counts = {}
+    for row in misplaced_rows:
+        key = (row["stem"], row["slug"], row.get("oracle_page"))
+        page_counts[key] = page_counts.get(key, 0) + 1
+    misplaced_pages = [
+        {"stem": stem, "slug": slug, "oracle_page": page, "count": count}
+        for (stem, slug, page), count in sorted(page_counts.items())
+    ]
+    misplaced_locations = [
+        {
+            "stem": row["stem"],
+            "slug": row["slug"],
+            "value": row["value"],
+            "zone": row.get("zone"),
+            "oracle_page": row.get("oracle_page"),
+            "native_page": row.get("native_page"),
+            "dx": row.get("dx"),
+            "dy": row.get("dy"),
+            "distance": row.get("distance"),
+        }
+        for row in misplaced_rows
+    ]
+
     worst_samples = sorted(
         reports,
         key=lambda report: (
@@ -658,6 +691,10 @@ def main():
         "totals": totals,
         "zones": zone_stats,
         "pass_distance_pt": PASS_DISTANCE_PT,
+        "excluded_text_values": excluded,
+        "excluded_text_values_total": sum(len(item["values"]) for item in excluded),
+        "misplaced_pages": misplaced_pages,
+        "misplaced_locations": misplaced_locations,
         "worst_samples": [
             {"stem": report["stem"], **report["counts"]} for report in worst_samples
         ],
@@ -689,10 +726,11 @@ def main():
         json.dump({"summary": summary, "reports": reports}, handle, indent=2)
 
     print(json.dumps(summary, indent=2))
-    # Misplacement remains informational because extraction ambiguity can move a
-    # real value across these heuristic positions. A value that is absent from
-    # the native text layer is not extractable for copy or search and is fatal.
-    return 1 if summary["totals"]["missing"] else 0
+    # A value absent from the native text layer is not extractable for copy or
+    # search; a value present at the wrong page or position is a visible print
+    # fidelity failure. Both are fatal. The JSON report carries the exact form,
+    # page and delta for every misplaced value.
+    return 1 if summary["totals"]["missing"] or summary["totals"]["misplaced"] else 0
 
 
 if __name__ == "__main__":

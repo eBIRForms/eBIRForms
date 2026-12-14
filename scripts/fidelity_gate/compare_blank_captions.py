@@ -60,12 +60,14 @@ def main():
         report["stem"] = stem
         reports.append(report)
 
+    failing = [report["stem"] for report in reports if not report["pass"]]
     summary = {
         "extractor": {"pymupdf": EXPECTED_PYMUPDF},
         "samples": len(reports),
         "pass": sum(report["pass"] for report in reports),
         "missing_tokens": sum(len(report["missing"]) for report in reports),
         "extra_tokens": sum(len(report["extra"]) for report in reports),
+        "failing_samples": failing,
     }
     with open(args.json, "w", encoding="utf-8") as handle:
         json.dump({"summary": summary, "reports": reports}, handle, indent=2)
