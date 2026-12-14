@@ -37,10 +37,6 @@ pub struct UpdateStatus {
     pub current_version: &'static str,
 }
 
-/// Builds the static print document for a live preview update (may run on a
-/// background thread).
-pub type PreviewProducer = Box<dyn FnOnce() -> String + Send>;
-
 /// What a file panel answered.
 #[derive(Debug)]
 pub enum PathChoice {
@@ -112,18 +108,35 @@ pub trait Hooks: Send + Sync + 'static {
     fn check_for_updates(&self) {}
     fn set_auto_update_download(&self, _enabled: bool) {}
 
-    /// Open (or refresh) the print preview for `key` on the file at `path`. `form_code` is the return's form ("2551Q").
-    fn print_preview_request(&self, _path: PathBuf, _title: String, key: String, _form_code: &str) {
+    /// Open (or refresh) the print preview for `key` from one structured print input.
+    /// `form_code` is the return's form ("2551Q").
+    fn print_preview_request(
+        &self,
+        _state: bir_sheet::PrintState,
+        _title: String,
+        key: String,
+        _form_code: &str,
+    ) {
         DEFAULT_LIVE_KEYS.with(|keys| keys.borrow_mut().insert(key));
     }
     /// Whether a preview for `key` is open and follows edits.
     fn print_preview_has_live(&self, key: &str) -> bool {
         DEFAULT_LIVE_KEYS.with(|keys| keys.borrow().contains(key))
     }
-    /// Hand the open preview for `key` a new document.
-    fn print_preview_live_update(&self, _key: &str, _produce: PreviewProducer, _started: Instant) {
+    /// Hand the open preview for `key` a new structured print input.
+    fn print_preview_live_update(
+        &self,
+        _key: &str,
+        _state: bir_sheet::PrintState,
+        _started: Instant,
+    ) {
         #[cfg(test)]
         DEFAULT_LIVE_UPDATES.with(|updates| updates.borrow_mut().push(_key.to_owned()));
+    }
+
+    /// The newest revision `key`'s preview host has shown, or 0 when it has none.
+    fn print_preview_revision(&self, _key: &str) -> u32 {
+        0
     }
 
     /// Run the page's Validate on `draft` and queue it (the agent's send).

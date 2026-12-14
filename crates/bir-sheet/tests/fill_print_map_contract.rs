@@ -1,0 +1,106 @@
+use std::collections::BTreeMap;
+
+use bir_core::forms::form_1700::Form1700Draft;
+mod support;
+
+use support::{fill_sheet, filled_cell, printed_cell, printed_slots, sheet_data};
+
+#[test]
+fn fill_sheet_consumes_the_print_map_and_preserves_typed_email_case() {
+    let typed = "Sample.Taxpayer@Example.COM";
+    let mut profile = bir_sheet_test_fixtures::dummy_profile("1700", "Individual");
+    profile.email = typed.to_string();
+    let draft = Form1700Draft::new_from_profile(&profile, 2025);
+    let print_map = draft.to_print_field_map();
+    assert_eq!(print_map["frm1700:txtPg1I10Email"], typed);
+
+    let filled = fill_sheet("1700-2018", &print_map).expect("fill 1700");
+    assert_eq!(printed_cell(&filled, "p1c34").0, typed);
+}
+
+#[test]
+fn committed_print_map_fixture_returns_a_filled_sheet() {
+    let filled = bir_sheet_test_fixtures::filled_print_map_sample("1700-2018", "1700-2025")
+        .expect("committed fixture fills");
+    assert_eq!(
+        printed_cell(&filled, "p1c34").0,
+        "sample.taxpayer@example.com"
+    );
+}
+
+#[test]
+fn money_join_targets_do_not_fill_twice_when_they_carry_writer_key_metadata() {
+    let key = "frm1600PT:txtPg1P2I18TotTaxWithheld";
+    let mut data = sheet_data("1600-pt-2018");
+    for paper in &mut data.papers {
+        for page in &mut paper.pages {
+            for cell in &mut page.cells {
+                if matches!(cell.id.as_str(), "p1c100" | "p1c102") {
+                    cell.writer_key = key.to_string();
+                }
+            }
+        }
+    }
+    let fields = BTreeMap::from([(key.to_string(), "4253.70".to_string())]);
+
+    let filled = bir_sheet::fill::fill(&data, &fields).expect("fill money join metadata");
+    assert_eq!(
+        printed_slots(&filled, "p1c100"),
+        vec!["", "", "", "", "", "", "", "", "4", "2", "5", "3"]
+    );
+    assert_eq!(printed_slots(&filled, "p1c102"), vec!["7", "0"]);
+    for id in ["p1c100", "p1c102"] {
+        let cell = filled_cell(&filled, id).expect(id);
+        assert!(
+            !cell.runs.iter().any(|run| run.text.text == "4,253.70"),
+            "{id} also has the whole amount as a direct-fill rectangle"
+        );
+    }
+}
+
+fn strip_cell<'a>(
+    sheet: &'a bir_sheet::FilledSheet,
+    id: &str,
+) -> Option<&'a bir_sheet::FilledCell> {
+    sheet
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.strips)
+        .flat_map(|strip| &strip.cells)
+        .find(|cell| cell.cell.id == id)
+}
+
+fn strip_text(cell: &bir_sheet::FilledCell) -> String {
+    let mut runs: Vec<_> = cell.runs.iter().collect();
+    runs.sort_by_key(|run| run.slot_index.unwrap_or(u32::MAX));
+    runs.iter()
+        .map(|run| run.text.text.as_str())
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+#[test]
+fn continuation_strip_rows_keep_the_html_clone_geometry_and_text_fit() {
+    let filled =
+        bir_sheet_test_fixtures::filled_print_map_sample("1701a-2018", "1701A-122025-more")
+            .expect("fixture fills");
+    let cell = strip_cell(&filled, "cont_s0_p0_b0_r0_p2c62").expect("cloned description cell");
+
+    // Today's HTML continuation starts the cloned table at the page header's
+    // bottom plus 4 pt (while reserving 6 pt when it measures capacity). For
+    // 1701A Part IV-B that is 110.14 + 4 + the 10.56 pt column header.
+    assert!(
+        (cell.cell.y - 124.70).abs() < 0.01,
+        "cell y {}",
+        cell.cell.y
+    );
+    assert_eq!(strip_text(cell), "RENTAL INCOME");
+    let run = cell.runs.first().expect("description run");
+    assert!((run.text.y - 125.18).abs() < 0.01, "run y {}", run.text.y);
+    assert!(
+        (run.text.anchor_y - 133.82).abs() < 0.01,
+        "anchor {}",
+        run.text.anchor_y
+    );
+    assert_eq!(run.text.size, 9.0);
+}

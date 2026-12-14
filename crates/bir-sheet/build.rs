@@ -14,6 +14,14 @@ mod json_validate {
 }
 
 #[allow(dead_code)]
+#[path = "src/bands.rs"]
+mod bands;
+
+#[allow(dead_code)]
+#[path = "src/derived.rs"]
+mod derived;
+
+#[allow(dead_code)]
 mod model {
     include!("src/model.rs");
 }

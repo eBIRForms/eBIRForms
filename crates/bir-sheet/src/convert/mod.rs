@@ -1,0 +1,1841 @@
+//! Conversion of the frozen HTML sheets into committed [`SheetData`].
+//!
+//! This module is compile-time optional because it is generation tooling, not
+//! part of the runtime print path. It keeps the HTML parser byte-for-byte in
+//! `sheetdoc.rs` so the committed data can be compared against the HTML oracle
+//! while that oracle still exists.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::Value;
+
+use crate::SheetDataError;
+use crate::bands::*;
+use crate::derived::*;
+use crate::model::*;
+use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
+
+pub mod sheetdoc;
+
+use sheetdoc::{
+    SheetDoc, attr, attrs, decls, font_weight, padding_box, parse_box, parse_line_height, pt,
+    resolve_family, sheet_css, white_space_wraps,
+};
+
+/// Convert `html` (already prepared, overridden and staticized) into static
+/// sheet data. `writers` must be the merged writer-cells JSON for `slug`.
+pub fn convert(
+    slug: &str,
+    html: &str,
+    input_html: &str,
+    writers: &Value,
+) -> Result<SheetData, SheetDataError> {
+    let writer_map = cell_writer_map(writers);
+    let doc = sheetdoc::parse_with_writers(html, &writer_map);
+    let (scanned, page_sizes) = scan_inputs(input_html);
+    let css = sheet_css(html);
+    let mut bands = scan_bands(input_html, &css);
+    let writer_cells = writer_cells_data(slug, writers)?;
+    let join_contexts = cell_join_contexts(&writer_cells);
+    let mut papers = Vec::new();
+    let mut page_sequence = 0usize;
+    for sheet in &doc.sheets {
+        let mut pages = Vec::new();
+        for page in &sheet.pages {
+            page_sequence += 1;
+            let global_page = page_sequence;
+            let hitboxes: BTreeMap<_, _> = page
+                .cells
+                .iter()
+                .map(|cell| (cell.id.as_str(), cell))
+                .collect();
+            let mut cells = Vec::new();
+            for scanned_cell in scanned.iter().filter(|cell| cell.page == global_page) {
+                let all_inputs: Vec<InputData> = scanned_cell
+                    .inputs
+                    .iter()
+                    .map(|input| input_data(input, &css))
+                    .collect();
+                let mut inputs: Vec<InputData> = scanned_cell
+                    .inputs
+                    .iter()
+                    .zip(&all_inputs)
+                    .filter(|(source, _)| source.slot_index.is_none())
+                    .map(|(_, input)| input.clone())
+                    .collect();
+                inputs.sort_by(|a, b| a.id.cmp(&b.id));
+                if join_contexts
+                    .get(scanned_cell.id.as_str())
+                    .is_some_and(|contexts| {
+                        contexts
+                            .iter()
+                            .any(|(key, printed)| writer_right_aligns_cell(key, *printed))
+                    })
+                {
+                    let value_padding = if has_preprinted_decimal_mark(page, scanned_cell) {
+                        1.0
+                    } else {
+                        2.0
+                    };
+                    let static_right: BTreeMap<_, _> = scanned_cell
+                        .inputs
+                        .iter()
+                        .filter(|source| source.slot_index.is_none())
+                        .map(|source| (source.id.as_str(), padding_box(&source.style)[1]))
+                        .collect();
+                    for input in &mut inputs {
+                        input.inset[1] += value_padding
+                            - static_right.get(input.id.as_str()).copied().unwrap_or(0.0);
+                    }
+                }
+                // A continuation-row template clones its static prototype row's
+                // input geometry, including writer value padding.
+                for (_, band) in bands
+                    .iter_mut()
+                    .filter(|(band_page, _)| *band_page == global_page as u32)
+                {
+                    if let Some(template) = band.template.as_mut() {
+                        for template_cell in template
+                            .cells
+                            .iter_mut()
+                            .filter(|cell| cell.id == scanned_cell.id)
+                        {
+                            for (template_input, static_input) in
+                                template_cell.inputs.iter_mut().zip(&inputs)
+                            {
+                                template_input.inset = static_input.inset;
+                            }
+                        }
+                    }
+                }
+                let hit = hitboxes.get(scanned_cell.id.as_str());
+                let (hit_box, writer_key) = match hit {
+                    Some(hit)
+                        if (hit.x - scanned_cell.x).abs() > 0.001
+                            || (hit.y - scanned_cell.y).abs() > 0.001
+                            || (hit.w - scanned_cell.w).abs() > 0.001
+                            || (hit.h - scanned_cell.h).abs() > 0.001 =>
+                    {
+                        (
+                            Some(CellHitBox {
+                                x: hit.x,
+                                y: hit.y,
+                                w: hit.w,
+                                h: hit.h,
+                            }),
+                            hit.writer_key.clone(),
+                        )
+                    }
+                    Some(hit) => (None, hit.writer_key.clone()),
+                    None => (None, String::new()),
+                };
+                cells.push(CellData {
+                    id: scanned_cell.id.clone(),
+                    writer_key,
+                    field_name: scanned_cell.field_name.clone(),
+                    field_kind: scanned_cell.field_kind.as_deref().map(field_kind),
+                    x: scanned_cell.x,
+                    y: scanned_cell.y,
+                    w: scanned_cell.w,
+                    h: scanned_cell.h,
+                    hit_box,
+                    inputs,
+                    comb: comb_data(scanned_cell),
+                    comb_slots: scanned_cell
+                        .slots
+                        .iter()
+                        .map(|slot| {
+                            let input = scanned_cell
+                                .inputs
+                                .iter()
+                                .zip(&all_inputs)
+                                .find(|(source, _)| source.slot_index == Some(slot.index))
+                                .map(|(_, input)| input.clone());
+                            CombSlotData {
+                                index: slot.index as u32,
+                                x: scanned_cell.x + slot.x,
+                                y: scanned_cell.y + slot.y,
+                                w: slot.w,
+                                h: slot.h,
+                                input,
+                            }
+                        })
+                        .collect(),
+                });
+            }
+            pages.push(FormPageData {
+                width: page_sizes
+                    .get(global_page.saturating_sub(1))
+                    .map(|size| size.0)
+                    .filter(|w| *w > 0.0)
+                    .unwrap_or_else(|| page_width(page)),
+                height: page_sizes
+                    .get(global_page.saturating_sub(1))
+                    .map(|size| size.1)
+                    .filter(|h| *h > 0.0)
+                    .unwrap_or_else(|| page_height(page)),
+                transform: page.transform,
+                rules: page.rules.iter().map(rule_data).collect(),
+                captions: page.texts.iter().map(text_data).collect(),
+                cells,
+                bands: bands
+                    .iter()
+                    .filter(|(band_page, _)| *band_page == global_page as u32)
+                    .map(|(_, band)| band.clone())
+                    .collect(),
+            });
+        }
+        papers.push(SheetPaperData {
+            label: sheet.label.clone(),
+            flow: sheet.flow,
+            // The browser sheet is one point shorter than the physical page so
+            // Chromium does not spill it onto a second page. The contract is
+            // the physical A4 print target; page transforms already carry the
+            // browser-fit geometry inside it.
+            width: PAPER_WIDTH_PT,
+            height: PAPER_HEIGHT_PT,
+            content_bottom: sheet.content_bottom,
+            pages,
+        });
+    }
+    Ok(SheetData {
+        schema_version: SHEET_DATA_SCHEMA_VERSION,
+        slug: slug.to_string(),
+        form_id: writers
+            .get("form_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+        negative_style: negative_style(slug),
+        papers,
+        writer_cells,
+    })
+}
+
+/// Re-parse committed data into the oracle [`SheetDoc`] shape for parity tests.
+/// Rules, captions and hit boxes round-trip exactly; input values are static
+/// data and therefore do not appear as fields until the fill port creates them.
+pub fn sheetdoc_from_data(data: &SheetData) -> SheetDoc {
+    let mut sheets = Vec::new();
+    for paper in &data.papers {
+        let mut pages = Vec::new();
+        for page in &paper.pages {
+            pages.push(sheetdoc::FormPage {
+                transform: page.transform,
+                rules: page.rules.iter().map(legacy_rule).collect(),
+                texts: page.captions.iter().map(legacy_text).collect(),
+                fields: Vec::new(),
+                cells: page
+                    .cells
+                    .iter()
+                    .filter_map(|cell| {
+                        if !cell.fillable() {
+                            return None;
+                        }
+                        let hit = cell.hit_box.unwrap_or(CellHitBox {
+                            x: cell.x,
+                            y: cell.y,
+                            w: cell.w,
+                            h: cell.h,
+                        });
+                        (hit.w > 0.0 && hit.h > 0.0).then(|| sheetdoc::CellBox {
+                            id: cell.id.clone(),
+                            writer_key: cell.writer_key.clone(),
+                            x: hit.x,
+                            y: hit.y,
+                            w: hit.w,
+                            h: hit.h,
+                        })
+                    })
+                    .collect(),
+            });
+        }
+        sheets.push(sheetdoc::Sheet {
+            label: paper.label.clone(),
+            flow: paper.flow,
+            width: paper.width,
+            // The temporary HTML oracle sees the browser's spill-avoidance
+            // content box, one point shorter than the physical paper carried
+            // by the committed contract.
+            height: if (paper.height - PAPER_HEIGHT_PT).abs() <= 0.01 {
+                PAPER_HEIGHT_PT - 1.0
+            } else {
+                paper.height
+            },
+            pages,
+            content_bottom: paper.content_bottom,
+        });
+    }
+    SheetDoc {
+        sheets,
+        unread: None,
+    }
+}
+
+fn page_width(page: &sheetdoc::FormPage) -> f64 {
+    page.rules
+        .iter()
+        .map(|r| r.x + r.w)
+        .chain(page.cells.iter().map(|c| c.x + c.w))
+        .fold(0.0, f64::max)
+}
+
+fn page_height(page: &sheetdoc::FormPage) -> f64 {
+    page.rules
+        .iter()
+        .map(|r| r.y + r.h)
+        .chain(page.cells.iter().map(|c| c.y + c.h))
+        .fold(0.0, f64::max)
+}
+
+fn rule_data(rule: &sheetdoc::Rule) -> RuleData {
+    if rule.image {
+        RuleData::Image(ImageRule {
+            href: rule.href.clone(),
+            x: rule.x,
+            y: rule.y,
+            w: rule.w,
+            h: rule.h,
+            matrix: rule.matrix,
+        })
+    } else if !rule.path.is_empty() {
+        RuleData::Path(PathRule {
+            d: rule.path.clone(),
+            fill: rule.fill.clone(),
+            stroke: rule.stroke.clone(),
+            stroke_width: rule.stroke_width,
+            fill_rule: rule.fill_rule.clone(),
+            matrix: rule.matrix,
+        })
+    } else {
+        RuleData::Rect(RectRule {
+            x: rule.x,
+            y: rule.y,
+            w: rule.w,
+            h: rule.h,
+            fill: rule.fill.clone(),
+            stroke: rule.stroke.clone(),
+            stroke_width: rule.stroke_width,
+            matrix: rule.matrix,
+        })
+    }
+}
+
+fn legacy_rule(rule: &RuleData) -> sheetdoc::Rule {
+    match rule {
+        RuleData::Rect(rule) => sheetdoc::Rule {
+            image: false,
+            x: rule.x,
+            y: rule.y,
+            w: rule.w,
+            h: rule.h,
+            fill: rule.fill.clone(),
+            href: String::new(),
+            path: String::new(),
+            stroke: rule.stroke.clone(),
+            stroke_width: rule.stroke_width,
+            fill_rule: String::new(),
+            matrix: rule.matrix,
+        },
+        RuleData::Path(rule) => sheetdoc::Rule {
+            image: false,
+            x: 0.0,
+            y: 0.0,
+            w: 0.0,
+            h: 0.0,
+            fill: rule.fill.clone(),
+            href: String::new(),
+            path: rule.d.clone(),
+            stroke: rule.stroke.clone(),
+            stroke_width: rule.stroke_width,
+            fill_rule: rule.fill_rule.clone(),
+            matrix: rule.matrix,
+        },
+        RuleData::Image(rule) => sheetdoc::Rule {
+            image: true,
+            x: rule.x,
+            y: rule.y,
+            w: rule.w,
+            h: rule.h,
+            fill: String::new(),
+            href: rule.href.clone(),
+            path: String::new(),
+            stroke: String::new(),
+            stroke_width: 0.0,
+            fill_rule: String::new(),
+            matrix: rule.matrix,
+        },
+    }
+}
+
+/// The alphabetic baseline of a caption line box from the frozen fonts' hhea
+/// metrics, reproducing the print engine's integer CSS-pixel rounding.
+fn caption_baseline_y(face: &str, size: f64, line_height: f64, line_box_top: f64) -> f64 {
+    let (ascent, descent, units) = match face {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    };
+    let size_px = size * 4.0 / 3.0;
+    let line_px = line_height * 4.0 / 3.0;
+    let ascent_px = (ascent / units * size_px).round();
+    let descent_px = (descent / units * size_px).round();
+    let baseline_px = ((line_px - (ascent_px + descent_px)) / 2.0 + ascent_px).floor();
+    line_box_top + baseline_px * 0.75
+}
+
+fn text_data(text: &sheetdoc::Text) -> TextData {
+    TextData {
+        id: text.id.clone(),
+        text: text.text.clone(),
+        x: text.x,
+        y: text.y,
+        w: text.w,
+        h: text.h,
+        face: text.family.clone(),
+        size: text.size,
+        weight: text.weight,
+        italic: text.italic,
+        colour: text.color.clone(),
+        align: match text.align {
+            1 => TextAlign::Center,
+            2 => TextAlign::Right,
+            _ => TextAlign::Left,
+        },
+        anchor: TextAnchor::Baseline,
+        anchor_y: caption_baseline_y(&text.family, text.size, text.line_height, text.y),
+        pivot: text.origin,
+        transform: text.transform,
+        letter_spacing: text.letter_spacing,
+        word_spacing: text.word_spacing,
+        line_height: text.line_height,
+        wrap: text.wrap,
+        clip: false,
+    }
+}
+
+fn legacy_text(text: &TextData) -> sheetdoc::Text {
+    sheetdoc::Text {
+        id: text.id.clone(),
+        text: text.text.clone(),
+        x: text.x,
+        y: text.y,
+        w: text.w,
+        h: text.h,
+        family: text.face.clone(),
+        size: text.size,
+        weight: text.weight,
+        italic: text.italic,
+        color: text.colour.clone(),
+        align: match text.align {
+            TextAlign::Left => 0,
+            TextAlign::Center => 1,
+            TextAlign::Right => 2,
+            TextAlign::Justify => 0,
+        },
+        mid_y: text.y + text.line_height / 2.0,
+        origin: text.pivot,
+        transform: text.transform,
+        letter_spacing: text.letter_spacing,
+        word_spacing: text.word_spacing,
+        line_height: text.line_height,
+        wrap: text.wrap,
+    }
+}
+
+fn negative_style(slug: &str) -> NegativeStyle {
+    match slug {
+        "1702mx-2018c" | "1702rt-2018c" | "1707a-2021" => NegativeStyle::Parentheses,
+        _ => NegativeStyle::Minus,
+    }
+}
+
+fn field_kind(kind: &str) -> FieldKind {
+    if kind == "comb" {
+        FieldKind::Comb
+    } else {
+        FieldKind::Text
+    }
+}
+
+fn comb_data(cell: &ScannedCell) -> Option<CombData> {
+    cell.comb_slots.map(|_| {
+        let count = cell.slots.len() as u32;
+        let mut advances: Vec<f64> = cell
+            .slots
+            .windows(2)
+            .filter(|pair| (pair[1].y - pair[0].y).abs() <= 0.03)
+            .map(|pair| pair[1].x - pair[0].x)
+            .filter(|delta| delta.is_finite() && *delta > 0.0)
+            .collect();
+        advances.sort_by(f64::total_cmp);
+        let pitch = if advances.is_empty() {
+            cell.comb_pitch.unwrap_or(1.0)
+        } else {
+            let middle = advances.len() / 2;
+            if advances.len() % 2 == 1 {
+                advances[middle]
+            } else {
+                f64::midpoint(advances[middle - 1], advances[middle])
+            }
+        };
+        CombData {
+            capacity: count,
+            slots: count,
+            pitch,
+        }
+    })
+}
+
+/// Join targets by cell id, with the writer key and printed caption the HTML
+/// writer uses to classify the value in that cell.
+fn insert_join_context<'a>(
+    out: &mut BTreeMap<String, Vec<(&'a str, Option<&'a str>)>>,
+    cell: &str,
+    key: &'a str,
+    printed: Option<&'a str>,
+) {
+    let contexts = out.entry(cell.to_string()).or_default();
+    if !contexts.iter().any(|(k, p)| *k == key && *p == printed) {
+        contexts.push((key, printed));
+    }
+}
+
+fn cell_join_contexts(
+    writer_cells: &WriterCellsData,
+) -> BTreeMap<String, Vec<(&str, Option<&str>)>> {
+    let mut out: BTreeMap<String, Vec<(&str, Option<&str>)>> = BTreeMap::new();
+    for join in &writer_cells.joins {
+        for cell in &join.html_ids {
+            insert_join_context(
+                &mut out,
+                cell,
+                &join.writer_key,
+                join.printed.as_deref(),
+            );
+        }
+    }
+    for join in &writer_cells.money_joins {
+        for cells in &join.cells {
+            insert_join_context(
+                &mut out,
+                &cells.peso_html_id,
+                &join.writer_key,
+                join.printed.as_deref(),
+            );
+            if let Some(cell) = &cells.cent_html_id {
+                insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
+            }
+            if let Some(cell) = &cells.decimal_html_id {
+                insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
+            }
+        }
+    }
+    for join in &writer_cells.peso_joins {
+        for cell in &join.html_ids {
+            insert_join_context(
+                &mut out,
+                cell,
+                &join.writer_key,
+                join.printed.as_deref(),
+            );
+        }
+    }
+    out
+}
+
+/// Whether the HTML writer takes the right-aligned numeric branch for this
+/// joined cell. The value check is dynamic there; committed data encodes the
+/// branch for the amount/quantity cells whose nonempty writer values are
+/// numeric by contract. Rate cells take the centre branch instead.
+fn writer_right_aligns_cell(key: &str, caption: Option<&str>) -> bool {
+    !is_rate_cell(key, caption)
+        && !is_non_numeric_writer_key(key)
+        && (is_amount_typed_cell(key, caption) || is_quantity_typed_key(key))
+}
+
+/// Split a writer key at punctuation and camel/alphanumeric boundaries.
+fn key_tokens(key: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut previous = None::<char>;
+    for ch in key.chars() {
+        if !ch.is_ascii_alphanumeric() {
+            if !current.is_empty() {
+                tokens.push(current.to_ascii_lowercase());
+                current.clear();
+            }
+            previous = None;
+            continue;
+        }
+        let boundary = previous.is_some_and(|prev| {
+            ((prev.is_ascii_lowercase() || prev.is_ascii_digit()) && ch.is_ascii_uppercase())
+                || (prev.is_ascii_alphabetic() && ch.is_ascii_digit())
+                || (prev.is_ascii_digit() && ch.is_ascii_alphabetic())
+        });
+        if boundary && !current.is_empty() {
+            tokens.push(current.to_ascii_lowercase());
+            current.clear();
+        }
+        current.push(ch);
+        previous = Some(ch);
+    }
+    if !current.is_empty() {
+        tokens.push(current.to_ascii_lowercase());
+    }
+    tokens
+}
+
+/// Keys whose values are text or alphanumeric identifiers even when their
+/// printed caption also contains an amount word. Token matching avoids the
+/// false positives of substring matching (`txtInputTax` contains `tin` only
+/// across the `txt`/`Input` boundary).
+fn is_non_numeric_writer_key(key: &str) -> bool {
+    let tokens = key_tokens(key);
+    let lower = key.to_ascii_lowercase();
+    if lower.rsplit(':').next().unwrap_or(&lower).starts_with("txtreceipt") {
+        return true;
+    }
+    if lower.contains("officialreceiptnumber") {
+        return false;
+    }
+    let quantity = tokens.iter().any(|token| {
+        matches!(
+            token.as_str(),
+            "area"
+                | "share"
+                | "shares"
+                | "qty"
+                | "quantity"
+                | "volume"
+                | "metric"
+                | "liter"
+                | "gram"
+                | "kilo"
+                | "weight"
+                | "installment"
+                | "installments"
+        )
+    });
+    tokens.iter().any(|token| {
+        matches!(
+            token.as_str(),
+            "desc"
+                | "description"
+                | "nat"
+                | "nature"
+                | "name"
+                | "addr"
+                | "address"
+                | "email"
+                | "phone"
+                | "title"
+                | "taxpayer"
+                | "tin"
+                | "atc"
+                | "code"
+                | "zip"
+                | "rdo"
+                | "date"
+                | "status"
+                | "remarks"
+                | "class"
+                | "classification"
+                | "location"
+                | "particular"
+                | "particulars"
+                | "oct"
+                | "tct"
+                | "cct"
+                | "bank"
+                | "check"
+                | "ror"
+                | "drawee"
+                | "kind"
+                | "type"
+                | "cert"
+        ) || (!quantity && matches!(token.as_str(), "no" | "number"))
+    })
+}
+
+fn path_bbox(path: &str) -> Option<(f64, f64, f64, f64)> {
+    let mut numbers = Vec::new();
+    let mut current = String::new();
+    for ch in path.chars().chain(std::iter::once(' ')) {
+        if ch.is_ascii_digit() || matches!(ch, '-' | '+' | '.') {
+            current.push(ch);
+        } else if !current.is_empty() {
+            if let Ok(value) = current.parse::<f64>() {
+                numbers.push(value);
+            }
+            current.clear();
+        }
+    }
+    let xs: Vec<f64> = numbers.iter().step_by(2).copied().collect();
+    let ys: Vec<f64> = numbers.iter().skip(1).step_by(2).copied().collect();
+    if xs.is_empty() || ys.is_empty() {
+        return None;
+    }
+    let min_x = xs.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_x = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let min_y = ys.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_y = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    Some((min_x, max_x, min_y, max_y))
+}
+
+/// Whether the cell carries the sheet's own decimal point in the position
+/// the HTML writer uses for split peso/centavo output. Those generated peso
+/// values use 1 pt of right padding rather than the ordinary numeric 2 pt.
+fn has_preprinted_decimal_mark(page: &sheetdoc::FormPage, cell: &ScannedCell) -> bool {
+    if cell.w < 30.0 {
+        return false;
+    }
+    let in_zone = |cx: f64, cy: f64| {
+        let right_gap = (cell.x + cell.w) - cx;
+        cx >= cell.x + cell.w * 0.5
+            && cx <= cell.x + cell.w - 8.0
+            && (8.0..=38.0).contains(&right_gap)
+            && cy >= cell.y + cell.h * 0.35
+            && cy <= cell.y + cell.h + 1.0
+    };
+    for text in &page.texts {
+        if text.text.trim() == "." && in_zone(text.x + 1.0, text.y + 3.0) {
+            return true;
+        }
+    }
+    page.rules.iter().any(|rule| {
+        let Some((x0, x1, y0, y1)) = (!rule.path.is_empty())
+            .then(|| path_bbox(&rule.path))
+            .flatten()
+        else {
+            return false;
+        };
+        let (width, height) = (x1 - x0, y1 - y0);
+        (0.4..=4.0).contains(&width)
+            && (0.4..=4.0).contains(&height)
+            && in_zone((x0 + x1) / 2.0, (y0 + y1) / 2.0)
+    })
+}
+
+/// Whether a writer key represents a currency/money amount field, ported from
+/// the HTML writer's amount/quantity classification.
+fn is_amount_typed_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let tail = lower.rsplit(':').next().unwrap_or(&lower);
+    if tail.starts_with("txtreceipt") || tail.starts_with("txttotaln") {
+        return false;
+    }
+    for excluded in [
+        "rate", "percent", "pct", "area", "share", "qty", "quantity", "volume", "metric",
+        "liter", "gram", "kilo", "weight", "ratio", "unit", "count", "taxdec", "taxdebit",
+        "taxpayer", "taxagent", "taxableyear", "txttin", "_tin", "tin_", "tin1", "tin2",
+        "tin3", "tin4", "zip", "rdo", "date", "month", "year", "day", "name", "title",
+        "addr", "email", "phone", "tel", "atc", "desc", "particular", "location", "class",
+        "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check", "ror",
+        "drawee", "num", "no_", "code", "kind", "type", "status", "remarks",
+    ] {
+        if tail.contains(excluded) {
+            return false;
+        }
+    }
+    [
+        "_base", "_withheld", "amount", "amt", "fairmarketvalue", "fmv", "zonal", "ftd",
+        "total", "tax", "income", "payment", "payable", "value", "gross", "net", "deduct",
+        "credit", "surcharge", "interest", "compromise", "penalt", "remit", "price", "cost",
+        "sales", "receipt", "purchase", "loss", "claim", "estate", "realprop", "fam_",
+        "personalprop", "business_", "transfer", "gift", "asset", "liab", "equity", "capital",
+        "profit", "expense", "revenue", "allowance", "exemption", "withholding", "withheld",
+        "base", "shed7_", "shed8_", "due", "paid", "overpay", "refund", "balance", "dividend",
+        "royalt", "compensation", "benefit", "gain", "proceed", "consideration",
+    ]
+    .iter()
+    .any(|token| tail.contains(token))
+}
+
+/// Whether a joined cell represents an amount, using the same caption
+/// exclusions as the HTML writer.
+fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
+    if let Some(caption) = caption {
+        let pl = caption.to_ascii_lowercase();
+        let words: Vec<&str> = pl
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .collect();
+        for excluded_phrase in [
+            "%", "percent", "taxable year", "calendar year", "fiscal year", "year ended",
+            "year incurred", "year of", "description", "classification", "remarks",
+            "taxpayer identification", "address", "email", "phone", "title", "quantity", "volume",
+        ] {
+            if pl.contains(excluded_phrase) {
+                return false;
+            }
+        }
+        for excluded_word in [
+            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes",
+            "seq", "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share",
+            "shares", "qty", "unit", "units", "count", "stock", "stocks",
+        ] {
+            if words.contains(&excluded_word) {
+                return false;
+            }
+        }
+        if pl.ends_with(" year") {
+            return false;
+        }
+        if is_amount_typed_key(key) {
+            return true;
+        }
+        return [
+            "sales", "receipt", "revenue", "fees", "returns", "cost", "gross", "income",
+            "deduct", "nolco", "credit", "payment", "tax", "mcit", "amount", "total", "balance",
+            "payable", "overpay", "excess", "loss", "allowance", "exemption", "dividend", "royalt",
+            "compensation", "expense", "asset", "liabilit", "equity", "capital", "profit", "fmv",
+            "zonal", "value", "surcharge", "interest", "compromise", "penalt", "withheld",
+            "withholding", "remit", "refund",
+        ]
+        .iter()
+        .any(|token| pl.contains(token));
+    }
+    is_amount_typed_key(key)
+}
+
+/// Whether a writer key represents a numeric quantity column that the HTML
+/// writer right-aligns in plain cells.
+fn is_quantity_typed_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    let tail = lower.rsplit(':').next().unwrap_or(&lower);
+    for excluded in [
+        "rate", "percent", "pct", "taxdec", "taxpayer", "taxagent", "taxableyear", "txttin",
+        "_tin", "tin_", "tin1", "tin2", "tin3", "tin4", "zip", "rdo", "date", "month", "year",
+        "day", "name", "title", "addr", "email", "phone", "tel", "atc", "desc", "particular",
+        "location", "class", "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check",
+        "ror", "drawee", "code", "kind", "type", "status", "remarks", "cert",
+    ] {
+        if tail.contains(excluded) {
+            return false;
+        }
+    }
+    [
+        "area", "share", "qty", "quantity", "volume", "metric", "liter", "gram", "kilo",
+        "weight", "installment", "txttotaln",
+    ]
+    .iter()
+    .any(|token| tail.contains(token))
+}
+
+/// Whether a joined cell is a rate box, which the HTML writer centres instead
+/// of right-aligning as money.
+fn is_rate_cell(key: &str, caption: Option<&str>) -> bool {
+    if key.starts_with("derived:") {
+        return false;
+    }
+    let Some(caption) = caption else {
+        return false;
+    };
+    let key_lower = key.to_ascii_lowercase();
+    let caption_lower = caption.to_ascii_lowercase();
+    if [
+        "export", "taxable", "due", "stock", "payment", "excise", "vat", "amount", "income",
+    ]
+    .iter()
+    .any(|bad| key_lower.contains(bad))
+    {
+        return false;
+    }
+    if [
+        "amount", "income", "tax due", "payment", "export", "taxable", "stock", "(whole)",
+        "(tenths)", "(decimals)",
+    ]
+    .iter()
+    .any(|bad| caption_lower.contains(bad))
+    {
+        return false;
+    }
+    caption_lower.contains("tax rate")
+        || caption_lower.contains("schedule 2 rate")
+        || caption_lower.contains("schedule 3 rate")
+        || caption_lower.ends_with(" rate")
+}
+
+fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
+    let style = &input.style;
+    let fh = input
+        .classes
+        .iter()
+        .find_map(|class| class.strip_prefix("fh"))
+        .and_then(|n| n.parse::<u32>().ok())
+        .and_then(|n| css.font_classes.get(&n).copied());
+    let size = style
+        .get("font-size")
+        .map(|v| pt(v))
+        .filter(|v| *v > 0.0)
+        .or_else(|| fh.map(|f| f.0).filter(|v| *v > 0.0))
+        .or_else(|| {
+            css.field_base
+                .get("font-size")
+                .map(|v| pt(v))
+                .filter(|v| *v > 0.0)
+        })
+        .unwrap_or(8.0);
+    let line_height = style
+        .get("line-height")
+        .map(|v| parse_line_height(v, size))
+        .filter(|v| *v > 0.0)
+        .or_else(|| fh.map(|f| f.1).filter(|v| *v > 0.0))
+        .unwrap_or(size * 1.2);
+    InputData {
+        id: input.id.clone(),
+        name: input.name.clone(),
+        max_length: input.maxlength.map(|n| n as u32),
+        inset: {
+            let [pad_t, pad_r, pad_b, pad_l] = padding_box(&input.style);
+            [
+                input.inset[0] + pad_t,
+                input.inset[1] + pad_r,
+                input.inset[2] + pad_b,
+                input.inset[3] + pad_l,
+            ]
+        },
+        style: InputStyle {
+            face: style
+                .get("font-family")
+                .map(|v| resolve_family(v))
+                .or_else(|| css.field_base.get("font-family").map(|v| resolve_family(v)))
+                .unwrap_or_else(|| "Arimo".to_string()),
+            size,
+            line_height,
+            letter_spacing: style
+                .get("letter-spacing")
+                .map(|v| pt(v))
+                .or_else(|| fh.map(|f| f.2))
+                .unwrap_or(0.0),
+            weight: font_weight(
+                style
+                    .get("font-weight")
+                    .map(String::as_str)
+                    .or(css.field_base.get("font-weight").map(String::as_str)),
+            ),
+            italic: style
+                .get("font-style")
+                .map(String::as_str)
+                .or(css.field_base.get("font-style").map(String::as_str))
+                .is_some_and(|v| v == "italic" || v == "oblique"),
+            colour: style
+                .get("color")
+                .cloned()
+                .or_else(|| css.field_base.get("color").cloned())
+                .unwrap_or_else(|| "#000000".to_string()),
+            align: if input.classes.iter().any(|class| class == "fc")
+                || style.get("text-align").is_some_and(|v| v == "center")
+            {
+                TextAlign::Center
+            } else if style.get("text-align").is_some_and(|v| v == "right") {
+                TextAlign::Right
+            } else {
+                TextAlign::Left
+            },
+            wrap: white_space_wraps(
+                style
+                    .get("white-space")
+                    .or_else(|| css.field_base.get("white-space"))
+                    .map(String::as_str),
+            ),
+        },
+    }
+}
+
+#[derive(Clone)]
+struct ScannedInput {
+    id: String,
+    name: String,
+    maxlength: Option<usize>,
+    inset: [f64; 4],
+    classes: Vec<String>,
+    style: BTreeMap<String, String>,
+    slot_index: Option<usize>,
+}
+
+#[derive(Debug, Clone)]
+struct ScannedSlot {
+    index: usize,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+#[derive(Clone)]
+struct ScannedCell {
+    page: usize,
+    id: String,
+    field_name: String,
+    field_kind: Option<String>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    comb_slots: Option<usize>,
+    comb_pitch: Option<f64>,
+    slots: Vec<ScannedSlot>,
+    inputs: Vec<ScannedInput>,
+}
+
+#[derive(Debug)]
+struct OpenDiv {
+    role: &'static str,
+    cell: usize,
+}
+
+fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
+    let mut cells: Vec<ScannedCell> = Vec::new();
+    let mut page_sizes: Vec<(f64, f64)> = Vec::new();
+    let mut open: Vec<OpenDiv> = Vec::new();
+    let mut page = 0usize;
+    let mut rest = html;
+    let mut template_depth = 0usize;
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let end = after.find('>').map(|n| at + n + 1).unwrap_or(rest.len());
+        let tag = &rest[at..end];
+        if tag.starts_with("<template") {
+            template_depth += 1;
+            rest = &rest[end.min(rest.len())..];
+            continue;
+        }
+        if tag.starts_with("</template") {
+            template_depth = template_depth.saturating_sub(1);
+            rest = &rest[end.min(rest.len())..];
+            continue;
+        }
+        if template_depth > 0 {
+            rest = &rest[end.min(rest.len())..];
+            continue;
+        }
+        if tag.starts_with("<div") {
+            let list = attrs(tag);
+            let class = attr(&list, "class").unwrap_or_default();
+            let classes: Vec<_> = class.split_whitespace().collect();
+            let self_closing = tag.trim_end_matches('>').ends_with('/');
+            if classes.iter().any(|c| c.starts_with("page"))
+                || attr(&list, "id").is_some_and(|id| id.starts_with("page-"))
+            {
+                if let Some(id) = attr(&list, "id").and_then(|id| id.strip_prefix("page-")) {
+                    page = page.max(
+                        id.split('-')
+                            .next()
+                            .and_then(|n| n.parse().ok())
+                            .unwrap_or(page + 1),
+                    );
+                } else if page == 0 {
+                    page = 1;
+                }
+                let style = decls(attr(&list, "style").unwrap_or_default());
+                let size = (
+                    style.get("width").map(|v| pt(v)).unwrap_or(0.0),
+                    style.get("height").map(|v| pt(v)).unwrap_or(0.0),
+                );
+                if page_sizes.len() < page {
+                    page_sizes.resize(page, (0.0, 0.0));
+                }
+                if size.0 > 0.0 {
+                    page_sizes[page - 1] = size;
+                }
+                if !self_closing {
+                    open.push(OpenDiv {
+                        role: "page",
+                        cell: usize::MAX,
+                    });
+                }
+            } else if classes.contains(&"c") {
+                let id = attr(&list, "id")
+                    .or_else(|| attr(&list, "data-cell-id"))
+                    .unwrap_or_default()
+                    .to_string();
+                let style = decls(attr(&list, "style").unwrap_or_default());
+                let cell = ScannedCell {
+                    page,
+                    id,
+                    field_name: attr(&list, "data-field-name")
+                        .unwrap_or_default()
+                        .to_string(),
+                    field_kind: attr(&list, "data-field-kind").map(str::to_string),
+                    x: style.get("left").map(|v| pt(v)).unwrap_or(0.0),
+                    y: style.get("top").map(|v| pt(v)).unwrap_or(0.0),
+                    w: style.get("width").map(|v| pt(v)).unwrap_or(0.0),
+                    h: style.get("height").map(|v| pt(v)).unwrap_or(0.0),
+                    comb_slots: attr(&list, "data-comb-slots").and_then(|v| v.parse().ok()),
+                    comb_pitch: attr(&list, "data-comb-pitch").map(pt),
+                    slots: Vec::new(),
+                    inputs: Vec::new(),
+                };
+                cells.push(cell);
+                if !self_closing {
+                    open.push(OpenDiv {
+                        role: "cell",
+                        cell: cells.len() - 1,
+                    });
+                }
+            } else if classes.contains(&"s") {
+                if let Some(cell_at) = open.iter().rposition(|div| div.role == "cell") {
+                    let cell_index = open[cell_at].cell;
+                    let style = decls(attr(&list, "style").unwrap_or_default());
+                    let index = cells[cell_index].slots.len();
+                    cells[cell_index].slots.push(ScannedSlot {
+                        index,
+                        x: style.get("left").map(|v| pt(v)).unwrap_or(0.0),
+                        y: style.get("top").map(|v| pt(v)).unwrap_or(0.0),
+                        w: style.get("width").map(|v| pt(v)).unwrap_or(0.0),
+                        h: style.get("height").map(|v| pt(v)).unwrap_or(0.0),
+                    });
+                    if !self_closing {
+                        open.push(OpenDiv {
+                            role: "slot",
+                            cell: cell_index,
+                        });
+                    }
+                } else if !self_closing {
+                    open.push(OpenDiv {
+                        role: "other",
+                        cell: usize::MAX,
+                    });
+                }
+            } else if !self_closing {
+                open.push(OpenDiv {
+                    role: "other",
+                    cell: usize::MAX,
+                });
+            }
+        } else if tag.starts_with("<input") {
+            let list = attrs(tag);
+            let cell_index = open
+                .iter()
+                .rposition(|div| div.role == "slot" || div.role == "cell")
+                .map(|at| open[at].cell)
+                .filter(|index| *index != usize::MAX);
+            if let Some(cell_index) = cell_index {
+                let in_slot = open.iter().rposition(|div| div.role == "slot").is_some();
+                let style = decls(attr(&list, "style").unwrap_or_default());
+                let classes: Vec<String> = attr(&list, "class")
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .map(str::to_string)
+                    .collect();
+                let id = attr(&list, "id").unwrap_or_default().to_string();
+                let slot_index = if in_slot {
+                    attr(&list, "data-slot-index")
+                        .and_then(|v| v.parse().ok())
+                        .or_else(|| id.rsplit("-s").next().and_then(|n| n.parse().ok()))
+                } else {
+                    None
+                };
+                cells[cell_index].inputs.push(ScannedInput {
+                    id,
+                    name: attr(&list, "data-name")
+                        .or_else(|| attr(&list, "name"))
+                        .unwrap_or_default()
+                        .to_string(),
+                    maxlength: attr(&list, "maxlength").and_then(|v| v.parse().ok()),
+                    inset: style.get("inset").map(|v| parse_box(v)).unwrap_or([0.0; 4]),
+                    classes,
+                    style,
+                    slot_index,
+                });
+            }
+        } else if tag.starts_with("</div") {
+            open.pop();
+        }
+        rest = &rest[end.min(rest.len())..];
+    }
+    for (index, cell) in cells.iter_mut().enumerate() {
+        if cell.id.is_empty() {
+            cell.id = format!("p{}cgen{index}", cell.page);
+        }
+    }
+    (cells, page_sizes)
+}
+
+fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let mut insert = |cell: Option<&str>, key: Option<&str>| {
+        if let (Some(cell), Some(key)) = (cell, key)
+            && !cell.is_empty()
+            && !key.is_empty()
+        {
+            out.insert(cell.to_string(), key.to_string());
+        }
+    };
+    if let Some(rows) = writers.get("joins").and_then(Value::as_array) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(Value::as_str);
+            for cell in row
+                .get("html_id")
+                .and_then(Value::as_str)
+                .into_iter()
+                .chain(
+                    row.get("html_ids")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str),
+                )
+            {
+                insert(Some(cell), key);
+            }
+        }
+    }
+    if let Some(rows) = writers.get("money_joins").and_then(Value::as_array) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(Value::as_str);
+            for name in [
+                "peso_html_id",
+                "cent_html_id",
+                "decimal_html_id",
+                "peso_html_ids",
+                "cent_html_ids",
+                "decimal_html_ids",
+            ] {
+                match row.get(name) {
+                    Some(Value::String(cell)) => insert(Some(cell), key),
+                    Some(Value::Array(cells)) => {
+                        for cell in cells.iter().filter_map(Value::as_str) {
+                            insert(Some(cell), key);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
+}
+
+fn string_list(row: &Value, one: &str, many: &str) -> Vec<String> {
+    let mut out: Vec<String> = row
+        .get(one)
+        .and_then(Value::as_str)
+        .map(|value| vec![value.to_string()])
+        .unwrap_or_default();
+    for value in row
+        .get(many)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        if !out.iter().any(|seen| seen == value) {
+            out.push(value.to_string());
+        }
+    }
+    out
+}
+
+fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, SheetDataError> {
+    let rows = |name: &str| {
+        writers
+            .get(name)
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+    };
+    let text = |row: &Value, name: &str| row.get(name).and_then(Value::as_str).map(str::to_string);
+    let joins = rows("joins")
+        .iter()
+        .filter_map(|row| {
+            Some(TextJoin {
+                writer_key: text(row, "writer_key")?,
+                html_ids: string_list(row, "html_id", "html_ids"),
+                catalog_id: text(row, "catalog_id"),
+                printed: text(row, "printed"),
+                reason: text(row, "reason"),
+            })
+        })
+        .collect();
+    let data = WriterCellsData {
+        form_id: text(writers, "form_id").unwrap_or_default(),
+        html_slug: text(writers, "html_slug").unwrap_or_default(),
+        rule: text(writers, "rule").unwrap_or_default(),
+        joins,
+        money_joins: rows("money_joins")
+            .iter()
+            .filter_map(|row| {
+                let pesos = string_list(row, "peso_html_id", "peso_html_ids");
+                let cents = string_list(row, "cent_html_id", "cent_html_ids");
+                let decimals = string_list(row, "decimal_html_id", "decimal_html_ids");
+                let point_slot = row
+                    .get("point_slot")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let mut cells: Vec<MoneyCells> = pesos
+                    .into_iter()
+                    .zip(cents)
+                    .map(|(peso_html_id, cent_html_id)| MoneyCells {
+                        peso_html_id,
+                        cent_html_id: Some(cent_html_id),
+                        decimal_html_id: None,
+                        point_slot: false,
+                        peso_catalog_id: text(row, "peso_catalog_id"),
+                        cent_catalog_id: text(row, "cent_catalog_id"),
+                    })
+                    .collect();
+                cells.extend(decimals.into_iter().map(|peso_html_id| MoneyCells {
+                    peso_html_id,
+                    cent_html_id: None,
+                    decimal_html_id: None,
+                    point_slot,
+                    peso_catalog_id: text(row, "peso_catalog_id"),
+                    cent_catalog_id: None,
+                }));
+                (!cells.is_empty()).then(|| MoneyJoin {
+                    writer_key: text(row, "writer_key").unwrap_or_default(),
+                    cells,
+                    printed: text(row, "printed"),
+                    reason: text(row, "reason"),
+                })
+            })
+            .collect(),
+        peso_joins: rows("peso_joins")
+            .iter()
+            .filter_map(|row| {
+                Some(PesoJoin {
+                    writer_key: text(row, "writer_key")?,
+                    html_ids: string_list(row, "html_id", "html_ids"),
+                    printed: text(row, "printed"),
+                    reason: text(row, "reason"),
+                })
+            })
+            .collect(),
+        date_joins: rows("date_joins")
+            .iter()
+            .filter_map(|row| {
+                Some(DateJoin {
+                    writer_key: text(row, "writer_key")?,
+                    mm_html_id: text(row, "mm_html_id")?,
+                    dd_html_id: text(row, "dd_html_id"),
+                    yyyy_html_id: text(row, "yyyy_html_id")?,
+                    printed: text(row, "printed"),
+                    reason: text(row, "reason"),
+                })
+            })
+            .collect(),
+        xbox_joins: rows("xbox_joins")
+            .iter()
+            .filter_map(|row| {
+                Some(XboxJoin {
+                    writer_key: text(row, "writer_key")?,
+                    html_ids: string_list(row, "html_id", "html_ids"),
+                    catalog_id: text(row, "catalog_id"),
+                    printed: text(row, "printed"),
+                    reason: text(row, "reason"),
+                })
+            })
+            .collect(),
+        derived_joins: donor_estate_joins(slug),
+        rewrites: donor_estate_rewrites(slug),
+        not_joined: rows("not_joined")
+            .iter()
+            .map(|row| NotJoined {
+                writer_keys: string_list(row, "writer_key", "writer_keys"),
+                reason: text(row, "reason").unwrap_or_default(),
+            })
+            .collect(),
+        not_joined_cells: rows("not_joined_cells")
+            .iter()
+            .filter_map(|row| {
+                Some(NotJoinedCell {
+                    html_id: text(row, "html_id")?,
+                    reason: text(row, "reason").unwrap_or_default(),
+                })
+            })
+            .collect(),
+    };
+    Ok(data)
+}
+
+// ------------------------------------------------------------------------------------------------ band templates
+
+fn json_string(row: &Value, name: &str) -> String {
+    row.get(name)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn json_f64(row: &Value, name: &str) -> f64 {
+    row.get(name).and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+fn json_u32(row: &Value, name: &str) -> u32 {
+    row.get(name).and_then(Value::as_u64).unwrap_or(0) as u32
+}
+
+fn band_rect(row: &Value) -> BandRectData {
+    BandRectData {
+        id: row.get("id").and_then(Value::as_str).map(str::to_string),
+        x: json_f64(row, "x"),
+        y: json_f64(row, "y"),
+        w: json_f64(row, "w"),
+        h: json_f64(row, "h"),
+        fill: json_string(row, "fill"),
+    }
+}
+
+fn template_cell_data(cell: &ScannedCell, css: &sheetdoc::SheetCss) -> CellData {
+    let all_inputs: Vec<InputData> = cell
+        .inputs
+        .iter()
+        .map(|input| input_data(input, css))
+        .collect();
+    let mut inputs: Vec<InputData> = cell
+        .inputs
+        .iter()
+        .zip(&all_inputs)
+        .filter(|(source, _)| source.slot_index.is_none())
+        .map(|(_, input)| input.clone())
+        .collect();
+    inputs.sort_by(|a, b| a.id.cmp(&b.id));
+    CellData {
+        id: cell.id.clone(),
+        writer_key: String::new(),
+        field_name: cell.field_name.clone(),
+        field_kind: cell.field_kind.as_deref().map(field_kind),
+        x: cell.x,
+        y: cell.y,
+        w: cell.w,
+        h: cell.h,
+        hit_box: None,
+        inputs,
+        comb: comb_data(cell),
+        comb_slots: cell
+            .slots
+            .iter()
+            .map(|slot| {
+                let input = cell
+                    .inputs
+                    .iter()
+                    .zip(&all_inputs)
+                    .find(|(source, _)| source.slot_index == Some(slot.index))
+                    .map(|(_, input)| input.clone());
+                CombSlotData {
+                    index: slot.index as u32,
+                    x: cell.x + slot.x,
+                    y: cell.y + slot.y,
+                    w: slot.w,
+                    h: slot.h,
+                    input,
+                }
+            })
+            .collect(),
+    }
+}
+
+/// Parse every real `<template ...>` row prototype. The frozen scripts also
+/// mention `<template>` in comments; real prototype tags always carry attrs.
+fn scan_templates(html: &str, css: &sheetdoc::SheetCss) -> BTreeMap<String, RowTemplateData> {
+    let mut out = BTreeMap::new();
+    let mut rest = html;
+    while let Some(at) = rest.find("<template") {
+        let after = &rest[at..];
+        if !after["<template".len()..]
+            .chars()
+            .next()
+            .is_some_and(char::is_whitespace)
+        {
+            rest = &after["<template".len()..];
+            continue;
+        }
+        let Some(gt) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=gt];
+        let list = attrs(tag);
+        let inner_start = gt + 1;
+        let Some(close) = after[inner_start..].find("</template>") else {
+            break;
+        };
+        let inner = &after[inner_start..inner_start + close];
+        let band = attr(&list, "data-band")
+            .map(str::to_string)
+            .or_else(|| {
+                attr(&list, "id")
+                    .and_then(|id| id.strip_prefix("band-template-"))
+                    .map(str::to_string)
+            })
+            .unwrap_or_default();
+        if !band.is_empty() {
+            let (cells, _) = scan_inputs(inner);
+            out.insert(
+                band,
+                RowTemplateData {
+                    cells: cells
+                        .iter()
+                        .map(|cell| template_cell_data(cell, css))
+                        .collect(),
+                },
+            );
+        }
+        rest = &after[inner_start + close + "</template>".len()..];
+    }
+    out
+}
+
+fn scan_bands(html: &str, css: &sheetdoc::SheetCss) -> Vec<(u32, BandTemplateData)> {
+    let Some(id_pos) = html.find("id=\"formgen-bands\"") else {
+        return Vec::new();
+    };
+    let Some(gt_rel) = html[id_pos..].find('>') else {
+        return Vec::new();
+    };
+    let content_start = id_pos + gt_rel + 1;
+    let Some(end_rel) = html[content_start..].find("</script>") else {
+        return Vec::new();
+    };
+    let json_str = html[content_start..content_start + end_rel].trim();
+    let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(json_str) else {
+        return Vec::new();
+    };
+    let templates = scan_templates(html, css);
+    rows.iter()
+        .map(|band| {
+            let id = json_string(band, "id");
+            let page = json_u32(band, "page");
+            let data = BandTemplateData {
+                id: id.clone(),
+                kind: BandKind::RepeatingRows,
+                capacity: json_u32(band, "capacity"),
+                rendered_rows: json_u32(band, "rendered_rows"),
+                row_pitch: json_f64(band, "row_pitch_pt"),
+                row_y: band
+                    .get("row_y")
+                    .and_then(Value::as_array)
+                    .map(|rows| rows.iter().filter_map(Value::as_f64).collect())
+                    .unwrap_or_default(),
+                template_row: json_u32(band, "template_row"),
+                template_boundary: json_u32(band, "template_boundary"),
+                ordinal_column: band
+                    .get("ordinal_column")
+                    .and_then(Value::as_array)
+                    .and_then(|v| Some([v.first()?.as_f64()?, v.get(1)?.as_f64()?])),
+                boundaries: band
+                    .get("boundaries")
+                    .and_then(Value::as_array)
+                    .map(|groups| {
+                        groups
+                            .iter()
+                            .map(|group| {
+                                group
+                                    .as_array()
+                                    .map(|rects| rects.iter().map(band_rect).collect())
+                                    .unwrap_or_default()
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                spanning: band
+                    .get("spanning")
+                    .and_then(Value::as_array)
+                    .map(|rows| {
+                        rows.iter()
+                            .map(|span| BandSpanningData {
+                                rect: span.get("rect").map(band_rect).unwrap_or(BandRectData {
+                                    id: None,
+                                    x: 0.0,
+                                    y: 0.0,
+                                    w: 0.0,
+                                    h: 0.0,
+                                    fill: String::new(),
+                                }),
+                                d_top: json_f64(span, "d_top"),
+                                d_bottom: json_f64(span, "d_bottom"),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                rows: band
+                    .get("rows")
+                    .and_then(Value::as_array)
+                    .map(|rows| {
+                        rows.iter()
+                            .map(|row| BandRowData {
+                                index: json_u32(row, "index"),
+                                y: json_f64(row, "y"),
+                                rules: row
+                                    .get("rules")
+                                    .and_then(Value::as_array)
+                                    .map(|rects| rects.iter().map(band_rect).collect())
+                                    .unwrap_or_default(),
+                                cells: row
+                                    .get("cells")
+                                    .and_then(Value::as_array)
+                                    .map(|cells| {
+                                        cells
+                                            .iter()
+                                            .map(|cell| BandCellRefData {
+                                                id: json_string(cell, "id"),
+                                                row: json_u32(cell, "row"),
+                                                col: json_u32(cell, "col"),
+                                                x: json_f64(cell, "x"),
+                                                y: json_f64(cell, "y"),
+                                                w: json_f64(cell, "w"),
+                                                h: json_f64(cell, "h"),
+                                            })
+                                            .collect()
+                                    })
+                                    .unwrap_or_default(),
+                                texts: row
+                                    .get("texts")
+                                    .and_then(Value::as_array)
+                                    .map(|texts| {
+                                        texts
+                                            .iter()
+                                            .map(|text| BandTextData {
+                                                id: json_string(text, "id"),
+                                                row: json_u32(text, "row"),
+                                                role: match json_string(text, "role").as_str() {
+                                                    "enumerated" => Some(BandTextRole::Enumerated),
+                                                    _ => None,
+                                                },
+                                                text: json_string(text, "text"),
+                                                x: json_f64(text, "x"),
+                                                baseline_y: json_f64(text, "baseline_y"),
+                                                style: json_string(text, "style"),
+                                                baseline_offset_pt: json_f64(
+                                                    text,
+                                                    "baseline_offset_pt",
+                                                ),
+                                                scale_x: text
+                                                    .get("scale_x")
+                                                    .and_then(Value::as_f64),
+                                            })
+                                            .collect()
+                                    })
+                                    .unwrap_or_default(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                template: templates.get(&id).cloned(),
+            };
+            (page, data)
+        })
+        .collect()
+}
+
+// ------------------------------------------------------------------------------------------------ donor/estate writer semantics
+
+fn derived_join(html_id: &str, writer_key: String, op: DerivedJoinOp) -> DerivedJoinData {
+    DerivedJoinData {
+        writer_key,
+        html_id: html_id.to_string(),
+        op,
+        printed: None,
+        reason: None,
+    }
+}
+
+fn donor_estate_joins(slug: &str) -> Vec<DerivedJoinData> {
+    let mut out = Vec::new();
+    if slug == "1801-2018" {
+        out.push(derived_join(
+            "p1c4",
+            "derived:pr10:p1c4".to_string(),
+            DerivedJoinOp::ShortDate {
+                month: "frm1801v2018:txtDateMonth".to_string(),
+                day: "frm1801v2018:txtDateDay".to_string(),
+                year: "frm1801v2018:txtDateYear".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c31",
+            "derived:pr10:p1c31".to_string(),
+            DerivedJoinOp::Concat {
+                sources: vec![
+                    "frm1801v2018:txtTINE1".to_string(),
+                    "frm1801v2018:txtTINE2".to_string(),
+                    "frm1801v2018:txtTINE3".to_string(),
+                ],
+            },
+        ));
+        out.push(derived_join(
+            "p1c32",
+            "frm1801v2018:txtBranchCodeE".to_string(),
+            DerivedJoinOp::Key {
+                source: "frm1801v2018:txtBranchCodeE".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c33",
+            "derived:line:pr10:p1c33".to_string(),
+            DerivedJoinOp::Line {
+                source: "frm1801v2018:telephoneNumber".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c38",
+            "derived:line:pr10:p1c38".to_string(),
+            DerivedJoinOp::Line {
+                source: "frm1801v2018:treatyY".to_string(),
+            },
+        ));
+        for (cell, source) in [
+            ("p1c50", "frm1801v2018:freq_Mon"),
+            ("p1c53", "frm1801v2018:freq_Qtr"),
+            ("p1c51", "frm1801v2018:freq_Semi"),
+            ("p1c52", "frm1801v2018:freq_Other"),
+        ] {
+            out.push(derived_join(
+                cell,
+                source.to_string(),
+                DerivedJoinOp::Tick {
+                    source: source.to_string(),
+                },
+            ));
+        }
+        out.push(derived_join(
+            "p1c197",
+            "frm1801v2018:freqOtherInput".to_string(),
+            DerivedJoinOp::Key {
+                source: "frm1801v2018:freqOtherInput".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c201",
+            "frm1801v2018:txtInstallmentYear".to_string(),
+            DerivedJoinOp::Key {
+                source: "frm1801v2018:txtInstallmentYear".to_string(),
+            },
+        ));
+    } else if slug == "1800-2018" {
+        out.push(derived_join(
+            "p1c26",
+            "frm1800v2018:txtZipCode".to_string(),
+            DerivedJoinOp::Key {
+                source: "frm1800v2018:txtZipCode".to_string(),
+            },
+        ));
+        out.push(derived_join(
+            "p1c57",
+            "derived:line:pr10:p1c57".to_string(),
+            DerivedJoinOp::Line {
+                source: "frm1800v2018:TaxTreaty".to_string(),
+            },
+        ));
+    }
+    out
+}
+
+fn donor_estate_rewrites(slug: &str) -> Vec<WriterRewriteData> {
+    let rows: &[(&str, &str, WriterRewrite)] = &[
+        (
+            "1800-2018",
+            "frm1800v2018:txtMonth",
+            WriterRewrite::ZeroBlank,
+        ),
+        (
+            "1800-2018",
+            "frm1800v2018:txtDate",
+            WriterRewrite::ZeroBlank,
+        ),
+        (
+            "1800-2018",
+            "frm1800v2018:txtYear",
+            WriterRewrite::TwoDigitYear,
+        ),
+        ("1800-2018", "frm1800v2018:txtZipCode", WriterRewrite::Trim),
+        (
+            "1801-2018",
+            "frm1801v2018:txtBranchCodeE",
+            WriterRewrite::ZeroPad { width: 5 },
+        ),
+    ];
+    rows.iter()
+        .filter(|(sheet, _, _)| *sheet == slug)
+        .map(|(_, writer_key, rewrite)| WriterRewriteData {
+            writer_key: (*writer_key).to_string(),
+            rewrite: rewrite.clone(),
+        })
+        .collect()
+}
+
+/// Sheet/cell ids and pages whose scan is knowingly approximate.
+pub fn conversion_notes(data: &SheetData) -> Vec<String> {
+    let mut notes = Vec::new();
+    let mut ids = BTreeSet::new();
+    for paper in &data.papers {
+        for page in &paper.pages {
+            for cell in &page.cells {
+                if !ids.insert(cell.id.clone()) {
+                    notes.push(format!("duplicate cell id {}", cell.id));
+                }
+            }
+            if page.width <= 0.0 || page.height <= 0.0 {
+                notes.push(format!("{} has no positive page extent", paper.label));
+            }
+        }
+    }
+    notes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn assert_close(actual: f64, expected: f64) {
+        assert!(
+            (actual - expected).abs() < 1e-9,
+            "actual {actual}, expected {expected}"
+        );
+    }
+
+    #[test]
+    fn caption_baseline_uses_hhea_metrics_and_css_pixel_rounding() {
+        for (face, size, line_height, offset) in [
+            ("Arimo", 10.0, 12.0, 9.0),
+            ("Arimo", 7.9, 9.48, 7.5),
+            ("Arimo", 8.0, 9.6, 7.5),
+            ("Tinos", 7.9, 9.48, 6.75),
+            ("Tinos", 12.0, 14.4, 11.25),
+        ] {
+            assert_close(
+                caption_baseline_y(face, size, line_height, 20.0),
+                20.0 + offset,
+            );
+        }
+    }
+
+    #[test]
+    fn sheetdoc_padded_right_aligned_overflow_field_uses_the_content_box() {
+        let html = r#"<!doctype html><html><head><style>
+.sheet{width:595.28pt;height:841pt;padding-top:10pt}
+.sheet>.page{transform:scale(1);transform-origin:0 0;margin:0 0 0 0}
+.fi{font-family:Arimo;font-size:8pt;line-height:9.6pt}
+</style></head><body>
+<div class="sheet"><div class="page" style="width:612pt;height:936pt">
+<div class="c f" id="p1c1" style="left:10pt;top:20pt;width:100pt;height:20pt">
+<span class="fi fs" id="p1c1-i" data-name="tiny:amount" data-overflow-of="p1c1" style="inset:1pt 2pt 3pt 4pt;width:94pt;text-align:right;padding-right:2pt;padding-left:4pt;padding-top:1pt;padding-bottom:3pt">123</span>
+</div></div></div></body></html>"#;
+        let doc = sheetdoc::parse(html);
+        let field = &doc.sheets[0].pages[0].fields[0];
+        assert_eq!(field.align, 2);
+        assert_close(field.x, 18.0);
+        assert_close(field.y, 22.0);
+        assert_close(field.w, 88.0);
+        assert_close(field.h, 12.0);
+    }
+
+    #[test]
+    fn input_data_folds_padding_into_the_effective_content_inset() {
+        let style =
+            decls("inset:1pt 2pt 3pt 4pt;text-align:right;padding-right:2pt;padding-left:1pt");
+        let input = ScannedInput {
+            id: "p1c1-i".to_string(),
+            name: "p1c1".to_string(),
+            maxlength: None,
+            inset: parse_box("1pt 2pt 3pt 4pt"),
+            classes: Vec::new(),
+            style,
+            slot_index: None,
+        };
+        let converted = input_data(&input, &sheetdoc::SheetCss::default());
+        assert_eq!(converted.inset, [1.0, 4.0, 3.0, 5.0]);
+        assert_eq!(converted.style.align, TextAlign::Right);
+    }
+}

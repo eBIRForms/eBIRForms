@@ -1,11 +1,9 @@
-//! Windows printing through the print system's device context (the HTML-removal lane-D spike).
+//! Windows printing through the print system's device context.
 //!
 //! The public seam is [`print_to`]: it takes `bir-sheet` page operations and a printer name, so tests and the
 //! preview command call the same path the print dialog fronts. This module owns the DEVMODE paper rule, the spooler
 //! job, hard-margin placement, lane-C band rasterization and `StretchDIBits` writes; it does not use WebView2.
 
-// The lane landed as a hand-off spike: the preview command is not wired to these items yet.
-#![allow(dead_code)]
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -14,10 +12,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use windows::Win32::Foundation::GlobalFree;
 use windows::Win32::Foundation::{HGLOBAL, HWND};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDCW, DEVMODEW, DIB_RGB_COLORS, DM_ORIENTATION,
-    DM_OUT_BUFFER, DM_PAPERLENGTH, DM_PAPERSIZE, DM_PAPERWIDTH, DMORIENT_PORTRAIT, DMPAPER_A4,
-    DeleteDC, GetDeviceCaps, HDC, HORZRES, LOGPIXELSX, LOGPIXELSY, PHYSICALHEIGHT, PHYSICALOFFSETX,
-    PHYSICALOFFSETY, PHYSICALWIDTH, SRCCOPY, StretchDIBits, VERTRES,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDCW, DEVMODEW, DIB_RGB_COLORS, DM_COLLATE,
+    DM_COPIES, DM_ORIENTATION, DM_OUT_BUFFER, DM_PAPERLENGTH, DM_PAPERSIZE, DM_PAPERWIDTH,
+    DMCOLLATE_FALSE, DMCOLLATE_TRUE, DMORIENT_PORTRAIT, DMPAPER_A4, DeleteDC, GetDeviceCaps, HDC, HORZRES,
+    LOGPIXELSX, LOGPIXELSY, PHYSICALHEIGHT, PHYSICALOFFSETX, PHYSICALOFFSETY, PHYSICALWIDTH,
+    SRCCOPY, StretchDIBits, VERTRES,
 };
 use windows::Win32::Graphics::Printing::{
     ClosePrinter, DocumentPropertiesW, OpenPrinterW, PRINTER_HANDLE,
@@ -32,7 +31,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetLastActivePopup, IsWindowVisibl
 use windows::core::{HSTRING, PCWSTR, w};
 
 use bir_sheet::{PageOps, SAFETY_PT};
-use bir_sheet::raster::rasterize_page_band;
+use bir_sheet::raster::rasterize_page_band_xy;
 
 /// A cooperative cancellation handle shared with the printing thread.
 #[derive(Clone, Debug, Default)]
@@ -97,6 +96,15 @@ pub struct PrintReport {
     pub placements: Vec<Placement>,
 }
 
+/// How a print job ended. Cancellation is a normal outcome, not a spooler failure.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PrintOutcome {
+    /// The complete document was handed to the spooler.
+    Printed(PrintReport),
+    /// The person cancelled the dialog or the print, or the preview that owned it went away.
+    Cancelled,
+}
+
 /// Where one raster page lands, in printer-device pixels relative to the printable origin.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placement {
@@ -138,24 +146,30 @@ fn metrics(dc: HDC) -> PrinterMetrics {
     }
 }
 
-/// One page's dimensions at the device resolution, in device pixels.
-fn page_dimensions_px(page: &PageOps, dpi: f64) -> (u32, u32) {
-    let scale = dpi / 72.0;
+/// One page's dimensions at the device resolution, in device pixels. A printer with non-square
+/// resolution scales each axis independently; no raster is resampled afterward.
+fn page_dimensions_xy_px(page: &PageOps, dpi_x: f64, dpi_y: f64) -> (u32, u32) {
     (
-        (page.size_pt[0] * scale).ceil().max(1.0) as u32,
-        (page.size_pt[1] * scale).ceil().max(1.0) as u32,
+        (page.size_pt[0] * dpi_x / 72.0).ceil().max(1.0) as u32,
+        (page.size_pt[1] * dpi_y / 72.0).ceil().max(1.0) as u32,
     )
 }
 
 /// The page's placement in printer-device pixels relative to the printable origin. At scale 1.0 the physical paper
 /// edge is the negative hard-margin offset. If the hard margins would cut into the sheet contract's safety-inset
 /// content box, the whole page is rasterized smaller (never post-raster scaled) and centred on the physical page.
-pub(crate) fn placement_for(metrics: PrinterMetrics, page: &PageOps, dpi: f64) -> Placement {
-    let scale_pt = dpi / 72.0;
-    let content_width = ((page.size_pt[0] - 2.0 * SAFETY_PT).max(1.0) * scale_pt).max(1.0);
-    let content_height = ((page.size_pt[1] - 2.0 * SAFETY_PT).max(1.0) * scale_pt).max(1.0);
-    let page_width = (page.size_pt[0] * scale_pt).max(1.0);
-    let page_height = (page.size_pt[1] * scale_pt).max(1.0);
+pub(crate) fn placement_for(
+    metrics: PrinterMetrics,
+    page: &PageOps,
+    dpi_x: f64,
+    dpi_y: f64,
+) -> Placement {
+    let scale_x = dpi_x / 72.0;
+    let scale_y = dpi_y / 72.0;
+    let content_width = ((page.size_pt[0] - 2.0 * SAFETY_PT).max(1.0) * scale_x).max(1.0);
+    let content_height = ((page.size_pt[1] - 2.0 * SAFETY_PT).max(1.0) * scale_y).max(1.0);
+    let page_width = (page.size_pt[0] * scale_x).max(1.0);
+    let page_height = (page.size_pt[1] * scale_y).max(1.0);
     let content_fits = f64::from(metrics.printable_width) >= content_width
         && f64::from(metrics.printable_height) >= content_height;
     let scale = if content_fits {
@@ -185,23 +199,32 @@ pub(crate) fn placement_for(metrics: PrinterMetrics, page: &PageOps, dpi: f64) -
 }
 
 /// The zero-based page indexes in emission order. When the driver does not carry copies in its DEVMODE, the app
-/// repeats them here: collated copies are document-major, uncollated copies page-major.
+/// repeats them here: collated copies are document-major, uncollated copies page-major. Range ends beyond the
+/// document are clamped; empty, reversed, zero-based or wholly outside ranges are invalid input.
 pub(crate) fn emission_order(
     pages: usize,
     ranges: &[(u32, u32)],
     copies: u32,
     collate: bool,
     driver_carries_copies: bool,
-) -> Vec<usize> {
+) -> Result<Vec<usize>, String> {
+    if pages == 0 {
+        return Err("There are no pages to print.".to_owned());
+    }
     let mut selected = Vec::new();
     if ranges.is_empty() {
         selected.extend(0..pages);
     } else {
         for &(from, to) in ranges {
-            let from = from.max(1) as usize;
+            if from == 0 || to == 0 || from > to || from as usize > pages {
+                return Err(format!(
+                    "The page range {from}-{to} is outside the document's {pages} pages."
+                ));
+            }
+            let from = from as usize;
             let to = to.min(pages as u32) as usize;
             for page in from..=to {
-                if page <= pages && !selected.contains(&(page - 1)) {
+                if !selected.contains(&(page - 1)) {
                     selected.push(page - 1);
                 }
             }
@@ -224,7 +247,7 @@ pub(crate) fn emission_order(
             }
         }
     }
-    order
+    Ok(order)
 }
 
 struct PrinterDc(HDC);
@@ -294,8 +317,33 @@ pub fn default_devmode(printer: &str) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Applies the app's paper rule to a DEVMODE copy: A4 portrait. The driver-private bytes after the DEVMODE header
-/// are preserved byte for byte.
+/// Reads copies and collation from a DEVMODE byte copy, but only when its `dmFields` says those
+/// members are meaningful. Missing fields fall back to the dialog's copy count and to collated.
+pub(crate) fn devmode_copy_settings(devmode: &[u8]) -> (Option<u32>, Option<bool>) {
+    if devmode.len() < size_of::<DEVMODEW>() {
+        return (None, None);
+    }
+    // SAFETY: the byte slice is at least one DEVMODEW long and is read without relying on alignment.
+    let mode = unsafe { std::ptr::read_unaligned(devmode.as_ptr() as *const DEVMODEW) };
+    let copies = if mode.dmFields.contains(DM_COPIES) {
+        // SAFETY: the union field is the printer half of a DEVMODE copied from the print system.
+        let copies = unsafe { mode.Anonymous1.Anonymous1.dmCopies };
+        (copies > 0).then_some(copies as u32)
+    } else {
+        None
+    };
+    let collate = if mode.dmFields.contains(DM_COLLATE) {
+        Some(mode.dmCollate == DMCOLLATE_TRUE)
+    } else {
+        None
+    };
+    (copies, collate)
+}
+
+/// Applies the app's measured page rule to a DEVMODE copy: A4 portrait. Today's WebView2 print path
+/// creates its print settings with A4 width/height and portrait orientation after the system dialog
+/// returns, so a Letter or Legal driver choice does not reach the document; native printing reproduces
+/// that behavior. The driver-private bytes after the DEVMODE header are preserved byte for byte.
 pub fn force_a4(mut devmode: Vec<u8>) -> Result<Vec<u8>, String> {
     if devmode.len() < size_of::<DEVMODEW>() {
         return Err("The printer settings are incomplete.".to_owned());
@@ -330,13 +378,19 @@ fn device_band_destination(placement: &Placement, band_y0_px: u32) -> (i32, i32)
     (placement.x, placement.y + band_y0_px as i32)
 }
 
+enum PageWriteError {
+    Cancelled,
+    Failed(String),
+}
+
 fn write_page(
     dc: HDC,
     page: &PageOps,
-    dpi: f64,
+    dpi_x: f64,
+    dpi_y: f64,
     placement: &Placement,
     cancel: &PrintCancel,
-) -> Result<u32, String> {
+) -> Result<u32, PageWriteError> {
     const BAND_ROWS: u32 = 64;
     let width = placement.width as u32;
     let height = placement.height as u32;
@@ -344,13 +398,15 @@ fn write_page(
     let mut y = 0u32;
     while y < height {
         if cancel.cancelled() {
-            return Err("Printing was cancelled.".to_owned());
+            return Err(PageWriteError::Cancelled);
         }
         let rows = BAND_ROWS.min(height - y);
-        let image = rasterize_page_band(page, dpi, y, y + rows)
-            .map_err(|error| format!("A page band could not be rasterized: {error}"))?;
+        let image = rasterize_page_band_xy(page, dpi_x, dpi_y, y, y + rows)
+            .map_err(|error| PageWriteError::Failed(format!("A page band could not be rasterized: {error}")))?;
         if image.width_px != width || image.height_px != rows || image.band_y0_px != y {
-            return Err("A raster band does not match the printer page.".to_owned());
+            return Err(PageWriteError::Failed(
+                "A raster band does not match the printer page.".to_owned(),
+            ));
         }
         let mut band = vec![0u8; image.rgba.len()];
         for (target, source) in band.chunks_exact_mut(4).zip(image.rgba.chunks_exact(4)) {
@@ -393,7 +449,9 @@ fn write_page(
             )
         };
         if written <= 0 {
-            return Err("The printer did not accept a page band.".to_owned());
+            return Err(PageWriteError::Failed(
+                "The printer did not accept a page band.".to_owned(),
+            ));
         }
         bands += 1;
         y += rows;
@@ -407,7 +465,7 @@ pub fn print_to(
     printer: &str,
     settings: &PrintSettings,
     pages: &[PageOps],
-) -> Result<PrintReport, String> {
+) -> Result<PrintOutcome, String> {
     if pages.is_empty() {
         return Err("There are no pages to print.".to_owned());
     }
@@ -433,14 +491,18 @@ pub fn print_to(
         return Err(format!("The print job could not start on {printer}."));
     }
 
-    let driver_carries_copies = !settings.devmode.is_empty();
+    // A DEVMODE supplied by the dialog/API carries copies only when dmFields says its dmCopies member
+    // is meaningful. A driver default DEVMODE is not a dialog copy choice, so direct print_to copies
+    // remain app-emitted unless the caller supplied that field.
+    let driver_carries_copies = !settings.devmode.is_empty()
+        && devmode_copy_settings(&settings.devmode).0.is_some();
     let order = emission_order(
         pages.len(),
         &settings.page_ranges,
         settings.copies,
         settings.collate,
         driver_carries_copies,
-    );
+    )?;
     let mut report = PrintReport {
         printer: printer.to_owned(),
         pages: 0,
@@ -455,58 +517,80 @@ pub fn print_to(
         offset_y: metrics.offset_y,
         placements: Vec::new(),
     };
-    let raster_dpi = f64::from(metrics.dpi_x.min(metrics.dpi_y).max(1));
-    let mut result = Ok(());
+    let raster_dpi_x = f64::from(metrics.dpi_x.max(1));
+    let raster_dpi_y = f64::from(metrics.dpi_y.max(1));
+    let mut failure: Option<String> = None;
+    let mut cancelled = false;
     for index in order {
         if settings.cancel.cancelled() {
-            result = Err("Printing was cancelled.".to_owned());
+            cancelled = true;
             break;
         }
         let page = &pages[index];
-        let placement = placement_for(metrics, page, raster_dpi);
-        let page_dpi = raster_dpi * placement.scale;
+        let placement = placement_for(metrics, page, raster_dpi_x, raster_dpi_y);
+        let page_dpi_x = raster_dpi_x * placement.scale;
+        let page_dpi_y = raster_dpi_y * placement.scale;
         // SAFETY: the DC is inside a started document.
         if unsafe { StartPage(dc.0) } <= 0 {
-            result = Err(format!("A page could not start on {printer}."));
+            failure = Some(format!("A page could not start on {printer}."));
             break;
         }
-        match write_page(dc.0, page, page_dpi, &placement, &settings.cancel) {
+        match write_page(
+            dc.0,
+            page,
+            page_dpi_x,
+            page_dpi_y,
+            &placement,
+            &settings.cancel,
+        ) {
             Ok(bands) => {
                 report.bands += bands;
                 report.placements.push(placement);
             }
-            Err(error) => {
+            Err(PageWriteError::Cancelled) => {
+                // SAFETY: end the page whose start succeeded before aborting the job.
+                unsafe {
+                    let _ = EndPage(dc.0);
+                }
+                cancelled = true;
+                break;
+            }
+            Err(PageWriteError::Failed(error)) => {
                 // SAFETY: end the page whose start succeeded before aborting or reporting.
                 unsafe {
                     let _ = EndPage(dc.0);
                 }
-                result = Err(error);
+                failure = Some(error);
                 break;
             }
         }
         // SAFETY: the DC is inside the page started above.
         if unsafe { EndPage(dc.0) } <= 0 {
-            result = Err(format!("A page could not finish on {printer}."));
+            failure = Some(format!("A page could not finish on {printer}."));
             break;
         }
         report.pages += 1;
     }
 
-    if result.is_ok() && settings.cancel.cancelled() {
-        result = Err("Printing was cancelled.".to_owned());
+    if failure.is_none() && !cancelled && settings.cancel.cancelled() {
+        cancelled = true;
     }
-    if result.is_err() {
+    if cancelled || failure.is_some() {
         // SAFETY: aborting the started job after a cancellation or page error.
         unsafe {
             let _ = AbortDoc(dc.0);
         }
-    } else {
-        // SAFETY: ending the started job once.
-        if unsafe { EndDoc(dc.0) } <= 0 {
-            result = Err(format!("The print job could not finish on {printer}."));
+        if cancelled {
+            return Ok(PrintOutcome::Cancelled);
         }
+        return Err(failure.unwrap_or_else(|| "The print job failed.".to_owned()));
     }
-    result.map(|()| report)
+
+    // SAFETY: ending the started job once.
+    if unsafe { EndDoc(dc.0) } <= 0 {
+        return Err(format!("The print job could not finish on {printer}."));
+    }
+    Ok(PrintOutcome::Printed(report))
 }
 
 /// What the system print dialog chose.
@@ -614,10 +698,12 @@ pub fn choose_printer(owner: HWND, pages: u32) -> Result<Option<DialogChoice>, S
         } else {
             Vec::new()
         };
+        let (devmode_copies, devmode_collate) = devmode_copy_settings(&devmode);
         Some(DialogChoice {
             printer,
             settings: PrintSettings {
-                copies: dialog.nCopies.max(1),
+                copies: devmode_copies.unwrap_or(dialog.nCopies.max(1)),
+                collate: devmode_collate.unwrap_or(true),
                 page_ranges,
                 devmode,
                 ..Default::default()
@@ -657,16 +743,24 @@ mod tests {
 
     #[test]
     fn page_ranges_and_copy_order_are_app_controlled_without_a_driver_devmode() {
-        assert_eq!(emission_order(5, &[], 1, true, false), vec![0, 1, 2, 3, 4]);
+        assert_eq!(emission_order(5, &[], 1, true, false).unwrap(), vec![0, 1, 2, 3, 4]);
         assert_eq!(
-            emission_order(5, &[(2, 3), (5, 5)], 2, true, false),
+            emission_order(5, &[(2, 3), (5, 5)], 2, true, false).unwrap(),
             vec![1, 2, 4, 1, 2, 4]
         );
         assert_eq!(
-            emission_order(5, &[(2, 3)], 2, false, false),
+            emission_order(5, &[(2, 3)], 2, false, false).unwrap(),
             vec![1, 1, 2, 2]
         );
-        assert_eq!(emission_order(5, &[(2, 3)], 2, false, true), vec![1, 2]);
+        assert_eq!(emission_order(5, &[(2, 3)], 2, false, true).unwrap(), vec![1, 2]);
+    }
+
+    #[test]
+    fn page_ranges_are_clamped_at_the_end_and_invalid_ranges_are_errors() {
+        assert_eq!(emission_order(5, &[(4, 99)], 1, true, false).unwrap(), vec![3, 4]);
+        assert!(emission_order(5, &[(0, 1)], 1, true, false).is_err());
+        assert!(emission_order(5, &[(3, 2)], 1, true, false).is_err());
+        assert!(emission_order(5, &[(6, 7)], 1, true, false).is_err());
     }
 
     fn a4_page() -> PageOps {
@@ -962,21 +1056,20 @@ mod tests {
         Ok(pages)
     }
 
-    fn blank_html(form: &str) -> String {
-        let slug = bir_app_api::print_slug_for(form).expect("print slug");
-        let fields = std::collections::BTreeMap::new();
-        let html = bir_print::frozen_html::filled_document(slug, &fields).expect("filled document");
-        bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            slug, &html, true,
-        ))
-    }
-
-    fn proof_document(form: &str) -> (String, Vec<PageOps>) {
-        let html = blank_html(form);
-        let document = crate::print::sheet_document_for(form, &html);
-        let ops = super::super::raster::page_ops_for_sheet_document(&document)
+    fn proof_document(form: &str) -> (bir_sheet::PrintState, Vec<PageOps>) {
+        let slug = bir_app_api::bir_module::print_slug_for(form)
+            .unwrap_or_else(|| panic!("{form}: no print slug"));
+        let input = bir_sheet::PrintState::new(
+            slug,
+            1,
+            std::collections::BTreeMap::new(),
+            None,
+            false,
+        )
+        .unwrap_or_else(|error| panic!("{form}: {error}"));
+        let ops = super::super::committed_page_ops(&input)
             .unwrap_or_else(|error| panic!("{form}: {error}"));
-        (html, ops)
+        (input, ops)
     }
 
     /// The exact bytes print_to sends: lane-C bands in the same 64-row chunks, on the driver's white A4 device page.
@@ -986,7 +1079,7 @@ mod tests {
         width_px: u32,
         height_px: u32,
     ) -> Result<image::RgbaImage, String> {
-        let (_, contract_height) = page_dimensions_px(page, dpi);
+        let (_, contract_height) = page_dimensions_xy_px(page, dpi, dpi);
         if contract_height > height_px {
             return Err("A contract raster is larger than the printer page.".to_owned());
         }
@@ -998,7 +1091,7 @@ mod tests {
         let mut y = 0u32;
         while y < contract_height {
             let rows = 64u32.min(contract_height - y);
-            let band = rasterize_page_band(page, dpi, y, y + rows)
+            let band = rasterize_page_band_xy(page, dpi, dpi, y, y + rows)
                 .map_err(|error| format!("A proof raster band could not be made: {error}"))?;
             if band.width_px != width_px || band.height_px != rows {
                 return Err("A proof raster band had the wrong dimensions.".to_owned());
@@ -1019,8 +1112,8 @@ mod tests {
     fn proof_forms_print_and_compare_with_native_pdfs() {
         let folder = tempfile::tempdir().unwrap();
         for form in ["0605", "1702RT", "2551Q", "2307"] {
-            let (html, ops) = proof_document(form);
-            let native_pdf = super::super::native_windows_pdf(form, &html)
+            let (input, ops) = proof_document(form);
+            let native_pdf = super::super::native_windows_pdf(&input)
                 .unwrap_or_else(|error| panic!("{form}: {error}"));
             let native_path = folder.path().join(format!("{form}-native.pdf"));
             std::fs::write(&native_path, &native_pdf).unwrap();
@@ -1040,7 +1133,12 @@ mod tests {
                     output: Some(output.clone()),
                     ..Default::default()
                 };
-                reports.push((printer, output, print_to(printer, &settings, &ops).unwrap()));
+                let outcome = print_to(printer, &settings, &ops).unwrap();
+                let report = match outcome {
+                    PrintOutcome::Printed(report) => report,
+                    PrintOutcome::Cancelled => panic!("{form} on {printer}: proof print cancelled"),
+                };
+                reports.push((printer, output, report));
             }
             for (printer, output, report) in &reports {
                 assert_eq!(report.pages as usize, ops.len(), "{form} on {printer}");
@@ -1105,7 +1203,7 @@ mod tests {
         hard_margin.printable_height = 6956;
         hard_margin.offset_x = 40;
         hard_margin.offset_y = 30;
-        let fit = placement_for(hard_margin, &a4_page(), 600.0);
+        let fit = placement_for(hard_margin, &a4_page(), 600.0, 600.0);
         assert_eq!(fit.width, 4961);
         assert_eq!(fit.height, 7016);
         assert_eq!(fit.scale, 1.0);
@@ -1114,10 +1212,21 @@ mod tests {
 
     #[test]
     fn zero_margin_devices_keep_the_full_page_at_scale_one() {
-        let fit = placement_for(metrics(), &a4_page(), 600.0);
+        let fit = placement_for(metrics(), &a4_page(), 600.0, 600.0);
         assert_eq!(fit.scale, 1.0);
         assert_eq!((fit.x, fit.y), (0, 0));
         assert_eq!((fit.width, fit.height), (4961, 7016));
+    }
+
+    #[test]
+    fn non_square_device_dpi_scales_each_axis_independently() {
+        let fit = placement_for(metrics(), &a4_page(), 600.0, 300.0);
+        assert_eq!(fit.scale, 1.0);
+        assert_eq!((fit.width, fit.height), (4961, 3508));
+        assert_eq!(
+            page_dimensions_xy_px(&a4_page(), 600.0, 300.0),
+            (fit.width as u32, fit.height as u32)
+        );
     }
 
     #[test]
@@ -1127,12 +1236,12 @@ mod tests {
         hard_margin.printable_height = 6416;
         hard_margin.offset_x = 300;
         hard_margin.offset_y = 300;
-        let fit = placement_for(hard_margin, &a4_page(), 600.0);
+        let fit = placement_for(hard_margin, &a4_page(), 600.0, 600.0);
         assert!((fit.scale - 0.879115710253998).abs() < 0.0000000001);
         assert_eq!((fit.width, fit.height), (4361, 6168));
         assert_eq!((fit.x, fit.y), (0, 124));
         assert_eq!(
-            page_dimensions_px(&a4_page(), 600.0 * fit.scale),
+            page_dimensions_xy_px(&a4_page(), 600.0 * fit.scale, 600.0 * fit.scale),
             (fit.width as u32, fit.height as u32)
         );
     }
@@ -1171,7 +1280,10 @@ mod tests {
                 output: Some(output.clone()),
                 ..Default::default()
             };
-            let report = print_to(printer, &settings, std::slice::from_ref(&page)).unwrap();
+            let report = match print_to(printer, &settings, std::slice::from_ref(&page)).unwrap() {
+                PrintOutcome::Printed(report) => report,
+                PrintOutcome::Cancelled => panic!("{printer}: proof print cancelled"),
+            };
             assert_eq!(report.pages, 1);
             assert_eq!(report.dpi_x, 600);
             assert_eq!(report.dpi_y, 600);
@@ -1217,5 +1329,51 @@ mod tests {
             );
         }
         assert_eq!(forced[size_of::<DEVMODEW>()], 99);
+    }
+
+    #[test]
+    #[ignore = "needs Microsoft XPS Document Writer"]
+    fn a_cancelled_spooler_job_is_not_an_error() {
+        let folder = tempfile::tempdir().unwrap();
+        let output = folder.path().join("cancelled.xps");
+        let cancel = PrintCancel::default();
+        cancel.cancel();
+        let settings = PrintSettings {
+            job_name: "lane-d-cancel-proof".to_owned(),
+            output: Some(output.clone()),
+            cancel,
+            ..Default::default()
+        };
+        let outcome = print_to(
+            "Microsoft XPS Document Writer",
+            &settings,
+            std::slice::from_ref(&a4_page()),
+        )
+        .unwrap();
+        assert_eq!(outcome, PrintOutcome::Cancelled);
+        assert!(!output.exists(), "a cancelled job must not spool output");
+    }
+
+    #[test]
+    fn copies_and_collation_are_read_only_when_devmode_fields_say_so() {
+        let mut bytes = vec![0u8; size_of::<DEVMODEW>()];
+        let ptr = bytes.as_mut_ptr() as *mut DEVMODEW;
+        // SAFETY: the vector is one DEVMODEW long and the write/read are unaligned-safe.
+        unsafe {
+            let mut mode = DEVMODEW::default();
+            mode.dmSize = size_of::<DEVMODEW>() as u16;
+            mode.Anonymous1.Anonymous1.dmCopies = 3;
+            mode.dmCollate = DMCOLLATE_FALSE;
+            std::ptr::write_unaligned(ptr, mode);
+        }
+        assert_eq!(devmode_copy_settings(&bytes), (None, None));
+
+        // SAFETY: same DEVMODEW byte vector as above.
+        unsafe {
+            let mut mode = std::ptr::read_unaligned(ptr as *const DEVMODEW);
+            mode.dmFields |= DM_COPIES | DM_COLLATE;
+            std::ptr::write_unaligned(ptr, mode);
+        }
+        assert_eq!(devmode_copy_settings(&bytes), (Some(3), Some(false)));
     }
 }
