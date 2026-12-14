@@ -25,7 +25,7 @@ use vello_cpu::{
 use crate::ops::{Op, PageOps};
 use crate::pdf::{
     self, Face, GlyphFace, TextMeasure, decode_data_url, horizontal_box_left, lay_out,
-    layout_text_lines, spaced_width, vertical_box_top,
+    layout_text_lines, parse_hex_colour, spaced_width, vertical_box_top,
 };
 use crate::{TextAlign, TextAnchor};
 
@@ -265,23 +265,8 @@ fn color(r: u8, g: u8, b: u8, a: u8) -> AlphaColor<Srgb> {
 }
 
 fn parse_hex_color(text: &str) -> Option<AlphaColor<Srgb>> {
-    let hex = text.trim().strip_prefix('#')?;
-    let (r, g, b, a) = match hex.len() {
-        6 => (
-            u8::from_str_radix(&hex[0..2], 16).ok()?,
-            u8::from_str_radix(&hex[2..4], 16).ok()?,
-            u8::from_str_radix(&hex[4..6], 16).ok()?,
-            255,
-        ),
-        8 => (
-            u8::from_str_radix(&hex[0..2], 16).ok()?,
-            u8::from_str_radix(&hex[2..4], 16).ok()?,
-            u8::from_str_radix(&hex[4..6], 16).ok()?,
-            u8::from_str_radix(&hex[6..8], 16).ok()?,
-        ),
-        _ => return None,
-    };
-    Some(color(r, g, b, a))
+    let (r, g, b) = parse_hex_colour(text)?;
+    Some(color(r, g, b, 255))
 }
 
 fn paint_color(text: &str) -> Option<AlphaColor<Srgb>> {

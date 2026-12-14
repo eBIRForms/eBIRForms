@@ -341,7 +341,7 @@ pub(crate) fn spaced_width(
     width
 }
 
-pub(crate) fn parse_color(text: &str) -> Option<rgb::Color> {
+pub(crate) fn parse_hex_colour(text: &str) -> Option<(u8, u8, u8)> {
     let hex = text.trim().strip_prefix('#')?;
     let (r, g, b) = match hex.len() {
         6 => (
@@ -356,6 +356,11 @@ pub(crate) fn parse_color(text: &str) -> Option<rgb::Color> {
         ),
         _ => return None,
     };
+    Some((r, g, b))
+}
+
+pub(crate) fn parse_color(text: &str) -> Option<rgb::Color> {
+    let (r, g, b) = parse_hex_colour(text)?;
     Some(rgb::Color::new(r, g, b))
 }
 
