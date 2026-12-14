@@ -27,7 +27,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $GhostscriptVersion = '10.8.1'
-$GhostscriptWingetVersion = '10.08.1'
 
 function Write-Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
@@ -158,15 +157,7 @@ function Install-Ghostscript {
         }
         return
     }
-    if (Get-Command winget.exe -ErrorAction SilentlyContinue) {
-        Write-Step "Installing Ghostscript $GhostscriptWingetVersion with winget"
-        & winget.exe install --id ArtifexSoftware.Ghostscript --exact --version $GhostscriptWingetVersion --accept-package-agreements --accept-source-agreements --disable-interactivity
-        if ($LASTEXITCODE -ne 0) {
-            throw "winget Ghostscript install failed with exit code $LASTEXITCODE"
-        }
-        return
-    }
-    throw 'Ghostscript is missing and neither Chocolatey nor winget is available'
+    throw 'Ghostscript is missing and Chocolatey is not available'
 }
 
 function Test-Ghostscript([string]$Path) {

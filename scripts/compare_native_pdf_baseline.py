@@ -97,14 +97,13 @@ def best_shift(ref, out, limit=SHIFT_LIMIT):
     center_dx, center_dy, _ = best
     center_dx *= LATTICE_STEP
     center_dy *= LATTICE_STEP
-    x0 = max(-limit, center_dx - LATTICE_STEP)
-    x1 = min(limit, center_dx + LATTICE_STEP)
-    y0 = max(-limit, center_dy - LATTICE_STEP)
-    y1 = min(limit, center_dy + LATTICE_STEP)
-    if x0 > x1:
-        x0, x1 = -limit, limit
-    if y0 > y1:
-        y0, y1 = -limit, limit
+    # Deliberately do not clamp this window to SHIFT_LIMIT: an exact alignment outside
+    # the allowed shift must be found as itself so metrics_pass can reject it, not
+    # collapsed onto the nearest in-limit offset.
+    x0 = center_dx - LATTICE_STEP
+    x1 = center_dx + LATTICE_STEP
+    y0 = center_dy - LATTICE_STEP
+    y1 = center_dy + LATTICE_STEP
 
     candidates = []
     for dy in range(y0, y1 + 1):

@@ -3,8 +3,9 @@ name: Windows print proof
 # Label-gated proof lane for the HTML-removal printing work. The job intentionally
 # runs on GitHub's hosted Windows runner: it has no GPU, while the direct
 # spooler proof must still reach Microsoft Print to PDF and the Microsoft XPS
-# Document Writer. Manual dispatches select the ref input; pull-request runs prove
-# lane D because this workflow's own head does not carry the printing module.
+# Document Writer. Manual dispatches select the ref input. A pull-request run
+# proves its own head when the PR changes nsh/src/print/windows; otherwise it
+# explicitly falls back to lane D, which carries the printing module.
 on:
   workflow_dispatch:
     inputs:
@@ -18,6 +19,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.ref || github.event.pull_request.number }}
@@ -46,11 +48,40 @@ jobs:
           path: printer-matrix
           ref: ${{ github.sha }}
 
+      - name: Choose the lane under test
+        id: lane
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          $ref = $env:INPUT_REF
+          $source = "manual input $ref"
+          if ($env:EVENT_NAME -eq 'pull_request') {
+            if (-not $env:PR_NUMBER -or -not $env:PR_HEAD_SHA) { throw 'pull-request lane selection is missing the PR number or head SHA' }
+            $files = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR_NUMBER/files" --jq '.[].filename')
+            if ($LASTEXITCODE -ne 0) { throw 'could not list the pull request files' }
+            if ($files | Where-Object { $_ -like 'nsh/src/print/windows*' }) {
+              $ref = $env:PR_HEAD_SHA
+              $source = 'the pull-request head because the PR changes nsh/src/print/windows'
+            } else {
+              $ref = 'html-removal/d-windows-print'
+              $source = 'html-removal/d-windows-print because the PR does not change nsh/src/print/windows'
+            }
+          }
+          if (-not $ref) { throw 'no lane ref was selected' }
+          "lane_ref=$ref" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "lane_source=$source" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "lane under test: $source ($ref)"
+
       - name: Check out the lane under test
         uses: actions/checkout@v4
         with:
           path: buwiz-forms
-          ref: ${{ inputs.ref || 'html-removal/d-windows-print' }}
+          ref: ${{ steps.lane.outputs.lane_ref }}
           fetch-depth: 0
 
       - name: Read the kit pins
@@ -93,7 +124,7 @@ jobs:
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File printer-matrix/scripts/setup-windows-printer-matrix.ps1 -RequireLetterRegion
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run lane D's print_to spooler proof
+      - name: Run the print_to spooler proof
         shell: pwsh
         working-directory: buwiz-forms
         run: |

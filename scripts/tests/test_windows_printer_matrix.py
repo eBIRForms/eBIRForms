@@ -29,8 +29,7 @@ class WindowsPrinterMatrixScriptTests(unittest.TestCase):
         self.assertIn("Start-Service -Name Spooler", SCRIPT)
         self.assertIn("$GhostscriptVersion = '10.8.1'", SCRIPT)
         self.assertIn("choco.exe install ghostscript --version=$GhostscriptVersion -y --no-progress", SCRIPT)
-        self.assertIn("$GhostscriptWingetVersion = '10.08.1'", SCRIPT)
-        self.assertIn("winget.exe install --id ArtifexSoftware.Ghostscript --exact --version $GhostscriptWingetVersion", SCRIPT)
+        self.assertIn("throw 'Ghostscript is missing and Chocolatey is not available'", SCRIPT)
         self.assertIn("Test-PinnedGhostscript $ghostscript", SCRIPT)
         self.assertIn("Test-Ghostscript $ghostscript", SCRIPT)
         self.assertNotIn("C:\\Users", SCRIPT)
@@ -70,10 +69,11 @@ class WindowsPrintProofWorkflowTests(unittest.TestCase):
         self.assertIn("pull_request:", WORKFLOW)
         self.assertIn("types: [labeled, synchronize]", WORKFLOW)
         self.assertIn('default: "html-removal/d-windows-print"', WORKFLOW)
-        self.assertIn("ref: ${{ inputs.ref || 'html-removal/d-windows-print' }}", WORKFLOW)
         self.assertIn("runs-on: windows-2025", WORKFLOW)
         self.assertIn("timeout-minutes: 60", WORKFLOW)
         self.assertIn("contains(github.event.pull_request.labels.*.name, 'ci:windows-print')", WORKFLOW)
+        self.assertIn("the PR changes nsh/src/print/windows", WORKFLOW)
+        self.assertIn("ref: ${{ steps.lane.outputs.lane_ref }}", WORKFLOW)
         self.assertIn("print_to spooler proof, no GPU", WORKFLOW)
         self.assertIn(
             "cargo test --manifest-path nsh/Cargo.toml --lib "
@@ -91,7 +91,7 @@ class WindowsPrintProofWorkflowTests(unittest.TestCase):
         self.assertIn("uses: ./buwiz-forms/.github/actions/cargo", WORKFLOW)
 
     def test_workflow_is_read_only_and_uses_no_secret_values(self):
-        self.assertIn("permissions:\n  contents: read", WORKFLOW)
+        self.assertIn("permissions:\n  contents: read\n  pull-requests: read", WORKFLOW)
         self.assertNotIn("secrets.", WORKFLOW)
 
 

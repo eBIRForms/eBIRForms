@@ -53,7 +53,7 @@ class NativePdfCompareStaticTests(unittest.TestCase):
     def test_ci_script_lanes_install_the_comparison_dependencies(self):
         self.assertEqual(
             CI_WORKFLOW.count("python -m pip install --disable-pip-version-check numpy==2.2.6 Pillow==11.3.0"),
-            2,
+            3,
         )
 
 
@@ -98,6 +98,21 @@ class NativePdfCompareImageTests(unittest.TestCase):
             self.assertTrue(result["passes"])
             self.assertEqual(result["metrics"]["dx"], 3)
             self.assertEqual(result["metrics"]["dy"], 3)
+            self.assertEqual(result["metrics"]["mean_diff"], 0.0)
+            self.assertEqual(result["metrics"]["over16"], 0.0)
+
+    def test_a_four_pixel_shift_is_not_clamped_into_a_pass(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            ref = folder / "ref.png"
+            shifted = folder / "shifted.png"
+            self.write_png(ref, (100, 100, 300, 300), size=(1240, 1754))
+            self.write_png(shifted, (104, 104, 304, 304), size=(1240, 1754))
+
+            result = compare_native.compare_images(ref, shifted)
+            self.assertFalse(result["passes"])
+            self.assertEqual(result["metrics"]["dx"], 4)
+            self.assertEqual(result["metrics"]["dy"], 4)
             self.assertEqual(result["metrics"]["mean_diff"], 0.0)
             self.assertEqual(result["metrics"]["over16"], 0.0)
 
