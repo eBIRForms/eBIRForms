@@ -840,6 +840,81 @@ fn estimated_wrapped_lines(
     lines.max(1)
 }
 
+/// Estimate a `white-space:pre-wrap` cell. Unlike ordinary HTML text, every
+/// space keeps its width; a line may break after that whitespace. A word moves
+/// whole to the next line when it fits there, and only a run too wide for an
+/// empty line is broken inside.
+fn estimated_pre_wrap_lines(
+    text: &str,
+    width: f64,
+    font_size: f64,
+    horizontal_padding: f64,
+    weight: u16,
+) -> usize {
+    let available = (width - horizontal_padding - 1.0).max(font_size * 0.8);
+    let mut lines = 0usize;
+    for source_line in text.lines() {
+        let mut current = 0.0f64;
+        let mut line_count = 1usize;
+        let mut token = String::new();
+        let mut token_was_space: Option<bool> = None;
+        let mut tokens = Vec::new();
+        for ch in source_line.chars() {
+            let is_space = ch.is_whitespace();
+            if token_was_space.is_some_and(|was| was != is_space) {
+                tokens.push((std::mem::take(&mut token), token_was_space.unwrap_or(false)));
+            }
+            token_was_space = Some(is_space);
+            token.push(ch);
+        }
+        if !token.is_empty() {
+            tokens.push((token, token_was_space.unwrap_or(false)));
+        }
+
+        for (token, is_space) in tokens {
+            if is_space {
+                for ch in token.chars() {
+                    let ch_width = arimo_width_pt_weight(&ch.to_string(), font_size, weight);
+                    if current + ch_width > available && current > 0.0 {
+                        line_count += 1;
+                        current = ch_width;
+                    } else {
+                        current += ch_width;
+                    }
+                }
+                continue;
+            }
+            for piece in token.split_inclusive('-') {
+                let piece_width = arimo_width_pt_weight(piece, font_size, weight);
+                if piece_width > available {
+                    if current > 0.0 {
+                        line_count += 1;
+                        current = 0.0;
+                    }
+                    for ch in piece.chars() {
+                        let ch_width = arimo_width_pt_weight(&ch.to_string(), font_size, weight);
+                        if current + ch_width > available && current > 0.0 {
+                            line_count += 1;
+                            current = ch_width;
+                        } else {
+                            current += ch_width;
+                        }
+                    }
+                    continue;
+                }
+                if current + piece_width > available && current > 0.0 {
+                    line_count += 1;
+                    current = piece_width;
+                } else {
+                    current += piece_width;
+                }
+            }
+        }
+        lines += line_count;
+    }
+    lines.max(1)
+}
+
 fn longest_breakable_width_pt(text: &str, font_size: f64, weight: u16) -> f64 {
     text.split_whitespace()
         .flat_map(|word| word.split_inclusive('-'))
@@ -1033,8 +1108,27 @@ fn estimated_schedule_overhead(sched: &OverflowSchedule, widths: &[f64], font_si
         + 14.0
 }
 
-fn estimated_schedule_subtotal_height(font_size: f64) -> f64 {
-    print_line_height(font_size) + 7.75
+fn estimated_schedule_subtotal_height(
+    sched: &OverflowSchedule,
+    widths: &[f64],
+    font_size: f64,
+    horizontal_padding: f64,
+) -> f64 {
+    let label_lines = sched
+        .columns
+        .iter()
+        .position(|column| column.subtotal.is_none())
+        .map(|index| {
+            estimated_wrapped_lines(
+                "Subtotal (additional rows)",
+                widths[index],
+                font_size,
+                horizontal_padding,
+                700,
+            )
+        })
+        .unwrap_or(1);
+    label_lines as f64 * print_line_height(font_size) + 7.75
 }
 
 /// Height of one rendered chunk using the same rows and subtotal inclusion as
@@ -1057,7 +1151,7 @@ fn estimated_rendered_chunk_height(
         && sched.has_total
         && sched.columns.iter().any(|column| column.subtotal.is_some())
     {
-        height += estimated_schedule_subtotal_height(font_size);
+        height += estimated_schedule_subtotal_height(sched, &widths, font_size, horizontal_padding);
     }
     height
 }
@@ -1066,7 +1160,7 @@ fn truncated_entry_line_count(entry: &TruncatedEntry) -> usize {
     // Browser `overflow-wrap` packing uses word boundaries first and splits
     // only an unbreakable run. Greedy per-character packing underestimates
     // spaced text because it can start the next word on the previous line.
-    estimated_wrapped_lines(
+    estimated_pre_wrap_lines(
         &entry.original_text,
         TRUNCATED_FULL_ENTRY_COLUMN_PT,
         TRUNCATED_ENTRY_FONT_PT,
@@ -1113,7 +1207,12 @@ fn paginate_plain_pages<'a>(
                 && sched.has_total
                 && sched.columns.iter().any(|column| column.subtotal.is_some())
             {
-                first_height += estimated_schedule_subtotal_height(font_size);
+                first_height += estimated_schedule_subtotal_height(
+                    sched,
+                    &widths,
+                    font_size,
+                    horizontal_padding,
+                );
             }
             if !current_scheds.is_empty()
                 && (used_rows + header_cost + 1 > max_rows_per_page
@@ -1146,7 +1245,12 @@ fn paginate_plain_pages<'a>(
                     && sched.has_total
                     && sched.columns.iter().any(|column| column.subtotal.is_some())
                 {
-                    row_height += estimated_schedule_subtotal_height(font_size);
+                    row_height += estimated_schedule_subtotal_height(
+                        sched,
+                        &widths,
+                        font_size,
+                        horizontal_padding,
+                    );
                 }
                 if end > offset && used_height + estimated_height + row_height > max_rendered_height
                 {
@@ -2529,13 +2633,14 @@ fn emit_schedule_chunk(
         strip
             .rules
             .push(border_rect(row_x, *y, ROW_NUMBER_COLUMN_PT, row_height));
+        let row_text_top_padding = if wide_table { 2.0 } else { 3.0 };
         strip.cells.push(continuation_value(
             format!("continuation-s{schedule_index}-r{row_index}-number"),
             row.row_number.to_string(),
             row_x + 1.0,
-            *y + 2.0,
+            *y + row_text_top_padding,
             ROW_NUMBER_COLUMN_PT - 2.0,
-            row_height - 2.0,
+            row_height - row_text_top_padding,
             font_size,
             400,
             "#333333",
@@ -2558,9 +2663,9 @@ fn emit_schedule_chunk(
                 format!("continuation-s{schedule_index}-r{row_index}-c{column_index}"),
                 display,
                 col_x + horizontal_padding / 2.0,
-                *y + 2.0,
+                *y + row_text_top_padding,
                 widths[column_index] - horizontal_padding,
-                row_height - 2.0,
+                row_height - row_text_top_padding,
                 font_size,
                 400,
                 "#000000",
@@ -2579,7 +2684,22 @@ fn emit_schedule_chunk(
         && sched.has_total
         && sched.columns.iter().any(|column| column.subtotal.is_some())
     {
-        let subtotal_height = print_line_height(font_size) + 7.75;
+        let label_column = sched
+            .columns
+            .iter()
+            .position(|column| column.subtotal.is_none());
+        let label_lines = label_column
+            .map(|index| {
+                estimated_wrapped_lines(
+                    "Subtotal (additional rows)",
+                    widths[index],
+                    font_size,
+                    horizontal_padding,
+                    700,
+                )
+            })
+            .unwrap_or(1);
+        let subtotal_height = label_lines as f64 * print_line_height(font_size) + 7.75;
         strip.rules.push(border_rect(
             row_x,
             *y,
@@ -3801,6 +3921,21 @@ mod tests {
             font_size_pt: TRUNCATED_ENTRY_FONT_PT,
         };
         assert_eq!(truncated_entry_line_count(&entry), 10);
+    }
+
+    #[test]
+    fn full_entry_measurement_preserves_repeated_pre_wrap_spaces() {
+        let words = (0..4).map(|_| "n".repeat(14)).collect::<Vec<_>>();
+        let entry = TruncatedEntry {
+            writer_key: "fixture".into(),
+            page_number: 1,
+            label: "Fixture".into(),
+            original_text: words.join("        "),
+            rendered_text: "truncated...".into(),
+            kind: TruncationKind::Truncated,
+            font_size_pt: TRUNCATED_ENTRY_FONT_PT,
+        };
+        assert_eq!(truncated_entry_line_count(&entry), 2);
     }
 
     #[test]

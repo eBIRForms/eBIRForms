@@ -725,56 +725,66 @@ fn copy_total_strip(
         dy,
     );
     if total.is_money {
-        let parts = money_parts(
-            &value,
-            if total.cents_html_id.is_some() {
-                data.negative_style
-            } else {
-                NegativeStyle::Minus
-            },
-        );
-        if let Some((peso_text, cents_text)) = parts {
-            strip.cells.push(filled_cell_formatted(
-                data,
-                cloned_total,
-                &peso_text,
-                true,
-                false,
-                false,
-                false,
-            ));
-            if let Some(cents_id) = &total.cents_html_id
-                && let Some(cents_cell) = page.cells.iter().find(|cell| cell.id == *cents_id)
-            {
+        let cents_cell = total
+            .cents_html_id
+            .as_deref()
+            .and_then(|cents_id| page.cells.iter().find(|cell| cell.id == cents_id));
+        match money_join_print(&value, data.negative_style) {
+            MoneyJoinPrint::Split { peso, cents } => {
                 strip.cells.push(filled_cell_formatted(
                     data,
-                    clone_cell(cents_cell, format!("{}-total-{}", strip.id, cents_id), dy),
-                    &cents_text,
+                    cloned_total,
+                    &peso,
+                    true,
+                    false,
+                    false,
+                    false,
+                ));
+                if let Some(cents_cell) = cents_cell {
+                    strip.cells.push(filled_cell_formatted(
+                        data,
+                        clone_cell(
+                            cents_cell,
+                            format!(
+                                "{}-total-{}",
+                                strip.id,
+                                total.cents_html_id.as_deref().unwrap_or_default()
+                            ),
+                            dy,
+                        ),
+                        &cents,
+                        true,
+                        false,
+                        false,
+                        false,
+                    ));
+                }
+            }
+            MoneyJoinPrint::Rect(text) => {
+                strip
+                    .cells
+                    .push(filled_money_rect_with_fit(data, &cloned_total, cents_cell, &text).0);
+            }
+        }
+    } else if total.is_peso {
+        match peso_print_for_cell(&value, data.negative_style, &cloned_total) {
+            PesoPrint::Boxes(print) => {
+                strip.cells.push(filled_cell_formatted(
+                    data,
+                    cloned_total,
+                    &print,
                     true,
                     false,
                     false,
                     false,
                 ));
             }
-        } else {
-            strip.cells.push(FilledCell {
-                cell: cloned_total,
-                runs: Vec::new(),
-            });
+            PesoPrint::Rect(text) => {
+                strip
+                    .cells
+                    .push(filled_money_rect_with_fit(data, &cloned_total, None, &text).0);
+            }
         }
-    } else if total.is_peso {
-        let print = money_parts(&value, NegativeStyle::Minus)
-            .map(|(peso, _)| peso)
-            .unwrap_or(value);
-        strip.cells.push(filled_cell_formatted(
-            data,
-            cloned_total,
-            &print,
-            true,
-            false,
-            false,
-            false,
-        ));
     } else {
         strip.cells.push(filled_cell_formatted(
             data,
@@ -2126,7 +2136,7 @@ fn continuation_writer_key(
         .unwrap_or_else(|| fallback.to_string())
 }
 
-fn money_parts(value: &str, negative_style: NegativeStyle) -> Option<(String, String)> {
+fn split_writer_money(value: &str) -> Option<(bool, String, String)> {
     let cleaned: String = value
         .chars()
         .filter(|ch| *ch != ',' && !ch.is_whitespace())
@@ -2148,23 +2158,193 @@ fn money_parts(value: &str, negative_style: NegativeStyle) -> Option<(String, St
         Some((peso, cents)) => (peso, cents),
         None => (cleaned, "00"),
     };
-    if peso.is_empty()
-        || peso.chars().any(|ch| !ch.is_ascii_digit())
-        || cents.is_empty()
-        || cents.len() > 2
-        || cents.chars().any(|ch| !ch.is_ascii_digit())
-    {
+    if peso.chars().any(|ch| !ch.is_ascii_digit()) {
         return None;
     }
-    let zero = peso.chars().chain(cents.chars()).all(|ch| ch == '0');
-    let cents = format!("{cents:0<2}");
-    if negative && !zero {
-        return Some(match negative_style {
-            NegativeStyle::Parentheses => (format!("({peso}"), format!("{cents})")),
-            NegativeStyle::Minus => (format!("-{peso}"), cents),
-        });
+    if cents.is_empty() || cents.len() > 2 || cents.chars().any(|ch| !ch.is_ascii_digit()) {
+        return None;
     }
-    Some((peso.to_string(), cents))
+    Some((negative, peso.to_string(), format!("{cents:0<2}")))
+}
+
+fn negative_sign(body: &str, negative_style: NegativeStyle) -> String {
+    match negative_style {
+        NegativeStyle::Parentheses => format!("({body})"),
+        NegativeStyle::Minus => format!("-{body}"),
+    }
+}
+
+fn signed_digits(negative: bool, digits: &str, cents: &str, style: NegativeStyle) -> String {
+    let zero = digits.chars().chain(cents.chars()).all(|ch| ch == '0');
+    if !negative || zero {
+        return digits.to_string();
+    }
+    negative_sign(digits, style)
+}
+
+fn format_rect_amount(
+    negative: bool,
+    peso_digits: &str,
+    cents: Option<&str>,
+    style: NegativeStyle,
+) -> String {
+    let grouped = group_thousands(peso_digits);
+    let body = match cents {
+        Some(c) => format!("{grouped}.{c}"),
+        None => grouped,
+    };
+    if !negative || (peso_digits.chars().all(|c| c == '0') && cents.unwrap_or("00") == "00") {
+        return body;
+    }
+    negative_sign(&body, style)
+}
+
+fn format_comb_amount_for_rect(raw: &str, style: NegativeStyle) -> String {
+    let trimmed = raw.trim();
+    let (negative, inner) =
+        if let Some(s) = trimmed.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+            (true, s.trim())
+        } else if let Some(s) = trimmed.strip_prefix('-') {
+            (true, s.trim())
+        } else {
+            (false, trimmed)
+        };
+    let clean: String = inner.chars().filter(|&c| c != ',').collect();
+    if let Some((p, c)) = clean.split_once('.') {
+        if !p.is_empty()
+            && p.bytes().all(|b| b.is_ascii_digit())
+            && c.bytes().all(|b| b.is_ascii_digit())
+        {
+            return format_rect_amount(negative, p, Some(c), style);
+        }
+    } else if !clean.is_empty() && clean.bytes().all(|b| b.is_ascii_digit()) {
+        return format_rect_amount(negative, &clean, None, style);
+    }
+    trimmed.to_string()
+}
+
+enum MoneyJoinPrint {
+    Split { peso: String, cents: String },
+    Rect(String),
+}
+
+fn money_join_print(value: &str, negative_style: NegativeStyle) -> MoneyJoinPrint {
+    match split_writer_money(value) {
+        Some((negative, peso, cents)) => {
+            let zero = peso.chars().chain(cents.chars()).all(|ch| ch == '0');
+            if negative && !zero && negative_style == NegativeStyle::Parentheses {
+                MoneyJoinPrint::Rect(format_rect_amount(
+                    negative,
+                    &peso,
+                    Some(&cents),
+                    negative_style,
+                ))
+            } else {
+                MoneyJoinPrint::Split {
+                    peso: signed_digits(negative, &peso, &cents, negative_style),
+                    cents,
+                }
+            }
+        }
+        None => MoneyJoinPrint::Rect(format_comb_amount_for_rect(value, negative_style)),
+    }
+}
+
+enum PesoPrint {
+    Boxes(String),
+    Rect(String),
+}
+
+fn peso_join_print(value: &str, style: NegativeStyle) -> PesoPrint {
+    match split_writer_money(value) {
+        Some((negative, peso, cents)) if cents == "00" => {
+            let peso = peso.trim_start_matches('0');
+            let digits = if peso.is_empty() { "0" } else { peso };
+            PesoPrint::Boxes(signed_digits(negative, digits, "", style))
+        }
+        Some((negative, peso, cents)) => {
+            PesoPrint::Rect(format_rect_amount(negative, &peso, Some(&cents), style))
+        }
+        None => PesoPrint::Rect(format_comb_amount_for_rect(value, style)),
+    }
+}
+
+fn peso_print_for_cell(value: &str, style: NegativeStyle, cell: &CellData) -> PesoPrint {
+    match peso_join_print(value, style) {
+        PesoPrint::Boxes(digits)
+            if !cell.comb_slots.is_empty() && digits.chars().count() > cell.comb_slots.len() =>
+        {
+            PesoPrint::Rect(format_comb_amount_for_rect(&digits, style))
+        }
+        print => print,
+    }
+}
+
+fn money_rect_cell(peso_cell: &CellData, cents_cell: Option<&CellData>) -> CellData {
+    let input = peso_cell
+        .inputs
+        .first()
+        .or_else(|| {
+            peso_cell
+                .comb_slots
+                .iter()
+                .find_map(|slot| slot.input.as_ref())
+        })
+        .or_else(|| {
+            cents_cell.and_then(|cents| {
+                cents
+                    .inputs
+                    .first()
+                    .or_else(|| cents.comb_slots.iter().find_map(|slot| slot.input.as_ref()))
+            })
+        })
+        .cloned();
+    let mut rect = peso_cell.clone();
+    if let Some(cents) = cents_cell {
+        let left = rect.x.min(cents.x);
+        let top = rect.y.min(cents.y);
+        let right = (rect.x + rect.w).max(cents.x + cents.w);
+        let bottom = (rect.y + rect.h).max(cents.y + cents.h);
+        rect.x = left;
+        rect.y = top;
+        rect.w = right - left;
+        rect.h = bottom - top;
+        if let Some(hit_box) = &mut rect.hit_box {
+            hit_box.x = left;
+            hit_box.y = top;
+            hit_box.w = rect.w;
+            hit_box.h = rect.h;
+        }
+    }
+    rect.comb = None;
+    rect.comb_slots.clear();
+    if rect.field_kind == Some(FieldKind::Comb) {
+        rect.field_kind = Some(FieldKind::Text);
+    }
+    if let Some(mut input) = input {
+        input.id = format!("{}-rect", rect.id);
+        input.name = rect.id.clone();
+        input.inset = [0.75, 1.0, 0.75, 1.0];
+        rect.inputs = vec![input];
+    }
+    rect
+}
+
+fn filled_money_rect_with_fit(
+    data: &SheetData,
+    peso_cell: &CellData,
+    cents_cell: Option<&CellData>,
+    text: &str,
+) -> (FilledCell, Option<CellFitOutcome>) {
+    filled_cell_formatted_with_fit(
+        data,
+        money_rect_cell(peso_cell, cents_cell),
+        text,
+        false,
+        true,
+        false,
+        false,
+    )
 }
 
 fn ordinal_text_data(template: &TextData, row_number: usize, dy: f64) -> TextData {
@@ -2634,15 +2814,23 @@ fn emit_band_rows(
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
                     let whole_peso_comb =
                         !cloned.comb_slots.is_empty() && is_whole_peso_comb_key(writer_key);
+                    let mut use_amount_rect = false;
                     let print = if whole_peso_comb && is_numeric_zero(&value) {
                         String::new()
                     } else if whole_peso_comb {
-                        money_parts(&value, NegativeStyle::Minus)
-                            .map(|(peso, _)| peso)
-                            .unwrap_or(value)
+                        match peso_print_for_cell(&value, data.negative_style, &cloned) {
+                            PesoPrint::Boxes(peso) => peso,
+                            PesoPrint::Rect(text) => {
+                                use_amount_rect = true;
+                                text
+                            }
+                        }
                     } else {
                         value
                     };
+                    if use_amount_rect {
+                        cloned = money_rect_cell(&cloned, None);
+                    }
                     let caption = columns.get(*col_idx).map(|column| column.heading.as_str());
                     let is_rate = is_rate_cell(writer_key, caption);
                     let formatted_rate = (is_rate && is_percentage_rate_cell(writer_key, caption))
@@ -2695,9 +2883,17 @@ fn emit_band_rows(
                 } => {
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
-                    let print = money_parts(&value, NegativeStyle::Minus)
-                        .map(|(peso, _)| peso)
-                        .unwrap_or(value);
+                    let mut use_amount_rect = false;
+                    let print = match peso_print_for_cell(&value, data.negative_style, &cloned) {
+                        PesoPrint::Boxes(peso) => peso,
+                        PesoPrint::Rect(text) => {
+                            use_amount_rect = true;
+                            text
+                        }
+                    };
+                    if use_amount_rect {
+                        cloned = money_rect_cell(&cloned, None);
+                    }
                     push_band_cell!(
                         cloned,
                         &print,
@@ -2762,44 +2958,32 @@ fn emit_band_rows(
                 continue;
             };
             let entry_writer_key = peso_cell.writer_key.clone();
-            let parts = money_parts(
-                &value,
-                if cents.is_some() {
-                    data.negative_style
-                } else {
-                    NegativeStyle::Minus
-                },
-            );
-            let (peso_fitted, cents_fitted) = if let Some((peso_text, cents_text)) = parts {
-                let peso_fitted = filled_cell_formatted_with_fit(
-                    data, peso_cell, &peso_text, true, false, false, false,
-                );
-                let cents_fitted = cents.map(|cents_cell| {
-                    filled_cell_formatted_with_fit(
-                        data,
-                        cents_cell,
-                        &cents_text,
-                        true,
-                        false,
-                        false,
-                        false,
-                    )
-                });
-                (peso_fitted, cents_fitted)
-            } else {
-                let peso_fitted = filled_cell_formatted_with_fit(
-                    data, peso_cell, &value, true, false, false, false,
-                );
-                let cents_fitted = cents.map(|cents_cell| {
-                    (
-                        FilledCell {
-                            cell: cents_cell,
-                            runs: Vec::new(),
-                        },
-                        None,
-                    )
-                });
-                (peso_fitted, cents_fitted)
+            let (peso_fitted, cents_fitted) = match money_join_print(&value, data.negative_style) {
+                MoneyJoinPrint::Split {
+                    peso: peso_text,
+                    cents: cents_text,
+                } => {
+                    let peso_fitted = filled_cell_formatted_with_fit(
+                        data, peso_cell, &peso_text, true, false, false, false,
+                    );
+                    let cents_fitted = cents.map(|cents_cell| {
+                        filled_cell_formatted_with_fit(
+                            data,
+                            cents_cell,
+                            &cents_text,
+                            true,
+                            false,
+                            false,
+                            false,
+                        )
+                    });
+                    (peso_fitted, cents_fitted)
+                }
+                MoneyJoinPrint::Rect(text) => {
+                    let rect_fitted =
+                        filled_money_rect_with_fit(data, &peso_cell, cents.as_ref(), &text);
+                    (rect_fitted, None)
+                }
             };
             let fit_font_size = [
                 peso_fitted.1.as_ref(),
@@ -3131,18 +3315,55 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parentheses_negative_money_parts_match_the_writer() {
-        assert_eq!(
-            money_parts("-1234.50", NegativeStyle::Parentheses),
-            Some(("(1234".to_owned(), "50)".to_owned()))
-        );
-        assert_eq!(
-            money_parts("(1234.50)", NegativeStyle::Parentheses),
-            Some(("(1234".to_owned(), "50)".to_owned()))
-        );
-        assert_eq!(
-            money_parts("-1234.50", NegativeStyle::Minus),
-            Some(("-1234".to_owned(), "50".to_owned()))
-        );
+    fn nonzero_parenthesised_negative_money_uses_one_rectangle() {
+        for value in ["-1234.50", "(1234.50)"] {
+            let MoneyJoinPrint::Rect(text) = money_join_print(value, NegativeStyle::Parentheses)
+            else {
+                panic!("parenthesised negative money must leave the split boxes");
+            };
+            assert_eq!(text, "(1,234.50)");
+        }
+        assert!(matches!(
+            money_join_print("-0.00", NegativeStyle::Parentheses),
+            MoneyJoinPrint::Split { .. }
+        ));
+    }
+
+    #[test]
+    fn negative_money_split_boxes_use_the_minus_style() {
+        let MoneyJoinPrint::Split { peso, cents } =
+            money_join_print("-1234.50", NegativeStyle::Minus)
+        else {
+            panic!("minus-style negative money still fits its split boxes");
+        };
+        assert_eq!((peso, cents), ("-1234".to_owned(), "50".to_owned()));
+    }
+
+    #[test]
+    fn negative_peso_print_uses_the_sheet_style() {
+        let PesoPrint::Boxes(parenthesised) =
+            peso_join_print("-1234.00", NegativeStyle::Parentheses)
+        else {
+            panic!("whole-peso parenthesised negative stays in the peso boxes");
+        };
+        assert_eq!(parenthesised, "(1234)");
+        let PesoPrint::Boxes(minus) = peso_join_print("-1234.00", NegativeStyle::Minus) else {
+            panic!("whole-peso minus negative stays in the peso boxes");
+        };
+        assert_eq!(minus, "-1234");
+    }
+
+    #[test]
+    fn negative_peso_centavos_use_one_rectangle() {
+        let PesoPrint::Rect(parenthesised) =
+            peso_join_print("-1234.50", NegativeStyle::Parentheses)
+        else {
+            panic!("centavos cannot print in a whole-peso comb");
+        };
+        assert_eq!(parenthesised, "(1,234.50)");
+        let PesoPrint::Rect(minus) = peso_join_print("-1234.50", NegativeStyle::Minus) else {
+            panic!("centavos cannot print in a whole-peso comb");
+        };
+        assert_eq!(minus, "-1,234.50");
     }
 }
