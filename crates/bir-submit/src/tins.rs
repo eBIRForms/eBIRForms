@@ -66,11 +66,11 @@ fn account_site_from(overridden: Option<&str>) -> String {
         .to_owned()
 }
 
-/// `url` when it is a page of [`account_site`], as the URL parser writes
-/// it: the site's scheme (https), that host exactly, no user name or
-/// password, the site's port (the default). `None` for anything else.
-pub fn pinned_account_url(url: &str) -> Option<String> {
-    let site = url::Url::parse(&account_site()).expect("the account site is a URL");
+/// `url` when it is a page of `site`, as the URL parser writes it: the
+/// site's scheme, that host exactly, no user name or password, the site's
+/// port (the default). `None` for anything else, or when `site` is no URL.
+pub fn pinned_url_against_site(url: &str, site: &str) -> Option<String> {
+    let site = url::Url::parse(site.trim()).ok()?;
     let page = url::Url::parse(url.trim()).ok()?;
     (page.scheme() == site.scheme()
         && page.host_str().is_some()
@@ -80,6 +80,14 @@ pub fn pinned_account_url(url: &str) -> Option<String> {
         && page.port() == site.port())
     .then(|| page.to_string())
 }
+
+/// `url` when it is a page of [`account_site`], as the URL parser writes
+/// it: the site's scheme (https), that host exactly, no user name or
+/// password, the site's port (the default). `None` for anything else.
+pub fn pinned_account_url(url: &str) -> Option<String> {
+    pinned_url_against_site(url, &account_site())
+}
+
 pub(crate) const ALL_PATH: &str = "/api/tax-profiles?include=all";
 pub(crate) const PLAIN_PATH: &str = "/api/tax-profiles";
 
@@ -2087,6 +2095,23 @@ mod tests {
             assert_eq!(pinned_account_url(url).as_deref(), Some(kept), "{url}");
         }
         assert!(ACCOUNT_SITE.starts_with("https://"));
+    }
+
+    #[test]
+    fn a_page_can_be_pinned_to_the_configured_loopback_origin() {
+        assert_eq!(
+            pinned_url_against_site("http://127.0.0.1:3008/tins", "http://127.0.0.1:3008")
+                .as_deref(),
+            Some("http://127.0.0.1:3008/tins")
+        );
+        assert_eq!(
+            pinned_url_against_site("http://127.0.0.1:3008/tins", "http://127.0.0.1:3009"),
+            None
+        );
+        assert_eq!(
+            pinned_url_against_site("http://user@127.0.0.1:3008/tins", "http://127.0.0.1:3008"),
+            None
+        );
     }
 
     /// A debug build's `BUWIZ_ACCOUNT_URL` is taken only when it is https

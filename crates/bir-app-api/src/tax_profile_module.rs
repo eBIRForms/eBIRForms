@@ -2803,12 +2803,22 @@ fn create_verify_tin(
     )
 }
 
+fn my_tins_url_for(account_url: &str) -> Option<String> {
+    let url = format!("{}/tins", account_url.trim_end_matches('/'));
+    if cfg!(debug_assertions) {
+        bir_core::bir_submit::tins::pinned_url_against_site(&url, account_url)
+    } else {
+        bir_core::bir_submit::tins::pinned_account_url(&url)
+    }
+}
+
 fn my_tins_url() -> Option<String> {
     let server = bir_core::cloud_account::configured_account().ok()?;
-    bir_core::bir_submit::tins::pinned_account_url(&format!(
-        "{}/tins",
-        server.url.trim_end_matches('/')
-    ))
+    // Android development builds supply the mock origin through bir-core's
+    // configuration registry, which `pinned_account_url`'s process-environment
+    // override cannot see. A debug build pins to that configured origin; a
+    // release build's pin stays the production account site.
+    my_tins_url_for(&server.url)
 }
 
 fn paper_status(error: &bir_core::bir_submit::PaperError) -> Option<u16> {
@@ -3499,16 +3509,61 @@ mod tests {
 
     #[cfg(debug_assertions)]
     #[test]
-    fn a_my_tins_link_that_cannot_be_pinned_to_the_account_site_is_absent() {
-        bir_core::test_env::with_var(
+    fn a_my_tins_link_is_pinned_to_its_configured_account_origin() {
+        for (account, kept) in [
+            ("http://127.0.0.1:3008", "http://127.0.0.1:3008/tins"),
+            ("http://localhost:3008/", "http://localhost:3008/tins"),
+            (
+                "https://account.buwiz.com",
+                "https://account.buwiz.com/tins",
+            ),
+        ] {
+            assert_eq!(
+                crate::tax_profile_module::my_tins_url_for(account).as_deref(),
+                Some(kept),
+                "{account}"
+            );
+        }
+        for refused in ["https://user@account.buwiz.com", "not a url"] {
+            assert_eq!(
+                crate::tax_profile_module::my_tins_url_for(refused),
+                None,
+                "{refused}"
+            );
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_registry_configured_mock_origin_gives_a_my_tins_link_without_a_process_variable() {
+        const CHILD: &str = "BIR_APP_CONFIG_ACCOUNT_CHILD";
+        const TEST: &str = "tax_profile_module::tests::the_registry_configured_mock_origin_gives_a_my_tins_link_without_a_process_variable";
+        if bir_core::test_env::var_os(CHILD).is_none() {
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command
+                .args(["--exact", TEST, "--nocapture"])
+                .env(CHILD, "1")
+                .env_remove(bir_core::cloud_account::ENV_ACCOUNT_URL);
+            let output = command.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        assert!(
+            bir_core::test_env::var_os(bir_core::cloud_account::ENV_ACCOUNT_URL).is_none(),
+            "the child runs without the process variable"
+        );
+        bir_core::config::force(
             bir_core::cloud_account::ENV_ACCOUNT_URL,
-            None::<&str>,
-            || {
-                assert!(
-                    crate::tax_profile_module::my_tins_url().is_none(),
-                    "a debug build's unconfigured localhost account is not the pinned account site"
-                );
-            },
+            Some("http://127.0.0.1:3008"),
+        );
+        assert_eq!(
+            crate::tax_profile_module::my_tins_url().as_deref(),
+            Some("http://127.0.0.1:3008/tins")
         );
     }
 
