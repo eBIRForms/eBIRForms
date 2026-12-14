@@ -229,11 +229,6 @@ fn validate_cell(
                 .filter(|slot| slot.get("input").is_some_and(|input| !input.is_null()))
                 .count()
         });
-    if input_count > 0 && field_kind.is_none() {
-        errors.push(format!(
-            "{path}: a cell with inputs must have a fillable field_kind"
-        ));
-    }
     if input_count > 0 && field_kind == Some("comb") {
         errors.push(format!(
             "{path}: a comb cell fills comb slot inputs, not direct inputs"

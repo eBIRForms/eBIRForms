@@ -69031,7 +69031,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t91",
@@ -69163,7 +69164,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t95",
@@ -69328,7 +69330,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t100",
@@ -69493,7 +69496,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t105",
@@ -69592,7 +69596,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t108",
@@ -69691,7 +69696,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t111",
@@ -69823,7 +69829,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t115",
@@ -69955,7 +69962,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t119",
@@ -70054,7 +70062,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t122",
@@ -70318,7 +70327,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t130",
@@ -70417,7 +70427,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t133",
@@ -70516,7 +70527,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t136",
@@ -70615,7 +70627,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t139",
@@ -70747,7 +70760,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t143",
@@ -71638,7 +71652,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t170",
@@ -71737,7 +71752,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t173",
@@ -71836,7 +71852,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t176",
@@ -72034,7 +72051,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t182",
@@ -72601,7 +72619,7 @@
             },
             {
               "id": "p1c10",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:amendedRtn_1",
               "field_name": "p1c10",
               "field_kind": "text",
               "x": 266.64,
@@ -72652,7 +72670,7 @@
             },
             {
               "id": "p1c11",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:amendedRtn_2",
               "field_name": "p1c11",
               "field_kind": "text",
               "x": 299.64,
@@ -76477,7 +76495,7 @@
             },
             {
               "id": "p1c27",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:categoryNonResident_2",
               "field_name": "p1c27",
               "field_kind": "text",
               "x": 549.24,
@@ -76528,7 +76546,7 @@
             },
             {
               "id": "p1c28",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:categoryNonResident_1",
               "field_name": "p1c28",
               "field_kind": "text",
               "x": 506.04,
@@ -80099,7 +80117,7 @@
             },
             {
               "id": "p1c39",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:optTreaty_1",
               "field_name": "p1c39",
               "field_kind": "text",
               "x": 193.8,
@@ -80150,7 +80168,7 @@
             },
             {
               "id": "p1c40",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:optTreaty_2",
               "field_name": "p1c40",
               "field_kind": "text",
               "x": 253.16,
@@ -80243,7 +80261,7 @@
             },
             {
               "id": "p1c42",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:fileGranted_1",
               "field_name": "p1c42",
               "field_kind": "text",
               "x": 240.36,
@@ -80294,7 +80312,7 @@
             },
             {
               "id": "p1c43",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:fileGranted_2",
               "field_name": "p1c43",
               "field_kind": "text",
               "x": 267.96,
@@ -80345,7 +80363,7 @@
             },
             {
               "id": "p1c44",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:instGranted_1",
               "field_name": "p1c44",
               "field_kind": "text",
               "x": 509.76,
@@ -80396,7 +80414,7 @@
             },
             {
               "id": "p1c45",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:instGranted_2",
               "field_name": "p1c45",
               "field_kind": "text",
               "x": 537.84,
@@ -80447,7 +80465,7 @@
             },
             {
               "id": "p1c46",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:settled_1",
               "field_name": "p1c46",
               "field_kind": "text",
               "x": 240.36,
@@ -80484,7 +80502,7 @@
             },
             {
               "id": "p1c47",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:settled_2",
               "field_name": "p1c47",
               "field_kind": "text",
               "x": 267.96,
@@ -80563,7 +80581,7 @@
             },
             {
               "id": "p1c48",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:extGranted_1",
               "field_name": "p1c48",
               "field_kind": "text",
               "x": 240.36,
@@ -80614,7 +80632,7 @@
             },
             {
               "id": "p1c49",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:extGranted_2",
               "field_name": "p1c49",
               "field_kind": "text",
               "x": 267.96,
@@ -87315,7 +87333,7 @@
             },
             {
               "id": "p1c133",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:cashDate",
               "field_name": "p1c133",
               "field_kind": "comb",
               "x": 276.17,
@@ -87392,7 +87410,7 @@
             },
             {
               "id": "p1c134",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:cashDate",
               "field_name": "p1c134",
               "field_kind": "comb",
               "x": 304.87,
@@ -87469,7 +87487,7 @@
             },
             {
               "id": "p1c135",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:cashDate",
               "field_name": "p1c135",
               "field_kind": "comb",
               "x": 333.07,
@@ -88404,7 +88422,7 @@
             },
             {
               "id": "p1c142",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:checkDate",
               "field_name": "p1c142",
               "field_kind": "comb",
               "x": 276.17,
@@ -88481,7 +88499,7 @@
             },
             {
               "id": "p1c143",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:checkDate",
               "field_name": "p1c143",
               "field_kind": "comb",
               "x": 304.87,
@@ -88558,7 +88576,7 @@
             },
             {
               "id": "p1c144",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:checkDate",
               "field_name": "p1c144",
               "field_kind": "comb",
               "x": 333.07,
@@ -89329,7 +89347,7 @@
             },
             {
               "id": "p1c150",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:taxDate",
               "field_name": "p1c150",
               "field_kind": "comb",
               "x": 276.17,
@@ -89406,7 +89424,7 @@
             },
             {
               "id": "p1c151",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:taxDate",
               "field_name": "p1c151",
               "field_kind": "comb",
               "x": 304.87,
@@ -89483,7 +89501,7 @@
             },
             {
               "id": "p1c152",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:taxDate",
               "field_name": "p1c152",
               "field_kind": "comb",
               "x": 333.07,
@@ -90640,7 +90658,7 @@
             },
             {
               "id": "p1c160",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:othersDate",
               "field_name": "p1c160",
               "field_kind": "comb",
               "x": 276.17,
@@ -90717,7 +90735,7 @@
             },
             {
               "id": "p1c161",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:othersDate",
               "field_name": "p1c161",
               "field_kind": "comb",
               "x": 304.87,
@@ -90794,7 +90812,7 @@
             },
             {
               "id": "p1c162",
-              "writer_key": "",
+              "writer_key": "frm1801v2018:othersDate",
               "field_name": "p1c162",
               "field_kind": "comb",
               "x": 333.07,
@@ -134180,7 +134198,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t21",
@@ -134279,7 +134298,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t24",
@@ -134477,7 +134497,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t30",
@@ -134609,7 +134630,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t34",
@@ -134741,7 +134763,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t38",
@@ -134807,7 +134830,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t40",
@@ -135005,7 +135029,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t46",
@@ -135137,7 +135162,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t50",
@@ -135269,7 +135295,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t54",
@@ -135467,7 +135494,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t60",
@@ -135566,7 +135594,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t63",
@@ -135698,7 +135727,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t67",
@@ -135830,7 +135860,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t71",
@@ -135962,7 +135993,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t75",
@@ -136094,7 +136126,8 @@
               "word_spacing": 0.0,
               "line_height": 15.85,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t79",
@@ -157282,105 +157315,15 @@
     "not_joined": [
       {
         "writer_keys": [
-          "frm1801v2018:txtDateMonth"
-        ],
-        "reason": "item 1 Date of Death: one 6-slot comb (p1c4) for MMDDYY; three writer keys onto one cell is not a join"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtDateDay"
-        ],
-        "reason": "item 1 Date of Death: one 6-slot comb (p1c4) for MMDDYY; three writer keys onto one cell is not a join"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtDateYear"
-        ],
-        "reason": "item 1 Date of Death: one 6-slot comb (p1c4) for MMDDYY; three writer keys onto one cell is not a join"
-      },
-      {
-        "writer_keys": [
           "frm1801v2018:txtAtc"
         ],
         "reason": "no fillable cell on the frozen sheet for this key (ES 010 ATC is preprinted)"
       },
       {
         "writer_keys": [
-          "frm1801v2018:txtTINE1"
-        ],
-        "reason": "executor TIN (item 11): one mixed 11-slot comb (p1c31) with printed dashes inside; not split"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtTINE2"
-        ],
-        "reason": "executor TIN (item 11): one mixed 11-slot comb (p1c31) with printed dashes inside; not split"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtTINE3"
-        ],
-        "reason": "executor TIN (item 11): one mixed 11-slot comb (p1c31) with printed dashes inside; not split"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtBranchCodeE"
-        ],
-        "reason": "executor TIN (item 11): one mixed 11-slot comb (p1c31) with printed dashes inside; not split"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:telephoneNumber"
-        ],
-        "reason": "item 12 Contact Number comb (p1c33) is mixed: its printed caption sits inside the slots"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:treatyY"
-        ],
-        "reason": "item 14A \"If yes, specify\": the writer holds an option code, not printable text (same rule as 2553 item 13)"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freq_Mon"
-        ],
-        "reason": "frequency-of-payment options (p1c50 to p1c53): no printed option labels in the text layer, so not guessed"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freq_Qtr"
-        ],
-        "reason": "frequency-of-payment options (p1c50 to p1c53): no printed option labels in the text layer, so not guessed"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freq_Semi"
-        ],
-        "reason": "frequency-of-payment options (p1c50 to p1c53): no printed option labels in the text layer, so not guessed"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freq_Other"
-        ],
-        "reason": "frequency-of-payment options (p1c50 to p1c53): no printed option labels in the text layer, so not guessed"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:freqOtherInput"
-        ],
-        "reason": "frequency-of-payment \"other\" specify: no matching labelled cell"
-      },
-      {
-        "writer_keys": [
           "frm1801v2018:txtTaxRate"
         ],
         "reason": "no fillable cell on the frozen sheet for this key (item 17 rate 6.0% is preprinted)"
-      },
-      {
-        "writer_keys": [
-          "frm1801v2018:txtInstallmentYear"
-        ],
-        "reason": "no fillable cell on the frozen sheet for this key (installment year blank)"
       },
       {
         "writer_keys": [
@@ -158091,44 +158034,8 @@
     ],
     "not_joined_cells": [
       {
-        "html_id": "p1c4",
-        "reason": "item 1 Date of Death: one 6-slot comb for MMDDYY (see txtDateMonth)"
-      },
-      {
         "html_id": "p1c25",
         "reason": "item 8 address line 2: the layout has no second address key"
-      },
-      {
-        "html_id": "p1c31",
-        "reason": "executor TIN, mixed 11-slot comb (see txtTINE1)"
-      },
-      {
-        "html_id": "p1c32",
-        "reason": "executor TIN branch, mixed 5-slot comb (see txtBranchCodeE)"
-      },
-      {
-        "html_id": "p1c33",
-        "reason": "item 12 Contact Number, mixed, caption inside the slots (see telephoneNumber)"
-      },
-      {
-        "html_id": "p1c38",
-        "reason": "item 14A \"If yes, specify\" (see treatyY)"
-      },
-      {
-        "html_id": "p1c50",
-        "reason": "frequency-of-payment option box (see freq_Mon)"
-      },
-      {
-        "html_id": "p1c51",
-        "reason": "frequency-of-payment option box (see freq_Qtr)"
-      },
-      {
-        "html_id": "p1c52",
-        "reason": "frequency-of-payment option box (see freq_Semi)"
-      },
-      {
-        "html_id": "p1c53",
-        "reason": "frequency-of-payment option box (see freq_Other)"
       },
       {
         "html_id": "p1c116",

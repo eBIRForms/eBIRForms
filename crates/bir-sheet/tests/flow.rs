@@ -13,7 +13,10 @@ fn receipt_strip_is_a_page_and_carries_the_receipt_text() {
         body_text: "fallback must not print".to_string(),
         body_html: Some("<p>This confirms <b>receipt</b>.</p><p>Second paragraph.</p>".to_string()),
     };
-    let strip = receipt_strip(&receipt, 612.0, 936.0);
+    let strip = receipt_strips(&receipt, 612.0, 936.0)
+        .into_iter()
+        .next()
+        .expect("one receipt page");
     assert_eq!(strip.kind, FlowStripKind::Receipt);
     assert_eq!(strip.placement, FlowPlacement::Page);
     let text = strip
@@ -49,7 +52,7 @@ fn test_send_warns_every_base_and_flow_page() {
     };
     filled.papers[0]
         .strips
-        .push(receipt_strip(&receipt, 612.0, 936.0));
+        .extend(receipt_strips(&receipt, 612.0, 936.0));
     apply_test_send_strips(&mut filled);
 
     let warning = "Test send: not filed. Nothing reached the BIR.";
@@ -81,4 +84,43 @@ fn test_send_warns_every_base_and_flow_page() {
             .iter()
             .all(|page| { page.size_pt == [PAPER_WIDTH_PT, PAPER_HEIGHT_PT] })
     );
+}
+
+#[test]
+fn receipt_body_wraps_and_paginates_without_losing_lines() {
+    let long = format!(
+        "{} {}",
+        "W".repeat(700),
+        (0..120)
+            .map(|n| format!("line-{n}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let receipt = ReceiptPage {
+        filename: "receipt.eml".to_string(),
+        subject: "subject".to_string(),
+        from: "from".to_string(),
+        to: "to".to_string(),
+        received_at: "date".to_string(),
+        email_received_at: None,
+        authentication_line: None,
+        body_text: long.clone(),
+        body_html: None,
+    };
+    let strips = receipt_strips(&receipt, 612.0, 936.0);
+    assert!(strips.len() > 1, "long receipt must paginate");
+    let joined = strips
+        .iter()
+        .flat_map(|strip| &strip.captions)
+        .filter(|caption| caption.id.starts_with("receipt-body-"))
+        .map(|caption| caption.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(joined.contains("line-0"));
+    assert!(joined.contains("line-119"));
+    for strip in &strips {
+        for caption in &strip.captions {
+            assert!(caption.y + caption.h <= strip.height + 0.02, "{caption:?}");
+        }
+    }
 }

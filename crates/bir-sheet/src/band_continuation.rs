@@ -11,11 +11,12 @@ use std::fmt;
 use crate::bands::{BandRectData, BandTemplateData, BandTextRole};
 use crate::continuation::{OverflowReport, OverflowSchedule, parse_schedule_row_and_column_pub};
 use crate::fill::{
-    default_input_size, fit_plain_text_for_input, format_comb_amount_for_rect, html_font_size,
-    input_without_encoded_writer_value_padding, is_amount_comb_key, is_amount_comb_value,
-    is_amount_typed_cell, is_attachment_count_key, is_email_key, is_formatted_money_amount,
-    is_formatted_numeric_quantity, is_formatted_whole_peso_amount, is_quantity_typed_key,
-    is_rate_cell, peso_print, word_spacing_for_slug,
+    default_input_size, fit_plain_text_for_input, format_comb_amount_for_rect,
+    format_percentage_rate, html_font_size, input_without_encoded_writer_value_padding,
+    is_amount_comb_key, is_amount_comb_value, is_amount_typed_cell, is_attachment_count_key,
+    is_email_key, is_formatted_money_amount, is_formatted_numeric_quantity,
+    is_formatted_whole_peso_amount, is_identifier_cell, is_percentage_rate_cell,
+    is_quantity_typed_key, is_rate_cell, is_short_code_cell, peso_print, word_spacing_for_slug,
 };
 use crate::metrics::{Face, TextMeasure};
 use crate::model::*;
@@ -472,6 +473,17 @@ fn form_pages(data: &SheetData) -> Vec<(usize, &FormPageData)> {
     pages
 }
 
+fn paper_containing_form_page(data: &SheetData, page_index: usize) -> Option<&SheetPaperData> {
+    let mut index = 0usize;
+    for paper in &data.papers {
+        if page_index < index + paper.pages.len() {
+            return Some(paper);
+        }
+        index += paper.pages.len();
+    }
+    None
+}
+
 fn cell_printed_caption<'a>(data: &'a SheetData, html_id: &str) -> Option<&'a str> {
     for join in &data.writer_cells.joins {
         if join.html_ids.iter().any(|id| id == html_id) {
@@ -545,6 +557,27 @@ fn xbox_join_for_cell<'a>(data: &'a SheetData, cell: &CellData) -> Option<&'a Xb
 
 fn writer_is_checked(value: &str) -> bool {
     matches!(value.trim(), "true" | "TRUE" | "1" | "Y" | "y" | "X" | "x")
+}
+
+fn has_preprinted_percent_beside(data: &SheetData, cell: &CellData) -> bool {
+    let source_id = continuation_source_cell_id(&cell.id).unwrap_or(&cell.id);
+    let source = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .find(|candidate| candidate.id == source_id)
+        .unwrap_or(cell);
+    data.papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.captions)
+        .any(|caption| {
+            caption.text.trim() == "%"
+                && (caption.y - source.y).abs() <= source.h.max(14.0)
+                && caption.x >= source.x
+                && caption.x <= source.x + source.w + 22.0
+        })
 }
 
 fn match_schedule_to_bands<'a>(
@@ -955,6 +988,7 @@ fn input_text_data(
         line_height: style.line_height,
         wrap: style.wrap,
         clip: true,
+        font_fallback: false,
     }
 }
 
@@ -1143,11 +1177,20 @@ fn filled_cell_with_format_key(
     } else if !value.is_empty()
         && let Some(input) = cell.inputs.first()
     {
-        let caption = cell_printed_caption(data, &cell.id);
+        let source_cell_id = continuation_source_cell_id(&cell.id).unwrap_or(&cell.id);
+        let caption = cell_printed_caption(data, source_cell_id);
+        let is_rate = is_rate_cell(key, caption);
+        let formatted_rate = (is_rate && is_percentage_rate_cell(key, caption))
+            .then(|| format_percentage_rate(value, has_preprinted_percent_beside(data, &cell)))
+            .flatten();
+        let center_short_code = !is_rate
+            && is_short_code_cell(key, caption, formatted_rate.as_deref().unwrap_or(value));
+        let display = formatted_rate.as_deref().unwrap_or(value);
         let unpadded_input =
             input_without_encoded_writer_value_padding(data, key, caption, input, &cell);
         let fitting_input = unpadded_input.as_ref().unwrap_or(input);
-        let right_align_numeric = !is_rate_cell(key, caption)
+        let right_align_numeric = !is_rate
+            && !center_short_code
             && ((is_amount_typed_cell(key, caption)
                 && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
                 || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value)));
@@ -1160,10 +1203,25 @@ fn filled_cell_with_format_key(
         let y = cell.y + draw_input.inset[0];
         let w = (cell.w - draw_input.inset[3] - draw_input.inset[1]).max(0.0);
         let h = (cell.h - draw_input.inset[0] - draw_input.inset[2]).max(0.0);
-        let amount = is_amount_comb_value(value);
-        let fit =
-            fit_plain_text_for_input(data, cell.w, cell.h, fitting_input, value, !amount, amount);
-        let mut text = input_text_data(data, &cell, draw_input, value.to_string(), x, y, w, h);
+        let figure_text = right_align_numeric
+            || (!is_rate
+                && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
+            || is_identifier_cell(key, caption);
+        let fit_input = if right_align_numeric {
+            input
+        } else {
+            fitting_input
+        };
+        let fit = fit_plain_text_for_input(
+            data,
+            cell.w,
+            cell.h,
+            fit_input,
+            display,
+            !right_align_numeric,
+            figure_text,
+        );
+        let mut text = input_text_data(data, &cell, draw_input, display.to_string(), x, y, w, h);
         if let Some(fit) = fit {
             record_plain_fit(events, &cell.id, &cell.writer_key, value, &fit);
             text.text = fit.text;
@@ -1175,6 +1233,11 @@ fn filled_cell_with_format_key(
             };
         } else {
             text.size = default_input_size(data, draw_input);
+        }
+        if is_rate || center_short_code {
+            text.align = TextAlign::Center;
+        } else if right_align_numeric {
+            text.align = TextAlign::Right;
         }
         runs.push(FilledTextRun {
             input_id: Some(input.id.clone()),
@@ -1493,6 +1556,7 @@ fn identity_caption(id: String, value: String, x: f64, y: f64, w: f64) -> TextDa
         line_height,
         wrap: false,
         clip: false,
+        font_fallback: false,
     }
 }
 
@@ -1625,10 +1689,22 @@ fn emit_band_rows(
     schedule_index: usize,
     continuation_page_index: usize,
     events: &mut Vec<BandFitEvent>,
-) {
+) -> Result<(), String> {
     let band = matched.band;
-    let template_row = &band.rows[band.template_row as usize];
-    let template_y = band.row_y[band.template_row as usize];
+    let Some(template_row) = band.rows.get(band.template_row as usize) else {
+        return Err(format!(
+            "band {} template_row {} outside {} rows",
+            band.id,
+            band.template_row,
+            band.rows.len()
+        ));
+    };
+    let Some(&template_y) = band.row_y.get(band.template_row as usize) else {
+        return Err(format!(
+            "band {} row_y has no template row index {}",
+            band.id, band.template_row
+        ));
+    };
     let pitch = band.row_pitch;
     let row_count = rows.len();
     let band_bottom_y = band_top_y + row_count as f64 * pitch;
@@ -1952,6 +2028,7 @@ fn emit_band_rows(
                 .unwrap_or(usize::MAX)
         });
     }
+    Ok(())
 }
 
 fn render_band_schedule_strips(
@@ -1977,8 +2054,12 @@ fn render_band_schedule_strips(
     let ranges = header_ranges(page, header_bottom_y, &plan.bands);
     let header_has_identity = copied_header_has_identity(page, header_bottom_y);
     let identity_height = if header_has_identity { 0.0 } else { 21.0 };
-    let usable_height =
-        page.height - PAGE_BOTTOM_MARGIN_PT - (header_bottom_y + 6.0 + identity_height);
+    let content_bottom_y = paper_containing_form_page(data, plan.page_index)
+        .and_then(|paper| {
+            crate::flow::strip_content_bottom_y(paper.content_bottom, page.width, page.height)
+        })
+        .unwrap_or(page.height - PAGE_BOTTOM_MARGIN_PT);
+    let usable_height = content_bottom_y - (header_bottom_y + 6.0 + identity_height);
     let fixed_headers_height: f64 = ranges
         .iter()
         .map(|(top, bottom)| (bottom - top).max(0.0) + SECTION_GAP_PT)
@@ -2094,7 +2175,7 @@ fn render_band_schedule_strips(
                 schedule_index,
                 continuation_page_index,
                 events,
-            );
+            )?;
             cursor_y = band_top_y + rows.len() as f64 * matched.band.row_pitch + SECTION_GAP_PT;
         }
         if is_last_page && let Some(total) = &total_join {
@@ -2154,7 +2235,7 @@ pub fn continuation_flow_strips_for_report(
         &all_truncated_entries,
         width,
         height,
-    ));
+    )?);
     Ok(strips)
 }
 

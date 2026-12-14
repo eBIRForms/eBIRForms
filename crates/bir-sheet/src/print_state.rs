@@ -264,7 +264,7 @@ impl fmt::Debug for PrintState {
 ///
 /// A test send follows today's writer exactly: the dry-run warning is applied
 /// and any receipt is ignored. Otherwise a confirmed return's receipt facts
-/// produce one receipt flow page after the form pages.
+/// produce receipt flow pages after the form pages.
 pub fn filled_for(state: &PrintState) -> Result<FilledSheet, SheetDataError> {
     let data = crate::embedded_sheet(state.slug())?;
     let mut filled = crate::fill_sheet(&data, state.print_map())?;
@@ -281,13 +281,13 @@ pub fn filled_for(state: &PrintState) -> Result<FilledSheet, SheetDataError> {
                     "print state sheet has no page for its receipt strip".into(),
                 )
             })?;
-        let strip = crate::receipt_strip(receipt, width, height);
+        let strips = crate::receipt_strips(receipt, width, height);
         let paper = filled.papers.last_mut().ok_or_else(|| {
             SheetDataError::Validation(
-                "print state sheet has no paper for its receipt strip".into(),
+                "print state sheet has no paper for its receipt strips".into(),
             )
         })?;
-        paper.strips.push(strip);
+        paper.strips.extend(strips);
     }
     filled.validate()?;
     Ok(filled)
@@ -416,6 +416,38 @@ mod tests {
                     && strip.placement == crate::FlowPlacement::Page
             }),
             "receipt strips: {strips:?}"
+        );
+    }
+
+    #[test]
+    fn filled_for_long_receipt_keeps_its_last_line() {
+        let mut receipt = receipt();
+        receipt.body_html = None;
+        receipt.body_text = format!(
+            "{} {}",
+            "W".repeat(700),
+            (0..120)
+                .map(|n| format!("line-{n}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        let state =
+            PrintState::new("2551q-2018", 1, BTreeMap::new(), Some(receipt), false).expect("state");
+
+        let filled = filled_for(&state).expect("filled");
+        let strips: Vec<_> = filled
+            .papers
+            .iter()
+            .flat_map(|paper| paper.strips.iter())
+            .filter(|strip| strip.kind == crate::FlowStripKind::Receipt)
+            .collect();
+        assert!(strips.len() > 1, "long receipt paginates: {strips:?}");
+        let last = strips.last().expect("last receipt page");
+        assert!(
+            last.captions
+                .iter()
+                .any(|caption| caption.text.contains("line-119")),
+            "last receipt page keeps the final line"
         );
     }
 
