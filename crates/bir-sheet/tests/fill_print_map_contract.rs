@@ -95,6 +95,21 @@ fn encoded_numeric_padding_is_dynamic_by_printed_value() {
 }
 
 #[test]
+fn xbox_targets_print_the_check_without_the_writer_bool() {
+    let fields = BTreeMap::from([("frm1701:rdoPg1I2AmendedYes".to_string(), "true".to_string())]);
+
+    let filled = fill_sheet("1701-2018", &fields).expect("fill xbox target");
+    assert_eq!(printed_cell(&filled, "p1c7").0, "X");
+
+    let unchecked = BTreeMap::from([(
+        "frm1701:rdoPg1I2AmendedYes".to_string(),
+        "false".to_string(),
+    )]);
+    let filled = fill_sheet("1701-2018", &unchecked).expect("fill unchecked xbox target");
+    assert_eq!(printed_cell(&filled, "p1c7").0, "");
+}
+
+#[test]
 fn form_1600wp_schedule_totals_print_zeroes_through_fill_sheet() {
     let fields = BTreeMap::from([
         ("derived:sched_total_amount".to_string(), "0.00".to_string()),
