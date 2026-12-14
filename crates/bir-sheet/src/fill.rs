@@ -1688,7 +1688,7 @@ impl<'a> FillPass<'a> {
                     .filter(|slot| (9..14).contains(&slot.index))
                 {
                     if let Some(ch) = branch.chars().nth((slot.index - 9) as usize) {
-                        self.add_slot_char_even_without_input(cell_id, slot, &ch.to_string());
+                        self.add_slot_char_even_without_input(cell_id, slot, &ch.to_string(), None);
                     }
                 }
             }
@@ -1769,7 +1769,13 @@ impl<'a> FillPass<'a> {
         );
     }
 
-    fn add_slot_char_even_without_input(&mut self, cell_id: &str, slot: &CombSlotData, text: &str) {
+    fn add_slot_char_even_without_input(
+        &mut self,
+        cell_id: &str,
+        slot: &CombSlotData,
+        text: &str,
+        fallback_input: Option<&InputData>,
+    ) {
         let input = slot.input.clone().or_else(|| {
             self.cell(cell_id).and_then(|work| {
                 work.cell
@@ -1778,9 +1784,17 @@ impl<'a> FillPass<'a> {
                     .find_map(|other| other.input.clone())
             })
         });
-        let Some(input) = input.or_else(|| self.promoted_input(cell_id)) else {
+        let Some(mut input) = input.or_else(|| fallback_input.cloned()) else {
             return;
         };
+        if slot.input.is_none() {
+            // The writer injects one input carrying only the donor input's
+            // class; the donor's inline inset is not copied.
+            input.id = format!("{cell_id}-s{}", slot.index);
+            input.name = cell_id.to_string();
+            input.max_length = Some(1);
+            input.inset = [0.0; 4];
+        }
         let size = self.default_size(&input);
         self.add_input_run(
             cell_id,
@@ -1952,40 +1966,6 @@ impl<'a> FillPass<'a> {
         }
     }
 
-    fn promoted_input(&self, cell_id: &str) -> Option<InputData> {
-        let mut counts: BTreeMap<(String, String), (usize, crate::model::InputStyle)> =
-            BTreeMap::new();
-        for paper in &self.data.papers {
-            for page in &paper.pages {
-                for cell in &page.cells {
-                    for input in cell.inputs.iter().chain(
-                        cell.comb_slots
-                            .iter()
-                            .filter_map(|slot| slot.input.as_ref()),
-                    ) {
-                        let key = (
-                            format!("{}:{:.3}", input.style.face, input.style.size),
-                            format!("{:.4}", input.style.letter_spacing),
-                        );
-                        let entry = counts.entry(key).or_insert((0, input.style.clone()));
-                        entry.0 += 1;
-                    }
-                }
-            }
-        }
-        let (_, (_, style)) = counts.into_iter().max_by_key(|(_, (count, _))| *count)?;
-        Some(InputData {
-            id: format!("{cell_id}-i"),
-            name: cell_id.to_string(),
-            max_length: None,
-            // The writer's promoted amount input sits at inset right 1.92 pt
-            // and then keeps 2 pt of right value padding. Sheet geometry
-            // encodes that padding in the input inset.
-            inset: [0.96, 3.92, 0.96, 2.0],
-            style,
-        })
-    }
-
     fn fill_plain_cell(
         &mut self,
         key: &str,
@@ -1998,12 +1978,7 @@ impl<'a> FillPass<'a> {
             return;
         };
         let cell = work.cell.clone();
-        let Some(input) = cell
-            .inputs
-            .first()
-            .cloned()
-            .or_else(|| self.promoted_input(cell_id))
-        else {
+        let Some(input) = cell.inputs.first().cloned() else {
             return;
         };
         let is_rate = via_cell && is_rate_cell(key, caption);
@@ -2869,7 +2844,19 @@ impl<'a> FillPass<'a> {
             };
             for slot in &target.comb_slots {
                 if let Some(ch) = branch.chars().nth(slot.index as usize) {
-                    self.add_slot_char_even_without_input(&target.id, slot, &ch.to_string());
+                    let style_input = tin3_work.cell.inputs.first().or_else(|| {
+                        tin3_work
+                            .cell
+                            .comb_slots
+                            .iter()
+                            .find_map(|tin_slot| tin_slot.input.as_ref())
+                    });
+                    self.add_slot_char_even_without_input(
+                        &target.id,
+                        slot,
+                        &ch.to_string(),
+                        style_input,
+                    );
                 }
             }
         }
@@ -2940,7 +2927,6 @@ impl<'a> FillPass<'a> {
                     .comb_slots
                     .iter()
                     .find_map(|slot| slot.input.clone())
-                    .or_else(|| self.promoted_input(cell_id))
                     .as_ref(),
             );
             self.add_generated_run(

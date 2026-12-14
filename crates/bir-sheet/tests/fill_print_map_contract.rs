@@ -139,6 +139,39 @@ fn form_1600wp_schedule_totals_print_zeroes_through_fill_sheet() {
 }
 
 #[test]
+fn preprinted_branch_comb_copies_the_adjacent_tin_input_style() {
+    let data = sheet_data("1701-2018");
+    let donor = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .find(|cell| cell.id == "p2c13")
+        .and_then(|cell| cell.comb_slots.iter().find_map(|slot| slot.input.as_ref()))
+        .expect("spouse TIN3 donor input");
+
+    let fields = BTreeMap::from([(
+        "frm1701:txtPg2I1BranchCode".to_string(),
+        "00001".to_string(),
+    )]);
+    let filled = fill_sheet("1701-2018", &fields).expect("fill spouse branch");
+    assert_eq!(printed_cell(&filled, "p2c15").0, "00001");
+    let cell = filled_cell(&filled, "p2c15").expect("spouse branch comb");
+    let runs: Vec<_> = cell
+        .runs
+        .iter()
+        .filter(|run| !run.text.text.is_empty())
+        .collect();
+    assert_eq!(runs.len(), 5, "one injected input per branch-code digit");
+    for run in runs {
+        assert_eq!(run.text.size, donor.style.size);
+        assert_eq!(run.text.line_height, donor.style.line_height);
+        assert_eq!(run.text.letter_spacing, donor.style.letter_spacing);
+        assert_eq!(run.text.align, donor.style.align);
+    }
+}
+
+#[test]
 fn money_join_targets_do_not_fill_twice_when_they_carry_writer_key_metadata() {
     let key = "frm1600PT:txtPg1P2I18TotTaxWithheld";
     let mut data = sheet_data("1600-pt-2018");
