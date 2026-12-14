@@ -584,12 +584,26 @@ version = "1.0.1"
 name = "bir-sheet"
 version = "1.0.1"
 dependencies = [
+ "bir-core",
  "bir-print",
+ "bir-sheet-test-fixtures",
  "jsonschema",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "thiserror",
+]
+
+[[package]]
+name = "bir-sheet-test-fixtures"
+version = "1.0.1"
+dependencies = [
+ "bir-core",
+ "chrono",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

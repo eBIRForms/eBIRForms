@@ -1324,3 +1324,73 @@ fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     .validate(&run_value)
     .expect("filled text run matches schema");
 }
+
+#[test]
+fn continuation_debug_masks_taxpayer_values() {
+    let row = OverflowRow {
+        row_number: 7,
+        values: vec![PLANTED_TIN.to_owned()],
+        keys: vec!["frm0000:txtTIN".to_owned()],
+    };
+    assert_debug_masks("OverflowRow", &row);
+
+    let entry = TruncatedEntry {
+        writer_key: "frm0000:txtTIN".to_owned(),
+        page_number: 1,
+        label: "TIN".to_owned(),
+        original_text: PLANTED_TIN.to_owned(),
+        rendered_text: PLANTED_TIN.to_owned(),
+        kind: TruncationKind::Truncated,
+        font_size_pt: 7.5,
+    };
+    assert_debug_masks("TruncatedEntry", &entry);
+
+    let schedule = OverflowSchedule {
+        heading: "Schedule A".to_owned(),
+        printed_capacity: 1,
+        columns: vec![OverflowColumn {
+            heading: "Amount".to_owned(),
+            is_amount: true,
+            subtotal: Some(PLANTED_TIN.to_owned()),
+        }],
+        rows: vec![row],
+        has_total: true,
+    };
+    assert_debug_masks("OverflowSchedule", &schedule);
+
+    let report = OverflowReport {
+        schedules: vec![schedule],
+    };
+    assert_debug_masks("OverflowReport", &report);
+}
+
+#[test]
+fn receipt_page_debug_masks_taxpayer_values() {
+    let receipt = ReceiptPage {
+        filename: PLANTED_TIN.to_owned(),
+        subject: PLANTED_TIN.to_owned(),
+        from: PLANTED_TIN.to_owned(),
+        to: PLANTED_TIN.to_owned(),
+        received_at: PLANTED_TIN.to_owned(),
+        email_received_at: Some(PLANTED_TIN.to_owned()),
+        authentication_line: Some(PLANTED_TIN.to_owned()),
+        body_text: PLANTED_TIN.to_owned(),
+        body_html: Some(PLANTED_TIN.to_owned()),
+    };
+    assert_debug_masks("ReceiptPage", &receipt);
+}
+
+#[test]
+fn sheet_load_validates_band_row_positions() {
+    let mut sheet = embedded_sheet("1801-2018").expect("embedded 1801");
+    let band = sheet
+        .papers
+        .iter_mut()
+        .flat_map(|paper| paper.pages.iter_mut())
+        .flat_map(|page| page.bands.iter_mut())
+        .next()
+        .expect("1801 band");
+    band.row_y.pop();
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("row_y"), "{error}");
+}

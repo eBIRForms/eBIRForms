@@ -82,3 +82,42 @@ fn test_send_warns_every_base_and_flow_page() {
             .all(|page| { page.size_pt == [PAPER_WIDTH_PT, PAPER_HEIGHT_PT] })
     );
 }
+
+#[test]
+fn receipt_body_wraps_and_paginates_without_losing_lines() {
+    let long = format!(
+        "{} {}",
+        "W".repeat(700),
+        (0..120)
+            .map(|n| format!("line-{n}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let receipt = ReceiptPage {
+        filename: "receipt.eml".to_string(),
+        subject: "subject".to_string(),
+        from: "from".to_string(),
+        to: "to".to_string(),
+        received_at: "date".to_string(),
+        email_received_at: None,
+        authentication_line: None,
+        body_text: long.clone(),
+        body_html: None,
+    };
+    let strips = receipt_strips(&receipt, 612.0, 936.0);
+    assert!(strips.len() > 1, "long receipt must paginate");
+    let joined = strips
+        .iter()
+        .flat_map(|strip| &strip.captions)
+        .filter(|caption| caption.id.starts_with("receipt-body-"))
+        .map(|caption| caption.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(joined.contains("line-0"));
+    assert!(joined.contains("line-119"));
+    for strip in &strips {
+        for caption in &strip.captions {
+            assert!(caption.y + caption.h <= strip.height + 0.02, "{caption:?}");
+        }
+    }
+}

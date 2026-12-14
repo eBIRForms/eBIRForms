@@ -71,7 +71,6 @@ fn sample_2000ot_15_rows() -> BTreeMap<String, String> {
     fields
 }
 
-
 #[test]
 fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
     let data = sheet("1801-2018");
@@ -191,6 +190,14 @@ fn band_continuation_1600wp_continues_sequence_numbers_7_to_10() {
             format!("frm1600WP:dtSched:taxWithheld{i}"),
             format!("{}.00", i * 100),
         );
+        fields.insert(
+            format!("frm1600WP:dtSched:drpAtcCode{i}"),
+            "WC010".to_string(),
+        );
+        fields.insert(
+            format!("frm1600WP:dtSched:txtRatePercent{i}"),
+            "1.50".to_string(),
+        );
     }
     let report = detect_overflow(&data, &fields).unwrap();
     let output = build_band_continuation_strips(&data, &fields, &report).unwrap();
@@ -250,6 +257,22 @@ fn band_continuation_1600wp_continues_sequence_numbers_7_to_10() {
             "sequence {n} missing"
         );
     }
+    let rate_run = output
+        .strips
+        .iter()
+        .flat_map(|strip| &strip.cells)
+        .flat_map(|cell| &cell.runs)
+        .find(|run| run.text.text == "1.5 %")
+        .expect("formatted continuation rate");
+    assert_eq!(rate_run.text.align, TextAlign::Center);
+    let atc_run = output
+        .strips
+        .iter()
+        .flat_map(|strip| &strip.cells)
+        .flat_map(|cell| &cell.runs)
+        .find(|run| run.text.text == "WC010")
+        .expect("continuation ATC short code");
+    assert_eq!(atc_run.text.align, TextAlign::Center);
 }
 
 #[test]
@@ -548,4 +571,69 @@ fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
         description.1.text.x + description.1.text.w <= description.0.cell.x + description.0.cell.w,
         "overwide run box escapes its cell"
     );
+}
+
+#[test]
+fn band_capacity_uses_committed_content_bottom() {
+    let mut data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    let normal = build_band_continuation_strips(&data, &fields, &report)
+        .unwrap()
+        .strips
+        .len();
+    assert!(normal > 0);
+    for paper in &mut data.papers {
+        paper.content_bottom = 240.0;
+    }
+    let constrained = build_band_continuation_strips(&data, &fields, &report)
+        .unwrap()
+        .strips
+        .len();
+    assert!(
+        constrained > normal,
+        "lower content_bottom must reduce page capacity: normal {normal}, constrained {constrained}"
+    );
+}
+
+#[test]
+fn malformed_band_row_positions_return_an_error() {
+    let mut data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    let band = data
+        .papers
+        .iter_mut()
+        .flat_map(|paper| paper.pages.iter_mut())
+        .flat_map(|page| page.bands.iter_mut())
+        .next()
+        .expect("2000-OT band");
+    band.row_y.clear();
+    let error = build_band_continuation_strips(&data, &fields, &report)
+        .expect_err("short row_y must not be indexed");
+    assert!(error.contains("row_y"), "{error}");
+}
+
+#[test]
+fn band_plain_text_uses_writer_fit_and_ellipsis_truncation() {
+    let data = sheet("1801-2018");
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".into(), "00012345300000".into());
+    fields.insert("frm1801v2018:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    fields.insert("frm1801v2018:sched1Area_3".into(), "120000".into());
+    fields.insert(
+        "frm1801v2018:sched1Loc_3".into(),
+        "EXTREMELY LONG LOCATION DESCRIPTION THAT CANNOT FIT THE OFFICIAL BAND CELL".into(),
+    );
+    let report = detect_overflow(&data, &fields).unwrap();
+    let output = build_band_continuation_strips(&data, &fields, &report).unwrap();
+    let cell = output
+        .strips
+        .iter()
+        .flat_map(|strip| &strip.cells)
+        .find(|cell| cell.cell.id.contains("p2c99"))
+        .expect("schedule 1 location cell");
+    let run = cell.runs.first().expect("location text run");
+    assert!(run.text.text.ends_with("..."), "{}", run.text.text);
+    assert!(run.text.x + run.text.w <= cell.cell.x + cell.cell.w + 0.02);
 }

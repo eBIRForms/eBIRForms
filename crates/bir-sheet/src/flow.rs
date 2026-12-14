@@ -4,12 +4,14 @@
 //! main fill. They use geometric sheet data only: no markup parser and no
 //! browser text layout.
 
+use std::fmt;
+
 use crate::model::*;
 use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
 
 /// BIR's receipt confirmation, printed as one more page after the form.
 /// `body_html` must already be sanitised by the caller, as in the HTML path.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct ReceiptPage {
     pub filename: String,
     pub subject: String,
@@ -23,6 +25,28 @@ pub struct ReceiptPage {
     pub authentication_line: Option<String>,
     pub body_text: String,
     pub body_html: Option<String>,
+}
+
+impl fmt::Debug for ReceiptPage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ReceiptPage")
+            .field("filename", &RedactedText(&self.filename))
+            .field("subject", &RedactedText(&self.subject))
+            .field("from", &RedactedText(&self.from))
+            .field("to", &RedactedText(&self.to))
+            .field("received_at", &RedactedText(&self.received_at))
+            .field(
+                "email_received_at",
+                &self.email_received_at.as_deref().map(RedactedText),
+            )
+            .field(
+                "authentication_line",
+                &self.authentication_line.as_deref().map(RedactedText),
+            )
+            .field("body_text", &RedactedText(&self.body_text))
+            .field("body_html", &self.body_html.as_deref().map(RedactedText))
+            .finish()
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -66,6 +90,22 @@ fn strip_transform(width: f64, height: f64) -> [f64; 6] {
     let scale = fit_scale(width, height).expect("positive flow strip geometry");
     let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
     fit_transform(width, height, left, 10.0).expect("positive flow strip geometry")
+}
+
+/// Convert the committed physical-paper `content_bottom` into the y-down
+/// coordinate frame of a flow strip's native folio. Flow strips use the
+/// common centred A4 fit, so the inverse of that transform is exact for the
+/// scale/translate matrices produced here.
+pub(crate) fn strip_content_bottom_y(content_bottom: f64, width: f64, height: f64) -> Option<f64> {
+    if !content_bottom.is_finite() || content_bottom <= 0.0 {
+        return None;
+    }
+    let transform = strip_transform(width, height);
+    let scale_y = transform[3];
+    if scale_y.abs() <= f64::EPSILON {
+        return None;
+    }
+    Some((content_bottom - transform[5]) / scale_y)
 }
 
 fn decode_entities(input: &str) -> String {
@@ -125,17 +165,116 @@ fn horizontal_rule(x: f64, y: f64, width: f64, colour: &str) -> RuleData {
     })
 }
 
-/// Produce the receipt confirmation page. Geometry is in the same native
-/// folio frame as the HTML receipt page; the transform applies the common A4
-/// fit and placement rule.
-pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStrip {
-    let mut captions = Vec::new();
-    let mut rules = Vec::new();
+fn empty_receipt_strip(id: String, width: f64, height: f64) -> FlowStrip {
+    FlowStrip {
+        kind: FlowStripKind::Receipt,
+        id,
+        placement: FlowPlacement::Page,
+        width,
+        height,
+        transform: strip_transform(width, height),
+        rules: Vec::new(),
+        captions: Vec::new(),
+        cells: Vec::new(),
+    }
+}
+
+fn append_word_piece(
+    lines: &mut Vec<String>,
+    current: &mut String,
+    current_width: &mut f64,
+    piece: &str,
+    measure: &crate::metrics::TextMeasure,
+    size: f64,
+    available: f64,
+) {
+    let piece_width = measure.width(piece, size);
+    if piece_width <= available {
+        let space = if current.is_empty() {
+            0.0
+        } else {
+            measure.width(" ", size)
+        };
+        if !current.is_empty() && *current_width + space + piece_width > available {
+            lines.push(std::mem::take(current));
+            *current_width = 0.0;
+        }
+        if !current.is_empty() {
+            current.push(' ');
+            *current_width += space;
+        }
+        current.push_str(piece);
+        *current_width += piece_width;
+        return;
+    }
+
+    if !current.is_empty() {
+        lines.push(std::mem::take(current));
+        *current_width = 0.0;
+    }
+    let mut piece_line = String::new();
+    let mut piece_line_width = 0.0;
+    for ch in piece.chars() {
+        let ch_width = measure.width(&ch.to_string(), size);
+        if !piece_line.is_empty() && piece_line_width + ch_width > available {
+            lines.push(std::mem::take(&mut piece_line));
+            piece_line_width = 0.0;
+        }
+        piece_line.push(ch);
+        piece_line_width += ch_width;
+    }
+    *current = piece_line;
+    *current_width = piece_line_width;
+}
+
+fn wrap_receipt_line(line: &str, width: f64, size: f64) -> Vec<String> {
+    let measure = crate::metrics::TextMeasure {
+        face: crate::metrics::Face::Arimo,
+        word_spacing_pt: 0.0,
+        letter_spacing_pt: 0.0,
+    };
+    let available = width.max(size);
+    let mut lines = Vec::new();
+    let mut current = String::new();
+    let mut current_width = 0.0;
+    for word in line.split_whitespace() {
+        append_word_piece(
+            &mut lines,
+            &mut current,
+            &mut current_width,
+            word,
+            &measure,
+            size,
+            available,
+        );
+    }
+    if !current.is_empty() {
+        lines.push(current);
+    }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+    lines
+}
+
+fn wrap_receipt_body(body: &str, width: f64, size: f64) -> Vec<String> {
+    body.lines()
+        .flat_map(|line| wrap_receipt_line(line, width, size))
+        .collect()
+}
+
+/// Produce receipt confirmation pages. Geometry is in the same native folio
+/// frame as the HTML receipt page; the transform applies the common A4 fit
+/// and placement rule. Body text is measured with the committed font metrics,
+/// wrapped like the oracle's `word-break:break-word` receipt text, and moved
+/// onto following strips instead of advancing beyond the paper.
+pub fn receipt_strips(receipt: &ReceiptPage, width: f64, height: f64) -> Vec<FlowStrip> {
+    let mut strip = empty_receipt_strip("page-receipt".to_string(), width, height);
     let left = 36.0;
     let right = width - 36.0;
     let content_w = width - 72.0;
     let mut y = 28.0;
-    captions.push(text(
+    strip.captions.push(text(
         "receipt-recipient-top",
         receipt.to.clone(),
         left,
@@ -147,9 +286,11 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
         TextAlign::Right,
     ));
     y += 16.0;
-    rules.push(horizontal_rule(left, y, content_w, "#999999"));
+    strip
+        .rules
+        .push(horizontal_rule(left, y, content_w, "#999999"));
     y += 10.0;
-    captions.push(text(
+    strip.captions.push(text(
         "receipt-subject",
         receipt.subject.clone(),
         left,
@@ -161,13 +302,15 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
         TextAlign::Left,
     ));
     y += 28.0;
-    rules.push(horizontal_rule(left, y, content_w, "#999999"));
+    strip
+        .rules
+        .push(horizontal_rule(left, y, content_w, "#999999"));
     y += 8.0;
     let arrived = receipt
         .email_received_at
         .as_deref()
         .unwrap_or(receipt.received_at.as_str());
-    captions.push(text(
+    strip.captions.push(text(
         "receipt-from",
         format!("{} <{}>", receipt.from, receipt.from),
         left,
@@ -178,7 +321,7 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
         "#000000",
         TextAlign::Left,
     ));
-    captions.push(text(
+    strip.captions.push(text(
         "receipt-date",
         arrived.to_string(),
         right - content_w * 0.30,
@@ -190,7 +333,7 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
         TextAlign::Right,
     ));
     y += 18.0;
-    captions.push(text(
+    strip.captions.push(text(
         "receipt-to",
         format!("To: {}", receipt.to),
         left,
@@ -203,7 +346,7 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
     ));
     y += 20.0;
     if let Some(authentication) = &receipt.authentication_line {
-        rules.push(RuleData::Rect(RectRule {
+        strip.rules.push(RuleData::Rect(RectRule {
             x: left,
             y: y - 2.0,
             w: content_w,
@@ -213,7 +356,7 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
             stroke_width: 1.0,
             matrix: IDENTITY_MATRIX,
         }));
-        captions.push(text(
+        strip.captions.push(text(
             "receipt-authentication",
             authentication.clone(),
             left + 9.0,
@@ -232,31 +375,43 @@ pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStri
         .map(receipt_html_text)
         .filter(|body| !body.is_empty())
         .unwrap_or_else(|| receipt.body_text.clone());
-    for (index, line) in body.lines().enumerate() {
-        captions.push(text(
-            format!("receipt-body-{index}"),
-            line.to_string(),
+    let body_size = 10.5;
+    let line_height = body_size * 1.35;
+    let lines = wrap_receipt_body(&body, content_w - 12.0, body_size);
+    let mut strips = Vec::new();
+    let bottom = height - 28.0;
+    for (body_index, line) in lines.into_iter().enumerate() {
+        if y + line_height > bottom && y > 28.0 {
+            strips.push(strip);
+            let page_number = strips.len() + 1;
+            strip = empty_receipt_strip(format!("page-receipt-{page_number}"), width, height);
+            y = 28.0;
+        }
+        strip.captions.push(text(
+            format!("receipt-body-{body_index}"),
+            line,
             left + 12.0,
             y,
             content_w - 12.0,
-            10.5,
+            body_size,
             400,
             "#000000",
             TextAlign::Left,
         ));
-        y += 15.0;
+        y += line_height;
     }
-    FlowStrip {
-        kind: FlowStripKind::Receipt,
-        id: "page-receipt".to_string(),
-        placement: FlowPlacement::Page,
-        width,
-        height,
-        transform: strip_transform(width, height),
-        rules,
-        captions,
-        cells: Vec::new(),
-    }
+    strips.push(strip);
+    strips
+}
+
+/// Produce the first receipt confirmation page. Integrations that can carry
+/// more than one flow strip should use `receipt_strips` so long receipts do
+/// not lose their tail.
+pub fn receipt_strip(receipt: &ReceiptPage, width: f64, height: f64) -> FlowStrip {
+    receipt_strips(receipt, width, height)
+        .into_iter()
+        .next()
+        .expect("one receipt strip")
 }
 
 fn test_send_rule(width: f64) -> RuleData {
@@ -273,7 +428,7 @@ fn test_send_rule(width: f64) -> RuleData {
 }
 
 fn test_send_caption(id: String, width: f64) -> TextData {
-    text(
+    let mut caption = text(
         id,
         "Test send: not filed. Nothing reached the BIR.",
         0.0,
@@ -283,7 +438,10 @@ fn test_send_caption(id: String, width: f64) -> TextData {
         700,
         "#9f1239",
         TextAlign::Center,
-    )
+    );
+    caption.h = 9.0;
+    caption.pivot[1] = 4.5;
+    caption
 }
 
 /// Add the relay dry-run warning as an overlay strip on every base form page.

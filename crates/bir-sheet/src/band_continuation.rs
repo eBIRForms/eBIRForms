@@ -5,13 +5,31 @@
 //! geometry directly and emits filled flow strips in one pass.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use crate::bands::{BandRectData, BandTemplateData, BandTextRole};
 use crate::continuation::{OverflowReport, OverflowSchedule, parse_schedule_row_and_column_pub};
+use crate::metrics::{
+    Face, TextMeasure, floor_size, is_breakable_whitespace, trim_wrap_end, trim_wrap_start,
+};
 use crate::model::*;
 use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
 
 const PAGE_BOTTOM_MARGIN_PT: f64 = 36.0;
+const PLAIN_TEXT_MIN_PT: f64 = 7.5;
+const PLAIN_TWO_LINE_HEIGHT_FACTOR: f64 = 2.08;
+const FIT_EPSILON_PT: f64 = 0.02;
+const PRINT_FONT_FLOOR_SLUGS: [&str; 8] = [
+    "1601c-2018",
+    "1602q-2019",
+    "1603q-2018",
+    "1604f-2018",
+    "1801-2018",
+    "2200a-2020",
+    "2550m-2007",
+    "2550q-2024",
+];
+
 const SECTION_GAP_PT: f64 = 10.0;
 
 /// Output of band continuation production. Schedules whose columns cannot all
@@ -392,6 +410,17 @@ fn form_pages(data: &SheetData) -> Vec<(usize, &FormPageData)> {
     pages
 }
 
+fn paper_containing_form_page(data: &SheetData, page_index: usize) -> Option<&SheetPaperData> {
+    let mut index = 0usize;
+    for paper in &data.papers {
+        if page_index < index + paper.pages.len() {
+            return Some(paper);
+        }
+        index += paper.pages.len();
+    }
+    None
+}
+
 fn cell_writer_key(data: &SheetData, html_id: &str) -> Option<String> {
     for join in &data.writer_cells.joins {
         if join.html_ids.iter().any(|id| id == html_id) {
@@ -641,6 +670,7 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
 
 fn copy_total_strip(
     strip: &mut FlowStrip,
+    data: &SheetData,
     page: &FormPageData,
     fields: &BTreeMap<String, String>,
     total: &TotalJoinInfo,
@@ -693,16 +723,25 @@ fn copy_total_strip(
     if total.is_money {
         let parts = money_parts(&value);
         if let Some((peso_text, cents_text)) = parts {
-            strip
-                .cells
-                .push(filled_cell(cloned_total, &peso_text, true, false));
+            strip.cells.push(filled_cell_formatted(
+                data,
+                cloned_total,
+                &peso_text,
+                true,
+                false,
+                false,
+                false,
+            ));
             if let Some(cents_id) = &total.cents_html_id
                 && let Some(cents_cell) = page.cells.iter().find(|cell| cell.id == *cents_id)
             {
-                strip.cells.push(filled_cell(
+                strip.cells.push(filled_cell_formatted(
+                    data,
                     clone_cell(cents_cell, format!("{}-total-{}", strip.id, cents_id), dy),
                     &cents_text,
                     true,
+                    false,
+                    false,
                     false,
                 ));
             }
@@ -714,9 +753,25 @@ fn copy_total_strip(
         }
     } else if total.is_peso {
         let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
-        strip.cells.push(filled_cell(cloned_total, &print, true, false));
+        strip.cells.push(filled_cell_formatted(
+            data,
+            cloned_total,
+            &print,
+            true,
+            false,
+            false,
+            false,
+        ));
     } else {
-        strip.cells.push(filled_cell(cloned_total, &value, false, false));
+        strip.cells.push(filled_cell_formatted(
+            data,
+            cloned_total,
+            &value,
+            false,
+            false,
+            false,
+            false,
+        ));
     }
 }
 
@@ -836,23 +891,566 @@ fn clone_cell(cell: &CellData, id: String, dy: f64) -> CellData {
     cloned
 }
 
+#[derive(Clone)]
+struct PlainTextFit {
+    text: String,
+    font_size_pt: f64,
+    two_lines: bool,
+}
+
+impl fmt::Debug for PlainTextFit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PlainTextFit")
+            .field("text", &crate::model::RedactedText(&self.text))
+            .field("font_size_pt", &self.font_size_pt)
+            .field("two_lines", &self.two_lines)
+            .finish()
+    }
+}
+
+fn word_spacing_for_slug(slug: &str) -> f64 {
+    match slug {
+        "0605-1999" => -0.1071,
+        "0619f-2018" => -0.0351,
+        "1600-pt-2018" => 0.2778,
+        "1600wp-2010" => 0.0546,
+        "1604c-2018" => -0.1757,
+        "1604e-2018" => 0.1518,
+        "1604f-2018" => 0.3238,
+        "1700-2018" => -0.0217,
+        "1701-2018" => 0.0066,
+        "1701a-2018" => -0.0217,
+        "1701q-2018" => -0.0287,
+        "1702ex-2018" | "1702rt-2018c" => -0.0544,
+        "1702mx-2018c" => -0.0095,
+        "1702q-2018" => 0.0051,
+        "1707-2018" | "1707a-2021" => -0.0259,
+        "1800-2018" => 0.0094,
+        "2200p-2020" => 0.0235,
+        "2307-2018" => 0.0507,
+        "2550m-2007" => -0.0025,
+        "2550q-2024" => 0.0094,
+        "2552-2018" => -0.0257,
+        _ => 0.0,
+    }
+}
+
+fn print_floor_for_sheet(data: &SheetData) -> f64 {
+    if !PRINT_FONT_FLOOR_SLUGS.contains(&data.slug.as_str()) {
+        return PLAIN_TEXT_MIN_PT;
+    }
+    const A4_W: f64 = 595.28;
+    const A4_H: f64 = 841.89;
+    const SAFETY: f64 = 10.0;
+    let Some(page) = data.papers.first().and_then(|paper| paper.pages.first()) else {
+        return PLAIN_TEXT_MIN_PT;
+    };
+    let scale = ((A4_W - 2.0 * SAFETY) / page.width)
+        .min((A4_H - 2.0 * SAFETY) / page.height)
+        .min(1.0);
+    if scale >= 1.0 || scale <= 0.0 {
+        PLAIN_TEXT_MIN_PT
+    } else {
+        (((PLAIN_TEXT_MIN_PT / scale) + 0.000001) * 20.0).ceil() / 20.0
+    }
+}
+
+fn default_input_size(data: &SheetData, input: &InputData) -> f64 {
+    if PRINT_FONT_FLOOR_SLUGS.contains(&data.slug.as_str()) {
+        input.style.size.max(print_floor_for_sheet(data))
+    } else {
+        input.style.size
+    }
+}
+
+fn fit_plain_text_for_input(
+    data: &SheetData,
+    width: f64,
+    height: f64,
+    input: &InputData,
+    text: &str,
+    allow_wrap: bool,
+    amount: bool,
+) -> Option<PlainTextFit> {
+    let measure = TextMeasure {
+        face: Face::of_name(&input.style.face),
+        word_spacing_pt: word_spacing_for_slug(&data.slug),
+        letter_spacing_pt: input.style.letter_spacing,
+    };
+    let default_size = default_input_size(data, input);
+    let room = width - input.inset[1] - input.inset[3];
+    if measure.width(text, default_size) <= room + FIT_EPSILON_PT {
+        return None;
+    }
+    let shrunk = shrunk_room(room);
+    if amount {
+        return Some(PlainTextFit {
+            text: text.to_string(),
+            font_size_pt: measure.fit(shrunk, text, default_size),
+            two_lines: false,
+        });
+    }
+    let min_pt = a4_min_text_pt_for_sheet(data).min(default_size.max(PLAIN_TEXT_MIN_PT));
+    let start_size = default_size.max(min_pt);
+    let default_inner_height = (height - input.inset[0] - input.inset[2]).max(0.0);
+    let needed_two_line = min_pt * PLAIN_TWO_LINE_HEIGHT_FACTOR;
+    let inner_height = if default_inner_height >= needed_two_line {
+        default_inner_height
+    } else if height - 0.80 >= needed_two_line {
+        height - 0.80
+    } else if height - 0.20 >= needed_two_line {
+        height - 0.20
+    } else {
+        default_inner_height
+    };
+    if allow_wrap && inner_height >= needed_two_line {
+        let top_two_line =
+            floor_size((inner_height / PLAIN_TWO_LINE_HEIGHT_FACTOR).min(start_size)).max(min_pt);
+        if let Some((l1, l2, sz)) = fit_two_lines(&measure, shrunk, text, top_two_line, min_pt) {
+            return Some(PlainTextFit {
+                text: format!("{l1}\n{l2}"),
+                font_size_pt: sz,
+                two_lines: true,
+            });
+        }
+        if let Some((l1, l2)) =
+            wrap_and_truncate_two_lines_mode(&measure, shrunk, text, min_pt, true)
+        {
+            return Some(PlainTextFit {
+                text: format!("{l1}\n{l2}"),
+                font_size_pt: min_pt,
+                two_lines: true,
+            });
+        }
+    }
+    let single_size = measure.fit(shrunk, text, start_size);
+    if single_size >= min_pt {
+        return Some(PlainTextFit {
+            text: text.to_string(),
+            font_size_pt: single_size,
+            two_lines: false,
+        });
+    }
+    if let Some(truncated) = truncate_with_ellipsis_mode(&measure, shrunk, text, min_pt, true) {
+        return Some(PlainTextFit {
+            text: truncated,
+            font_size_pt: min_pt,
+            two_lines: false,
+        });
+    }
+    Some(PlainTextFit {
+        text: "...".to_string(),
+        font_size_pt: min_pt,
+        two_lines: false,
+    })
+}
+
+fn a4_min_text_pt_for_sheet(data: &SheetData) -> f64 {
+    const A4_W: f64 = 595.28;
+    const A4_H: f64 = 841.89;
+    const SAFETY: f64 = 10.0;
+    let Some(page) = data.papers.first().and_then(|paper| paper.pages.first()) else {
+        return PLAIN_TEXT_MIN_PT;
+    };
+    let scale = ((A4_W - 2.0 * SAFETY) / page.width)
+        .min((A4_H - 2.0 * SAFETY) / page.height)
+        .min(1.0);
+    if scale >= 1.0 || scale <= 0.0 {
+        PLAIN_TEXT_MIN_PT
+    } else {
+        (((PLAIN_TEXT_MIN_PT / scale) + 0.000001) * 20.0).ceil() / 20.0
+    }
+}
+
+fn shrunk_room(room: f64) -> f64 {
+    (room - 1.0).max(room.min(1.0))
+}
+
+fn fit_two_lines(
+    measure: &TextMeasure,
+    room: f64,
+    text: &str,
+    max_size: f64,
+    min_size: f64,
+) -> Option<(String, String, f64)> {
+    // Floor the minimum on the same 0.01 pt grid as fit() so the comparison is like for like for every caller.
+    let min_size = floor_size(min_size);
+    let mut best: Option<(String, String, f64, usize)> = None;
+    let mut consider = |l1: &str, l2: &str| {
+        if l1.is_empty() || l2.is_empty() {
+            return;
+        }
+        let s1 = measure.fit(room, l1, max_size);
+        let s2 = measure.fit(room, l2, max_size);
+        let sz = s1.min(s2);
+        if sz < min_size {
+            return;
+        }
+        let l1_chars = l1.chars().count();
+        let better = match &best {
+            None => true,
+            Some((_, _, best_sz, best_l1)) => {
+                sz > *best_sz + 1e-6 || ((sz - *best_sz).abs() <= 1e-6 && l1_chars > *best_l1)
+            }
+        };
+        if better {
+            best = Some((l1.to_string(), l2.to_string(), sz, l1_chars));
+        }
+    };
+
+    let mut had_space = false;
+    for (idx, ch) in text.char_indices() {
+        if is_breakable_whitespace(ch) {
+            had_space = true;
+            let l1 = trim_wrap_end(&text[..idx]);
+            let l2 = trim_wrap_start(&text[idx + ch.len_utf8()..]);
+            consider(l1, l2);
+        }
+    }
+    if !had_space {
+        for (idx, _) in text.char_indices().skip(1) {
+            if text[..idx].ends_with('\u{a0}') || text[idx..].starts_with('\u{a0}') {
+                continue;
+            }
+            consider(&text[..idx], &text[idx..]);
+        }
+    }
+    best.map(|(l1, l2, sz, _)| (l1, l2, sz))
+}
+
+fn wrap_and_truncate_two_lines_mode(
+    measure: &TextMeasure,
+    room: f64,
+    text: &str,
+    size: f64,
+    whole_words: bool,
+) -> Option<(String, String)> {
+    let mut last_fit_char = 0;
+    let mut last_fit_space = None;
+    for (idx, ch) in text.char_indices() {
+        let end = idx + ch.len_utf8();
+        let slice = trim_wrap_end(&text[..end]);
+        if !slice.is_empty() && measure.width(slice, size) <= room {
+            last_fit_char = end;
+            if is_breakable_whitespace(ch) {
+                last_fit_space = Some(idx);
+            }
+        } else if !ch.is_whitespace() {
+            break;
+        }
+    }
+    let split_at = match last_fit_space.filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty()) {
+        Some(pos) => pos,
+        None if whole_words => return None,
+        None => last_fit_char,
+    };
+    if split_at == 0 || split_at >= text.len() {
+        return None;
+    }
+    let l1 = trim_wrap_end(&text[..split_at]).to_string();
+    let rest = trim_wrap_start(&text[split_at..]);
+    if l1.is_empty() || rest.is_empty() {
+        return None;
+    }
+    let l2 = truncate_with_ellipsis_mode(measure, room, rest, size, whole_words)?;
+    Some((l1, l2))
+}
+
+fn truncate_with_ellipsis_mode(
+    measure: &TextMeasure,
+    room: f64,
+    text: &str,
+    size: f64,
+    whole_words: bool,
+) -> Option<String> {
+    if measure.width("...", size) > room {
+        return None;
+    }
+    let mut best_end = 0;
+    for (idx, ch) in text.char_indices() {
+        let end = idx + ch.len_utf8();
+        let candidate = format!("{}...", trim_wrap_end(&text[..end]));
+        if measure.width(&candidate, size) <= room {
+            best_end = end;
+        } else {
+            break;
+        }
+    }
+    let prefix = trim_wrap_end(&text[..best_end]);
+    // A Rule 6 band ends on a whole word: a fragment cut mid-word prints as
+    // if it were a word of its own. Back off to the last word boundary the
+    // fit reached. A single word longer than the room still cuts at the
+    // character: there is no whole word to keep.
+    if whole_words && best_end < text.len() {
+        let at_word_end = text[best_end..].starts_with(is_breakable_whitespace)
+            || text[..best_end].ends_with(is_breakable_whitespace);
+        if !at_word_end && let Some(space) = prefix.rfind(is_breakable_whitespace) {
+            let word_end = trim_wrap_end(&prefix[..space]);
+            if !word_end.is_empty() {
+                return Some(format!("{word_end}..."));
+            }
+        }
+    }
+    Some(format!("{prefix}..."))
+}
+
+fn is_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
+    if writer_key.starts_with("derived:") {
+        return false;
+    }
+    let Some(caption) = caption else {
+        return false;
+    };
+    let kl = writer_key.to_ascii_lowercase();
+    let pl = caption.to_ascii_lowercase();
+    if [
+        "export", "taxable", "due", "stock", "payment", "excise", "vat", "amount", "income",
+    ]
+    .iter()
+    .any(|bad| kl.contains(bad))
+    {
+        return false;
+    }
+    if [
+        "amount",
+        "income",
+        "tax due",
+        "payment",
+        "export",
+        "taxable",
+        "stock",
+        "(whole)",
+        "(tenths)",
+        "(decimals)",
+    ]
+    .iter()
+    .any(|bad| pl.contains(bad))
+    {
+        return false;
+    }
+    pl.contains("tax rate")
+        || pl.contains("schedule 2 rate")
+        || pl.contains("schedule 3 rate")
+        || pl.ends_with(" rate")
+}
+
+fn is_percentage_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
+    if writer_key.starts_with("frm2200") || writer_key.starts_with("frm2000") {
+        return false;
+    }
+    is_rate_cell(writer_key, caption)
+}
+
+fn is_identifier_cell(writer_key: &str, caption: Option<&str>) -> bool {
+    let key = writer_key.split("__cont_").next().unwrap_or(writer_key);
+    let last = key.rsplit(':').next().unwrap_or(key);
+    let lower = last.to_ascii_lowercase();
+    // A description (`txtATCDesc`, `tp_atc_description`), a TIN-and-name
+    // header, or a check box or radio button (`chkTIN`, `rdoPg1I5Atc`,
+    // `optATC_1`, `rbATC_1`), which holds a tick, not an identifier.
+    let control = ["chk", "rdo", "opt", "rb"].iter().any(|prefix| {
+        last.strip_prefix(prefix)
+            .and_then(|rest| rest.bytes().next())
+            .is_some_and(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+    });
+    if lower.contains("desc") || lower.contains("page_header") || control {
+        return false;
+    }
+    if lower.contains("branch") {
+        return true;
+    }
+    let bytes = last.as_bytes();
+    // `TIN` or `ATC` in capitals as a word of its own: after the start, a
+    // non-capital, or a one-letter capital prefix (`I18STIN1`, the
+    // spouse's TIN), never inside a longer capital run (`ACCOUNTING`); and
+    // before the end, a digit, `_`, `of` (`TINofSignatory`), `Code`/`Cd`
+    // (`drpATCCode1`, `txtAtcCd1`), or one capital letter that starts no
+    // word (`txtTINE1`, `txtTINC1`, `drpPg1I5ATCR1`), never a word of its
+    // own (`TINStatus`).
+    let capitals = |needle: &str| {
+        last.match_indices(needle).any(|(at, _)| {
+            let upper = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_uppercase);
+            let before = at == 0 || !upper(at - 1) || at == 1 || !upper(at - 2);
+            let rest = &last[at + needle.len()..];
+            let r = rest.as_bytes();
+            let after = rest.is_empty()
+                || r[0].is_ascii_digit()
+                || r[0] == b'_'
+                || (rest.starts_with("of")
+                    && r.get(2)
+                        .is_none_or(|b| b.is_ascii_uppercase() || b.is_ascii_digit()))
+                || rest.starts_with("Code")
+                || rest.starts_with("Cd")
+                || (r[0].is_ascii_uppercase() && r.get(1).is_none_or(|b| !b.is_ascii_lowercase()));
+            before && after
+        })
+    };
+    if capitals("TIN") || capitals("ATC") {
+        return true;
+    }
+    let word_at = |at: usize, len: usize, lowercase: bool| {
+        let before_ok = !lowercase || at == 0 || bytes[at - 1] == b'_';
+        let after = bytes.get(at + len).copied();
+        let after_ok = match after {
+            None => true,
+            Some(b) if lowercase => b == b'_' || b.is_ascii_uppercase() || b.is_ascii_digit(),
+            Some(b) => !b.is_ascii_lowercase(),
+        };
+        before_ok && after_ok
+    };
+    for (needle, lowercase) in [("Tin", false), ("Atc", false), ("tin", true), ("atc", true)] {
+        let mut from = 0;
+        while let Some(rel) = last[from..].find(needle) {
+            let at = from + rel;
+            if word_at(at, needle.len(), lowercase) {
+                return true;
+            }
+            from = at + 1;
+        }
+    }
+    let Some(caption) = caption else {
+        return false;
+    };
+    let caption = match caption
+        .trim()
+        .strip_suffix(')')
+        .and_then(|c| c.rfind('(').map(|at| &c[..at]))
+    {
+        Some(head) => head.trim(),
+        None => caption.trim(),
+    };
+    !caption.to_ascii_lowercase().contains("desc")
+        && caption
+            .rsplit(|c: char| !c.is_ascii_alphanumeric())
+            .find(|word| !word.is_empty())
+            .is_some_and(|word| word == "TIN" || word == "ATC")
+}
+
+fn is_short_code_cell(writer_key: &str, caption: Option<&str>, value: &str) -> bool {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > 12 {
+        return false;
+    }
+    let kl = writer_key.to_ascii_lowercase();
+    let tail = kl.rsplit(':').next().unwrap_or(&kl);
+    let pl = caption.unwrap_or("").to_ascii_lowercase();
+    if tail.contains("desc")
+        || tail.contains("name")
+        || tail.contains("nature")
+        || tail.contains("addr")
+        || pl.contains("description")
+        || pl.contains("nature")
+        || pl.contains("name")
+    {
+        return false;
+    }
+    tail.contains("atc")
+        || tail.contains("treaty")
+        || tail.contains("taxtype")
+        || tail.contains("taxcode")
+        || pl.ends_with(" atc")
+        || pl == "atc"
+        || pl.contains("tax type code")
+        || pl.contains("treaty code")
+}
+
+fn format_percentage_rate(raw: &str, preprinted_percent: bool) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || !trimmed.chars().all(|c| c.is_ascii_digit() || c == '.')
+        || !trimmed.chars().any(|c| c.is_ascii_digit())
+        || trimmed.matches('.').count() > 1
+    {
+        return None;
+    }
+    let normalized = if let Some((whole, frac)) = trimmed.split_once('.') {
+        let frac = frac.trim_end_matches('0');
+        let whole = if whole.is_empty() { "0" } else { whole };
+        if frac.is_empty() {
+            whole.to_string()
+        } else {
+            format!("{whole}.{frac}")
+        }
+    } else {
+        trimmed.to_string()
+    };
+    if preprinted_percent {
+        Some(normalized)
+    } else {
+        Some(format!("{normalized} %"))
+    }
+}
+
 fn is_quantity_typed_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     let tail = lower.rsplit(':').next().unwrap_or(&lower);
     for excluded in [
-        "rate", "percent", "pct", "taxdec", "taxpayer", "taxagent", "taxableyear", "txttin",
-        "_tin", "tin_", "tin1", "tin2", "tin3", "tin4", "zip", "rdo", "date", "month", "year",
-        "day", "name", "title", "addr", "email", "phone", "tel", "atc", "desc", "particular",
-        "location", "class", "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank",
-        "check", "ror", "drawee", "code", "kind", "type", "status", "remarks", "cert",
+        "rate",
+        "percent",
+        "pct",
+        "taxdec",
+        "taxpayer",
+        "taxagent",
+        "taxableyear",
+        "txttin",
+        "_tin",
+        "tin_",
+        "tin1",
+        "tin2",
+        "tin3",
+        "tin4",
+        "zip",
+        "rdo",
+        "date",
+        "month",
+        "year",
+        "day",
+        "name",
+        "title",
+        "addr",
+        "email",
+        "phone",
+        "tel",
+        "atc",
+        "desc",
+        "particular",
+        "location",
+        "class",
+        "oct",
+        "tct",
+        "cct",
+        "sheet",
+        "page",
+        "seq",
+        "memo",
+        "bank",
+        "check",
+        "ror",
+        "drawee",
+        "code",
+        "kind",
+        "type",
+        "status",
+        "remarks",
+        "cert",
     ] {
         if tail.contains(excluded) {
             return false;
         }
     }
     [
-        "area", "share", "qty", "quantity", "volume", "metric", "liter", "gram", "kilo",
-        "weight", "installment", "txttotaln",
+        "area",
+        "share",
+        "qty",
+        "quantity",
+        "volume",
+        "metric",
+        "liter",
+        "gram",
+        "kilo",
+        "weight",
+        "installment",
+        "txttotaln",
     ]
     .iter()
     .any(|token| tail.contains(token))
@@ -890,6 +1488,84 @@ fn is_formatted_whole_peso_amount(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || byte == b',')
 }
 
+fn group_thousands(digits: &str) -> String {
+    let trimmed = digits.trim_start_matches('0');
+    let digits = if trimmed.is_empty() { "0" } else { trimmed };
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, ch) in digits.chars().enumerate() {
+        let remaining = digits.len() - index;
+        if index > 0 && remaining.is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn is_whole_peso_writer_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    [
+        "frm1700:",
+        "frm1701:",
+        "frm1701a:",
+        "frm1701ms:",
+        "frm1701q:",
+        "frm1702ex:",
+        "frm1702mx:",
+        "frm1702q:",
+        "frm1702rt:",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix))
+}
+
+fn format_plain_whole_peso_with_commas(text: &str, style: NegativeStyle) -> Option<String> {
+    let trimmed = text.trim();
+    let (negative, inner) =
+        if let Some(inner) = trimmed.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+            (true, inner.trim())
+        } else if let Some(rest) = trimmed.strip_prefix('-') {
+            (true, rest.trim())
+        } else {
+            (false, trimmed)
+        };
+    let (prefix, suffix) = match (negative, style) {
+        (false, _) => ("", ""),
+        (true, NegativeStyle::Minus) => ("-", ""),
+        (true, NegativeStyle::Parentheses) => ("(", ")"),
+    };
+    if let Some((whole_part, cents_part)) = inner.split_once('.') {
+        if cents_part.len() != 2 || !cents_part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let clean_whole: String = whole_part
+            .bytes()
+            .filter(|b| *b != b',')
+            .map(char::from)
+            .collect();
+        if clean_whole.is_empty() || !clean_whole.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let grouped = group_thousands(&clean_whole);
+        let zero = clean_whole
+            .bytes()
+            .chain(cents_part.bytes())
+            .all(|b| b == b'0');
+        let (prefix, suffix) = if zero { ("", "") } else { (prefix, suffix) };
+        if cents_part == "00" {
+            return Some(format!("{prefix}{grouped}{suffix}"));
+        }
+        return Some(format!("{prefix}{grouped}.{cents_part}{suffix}"));
+    }
+    if trimmed.contains(',') {
+        return None;
+    }
+    if inner.len() <= 3 || !inner.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(format!("{prefix}{}{suffix}", group_thousands(inner)))
+}
+
 fn is_formatted_numeric_quantity(value: &str) -> bool {
     let value = value.trim().strip_prefix('-').unwrap_or(value.trim());
     if value.is_empty() {
@@ -919,27 +1595,138 @@ fn is_amount_typed_key(key: &str) -> bool {
         return false;
     }
     for excluded in [
-        "rate", "percent", "pct", "area", "share", "qty", "quantity", "volume", "metric",
-        "liter", "gram", "kilo", "weight", "ratio", "unit", "count", "taxdec", "taxdebit",
-        "taxpayer", "taxagent", "taxableyear", "txttin", "_tin", "tin_", "tin1", "tin2",
-        "tin3", "tin4", "zip", "rdo", "date", "month", "year", "day", "name", "title",
-        "addr", "email", "phone", "tel", "atc", "desc", "particular", "location", "class",
-        "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check", "ror",
-        "drawee", "num", "no_", "code", "kind", "type", "status", "remarks",
+        "rate",
+        "percent",
+        "pct",
+        "area",
+        "share",
+        "qty",
+        "quantity",
+        "volume",
+        "metric",
+        "liter",
+        "gram",
+        "kilo",
+        "weight",
+        "ratio",
+        "unit",
+        "count",
+        "taxdec",
+        "taxdebit",
+        "taxpayer",
+        "taxagent",
+        "taxableyear",
+        "txttin",
+        "_tin",
+        "tin_",
+        "tin1",
+        "tin2",
+        "tin3",
+        "tin4",
+        "zip",
+        "rdo",
+        "date",
+        "month",
+        "year",
+        "day",
+        "name",
+        "title",
+        "addr",
+        "email",
+        "phone",
+        "tel",
+        "atc",
+        "desc",
+        "particular",
+        "location",
+        "class",
+        "oct",
+        "tct",
+        "cct",
+        "sheet",
+        "page",
+        "seq",
+        "memo",
+        "bank",
+        "check",
+        "ror",
+        "drawee",
+        "num",
+        "no_",
+        "code",
+        "kind",
+        "type",
+        "status",
+        "remarks",
     ] {
         if tail.contains(excluded) {
             return false;
         }
     }
     [
-        "_base", "_withheld", "amount", "amt", "fairmarketvalue", "fmv", "zonal", "ftd",
-        "total", "tax", "income", "payment", "payable", "value", "gross", "net", "deduct",
-        "credit", "surcharge", "interest", "compromise", "penalt", "remit", "price", "cost",
-        "sales", "receipt", "purchase", "loss", "claim", "estate", "realprop", "fam_",
-        "personalprop", "business_", "transfer", "gift", "asset", "liab", "equity", "capital",
-        "profit", "expense", "revenue", "allowance", "exemption", "withholding", "withheld",
-        "base", "shed7_", "shed8_", "due", "paid", "overpay", "refund", "balance", "dividend",
-        "royalt", "compensation", "benefit", "gain", "proceed", "consideration",
+        "_base",
+        "_withheld",
+        "amount",
+        "amt",
+        "fairmarketvalue",
+        "fmv",
+        "zonal",
+        "ftd",
+        "total",
+        "tax",
+        "income",
+        "payment",
+        "payable",
+        "value",
+        "gross",
+        "net",
+        "deduct",
+        "credit",
+        "surcharge",
+        "interest",
+        "compromise",
+        "penalt",
+        "remit",
+        "price",
+        "cost",
+        "sales",
+        "receipt",
+        "purchase",
+        "loss",
+        "claim",
+        "estate",
+        "realprop",
+        "fam_",
+        "personalprop",
+        "business_",
+        "transfer",
+        "gift",
+        "asset",
+        "liab",
+        "equity",
+        "capital",
+        "profit",
+        "expense",
+        "revenue",
+        "allowance",
+        "exemption",
+        "withholding",
+        "withheld",
+        "base",
+        "shed7_",
+        "shed8_",
+        "due",
+        "paid",
+        "overpay",
+        "refund",
+        "balance",
+        "dividend",
+        "royalt",
+        "compensation",
+        "benefit",
+        "gain",
+        "proceed",
+        "consideration",
     ]
     .iter()
     .any(|token| tail.contains(token))
@@ -977,9 +1764,9 @@ fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
             }
         }
         for excluded_word in [
-            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes",
-            "seq", "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share",
-            "shares", "qty", "unit", "units", "count", "stock", "stocks",
+            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes", "seq",
+            "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share", "shares",
+            "qty", "unit", "units", "count", "stock", "stocks",
         ] {
             if words.contains(&excluded_word) {
                 return false;
@@ -992,17 +1779,63 @@ fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
             return true;
         }
         return [
-            "sales", "receipt", "revenue", "fees", "returns", "cost", "gross", "income",
-            "deduct", "nolco", "credit", "payment", "tax", "mcit", "amount", "total", "balance",
-            "payable", "overpay", "excess", "loss", "allowance", "exemption", "dividend", "royalt",
-            "compensation", "expense", "asset", "liabilit", "equity", "capital", "profit", "fmv",
-            "zonal", "value", "surcharge", "interest", "compromise", "penalt", "withheld",
-            "withholding", "remit", "refund",
+            "sales",
+            "receipt",
+            "revenue",
+            "fees",
+            "returns",
+            "cost",
+            "gross",
+            "income",
+            "deduct",
+            "nolco",
+            "credit",
+            "payment",
+            "tax",
+            "mcit",
+            "amount",
+            "total",
+            "balance",
+            "payable",
+            "overpay",
+            "excess",
+            "loss",
+            "allowance",
+            "exemption",
+            "dividend",
+            "royalt",
+            "compensation",
+            "expense",
+            "asset",
+            "liabilit",
+            "equity",
+            "capital",
+            "profit",
+            "fmv",
+            "zonal",
+            "value",
+            "surcharge",
+            "interest",
+            "compromise",
+            "penalt",
+            "withheld",
+            "withholding",
+            "remit",
+            "refund",
         ]
         .iter()
         .any(|token| lower.contains(token));
     }
     is_amount_typed_key(key)
+}
+
+fn has_preprinted_percent_beside(page: &FormPageData, cell: &CellData) -> bool {
+    page.captions.iter().any(|caption| {
+        caption.text.trim() == "%"
+            && (caption.y - cell.y).abs() <= cell.h.max(14.0)
+            && caption.x >= cell.x
+            && caption.x <= cell.x + cell.w + 22.0
+    })
 }
 
 /// The plain-input half of the HTML writer's numeric placement rule. Amounts
@@ -1015,11 +1848,18 @@ fn writer_right_align_numeric(key: &str, caption: Option<&str>, value: &str) -> 
         || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value))
 }
 
-fn filled_cell(
+fn html_font_size(size: f64) -> f64 {
+    (size * 100.0).round() / 100.0
+}
+
+fn filled_cell_formatted(
+    data: &SheetData,
     cell: CellData,
     value: &str,
     right_align_comb: bool,
     right_align_numeric: bool,
+    center_text: bool,
+    figure_text: bool,
 ) -> FilledCell {
     let mut runs = Vec::new();
     if !cell.comb_slots.is_empty() {
@@ -1091,18 +1931,51 @@ fn filled_cell(
         let y = cell.y + input.inset[0];
         let w = (cell.w - input.inset[3] - input.inset[1]).max(0.0);
         let h = (cell.h - input.inset[0] - input.inset[2]).max(0.0);
-        let mut text = input_text_data(&cell, input, value.to_string(), x, y, w, h);
+        let mut fitting_input = input.clone();
         if right_align_numeric {
+            fitting_input.inset[1] = (fitting_input.inset[1] - 2.0).max(0.0);
+        }
+        let fit_input = if right_align_numeric {
+            &fitting_input
+        } else {
+            input
+        };
+        let fit = fit_plain_text_for_input(
+            data,
+            cell.w,
+            cell.h,
+            fit_input,
+            value,
+            !right_align_numeric,
+            figure_text,
+        );
+        let (print, raw_size, line_height) = match &fit {
+            Some(fit) => (
+                fit.text.as_str(),
+                fit.font_size_pt,
+                if fit.two_lines {
+                    fit.font_size_pt * 1.04
+                } else {
+                    input.style.line_height
+                },
+            ),
+            None => (
+                value,
+                default_input_size(data, input),
+                input.style.line_height,
+            ),
+        };
+        let mut text = input_text_data(&cell, input, print.to_string(), x, y, w, h);
+        text.size = if fit.is_some() {
+            html_font_size(raw_size)
+        } else {
+            raw_size
+        };
+        text.line_height = line_height;
+        if center_text {
+            text.align = TextAlign::Center;
+        } else if right_align_numeric {
             text.align = TextAlign::Right;
-            let fitting_room = (w - 1.0).max(1.0);
-            let width_at_style_size =
-                crate::continuation::arimo_width_pt(value, input.style.size)
-                    + input.style.letter_spacing * value.chars().count() as f64;
-            if width_at_style_size > fitting_room && width_at_style_size > 0.0 {
-                text.size = ((input.style.size * fitting_room / width_at_style_size) * 100.0)
-                    .floor()
-                    / 100.0;
-            }
         }
         runs.push(FilledTextRun {
             input_id: Some(input.id.clone()),
@@ -1486,7 +2359,7 @@ fn copy_header(
             };
             fields.get(&key).cloned().unwrap_or_default()
         };
-        let mut filled = filled_cell(cloned, &value, false, false);
+        let mut filled = filled_cell_formatted(data, cloned, &value, false, false, false, false);
         if xbox.is_some() {
             for run in &mut filled.runs {
                 run.text.align = TextAlign::Center;
@@ -1499,6 +2372,7 @@ fn copy_header(
 #[allow(clippy::too_many_arguments)]
 fn emit_band_rows(
     strip: &mut FlowStrip,
+    data: &SheetData,
     page: &FormPageData,
     matched: &MatchedBand<'_>,
     rows: &[crate::continuation::OverflowRow],
@@ -1507,10 +2381,24 @@ fn emit_band_rows(
     band_index: usize,
     schedule_index: usize,
     continuation_page_index: usize,
-) {
+) -> Result<(), String> {
     let band = matched.band;
-    let template_row = &band.rows[band.template_row as usize];
-    let template_y = band.row_y[band.template_row as usize];
+    let Some(template_row) = band.rows.get(band.template_row as usize) else {
+        return Err(format!(
+            "band {} template_row {} is outside {} rows",
+            band.id,
+            band.template_row,
+            band.rows.len()
+        ));
+    };
+    let Some(template_y) = band.row_y.get(band.template_row as usize).copied() else {
+        return Err(format!(
+            "band {} template row_y {} is outside {} positions",
+            band.id,
+            band.template_row,
+            band.row_y.len()
+        ));
+    };
     let pitch = band.row_pitch;
     let row_count = rows.len();
     let band_bottom_y = band_top_y + row_count as f64 * pitch;
@@ -1603,8 +2491,50 @@ fn emit_band_rows(
                         value
                     };
                     let caption = columns.get(*col_idx).map(|column| column.heading.as_str());
-                    let right_align_numeric = writer_right_align_numeric(writer_key, caption, &print);
-                    strip.cells.push(filled_cell(cloned, &print, false, right_align_numeric));
+                    let is_rate = is_rate_cell(writer_key, caption);
+                    let formatted_rate = (is_rate && is_percentage_rate_cell(writer_key, caption))
+                        .then(|| {
+                            format_percentage_rate(
+                                &print,
+                                has_preprinted_percent_beside(page, &cloned),
+                            )
+                        })
+                        .flatten();
+                    let center_short_code = !is_rate
+                        && is_short_code_cell(
+                            writer_key,
+                            caption,
+                            formatted_rate.as_deref().unwrap_or(&print),
+                        );
+                    let formatted_plain_whole_peso = (!is_rate
+                        && !center_short_code
+                        && is_whole_peso_writer_key(writer_key)
+                        && is_amount_typed_cell(writer_key, caption)
+                        && (is_formatted_whole_peso_amount(&print)
+                            || is_formatted_money_amount(&print)))
+                    .then(|| format_plain_whole_peso_with_commas(&print, data.negative_style))
+                    .flatten();
+                    let display = formatted_rate
+                        .as_deref()
+                        .or(formatted_plain_whole_peso.as_deref())
+                        .unwrap_or(&print);
+                    let right_align_numeric = !is_rate
+                        && !center_short_code
+                        && writer_right_align_numeric(writer_key, caption, &print);
+                    let figure_text = right_align_numeric
+                        || (!is_rate
+                            && (is_formatted_money_amount(&print)
+                                || is_formatted_whole_peso_amount(&print)))
+                        || is_identifier_cell(writer_key, caption);
+                    strip.cells.push(filled_cell_formatted(
+                        data,
+                        cloned,
+                        display,
+                        false,
+                        right_align_numeric,
+                        is_rate || center_short_code,
+                        figure_text,
+                    ));
                 }
                 CellJoinKind::Peso {
                     col_idx,
@@ -1613,7 +2543,9 @@ fn emit_band_rows(
                     cloned.writer_key = continuation_writer_key(row, *col_idx, writer_key);
                     let value = row.values.get(*col_idx).cloned().unwrap_or_default();
                     let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
-                    strip.cells.push(filled_cell(cloned, &print, true, false));
+                    strip.cells.push(filled_cell_formatted(
+                        data, cloned, &print, true, false, false, false,
+                    ));
                 }
                 CellJoinKind::Money {
                     col_idx,
@@ -1651,9 +2583,15 @@ fn emit_band_rows(
                 }
                 CellJoinKind::Ordinal { writer_key } => {
                     cloned.writer_key.clone_from(writer_key);
-                    strip
-                        .cells
-                        .push(filled_cell(cloned, &row.row_number.to_string(), false, false));
+                    strip.cells.push(filled_cell_formatted(
+                        data,
+                        cloned,
+                        &row.row_number.to_string(),
+                        false,
+                        false,
+                        false,
+                        false,
+                    ));
                 }
             }
         }
@@ -1664,12 +2602,24 @@ fn emit_band_rows(
             };
             let parts = money_parts(&value);
             if let Some((peso_text, cents_text)) = parts {
-                strip.cells.push(filled_cell(peso_cell, &peso_text, true, false));
+                strip.cells.push(filled_cell_formatted(
+                    data, peso_cell, &peso_text, true, false, false, false,
+                ));
                 if let Some(cents_cell) = cents {
-                    strip.cells.push(filled_cell(cents_cell, &cents_text, true, false));
+                    strip.cells.push(filled_cell_formatted(
+                        data,
+                        cents_cell,
+                        &cents_text,
+                        true,
+                        false,
+                        false,
+                        false,
+                    ));
                 }
             } else {
-                strip.cells.push(filled_cell(peso_cell, &value, true, false));
+                strip.cells.push(filled_cell_formatted(
+                    data, peso_cell, &value, true, false, false, false,
+                ));
                 if let Some(cents_cell) = cents {
                     strip.cells.push(FilledCell {
                         cell: cents_cell,
@@ -1683,14 +2633,24 @@ fn emit_band_rows(
                 continue;
             };
             if let Some((month_text, day_text, year_text)) = split_writer_date(&value) {
-                strip
-                    .cells
-                    .push(filled_cell(month_cell, &month_text, false, false));
+                strip.cells.push(filled_cell_formatted(
+                    data,
+                    month_cell,
+                    &month_text,
+                    false,
+                    false,
+                    false,
+                    false,
+                ));
                 if let (Some(day_cell), Some(day_text)) = (day, day_text) {
-                    strip.cells.push(filled_cell(day_cell, &day_text, false, false));
+                    strip.cells.push(filled_cell_formatted(
+                        data, day_cell, &day_text, false, false, false, false,
+                    ));
                 }
                 if let Some(year_cell) = year {
-                    strip.cells.push(filled_cell(year_cell, &year_text, false, false));
+                    strip.cells.push(filled_cell_formatted(
+                        data, year_cell, &year_text, false, false, false, false,
+                    ));
                 }
             } else {
                 strip.cells.push(FilledCell {
@@ -1700,6 +2660,7 @@ fn emit_band_rows(
             }
         }
     }
+    Ok(())
 }
 
 fn render_band_schedule_strips(
@@ -1724,8 +2685,12 @@ fn render_band_schedule_strips(
     let ranges = header_ranges(page, header_bottom_y, &plan.bands);
     let header_has_identity = copied_header_has_identity(page, header_bottom_y);
     let identity_height = if header_has_identity { 0.0 } else { 21.0 };
-    let usable_height =
-        page.height - PAGE_BOTTOM_MARGIN_PT - (header_bottom_y + 6.0 + identity_height);
+    let content_bottom_y = paper_containing_form_page(data, plan.page_index)
+        .and_then(|paper| {
+            crate::flow::strip_content_bottom_y(paper.content_bottom, page.width, page.height)
+        })
+        .unwrap_or(page.height - PAGE_BOTTOM_MARGIN_PT);
+    let usable_height = content_bottom_y - (header_bottom_y + 6.0 + identity_height);
     let fixed_headers_height: f64 = ranges
         .iter()
         .map(|(top, bottom)| (bottom - top).max(0.0) + SECTION_GAP_PT)
@@ -1832,6 +2797,7 @@ fn render_band_schedule_strips(
             let band_top_y = cursor_y + header_height;
             emit_band_rows(
                 &mut strip,
+                data,
                 page,
                 matched,
                 rows,
@@ -1840,12 +2806,13 @@ fn render_band_schedule_strips(
                 band_index,
                 schedule_index,
                 continuation_page_index,
-            );
+            )?;
             cursor_y = band_top_y + rows.len() as f64 * matched.band.row_pitch + SECTION_GAP_PT;
         }
         if is_last_page && let Some(total) = &total_join {
             copy_total_strip(
                 &mut strip,
+                data,
                 page,
                 fields,
                 total,

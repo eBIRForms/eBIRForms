@@ -118,6 +118,22 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
     }
 }
 
+fn validate_child_box(
+    child: (f64, f64, f64, f64),
+    bounds: (f64, f64),
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    let (x, y, w, h) = child;
+    let (width, height) = bounds;
+    let tolerance = 0.02;
+    if x < -tolerance || y < -tolerance || x + w > width + tolerance || y + h > height + tolerance {
+        errors.push(format!(
+            "{path}: child box ({x}, {y}, {w}, {h}) falls outside strip bounds {width}x{height}"
+        ));
+    }
+}
+
 fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>) {
     if text.face.is_empty() {
         errors.push(format!("{path}: text face is empty"));
@@ -593,6 +609,9 @@ impl SheetData {
             if not_joined_cell.reason.is_empty() {
                 errors.push("not_joined_cells contains an empty reason".to_owned());
             }
+        }
+        for issue in crate::validate::validation_issues(self) {
+            errors.push(format!("{}: {}", issue.path, issue.message));
         }
         if errors.is_empty() {
             Ok(())
@@ -1245,23 +1264,48 @@ impl FilledSheet {
                     &mut errors,
                 );
                 for (index, rule) in strip.rules.iter().enumerate() {
-                    validate_rule(rule, &format!("{strip_path}.rules[{index}]"), &mut errors);
+                    let rule_path = format!("{strip_path}.rules[{index}]");
+                    validate_rule(rule, &rule_path, &mut errors);
+                    match rule {
+                        RuleData::Rect(rect) => validate_child_box(
+                            (rect.x, rect.y, rect.w, rect.h),
+                            (strip.width, strip.height),
+                            &rule_path,
+                            &mut errors,
+                        ),
+                        RuleData::Image(image) => validate_child_box(
+                            (image.x, image.y, image.w, image.h),
+                            (strip.width, strip.height),
+                            &rule_path,
+                            &mut errors,
+                        ),
+                        RuleData::Path(_) => {}
+                    }
                 }
                 for (index, text) in strip.captions.iter().enumerate() {
-                    validate_text(
-                        text,
-                        &format!("{strip_path}.captions[{index}]"),
-                        &mut ids,
+                    let text_path = format!("{strip_path}.captions[{index}]");
+                    validate_text(text, &text_path, &mut ids, &mut errors);
+                    validate_child_box(
+                        (text.x, text.y, text.w, text.h),
+                        (strip.width, strip.height),
+                        &text_path,
                         &mut errors,
                     );
                 }
                 for (index, cell) in strip.cells.iter().enumerate() {
+                    let cell_path = format!("{strip_path}.cells[{index}]");
                     validate_cell(
                         &cell.cell,
-                        &format!("{strip_path}.cells[{index}]"),
+                        &cell_path,
                         &mut ids,
                         &mut targets,
                         false,
+                        &mut errors,
+                    );
+                    validate_child_box(
+                        (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h),
+                        (strip.width, strip.height),
+                        &cell_path,
                         &mut errors,
                     );
                     for (run_index, run) in cell.runs.iter().enumerate() {

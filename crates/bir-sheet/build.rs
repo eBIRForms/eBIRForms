@@ -26,6 +26,10 @@ mod model {
     include!("src/model.rs");
 }
 
+#[allow(dead_code)]
+#[path = "src/validate.rs"]
+mod validate;
+
 fn main() {
     let manifest = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
     let sheets = Path::new(&manifest).join("../../sheets");

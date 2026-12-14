@@ -17,6 +17,7 @@ pub mod derived;
 mod error;
 pub mod flow;
 mod json_validate;
+mod metrics;
 mod model;
 mod ops;
 pub mod validate;

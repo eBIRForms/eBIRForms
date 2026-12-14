@@ -507,9 +507,13 @@ fn wide_tables_keep_their_rows_inside_the_continuation_content_width() {
 fn truncated_entries_produce_plain_pages_even_without_row_overflow() {
     let data = sheet("1702mx-2018c");
     let truncated = vec![TruncatedEntry {
+        writer_key: "frm1702MX:txtTaxpayerName".into(),
         page_number: 1,
         label: "Registered Name".into(),
-        full_text: "VERY LONG REGISTERED NAME FOR TEST".into(),
+        original_text: "VERY LONG REGISTERED NAME FOR TEST".into(),
+        rendered_text: "VERY LONG REGISTERED...".into(),
+        kind: TruncationKind::Truncated,
+        font_size_pt: 7.5,
     }];
     let strips = plain_continuation_strips(
         &data,
@@ -657,5 +661,124 @@ fn popup_table_widths_use_bold_intrinsic_widths_and_webkit_distribution() {
         (101.0..=108.0).contains(&widths[2]),
         "amount column width {:?}",
         widths
+    );
+}
+
+#[test]
+fn plain_continuation_capacity_uses_committed_content_bottom() {
+    let mut data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    data.papers[0].content_bottom = 831.6516;
+    let tall = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0).len();
+    data.papers[0].content_bottom = 300.0;
+    let short = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0).len();
+    assert!(
+        short > tall,
+        "short content bottom must repaginate: short={short}, tall={tall}"
+    );
+}
+
+#[test]
+fn wrapped_only_entries_do_not_produce_continuation_pages() {
+    let data = sheet("1702mx-2018c");
+    let entries = vec![TruncatedEntry {
+        writer_key: "frm1702MX:txtTaxpayerName".into(),
+        page_number: 1,
+        label: "Registered Name".into(),
+        original_text: "A WRAPPED BUT COMPLETE NAME".into(),
+        rendered_text: "A WRAPPED BUT\nCOMPLETE NAME".into(),
+        kind: TruncationKind::Wrapped,
+        font_size_pt: 7.5,
+    }];
+    assert!(
+        plain_continuation_strips(
+            &data,
+            &BTreeMap::new(),
+            &OverflowReport::default(),
+            &entries,
+            612.0,
+            936.0,
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn shrunk_entries_follow_the_writer_legibility_threshold() {
+    let data = sheet("1702mx-2018c");
+    let entry = |kind, font_size_pt| TruncatedEntry {
+        writer_key: "frm1702MX:txtTaxpayerName".into(),
+        page_number: 1,
+        label: "Registered Name".into(),
+        original_text: "12345678901234567890".into(),
+        rendered_text: "12345678901234567890".into(),
+        kind,
+        font_size_pt,
+    };
+    assert!(
+        plain_continuation_strips(
+            &data,
+            &BTreeMap::new(),
+            &OverflowReport::default(),
+            &[entry(TruncationKind::Shrunk, 4.99)],
+            612.0,
+            936.0,
+        )
+        .len()
+            == 1
+    );
+    assert!(
+        plain_continuation_strips(
+            &data,
+            &BTreeMap::new(),
+            &OverflowReport::default(),
+            &[entry(TruncationKind::Shrunk, 5.0)],
+            612.0,
+            936.0,
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn truncated_entries_are_measured_and_repaginated_with_real_widths() {
+    let data = sheet("2000-ot-2018");
+    let fields = BTreeMap::new();
+    let entries = (0..10)
+        .map(|index| TruncatedEntry {
+            writer_key: format!("frm2000OT:sched1A:txtLoc{index}"),
+            page_number: 1,
+            label: format!("Item {index}"),
+            original_text: "W".repeat(70),
+            rendered_text: format!("{}...", "W".repeat(30)),
+            kind: TruncationKind::Truncated,
+            font_size_pt: 7.5,
+        })
+        .collect::<Vec<_>>();
+    let strips = plain_continuation_strips(
+        &data,
+        &fields,
+        &OverflowReport {
+            schedules: Vec::new(),
+        },
+        &entries,
+        612.0,
+        936.0,
+    );
+    assert!(
+        strips.len() > 1,
+        "70 wide uppercase characters cannot be treated as one line"
+    );
+    let first_row = strips[0]
+        .cells
+        .iter()
+        .find(|cell| cell.cell.id == "continuation-p1-truncated-r0-c2")
+        .and_then(|cell| cell.runs.first())
+        .expect("full-entry cell");
+    assert!(
+        first_row.text.h > 20.0,
+        "measured row height {:?}",
+        first_row
     );
 }

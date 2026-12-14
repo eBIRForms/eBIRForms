@@ -5,6 +5,7 @@
 //! `FlowStrip` data instead of markup.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -18,8 +19,78 @@ use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
 
 const MAX_ROWS_PER_PAGE: usize = 20;
 
+impl fmt::Debug for OverflowColumn {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowColumn")
+            .field("heading", &self.heading)
+            .field("is_amount", &self.is_amount)
+            .field(
+                "subtotal",
+                &self.subtotal.as_deref().map(crate::model::RedactedText),
+            )
+            .finish()
+    }
+}
+
+impl fmt::Debug for OverflowRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowRow")
+            .field("row_number", &self.row_number)
+            .field(
+                "values",
+                &self
+                    .values
+                    .iter()
+                    .map(|value| crate::model::RedactedText(value))
+                    .collect::<Vec<_>>(),
+            )
+            .field("keys", &self.keys)
+            .finish()
+    }
+}
+
+impl fmt::Debug for OverflowSchedule {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowSchedule")
+            .field("heading", &self.heading)
+            .field("printed_capacity", &self.printed_capacity)
+            .field("columns", &self.columns)
+            .field("rows_len", &self.rows.len())
+            .field("has_total", &self.has_total)
+            .finish()
+    }
+}
+
+impl fmt::Debug for TruncatedEntry {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TruncatedEntry")
+            .field("writer_key", &self.writer_key)
+            .field("page_number", &self.page_number)
+            .field("label", &crate::model::RedactedText(&self.label))
+            .field(
+                "original_text",
+                &crate::model::RedactedText(&self.original_text),
+            )
+            .field(
+                "rendered_text",
+                &crate::model::RedactedText(&self.rendered_text),
+            )
+            .field("kind", &self.kind)
+            .field("font_size_pt", &self.font_size_pt)
+            .finish()
+    }
+}
+
+impl fmt::Debug for OverflowReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverflowReport")
+            .field("schedules_len", &self.schedules.len())
+            .finish()
+    }
+}
+
 /// One column in an overflowing schedule table.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct OverflowColumn {
     pub heading: String,
     pub is_amount: bool,
@@ -28,7 +99,7 @@ pub struct OverflowColumn {
 
 /// One overflowing schedule row with its continuing 1-based row number and
 /// cell values in official column order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct OverflowRow {
     pub row_number: usize,
     pub values: Vec<String>,
@@ -38,7 +109,7 @@ pub struct OverflowRow {
 }
 
 /// All overflowing rows of a single schedule.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct OverflowSchedule {
     pub heading: String,
     pub printed_capacity: usize,
@@ -59,17 +130,47 @@ impl OverflowSchedule {
     }
 }
 
-/// One text cell whose rendered text was shortened with `"..."` at the 6.5 pt
-/// floor, carried onto the plain additional sheet with its full value.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// How the fill altered a value that did not fit its printed box as-is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TruncationKind {
+    /// The whole value printed, at a smaller size than its box's default.
+    Shrunk,
+    /// The whole value printed over more than one line.
+    Wrapped,
+    /// The rendered text was shortened, normally with an ellipsis.
+    Truncated,
+}
+
+/// One writer value the fill had to shrink, wrap or truncate. `original_text`
+/// is the full print value known at the fit decision; `rendered_text` is the
+/// logical text that reached the official sheet. The additional sheet lists
+/// only the entries today's HTML writer lists, through
+/// [`TruncatedEntry::prints_on_additional_sheet`].
+#[derive(Clone, PartialEq, Serialize)]
 pub struct TruncatedEntry {
+    pub writer_key: String,
     pub page_number: usize,
     pub label: String,
-    pub full_text: String,
+    pub original_text: String,
+    pub rendered_text: String,
+    pub kind: TruncationKind,
+    pub font_size_pt: f64,
+}
+
+impl TruncatedEntry {
+    /// Whether today's HTML writer carries this entry onto the additional
+    /// sheet: truncated text, plus whole shrunk amounts and identifiers below
+    /// the writer's legibility threshold. Merely wrapped or slightly shrunk
+    /// text stays only on the official sheet, exactly as the HTML print does.
+    pub fn prints_on_additional_sheet(&self) -> bool {
+        matches!(self.kind, TruncationKind::Truncated)
+            || (matches!(self.kind, TruncationKind::Shrunk) && self.font_size_pt < 5.0)
+    }
 }
 
 /// Structured overflow report for one filled return.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize)]
 pub struct OverflowReport {
     pub schedules: Vec<OverflowSchedule>,
 }
@@ -391,6 +492,9 @@ const WIDE_CELL_PADDING_PT: f64 = 4.75;
 const CONTINUATION_PAGE_VERTICAL_PADDING_PT: f64 = 48.0;
 const CONTINUATION_HEADER_HEIGHT_PT: f64 = 86.0;
 const CONTINUATION_BOTTOM_SAFETY_PT: f64 = 24.0;
+const TRUNCATED_ENTRY_FONT_PT: f64 = 8.6;
+const TRUNCATED_FULL_ENTRY_COLUMN_PT: f64 = 322.48;
+const TRUNCATED_CELL_HORIZONTAL_PADDING_PT: f64 = 8.0;
 
 /// The width of one character in Arimo, in em. Arimo is metrically compatible
 /// with Arial: digits and most lowercase letters are 0.556 em, capitals run
@@ -921,7 +1025,11 @@ fn estimated_schedule_overhead(sched: &OverflowSchedule, widths: &[f64], font_si
         .max()
         .unwrap_or(1) as f64;
     // Section heading and table margin, plus the repeating table header.
-    4.0 + print_line_height(font_size) + 4.0 + header_lines * print_line_height(font_size) + 5.0 + 14.0
+    4.0 + print_line_height(font_size)
+        + 4.0
+        + header_lines * print_line_height(font_size)
+        + 5.0
+        + 14.0
 }
 
 fn estimated_schedule_subtotal_height(font_size: f64) -> f64 {
@@ -953,9 +1061,50 @@ fn estimated_rendered_chunk_height(
     height
 }
 
+fn measured_anywhere_line_count(text: &str, width: f64, font_size: f64) -> usize {
+    let measure = crate::metrics::TextMeasure {
+        face: crate::metrics::Face::Arimo,
+        word_spacing_pt: 0.0,
+        letter_spacing_pt: 0.0,
+    };
+    let available = width.max(font_size * 0.8);
+    let mut lines = 0usize;
+    for source_line in text.lines() {
+        let mut line_count = 1usize;
+        let mut line_width = 0.0f64;
+        for ch in source_line.chars() {
+            let ch_width = measure.width(&ch.to_string(), font_size);
+            if line_width > 0.0 && line_width + ch_width > available {
+                line_count += 1;
+                line_width = ch_width;
+            } else {
+                line_width += ch_width;
+            }
+        }
+        lines += line_count;
+    }
+    lines.max(1)
+}
+
+fn truncated_entry_line_count(entry: &TruncatedEntry) -> usize {
+    measured_anywhere_line_count(
+        &entry.original_text,
+        TRUNCATED_FULL_ENTRY_COLUMN_PT - TRUNCATED_CELL_HORIZONTAL_PADDING_PT,
+        TRUNCATED_ENTRY_FONT_PT,
+    )
+}
+
+fn truncated_entry_row_height(entry: &TruncatedEntry) -> f64 {
+    truncated_entry_line_count(entry) as f64 * print_line_height(TRUNCATED_ENTRY_FONT_PT) + 6.75
+}
+
+fn truncated_section_header_height() -> f64 {
+    16.35 + print_line_height(TRUNCATED_ENTRY_FONT_PT) + 6.75
+}
+
 fn paginate_plain_pages<'a>(
     schedules: &'a [OverflowSchedule],
-    truncated_entries: &'a [TruncatedEntry],
+    truncated_entries: &'a [&'a TruncatedEntry],
     max_rows_per_page: usize,
     max_rendered_height: f64,
     slug: &str,
@@ -967,12 +1116,8 @@ fn paginate_plain_pages<'a>(
     let mut used_height = 0.0f64;
     for sched in schedules {
         let mut offset = 0usize;
-        let (widths, font_size, horizontal_padding) = continuation_column_width_estimates(
-            sched,
-            &sched.rows,
-            sched.has_total,
-            slug,
-        );
+        let (widths, font_size, horizontal_padding) =
+            continuation_column_width_estimates(sched, &sched.rows, sched.has_total, slug);
         let overhead = estimated_schedule_overhead(sched, &widths, font_size);
         while offset < sched.rows.len() {
             let header_cost = 2usize;
@@ -1022,10 +1167,13 @@ fn paginate_plain_pages<'a>(
                 {
                     row_height += estimated_schedule_subtotal_height(font_size);
                 }
-                if end > offset && used_height + estimated_height + row_height > max_rendered_height {
+                if end > offset && used_height + estimated_height + row_height > max_rendered_height
+                {
                     break;
                 }
-                if end == offset && used_height + estimated_height + row_height > max_rendered_height {
+                if end == offset
+                    && used_height + estimated_height + row_height > max_rendered_height
+                {
                     if current_scheds.is_empty() {
                         // One pathological row can be taller than a sheet; it cannot
                         // be split without losing the row boundary, so keep it whole.
@@ -1113,11 +1261,21 @@ fn paginate_plain_pages<'a>(
     let mut started_truncated = false;
     let mut current_is_cont = false;
 
-    for entry in truncated_entries {
-        let entry_cost = ((entry.full_text.chars().count() / 70) + 1).clamp(1, 6);
-        let header_cost = if current_truncated.is_empty() { 2 } else { 0 };
+    for &entry in truncated_entries {
+        let entry_lines = truncated_entry_line_count(entry);
+        let entry_cost = entry_lines.max(1);
+        let entry_height = truncated_entry_row_height(entry);
+        let header_rows = if current_truncated.is_empty() { 2 } else { 0 };
+        let header_height = if current_truncated.is_empty() {
+            truncated_section_header_height()
+        } else {
+            0.0
+        };
         let has_content = !current_scheds.is_empty() || !current_truncated.is_empty();
-        if has_content && used_rows + header_cost + entry_cost > max_rows_per_page {
+        if has_content
+            && (used_rows + header_rows + entry_cost > max_rows_per_page
+                || used_height + header_height + entry_height > max_rendered_height)
+        {
             pages.push(PlainPagePlan {
                 schedule_chunks: current_scheds,
                 truncated_entries: current_truncated,
@@ -1126,14 +1284,17 @@ fn paginate_plain_pages<'a>(
             current_scheds = Vec::new();
             current_truncated = Vec::new();
             used_rows = 0;
+            used_height = 0.0;
             current_is_cont = started_truncated;
         }
         if current_truncated.is_empty() {
             used_rows += 2;
+            used_height += truncated_section_header_height();
         }
         current_truncated.push(entry);
         started_truncated = true;
         used_rows += entry_cost;
+        used_height += entry_height;
     }
 
     if !current_scheds.is_empty() || !current_truncated.is_empty() {
@@ -2278,12 +2439,8 @@ fn emit_schedule_chunk(
     *y += 16.35;
 
     let wide_table = sched.columns.len() >= 10;
-    let (widths, font_size, horizontal_padding) = continuation_column_width_estimates(
-        sched,
-        rows,
-        chunk.is_last_chunk_of_schedule,
-        slug,
-    );
+    let (widths, font_size, horizontal_padding) =
+        continuation_column_width_estimates(sched, rows, chunk.is_last_chunk_of_schedule, slug);
     let row_x = 28.0;
     let mut col_x = row_x + ROW_NUMBER_COLUMN_PT;
     let header_height = sched
@@ -2447,6 +2604,17 @@ fn emit_schedule_chunk(
     *y += 14.0;
 }
 
+fn continuation_content_bottom_y(data: &SheetData, width: f64, height: f64) -> f64 {
+    data.papers
+        .iter()
+        .filter(|paper| paper.width > 0.0 && paper.height > 0.0)
+        .filter_map(|paper| {
+            crate::flow::strip_content_bottom_y(paper.content_bottom, width, height)
+        })
+        .min_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+        .unwrap_or(height - CONTINUATION_PAGE_VERTICAL_PADDING_PT / 2.0)
+}
+
 /// Render the plain continuation flow pages for `report` and the truncated
 /// entries. Pagination and text content follow the HTML continuation engine;
 /// geometry is the geometric equivalent of its fixed A4 table layout.
@@ -2458,19 +2626,24 @@ pub fn plain_continuation_strips(
     width: f64,
     height: f64,
 ) -> Vec<FlowStrip> {
+    let truncated_entries = truncated_entries
+        .iter()
+        .filter(|entry| entry.prints_on_additional_sheet())
+        .collect::<Vec<_>>();
     if report.is_empty() && truncated_entries.is_empty() {
         return Vec::new();
     }
     let slug = data.slug.as_str();
     let meta = extract_header_meta(slug, fields);
-    let page_body_budget = (height
-        - CONTINUATION_PAGE_VERTICAL_PADDING_PT
+    let content_bottom_y = continuation_content_bottom_y(data, width, height);
+    let page_body_budget = (content_bottom_y
+        - CONTINUATION_PAGE_VERTICAL_PADDING_PT / 2.0
         - CONTINUATION_HEADER_HEIGHT_PT
         - CONTINUATION_BOTTOM_SAFETY_PT)
         .max(240.0);
     let pages = paginate_plain_pages(
         &report.schedules,
-        truncated_entries,
+        &truncated_entries,
         MAX_ROWS_PER_PAGE,
         page_body_budget,
         slug,
@@ -2625,7 +2798,7 @@ pub fn plain_continuation_strips(
                 period_label,
                 label_x,
                 metadata_text_y,
-                120.0,
+                (right - label_x).max(1.0),
                 8.0,
                 700,
                 "#444444",
@@ -2690,9 +2863,9 @@ pub fn plain_continuation_strips(
                 TextAlign::Right,
             ));
             y += 16.35;
-            let widths = [55.6, 177.92, 322.48];
+            let widths = [55.6, 177.92, TRUNCATED_FULL_ENTRY_COLUMN_PT];
             let headings = ["Page", "Item / Field", "Full Entry"];
-            let header_height = print_line_height(8.6) + 6.75;
+            let header_height = print_line_height(TRUNCATED_ENTRY_FONT_PT) + 6.75;
             let mut x = 28.0;
             for (column_index, (width, heading)) in widths.iter().zip(headings).enumerate() {
                 strip.rules.push(border_rect(x, y, *width, header_height));
@@ -2702,7 +2875,7 @@ pub fn plain_continuation_strips(
                     x + 4.0,
                     y + 3.0,
                     width - 8.0,
-                    8.6,
+                    TRUNCATED_ENTRY_FONT_PT,
                     700,
                     "#000000",
                     if column_index == 0 {
@@ -2715,17 +2888,16 @@ pub fn plain_continuation_strips(
             }
             y += header_height;
             for (entry_index, entry) in page.truncated_entries.iter().enumerate() {
-                let lines = ((entry.full_text.chars().count() / 70) + 1).clamp(1, 6) as f64;
-                let row_height = lines * print_line_height(8.6) + 6.75;
+                let row_height = truncated_entry_row_height(entry);
                 let values = [
                     format!("Page {}", entry.page_number),
                     entry.label.clone(),
-                    entry.full_text.clone(),
+                    entry.original_text.clone(),
                 ];
                 x = 28.0;
                 for (column_index, (width, value)) in widths.iter().zip(values).enumerate() {
                     strip.rules.push(border_rect(x, y, *width, row_height));
-                    strip.cells.push(continuation_value(
+                    let mut cell = continuation_value(
                         format!(
                             "continuation-p{page_number}-truncated-r{entry_index}-c{column_index}"
                         ),
@@ -2734,7 +2906,7 @@ pub fn plain_continuation_strips(
                         y + 3.0,
                         width - 8.0,
                         row_height - 3.0,
-                        8.6,
+                        TRUNCATED_ENTRY_FONT_PT,
                         if column_index == 1 { 600 } else { 400 },
                         if column_index == 0 {
                             "#333333"
@@ -2746,7 +2918,14 @@ pub fn plain_continuation_strips(
                         } else {
                             TextAlign::Left
                         },
-                    ));
+                    );
+                    if column_index > 0
+                        && let Some(run) = cell.runs.first_mut()
+                    {
+                        run.text.h = row_height - 3.0;
+                        run.text.pivot[1] = run.text.h / 2.0;
+                    }
+                    strip.cells.push(cell);
                     x += width;
                 }
                 y += row_height;
@@ -3561,7 +3740,8 @@ mod tests {
                     )
                 })
                 .sum::<f64>();
-        let narrow_height = estimated_rendered_chunk_height(&sched, first_rows, false, "1702ex-2018");
+        let narrow_height =
+            estimated_rendered_chunk_height(&sched, first_rows, false, "1702ex-2018");
         assert!(
             narrow_height > wide_height,
             "test shape must exercise chunk-specific wrapping: narrow {narrow_height}, wide {wide_height}"
