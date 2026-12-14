@@ -3695,8 +3695,8 @@ impl Print {
         ios_print::dismiss();
     }
 
-    /// Whether this system draws the preview's sheets itself, as pictures (Windows and Linux: on the CPU, see
-    /// `sheets.rs`), in place of a web view showing the sheet's page (macOS).
+    /// Whether this system draws the preview's sheets itself as pictures (Windows and Linux: on the CPU, see
+    /// `sheets.rs`). macOS uses the committed sheet operations canvas instead.
     pub fn draws_sheets() -> bool {
         cfg!(any(windows, target_os = "linux"))
     }
@@ -3715,7 +3715,7 @@ impl Print {
         #[cfg(not(any(windows, target_os = "linux")))]
         {
             let _ = html;
-            Err("This system shows the sheet in a web view.".to_owned())
+            Err("This system uses committed sheet operations, not raster pictures.".to_owned())
         }
     }
 
