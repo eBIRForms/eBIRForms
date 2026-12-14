@@ -12,8 +12,10 @@ use crate::bands::{BandRectData, BandTemplateData, BandTextRole};
 use crate::continuation::{OverflowReport, OverflowSchedule, parse_schedule_row_and_column_pub};
 use crate::fill::{
     default_input_size, fit_plain_text_for_input, format_comb_amount_for_rect, html_font_size,
-    is_amount_comb_key, is_amount_comb_value, is_attachment_count_key, is_email_key,
-    is_formatted_money_amount, peso_print, word_spacing_for_slug,
+    input_without_encoded_writer_value_padding, is_amount_comb_key, is_amount_comb_value,
+    is_amount_typed_cell, is_attachment_count_key, is_email_key, is_formatted_money_amount,
+    is_formatted_numeric_quantity, is_formatted_whole_peso_amount, is_quantity_typed_key,
+    is_rate_cell, peso_print, word_spacing_for_slug,
 };
 use crate::metrics::{Face, TextMeasure};
 use crate::model::*;
@@ -1141,13 +1143,27 @@ fn filled_cell_with_format_key(
     } else if !value.is_empty()
         && let Some(input) = cell.inputs.first()
     {
-        let x = cell.x + input.inset[3];
-        let y = cell.y + input.inset[0];
-        let w = (cell.w - input.inset[3] - input.inset[1]).max(0.0);
-        let h = (cell.h - input.inset[0] - input.inset[2]).max(0.0);
+        let caption = cell_printed_caption(data, &cell.id);
+        let unpadded_input =
+            input_without_encoded_writer_value_padding(data, key, caption, input, &cell);
+        let fitting_input = unpadded_input.as_ref().unwrap_or(input);
+        let right_align_numeric = !is_rate_cell(key, caption)
+            && ((is_amount_typed_cell(key, caption)
+                && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
+                || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value)));
+        let draw_input = if right_align_numeric {
+            input
+        } else {
+            fitting_input
+        };
+        let x = cell.x + draw_input.inset[3];
+        let y = cell.y + draw_input.inset[0];
+        let w = (cell.w - draw_input.inset[3] - draw_input.inset[1]).max(0.0);
+        let h = (cell.h - draw_input.inset[0] - draw_input.inset[2]).max(0.0);
         let amount = is_amount_comb_value(value);
-        let fit = fit_plain_text_for_input(data, cell.w, cell.h, input, value, !amount, amount);
-        let mut text = input_text_data(data, &cell, input, value.to_string(), x, y, w, h);
+        let fit =
+            fit_plain_text_for_input(data, cell.w, cell.h, fitting_input, value, !amount, amount);
+        let mut text = input_text_data(data, &cell, draw_input, value.to_string(), x, y, w, h);
         if let Some(fit) = fit {
             record_plain_fit(events, &cell.id, &cell.writer_key, value, &fit);
             text.text = fit.text;
@@ -1155,10 +1171,10 @@ fn filled_cell_with_format_key(
             text.line_height = if fit.two_lines {
                 crate::fill::multiline_input_pitch(fit.font_size_pt)
             } else {
-                input.style.line_height
+                draw_input.style.line_height
             };
         } else {
-            text.size = default_input_size(data, input);
+            text.size = default_input_size(data, draw_input);
         }
         runs.push(FilledTextRun {
             input_id: Some(input.id.clone()),
