@@ -59,7 +59,7 @@
   "android": {
     "targetSdk": 36,
     "libraries": [
-      ".nsh/android/libs/native-pdf-print.jar"
+      "android/libs/native-pdf-print.jar"
     ],
     "allowBackup": false,
     "launchScreen": {

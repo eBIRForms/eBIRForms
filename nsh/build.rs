@@ -36,75 +36,11 @@ fn main() {
         );
     }
     println!("cargo:rustc-env=APP_WINDOW_TITLE={title}");
-    if target_os == "android" {
-        build_android_print_adapter(Path::new(&manifest_dir));
-    }
     generate_canvas_forms(Path::new(&manifest_dir));
     generate_canvas_form_tests(Path::new(&manifest_dir));
 }
 
 include!("canvas_forms_validate.rs");
-
-/// Builds the one Java class Android printing needs: a `PrintDocumentAdapter` subclass cannot be
-/// supplied from Rust alone because it is an abstract class, not an interface. NSH packages the jar
-/// named by `nsh.json` after the Rust build, so writing this artifact here is what lets both
-/// `nsh run --target android` and `nsh package --target android` carry it without a manual step.
-fn build_android_print_adapter(manifest_dir: &Path) {
-    let source = manifest_dir
-        .join("android/src/com/buwiz/ebirforms/print/NativePdfPrintDocumentAdapter.java");
-    println!("cargo:rerun-if-changed={}", source.display());
-    let out_dir = std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR");
-    let classes = Path::new(&out_dir).join("android-print-classes");
-    let _ = std::fs::remove_dir_all(&classes);
-    std::fs::create_dir_all(&classes).expect("creating the Android print classes folder");
-    let sdk = std::env::var_os("ANDROID_HOME")
-        .or_else(|| std::env::var_os("ANDROID_SDK_ROOT"))
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join("Android/Sdk")))
-        .expect("ANDROID_HOME or ANDROID_SDK_ROOT must name the Android SDK");
-    let android_jar = sdk.join("platforms/android-35/android.jar");
-    if !android_jar.is_file() {
-        panic!(
-            "{} is missing: install Android platform 35",
-            android_jar.display()
-        );
-    }
-    let javac = std::process::Command::new("javac")
-        .arg("--release")
-        .arg("11")
-        .arg("-classpath")
-        .arg(&android_jar)
-        .arg("-d")
-        .arg(&classes)
-        .arg(&source)
-        .output()
-        .expect("starting javac for the Android print adapter");
-    if !javac.status.success() {
-        panic!(
-            "javac failed for {}:\n{}",
-            source.display(),
-            String::from_utf8_lossy(&javac.stderr)
-        );
-    }
-    let libs = manifest_dir.join(".nsh/android/libs");
-    std::fs::create_dir_all(&libs).expect("creating nsh/.nsh/android/libs");
-    let jar_path = libs.join("native-pdf-print.jar");
-    let jar = std::process::Command::new("jar")
-        .arg("cf")
-        .arg(&jar_path)
-        .arg("-C")
-        .arg(&classes)
-        .arg(".")
-        .output()
-        .expect("starting jar for the Android print adapter");
-    if !jar.status.success() {
-        panic!(
-            "jar failed for {}:\n{}",
-            jar_path.display(),
-            String::from_utf8_lossy(&jar.stderr)
-        );
-    }
-}
 
 /// Generates `$OUT_DIR/canvas_forms.rs` from the files in `nsh/canvas-forms/` in sorted order so each
 /// form branch adds only its own file instead of editing a shared line in `src/print.rs`.

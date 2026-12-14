@@ -311,6 +311,22 @@ pub(crate) async fn preview(
             "(Landroid/print/PrintAttributes$MediaSize;)Landroid/print/PrintAttributes$Builder;",
             &[JValue::Object(&media)],
         ))?;
+        // Android's public PrintAttributes API has no scale factor. Asking for the sheet's exact
+        // media size with no minimum printable margins is what keeps the print service from
+        // shrinking the already composed PDF into a smaller printable area.
+        let no_margins = java(env.get_static_field(
+            "android/print/PrintAttributes$Margins",
+            "NO_MARGINS",
+            "Landroid/print/PrintAttributes$Margins;",
+        ))?
+        .l()
+        .map_err(|error| error.to_string())?;
+        java(env.call_method(
+            &builder,
+            "setMinMargins",
+            "(Landroid/print/PrintAttributes$Margins;)Landroid/print/PrintAttributes$Builder;",
+            &[JValue::Object(&no_margins)],
+        ))?;
         let attributes = java(env.call_method(builder, "build", "()Landroid/print/PrintAttributes;", &[]))?
             .l()
             .map_err(|error| error.to_string())?;
