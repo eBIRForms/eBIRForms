@@ -13329,7 +13329,8 @@
               "word_spacing": 0.0,
               "line_height": 11.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t8",
@@ -15309,7 +15310,8 @@
               "word_spacing": 0.0,
               "line_height": 7.76,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p1t68",
@@ -17563,7 +17565,7 @@
             },
             {
               "id": "p1c8",
-              "writer_key": "",
+              "writer_key": "frm1604c:amendedRtn_1",
               "field_name": "p1c8",
               "field_kind": "text",
               "x": 306.24,
@@ -17642,7 +17644,7 @@
             },
             {
               "id": "p1c9",
-              "writer_key": "",
+              "writer_key": "frm1604c:amendedRtn_2",
               "field_name": "p1c9",
               "field_kind": "text",
               "x": 356.76,
@@ -21860,7 +21862,7 @@
             },
             {
               "id": "p1c30",
-              "writer_key": "",
+              "writer_key": "frm1604c:categoryAgent_1",
               "field_name": "p1c30",
               "field_kind": "text",
               "x": 177.48,
@@ -21911,7 +21913,7 @@
             },
             {
               "id": "p1c31",
-              "writer_key": "",
+              "writer_key": "frm1604c:categoryAgent_2",
               "field_name": "p1c31",
               "field_kind": "text",
               "x": 240.48,
@@ -21976,7 +21978,7 @@
             },
             {
               "id": "p1c32",
-              "writer_key": "",
+              "writer_key": "frm1604c:topAgent_1",
               "field_name": "p1c32",
               "field_kind": "text",
               "x": 492.96,
@@ -22027,7 +22029,7 @@
             },
             {
               "id": "p1c33",
-              "writer_key": "",
+              "writer_key": "frm1604c:topAgent_2",
               "field_name": "p1c33",
               "field_kind": "text",
               "x": 542.76,
@@ -23663,7 +23665,7 @@
             },
             {
               "id": "p1c43",
-              "writer_key": "",
+              "writer_key": "frm1604c:releasedOfFunds_1",
               "field_name": "p1c43",
               "field_kind": "text",
               "x": 215.64,
@@ -23714,7 +23716,7 @@
             },
             {
               "id": "p1c44",
-              "writer_key": "",
+              "writer_key": "frm1604c:releasedOfFunds_2",
               "field_name": "p1c44",
               "field_kind": "text",
               "x": 261.96,

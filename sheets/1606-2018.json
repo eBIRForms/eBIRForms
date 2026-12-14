@@ -19842,7 +19842,7 @@
             },
             {
               "id": "p1c11",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id217:_2",
               "field_name": "p1c11",
               "field_kind": "text",
               "x": 320.52,
@@ -19907,7 +19907,7 @@
             },
             {
               "id": "p1c12",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id252:_1",
               "field_name": "p1c12",
               "field_kind": "text",
               "x": 413.76,
@@ -19958,7 +19958,7 @@
             },
             {
               "id": "p1c13",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id252:_2",
               "field_name": "p1c13",
               "field_kind": "text",
               "x": 449.68,
@@ -20009,7 +20009,7 @@
             },
             {
               "id": "p1c14",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id217:_1",
               "field_name": "p1c14",
               "field_kind": "text",
               "x": 284.4,
@@ -20250,7 +20250,7 @@
             },
             {
               "id": "p1c19",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id392:_1",
               "field_name": "p1c19",
               "field_kind": "text",
               "x": 471.36,
@@ -20301,7 +20301,7 @@
             },
             {
               "id": "p1c20",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id392:_2",
               "field_name": "p1c20",
               "field_kind": "text",
               "x": 528.0,
@@ -21242,7 +21242,7 @@
             },
             {
               "id": "p1c53",
-              "writer_key": "",
+              "writer_key": "derived:atc_individual_1.5",
               "field_name": "p1c53",
               "field_kind": "text",
               "x": 104.28,
@@ -21293,7 +21293,7 @@
             },
             {
               "id": "p1c54",
-              "writer_key": "",
+              "writer_key": "derived:atc_individual_3",
               "field_name": "p1c54",
               "field_kind": "text",
               "x": 228.36,
@@ -21344,7 +21344,7 @@
             },
             {
               "id": "p1c55",
-              "writer_key": "",
+              "writer_key": "derived:atc_individual_5",
               "field_name": "p1c55",
               "field_kind": "text",
               "x": 363.24,
@@ -21395,7 +21395,7 @@
             },
             {
               "id": "p1c56",
-              "writer_key": "",
+              "writer_key": "derived:atc_individual_6",
               "field_name": "p1c56",
               "field_kind": "text",
               "x": 502.44,
@@ -21446,7 +21446,7 @@
             },
             {
               "id": "p1c57",
-              "writer_key": "",
+              "writer_key": "derived:atc_corporate_1.5",
               "field_name": "p1c57",
               "field_kind": "text",
               "x": 104.28,
@@ -21483,7 +21483,7 @@
             },
             {
               "id": "p1c58",
-              "writer_key": "",
+              "writer_key": "derived:atc_corporate_3",
               "field_name": "p1c58",
               "field_kind": "text",
               "x": 228.36,
@@ -21520,7 +21520,7 @@
             },
             {
               "id": "p1c59",
-              "writer_key": "",
+              "writer_key": "derived:atc_corporate_5",
               "field_name": "p1c59",
               "field_kind": "text",
               "x": 363.24,
@@ -21557,7 +21557,7 @@
             },
             {
               "id": "p1c60",
-              "writer_key": "",
+              "writer_key": "derived:atc_corporate_6",
               "field_name": "p1c60",
               "field_kind": "text",
               "x": 502.44,
@@ -22143,7 +22143,7 @@
             },
             {
               "id": "p1c64",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id394:_1",
               "field_name": "p1c64",
               "field_kind": "text",
               "x": 78.96,
@@ -22180,7 +22180,7 @@
             },
             {
               "id": "p1c65",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id394:_2",
               "field_name": "p1c65",
               "field_kind": "text",
               "x": 127.32,
@@ -22231,7 +22231,7 @@
             },
             {
               "id": "p1c66",
-              "writer_key": "",
+              "writer_key": "frm1606:rdTreaty:_1",
               "field_name": "p1c66",
               "field_kind": "text",
               "x": 264.0,
@@ -22268,7 +22268,7 @@
             },
             {
               "id": "p1c67",
-              "writer_key": "",
+              "writer_key": "frm1606:rdTreaty:_2",
               "field_name": "p1c67",
               "field_kind": "text",
               "x": 302.04,
@@ -44819,7 +44819,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t52",
@@ -44951,7 +44952,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t56",
@@ -45116,7 +45118,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t61",
@@ -45248,7 +45251,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t65",
@@ -45347,7 +45351,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t68",
@@ -45578,7 +45583,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t75",
@@ -45677,7 +45683,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t78",
@@ -45809,7 +45816,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t82",
@@ -45941,7 +45949,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t86",
@@ -46073,7 +46082,8 @@
               "word_spacing": 0.0,
               "line_height": 8.04,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t90",
@@ -51938,7 +51948,7 @@
             },
             {
               "id": "p2c84",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id395:_1",
               "field_name": "p2c84",
               "field_kind": "text",
               "x": 39.24,
@@ -52017,7 +52027,7 @@
             },
             {
               "id": "p2c85",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id395:_3",
               "field_name": "p2c85",
               "field_kind": "text",
               "x": 123.36,
@@ -52495,7 +52505,7 @@
             },
             {
               "id": "p2c91",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id395:_4",
               "field_name": "p2c91",
               "field_kind": "text",
               "x": 39.24,
@@ -52973,7 +52983,7 @@
             },
             {
               "id": "p2c97",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id395:_2",
               "field_name": "p2c97",
               "field_kind": "text",
               "x": 39.24,
@@ -53052,7 +53062,7 @@
             },
             {
               "id": "p2c98",
-              "writer_key": "",
+              "writer_key": "frm1606:j_id395:_5",
               "field_name": "p2c98",
               "field_kind": "text",
               "x": 123.36,
@@ -57458,7 +57468,204 @@
                 ]
               }
             }
-          ]
+          ],
+          "rule6_layout": {
+            "page": 2,
+            "bands": [
+              {
+                "id": "p2b0",
+                "kind": "page_header",
+                "y0": 0.0,
+                "y1": 111.02,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b1",
+                "kind": "section_title",
+                "y0": 111.02,
+                "y1": 121.34,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b2",
+                "kind": "section_title",
+                "y0": 121.34,
+                "y1": 133.22,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b3",
+                "kind": "table_head",
+                "y0": 133.22,
+                "y1": 142.82,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b4",
+                "kind": "row_template",
+                "y0": 142.82,
+                "y1": 200.06,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b5",
+                "kind": "plain_block",
+                "y0": 200.06,
+                "y1": 216.98,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b6",
+                "kind": "section_title",
+                "y0": 216.98,
+                "y1": 228.86,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b7",
+                "kind": "table_head",
+                "y0": 228.86,
+                "y1": 247.7,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b8",
+                "kind": "row_template",
+                "y0": 247.7,
+                "y1": 319.25,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b9",
+                "kind": "total_row",
+                "y0": 319.25,
+                "y1": 336.17,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b10",
+                "kind": "section_title",
+                "y0": 336.17,
+                "y1": 348.05,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b11",
+                "kind": "plain_block",
+                "y0": 348.05,
+                "y1": 358.97,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b12",
+                "kind": "plain_block",
+                "y0": 358.97,
+                "y1": 378.17,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b13",
+                "kind": "plain_block",
+                "y0": 378.17,
+                "y1": 397.37,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b14",
+                "kind": "plain_block",
+                "y0": 397.37,
+                "y1": 416.69,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b15",
+                "kind": "plain_block",
+                "y0": 416.69,
+                "y1": 476.11,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b16",
+                "kind": "section_title",
+                "y0": 476.11,
+                "y1": 487.99,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b17",
+                "kind": "plain_block",
+                "y0": 487.99,
+                "y1": 507.19,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b18",
+                "kind": "plain_block",
+                "y0": 507.19,
+                "y1": 526.39,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b19",
+                "kind": "plain_block",
+                "y0": 526.39,
+                "y1": 545.71,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b20",
+                "kind": "plain_block",
+                "y0": 545.71,
+                "y1": 564.91,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b21",
+                "kind": "plain_block",
+                "y0": 564.91,
+                "y1": 586.87,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b22",
+                "kind": "section_title",
+                "y0": 586.87,
+                "y1": 598.15,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b23",
+                "kind": "plain_block",
+                "y0": 598.15,
+                "y1": 703.42,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b24",
+                "kind": "plain_block",
+                "y0": 703.42,
+                "y1": 806.55,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b25",
+                "kind": "trailing_space",
+                "y0": 806.55,
+                "y1": 936.0,
+                "min_height_pt": null
+              }
+            ],
+            "rule6_fields": [
+              {
+                "writer_key": "frm1606:txtOtherss28E",
+                "cell_id": "p2c129",
+                "band_id": "p2b20",
+                "insert_after_y": 563.28,
+                "x0": 26.28,
+                "x1": 594.84
+              }
+            ]
+          }
         }
       ]
     }

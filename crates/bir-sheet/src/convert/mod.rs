@@ -5,8 +5,11 @@
 //! `sheetdoc.rs` so the committed data can be compared against the HTML oracle
 //! while that oracle still exists.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::SheetDataError;
@@ -22,6 +25,107 @@ use sheetdoc::{
     resolve_family, sheet_css, white_space_wraps,
 };
 
+fn conversion_error(message: impl Into<String>) -> SheetDataError {
+    SheetDataError::Validation(message.into())
+}
+
+#[derive(Deserialize)]
+struct Rule6LayoutScriptDoc {
+    pages: Vec<Rule6LayoutScriptPage>,
+}
+
+#[derive(Deserialize)]
+struct Rule6LayoutScriptPage {
+    page: usize,
+    bands: Vec<Rule6LayoutScriptBand>,
+    #[serde(default)]
+    rule6_fields: Vec<Rule6LayoutScriptField>,
+}
+
+#[derive(Deserialize)]
+struct Rule6LayoutScriptBand {
+    id: String,
+    kind: String,
+    y0: f64,
+    y1: f64,
+    min_height_pt: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct Rule6LayoutScriptField {
+    writer_key: String,
+    cell_id: String,
+    band_id: String,
+    insert_after_y: f64,
+    x0: f64,
+    x1: f64,
+}
+
+/// Parse the writer's raw `formgen-page-layout` script. Conversion must use
+/// `input_html`, not the staticized print HTML: staticizing strips every
+/// script block. Only the fields consumed by the Rule 6 writer are committed;
+/// the script's drawing inventories stay derivable from the sheet geometry.
+fn scan_rule6_layouts(
+    input_html: &str,
+) -> Result<BTreeMap<usize, Rule6PageLayoutData>, SheetDataError> {
+    const START_TAG: &str = "<script type=\"application/json\" id=\"formgen-page-layout\">";
+    let mut starts = input_html.match_indices(START_TAG);
+    let Some((script_start, _)) = starts.next() else {
+        return Ok(BTreeMap::new());
+    };
+    if starts.next().is_some() {
+        return Err(conversion_error("duplicate formgen-page-layout script"));
+    }
+    let json_start = script_start + START_TAG.len();
+    let Some(end) = input_html[json_start..].find("</script>") else {
+        return Err(conversion_error("unterminated formgen-page-layout script"));
+    };
+    let script: Rule6LayoutScriptDoc =
+        serde_json::from_str(&input_html[json_start..json_start + end]).map_err(|error| {
+            conversion_error(format!("invalid formgen-page-layout JSON: {error}"))
+        })?;
+    let mut layouts = BTreeMap::new();
+    for page in script.pages {
+        if page.rule6_fields.is_empty() {
+            continue;
+        }
+        let layout = Rule6PageLayoutData {
+            page: u32::try_from(page.page)
+                .map_err(|_| conversion_error("formgen-page-layout page exceeds u32"))?,
+            bands: page
+                .bands
+                .into_iter()
+                .map(|band| Rule6LayoutBandData {
+                    id: band.id,
+                    kind: band.kind,
+                    y0: band.y0,
+                    y1: band.y1,
+                    min_height_pt: band.min_height_pt,
+                })
+                .collect(),
+            rule6_fields: page
+                .rule6_fields
+                .into_iter()
+                .map(|field| Rule6FieldData {
+                    writer_key: field.writer_key,
+                    cell_id: field.cell_id,
+                    band_id: field.band_id,
+                    insert_after_y: field.insert_after_y,
+                    x0: field.x0,
+                    x1: field.x1,
+                })
+                .collect(),
+        };
+        if layouts.insert(page.page, layout).is_some() {
+            return Err(conversion_error(format!(
+                "duplicate formgen-page-layout page {}",
+                page.page
+            )));
+        }
+    }
+    Ok(layouts)
+}
+
 /// Convert `html` (already prepared, overridden and staticized) into static
 /// sheet data. `writers` must be the merged writer-cells JSON for `slug`.
 pub fn convert(
@@ -32,10 +136,12 @@ pub fn convert(
 ) -> Result<SheetData, SheetDataError> {
     let writer_map = cell_writer_map(writers);
     let doc = sheetdoc::parse_with_writers(html, &writer_map);
-    let (scanned, page_sizes) = scan_inputs(input_html);
-    let css = sheet_css(html);
-    let mut bands = scan_bands(input_html, &css);
     let writer_cells = writer_cells_data(slug, writers)?;
+    let rule6_layouts = scan_rule6_layouts(input_html)?;
+    let input_html = promote_empty_joined_cells(input_html, &writer_cells);
+    let (scanned, page_sizes) = scan_inputs(&input_html);
+    let css = sheet_css(html);
+    let mut bands = scan_bands(&input_html, &css)?;
     let join_contexts = cell_join_contexts(&writer_cells);
     let mut papers = Vec::new();
     let mut page_sequence = 0usize;
@@ -129,6 +235,18 @@ pub fn convert(
                     Some(hit) => (None, hit.writer_key.clone()),
                     None => (None, String::new()),
                 };
+                // The browser print path lays 2307's composed signature lines
+                // out from the left edge even though the frozen input carries
+                // a nominal centered-control style. Keep that value-placement
+                // semantics in the committed input data.
+                if matches!(
+                    writer_key.as_str(),
+                    "derived:payor_signature_line" | "derived:payee_signature_line"
+                ) {
+                    for input in &mut inputs {
+                        input.style.align = TextAlign::Left;
+                    }
+                }
                 cells.push(CellData {
                     id: scanned_cell.id.clone(),
                     writer_key,
@@ -183,6 +301,7 @@ pub fn convert(
                     .filter(|(band_page, _)| *band_page == global_page as u32)
                     .map(|(_, band)| band.clone())
                     .collect(),
+                rule6_layout: rule6_layouts.get(&global_page).cloned(),
             });
         }
         papers.push(SheetPaperData {
@@ -410,6 +529,7 @@ fn text_data(text: &sheetdoc::Text) -> TextData {
         line_height: text.line_height,
         wrap: text.wrap,
         clip: false,
+        font_fallback: text.font_fallback,
     }
 }
 
@@ -439,6 +559,7 @@ fn legacy_text(text: &TextData) -> sheetdoc::Text {
         word_spacing: text.word_spacing,
         line_height: text.line_height,
         wrap: text.wrap,
+        font_fallback: text.font_fallback,
     }
 }
 
@@ -506,12 +627,7 @@ fn cell_join_contexts(
     let mut out: BTreeMap<String, Vec<(&str, Option<&str>)>> = BTreeMap::new();
     for join in &writer_cells.joins {
         for cell in &join.html_ids {
-            insert_join_context(
-                &mut out,
-                cell,
-                &join.writer_key,
-                join.printed.as_deref(),
-            );
+            insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
         }
     }
     for join in &writer_cells.money_joins {
@@ -532,12 +648,7 @@ fn cell_join_contexts(
     }
     for join in &writer_cells.peso_joins {
         for cell in &join.html_ids {
-            insert_join_context(
-                &mut out,
-                cell,
-                &join.writer_key,
-                join.printed.as_deref(),
-            );
+            insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
         }
     }
     out
@@ -592,7 +703,12 @@ fn key_tokens(key: &str) -> Vec<String> {
 fn is_non_numeric_writer_key(key: &str) -> bool {
     let tokens = key_tokens(key);
     let lower = key.to_ascii_lowercase();
-    if lower.rsplit(':').next().unwrap_or(&lower).starts_with("txtreceipt") {
+    if lower
+        .rsplit(':')
+        .next()
+        .unwrap_or(&lower)
+        .starts_with("txtreceipt")
+    {
         return true;
     }
     if lower.contains("officialreceiptnumber") {
@@ -725,27 +841,138 @@ fn is_amount_typed_key(key: &str) -> bool {
         return false;
     }
     for excluded in [
-        "rate", "percent", "pct", "area", "share", "qty", "quantity", "volume", "metric",
-        "liter", "gram", "kilo", "weight", "ratio", "unit", "count", "taxdec", "taxdebit",
-        "taxpayer", "taxagent", "taxableyear", "txttin", "_tin", "tin_", "tin1", "tin2",
-        "tin3", "tin4", "zip", "rdo", "date", "month", "year", "day", "name", "title",
-        "addr", "email", "phone", "tel", "atc", "desc", "particular", "location", "class",
-        "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check", "ror",
-        "drawee", "num", "no_", "code", "kind", "type", "status", "remarks",
+        "rate",
+        "percent",
+        "pct",
+        "area",
+        "share",
+        "qty",
+        "quantity",
+        "volume",
+        "metric",
+        "liter",
+        "gram",
+        "kilo",
+        "weight",
+        "ratio",
+        "unit",
+        "count",
+        "taxdec",
+        "taxdebit",
+        "taxpayer",
+        "taxagent",
+        "taxableyear",
+        "txttin",
+        "_tin",
+        "tin_",
+        "tin1",
+        "tin2",
+        "tin3",
+        "tin4",
+        "zip",
+        "rdo",
+        "date",
+        "month",
+        "year",
+        "day",
+        "name",
+        "title",
+        "addr",
+        "email",
+        "phone",
+        "tel",
+        "atc",
+        "desc",
+        "particular",
+        "location",
+        "class",
+        "oct",
+        "tct",
+        "cct",
+        "sheet",
+        "page",
+        "seq",
+        "memo",
+        "bank",
+        "check",
+        "ror",
+        "drawee",
+        "num",
+        "no_",
+        "code",
+        "kind",
+        "type",
+        "status",
+        "remarks",
     ] {
         if tail.contains(excluded) {
             return false;
         }
     }
     [
-        "_base", "_withheld", "amount", "amt", "fairmarketvalue", "fmv", "zonal", "ftd",
-        "total", "tax", "income", "payment", "payable", "value", "gross", "net", "deduct",
-        "credit", "surcharge", "interest", "compromise", "penalt", "remit", "price", "cost",
-        "sales", "receipt", "purchase", "loss", "claim", "estate", "realprop", "fam_",
-        "personalprop", "business_", "transfer", "gift", "asset", "liab", "equity", "capital",
-        "profit", "expense", "revenue", "allowance", "exemption", "withholding", "withheld",
-        "base", "shed7_", "shed8_", "due", "paid", "overpay", "refund", "balance", "dividend",
-        "royalt", "compensation", "benefit", "gain", "proceed", "consideration",
+        "_base",
+        "_withheld",
+        "amount",
+        "amt",
+        "fairmarketvalue",
+        "fmv",
+        "zonal",
+        "ftd",
+        "total",
+        "tax",
+        "income",
+        "payment",
+        "payable",
+        "value",
+        "gross",
+        "net",
+        "deduct",
+        "credit",
+        "surcharge",
+        "interest",
+        "compromise",
+        "penalt",
+        "remit",
+        "price",
+        "cost",
+        "sales",
+        "receipt",
+        "purchase",
+        "loss",
+        "claim",
+        "estate",
+        "realprop",
+        "fam_",
+        "personalprop",
+        "business_",
+        "transfer",
+        "gift",
+        "asset",
+        "liab",
+        "equity",
+        "capital",
+        "profit",
+        "expense",
+        "revenue",
+        "allowance",
+        "exemption",
+        "withholding",
+        "withheld",
+        "base",
+        "shed7_",
+        "shed8_",
+        "due",
+        "paid",
+        "overpay",
+        "refund",
+        "balance",
+        "dividend",
+        "royalt",
+        "compensation",
+        "benefit",
+        "gain",
+        "proceed",
+        "consideration",
     ]
     .iter()
     .any(|token| tail.contains(token))
@@ -761,18 +988,33 @@ fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
             .filter(|word| !word.is_empty())
             .collect();
         for excluded_phrase in [
-            "%", "percent", "taxable year", "calendar year", "fiscal year", "year ended",
-            "year incurred", "year of", "description", "classification", "remarks",
-            "taxpayer identification", "address", "email", "phone", "title", "quantity", "volume",
+            "%",
+            "percent",
+            "taxable year",
+            "calendar year",
+            "fiscal year",
+            "year ended",
+            "year incurred",
+            "year of",
+            "description",
+            "classification",
+            "remarks",
+            "taxpayer identification",
+            "address",
+            "email",
+            "phone",
+            "title",
+            "quantity",
+            "volume",
         ] {
             if pl.contains(excluded_phrase) {
                 return false;
             }
         }
         for excluded_word in [
-            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes",
-            "seq", "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share",
-            "shares", "qty", "unit", "units", "count", "stock", "stocks",
+            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes", "seq",
+            "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share", "shares",
+            "qty", "unit", "units", "count", "stock", "stocks",
         ] {
             if words.contains(&excluded_word) {
                 return false;
@@ -785,12 +1027,49 @@ fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
             return true;
         }
         return [
-            "sales", "receipt", "revenue", "fees", "returns", "cost", "gross", "income",
-            "deduct", "nolco", "credit", "payment", "tax", "mcit", "amount", "total", "balance",
-            "payable", "overpay", "excess", "loss", "allowance", "exemption", "dividend", "royalt",
-            "compensation", "expense", "asset", "liabilit", "equity", "capital", "profit", "fmv",
-            "zonal", "value", "surcharge", "interest", "compromise", "penalt", "withheld",
-            "withholding", "remit", "refund",
+            "sales",
+            "receipt",
+            "revenue",
+            "fees",
+            "returns",
+            "cost",
+            "gross",
+            "income",
+            "deduct",
+            "nolco",
+            "credit",
+            "payment",
+            "tax",
+            "mcit",
+            "amount",
+            "total",
+            "balance",
+            "payable",
+            "overpay",
+            "excess",
+            "loss",
+            "allowance",
+            "exemption",
+            "dividend",
+            "royalt",
+            "compensation",
+            "expense",
+            "asset",
+            "liabilit",
+            "equity",
+            "capital",
+            "profit",
+            "fmv",
+            "zonal",
+            "value",
+            "surcharge",
+            "interest",
+            "compromise",
+            "penalt",
+            "withheld",
+            "withholding",
+            "remit",
+            "refund",
         ]
         .iter()
         .any(|token| pl.contains(token));
@@ -804,19 +1083,72 @@ fn is_quantity_typed_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     let tail = lower.rsplit(':').next().unwrap_or(&lower);
     for excluded in [
-        "rate", "percent", "pct", "taxdec", "taxpayer", "taxagent", "taxableyear", "txttin",
-        "_tin", "tin_", "tin1", "tin2", "tin3", "tin4", "zip", "rdo", "date", "month", "year",
-        "day", "name", "title", "addr", "email", "phone", "tel", "atc", "desc", "particular",
-        "location", "class", "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check",
-        "ror", "drawee", "code", "kind", "type", "status", "remarks", "cert",
+        "rate",
+        "percent",
+        "pct",
+        "taxdec",
+        "taxpayer",
+        "taxagent",
+        "taxableyear",
+        "txttin",
+        "_tin",
+        "tin_",
+        "tin1",
+        "tin2",
+        "tin3",
+        "tin4",
+        "zip",
+        "rdo",
+        "date",
+        "month",
+        "year",
+        "day",
+        "name",
+        "title",
+        "addr",
+        "email",
+        "phone",
+        "tel",
+        "atc",
+        "desc",
+        "particular",
+        "location",
+        "class",
+        "oct",
+        "tct",
+        "cct",
+        "sheet",
+        "page",
+        "seq",
+        "memo",
+        "bank",
+        "check",
+        "ror",
+        "drawee",
+        "code",
+        "kind",
+        "type",
+        "status",
+        "remarks",
+        "cert",
     ] {
         if tail.contains(excluded) {
             return false;
         }
     }
     [
-        "area", "share", "qty", "quantity", "volume", "metric", "liter", "gram", "kilo",
-        "weight", "installment", "txttotaln",
+        "area",
+        "share",
+        "qty",
+        "quantity",
+        "volume",
+        "metric",
+        "liter",
+        "gram",
+        "kilo",
+        "weight",
+        "installment",
+        "txttotaln",
     ]
     .iter()
     .any(|token| tail.contains(token))
@@ -842,8 +1174,16 @@ fn is_rate_cell(key: &str, caption: Option<&str>) -> bool {
         return false;
     }
     if [
-        "amount", "income", "tax due", "payment", "export", "taxable", "stock", "(whole)",
-        "(tenths)", "(decimals)",
+        "amount",
+        "income",
+        "tax due",
+        "payment",
+        "export",
+        "taxable",
+        "stock",
+        "(whole)",
+        "(tenths)",
+        "(decimals)",
     ]
     .iter()
     .any(|bad| caption_lower.contains(bad))
@@ -954,6 +1294,20 @@ struct ScannedInput {
     slot_index: Option<usize>,
 }
 
+impl fmt::Debug for ScannedInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ScannedInput")
+            .field("id", &RedactedText(&self.id))
+            .field("name", &RedactedText(&self.name))
+            .field("maxlength", &self.maxlength)
+            .field("inset", &self.inset)
+            .field("classes", &self.classes.len())
+            .field("style", &self.style.len())
+            .field("slot_index", &self.slot_index)
+            .finish()
+    }
+}
+
 #[derive(Debug, Clone)]
 struct ScannedSlot {
     index: usize,
@@ -979,10 +1333,103 @@ struct ScannedCell {
     inputs: Vec<ScannedInput>,
 }
 
+impl fmt::Debug for ScannedCell {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ScannedCell")
+            .field("page", &self.page)
+            .field("id", &RedactedText(&self.id))
+            .field("field_name", &RedactedText(&self.field_name))
+            .field(
+                "field_kind",
+                &self
+                    .field_kind
+                    .as_deref()
+                    .map(|kind| format!("<redacted len={}>", kind.chars().count())),
+            )
+            .field("x", &self.x)
+            .field("y", &self.y)
+            .field("w", &self.w)
+            .field("h", &self.h)
+            .field("comb_slots", &self.comb_slots)
+            .field("comb_pitch", &self.comb_pitch)
+            .field("slots", &self.slots)
+            .field("inputs", &self.inputs)
+            .finish()
+    }
+}
+
 #[derive(Debug)]
 struct OpenDiv {
     role: &'static str,
     cell: usize,
+}
+
+fn raw_input_names(html: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut rest = html;
+    while let Some(at) = rest.find('<') {
+        let after = &rest[at..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let tag = &after[..=end];
+        if tag.starts_with("<input")
+            && let Some(name) = attr(&attrs(tag), "name")
+        {
+            out.insert(name.to_string());
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+/// Apply the print filler's empty-joined-cell promotion before scanning.
+///
+/// The upstream 1600WP sheet emits its Schedule 1.1 total cells as empty
+/// label boxes; the HTML fill injects exactly this input shape at fill time.
+/// The committed sheet must therefore carry those inputs without editing the
+/// frozen HTML fixture. Text-like derived donor/estate joins are included for
+/// the same reason the print engine inserts them into its text joins.
+fn promote_empty_joined_cells<'a>(html: &'a str, writer_cells: &WriterCellsData) -> Cow<'a, str> {
+    let mut targets = BTreeSet::new();
+    for join in &writer_cells.joins {
+        targets.extend(join.html_ids.iter().cloned());
+    }
+    for join in &writer_cells.derived_joins {
+        if matches!(
+            join.op,
+            DerivedJoinOp::Key { .. } | DerivedJoinOp::Line { .. } | DerivedJoinOp::Concat { .. }
+        ) {
+            targets.insert(join.html_id.clone());
+        }
+    }
+    let existing = raw_input_names(html);
+    let missing: Vec<String> = targets
+        .into_iter()
+        .filter(|target| !existing.contains(target))
+        .collect();
+    if missing.is_empty() {
+        return Cow::Borrowed(html);
+    }
+    let mut out = html.to_string();
+    for html_id in missing {
+        let needle = format!("<div id=\"{html_id}\"");
+        let Some(start) = out.find(&needle) else {
+            continue;
+        };
+        let Some(gt_rel) = out[start..].find('>') else {
+            continue;
+        };
+        let open_end = start + gt_rel + 1;
+        if !out[open_end..].starts_with("</div>") {
+            continue;
+        }
+        let injected = format!(
+            "<input type=\"text\" class=\"fi fh5\" id=\"{html_id}-i\" name=\"{html_id}\" style=\"inset:0.96pt 1.92pt 0.96pt 2pt\" autocomplete=\"off\" spellcheck=\"false\">"
+        );
+        out.insert_str(open_end, &injected);
+    }
+    Cow::Owned(out)
 }
 
 fn scan_inputs(html: &str) -> (Vec<ScannedCell>, Vec<(f64, f64)>) {
@@ -1163,22 +1610,24 @@ fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
             out.insert(cell.to_string(), key.to_string());
         }
     };
-    if let Some(rows) = writers.get("joins").and_then(Value::as_array) {
-        for row in rows {
-            let key = row.get("writer_key").and_then(Value::as_str);
-            for cell in row
-                .get("html_id")
-                .and_then(Value::as_str)
-                .into_iter()
-                .chain(
-                    row.get("html_ids")
-                        .and_then(Value::as_array)
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Value::as_str),
-                )
-            {
-                insert(Some(cell), key);
+    for group in ["joins", "peso_joins", "xbox_joins"] {
+        if let Some(rows) = writers.get(group).and_then(Value::as_array) {
+            for row in rows {
+                let key = row.get("writer_key").and_then(Value::as_str);
+                for cell in row
+                    .get("html_id")
+                    .and_then(Value::as_str)
+                    .into_iter()
+                    .chain(
+                        row.get("html_ids")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Value::as_str),
+                    )
+                {
+                    insert(Some(cell), key);
+                }
             }
         }
     }
@@ -1202,6 +1651,14 @@ fn cell_writer_map(writers: &Value) -> BTreeMap<String, String> {
                     }
                     _ => {}
                 }
+            }
+        }
+    }
+    if let Some(rows) = writers.get("date_joins").and_then(Value::as_array) {
+        for row in rows {
+            let key = row.get("writer_key").and_then(Value::as_str);
+            for name in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
+                insert(row.get(name).and_then(Value::as_str), key);
             }
         }
     }
@@ -1237,97 +1694,152 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
             .unwrap_or_default()
     };
     let text = |row: &Value, name: &str| row.get(name).and_then(Value::as_str).map(str::to_string);
-    let joins = rows("joins")
-        .iter()
-        .filter_map(|row| {
-            Some(TextJoin {
-                writer_key: text(row, "writer_key")?,
-                html_ids: string_list(row, "html_id", "html_ids"),
-                catalog_id: text(row, "catalog_id"),
-                printed: text(row, "printed"),
-                reason: text(row, "reason"),
+    let required_text =
+        |row: &Value, name: &str, context: &str| -> Result<String, SheetDataError> {
+            text(row, name)
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| conversion_error(format!("{context}: missing or empty {name}")))
+        };
+    let required_ids = |row: &Value,
+                        one: &str,
+                        many: &str,
+                        context: &str|
+     -> Result<Vec<String>, SheetDataError> {
+        let ids = string_list(row, one, many);
+        if ids.is_empty() || ids.iter().any(|id| id.is_empty()) {
+            Err(conversion_error(format!(
+                "{context}: missing or empty {one}/{many} target"
+            )))
+        } else {
+            Ok(ids)
+        }
+    };
+
+    let mut joins = Vec::new();
+    for (at, row) in rows("joins").iter().enumerate() {
+        let context = format!("writer_cells.joins[{at}]");
+        joins.push(TextJoin {
+            writer_key: required_text(row, "writer_key", &context)?,
+            html_ids: required_ids(row, "html_id", "html_ids", &context)?,
+            catalog_id: text(row, "catalog_id"),
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut money_joins = Vec::new();
+    for (at, row) in rows("money_joins").iter().enumerate() {
+        let context = format!("writer_cells.money_joins[{at}]");
+        let writer_key = required_text(row, "writer_key", &context)?;
+        let pesos = string_list(row, "peso_html_id", "peso_html_ids");
+        let cents = string_list(row, "cent_html_id", "cent_html_ids");
+        let decimals = string_list(row, "decimal_html_id", "decimal_html_ids");
+        if pesos.len() != cents.len() {
+            return Err(conversion_error(format!(
+                "{context}: {} peso targets do not match {} cent targets",
+                pesos.len(),
+                cents.len()
+            )));
+        }
+        if pesos.iter().any(|id| id.is_empty())
+            || cents.iter().any(|id| id.is_empty())
+            || decimals.iter().any(|id| id.is_empty())
+        {
+            return Err(conversion_error(format!(
+                "{context}: money target id is empty"
+            )));
+        }
+        let point_slot = row
+            .get("point_slot")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let mut cells: Vec<MoneyCells> = pesos
+            .into_iter()
+            .zip(cents)
+            .map(|(peso_html_id, cent_html_id)| MoneyCells {
+                peso_html_id,
+                cent_html_id: Some(cent_html_id),
+                decimal_html_id: None,
+                point_slot: false,
+                peso_catalog_id: text(row, "peso_catalog_id"),
+                cent_catalog_id: text(row, "cent_catalog_id"),
             })
-        })
-        .collect();
-    let data = WriterCellsData {
+            .collect();
+        cells.extend(decimals.into_iter().map(|peso_html_id| MoneyCells {
+            peso_html_id,
+            cent_html_id: None,
+            decimal_html_id: None,
+            point_slot,
+            peso_catalog_id: text(row, "peso_catalog_id"),
+            cent_catalog_id: None,
+        }));
+        if cells.is_empty() {
+            return Err(conversion_error(format!(
+                "{context}: money join has no target cells"
+            )));
+        }
+        money_joins.push(MoneyJoin {
+            writer_key,
+            cells,
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut peso_joins = Vec::new();
+    for (at, row) in rows("peso_joins").iter().enumerate() {
+        let context = format!("writer_cells.peso_joins[{at}]");
+        peso_joins.push(PesoJoin {
+            writer_key: required_text(row, "writer_key", &context)?,
+            html_ids: required_ids(row, "html_id", "html_ids", &context)?,
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut date_joins = Vec::new();
+    for (at, row) in rows("date_joins").iter().enumerate() {
+        let context = format!("writer_cells.date_joins[{at}]");
+        date_joins.push(DateJoin {
+            writer_key: required_text(row, "writer_key", &context)?,
+            mm_html_id: required_text(row, "mm_html_id", &context)?,
+            dd_html_id: text(row, "dd_html_id"),
+            yyyy_html_id: required_text(row, "yyyy_html_id", &context)?,
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut xbox_joins = Vec::new();
+    for (at, row) in rows("xbox_joins").iter().enumerate() {
+        let context = format!("writer_cells.xbox_joins[{at}]");
+        xbox_joins.push(XboxJoin {
+            writer_key: required_text(row, "writer_key", &context)?,
+            html_ids: required_ids(row, "html_id", "html_ids", &context)?,
+            catalog_id: text(row, "catalog_id"),
+            printed: text(row, "printed"),
+            reason: text(row, "reason"),
+        });
+    }
+
+    let mut not_joined_cells = Vec::new();
+    for (at, row) in rows("not_joined_cells").iter().enumerate() {
+        let context = format!("writer_cells.not_joined_cells[{at}]");
+        not_joined_cells.push(NotJoinedCell {
+            html_id: required_text(row, "html_id", &context)?,
+            reason: text(row, "reason").unwrap_or_default(),
+        });
+    }
+
+    let mut data = WriterCellsData {
         form_id: text(writers, "form_id").unwrap_or_default(),
         html_slug: text(writers, "html_slug").unwrap_or_default(),
         rule: text(writers, "rule").unwrap_or_default(),
         joins,
-        money_joins: rows("money_joins")
-            .iter()
-            .filter_map(|row| {
-                let pesos = string_list(row, "peso_html_id", "peso_html_ids");
-                let cents = string_list(row, "cent_html_id", "cent_html_ids");
-                let decimals = string_list(row, "decimal_html_id", "decimal_html_ids");
-                let point_slot = row
-                    .get("point_slot")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false);
-                let mut cells: Vec<MoneyCells> = pesos
-                    .into_iter()
-                    .zip(cents)
-                    .map(|(peso_html_id, cent_html_id)| MoneyCells {
-                        peso_html_id,
-                        cent_html_id: Some(cent_html_id),
-                        decimal_html_id: None,
-                        point_slot: false,
-                        peso_catalog_id: text(row, "peso_catalog_id"),
-                        cent_catalog_id: text(row, "cent_catalog_id"),
-                    })
-                    .collect();
-                cells.extend(decimals.into_iter().map(|peso_html_id| MoneyCells {
-                    peso_html_id,
-                    cent_html_id: None,
-                    decimal_html_id: None,
-                    point_slot,
-                    peso_catalog_id: text(row, "peso_catalog_id"),
-                    cent_catalog_id: None,
-                }));
-                (!cells.is_empty()).then(|| MoneyJoin {
-                    writer_key: text(row, "writer_key").unwrap_or_default(),
-                    cells,
-                    printed: text(row, "printed"),
-                    reason: text(row, "reason"),
-                })
-            })
-            .collect(),
-        peso_joins: rows("peso_joins")
-            .iter()
-            .filter_map(|row| {
-                Some(PesoJoin {
-                    writer_key: text(row, "writer_key")?,
-                    html_ids: string_list(row, "html_id", "html_ids"),
-                    printed: text(row, "printed"),
-                    reason: text(row, "reason"),
-                })
-            })
-            .collect(),
-        date_joins: rows("date_joins")
-            .iter()
-            .filter_map(|row| {
-                Some(DateJoin {
-                    writer_key: text(row, "writer_key")?,
-                    mm_html_id: text(row, "mm_html_id")?,
-                    dd_html_id: text(row, "dd_html_id"),
-                    yyyy_html_id: text(row, "yyyy_html_id")?,
-                    printed: text(row, "printed"),
-                    reason: text(row, "reason"),
-                })
-            })
-            .collect(),
-        xbox_joins: rows("xbox_joins")
-            .iter()
-            .filter_map(|row| {
-                Some(XboxJoin {
-                    writer_key: text(row, "writer_key")?,
-                    html_ids: string_list(row, "html_id", "html_ids"),
-                    catalog_id: text(row, "catalog_id"),
-                    printed: text(row, "printed"),
-                    reason: text(row, "reason"),
-                })
-            })
-            .collect(),
+        money_joins,
+        peso_joins,
+        date_joins,
+        xbox_joins,
         derived_joins: donor_estate_joins(slug),
         rewrites: donor_estate_rewrites(slug),
         not_joined: rows("not_joined")
@@ -1337,45 +1849,55 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
                 reason: text(row, "reason").unwrap_or_default(),
             })
             .collect(),
-        not_joined_cells: rows("not_joined_cells")
-            .iter()
-            .filter_map(|row| {
-                Some(NotJoinedCell {
-                    html_id: text(row, "html_id")?,
-                    reason: text(row, "reason").unwrap_or_default(),
-                })
-            })
-            .collect(),
+        not_joined_cells,
     };
+    remove_donor_estate_exclusions(&mut data);
     Ok(data)
 }
 
 // ------------------------------------------------------------------------------------------------ band templates
 
-fn json_string(row: &Value, name: &str) -> String {
+fn required_json_string(row: &Value, name: &str, context: &str) -> Result<String, SheetDataError> {
     row.get(name)
         .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string()
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .ok_or_else(|| conversion_error(format!("{context}: missing or empty {name}")))
 }
 
-fn json_f64(row: &Value, name: &str) -> f64 {
-    row.get(name).and_then(Value::as_f64).unwrap_or(0.0)
+fn required_json_u32(row: &Value, name: &str, context: &str) -> Result<u32, SheetDataError> {
+    row.get(name)
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok())
+        .ok_or_else(|| conversion_error(format!("{context}: missing or invalid {name}")))
 }
 
-fn json_u32(row: &Value, name: &str) -> u32 {
-    row.get(name).and_then(Value::as_u64).unwrap_or(0) as u32
+fn required_json_f64(row: &Value, name: &str, context: &str) -> Result<f64, SheetDataError> {
+    row.get(name)
+        .and_then(Value::as_f64)
+        .ok_or_else(|| conversion_error(format!("{context}: missing or invalid {name}")))
 }
 
-fn band_rect(row: &Value) -> BandRectData {
-    BandRectData {
-        id: row.get("id").and_then(Value::as_str).map(str::to_string),
-        x: json_f64(row, "x"),
-        y: json_f64(row, "y"),
-        w: json_f64(row, "w"),
-        h: json_f64(row, "h"),
-        fill: json_string(row, "fill"),
-    }
+fn required_json_array<'a>(
+    row: &'a Value,
+    name: &str,
+    context: &str,
+) -> Result<&'a [Value], SheetDataError> {
+    row.get(name)
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .ok_or_else(|| conversion_error(format!("{context}: missing or invalid {name} array")))
+}
+
+fn band_rect(row: &Value, context: &str) -> Result<BandRectData, SheetDataError> {
+    Ok(BandRectData {
+        id: Some(required_json_string(row, "id", context)?),
+        x: required_json_f64(row, "x", context)?,
+        y: required_json_f64(row, "y", context)?,
+        w: required_json_f64(row, "w", context)?,
+        h: required_json_f64(row, "h", context)?,
+        fill: required_json_string(row, "fill", context)?,
+    })
 }
 
 fn template_cell_data(cell: &ScannedCell, css: &sheetdoc::SheetCss) -> CellData {
@@ -1477,144 +1999,195 @@ fn scan_templates(html: &str, css: &sheetdoc::SheetCss) -> BTreeMap<String, RowT
     out
 }
 
-fn scan_bands(html: &str, css: &sheetdoc::SheetCss) -> Vec<(u32, BandTemplateData)> {
+fn scan_bands(
+    html: &str,
+    css: &sheetdoc::SheetCss,
+) -> Result<Vec<(u32, BandTemplateData)>, SheetDataError> {
     let Some(id_pos) = html.find("id=\"formgen-bands\"") else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let Some(gt_rel) = html[id_pos..].find('>') else {
-        return Vec::new();
+        return Err(conversion_error("formgen-bands script tag is unterminated"));
     };
     let content_start = id_pos + gt_rel + 1;
     let Some(end_rel) = html[content_start..].find("</script>") else {
-        return Vec::new();
+        return Err(conversion_error("formgen-bands script tag has no close"));
     };
     let json_str = html[content_start..content_start + end_rel].trim();
-    let Ok(Value::Array(rows)) = serde_json::from_str::<Value>(json_str) else {
-        return Vec::new();
+    let rows = match serde_json::from_str::<Value>(json_str) {
+        Ok(Value::Array(rows)) => rows,
+        Ok(_) => return Err(conversion_error("formgen-bands JSON is not an array")),
+        Err(error) => return Err(conversion_error(format!("formgen-bands JSON: {error}"))),
     };
     let templates = scan_templates(html, css);
     rows.iter()
-        .map(|band| {
-            let id = json_string(band, "id");
-            let page = json_u32(band, "page");
+        .enumerate()
+        .map(|(band_at, band)| {
+            let context = format!("formgen-bands[{band_at}]");
+            let id = required_json_string(band, "id", &context)?;
+            let page = required_json_u32(band, "page", &context)?;
+            if page == 0 {
+                return Err(conversion_error(format!("{context}: page must be 1-based")));
+            }
+            let capacity = required_json_u32(band, "capacity", &context)?;
+            let rendered_rows = required_json_u32(band, "rendered_rows", &context)?;
             let data = BandTemplateData {
                 id: id.clone(),
                 kind: BandKind::RepeatingRows,
-                capacity: json_u32(band, "capacity"),
-                rendered_rows: json_u32(band, "rendered_rows"),
-                row_pitch: json_f64(band, "row_pitch_pt"),
-                row_y: band
-                    .get("row_y")
-                    .and_then(Value::as_array)
-                    .map(|rows| rows.iter().filter_map(Value::as_f64).collect())
-                    .unwrap_or_default(),
-                template_row: json_u32(band, "template_row"),
-                template_boundary: json_u32(band, "template_boundary"),
+                capacity,
+                rendered_rows,
+                row_pitch: required_json_f64(band, "row_pitch_pt", &context)?,
+                row_y: {
+                    let values = band.get("row_y").and_then(Value::as_array).ok_or_else(|| {
+                        conversion_error(format!("{context}: missing row_y array"))
+                    })?;
+                    values
+                        .iter()
+                        .map(|value| {
+                            value.as_f64().ok_or_else(|| {
+                                conversion_error(format!("{context}: non-numeric row_y entry"))
+                            })
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                },
+                template_row: required_json_u32(band, "template_row", &context)?,
+                template_boundary: required_json_u32(band, "template_boundary", &context)?,
                 ordinal_column: band
                     .get("ordinal_column")
                     .and_then(Value::as_array)
                     .and_then(|v| Some([v.first()?.as_f64()?, v.get(1)?.as_f64()?])),
-                boundaries: band
-                    .get("boundaries")
-                    .and_then(Value::as_array)
-                    .map(|groups| {
-                        groups
-                            .iter()
-                            .map(|group| {
-                                group
-                                    .as_array()
-                                    .map(|rects| rects.iter().map(band_rect).collect())
-                                    .unwrap_or_default()
+                boundaries: {
+                    let groups = required_json_array(band, "boundaries", &context)?;
+                    groups
+                        .iter()
+                        .enumerate()
+                        .map(|(group_at, group)| {
+                            let group_context = format!("{context}.boundaries[{group_at}]");
+                            group
+                                .as_array()
+                                .map(Vec::as_slice)
+                                .ok_or_else(|| {
+                                    conversion_error(format!(
+                                        "{group_context}: missing or invalid boundary array"
+                                    ))
+                                })?
+                                .iter()
+                                .enumerate()
+                                .map(|(rect_at, rect)| {
+                                    band_rect(rect, &format!("{group_context}[{rect_at}]"))
+                                })
+                                .collect::<Result<Vec<_>, _>>()
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                },
+                spanning: {
+                    let spans = required_json_array(band, "spanning", &context)?;
+                    spans
+                        .iter()
+                        .enumerate()
+                        .map(|(span_at, span)| {
+                            let span_context = format!("{context}.spanning[{span_at}]");
+                            Ok::<BandSpanningData, SheetDataError>(BandSpanningData {
+                                rect: band_rect(
+                                    span.get("rect").ok_or_else(|| {
+                                        conversion_error(format!("{span_context}: missing rect"))
+                                    })?,
+                                    &format!("{span_context}.rect"),
+                                )?,
+                                d_top: required_json_f64(span, "d_top", &span_context)?,
+                                d_bottom: required_json_f64(span, "d_bottom", &span_context)?,
                             })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                spanning: band
-                    .get("spanning")
-                    .and_then(Value::as_array)
-                    .map(|rows| {
-                        rows.iter()
-                            .map(|span| BandSpanningData {
-                                rect: span.get("rect").map(band_rect).unwrap_or(BandRectData {
-                                    id: None,
-                                    x: 0.0,
-                                    y: 0.0,
-                                    w: 0.0,
-                                    h: 0.0,
-                                    fill: String::new(),
-                                }),
-                                d_top: json_f64(span, "d_top"),
-                                d_bottom: json_f64(span, "d_bottom"),
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                rows: band
-                    .get("rows")
-                    .and_then(Value::as_array)
-                    .map(|rows| {
-                        rows.iter()
-                            .map(|row| BandRowData {
-                                index: json_u32(row, "index"),
-                                y: json_f64(row, "y"),
-                                rules: row
-                                    .get("rules")
-                                    .and_then(Value::as_array)
-                                    .map(|rects| rects.iter().map(band_rect).collect())
-                                    .unwrap_or_default(),
-                                cells: row
-                                    .get("cells")
-                                    .and_then(Value::as_array)
-                                    .map(|cells| {
-                                        cells
-                                            .iter()
-                                            .map(|cell| BandCellRefData {
-                                                id: json_string(cell, "id"),
-                                                row: json_u32(cell, "row"),
-                                                col: json_u32(cell, "col"),
-                                                x: json_f64(cell, "x"),
-                                                y: json_f64(cell, "y"),
-                                                w: json_f64(cell, "w"),
-                                                h: json_f64(cell, "h"),
-                                            })
-                                            .collect()
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                },
+                rows: {
+                    let rows = band.get("rows").and_then(Value::as_array).ok_or_else(|| {
+                        conversion_error(format!("{context}: missing rows array"))
+                    })?;
+                    rows.iter()
+                        .enumerate()
+                        .map(|(row_at, row)| {
+                            let row_context = format!("{context}.rows[{row_at}]");
+                            Ok::<BandRowData, SheetDataError>(BandRowData {
+                                index: required_json_u32(row, "index", &row_context)?,
+                                y: required_json_f64(row, "y", &row_context)?,
+                                rules: required_json_array(row, "rules", &row_context)?
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(rect_at, rect)| {
+                                        band_rect(rect, &format!("{row_context}.rules[{rect_at}]"))
                                     })
-                                    .unwrap_or_default(),
-                                texts: row
-                                    .get("texts")
-                                    .and_then(Value::as_array)
-                                    .map(|texts| {
-                                        texts
-                                            .iter()
-                                            .map(|text| BandTextData {
-                                                id: json_string(text, "id"),
-                                                row: json_u32(text, "row"),
-                                                role: match json_string(text, "role").as_str() {
-                                                    "enumerated" => Some(BandTextRole::Enumerated),
-                                                    _ => None,
-                                                },
-                                                text: json_string(text, "text"),
-                                                x: json_f64(text, "x"),
-                                                baseline_y: json_f64(text, "baseline_y"),
-                                                style: json_string(text, "style"),
-                                                baseline_offset_pt: json_f64(
-                                                    text,
-                                                    "baseline_offset_pt",
-                                                ),
-                                                scale_x: text
-                                                    .get("scale_x")
-                                                    .and_then(Value::as_f64),
-                                            })
-                                            .collect()
+                                    .collect::<Result<Vec<_>, _>>()?,
+                                cells: required_json_array(row, "cells", &row_context)?
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(cell_at, cell)| {
+                                        let cell_context =
+                                            format!("{row_context}.cells[{cell_at}]");
+                                        Ok::<BandCellRefData, SheetDataError>(BandCellRefData {
+                                            id: required_json_string(cell, "id", &cell_context)?,
+                                            row: required_json_u32(cell, "row", &cell_context)?,
+                                            col: required_json_u32(cell, "col", &cell_context)?,
+                                            x: required_json_f64(cell, "x", &cell_context)?,
+                                            y: required_json_f64(cell, "y", &cell_context)?,
+                                            w: required_json_f64(cell, "w", &cell_context)?,
+                                            h: required_json_f64(cell, "h", &cell_context)?,
+                                        })
                                     })
-                                    .unwrap_or_default(),
+                                    .collect::<Result<Vec<_>, _>>()?,
+                                texts: required_json_array(row, "texts", &row_context)?
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(text_at, text)| {
+                                        let text_context =
+                                            format!("{row_context}.texts[{text_at}]");
+                                        let role = match text.get("role") {
+                                            None | Some(Value::Null) => None,
+                                            Some(Value::String(role)) if role == "enumerated" => {
+                                                Some(BandTextRole::Enumerated)
+                                            }
+                                            Some(_) => {
+                                                return Err(conversion_error(format!(
+                                                    "{text_context}: invalid role"
+                                                )));
+                                            }
+                                        };
+                                        Ok::<BandTextData, SheetDataError>(BandTextData {
+                                            id: required_json_string(text, "id", &text_context)?,
+                                            row: required_json_u32(text, "row", &text_context)?,
+                                            role,
+                                            text: required_json_string(
+                                                text,
+                                                "text",
+                                                &text_context,
+                                            )?,
+                                            x: required_json_f64(text, "x", &text_context)?,
+                                            baseline_y: required_json_f64(
+                                                text,
+                                                "baseline_y",
+                                                &text_context,
+                                            )?,
+                                            style: required_json_string(
+                                                text,
+                                                "style",
+                                                &text_context,
+                                            )?,
+                                            baseline_offset_pt: required_json_f64(
+                                                text,
+                                                "baseline_offset_pt",
+                                                &text_context,
+                                            )?,
+                                            scale_x: text.get("scale_x").and_then(Value::as_f64),
+                                        })
+                                    })
+                                    .collect::<Result<Vec<_>, _>>()?,
                             })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                        })
+                        .collect::<Result<Vec<_>, _>>()?
+                },
                 template: templates.get(&id).cloned(),
             };
-            (page, data)
+            Ok((page, data))
         })
         .collect()
 }
@@ -1629,6 +2202,63 @@ fn derived_join(html_id: &str, writer_key: String, op: DerivedJoinOp) -> Derived
         printed: None,
         reason: None,
     }
+}
+
+/// Apply the same exclusion removal as the print engine's donor/estate merge.
+/// A derived join that would collide with an existing key or target is not
+/// active and does not remove the frozen audit entry.
+fn remove_donor_estate_exclusions(data: &mut WriterCellsData) {
+    let mut keys = BTreeSet::new();
+    let mut targets = BTreeSet::new();
+    for join in &data.joins {
+        keys.insert(join.writer_key.as_str());
+        targets.extend(join.html_ids.iter().map(String::as_str));
+    }
+    for join in &data.money_joins {
+        keys.insert(join.writer_key.as_str());
+        for cells in &join.cells {
+            targets.insert(cells.peso_html_id.as_str());
+            if let Some(id) = &cells.cent_html_id {
+                targets.insert(id.as_str());
+            }
+            if let Some(id) = &cells.decimal_html_id {
+                targets.insert(id.as_str());
+            }
+        }
+    }
+    for join in &data.peso_joins {
+        keys.insert(join.writer_key.as_str());
+        targets.extend(join.html_ids.iter().map(String::as_str));
+    }
+    for join in &data.date_joins {
+        keys.insert(join.writer_key.as_str());
+        targets.insert(join.mm_html_id.as_str());
+        if let Some(id) = &join.dd_html_id {
+            targets.insert(id.as_str());
+        }
+        targets.insert(join.yyyy_html_id.as_str());
+    }
+    for join in &data.xbox_joins {
+        keys.insert(join.writer_key.as_str());
+        targets.extend(join.html_ids.iter().map(String::as_str));
+    }
+
+    let mut removed_keys = BTreeSet::new();
+    let mut removed_cells = BTreeSet::new();
+    for join in &data.derived_joins {
+        if targets.contains(join.html_id.as_str()) || keys.contains(join.writer_key.as_str()) {
+            continue;
+        }
+        removed_keys.insert(join.writer_key.clone());
+        removed_keys.extend(join.op.sources().into_iter().map(str::to_string));
+        removed_cells.insert(join.html_id.clone());
+    }
+    for row in &mut data.not_joined {
+        row.writer_keys.retain(|key| !removed_keys.contains(key));
+    }
+    data.not_joined.retain(|row| !row.writer_keys.is_empty());
+    data.not_joined_cells
+        .retain(|row| !removed_cells.contains(&row.html_id));
 }
 
 fn donor_estate_joins(slug: &str) -> Vec<DerivedJoinData> {

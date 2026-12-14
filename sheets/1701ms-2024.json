@@ -33518,7 +33518,7 @@
             },
             {
               "id": "p1c8",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtAmendedYesNo2",
               "field_name": "p1c8",
               "field_kind": "text",
               "x": 315.23,
@@ -33569,7 +33569,7 @@
             },
             {
               "id": "p1c9",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtAmendedNoNo2",
               "field_name": "p1c9",
               "field_kind": "text",
               "x": 359.61,
@@ -33634,7 +33634,7 @@
             },
             {
               "id": "p1c10",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtReturnPeriodYesNo3",
               "field_name": "p1c10",
               "field_kind": "text",
               "x": 507.61,
@@ -33685,7 +33685,7 @@
             },
             {
               "id": "p1c11",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtReturnPeriodNoNo3",
               "field_name": "p1c11",
               "field_kind": "text",
               "x": 554.95,
@@ -33843,7 +33843,7 @@
             },
             {
               "id": "p1c15",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtIfMarriedJointlyNo5",
               "field_name": "p1c15",
               "field_kind": "text",
               "x": 269.79,
@@ -33894,7 +33894,7 @@
             },
             {
               "id": "p1c16",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtIfMarriedSeparatelyNo5",
               "field_name": "p1c16",
               "field_kind": "text",
               "x": 328.38,
@@ -33945,7 +33945,7 @@
             },
             {
               "id": "p1c17",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtIfMarriedNotApplicableNo5",
               "field_name": "p1c17",
               "field_kind": "text",
               "x": 403.18,
@@ -34576,7 +34576,7 @@
             },
             {
               "id": "p1c41",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo11b1",
               "field_name": "p1c41",
               "field_kind": "text",
               "x": 507.61,
@@ -34697,7 +34697,7 @@
             },
             {
               "id": "p1c42",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo11a1",
               "field_name": "p1c42",
               "field_kind": "text",
               "x": 402.08,
@@ -34762,7 +34762,7 @@
             },
             {
               "id": "p1c43",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo11a",
               "field_name": "p1c43",
               "field_kind": "text",
               "x": 209.34,
@@ -34799,7 +34799,7 @@
             },
             {
               "id": "p1c44",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo11b",
               "field_name": "p1c44",
               "field_kind": "text",
               "x": 325.5,
@@ -34920,7 +34920,7 @@
             },
             {
               "id": "p1c45",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo11c1",
               "field_name": "p1c45",
               "field_kind": "text",
               "x": 402.08,
@@ -34971,7 +34971,7 @@
             },
             {
               "id": "p1c46",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo11d1",
               "field_name": "p1c46",
               "field_kind": "text",
               "x": 507.61,
@@ -35036,7 +35036,7 @@
             },
             {
               "id": "p1c47",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo11c",
               "field_name": "p1c47",
               "field_kind": "text",
               "x": 209.34,
@@ -35194,7 +35194,7 @@
             },
             {
               "id": "p1c52",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo12b",
               "field_name": "p1c52",
               "field_kind": "text",
               "x": 208.35,
@@ -35245,7 +35245,7 @@
             },
             {
               "id": "p1c53",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo12c",
               "field_name": "p1c53",
               "field_kind": "text",
               "x": 313.85,
@@ -35310,7 +35310,7 @@
             },
             {
               "id": "p1c54",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo12b1",
               "field_name": "p1c54",
               "field_kind": "text",
               "x": 402.08,
@@ -35361,7 +35361,7 @@
             },
             {
               "id": "p1c55",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo12c1",
               "field_name": "p1c55",
               "field_kind": "text",
               "x": 507.61,
@@ -35454,7 +35454,7 @@
             },
             {
               "id": "p1c56",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo12d",
               "field_name": "p1c56",
               "field_kind": "text",
               "x": 208.65,
@@ -35505,7 +35505,7 @@
             },
             {
               "id": "p1c57",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo12e",
               "field_name": "p1c57",
               "field_kind": "text",
               "x": 313.55,
@@ -35570,7 +35570,7 @@
             },
             {
               "id": "p1c58",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo12d1",
               "field_name": "p1c58",
               "field_kind": "text",
               "x": 402.08,
@@ -35621,7 +35621,7 @@
             },
             {
               "id": "p1c59",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo12e1",
               "field_name": "p1c59",
               "field_kind": "text",
               "x": 507.61,
@@ -36294,7 +36294,7 @@
             },
             {
               "id": "p1c79",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo17a",
               "field_name": "p1c79",
               "field_kind": "text",
               "x": 209.34,
@@ -36359,7 +36359,7 @@
             },
             {
               "id": "p1c80",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtSpouseNo17a",
               "field_name": "p1c80",
               "field_kind": "text",
               "x": 402.08,
@@ -36452,7 +36452,7 @@
             },
             {
               "id": "p1c81",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtTaxpayerNo17b",
               "field_name": "p1c81",
               "field_kind": "text",
               "x": 209.34,
@@ -36517,7 +36517,7 @@
             },
             {
               "id": "p1c82",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtSpouseNo17b",
               "field_name": "p1c82",
               "field_kind": "text",
               "x": 402.08,
@@ -45270,7 +45270,7 @@
             },
             {
               "id": "p1c144",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtToBeRefunded",
               "field_name": "p1c144",
               "field_kind": "text",
               "x": 41.95,
@@ -45321,7 +45321,7 @@
             },
             {
               "id": "p1c145",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtToBeIssued",
               "field_name": "p1c145",
               "field_kind": "text",
               "x": 211.0,
@@ -45372,7 +45372,7 @@
             },
             {
               "id": "p1c146",
-              "writer_key": "",
+              "writer_key": "frm1701MS:txtToBeCarried",
               "field_name": "p1c146",
               "field_kind": "text",
               "x": 385.5,
@@ -46389,7 +46389,7 @@
             },
             {
               "id": "p1c153",
-              "writer_key": "",
+              "writer_key": "frm1701MS:perjuryClause",
               "field_name": "p1c153",
               "field_kind": "text",
               "x": 17.95,
@@ -70447,7 +70447,8 @@
               "word_spacing": 0.0,
               "line_height": 4.0,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t83",
@@ -70480,7 +70481,8 @@
               "word_spacing": 0.0,
               "line_height": 4.0,
               "wrap": false,
-              "clip": false
+              "clip": false,
+              "font_fallback": true
             },
             {
               "id": "p2t84",
@@ -97266,7 +97268,359 @@
               ]
             }
           ],
-          "bands": []
+          "bands": [],
+          "rule6_layout": {
+            "page": 2,
+            "bands": [
+              {
+                "id": "p2b0",
+                "kind": "page_header",
+                "y0": 0.0,
+                "y1": 101.8,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b1",
+                "kind": "section_title",
+                "y0": 101.8,
+                "y1": 115.21,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b2",
+                "kind": "plain_block",
+                "y0": 115.21,
+                "y1": 125.53,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b3",
+                "kind": "plain_block",
+                "y0": 125.53,
+                "y1": 136.22,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b4",
+                "kind": "plain_block",
+                "y0": 136.22,
+                "y1": 180.62,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b5",
+                "kind": "plain_block",
+                "y0": 180.62,
+                "y1": 199.22,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b6",
+                "kind": "plain_block",
+                "y0": 199.22,
+                "y1": 211.22,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b7",
+                "kind": "plain_block",
+                "y0": 211.22,
+                "y1": 221.53,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b8",
+                "kind": "plain_block",
+                "y0": 221.53,
+                "y1": 238.42,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b9",
+                "kind": "plain_block",
+                "y0": 238.42,
+                "y1": 253.22,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b10",
+                "kind": "plain_block",
+                "y0": 253.22,
+                "y1": 268.03,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b11",
+                "kind": "plain_block",
+                "y0": 268.03,
+                "y1": 282.83,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b12",
+                "kind": "plain_block",
+                "y0": 282.83,
+                "y1": 297.62,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b13",
+                "kind": "plain_block",
+                "y0": 297.62,
+                "y1": 308.42,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b14",
+                "kind": "plain_block",
+                "y0": 308.42,
+                "y1": 323.22,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b15",
+                "kind": "plain_block",
+                "y0": 323.22,
+                "y1": 338.03,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b16",
+                "kind": "plain_block",
+                "y0": 338.03,
+                "y1": 352.83,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b17",
+                "kind": "plain_block",
+                "y0": 352.83,
+                "y1": 367.62,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b18",
+                "kind": "plain_block",
+                "y0": 367.62,
+                "y1": 377.33,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b19",
+                "kind": "plain_block",
+                "y0": 377.33,
+                "y1": 392.15,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b20",
+                "kind": "plain_block",
+                "y0": 392.15,
+                "y1": 406.95,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b21",
+                "kind": "plain_block",
+                "y0": 406.95,
+                "y1": 421.75,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b22",
+                "kind": "plain_block",
+                "y0": 421.75,
+                "y1": 436.55,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b23",
+                "kind": "plain_block",
+                "y0": 436.55,
+                "y1": 451.35,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b24",
+                "kind": "plain_block",
+                "y0": 451.35,
+                "y1": 465.25,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b25",
+                "kind": "plain_block",
+                "y0": 465.25,
+                "y1": 484.65,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b26",
+                "kind": "plain_block",
+                "y0": 484.65,
+                "y1": 503.95,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b27",
+                "kind": "plain_block",
+                "y0": 503.95,
+                "y1": 522.65,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b28",
+                "kind": "plain_block",
+                "y0": 522.65,
+                "y1": 551.25,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b29",
+                "kind": "plain_block",
+                "y0": 551.25,
+                "y1": 566.05,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b30",
+                "kind": "plain_block",
+                "y0": 566.05,
+                "y1": 580.85,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b31",
+                "kind": "plain_block",
+                "y0": 580.85,
+                "y1": 599.75,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b32",
+                "kind": "plain_block",
+                "y0": 599.75,
+                "y1": 614.55,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b33",
+                "kind": "plain_block",
+                "y0": 614.55,
+                "y1": 629.35,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b34",
+                "kind": "plain_block",
+                "y0": 629.35,
+                "y1": 651.48,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b35",
+                "kind": "section_title",
+                "y0": 651.48,
+                "y1": 663.28,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b36",
+                "kind": "plain_block",
+                "y0": 663.28,
+                "y1": 677.87,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b37",
+                "kind": "plain_block",
+                "y0": 677.87,
+                "y1": 691.58,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b38",
+                "kind": "plain_block",
+                "y0": 691.58,
+                "y1": 705.17,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b39",
+                "kind": "plain_block",
+                "y0": 705.17,
+                "y1": 718.87,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b40",
+                "kind": "plain_block",
+                "y0": 718.87,
+                "y1": 732.48,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b41",
+                "kind": "plain_block",
+                "y0": 732.48,
+                "y1": 759.78,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b42",
+                "kind": "plain_block",
+                "y0": 759.78,
+                "y1": 787.08,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b43",
+                "kind": "plain_block",
+                "y0": 787.08,
+                "y1": 804.58,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b44",
+                "kind": "section_title",
+                "y0": 804.58,
+                "y1": 816.48,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b45",
+                "kind": "plain_block",
+                "y0": 816.48,
+                "y1": 838.43,
+                "min_height_pt": null
+              },
+              {
+                "id": "p2b46",
+                "kind": "trailing_space",
+                "y0": 838.43,
+                "y1": 936.0,
+                "min_height_pt": null
+              }
+            ],
+            "rule6_fields": [
+              {
+                "writer_key": "derived:foreign_tax_credits_description",
+                "cell_id": "p2c177",
+                "band_id": "p2b41",
+                "insert_after_y": 757.84,
+                "x0": 14.1,
+                "x1": 599.8
+              },
+              {
+                "writer_key": "derived:other_credits_description",
+                "cell_id": "p2c179",
+                "band_id": "p2b42",
+                "insert_after_y": 785.13,
+                "x0": 14.1,
+                "x1": 599.8
+              }
+            ]
+          }
         }
       ]
     }
