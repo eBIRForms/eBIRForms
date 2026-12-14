@@ -7,6 +7,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use serde_json::Value;
 
@@ -1182,7 +1183,7 @@ fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct ScannedInput {
     id: String,
     name: String,
@@ -1191,6 +1192,20 @@ struct ScannedInput {
     classes: Vec<String>,
     style: BTreeMap<String, String>,
     slot_index: Option<usize>,
+}
+
+impl fmt::Debug for ScannedInput {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ScannedInput")
+            .field("id", &RedactedText(&self.id))
+            .field("name", &RedactedText(&self.name))
+            .field("maxlength", &self.maxlength)
+            .field("inset", &self.inset)
+            .field("classes", &self.classes.len())
+            .field("style", &self.style.len())
+            .field("slot_index", &self.slot_index)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1202,7 +1217,7 @@ struct ScannedSlot {
     h: f64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct ScannedCell {
     page: usize,
     id: String,
@@ -1216,6 +1231,31 @@ struct ScannedCell {
     comb_pitch: Option<f64>,
     slots: Vec<ScannedSlot>,
     inputs: Vec<ScannedInput>,
+}
+
+impl fmt::Debug for ScannedCell {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ScannedCell")
+            .field("page", &self.page)
+            .field("id", &RedactedText(&self.id))
+            .field("field_name", &RedactedText(&self.field_name))
+            .field(
+                "field_kind",
+                &self
+                    .field_kind
+                    .as_deref()
+                    .map(|kind| format!("<redacted len={}>", kind.chars().count())),
+            )
+            .field("x", &self.x)
+            .field("y", &self.y)
+            .field("w", &self.w)
+            .field("h", &self.h)
+            .field("comb_slots", &self.comb_slots)
+            .field("comb_pitch", &self.comb_pitch)
+            .field("slots", &self.slots)
+            .field("inputs", &self.inputs)
+            .finish()
+    }
 }
 
 #[derive(Debug)]
