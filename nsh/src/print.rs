@@ -53,10 +53,6 @@ use sha2::Digest;
 /// The sentence of a device that cannot open a second window.
 pub const UNAVAILABLE: &str = "Print preview is not available on this device.";
 
-/// The retired fixed name of the sheet inside a preview's folder; tests still use it for generic files.
-#[cfg(test)]
-const SHEET: &str = "sheet.html";
-
 #[cfg(target_os = "ios")]
 static NATIVE_SHOWN: LazyLock<Mutex<HashSet<String>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
@@ -1063,18 +1059,12 @@ fn capture_size() -> (f64, f64) {
 
 /// Pins every sheet to A4 with no screen gaps, so that sheet i starts at i times the paper height and each
 /// capture is exactly one page.
-#[cfg_attr(
-    not(any(test, target_os = "macos", target_os = "ios")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 const CAPTURE_CSS: &str = "<style id=\"pdf-capture\">html,body{width:595.28pt !important;margin:0 !important;padding:0 !important;background:#fff !important}\
 .sheet{margin:0 !important;box-shadow:none !important;height:841.89pt !important}.sheet::after{content:none !important}</style>";
 
 /// The document with the capture style last in its head.
-#[cfg_attr(
-    not(any(test, target_os = "macos", target_os = "ios")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(target_os = "macos", target_os = "ios")), allow(dead_code))]
 fn for_capture(html: &str) -> String {
     match html.rfind("</head>") {
         Some(at) => format!("{}{CAPTURE_CSS}{}", &html[..at], &html[at..]),
@@ -4659,6 +4649,8 @@ fn logged<T>(what: &str, result: Result<T, String>) -> Result<T, String> {
 
 fn forget(key: &str) {
     STATE.with(|state| state.borrow_mut().close(key));
+    #[cfg(any(windows, target_os = "linux"))]
+    crate::sheets::forget(key);
 }
 
 /// The app quits: every preview of this engine thread is forgotten and its folder (`ebirforms-print-<pid>`) deleted. The door's
@@ -4666,6 +4658,8 @@ fn forget(key: &str) {
 pub(crate) fn remove_all() {
     #[cfg(target_os = "android")]
     crate::print_android::invalidate();
+    #[cfg(any(windows, target_os = "linux"))]
+    crate::sheets::forget_all();
     let _ = STATE.try_with(|state| state.borrow_mut().close_all());
 }
 
