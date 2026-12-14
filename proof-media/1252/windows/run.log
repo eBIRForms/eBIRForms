@@ -1,0 +1,18 @@
+2026-12-14T08:39:56.703Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --tin-mail on	started	0ms
+2026-12-14T08:42:06.270Z	mock-account	127.0.0.1:3008	listening	129564ms
+2026-12-14T08:42:06.271Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-083955-7aa74236\bir_data.db	started	0ms
+2026-12-14T08:53:11.945Z	wait	window plane	ready	665666ms
+2026-12-14T08:53:11.947Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-083955-7aa74236\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T08:53:23.992Z	recipe	sign-in-mock-fresh	pass	11533ms
+2026-12-14T08:53:24.058Z	app.info	info	answered	66ms
+2026-12-14T08:53:26.070Z	recipe	setup-start	pass	1757ms
+2026-12-14T08:53:27.477Z	resolve	$tin_field	new-tp-tin	61ms
+2026-12-14T08:53:35.058Z	recipe	sign-up	pass	8832ms
+2026-12-14T08:53:40.251Z	recipe	tax-year	pass	5192ms
+2026-12-14T08:53:40.317Z	recipe	profile-facts	pass	65ms
+2026-12-14T08:53:56.105Z	recipe	fill-valid-2551q	pass	15787ms
+2026-12-14T08:53:56.486Z	recipe	feed-stage-sync	pass	381ms
+2026-12-14T08:54:00.314Z	recipe	feed-match-raw-proof	pass	3827ms
+2026-12-14T08:54:00.396Z	stop	app	stopped	81ms
+2026-12-14T08:54:00.500Z	stop	mock-account	stopped	103ms
+2026-12-14T08:54:00.508Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-083955-7aa74236	not removed: [WinError 145] The directory is not empty: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261214-083955-7aa74236\\previews\\print\\account-confirmation-018c2f7e-1000-7000-8000-000000000001-3b71f2483b9b45969e4951aa7a854e1a'	0ms
