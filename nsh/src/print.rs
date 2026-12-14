@@ -1467,6 +1467,136 @@ fn text_data_of_html(field: crate::sheetdoc::Text) -> bir_sheet::TextData {
     }
 }
 
+/// The bounding box of a simple SVG path's coordinate pairs. This intentionally mirrors
+/// the frozen HTML oracle's separator stripping: those dot paths carry absolute coordinates
+/// and no transform, so a conservative pair scan is enough and malformed paths are kept.
+fn svg_path_bbox(d: &str) -> Option<(f64, f64, f64, f64)> {
+    let mut nums = Vec::new();
+    let mut cur = String::new();
+    for ch in d.chars() {
+        if ch.is_ascii_digit() || ch == '.' || (ch == '-' && cur.is_empty()) {
+            cur.push(ch);
+        } else {
+            if !cur.is_empty() {
+                if let Ok(v) = cur.parse::<f64>() {
+                    nums.push(v);
+                }
+                cur.clear();
+            }
+            if ch == '-' {
+                cur.push(ch);
+            }
+        }
+    }
+    if !cur.is_empty() {
+        if let Ok(v) = cur.parse::<f64>() {
+            nums.push(v);
+        }
+    }
+    if nums.len() < 4 {
+        return None;
+    }
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for pair in nums.as_chunks::<2>().0 {
+        min_x = min_x.min(pair[0]);
+        max_x = max_x.max(pair[0]);
+        min_y = min_y.min(pair[1]);
+        max_y = max_y.max(pair[1]);
+    }
+    Some((min_x, max_x, min_y, max_y))
+}
+
+/// Removes the separator art inside generated overflow rectangles, mirroring the frozen
+/// HTML oracle. Narrow vertical rules owned by the rectangle are removed; rules spanning
+/// neighbouring rows are split at the rectangle's vertical edges. Wide horizontal grid and
+/// outer-border rules stay intact. Small dot paths and preprinted dot captions in the same
+/// interior are separator art too.
+fn strip_overflow_rect_rules(filled_page: &mut bir_sheet::FilledPage, boxes: &[[f64; 4]]) {
+    if boxes.is_empty() {
+        return;
+    }
+    let mut rules = Vec::with_capacity(filled_page.rules.len());
+    for rule in std::mem::take(&mut filled_page.rules) {
+        match rule {
+            bir_sheet::RuleData::Rect(rect) => {
+                let mut segments = vec![(rect.y, rect.y + rect.h)];
+                let mut modified = false;
+                for &[bl, bt, br, bb] in boxes {
+                    let box_w = br - bl;
+                    if rect.x > bl + 1.2
+                        && rect.x + rect.w < br - 1.2
+                        && rect.w < box_w * 0.5
+                    {
+                        let mut next = Vec::new();
+                        for (sy0, sy1) in segments {
+                            if sy1 <= bt - 1.5 || sy0 >= bb + 2.5 {
+                                next.push((sy0, sy1));
+                            } else if sy0 >= bt - 1.5 && sy1 <= bb + 2.5 {
+                                modified = true;
+                            } else {
+                                modified = true;
+                                if sy0 < bt {
+                                    next.push((sy0, bt));
+                                }
+                                if sy1 > bb {
+                                    next.push((bb, sy1));
+                                }
+                            }
+                        }
+                        segments = next;
+                    }
+                }
+                if modified {
+                    for (sy0, sy1) in segments {
+                        let h = sy1 - sy0;
+                        if h >= 0.2 {
+                            let mut segment = rect.clone();
+                            segment.y = sy0;
+                            segment.h = h;
+                            rules.push(bir_sheet::RuleData::Rect(segment));
+                        }
+                    }
+                } else {
+                    rules.push(bir_sheet::RuleData::Rect(rect));
+                }
+            }
+            bir_sheet::RuleData::Path(path) => {
+                let dot = svg_path_bbox(&path.d).is_some_and(|(x0, x1, y0, y1)| {
+                    if x1 - x0 > 5.0 || y1 - y0 > 5.0 {
+                        return false;
+                    }
+                    let cx = (x0 + x1) * 0.5;
+                    let cy = (y0 + y1) * 0.5;
+                    boxes.iter().any(|&[bl, bt, br, bb]| {
+                        cx > bl + 1.2 && cx < br - 1.2 && cy >= bt - 1.0 && cy <= bb + 2.0
+                    })
+                });
+                if !dot {
+                    rules.push(bir_sheet::RuleData::Path(path));
+                }
+            }
+            other => rules.push(other),
+        }
+    }
+    filled_page.rules = rules;
+    filled_page.captions.retain(|caption| {
+        let dot = matches!(
+            caption.text.trim(),
+            "." | "\u{25cf}" | "\u{2022}" | "\u{00b7}"
+        );
+        !(dot
+            && boxes.iter().any(|&[bl, bt, br, bb]| {
+                caption.x > bl + 1.0
+                    && caption.x < br - 1.0
+                    && caption.y >= bt - 2.0
+                    && caption.y < bb - 1.5
+            }))
+    });
+}
+
 /// Attaches the values today's HTML oracle carries to the committed sheet's matching input ids.
 /// This is deliberately only the interim fill seam: lane A replaces it with data-to-fill logic,
 /// and sheetdoc/HTML leave with it. Values of dynamic continuation or receipt markup have no
@@ -1499,6 +1629,13 @@ fn attach_html_values(
             else {
                 continue;
             };
+            let mut overflow_boxes = page.overflow_rects.clone();
+            overflow_boxes.extend(
+                page.fields
+                    .iter()
+                    .filter_map(|field| field.overflow_rect_box),
+            );
+            strip_overflow_rect_rules(filled_page, &overflow_boxes);
             for field in page.fields {
                 expected += 1;
                 let input_id = field.id.clone();
@@ -4460,26 +4597,153 @@ mod tests {
         assert!(error.contains("has no such page"), "{error}");
     }
 
+    fn narrow_rules_inside(page: &bir_sheet::FilledPage, rect: [f64; 4]) -> usize {
+        let [bl, bt, br, bb] = rect;
+        page.rules
+            .iter()
+            .filter(|rule| {
+                let bir_sheet::RuleData::Rect(rule) = rule else {
+                    return false;
+                };
+                rule.x > bl + 1.2
+                    && rule.x + rule.w < br - 1.2
+                    && rule.w < (br - bl) * 0.5
+                    && rule.y + rule.h > bt
+                    && rule.y < bb
+            })
+            .count()
+    }
+
     #[test]
-    fn attach_html_values_uses_a_generated_overflow_rectangle_owner_cell() {
-        let html = bir_print::print_html::staticize(
-            r##"<html><head></head><body><div class="page page-1" style="width:595.28pt;height:841.89pt"><div id="p1c57" class="c f" data-cell-kind="field" data-field-kind="text" data-field-name="p1c57" style="left:438.46pt;top:433.75pt;width:71.52pt;height:13.68pt"><input type="text" class="fi" readonly value="10,000.00" style="font-size:7.50pt;text-align:right" data-overflow-of="p1c57"></div></div></body></html>"##,
+    fn attach_html_values_uses_an_overflow_owner_and_strips_its_comb_separators() {
+        let html = oracle_sheet(
+            "1601c-2018",
+            &[("frm1601c:txtTax14", "12345678901234.00")],
+        );
+        assert!(
+            html.contains("data-overflow-of=\"p1c56\""),
+            "the 1601C amount fixture must exercise the generated overflow rectangle path"
         );
         let parsed = crate::sheetdoc::parse_with_writers(&html, &Default::default());
-        assert!(
-            parsed
-                .sheets
-                .iter()
-                .flat_map(|sheet| &sheet.pages)
-                .flat_map(|page| &page.fields)
-                .any(|field| field.id == "p1c57"),
-            "the overflow rectangle must resolve to its owning cell"
-        );
-        let data = bir_sheet::embedded_sheet("2307-2018").expect("embedded sheet");
+        let rect = parsed
+            .sheets
+            .iter()
+            .flat_map(|sheet| &sheet.pages)
+            .flat_map(|page| &page.fields)
+            .find(|field| field.id == "p1c56")
+            .and_then(|field| field.overflow_rect_box)
+            .expect("the overflow rectangle carries its sheet box");
+        let blank_rect = parsed
+            .sheets
+            .iter()
+            .flat_map(|sheet| &sheet.pages)
+            .flat_map(|page| &page.overflow_rects)
+            .copied()
+            .find(|rect| (rect[1] - 319.37).abs() < 1.0)
+            .expect("the blank column mate keeps its overflow rectangle");
+
+        let data = bir_sheet::embedded_sheet("1601c-2018").expect("embedded sheet");
         let mut filled = bir_sheet::FilledSheet::empty(&data);
+        let before = narrow_rules_inside(&filled.papers[0].pages[0], rect);
+        let blank_before = narrow_rules_inside(&filled.papers[0].pages[0], blank_rect);
+        assert!(before > 10, "the fixture must start with comb separators");
+        assert!(blank_before > 10, "the blank row must start with comb separators");
+        let caption_dots_before = filled.papers[0].pages[0]
+            .captions
+            .iter()
+            .filter(|caption| {
+                caption.text.trim() == "●"
+                    && caption.x > rect[0]
+                    && caption.x < rect[2]
+                    && caption.y > rect[1]
+                    && caption.y < rect[3]
+            })
+            .count();
+        assert!(caption_dots_before > 0, "the fixture must start with a decimal dot");
+
         let (attached, expected) =
             attach_html_values(&mut filled, parsed).expect("overflow owner attaches");
         assert_eq!((attached, expected), (1, 1));
+        let page = &filled.papers[0].pages[0];
+        assert_eq!(
+            narrow_rules_inside(page, rect),
+            0,
+            "the overflow rectangle must not leave comb separators under its whole value"
+        );
+        assert_eq!(
+            narrow_rules_inside(page, blank_rect),
+            0,
+            "a blank row converted with the column must not keep its comb separators either"
+        );
+        assert!(
+            page.rules.iter().any(|rule| {
+                let bir_sheet::RuleData::Rect(rule) = rule else {
+                    return false;
+                };
+                rule.w > 500.0 && rule.h < 1.0 && rule.y > rect[1] && rule.y < rect[3] + 1.0
+            }),
+            "the sheet's horizontal grid rules must survive the separator strip"
+        );
+        assert!(
+            !page.captions.iter().any(|caption| {
+                caption.text.trim() == "●"
+                    && caption.x > rect[0]
+                    && caption.x < rect[2]
+                    && caption.y > rect[1]
+                    && caption.y < rect[3]
+            }),
+            "the preprinted decimal dot inside the overflow box must be stripped"
+        );
+        let cell = page
+            .cells
+            .iter()
+            .find(|cell| cell.cell.id == "p1c56")
+            .expect("the owning comb cell");
+        assert!(
+            cell.runs.iter().any(|run| run.input_id.as_deref() == Some("p1c56")
+                && run.slot_index.is_none()
+                && run.text.text.contains("12,345,678,901,234")),
+            "the whole amount attaches to its owning cell, not to one digit slot"
+        );
+    }
+
+    #[test]
+    fn sheet_ops_strip_an_amount_overflow_rectangle_before_its_value() {
+        let html = oracle_sheet(
+            "1601c-2018",
+            &[("frm1601c:txtTax14", "12345678901234.00")],
+        );
+        let rect = crate::sheetdoc::parse_with_writers(&html, &Default::default())
+            .sheets
+            .iter()
+            .flat_map(|sheet| &sheet.pages)
+            .flat_map(|page| &page.fields)
+            .find(|field| field.id == "p1c56")
+            .and_then(|field| field.overflow_rect_box)
+            .expect("the overflow rectangle carries its sheet box");
+        let doc = sheet_ops_document_for("1601C", &html).expect("committed sheet ops");
+        let page = &doc.pages[0];
+        let value_at = page
+            .ops
+            .iter()
+            .position(|op| op.kind == "text" && op.text.contains("12,345,678,901,234"))
+            .expect("the amount value is drawn");
+        let separators_before_value: Vec<_> = page
+            .ops
+            .iter()
+            .take(value_at)
+            .filter(|op| {
+                op.kind == "rect"
+                    && op.x > rect[0] + 1.2
+                    && op.x + op.w < rect[2] - 1.2
+                    && op.w < (rect[2] - rect[0]) * 0.5
+                    && !(op.y + op.h <= rect[1] - 1.5 || op.y >= rect[3] + 2.5)
+            })
+            .collect();
+        assert!(
+            separators_before_value.is_empty(),
+            "no digit divider may be painted before the whole overflow amount: {separators_before_value:?}"
+        );
     }
 
     #[test]
