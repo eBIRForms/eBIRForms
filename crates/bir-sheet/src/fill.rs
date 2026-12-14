@@ -271,14 +271,17 @@ fn append_continuation_strips(
         schedules: band_output.fallback_schedules,
     };
     let mut strips = band_output.strips;
-    strips.extend(crate::continuation::plain_continuation_strips(
-        data,
-        fields,
-        &fallback_report,
-        &truncated_entries,
-        first_page.width,
-        first_page.height,
-    ));
+    strips.extend(
+        crate::continuation::plain_continuation_strips(
+            data,
+            fields,
+            &fallback_report,
+            &truncated_entries,
+            first_page.width,
+            first_page.height,
+        )
+        .map_err(SheetDataError::Validation)?,
+    );
     if let Some(paper) = filled.papers.last_mut() {
         paper.strips.extend(strips);
     }
@@ -3787,14 +3790,14 @@ pub(crate) fn is_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
         || pl.ends_with(" rate")
 }
 
-fn is_percentage_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
+pub(crate) fn is_percentage_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
     if writer_key.starts_with("frm2200") || writer_key.starts_with("frm2000") {
         return false;
     }
     is_rate_cell(writer_key, caption)
 }
 
-fn is_identifier_cell(writer_key: &str, caption: Option<&str>) -> bool {
+pub(crate) fn is_identifier_cell(writer_key: &str, caption: Option<&str>) -> bool {
     let key = writer_key.split("__cont_").next().unwrap_or(writer_key);
     let last = key.rsplit(':').next().unwrap_or(key);
     let lower = last.to_ascii_lowercase();
@@ -3879,7 +3882,7 @@ fn is_identifier_cell(writer_key: &str, caption: Option<&str>) -> bool {
             .is_some_and(|word| word == "TIN" || word == "ATC")
 }
 
-fn is_short_code_cell(writer_key: &str, caption: Option<&str>, value: &str) -> bool {
+pub(crate) fn is_short_code_cell(writer_key: &str, caption: Option<&str>, value: &str) -> bool {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.chars().count() > 12 {
         return false;
@@ -3907,7 +3910,7 @@ fn is_short_code_cell(writer_key: &str, caption: Option<&str>, value: &str) -> b
         || pl.contains("treaty code")
 }
 
-fn format_percentage_rate(raw: &str, preprinted_percent: bool) -> Option<String> {
+pub(crate) fn format_percentage_rate(raw: &str, preprinted_percent: bool) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || !trimmed.chars().all(|c| c.is_ascii_digit() || c == '.')

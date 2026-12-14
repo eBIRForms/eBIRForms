@@ -140,6 +140,22 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
     }
 }
 
+fn validate_child_box(
+    child: (f64, f64, f64, f64),
+    bounds: (f64, f64),
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    let (x, y, w, h) = child;
+    let (width, height) = bounds;
+    let tolerance = 0.02;
+    if x < -tolerance || y < -tolerance || x + w > width + tolerance || y + h > height + tolerance {
+        errors.push(format!(
+            "{path}: child box ({x}, {y}, {w}, {h}) falls outside strip bounds {width}x{height}"
+        ));
+    }
+}
+
 fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>) {
     validate_paint_colour(&text.colour, path, "colour", errors);
     if text.face.is_empty() {
@@ -452,6 +468,8 @@ impl SheetData {
             .map_err(crate::SheetDataError::Validation)?;
         let data: Self = serde_json::from_value(value)?;
         data.validate()?;
+        crate::validate::validate_sheet(&data)
+            .map_err(|error| crate::SheetDataError::Validation(error.to_string()))?;
         Ok(data)
     }
 
@@ -539,6 +557,9 @@ impl SheetData {
                         &mut errors,
                     );
                 }
+                for (index, band) in page.bands.iter().enumerate() {
+                    band.validate(&format!("{page_path}.bands[{index}]"), &mut errors);
+                }
             }
         }
 
@@ -591,9 +612,6 @@ impl SheetData {
             validate_join_key(&mut writer_keys, &join.writer_key, &mut errors);
             check_target_list(&targets, &join.html_ids, "xbox join", &mut errors);
         }
-        for join in &cells.derived_joins {
-            check_target(&targets, &join.html_id, "derived join", &mut errors);
-        }
         for not_joined in &cells.not_joined {
             if not_joined.writer_keys.is_empty() {
                 errors.push("not_joined has no writer keys".to_owned());
@@ -616,13 +634,8 @@ impl SheetData {
                 errors.push("not_joined_cells contains an empty reason".to_owned());
             }
         }
-        if let Err(structural) = crate::validate::validate_sheet(self) {
-            errors.extend(
-                structural
-                    .issues()
-                    .iter()
-                    .map(|issue| format!("{}: {}", issue.path, issue.message)),
-            );
+        for issue in crate::validate::validation_issues(self) {
+            errors.push(format!("{}: {}", issue.path, issue.message));
         }
         if errors.is_empty() {
             Ok(())
@@ -1290,23 +1303,48 @@ impl FilledSheet {
                     &mut errors,
                 );
                 for (index, rule) in strip.rules.iter().enumerate() {
-                    validate_rule(rule, &format!("{strip_path}.rules[{index}]"), &mut errors);
+                    let rule_path = format!("{strip_path}.rules[{index}]");
+                    validate_rule(rule, &rule_path, &mut errors);
+                    match rule {
+                        RuleData::Rect(rect) => validate_child_box(
+                            (rect.x, rect.y, rect.w, rect.h),
+                            (strip.width, strip.height),
+                            &rule_path,
+                            &mut errors,
+                        ),
+                        RuleData::Image(image) => validate_child_box(
+                            (image.x, image.y, image.w, image.h),
+                            (strip.width, strip.height),
+                            &rule_path,
+                            &mut errors,
+                        ),
+                        RuleData::Path(_) => {}
+                    }
                 }
                 for (index, text) in strip.captions.iter().enumerate() {
-                    validate_text(
-                        text,
-                        &format!("{strip_path}.captions[{index}]"),
-                        &mut ids,
+                    let text_path = format!("{strip_path}.captions[{index}]");
+                    validate_text(text, &text_path, &mut ids, &mut errors);
+                    validate_child_box(
+                        (text.x, text.y, text.w, text.h),
+                        (strip.width, strip.height),
+                        &text_path,
                         &mut errors,
                     );
                 }
                 for (index, cell) in strip.cells.iter().enumerate() {
+                    let cell_path = format!("{strip_path}.cells[{index}]");
                     validate_cell(
                         &cell.cell,
-                        &format!("{strip_path}.cells[{index}]"),
+                        &cell_path,
                         &mut ids,
                         &mut targets,
                         false,
+                        &mut errors,
+                    );
+                    validate_child_box(
+                        (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h),
+                        (strip.width, strip.height),
+                        &cell_path,
                         &mut errors,
                     );
                     for (run_index, run) in cell.runs.iter().enumerate() {

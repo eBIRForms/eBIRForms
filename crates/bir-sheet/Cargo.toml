@@ -34,6 +34,7 @@ jsonschema = { version = "=0.26.1", default-features = false }
 bir-sheet-test-fixtures = { path = "../bir-sheet-test-fixtures" }
 lopdf = "0.34"
 pdf-extract = "=0.12.1"
+sha2.workspace = true
 
 [features]
 default = []

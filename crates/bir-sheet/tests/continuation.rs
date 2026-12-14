@@ -2,6 +2,18 @@ use std::collections::BTreeMap;
 
 use bir_sheet::*;
 
+fn plain_continuation_strips(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    report: &OverflowReport,
+    truncated_entries: &[TruncatedEntry],
+    width: f64,
+    height: f64,
+) -> Vec<FlowStrip> {
+    bir_sheet::plain_continuation_strips(data, fields, report, truncated_entries, width, height)
+        .expect("plain continuation pages")
+}
+
 fn sheet(slug: &str) -> SheetData {
     embedded_sheet(slug).expect("embedded sheet")
 }
@@ -296,9 +308,11 @@ fn continuation_strip_carries_header_columns_rows_and_subtotal() {
     for expected in [
         "BIR Form No. 2000-OT",
         "Documentary Stamp Tax Declaration/Return (One-Time Transactions)",
-        "Additional sheet",
-        "TIN: 000-123-453-00000",
-        "Taxpayer's Name: JUANA SANTOS",
+        "ADDITIONAL SHEET",
+        "TIN:",
+        "000-123-453-00000",
+        "Taxpayer's Name:",
+        "JUANA SANTOS",
         "01/15/2026",
         "Schedule 1.A (continued)",
         "TCT-2026-006",
@@ -388,7 +402,7 @@ fn one_column_schedule(
 #[test]
 fn a_last_rows_subtotal_counts_against_the_remaining_page_height() {
     let short_schedule = one_column_schedule("Schedule A", 13, |row| format!("SHORT {row}"), None);
-    let tall_text = "x".repeat(4550);
+    let tall_text = "x ".repeat(3500);
     let total_schedule = OverflowSchedule {
         heading: "Schedule B".into(),
         printed_capacity: 5,
@@ -505,13 +519,13 @@ fn wide_tables_keep_their_rows_inside_the_continuation_content_width() {
 fn truncated_entries_produce_plain_pages_even_without_row_overflow() {
     let data = sheet("1702mx-2018c");
     let truncated = vec![TruncatedEntry {
-        writer_key: "writer:registeredName".into(),
+        writer_key: "frm1702MX:txtTaxpayerName".into(),
         page_number: 1,
         label: "Registered Name".into(),
         original_text: "VERY LONG REGISTERED NAME FOR TEST".into(),
         rendered_text: "VERY LONG REGISTERED...".into(),
-        kind: bir_sheet::TruncationKind::Truncated,
-        font_size_pt: 6.5,
+        kind: TruncationKind::Truncated,
+        font_size_pt: 7.5,
     }];
     let strips = plain_continuation_strips(
         &data,
@@ -549,5 +563,297 @@ fn form_2550m_header_period_includes_the_filing_month() {
     assert_eq!(
         extract_header_meta_pub("2550m-2007", &fields).period,
         "06/2026"
+    );
+}
+
+#[test]
+fn continuation_header_uses_oracle_casing_spacing_and_print_line_boxes() {
+    let data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    let strips = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0);
+    let strip = strips.first().expect("continuation strip");
+    let sheet_label = strip
+        .captions
+        .iter()
+        .find(|caption| caption.id == "continuation-p1-sheet-label")
+        .expect("sheet label");
+    assert_eq!(sheet_label.text, "ADDITIONAL SHEET");
+    assert_eq!(sheet_label.letter_spacing, 0.4);
+    let first_value = strip
+        .cells
+        .iter()
+        .find(|cell| cell.cell.id == "continuation-s0-r0-c0")
+        .and_then(|cell| cell.runs.first())
+        .expect("first continuation value");
+    assert_eq!(first_value.text.line_height, 10.5);
+    assert_eq!(first_value.text.h, 10.5);
+    let tin = strip
+        .cells
+        .iter()
+        .find(|cell| cell.cell.id == "continuation-p1-tin")
+        .and_then(|cell| cell.runs.first())
+        .expect("TIN metadata");
+    assert!((tin.text.y - 60.75).abs() < 0.001, "{}", tin.text.y);
+    assert!(
+        strip.rules.iter().any(|rule| matches!(
+            rule,
+            RuleData::Path(path) if path.d == "M 28 81.25 L 584 81.25"
+        )),
+        "missing continuation header rule at the oracle flow position"
+    );
+}
+
+#[test]
+fn continuation_metadata_splits_bold_labels_from_regular_values() {
+    let data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    let strips = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0);
+    let strip = strips.first().expect("continuation strip");
+    let tin_label = strip
+        .captions
+        .iter()
+        .find(|caption| caption.id == "continuation-p1-tin-label")
+        .expect("TIN label");
+    assert_eq!(tin_label.text, "TIN:");
+    assert_eq!(tin_label.weight, 700);
+    let tin_value = strip
+        .cells
+        .iter()
+        .find(|cell| cell.cell.id == "continuation-p1-tin")
+        .and_then(|cell| cell.runs.first())
+        .expect("TIN value");
+    assert_eq!(tin_value.text.text, "000-123-453-00000");
+    assert_eq!(tin_value.text.weight, 400);
+    assert!(tin_value.text.x > tin_label.x);
+}
+
+#[test]
+fn continuation_table_headers_bottom_align_their_wrapped_line_stacks() {
+    let sample = bir_sheet_test_fixtures::print_map_samples()
+        .into_iter()
+        .find(|sample| sample.sample == "1707A-12312023")
+        .expect("1707A print-map fixture");
+    let data = sheet(sample.slug);
+    let report = detect_overflow(&data, &sample.fields).unwrap();
+    let strips = plain_continuation_strips(&data, &sample.fields, &report, &[], 612.0, 936.0);
+    let strip = strips.first().expect("1707A continuation strip");
+    let header_rule = strip
+        .rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) => Some(rect),
+            _ => None,
+        })
+        .find(|rect| rect.x == 50.0 && rect.y > 100.0)
+        .expect("first generated table header rule");
+    for (id, lines) in [
+        ("continuation-schedule-0-number-heading", 1usize),
+        ("continuation-schedule-0-column-0", 2),
+        ("continuation-schedule-0-column-3", 1),
+    ] {
+        let caption = strip
+            .captions
+            .iter()
+            .find(|caption| caption.id == id)
+            .expect("header caption");
+        assert_eq!(caption.h, lines as f64 * 10.5, "{id}");
+        assert!(
+            (caption.y + caption.h - (header_rule.y + header_rule.h - 3.75)).abs() < 0.001,
+            "{id} bottom {} != cell content bottom {}",
+            caption.y + caption.h,
+            header_rule.y + header_rule.h - 3.75
+        );
+    }
+}
+
+#[test]
+fn popup_table_widths_use_bold_intrinsic_widths_and_webkit_distribution() {
+    let data = sheet("1702ex-2018");
+    let mut fields = BTreeMap::new();
+    for (row, description, basis, amount) in [
+        (1, "DEDUCTION FOUR", "RA 0004", "4,000.00"),
+        (2, "DEDUCTION FIVE", "RA 0005", "5,000.00"),
+    ] {
+        fields.insert(
+            format!("frm1702EX:txtPg3Pt6S2I4_{row}Col1"),
+            description.into(),
+        );
+        fields.insert(format!("frm1702EX:txtPg3Pt6S2I4_{row}Col2"), basis.into());
+        fields.insert(format!("frm1702EX:txtPg3Pt6S2I4_{row}Col3"), amount.into());
+    }
+    let report = detect_overflow(&data, &fields).unwrap();
+    let strips = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0);
+    let strip = strips.first().expect("continuation strip");
+    let widths = (0..3)
+        .map(|column| {
+            strip
+                .cells
+                .iter()
+                .find(|cell| cell.cell.id == format!("continuation-s0-r0-c{column}"))
+                .unwrap_or_else(|| panic!("missing column {column}"))
+                .cell
+                .w
+                + 8.0
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        (284.0..=290.0).contains(&widths[0]),
+        "description column width {:?}",
+        widths
+    );
+    assert!(
+        (139.0..=146.0).contains(&widths[1]),
+        "legal-basis column width {:?}",
+        widths
+    );
+    assert!(
+        (101.0..=108.0).contains(&widths[2]),
+        "amount column width {:?}",
+        widths
+    );
+}
+
+#[test]
+fn plain_continuation_capacity_uses_committed_content_bottom() {
+    let mut data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    data.papers[0].content_bottom = 831.6516;
+    let tall = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0).len();
+    data.papers[0].content_bottom = 300.0;
+    let short = plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0).len();
+    assert!(
+        short > tall,
+        "short content bottom must repaginate: short={short}, tall={tall}"
+    );
+}
+
+#[test]
+fn wrapped_only_entries_do_not_produce_continuation_pages() {
+    let data = sheet("1702mx-2018c");
+    let entries = vec![TruncatedEntry {
+        writer_key: "frm1702MX:txtTaxpayerName".into(),
+        page_number: 1,
+        label: "Registered Name".into(),
+        original_text: "A WRAPPED BUT COMPLETE NAME".into(),
+        rendered_text: "A WRAPPED BUT\nCOMPLETE NAME".into(),
+        kind: TruncationKind::Wrapped,
+        font_size_pt: 7.5,
+    }];
+    assert!(
+        plain_continuation_strips(
+            &data,
+            &BTreeMap::new(),
+            &OverflowReport::default(),
+            &entries,
+            612.0,
+            936.0,
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn shrunk_entries_follow_the_writer_legibility_threshold() {
+    let data = sheet("1702mx-2018c");
+    let entry = |kind, font_size_pt| TruncatedEntry {
+        writer_key: "frm1702MX:txtTaxpayerName".into(),
+        page_number: 1,
+        label: "Registered Name".into(),
+        original_text: "12345678901234567890".into(),
+        rendered_text: "12345678901234567890".into(),
+        kind,
+        font_size_pt,
+    };
+    assert!(
+        plain_continuation_strips(
+            &data,
+            &BTreeMap::new(),
+            &OverflowReport::default(),
+            &[entry(TruncationKind::Shrunk, 4.99)],
+            612.0,
+            936.0,
+        )
+        .len()
+            == 1
+    );
+    assert!(
+        plain_continuation_strips(
+            &data,
+            &BTreeMap::new(),
+            &OverflowReport::default(),
+            &[entry(TruncationKind::Shrunk, 5.0)],
+            612.0,
+            936.0,
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn truncated_entries_are_measured_and_repaginated_with_real_widths() {
+    let data = sheet("2000-ot-2018");
+    let fields = BTreeMap::new();
+    let entries = (0..10)
+        .map(|index| TruncatedEntry {
+            writer_key: format!("frm2000OT:sched1A:txtLoc{index}"),
+            page_number: 1,
+            label: format!("Item {index}"),
+            original_text: "W".repeat(70),
+            rendered_text: format!("{}...", "W".repeat(30)),
+            kind: TruncationKind::Truncated,
+            font_size_pt: 7.5,
+        })
+        .collect::<Vec<_>>();
+    let strips = plain_continuation_strips(
+        &data,
+        &fields,
+        &OverflowReport {
+            schedules: Vec::new(),
+        },
+        &entries,
+        612.0,
+        936.0,
+    );
+    assert!(
+        strips.len() > 1,
+        "70 wide uppercase characters cannot be treated as one line"
+    );
+    let first_row = strips[0]
+        .cells
+        .iter()
+        .find(|cell| cell.cell.id == "continuation-p1-truncated-r0-c2")
+        .and_then(|cell| cell.runs.first())
+        .expect("full-entry cell");
+    assert!(
+        first_row.text.h > 20.0,
+        "measured row height {:?}",
+        first_row
+    );
+}
+
+#[test]
+fn low_committed_content_bottom_is_not_clamped_and_errors_instead_of_overflowing() {
+    let mut data = sheet("2000-ot-2018");
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".into(), "00012345300000".into());
+    fields.insert("frm2000OT:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    for i in 0..=5 {
+        fields.insert(format!("frm2000OT:sched1A:txtOCTNo{i}"), format!("TCT-{i}"));
+        fields.insert(
+            format!("frm2000OT:sched1A:txtFMVSubTot{i}"),
+            "1000000.00".into(),
+        );
+    }
+    let report = detect_overflow(&data, &fields).unwrap();
+    assert_eq!(report.schedules[0].rows.len(), 1);
+    data.papers[0].content_bottom = 150.0;
+    let error = bir_sheet::plain_continuation_strips(&data, &fields, &report, &[], 612.0, 936.0)
+        .expect_err("a valid low content_bottom leaves no room for the row");
+    assert!(
+        error.contains("exceeds") || error.contains("cannot fit"),
+        "{error}"
     );
 }
