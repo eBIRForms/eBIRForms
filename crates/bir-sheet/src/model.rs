@@ -288,11 +288,6 @@ fn validate_cell(
         }
         validate_input(input, &input_path, ids, enforce_unique_ids, errors);
     }
-    if !cell.inputs.is_empty() && cell.field_kind.is_none() {
-        errors.push(format!(
-            "{path}: a cell with inputs must have a fillable field_kind"
-        ));
-    }
     if !cell.inputs.is_empty() && cell.field_kind == Some(FieldKind::Comb) {
         errors.push(format!(
             "{path}: a comb cell fills comb slot inputs, not direct inputs"
@@ -677,6 +672,7 @@ pub struct FormPageData {
     /// Repeating-row bands on this form page, in source order. Band and row
     /// geometry is in this page's point frame except where a nested type
     /// documents row-relative coordinates.
+    #[serde(default)]
     pub bands: Vec<BandTemplateData>,
 }
 
@@ -837,6 +833,11 @@ pub struct TextData {
     /// Required explicitly: unclipped runs must say `false`, even when the
     /// box dimensions are zero.
     pub clip: bool,
+    /// Whether this run needs font fallback beyond its nominal embedded face:
+    /// the frozen HTML marked the family unresolved, or the text carries a
+    /// glyph the embedded face does not cover.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub font_fallback: bool,
 }
 
 fn default_weight() -> u16 {
@@ -870,8 +871,10 @@ pub struct CellHitBox {
 
 /// A catalogued cell and the geometry its inputs need. `x/y/w/h` are the raw
 /// cell box in form-page points. Direct inputs fill the cell box; comb inputs
-/// fill their slot boxes. Non-fillable cells stay in the data because overflow
-/// and continuation layout use their positions.
+/// fill their slot boxes. Inputs can also belong to a label cell when the print
+/// filler promotes an explicitly joined empty box; that carriage does not make
+/// the cell a hit-testable form field. Non-fillable cells stay in the data
+/// because overflow and continuation layout use their positions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CellData {
@@ -906,7 +909,8 @@ impl CellData {
         })
     }
 
-    /// A cell is fillable exactly when the generator gave it a field kind.
+    /// A cell hit-tests as a form field exactly when the generator gave it a
+    /// field kind. Promoted inputs on label cells are fill data carriage only.
     pub fn fillable(&self) -> bool {
         self.field_kind.is_some()
     }
@@ -1009,8 +1013,10 @@ pub struct WriterCellsData {
     pub xbox_joins: Vec<XboxJoin>,
     /// Explicit derived writer values (donor/estate line, concat, short-date
     /// and tick semantics), the single source for those operations.
+    #[serde(default)]
     pub derived_joins: Vec<DerivedJoinData>,
     /// Print-only rewrites applied before writer values are joined.
+    #[serde(default)]
     pub rewrites: Vec<WriterRewriteData>,
     #[serde(default)]
     pub not_joined: Vec<NotJoined>,
@@ -1442,6 +1448,7 @@ impl fmt::Debug for TextData {
             .field("line_height", &self.line_height)
             .field("wrap", &self.wrap)
             .field("clip", &self.clip)
+            .field("font_fallback", &self.font_fallback)
             .finish()
     }
 }
