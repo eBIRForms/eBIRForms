@@ -6,6 +6,7 @@
 //! in the whole page, with `y1` exclusive. Rows are top-down, tightly packed,
 //! premultiplied RGBA8 (`R, G, B, A` byte order), four bytes per pixel.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use glifo::{
@@ -30,6 +31,7 @@ use crate::pdf::{
 use crate::{TextAlign, TextAnchor};
 
 const MAX_RASTER_IMAGE_BYTES: u64 = 1 << 30;
+const MAX_DECODED_IMAGE_BYTES: u64 = 1 << 29;
 
 fn dimensions_within_limit(width_px: u32, height_px: u32) -> bool {
     width_px <= u32::from(u16::MAX)
@@ -142,6 +144,17 @@ pub fn rasterize_page_band_xy(
     y0_px: u32,
     y1_px: u32,
 ) -> Result<RasterImage, RasterError> {
+    rasterize_page_band_xy_inner(page, dpi_x, dpi_y, y0_px, y1_px, None)
+}
+
+fn rasterize_page_band_xy_inner(
+    page: &PageOps,
+    dpi_x: f64,
+    dpi_y: f64,
+    y0_px: u32,
+    y1_px: u32,
+    cached_images: Option<&HashMap<String, Image>>,
+) -> Result<RasterImage, RasterError> {
     let (width_px, height_px) = page_dimensions_xy_px(page, dpi_x, dpi_y)?;
     if y0_px >= y1_px || y1_px > height_px {
         return Err(RasterError::InvalidBand {
@@ -176,12 +189,12 @@ pub fn rasterize_page_band_xy(
     for op in &page.ops {
         draw_op(
             &mut context,
-            &mut resources,
             &mut fonts,
             base,
             scene_y0_px,
             height_px,
             op,
+            cached_images,
         )?;
     }
 
@@ -212,11 +225,13 @@ pub fn rasterize_page_band_xy(
 /// A page rasterization session for backends that emit several bands of one page.
 ///
 /// Unlike a retained full-page scene, this session re-records each band into a
-/// band-sized renderer so peak memory stays proportional to the band rather
-/// than the whole page. Keeping the page and prevalidated dimensions avoids
+/// band-sized renderer. Vector/text work stays band-sized plus fixed per-page
+/// setup; embedded images are decoded once into a capped per-page cache rather
+/// than once per band. Keeping the page and prevalidated dimensions avoids
 /// repeating caller-side setup while preserving byte-exact stitching.
 pub struct PageRasterizer<'a> {
     page: &'a PageOps,
+    images: HashMap<String, Image>,
     width_px: u32,
     height_px: u32,
     dpi_x: f64,
@@ -238,8 +253,17 @@ impl<'a> PageRasterizer<'a> {
                 height_px,
             });
         }
+        let mut images = HashMap::new();
+        for op in &page.ops {
+            if let Op::Image(image_op) = op
+                && !images.contains_key(&image_op.href)
+            {
+                images.insert(image_op.href.clone(), decode_image_brush(image_op)?);
+            }
+        }
         Ok(Self {
             page,
+            images,
             width_px,
             height_px,
             dpi_x,
@@ -259,7 +283,14 @@ impl<'a> PageRasterizer<'a> {
 
     /// Rasterize rows `y0_px..y1_px` of the page; `y1_px` is exclusive.
     pub fn rasterize_band(&mut self, y0_px: u32, y1_px: u32) -> Result<RasterImage, RasterError> {
-        rasterize_page_band_xy(self.page, self.dpi_x, self.dpi_y, y0_px, y1_px)
+        rasterize_page_band_xy_inner(
+            self.page,
+            self.dpi_x,
+            self.dpi_y,
+            y0_px,
+            y1_px,
+            Some(&self.images),
+        )
     }
 }
 
@@ -313,26 +344,27 @@ fn set_op_transform(context: &mut RenderContext, base: Affine, matrix: &[f64; 6]
 
 fn draw_op(
     context: &mut RenderContext,
-    resources: &mut Resources,
     fonts: &mut pdf::Fonts,
     base: Affine,
     scene_y0_px: u32,
     page_height_px: u32,
     op: &Op,
+    cached_images: Option<&HashMap<String, Image>>,
 ) -> Result<(), RasterError> {
     match op {
         Op::Rect(op) => draw_rect(context, base, scene_y0_px, page_height_px, op),
         Op::Path(op) => draw_path(context, base, scene_y0_px, page_height_px, op),
-        Op::Image(op) => draw_image(context, base, scene_y0_px, op),
-        Op::Text(op) => draw_text(
-            context,
-            resources,
-            fonts,
-            base,
-            scene_y0_px,
-            page_height_px,
-            op,
-        ),
+        Op::Image(op) => {
+            if !image_intersects_scene(base, op, scene_y0_px, u32::from(context.height())) {
+                return Ok(());
+            }
+            let brush = match cached_images.and_then(|images| images.get(&op.href)) {
+                Some(image) => image.clone(),
+                None => decode_image_brush(op)?,
+            };
+            draw_image(context, base, scene_y0_px, op, &brush)
+        }
+        Op::Text(op) => draw_text(context, fonts, base, scene_y0_px, page_height_px, op),
     }
 }
 
@@ -376,7 +408,7 @@ fn draw_path(
     op: &crate::PathOp,
 ) -> Result<(), RasterError> {
     let path = BezPath::from_svg(&op.d)
-        .map_err(|error| RasterError::Paint(format!("invalid path syntax: {error}")))?;
+        .map_err(|_| RasterError::Paint("invalid path syntax".to_owned()))?;
     let transform = base * affine(&op.matrix);
     let fill = paint_color(&op.fill)?;
     let stroke = paint_color(&op.stroke)?;
@@ -407,31 +439,55 @@ fn draw_path(
     Ok(())
 }
 
-fn draw_image(
-    context: &mut RenderContext,
-    base: Affine,
-    scene_y0_px: u32,
-    op: &crate::ImageOp,
-) -> Result<(), RasterError> {
+fn decode_image_brush(op: &crate::ImageOp) -> Result<Image, RasterError> {
     let Some((mime, bytes)) = decode_data_url(&op.href) else {
         return Err(RasterError::Image(
             "href is not an embedded data URL".to_owned(),
         ));
     };
-    if !(mime.contains("png") || mime.contains("jpeg") || mime.contains("jpg")) {
+    if !crate::ops::supported_image_mime(&mime) {
         return Err(RasterError::Image(format!(
             "unsupported data URL type {mime}"
+        )));
+    }
+    let actual_format =
+        image::guess_format(&bytes).map_err(|error| RasterError::Image(error.to_string()))?;
+    let expected_format = if mime.to_ascii_lowercase().starts_with("image/png;") {
+        image::ImageFormat::Png
+    } else {
+        image::ImageFormat::Jpeg
+    };
+    if actual_format != expected_format {
+        return Err(RasterError::Image(
+            "image bytes do not match the data URL type".to_owned(),
+        ));
+    }
+    let (width, height) = image::ImageReader::new(std::io::Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|error| RasterError::Image(error.to_string()))?
+        .into_dimensions()
+        .map_err(|error| RasterError::Image(error.to_string()))?;
+    let decoded_bytes = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| RasterError::Image("decoded pixel dimensions overflow".to_owned()))?;
+    if width == 0 || height == 0 || width > u32::from(u16::MAX) || height > u32::from(u16::MAX) {
+        return Err(RasterError::Image(format!(
+            "unsupported pixel dimensions {width}x{height}"
+        )));
+    }
+    if decoded_bytes > MAX_DECODED_IMAGE_BYTES {
+        return Err(RasterError::Image(format!(
+            "decoded image is {decoded_bytes} bytes, over the {MAX_DECODED_IMAGE_BYTES}-byte limit"
         )));
     }
     let decoded = image::load_from_memory(&bytes)
         .map_err(|error| RasterError::Image(error.to_string()))?
         .to_rgba8();
-    let width = decoded.width();
-    let height = decoded.height();
-    if width == 0 || height == 0 || width > u32::from(u16::MAX) || height > u32::from(u16::MAX) {
-        return Err(RasterError::Image(format!(
-            "unsupported pixel dimensions {width}x{height}"
-        )));
+    if decoded.width() != width || decoded.height() != height {
+        return Err(RasterError::Image(
+            "decoded image dimensions changed after header validation".to_owned(),
+        ));
     }
     let pixmap = Pixmap::from_parts(
         decoded.into_raw(),
@@ -439,16 +495,47 @@ fn draw_image(
         height as u16,
         PixelMetadata::new(ImageAlphaType::Alpha, true),
     );
-    let brush = Image {
+    Ok(Image {
         image: ImageSource::Pixmap(Arc::new(pixmap)),
         sampler: ImageSampler::default(),
-    };
+    })
+}
 
+fn image_intersects_scene(
+    base: Affine,
+    op: &crate::ImageOp,
+    scene_y0_px: u32,
+    scene_height_px: u32,
+) -> bool {
+    let device_transform =
+        Affine::translate((0.0, f64::from(scene_y0_px))) * base * affine(&op.matrix);
+    let bbox = device_transform
+        .transform_rect_bbox(Rect::new(op.x, op.y, op.x + op.w, op.y + op.h))
+        .abs();
+    let scene_y0 = f64::from(scene_y0_px);
+    let scene_y1 = scene_y0 + f64::from(scene_height_px);
+    bbox.y1 > scene_y0 && bbox.y0 < scene_y1
+}
+
+fn draw_image(
+    context: &mut RenderContext,
+    base: Affine,
+    scene_y0_px: u32,
+    op: &crate::ImageOp,
+    brush: &Image,
+) -> Result<(), RasterError> {
+    let ImageSource::Pixmap(pixmap) = &brush.image else {
+        return Err(RasterError::Image(
+            "cached image is not a pixmap".to_owned(),
+        ));
+    };
+    let width = u32::from(pixmap.width());
+    let height = u32::from(pixmap.height());
     context.set_transform(quantized_scene_transform(
         base * affine(&op.matrix),
         scene_y0_px,
     ));
-    context.set_paint(brush);
+    context.set_paint(brush.clone());
     context.set_paint_transform(
         Affine::translate((op.x, op.y))
             * Affine::scale_non_uniform(op.w / f64::from(width), op.h / f64::from(height)),
@@ -830,7 +917,6 @@ impl<'a> GlyphRunBackend<'a> for QuantizingGlyphBackend<'a> {
 
 fn draw_text(
     context: &mut RenderContext,
-    _resources: &mut Resources,
     fonts: &mut pdf::Fonts,
     base: Affine,
     scene_y0_px: u32,

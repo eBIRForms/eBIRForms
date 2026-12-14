@@ -567,6 +567,31 @@ fn unusable_pdf_images_are_errors() {
 }
 
 #[test]
+fn none_and_empty_text_colours_emit_no_pdf_glyphs() {
+    for colour in ["none", ""] {
+        let op: Op = serde_json::from_value(json!({
+            "type": "text", "face": "Arimo", "size": 10.0, "weight": 400,
+            "italic": false, "x": 20.0, "box_x": 20.0, "box_y": 40.0,
+            "anchor_y": 50.0, "anchor": "baseline", "pivot": [0.0, 0.0],
+            "w": 200.0, "h": 20.0, "align": "left", "matrix": IDENTITY_MATRIX,
+            "spacing": {"letter": 0.0, "word": 0.0}, "line_height": 12.0,
+            "wrap": false, "clip": false, "colour": colour, "text": "INVISIBLE SAMPLE",
+        }))
+        .expect("text op");
+        let page = PageOps {
+            size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+            ops: vec![op],
+        };
+        let bytes = write_pdf(&[page], &mut Fonts::default()).expect("invisible text PDF");
+        let extracted = pdf_extract::extract_text_from_mem(&bytes).expect("extract PDF text");
+        assert!(
+            !extracted.contains("INVISIBLE"),
+            "colour {colour:?} must not emit glyphs: {extracted:?}"
+        );
+    }
+}
+
+#[test]
 fn every_representative_filled_value_is_extractable_text() {
     let values = [
         "123456789012",

@@ -347,7 +347,7 @@ pub(crate) fn spaced_width(
 
 pub(crate) fn parse_hex_colour(text: &str) -> Option<(u8, u8, u8)> {
     let hex = text.trim().strip_prefix('#')?;
-    if !hex.is_ascii() {
+    if !hex.is_ascii() || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     let (r, g, b) = match hex.len() {
@@ -529,14 +529,15 @@ fn draw_image_op(
             "href is not an embedded data URL".to_owned(),
         ));
     };
-    let image = if mime.contains("png") {
+    if !crate::ops::supported_image_mime(&mime) {
+        return Err(PdfError::Image(format!("unsupported data URL type {mime}")));
+    }
+    let image = if mime.to_ascii_lowercase().starts_with("image/png;") {
         krilla::image::Image::from_png(bytes.into(), true)
             .map_err(|error| PdfError::Image(error.to_string()))?
-    } else if mime.contains("jpeg") || mime.contains("jpg") {
+    } else {
         krilla::image::Image::from_jpeg(bytes.into(), true)
             .map_err(|error| PdfError::Image(error.to_string()))?
-    } else {
-        return Err(PdfError::Image(format!("unsupported data URL type {mime}")));
     };
     let (iw, ih) = image.size();
     if iw == 0 || ih == 0 {
@@ -662,7 +663,8 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &TextMeasure) -> Ve
                 .enumerate()
                 .filter_map(|(index, line)| {
                     let y = op.anchor_y + (index as f64 - half) * line_height;
-                    if op.h > 0.0
+                    if op.clip
+                        && op.h > 0.0
                         && (y + line_height / 2.0 <= box_top || y - line_height / 2.0 >= box_bottom)
                     {
                         None
@@ -694,7 +696,7 @@ fn draw_text_op(
     op: &crate::TextOp,
 ) -> Result<(), PdfError> {
     let colour = required_color(&op.colour)?;
-    if op.text.is_empty() {
+    if op.text.is_empty() || colour.is_none() {
         return Ok(());
     }
     let face = Face {
@@ -924,5 +926,34 @@ mod tests {
     fn non_ascii_hex_is_rejected_before_slicing() {
         assert_eq!(parse_hex_colour("#ééé"), None);
         assert_eq!(parse_hex_colour("#１２３４５６"), None);
+    }
+
+    #[test]
+    fn signed_hex_is_rejected() {
+        assert_eq!(parse_hex_colour("#+00000"), None);
+        assert_eq!(parse_hex_colour("#+00"), None);
+    }
+
+    #[test]
+    fn unclipped_middle_lines_outside_the_box_are_not_dropped() {
+        let mut fonts = Fonts::default();
+        let face = Face {
+            family: "Arimo".to_owned(),
+            weight: 400,
+            italic: false,
+        };
+        let loaded = fonts.load(&face).expect("face");
+        let measure = TextMeasure::new(loaded, loaded, 10.0).expect("measure");
+        let op: crate::TextOp = serde_json::from_value(serde_json::json!({
+            "face": "Arimo", "size": 10.0, "weight": 400, "italic": false,
+            "x": 20.0, "box_x": 20.0, "box_y": 40.0, "anchor_y": 50.0,
+            "anchor": "middle", "pivot": [0.0, 0.0], "w": 100.0, "h": 10.0,
+            "align": "left", "matrix": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            "spacing": {"letter": 0.0, "word": 0.0},
+            "line_height": 10.0, "wrap": false, "clip": false, "colour": "#000000",
+            "text": "ONE\nTWO\nTHREE",
+        }))
+        .expect("text op");
+        assert_eq!(layout_text_lines(&op, &measure).len(), 3);
     }
 }

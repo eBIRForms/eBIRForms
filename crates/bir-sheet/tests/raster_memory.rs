@@ -2,10 +2,13 @@
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use bir_sheet::raster::PageRasterizer;
 use bir_sheet::{IDENTITY_MATRIX, Op, PAPER_HEIGHT_PT, PAPER_WIDTH_PT, PageOps};
 use serde_json::json;
+
+const WHITE_256_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAACWUlEQVR42u3UMQEAAAzCMPybBgNzsERCj6bAW5EADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwAMADAAwAAAAwADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAwAMADAAAADAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMADAAwAMAAAAMALgPmUDvF0QYlBwAAAABJRU5ErkJggg==";
 
 struct PeakAllocator;
 
@@ -30,6 +33,13 @@ unsafe impl GlobalAlloc for PeakAllocator {
 
 #[global_allocator]
 static ALLOCATOR: PeakAllocator = PeakAllocator;
+
+fn memory_test_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 fn op(value: serde_json::Value) -> Op {
     serde_json::from_value(value).expect("op")
@@ -93,6 +103,7 @@ fn measure_band(rasterizer: &mut PageRasterizer<'_>, y0: u32, rows: u32) -> usiz
 
 #[test]
 fn page_rasterizer_memory_is_band_proportional_after_fixed_setup() {
+    let _serial = memory_test_lock();
     let page = dense_page();
     let (constructor_peak, mut rasterizer) =
         measure_peak(|| PageRasterizer::new(&page, 600.0).expect("page rasterizer"));
@@ -142,5 +153,40 @@ fn page_rasterizer_memory_is_band_proportional_after_fixed_setup() {
     assert!(
         deep_64 < deep_limit,
         "deep 64-row band peak {deep_64}, output {deep_output_bytes}, limit {deep_limit}"
+    );
+}
+
+#[test]
+fn page_images_decode_once_in_the_constructor_not_per_band() {
+    let _serial = memory_test_lock();
+    let image_op = |y: f64| {
+        op(json!({
+            "type": "image", "href": WHITE_256_PNG, "x": 20.0, "y": y, "w": 40.0, "h": 40.0,
+            "matrix": IDENTITY_MATRIX,
+        }))
+    };
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![image_op(0.0), image_op(500.0), image_op(700.0)],
+    };
+    let (constructor_peak, mut rasterizer) =
+        measure_peak(|| PageRasterizer::new(&page, 72.0).expect("page rasterizer"));
+    assert!(
+        constructor_peak >= 256 * 256 * 4,
+        "the constructor retains one decoded 256x256 RGBA image: {constructor_peak}"
+    );
+    assert!(
+        constructor_peak < 3 * 256 * 256 * 4,
+        "repeated uses of one href share the same decoded image: {constructor_peak}"
+    );
+
+    // At 72 dpi an eight-row band output is under 20 KiB. If the 256x256
+    // source were decoded again for that band, the peak would be hundreds of
+    // KiB even though the constructor already owns the decoded pixmap.
+    drop(rasterizer.rasterize_band(0, 8).expect("warm-up band"));
+    let band_peak = measure_band(&mut rasterizer, 0, 8);
+    assert!(
+        band_peak < 192 * 1024,
+        "band peak {band_peak} must not include another full image decode"
     );
 }

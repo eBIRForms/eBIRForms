@@ -125,9 +125,17 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
             validate_paint_colour(&rule.stroke, path, "stroke", errors);
         }
         RuleData::Image(rule) => {
-            if !rule.href.starts_with("data:image/") {
+            let lower_href = rule.href.to_ascii_lowercase();
+            let supported_href = [
+                "data:image/png;base64,",
+                "data:image/jpeg;base64,",
+                "data:image/jpg;base64,",
+            ]
+            .iter()
+            .any(|prefix| lower_href.starts_with(prefix));
+            if !supported_href {
                 errors.push(format!(
-                    "{path}: image href must be a self-contained data:image URL"
+                    "{path}: image href must be a base64 PNG or JPEG data:image URL"
                 ));
             }
             if !finite(rule.x) || !finite(rule.y) || !positive(rule.w) || !positive(rule.h) {
@@ -144,6 +152,9 @@ fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>)
     validate_paint_colour(&text.colour, path, "colour", errors);
     if text.face.is_empty() {
         errors.push(format!("{path}: text face is empty"));
+    }
+    if text.face.eq_ignore_ascii_case("tinos") && text.italic {
+        errors.push(format!("{path}: Tinos has no vendored italic face"));
     }
     if !positive(text.size) {
         errors.push(format!("{path}: text size must be positive"));
