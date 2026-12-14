@@ -133,7 +133,7 @@ fn head_office_tin(tin: &str) -> bool {
 
 /// The name this device may offer for the account row. The head office row
 /// carries the taxpayer's registered name. A branch offers its settings label
-/// only when that label came from a branch edit: creation, import and
+/// only while a branch edit's rename is still unagreed: creation, import and
 /// account-adopted labels are local display data, not rename requests. The
 /// copied `full_name` on a branch profile is never such a name.
 pub fn local_account_name(
@@ -405,8 +405,8 @@ fn merge_one_row_effect(
             .and_then(|name| normalize_text(&name))
     };
     // A label edited back to the previously agreed account name is agreed
-    // again, even before any write. Clearing that provenance lets a later
-    // account-side rename be adopted normally.
+    // again, even before any write. Clearing that provenance keeps the
+    // cancelled edit from becoming a later rename request.
     if !is_head
         && branch_label
             .as_deref()
@@ -416,10 +416,6 @@ fn merge_one_row_effect(
             conn, tin,
         ))?;
     }
-    let label_edit_pending = !is_head
-        && conv(crate::db::taxpayers::branch_settings_name_edit_pending_on(
-            conn, tin,
-        ))?;
     let (_, current_row_state) = memory_companions(conn, tin)?;
     let local_name = local_account_name(conn, tin)?;
     let rename_pending = memory_existed
@@ -431,16 +427,10 @@ fn merge_one_row_effect(
         && !is_head
         && let Some(server_name) = registered_name
     {
-        // The account name can seed a branch that has no local label yet. It
-        // can also move a label that was still following the last agreed
-        // account name. It never overwrites a divergent or pending local
-        // label: that label is local user data even when the row is verified
-        // and can never carry it as its registered name.
-        let follows_agreed_name = !label_edit_pending
-            && branch_label
-                .as_deref()
-                .is_some_and(|label| base_name_before_merge.as_deref() == Some(label));
-        if branch_label.is_none() || (memory_existed && follows_agreed_name) {
+        // The account name can seed a branch that has no local label yet, but
+        // it never overwrites one. A label is local user data even when the
+        // row is verified and can never carry it as its registered name.
+        if branch_label.is_none() {
             conv(crate::db::taxpayers::adopt_branch_settings_name_on(
                 conn,
                 tin,
@@ -1193,8 +1183,8 @@ mod tests {
     }
 
     /// An account-side rename is adopted as the new baseline instead of being
-    /// reverted. The local label itself is still local display data and is not
-    /// overwritten merely because the account row changed.
+    /// reverted, but the branch's existing local label is still local display
+    /// data and is not overwritten.
     #[test]
     fn an_account_side_branch_rename_does_not_become_a_local_rename() {
         let (db, branch) = inheriting_branch_db();
@@ -1208,8 +1198,8 @@ mod tests {
             crate::db::taxpayers::branch_settings_name_on(db.connection(), branch)
                 .unwrap()
                 .as_deref(),
-            Some("Account Renamed Store"),
-            "a label that merely followed the account follows its rename"
+            Some("Acme North Store"),
+            "the existing local label is preserved"
         );
         assert_eq!(
             memory_companions(db.connection(), branch)

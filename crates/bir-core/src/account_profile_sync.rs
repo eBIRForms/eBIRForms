@@ -1,7 +1,7 @@
 //! Account tax-profile rows mapped into this device's local tax profiles.
 //!
 //! The network shape stays in `bir-submit::tins`; this module owns the local
-//! conflict rule. S2's details are intentionally read through one stub mapper
+//! conflict rule. S2's details are intentionally read through one mapper
 //! (`details_of`) so the versioned details payload can become one more input
 //! without changing the room-bound sync path.
 
