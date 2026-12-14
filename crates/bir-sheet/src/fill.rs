@@ -201,8 +201,10 @@ pub fn fill(
 ) -> Result<FilledSheet, SheetDataError> {
     let output = fill_pages(data, fields)?;
     let mut filled = output.sheet;
-    let entries = output.truncated_entries.clone();
-    append_continuation_strips(data, fields, &mut filled, output.truncated_entries)?;
+    let mut truncated_entries = output.truncated_entries;
+    crate::rule6::apply_rule6_specify_bands(data, &mut filled, fields, &mut truncated_entries);
+    let entries = truncated_entries.clone();
+    append_continuation_strips(data, fields, &mut filled, truncated_entries)?;
     filled.validate()?;
     validate_joined_values_reached(data, fields, &filled, &entries)?;
     Ok(filled)
@@ -4104,7 +4106,7 @@ pub(crate) fn is_attachment_count_key(key: &str) -> bool {
     )
 }
 
-fn shrunk_room(room: f64) -> f64 {
+pub(crate) fn shrunk_room(room: f64) -> f64 {
     (room - 1.0).max(room.min(1.0))
 }
 
@@ -4206,7 +4208,7 @@ fn wrap_and_truncate_two_lines_mode(
     Some((l1, l2))
 }
 
-fn truncate_with_ellipsis_mode(
+pub(crate) fn truncate_with_ellipsis_mode(
     measure: &TextMeasure,
     room: f64,
     text: &str,
