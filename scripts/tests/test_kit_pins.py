@@ -16,7 +16,7 @@ class KitPinsTests(unittest.TestCase):
             "kit_version": "0.8.1",
             "kit_ref": "901ad805c25074359b7b6566e8bb9232aa72794f",
             "plug_repository": "hexuria/nsh-gpui-agent",
-            "plug_ref": "9f0805466e38cc19ffe2c7f220734a51c311af74",
+            "plug_ref": "d0e281840b5436f51224ae090ea228089ac853c2",
             "gpui_agent_version": "0.5.0",
         })
 
