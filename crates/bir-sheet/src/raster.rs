@@ -13,6 +13,7 @@ use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape, Stroke};
 use vello_cpu::peniko::{Blob, Fill, FontData, ImageAlphaType, ImageSampler};
 use vello_cpu::{
     Glyph, Image, ImageSource, PixelMetadata, Pixmap, RasterizerSettings, RenderContext, Resources,
+    TargetInit,
 };
 
 use crate::ops::{Op, PageOps};
@@ -32,8 +33,10 @@ pub struct RasterImage {
     pub height_px: u32,
     /// First whole-page device-pixel row present in `rgba`. Zero for a whole page.
     pub band_y0_px: u32,
-    /// The DPI used to convert sheet points to device pixels.
-    pub dpi: f64,
+    /// The horizontal DPI used to convert sheet points to device pixels.
+    pub dpi_x: f64,
+    /// The vertical DPI used to convert sheet points to device pixels.
+    pub dpi_y: f64,
     /// Top-down, tightly packed, premultiplied RGBA8 bytes (`R, G, B, A`).
     pub rgba: Vec<u8>,
 }
@@ -91,76 +94,139 @@ pub fn rasterize_page_band(
     y0_px: u32,
     y1_px: u32,
 ) -> Result<RasterImage, RasterError> {
-    let (width_px, height_px) = page_dimensions_px(page, dpi)?;
-    if y0_px >= y1_px || y1_px > height_px {
-        return Err(RasterError::InvalidBand {
-            y0_px,
-            y1_px,
-            height_px,
-        });
-    }
-    let band_height_px = y1_px - y0_px;
-    if width_px > u32::from(u16::MAX) || height_px > u32::from(u16::MAX) {
-        return Err(RasterError::Dimensions {
-            width_px,
-            height_px,
-        });
-    }
+    rasterize_page_band_xy(page, dpi, dpi, y0_px, y1_px)
+}
 
-    let width = width_px as u16;
-    let height = height_px as u16;
-    let band_height = band_height_px as u16;
-    let mut context = RenderContext::new(width, height);
-    let mut resources = Resources::new();
-    let mut fonts = pdf::Fonts::default();
+/// A page drawn once and rasterized band by band.
+///
+/// Print backends emit many narrow bands of the same page. Keeping the scene here avoids building
+/// a full-page `RenderContext` (and, with vello's multithreading feature, its worker pool) for every
+/// band. The scene keeps whole-page coordinates, so bands are byte-identical to a whole-page render;
+/// the opaque paper is the render target's clear colour rather than a full-page rectangle, which
+/// keeps the recorded scene to the form's own marks.
+pub struct PageRasterizer {
+    width_px: u32,
+    height_px: u32,
+    dpi_x: f64,
+    dpi_y: f64,
+    context: RenderContext,
+    resources: Resources,
+}
 
-    // Paper is opaque white, including pixels no sheet op touches.
-    context.set_paint(color(255, 255, 255, 255));
-    context.fill_rect(&Rect::new(
-        0.0,
-        0.0,
-        f64::from(width_px),
-        f64::from(height_px),
-    ));
-
-    let scale = dpi / 72.0;
-    let base = Affine::new([scale, 0.0, 0.0, scale, 0.0, 0.0]);
-    for op in &page.ops {
-        draw_op(&mut context, &mut resources, &mut fonts, base, op)?;
+impl PageRasterizer {
+    /// Draw `page` once at `dpi` in both axes.
+    pub fn new(page: &PageOps, dpi: f64) -> Result<Self, RasterError> {
+        Self::new_xy(page, dpi, dpi)
     }
 
-    context.flush();
-    let mut pixmap = Pixmap::new(width, band_height);
-    let settings = RasterizerSettings {
-        offset: (
-            0,
-            -i32::try_from(y0_px).map_err(|_| RasterError::Dimensions {
+    /// Draw `page` once with independent horizontal and vertical DPI.
+    pub fn new_xy(page: &PageOps, dpi_x: f64, dpi_y: f64) -> Result<Self, RasterError> {
+        let (width_px, height_px) = page_dimensions_xy_px(page, dpi_x, dpi_y)?;
+        if width_px > u32::from(u16::MAX) || height_px > u32::from(u16::MAX) {
+            return Err(RasterError::Dimensions {
                 width_px,
                 height_px,
-            })?,
-        ),
-        ..RasterizerSettings::default()
-    };
-    context.render_with(&mut pixmap, &mut resources, settings);
-    let rgba = pixmap.data_as_u8_slice().to_vec();
-    let image = RasterImage {
-        width_px,
-        height_px: band_height_px,
-        band_y0_px: y0_px,
-        dpi,
-        rgba,
-    };
-    debug_assert_eq!(image.rgba.len(), image.byte_len());
-    Ok(image)
+            });
+        }
+
+        let mut context = RenderContext::new(width_px as u16, height_px as u16);
+        let mut resources = Resources::new();
+        let mut fonts = pdf::Fonts::default();
+        let scale_x = dpi_x / 72.0;
+        let scale_y = dpi_y / 72.0;
+        let base = Affine::new([scale_x, 0.0, 0.0, scale_y, 0.0, 0.0]);
+        for op in &page.ops {
+            draw_op(&mut context, &mut resources, &mut fonts, base, op)?;
+        }
+        context.flush();
+        Ok(Self {
+            width_px,
+            height_px,
+            dpi_x,
+            dpi_y,
+            context,
+            resources,
+        })
+    }
+
+    /// Width of the whole page in device pixels.
+    pub fn width_px(&self) -> u32 {
+        self.width_px
+    }
+
+    /// Height of the whole page in device pixels.
+    pub fn height_px(&self) -> u32 {
+        self.height_px
+    }
+
+    /// Rasterize rows `y0_px..y1_px` of the drawn page; `y1_px` is exclusive.
+    pub fn rasterize_band(&mut self, y0_px: u32, y1_px: u32) -> Result<RasterImage, RasterError> {
+        if y0_px >= y1_px || y1_px > self.height_px {
+            return Err(RasterError::InvalidBand {
+                y0_px,
+                y1_px,
+                height_px: self.height_px,
+            });
+        }
+        let band_height_px = y1_px - y0_px;
+        let mut pixmap = Pixmap::new(self.width_px as u16, band_height_px as u16);
+        let settings = RasterizerSettings {
+            target_init: TargetInit::Clear(color(255, 255, 255, 255)),
+            offset: (
+                0,
+                -i32::try_from(y0_px).map_err(|_| RasterError::Dimensions {
+                    width_px: self.width_px,
+                    height_px: self.height_px,
+                })?,
+            ),
+            ..RasterizerSettings::default()
+        };
+        self.context
+            .render_with(&mut pixmap, &mut self.resources, settings);
+        let image = RasterImage {
+            width_px: self.width_px,
+            height_px: band_height_px,
+            band_y0_px: y0_px,
+            dpi_x: self.dpi_x,
+            dpi_y: self.dpi_y,
+            rgba: pixmap.data_as_u8_slice().to_vec(),
+        };
+        debug_assert_eq!(image.rgba.len(), image.byte_len());
+        Ok(image)
+    }
+}
+
+/// Rasterize rows `y0_px..y1_px` of one page with independent horizontal and vertical DPI.
+///
+/// Printers with non-square resolution need both axes scaled independently; the output pixels are
+/// already at device resolution, so the print backend must not resample them afterward. This is the
+/// one-band convenience seam; a backend emitting several bands of one page uses [`PageRasterizer`].
+pub fn rasterize_page_band_xy(
+    page: &PageOps,
+    dpi_x: f64,
+    dpi_y: f64,
+    y0_px: u32,
+    y1_px: u32,
+) -> Result<RasterImage, RasterError> {
+    PageRasterizer::new_xy(page, dpi_x, dpi_y)?.rasterize_band(y0_px, y1_px)
 }
 
 fn page_dimensions_px(page: &PageOps, dpi: f64) -> Result<(u32, u32), RasterError> {
-    if !dpi.is_finite() || dpi <= 0.0 {
-        return Err(RasterError::InvalidDpi(dpi));
+    page_dimensions_xy_px(page, dpi, dpi)
+}
+
+fn page_dimensions_xy_px(
+    page: &PageOps,
+    dpi_x: f64,
+    dpi_y: f64,
+) -> Result<(u32, u32), RasterError> {
+    for dpi in [dpi_x, dpi_y] {
+        if !dpi.is_finite() || dpi <= 0.0 {
+            return Err(RasterError::InvalidDpi(dpi));
+        }
     }
-    let scale = dpi / 72.0;
-    let width = (page.size_pt[0] * scale).ceil();
-    let height = (page.size_pt[1] * scale).ceil();
+    let width = (page.size_pt[0] * dpi_x / 72.0).ceil();
+    let height = (page.size_pt[1] * dpi_y / 72.0).ceil();
     if width > f64::from(u32::MAX) || height > f64::from(u32::MAX) {
         return Err(RasterError::Dimensions {
             width_px: u32::MAX,
