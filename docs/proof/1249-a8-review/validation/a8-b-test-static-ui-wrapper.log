@@ -1,8 +1,0 @@
-test_agent_wrapper_metadata_names_the_fixture_feature_it_builds (scripts.tests.test_a8_profile_details_ui.A8ProfileDetailsUiTest.test_agent_wrapper_metadata_names_the_fixture_feature_it_builds) ... ok
-test_notice_actions_read_the_branch_at_click_time (scripts.tests.test_a8_profile_details_ui.A8ProfileDetailsUiTest.test_notice_actions_read_the_branch_at_click_time) ... ok
-test_put_back_does_not_dismiss_every_notice (scripts.tests.test_a8_profile_details_ui.A8ProfileDetailsUiTest.test_put_back_does_not_dismiss_every_notice) ... ok
-
-----------------------------------------------------------------------
-Ran 3 tests in 0.001s
-
-OK

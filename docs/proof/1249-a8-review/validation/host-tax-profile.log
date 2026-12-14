@@ -1,4 +1,3 @@
-warning: ignoring the configured target directory (--target-dir, CARGO_TARGET_DIR, build.target-dir); this cargo always uses `./target`
 warning: unused field `repository` in `workspace.package`
   --> Cargo.toml:20:1
    |
@@ -8,6 +7,7 @@ warning: unused field `repository` in `workspace.package`
    = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
 help: consider removing the field `workspace.package.repository`
 warning: workspace (manifest) generated 1 warning
+   Compiling bir-core v1.0.1 (%USERPROFILE%\repos\buwiz-forms\crates\bir-core)
 warning: field `0` is never read
    --> crates\bir-core\src\db\mod.rs:742:29
     |
@@ -19,6 +19,8 @@ warning: field `0` is never read
     = help: consider removing this field
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
+   Compiling bir-print v1.0.1 (%USERPROFILE%\repos\buwiz-forms\crates\bir-print)
+   Compiling bir-app-api v1.0.1 (%USERPROFILE%\repos\buwiz-forms\crates\bir-app-api)
 warning: `bir-core` (lib) generated 1 warning
 warning: unused doc comment
     --> crates\bir-app-api\src\bir_module.rs:1260:1
@@ -42,13 +44,16 @@ warning: function `delete_claim_record` is never used
      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: `bir-app-api` (lib test) generated 2 warnings
-    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.75s
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 1m 04s
 warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-     Running unittests src\lib.rs (C:\Users\Administrator\.cargo/targets/buwiz-forms-bf20a32a\debug\build\bir-app-api/e7119a52340b9e46\out\bir_app_api-1a3e75ee7ce9c60e.exe)
+     Running unittests src\lib.rs (%USERPROFILE%\.cargo/targets/buwiz-forms-bf20a32a\debug\build\bir-app-api/e7119a52340b9e46\out\bir_app_api-1a3e75ee7ce9c60e.exe)
 
-running 103 tests
+running 107 tests
+test screen_form_module::tests::fact_asks::each_fact_box_saves_to_the_tax_profile_through_its_own_route ... ok
 test tax_profile_module::tests::a_conflict_retry_keeps_the_server_type_when_this_device_did_not_edit_it ... ok
+test tax_profile_module::tests::a_conflicted_rename_only_write_is_rebased_and_retried ... ok
+test tax_profile_module::tests::a_copied_taxpayer_name_is_not_sent_as_a_branch_rename ... ok
 test tax_profile_module::tests::a_details_merge_change_marks_account_tins_sync_changed ... ok
 test tax_profile_module::tests::a_failed_row_backs_off_and_a_fresh_edit_retries_at_once ... ok
 test tax_profile_module::tests::a_fresh_row_without_confirmation_email_clears_the_stored_address ... ok
@@ -80,6 +85,7 @@ test tax_profile_module::tests::activate_tin_reads_the_session_room_without_a_th
 test tax_profile_module::tests::activate_tin_stays_closed_until_the_type_is_chosen ... ok
 test tax_profile_module::tests::add_tax_year_copies_the_latest_year_and_enforces_the_bound ... ok
 test tax_profile_module::tests::an_edit_saved_during_an_in_flight_put_is_sent_next ... ok
+test tax_profile_module::tests::an_explicit_branch_rename_is_sent_with_the_details_write ... ok
 test tax_profile_module::tests::an_incomplete_list_marks_nothing_not_activated ... ok
 test tax_profile_module::tests::apply_connection_result_enables_tracking_and_a_network_failure_changes_nothing ... ok
 test tax_profile_module::tests::check_inbox_now_archives_the_job_when_nothing_is_left_pending ... ok
@@ -152,21 +158,21 @@ test tax_profile_module::tests::what_is_not_nine_digits_is_the_stores_own_refusa
 test tax_profile_module::tests::year_facts_round_trip_through_the_host ... ok
 test tax_profile_module::tests::yearly_forms_reads_the_active_list ... ok
 
-test result: ok. 103 passed; 0 failed; 0 ignored; 0 measured; 1352 filtered out; finished in 4.96s
+test result: ok. 107 passed; 0 failed; 0 ignored; 0 measured; 1351 filtered out; finished in 7.99s
 
-     Running unittests src\bin\print_font_probe.rs (C:\Users\Administrator\.cargo/targets/buwiz-forms-bf20a32a\debug\build\bir-app-api/a7cc45e7c2be0490\out\print_font_probe-d176f902b1ead6f9.exe)
+     Running unittests src\bin\print_font_probe.rs (%USERPROFILE%\.cargo/targets/buwiz-forms-bf20a32a\debug\build\bir-app-api/a7cc45e7c2be0490\out\print_font_probe-d176f902b1ead6f9.exe)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests\page_bounds_proof.rs (C:\Users\Administrator\.cargo/targets/buwiz-forms-bf20a32a\debug\build\bir-app-api/74c5fc676ee577f0\out\page_bounds_proof-25ac6daf13209a62.exe)
+     Running tests\page_bounds_proof.rs (%USERPROFILE%\.cargo/targets/buwiz-forms-bf20a32a\debug\build\bir-app-api/74c5fc676ee577f0\out\page_bounds_proof-25ac6daf13209a62.exe)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
 
-     Running tests\proof_renders.rs (C:\Users\Administrator\.cargo/targets/buwiz-forms-bf20a32a\debug\build\bir-app-api/8ef7a34def198124\out\proof_renders-1666cea566262155.exe)
+     Running tests\proof_renders.rs (%USERPROFILE%\.cargo/targets/buwiz-forms-bf20a32a\debug\build\bir-app-api/8ef7a34def198124\out\proof_renders-1666cea566262155.exe)
 
 running 0 tests
 

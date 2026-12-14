@@ -9,44 +9,44 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 448
+      "elapsed_ms": 461
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 78
+      "elapsed_ms": 82
     },
     {
       "id": "s3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 458
+      "elapsed_ms": 466
     },
     {
       "id": "s4",
       "ok": true,
-      "elapsed_ms": 81
+      "elapsed_ms": 87
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 69
+      "elapsed_ms": 77
     },
     {
       "id": "s6",
       "ok": true,
-      "elapsed_ms": 201,
+      "elapsed_ms": 252,
       "screenshot": {
-        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-093729\\03-open-profile\\006-s6.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-120012\\03-open-profile\\006-s6.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-093729\\03-open-profile\\006-s6.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-120012\\03-open-profile\\006-s6.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 1337
+  "elapsed_ms": 1427
 }

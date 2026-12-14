@@ -8,18 +8,18 @@
     {
       "id": "saved",
       "ok": true,
-      "elapsed_ms": 82
+      "elapsed_ms": 85
     },
     {
       "id": "never-waiting",
       "ok": true,
-      "elapsed_ms": 82
+      "elapsed_ms": 75
     },
     {
       "id": "narrow",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 171,
+      "elapsed_ms": 182,
       "result": {
         "height": 700.0,
         "width": 420.0
@@ -28,9 +28,9 @@
     {
       "id": "saved-390",
       "ok": true,
-      "elapsed_ms": 115,
+      "elapsed_ms": 120,
       "screenshot": {
-        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-093729\\04-details-came-back\\004-saved-390.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-120012\\04-details-came-back\\004-saved-390.png",
         "ok": true
       }
     },
@@ -38,7 +38,7 @@
       "id": "to-address",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 1815,
+      "elapsed_ms": 1816,
       "result": {
         "found": true,
         "node": "tp-read-registered_address",
@@ -49,22 +49,22 @@
     {
       "id": "address",
       "ok": true,
-      "elapsed_ms": 128,
+      "elapsed_ms": 136,
       "screenshot": {
-        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-093729\\04-details-came-back\\006-address.png",
+        "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-120012\\04-details-came-back\\006-address.png",
         "ok": true
       }
     },
     {
       "id": "zip",
       "ok": true,
-      "elapsed_ms": 64
+      "elapsed_ms": 85
     },
     {
       "id": "wide-again",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 185,
+      "elapsed_ms": 201,
       "result": {
         "height": 750.0,
         "width": 1150.0
@@ -73,13 +73,13 @@
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-093729\\04-details-came-back\\004-saved-390.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-120012\\04-details-came-back\\004-saved-390.png",
       "ok": true
     },
     {
-      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-093729\\04-details-came-back\\006-address.png",
+      "path": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-120012\\04-details-came-back\\006-address.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 2646
+  "elapsed_ms": 2704
 }

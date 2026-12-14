@@ -1,10 +1,10 @@
 {
  "suite": "a8-change-propagates",
  "target": "windows",
- "started": "20261214-091542",
- "out": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-091542",
+ "started": "20261214-114607",
+ "out": "%USERPROFILE%\\BuwizNsh\\evidence\\e2e\\windows-20261214-114607",
  "cli_version": "0.5.0",
- "app_commit": "3277a883",
+ "app_commit": "d774bd47",
  "platform": "desktop",
  "os": "windows",
  "features": [
@@ -27,76 +27,76 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-091542-ece91c2a",
- "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-091542-ece91c2a\\rooms\\ff0f71eaf0b6d7344a90ea20a2d33d06\\bir_data.db",
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-114607-dbabb27b",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-114607-dbabb27b\\rooms\\5590010df70042f1b10b72d5e63af6ff\\bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock",
    "status": "pass",
-   "ms": 8438,
+   "ms": 6516,
    "note": null,
    "file": "agent-recipes\\e2e\\a1-sign-in-mock.wants"
   },
   {
    "name": "setup-finish",
    "status": "pass",
-   "ms": 1726,
+   "ms": 1249,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-setup-finish-desktop.json"
   },
   {
    "name": "open-profile",
    "status": "pass",
-   "ms": 1546,
+   "ms": 1490,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-open-profile.wants"
   },
   {
    "name": "edit-address",
    "status": "pass",
-   "ms": 8693,
+   "ms": 7619,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-edit-address.wants"
   },
   {
    "name": "saved-line",
    "status": "pass",
-   "ms": 2184,
+   "ms": 2192,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-saved-line.json"
   },
   {
    "name": "fresh-device",
    "status": "pass",
-   "ms": 274,
+   "ms": 179,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-fresh-device.wants"
   },
   {
    "name": "sign-out",
    "status": "pass",
-   "ms": 3195,
+   "ms": 3353,
    "note": null,
    "file": "agent-recipes\\e2e\\sign-out-mock-desktop.wants"
   },
   {
    "name": "return-sign-in",
    "status": "pass",
-   "ms": 4201,
+   "ms": 4221,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-return-sign-in.wants"
   },
   {
    "name": "open-profile-again",
    "status": "pass",
-   "ms": 1446,
+   "ms": 1488,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-open-profile.wants"
   },
   {
    "name": "values-arrived",
    "status": "pass",
-   "ms": 3406,
+   "ms": 3306,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-values-arrived-desktop.json"
   }

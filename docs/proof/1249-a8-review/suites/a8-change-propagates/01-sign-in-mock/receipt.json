@@ -9,12 +9,12 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2444
+      "elapsed_ms": 1465
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 11
+      "elapsed_ms": 18
     },
     {
       "id": "s3",
@@ -26,47 +26,47 @@
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 497
+      "elapsed_ms": 483
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 11
+      "elapsed_ms": 13
     },
     {
       "id": "s6",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 426
+      "elapsed_ms": 537
     },
     {
       "id": "s7",
       "ok": true,
-      "elapsed_ms": 1501
+      "elapsed_ms": 1256
     },
     {
       "id": "s8",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1023
+      "elapsed_ms": 831
     },
     {
       "id": "s9",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 811
+      "elapsed_ms": 645
     },
     {
       "id": "s10",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 448
+      "elapsed_ms": 506
     },
     {
       "id": "s11",
       "ok": true,
-      "elapsed_ms": 11
+      "elapsed_ms": 16
     }
   ],
-  "elapsed_ms": 7887
+  "elapsed_ms": 6473
 }

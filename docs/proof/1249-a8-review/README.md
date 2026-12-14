@@ -1,15 +1,15 @@
-# A8 #1249 Windows review evidence — 3277a8838
+# A8 #1249 Windows review evidence — d774bd47f
 
-The suite folders are fresh Windows runs at the bounded re-review fix head with mock accounts. `origin/main` `be097c221` is merged as `2e293f685`; the tested app commit is `3277a883`.
+The baseline folder keeps the failing return-sign-in capture from `5efd373e`; the suite folders are fresh Windows runs at the fixed head with mock accounts.
 
-Build folder setting: `%USERPROFILE%\BuwizNsh\target-a8-b-final`
+Build folder: `%USERPROFILE%\BuwizNsh\target-a8-keep-d774bd47`
+App commit in the e2e reports: `d774bd47`
 
 | suite | recipes | result | report app commit |
 |---|---:|---|---|
-| `a8-change-propagates` | 10 | 10 pass | `3277a883` |
-| `a8-both-changed-merge` | 6 | 6 pass | `3277a883` |
-| `a8-second-device` | 4 | 4 pass | `3277a883` |
+| `a8-change-propagates` | 10 | 10 pass | `d774bd47` |
+| `a8-both-changed-merge` | 6 | 6 pass | `d774bd47` |
+| `a8-second-device` | 4 | 4 pass | `d774bd47` |
 
-The first `a8-both-changed-merge` attempt hit the driver's stale numeric-node refusal immediately after the viewport resize although the semantic button was visible; the unchanged suite was rerun once and the passing evidence folder is the one here.
-
-`validation/` holds the focused Rust, host, static and script-suite logs plus the three runner logs. Only loopback mock-account evidence is included; the taxpayer numbers are the suite's synthetic fixtures.
+`validation/` holds the focused Rust/schema/script-test logs for the review fixes.
+Only loopback mock-account evidence is included; the taxpayer numbers are the suite's synthetic fixtures.

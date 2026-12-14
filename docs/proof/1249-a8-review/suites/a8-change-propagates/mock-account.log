@@ -10,9 +10,7 @@ warning: unused field `repository` in `workspace.package`
 help: consider removing the field `workspace.package.repository`
 warning: workspace (manifest) generated 1 warning
    Compiling bir-core v1.0.1 (%USERPROFILE%\repos\buwiz-forms\crates\bir-core)
-   Compiling bir-rules v1.0.1 (%USERPROFILE%\repos\buwiz-forms\crates\bir-rules)
-   Compiling bir-submit v1.0.1 (%USERPROFILE%\repos\buwiz-forms\crates\bir-submit)
-    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 1m 47s
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 1m 45s
 warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
      Running `target\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices`
@@ -27,19 +25,19 @@ note: to see what the problems were, use the option `--future-incompat-report`, 
 [mock-account] GET /api/access-requests
 [mock-account] GET /api/access-requests
 [mock-account] GET /me
-[mock-account] GET /api/tax-profiles/d36ba368-a10f-404a-b57d-f7142c2b23f1
-[mock-account] PUT /api/tax-profiles/d36ba368-a10f-404a-b57d-f7142c2b23f1/details
+[mock-account] GET /api/tax-profiles/8366aa0c-4819-4d67-91ff-4c0cc8ced47d
+[mock-account] PUT /api/tax-profiles/8366aa0c-4819-4d67-91ff-4c0cc8ced47d/details
 [mock-account] GET /me
 [mock-account] POST /api/auth/logout
 [mock-account] POST /auth/email/start
 [mock-account] sign-in code for account-a@example.com: ••••••••
 [mock-account] POST /auth/email/verify
 [mock-account] GET /me
-[mock-account] GET /api/access-requests
-[mock-account] GET /api/tax-profiles
 [mock-account] GET /api/tax-profiles
 [mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles
 [mock-account] GET /api/access-requests
-[mock-account] GET /api/tax-profiles/d36ba368-a10f-404a-b57d-f7142c2b23f1
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles/8366aa0c-4819-4d67-91ff-4c0cc8ced47d
 
 error: process didn't exit successfully: `target\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)

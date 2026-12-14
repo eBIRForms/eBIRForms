@@ -570,28 +570,28 @@ test_a_failing_plants_message_is_runlog_redacted (test_e2e.AccountsMockTests.tes
 test_a_listener_without_the_childs_own_listening_line_is_not_ready (test_e2e.AccountsMockTests.test_a_listener_without_the_childs_own_listening_line_is_not_ready) ... ok
 test_a_literal_dollar_does_not_skip_the_sign_in_prefix_check (test_e2e.AccountsMockTests.test_a_literal_dollar_does_not_skip_the_sign_in_prefix_check) ... ok
 test_a_mock_only_suite_refuses_a_bypass_run_before_launch (test_e2e.AccountsMockTests.test_a_mock_only_suite_refuses_a_bypass_run_before_launch) ... ok
-2026-12-14T09:12:23.124Z	wait	window plane	ready	0ms
-2026-12-14T09:12:23.128Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmponz870zr\home\BuwizNsh\agents\e2e-macos-20261214-091223-test	mock device store and scratch database removed	0ms
+2026-12-14T11:41:30.841Z	wait	window plane	ready	0ms
+2026-12-14T11:41:30.846Z	clean	%USERPROFILE%\AppData\Local\Temp\tmprjfzuu15\home\BuwizNsh\agents\e2e-macos-20261214-114130-test	mock device store and scratch database removed	0ms
 test_a_mock_run_refuses_a_past_gate_app_before_the_first_recipe (test_e2e.AccountsMockTests.test_a_mock_run_refuses_a_past_gate_app_before_the_first_recipe) ... ok
-2026-12-14T09:12:23.138Z	wait	window plane	ready	0ms
-2026-12-14T09:12:23.140Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpp63r5jwb\home\BuwizNsh\agents\e2e-macos-20261214-091223-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T09:12:23.145Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpp63r5jwb\home\BuwizNsh\agents\e2e-macos-20261214-091223-test	mock device store and scratch database removed	0ms
+2026-12-14T11:41:30.857Z	wait	window plane	ready	0ms
+2026-12-14T11:41:30.858Z	device-marker	%USERPROFILE%\AppData\Local\Temp\tmpc7eybx59\home\BuwizNsh\agents\e2e-macos-20261214-114130-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T11:41:30.863Z	clean	%USERPROFILE%\AppData\Local\Temp\tmpc7eybx59\home\BuwizNsh\agents\e2e-macos-20261214-114130-test	mock device store and scratch database removed	0ms
 test_a_mock_run_uses_and_removes_a_per_run_database_folder (test_e2e.AccountsMockTests.test_a_mock_run_uses_and_removes_a_per_run_database_folder) ... ok
-e2e s on macos: 2 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmpp63r5jwb\out\report.md
-2026-12-14T09:12:23.158Z	wait	window plane	ready	0ms
-2026-12-14T09:12:23.159Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpim6fnrfq\home\BuwizNsh\agents\e2e-macos-20261214-091223-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T09:12:23.165Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpim6fnrfq\home\BuwizNsh\agents\e2e-macos-20261214-091223-test	mock device store and scratch database removed	0ms
+e2e s on macos: 2 pass. Report: %USERPROFILE%\AppData\Local\Temp\tmpc7eybx59\out\report.md
+2026-12-14T11:41:30.876Z	wait	window plane	ready	0ms
+2026-12-14T11:41:30.877Z	device-marker	%USERPROFILE%\AppData\Local\Temp\tmpa73scm3y\home\BuwizNsh\agents\e2e-macos-20261214-114130-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T11:41:30.883Z	clean	%USERPROFILE%\AppData\Local\Temp\tmpa73scm3y\home\BuwizNsh\agents\e2e-macos-20261214-114130-test	mock device store and scratch database removed	0ms
 test_a_mock_send_recipe_is_feature_checked_after_the_rooms_proof (test_e2e.AccountsMockTests.test_a_mock_send_recipe_is_feature_checked_after_the_rooms_proof) ... ok
 test_a_mock_send_step_uses_the_rooms_database_proof_instead_of_database_test (test_e2e.AccountsMockTests.test_a_mock_send_step_uses_the_rooms_database_proof_instead_of_database_test) ... ok
 test_a_mock_start_timeout_stops_the_child (test_e2e.AccountsMockTests.test_a_mock_start_timeout_stops_the_child) ... ok
 test_a_mock_that_ends_before_listening_is_loud (test_e2e.AccountsMockTests.test_a_mock_that_ends_before_listening_is_loud) ... ok
-2026-12-14T09:12:23.238Z	wait	window plane	ready	0ms
-2026-12-14T09:12:23.239Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpkka37h8i\home\BuwizNsh\agents\e2e-macos-20261214-091223-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T09:12:23.239Z	app.info	info	answered	0ms
-2026-12-14T09:12:23.242Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpkka37h8i\home\BuwizNsh\agents\e2e-macos-20261214-091223-test	mock device store and scratch database removed	0ms
+2026-12-14T11:41:30.978Z	wait	window plane	ready	0ms
+2026-12-14T11:41:30.979Z	device-marker	%USERPROFILE%\AppData\Local\Temp\tmpg6tve2g_\home\BuwizNsh\agents\e2e-macos-20261214-114130-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T11:41:30.979Z	app.info	info	answered	0ms
+2026-12-14T11:41:30.983Z	clean	%USERPROFILE%\AppData\Local\Temp\tmpg6tve2g_\home\BuwizNsh\agents\e2e-macos-20261214-114130-test	mock device store and scratch database removed	0ms
 test_a_mock_write_recipe_does_not_run_without_the_rooms_database_proof (test_e2e.AccountsMockTests.test_a_mock_write_recipe_does_not_run_without_the_rooms_database_proof) ... ok
-2026-12-14T09:12:23.250Z	wait	window plane	ready	0ms
-2026-12-14T09:12:23.253Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpm0ri2m58\home\BuwizNsh\agents\e2e-macos-20261214-091223-test	mock device store and scratch database removed	0ms
+2026-12-14T11:41:30.997Z	wait	window plane	ready	0ms
+2026-12-14T11:41:31.001Z	clean	%USERPROFILE%\AppData\Local\Temp\tmp738ok8pu\home\BuwizNsh\agents\e2e-macos-20261214-114130-test	mock device store and scratch database removed	0ms
 test_a_recipe_failure_still_stops_the_mock (test_e2e.AccountsMockTests.test_a_recipe_failure_still_stops_the_mock) ... ok
 test_a_refused_preexisting_mock_folder_is_not_removed (test_e2e.AccountsMockTests.test_a_refused_preexisting_mock_folder_is_not_removed) ... ok
 test_a_run_with_every_proof_entry_skipped_fails (test_e2e.AccountsMockTests.test_a_run_with_every_proof_entry_skipped_fails) ... ok
@@ -677,8 +677,8 @@ test_the_database_proof_refuses_a_single_room_database (test_e2e.AccountsMockTes
 test_the_first_run_setup_allow_list_is_explicit_and_excludes_the_writing_controls (test_e2e.AccountsMockTests.test_the_first_run_setup_allow_list_is_explicit_and_excludes_the_writing_controls) ... ok
 test_the_first_sign_in_owner_pin_boundary_is_explicit (test_e2e.AccountsMockTests.test_the_first_sign_in_owner_pin_boundary_is_explicit) ... ok
 test_the_fixture_addresses_and_code_sequence_are_invented (test_e2e.AccountsMockTests.test_the_fixture_addresses_and_code_sequence_are_invented) ... ok
-e2e s on macos: 1 fail, 1 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmpm0ri2m58\out\report.md
-2026-12-14T09:12:24.940Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpgr9ztr9o\home\BuwizNsh\agents\e2e-macos-20261214-091224-test	mock device store and scratch database removed	0ms
+e2e s on macos: 1 fail, 1 pass. Report: %USERPROFILE%\AppData\Local\Temp\tmp738ok8pu\out\report.md
+2026-12-14T11:41:32.793Z	clean	%USERPROFILE%\AppData\Local\Temp\tmpc0minwcd\home\BuwizNsh\agents\e2e-macos-20261214-114132-test	mock device store and scratch database removed	0ms
 test_the_marker_wait_starts_after_the_windows_hello (test_e2e.AccountsMockTests.test_the_marker_wait_starts_after_the_windows_hello) ... ok
 test_the_mock_code_exception_is_pinned_to_the_type_step_schema (test_e2e.AccountsMockTests.test_the_mock_code_exception_is_pinned_to_the_type_step_schema) ... ok
 test_the_mock_default_database_is_in_a_per_run_device_folder (test_e2e.AccountsMockTests.test_the_mock_default_database_is_in_a_per_run_device_folder) ... ok
@@ -692,24 +692,24 @@ test_the_mock_start_appends_seeded_tins_when_given (test_e2e.AccountsMockTests.t
 test_the_mock_start_appends_state_when_given (test_e2e.AccountsMockTests.test_the_mock_start_appends_state_when_given) ... ok
 test_the_mock_starts_the_android_scripts_way (test_e2e.AccountsMockTests.test_the_mock_starts_the_android_scripts_way) ... ok
 test_the_mock_starts_the_review_account_as_practice_when_asked (test_e2e.AccountsMockTests.test_the_mock_starts_the_review_account_as_practice_when_asked) ... ok
-e2e s on macos: 2 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmpgr9ztr9o\out\report.md
-2026-12-14T09:12:25.030Z	wait	window plane	ready	0ms
-2026-12-14T09:12:25.031Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpb192xlvt\home\BuwizNsh\agents\e2e-macos-20261214-091225-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T09:12:25.031Z	app.info	info	no answer:	0ms
-2026-12-14T09:12:25.034Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpb192xlvt\home\BuwizNsh\agents\e2e-macos-20261214-091225-test	mock device store and scratch database removed	0ms
-2026-12-14T09:12:25.042Z	wait	window plane	ready	0ms
-2026-12-14T09:12:25.043Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpphf3n1g_\home\BuwizNsh\agents\e2e-macos-20261214-091225-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T09:12:25.043Z	app.info	info	answered	0ms
-2026-12-14T09:12:25.045Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpphf3n1g_\home\BuwizNsh\agents\e2e-macos-20261214-091225-test	mock device store and scratch database removed	0ms
-2026-12-14T09:12:25.054Z	wait	window plane	ready	0ms
-2026-12-14T09:12:25.055Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpnnagxmro\home\BuwizNsh\agents\e2e-macos-20261214-091225-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T09:12:25.055Z	app.info	info	answered	0ms
-2026-12-14T09:12:25.059Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpnnagxmro\home\BuwizNsh\agents\e2e-macos-20261214-091225-test	mock device store and scratch database removed	0ms
+e2e s on macos: 2 pass. Report: %USERPROFILE%\AppData\Local\Temp\tmpc0minwcd\out\report.md
+2026-12-14T11:41:32.906Z	wait	window plane	ready	0ms
+2026-12-14T11:41:32.908Z	device-marker	%USERPROFILE%\AppData\Local\Temp\tmp1e29wqem\home\BuwizNsh\agents\e2e-macos-20261214-114132-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T11:41:32.908Z	app.info	info	no answer:	0ms
+2026-12-14T11:41:32.912Z	clean	%USERPROFILE%\AppData\Local\Temp\tmp1e29wqem\home\BuwizNsh\agents\e2e-macos-20261214-114132-test	mock device store and scratch database removed	0ms
+2026-12-14T11:41:32.925Z	wait	window plane	ready	0ms
+2026-12-14T11:41:32.926Z	device-marker	%USERPROFILE%\AppData\Local\Temp\tmp5twadwvr\home\BuwizNsh\agents\e2e-macos-20261214-114132-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T11:41:32.927Z	app.info	info	answered	0ms
+2026-12-14T11:41:32.930Z	clean	%USERPROFILE%\AppData\Local\Temp\tmp5twadwvr\home\BuwizNsh\agents\e2e-macos-20261214-114132-test	mock device store and scratch database removed	0ms
+2026-12-14T11:41:32.943Z	wait	window plane	ready	0ms
+2026-12-14T11:41:32.944Z	device-marker	%USERPROFILE%\AppData\Local\Temp\tmp2xg4w1lp\home\BuwizNsh\agents\e2e-macos-20261214-114132-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T11:41:32.945Z	app.info	info	answered	0ms
+2026-12-14T11:41:32.951Z	clean	%USERPROFILE%\AppData\Local\Temp\tmp2xg4w1lp\home\BuwizNsh\agents\e2e-macos-20261214-114132-test	mock device store and scratch database removed	0ms
 test_the_post_sign_in_proof_refuses_a_bad_rooms_layout_or_outside_the_run_folder (test_e2e.AccountsMockTests.test_the_post_sign_in_proof_refuses_a_bad_rooms_layout_or_outside_the_run_folder) ... ok
-2026-12-14T09:12:25.069Z	wait	window plane	ready	0ms
-2026-12-14T09:12:25.070Z	device-marker	C:\Users\Administrator\AppData\Local\Temp\tmpubscwc0e\home\BuwizNsh\agents\e2e-macos-20261214-091225-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T09:12:25.070Z	app.info	info	answered	0ms
-2026-12-14T09:12:25.075Z	clean	C:\Users\Administrator\AppData\Local\Temp\tmpubscwc0e\home\BuwizNsh\agents\e2e-macos-20261214-091225-test	mock device store and scratch database removed	0ms
+2026-12-14T11:41:32.967Z	wait	window plane	ready	0ms
+2026-12-14T11:41:32.969Z	device-marker	%USERPROFILE%\AppData\Local\Temp\tmprk_hflol\home\BuwizNsh\agents\e2e-macos-20261214-114132-test\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-14T11:41:32.969Z	app.info	info	answered	0ms
+2026-12-14T11:41:32.977Z	clean	%USERPROFILE%\AppData\Local\Temp\tmprk_hflol\home\BuwizNsh\agents\e2e-macos-20261214-114132-test	mock device store and scratch database removed	0ms
 test_the_rooms_database_proof_waits_for_sign_in_and_precedes_the_first_write_recipe (test_e2e.AccountsMockTests.test_the_rooms_database_proof_waits_for_sign_in_and_precedes_the_first_write_recipe) ... ok
 test_the_rooms_layout_proof_requires_the_seam_and_the_per_run_folder (test_e2e.AccountsMockTests.test_the_rooms_layout_proof_requires_the_seam_and_the_per_run_folder) ... ok
 test_the_sign_in_secret_latch_includes_the_mock_exceptions (test_e2e.AccountsMockTests.test_the_sign_in_secret_latch_includes_the_mock_exceptions) ... ok
@@ -858,7 +858,7 @@ test_the_launch_environment_names_every_guarded_key_for_dotenv (test_e2e.SafetyT
 test_the_linux_agent_recipe_uses_the_wrapper_only_when_it_exists (test_e2e.SafetyTests.test_the_linux_agent_recipe_uses_the_wrapper_only_when_it_exists)
 #913 follow-up: the pinned 24.04 wrapper is used when scripts/setup-linux-nsh.sh wrote it, ... ok
 test_the_mock_pin_fixture_exempts_only_its_own_target_item (test_e2e.SafetyTests.test_the_mock_pin_fixture_exempts_only_its_own_target_item) ... ok
-test_the_never_admitted_probe_error_carries_the_probe_own_words (test_e2e.SafetyTests.test_the_never_admitted_probe_error_carries_the_probe_own_words) ... C:\Users\Administrator\repos\buwiz-forms\scripts\tests\test_e2e.py:849: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Administrator\\repos\\buwiz-forms\\scripts\\e2e\\runner.py' mode='r' encoding='utf-8'>
+test_the_never_admitted_probe_error_carries_the_probe_own_words (test_e2e.SafetyTests.test_the_never_admitted_probe_error_carries_the_probe_own_words) ... %USERPROFILE%\repos\buwiz-forms\scripts\tests\test_e2e.py:849: ResourceWarning: unclosed file <_io.TextIOWrapper name='C:\\Users\\Administrator\\repos\\buwiz-forms\\scripts\\e2e\\runner.py' mode='r' encoding='utf-8'>
   source = open(E2E.__file__, encoding="utf-8").read() if hasattr(E2E, "__file__") else ""
 ResourceWarning: Enable tracemalloc to get the object allocation traceback
 ok
@@ -1439,8 +1439,8 @@ test_manifest_rejects_identity_without_clean_source_revision (test_write_html_ca
 test_manifest_rejects_source_revision_mismatch (test_write_html_candidate_manifest.HtmlCandidateManifestTests.test_manifest_rejects_source_revision_mismatch) ... ok
 
 ----------------------------------------------------------------------
-Ran 1381 tests in 565.448s
+e2e s on macos: 3 pass. Report: %USERPROFILE%\AppData\Local\Temp\tmprk_hflol\out\report.md
+e2e android-420 on android: 1 pass. Report: %USERPROFILE%\AppData\Local\Temp\tmpf7wj32k1\out\report.md
+Ran 1381 tests in 696.261s
 
 OK (skipped=147)
-e2e s on macos: 3 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmpubscwc0e\out\report.md
-e2e android-420 on android: 1 pass. Report: C:\Users\Administrator\AppData\Local\Temp\tmpg1riy_x0\out\report.md
