@@ -1943,6 +1943,7 @@ fn continuation_text(
         line_height: size * 1.3,
         wrap: true,
         clip: false,
+        font_fallback: false,
     }
 }
 
