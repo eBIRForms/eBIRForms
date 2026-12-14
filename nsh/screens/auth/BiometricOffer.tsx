@@ -4,7 +4,7 @@ import { Text, View } from "nsh";
 import { OpenPage, PageButton, PageHeading } from "./parts";
 import type { BiometricKind } from "./lockInterface";
 
-export const BIOMETRIC_OFFER_WARNING = "Anyone whose face or fingerprint is set up on this device can unlock eBIRForms.";
+export const BIOMETRIC_OFFER_WARNING = "Anyone whose face or fingerprint is set up on this device can unlock Buwiz Forms.";
 
 export function BiometricOffer(props: {
   kind: BiometricKind;

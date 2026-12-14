@@ -42,8 +42,8 @@ test("the application menu is installed, and follows the taxpayer, the form and 
   await app.waitFor("text:/^menu=[1-9]/");
   expect(app.shows("id:run:File > New Return…")).toBe(true);
   expect(app.shows("id:run:View > Toggle Tax Profile")).toBe(true);
-  expect(app.shows("id:tray:Show eBIRForms")).toBe(true);
-  expect(app.shows("id:tray:Quit eBIRForms")).toBe(true);
+  expect(app.shows("id:tray:Show Buwiz Forms")).toBe(true);
+  expect(app.shows("id:tray:Quit Buwiz Forms")).toBe(true);
   // 27 of ours and the platform's own roles are all in the list; the number only has to say "the full menu".
   const full = Number(app.texts().find((t) => t.startsWith("menu="))?.slice(5));
   expect(full > 25).toBe(true);
@@ -55,9 +55,9 @@ test("the application menu is installed, and follows the taxpayer, the form and 
 
   // The gate in front: the filing menus go, About and Quit stay.
   const locked = await open(ENTRY, { ...WIDE, ...asking({ locked: true }) });
-  await locked.waitFor("id:run:eBIRForms > Quit eBIRForms");
+  await locked.waitFor("id:run:Buwiz Forms > Quit Buwiz Forms");
   expect(locked.shows("id:run:File > New Return…")).toBe(false);
-  expect(locked.shows("id:run:eBIRForms > About eBIRForms")).toBe(true);
+  expect(locked.shows("id:run:Buwiz Forms > About Buwiz Forms")).toBe(true);
   expect(locked.shows("id:run:View > Toggle Sidebar")).toBe(false);
 });
 
@@ -92,10 +92,10 @@ test("the menu's items drive the frame: sidebar, panels, theme, palette, new ret
   expect(app.texts()).toContain("overlay=new");
   await app.press("id:new-return-cancel");
 
-  await app.press("id:run:eBIRForms > Settings…");
+  await app.press("id:run:Buwiz Forms > Settings…");
   await app.waitFor("text:view=settings");
 
-  await app.press("id:run:eBIRForms > About eBIRForms");
+  await app.press("id:run:Buwiz Forms > About Buwiz Forms");
   await app.waitFor("id:about");
   expect(app.texts()).toContain("Version 1.0.1");
   expect(app.texts()).toContain("© 2026 Goldcoders Corp");
@@ -138,18 +138,18 @@ test("Cmd+H and Cmd+W reach the application menu: the window hides, the Dock ico
 
   await pressUntil(app, "mod+h", () => hidden(app));
   await app.waitUntil(() => posted(app)?.dock === false);
-  await app.host.send("run", { id: "tray:Show eBIRForms" });
+  await app.host.send("run", { id: "tray:Show Buwiz Forms" });
   await app.waitUntil(() => shown(app));
   await app.waitFor("text:dock=shown");
 
   await pressUntil(app, "mod+w", () => hidden(app));
   await app.waitUntil(() => posted(app)?.dock === false);
-  await app.host.send("run", { id: "tray:Show eBIRForms" });
+  await app.host.send("run", { id: "tray:Show Buwiz Forms" });
   await app.waitUntil(() => shown(app));
 
-  await app.host.send("run", { id: "tray:Hide eBIRForms" });
+  await app.host.send("run", { id: "tray:Hide Buwiz Forms" });
   await app.waitUntil(() => hidden(app));
-  await app.host.send("run", { id: "tray:Show eBIRForms" });
+  await app.host.send("run", { id: "tray:Show Buwiz Forms" });
   await app.waitUntil(() => shown(app));
   // The app is as it was (a headless window comes back at the default viewport, so the layout is not compared).
   expect(app.texts()).toContain("view=home");
@@ -161,13 +161,13 @@ test("the tray's Show and Hide follow the window: one of them is always disabled
   const app = await open(ENTRY, { ...WIDE, ...asking() });
   await app.waitFor("id:sidebar");
   const tray = () => posted(app)?.tray.join(" | ");
-  await app.waitUntil(() => tray() === "Show eBIRForms  (disabled) | Hide eBIRForms | Quit eBIRForms");
-  await app.host.send("run", { id: "tray:Hide eBIRForms" });
+  await app.waitUntil(() => tray() === "Show Buwiz Forms  (disabled) | Hide Buwiz Forms | Quit Buwiz Forms");
+  await app.host.send("run", { id: "tray:Hide Buwiz Forms" });
   await app.waitUntil(() => hidden(app));
-  await app.waitUntil(() => tray() === "Show eBIRForms | Hide eBIRForms  (disabled) | Quit eBIRForms");
-  await app.host.send("run", { id: "tray:Show eBIRForms" });
+  await app.waitUntil(() => tray() === "Show Buwiz Forms | Hide Buwiz Forms  (disabled) | Quit Buwiz Forms");
+  await app.host.send("run", { id: "tray:Show Buwiz Forms" });
   await app.waitUntil(() => shown(app));
-  await app.waitUntil(() => tray() === "Show eBIRForms  (disabled) | Hide eBIRForms | Quit eBIRForms");
+  await app.waitUntil(() => tray() === "Show Buwiz Forms  (disabled) | Hide Buwiz Forms | Quit Buwiz Forms");
 });
 
 test("macOS: the window's close button hides the window and the Dock icon, and the app keeps running", async () => {
@@ -178,7 +178,7 @@ test("macOS: the window's close button hides the window and the Dock icon, and t
   await app.waitUntil(() => posted(app)?.dock === false);
   expect(posted(app)?.quits).toBe(0);
   // Still alive: Show brings the window back with the frame as it was, and no question was asked.
-  await app.host.send("run", { id: "tray:Show eBIRForms" });
+  await app.host.send("run", { id: "tray:Show Buwiz Forms" });
   await app.waitUntil(() => shown(app));
   expect(app.texts()).toContain("view=home");
   expect(app.shows("id:close-ask")).toBe(false);
@@ -189,15 +189,15 @@ test("macOS: Cmd+Q quits (Apple review), from the app menu and the tray alike, s
   await app.waitFor("id:sidebar");
   await pressUntil(app, "mod+q", () => app.texts().includes("quits=1"));
   expect(shown(app)).toBe(true);
-  await app.host.send("run", { id: "tray:Quit eBIRForms" });
+  await app.host.send("run", { id: "tray:Quit Buwiz Forms" });
   await app.waitFor("text:quits=2");
 
   // Locked: the quit and hide keys still work.
   const locked = await open(ENTRY, { ...WIDE, ...asking({ locked: true, quit: "fake" }) });
-  await locked.waitFor("id:run:eBIRForms > Hide eBIRForms");
+  await locked.waitFor("id:run:Buwiz Forms > Hide Buwiz Forms");
   await pressUntil(locked, "mod+q", () => locked.texts().includes("quits=1"));
   await pressUntil(locked, "mod+h", () => hidden(locked));
-  await locked.host.send("run", { id: "tray:Show eBIRForms" });
+  await locked.host.send("run", { id: "tray:Show Buwiz Forms" });
   await locked.waitUntil(() => shown(locked));
 });
 
@@ -206,10 +206,10 @@ test("remapped keys: with Hide on Cmd+Q and Quit on Option+Cmd+Q, Cmd+Q hides an
   const app = await open(ENTRY, { ...WIDE, storage, ...asking({ quit: "fake" }) });
   await app.waitFor("id:sidebar");
   await app.waitFor("text:close=ask");
-  await app.waitFor("id:run:eBIRForms > Hide eBIRForms");
+  await app.waitFor("id:run:Buwiz Forms > Hide Buwiz Forms");
   await pressUntil(app, "mod+q", () => hidden(app));
   expect(posted(app)?.quits).toBe(0);
-  await app.host.send("run", { id: "tray:Show eBIRForms" });
+  await app.host.send("run", { id: "tray:Show Buwiz Forms" });
   await app.waitUntil(() => shown(app));
   await pressUntil(app, "alt+cmd+q", () => app.texts().includes("quits=1"));
 });
@@ -226,13 +226,13 @@ test("any quit warns while returns are still sending: Wait stays, Hide to tray h
   expect(shown(app)).toBe(true);
 
   // From the tray: the window comes up with the warning; Hide to tray keeps sending in the background.
-  await app.host.send("run", { id: "tray:Quit eBIRForms" });
+  await app.host.send("run", { id: "tray:Quit Buwiz Forms" });
   await app.waitFor("id:sending-ask");
   await app.press("id:sending-ask-hide");
   await app.waitUntil(() => hidden(app));
   expect(posted(app)?.quits).toBe(0);
 
-  await app.host.send("run", { id: "tray:Quit eBIRForms" });
+  await app.host.send("run", { id: "tray:Quit Buwiz Forms" });
   await app.waitUntil(() => shown(app));
   await app.waitFor("id:sending-ask");
   await app.press("id:sending-ask-quit");
@@ -241,7 +241,7 @@ test("any quit warns while returns are still sending: Wait stays, Hide to tray h
   // Nothing sending: no warning.
   const idle = await open(ENTRY, { ...WIDE, ...asking({ quit: "fake", sending: 0 }) });
   await idle.waitFor("id:sidebar");
-  await idle.host.send("run", { id: "tray:Quit eBIRForms" });
+  await idle.host.send("run", { id: "tray:Quit Buwiz Forms" });
   await idle.waitFor("text:quits=1");
   expect(idle.shows("id:sending-ask")).toBe(false);
 });
@@ -254,7 +254,7 @@ for (const platform of ["windows", "linux"] as const) {
     await app.waitFor("id:sidebar");
     await app.window("main").pressClose();
     await app.waitFor("id:close-ask");
-    expect(app.texts()).toContain("Close eBIRForms?");
+    expect(app.texts()).toContain("Close Buwiz Forms?");
     expect(app.texts()).toContain("Hide to tray keeps sending your queued returns and reminders. Quit stops everything.");
     expect(app.texts()).toContain("Don't ask again. You can change this in Settings.");
     expect(shown(app)).toBe(true);
@@ -273,7 +273,7 @@ for (const platform of ["windows", "linux"] as const) {
 
     // Ctrl+H hides at once, no question; Ctrl+Q quits.
     await pressUntil(app, "mod+h", () => hidden(app));
-    await app.host.send("run", { id: "tray:Show eBIRForms" });
+    await app.host.send("run", { id: "tray:Show Buwiz Forms" });
     await app.waitUntil(() => shown(app));
     expect(app.shows("id:close-ask")).toBe(false);
     await pressUntil(app, "mod+q", () => app.texts().includes("quits=2"));
@@ -288,7 +288,7 @@ for (const platform of ["windows", "linux"] as const) {
     await app.press("id:close-ask-hide");
     await app.waitUntil(() => hidden(app));
     await app.waitUntil(() => JSON.parse(app.storage()["desktop.close"] ?? "{}").close === "hide");
-    await app.host.send("run", { id: "tray:Show eBIRForms" });
+    await app.host.send("run", { id: "tray:Show Buwiz Forms" });
     await app.waitUntil(() => shown(app));
     await app.waitFor("text:close=hide");
     await app.window("main").pressClose();
@@ -366,7 +366,7 @@ test("the global hotkey follows the stored setting: registered, replaced when it
 
   // On the sign-in screens the chord is not held.
   const gate = await open(ENTRY, { ...WIDE, ...asking({ hotkey: "control+alt+shift+9", locked: true, system: "fake" }) });
-  await gate.waitFor("id:run:eBIRForms > Quit eBIRForms");
+  await gate.waitFor("id:run:Buwiz Forms > Quit Buwiz Forms");
   expect(gate.texts()).toContain("chords=");
   expect(gate.texts()).toContain("hotkey=off");
 });
@@ -423,7 +423,7 @@ test("a check that finds nothing says the app is up to date, in the banner, and 
   await app.waitFor("id:sidebar");
   await app.press("id:run:Help > Check for Updates…");
   await app.waitFor("id:update-banner", { timeout: 15_000 });
-  expect(app.texts()).toContain("eBIRForms 1.0.1 is up to date.");
+  expect(app.texts()).toContain("Buwiz Forms 1.0.1 is up to date.");
   expect(app.shows("id:update-install")).toBe(false);
   await app.press("id:update-later");
   await app.waitFor("id:update-banner", { state: "gone" });
@@ -433,17 +433,17 @@ test("the menu installs on Windows and Linux too (every accelerator is one NSH r
   const win = await open(ENTRY, { width: 1440, height: 900, platform: "windows", ...asking() });
   await win.waitFor("id:sidebar");
   await win.waitFor("id:run:File > Settings…");
-  expect(win.shows("id:run:File > Quit eBIRForms")).toBe(true);
-  expect(win.shows("id:run:Help > About eBIRForms")).toBe(true);
-  // The app-menu design: Windows and Linux start with an eBIRForms menu too (About, Settings…, Hide, Sign Out, Quit).
-  expect(win.shows("id:run:eBIRForms > Quit eBIRForms")).toBe(true);
+  expect(win.shows("id:run:File > Quit Buwiz Forms")).toBe(true);
+  expect(win.shows("id:run:Help > About Buwiz Forms")).toBe(true);
+  // The app-menu design: Windows and Linux start with a Buwiz Forms menu too (About, Settings…, Hide, Sign Out, Quit).
+  expect(win.shows("id:run:Buwiz Forms > Quit Buwiz Forms")).toBe(true);
   expect(win.shows("id:run:File > New tax profile…")).toBe(true);
   expect(win.shows("id:run:Profiles > New tax profile…")).toBe(true);
 
   const linux = await open(ENTRY, { width: 1440, height: 900, platform: "linux", ...asking() });
   await linux.waitFor("id:sidebar");
   await linux.waitFor("id:run:Edit > Settings…");
-  expect(linux.shows("id:run:File > Quit eBIRForms")).toBe(true);
+  expect(linux.shows("id:run:File > Quit Buwiz Forms")).toBe(true);
   expect(linux.shows("id:run:View > Enter Full Screen")).toBe(false); // a role: the platform carries it out
 });
 

@@ -276,7 +276,7 @@ pub(crate) fn paper_error(error: ClientError) -> PaperError {
 fn unreadable() -> PaperError {
     PaperError::Other {
         code: "unreadable".into(),
-        message: "Buwiz answered in a way eBIRForms could not read.".into(),
+        message: "Buwiz answered in a way Buwiz Forms could not read.".into(),
     }
 }
 

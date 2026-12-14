@@ -2,7 +2,7 @@
   <img src="assets/brand/buwiz-forms.svg" alt="Buwiz Forms logo" width="240">
 </p>
 
-# E-BIRForms
+# Buwiz Forms
 
 [![CI](https://github.com/eBIRForms/eBIRForms/actions/workflows/ci.yml/badge.svg)](https://github.com/eBIRForms/eBIRForms/actions/workflows/ci.yml)
 [![Release](https://github.com/eBIRForms/eBIRForms/actions/workflows/release.yml/badge.svg)](https://github.com/eBIRForms/eBIRForms/actions/workflows/release.yml)
@@ -21,7 +21,7 @@
   <img src="assets/readme/showcase.png" alt="Buwiz Forms on iPhone (sign-in), Mac (home) and iPad (BIR Form 2551Q)" width="100%">
 </p>
 
-E-BIRForms is an offline-first desktop app to prepare, validate, print and
+Buwiz Forms is an offline-first desktop app to prepare, validate, print and
 submit Philippine BIR returns. It is a native app: a Rust back end and screens
 built on NSH (Native Shell). It covers 43 eBIRForms 7.9.6.2.1 forms.
 Queue files through Buwiz; a practice account is refused before the return is
@@ -58,7 +58,7 @@ runtime requirements, key storage, close and quit behaviour, and known limits.
 Download from the [Releases](https://github.com/eBIRForms/eBIRForms/releases)
 page:
 
-- **macOS:** open the `.dmg` and drag `eBIRForms.app` to Applications.
+- **macOS:** open the `.dmg` and drag `Buwiz Forms.app` to Applications.
 - **Linux:** `sudo apt install ./eBIRForms-Linux-x64-<version>.deb`. Other
   package formats are in [linux.md](docs/platforms/linux.md).
 - **Windows:** run `eBIRForms-Windows-x64-<version>-Setup.exe`, or use the

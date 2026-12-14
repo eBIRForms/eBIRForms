@@ -164,7 +164,7 @@ impl SubmitConfig {
         }
         Ok(Self {
             server_url: url.trim_end_matches('/').to_owned(),
-            device_name: format!("eBIRForms on {}", std::env::consts::OS),
+            device_name: format!("Buwiz Forms on {}", std::env::consts::OS),
             trust_keys: trust::pinned_keys(),
             install_id: None,
             platform: None,
@@ -1786,7 +1786,7 @@ mod tests {
         let config = SubmitConfig::new(DEFAULT_SERVER_URL).unwrap();
         assert_eq!(
             config.device_name,
-            format!("eBIRForms on {}", std::env::consts::OS)
+            format!("Buwiz Forms on {}", std::env::consts::OS)
         );
         assert_eq!(config.trust_keys, trust::pinned_keys());
     }

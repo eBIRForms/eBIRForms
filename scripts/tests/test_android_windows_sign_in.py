@@ -52,14 +52,14 @@ class AndroidSignInTests(unittest.TestCase):
         )
 
     def test_gate_uses_accessible_button_bounds(self):
-        result = self.parse(f'<hierarchy><node package="{PACKAGE}" text="Welcome to eBIRForms" />'
+        result = self.parse(f'<hierarchy><node package="{PACKAGE}" text="Welcome to Buwiz Forms" />'
                             f'<node package="{PACKAGE}" content-desc="Sign in" clickable="true" '
                             'enabled="true" bounds="[108,1226][972,1342]" /></hierarchy>')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"State": "gate", "X": 540, "Y": 1284})
 
     def test_already_signed_in(self):
-        result = self.parse(f'<hierarchy><node package="{PACKAGE}" text="Who will use eBIRForms on this device?" /></hierarchy>')
+        result = self.parse(f'<hierarchy><node package="{PACKAGE}" text="Who will use Buwiz Forms on this device?" /></hierarchy>')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["State"], "ready")
 
@@ -70,7 +70,7 @@ class AndroidSignInTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)["State"], "ready")
 
     def test_gate_waiting_for_approval_is_not_ready(self):
-        result = self.parse(f'<hierarchy><node package="{PACKAGE}" text="Welcome to eBIRForms" />'
+        result = self.parse(f'<hierarchy><node package="{PACKAGE}" text="Welcome to Buwiz Forms" />'
                             f'<node package="{PACKAGE}" content-desc="Waiting…" enabled="false" /></hierarchy>')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["State"], "blocked")
@@ -83,7 +83,7 @@ class AndroidSignInTests(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout)["State"], "blocked")
 
     def test_invalid_bounds_are_rejected(self):
-        result = self.parse(f'<hierarchy><node package="{PACKAGE}" text="Welcome to eBIRForms" />'
+        result = self.parse(f'<hierarchy><node package="{PACKAGE}" text="Welcome to Buwiz Forms" />'
                             f'<node package="{PACKAGE}" content-desc="Sign in" clickable="true" '
                             'enabled="true" bounds="invalid" /></hierarchy>')
         self.assertNotEqual(result.returncode, 0)

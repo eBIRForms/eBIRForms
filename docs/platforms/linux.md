@@ -1,4 +1,4 @@
-# eBIRForms on Linux
+# Buwiz Forms on Linux
 
 Status: fully tested. Back to the [README](../../README.md). The same matrix
 for all platforms is in [FEATURES.md](../FEATURES.md).

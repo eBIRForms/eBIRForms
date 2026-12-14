@@ -44,7 +44,7 @@ if [[ ! "$VERSION" =~ $version_pattern ]]; then
   fail "VERSION is required and must match $version_pattern (got: '${VERSION:-<unset>}')"
 fi
 
-APP_NAME="${APP_NAME:-eBIRForms}"
+APP_NAME="${APP_NAME:-Buwiz Forms}"
 SIGNING_IDENTITY="${SIGNING_IDENTITY:--}"
 NOTARY_KEY_PATH="${NOTARY_KEY_PATH:-}"
 NOTARY_KEY_ID="${NOTARY_KEY_ID:-}"
@@ -178,6 +178,13 @@ rm -rf "$APP"
 ditto "$NSH_APP" "$APP"
 
 EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+# Keep the Mach-O file name stable across the rename: the bundle and its
+# display metadata carry the new name; this file name is part of the installed layout.
+if [[ "$EXECUTABLE" != "eBIRForms" ]]; then
+  mv "$APP/Contents/MacOS/$EXECUTABLE" "$APP/Contents/MacOS/eBIRForms"
+  /usr/libexec/PlistBuddy -c 'Set :CFBundleExecutable eBIRForms' "$APP/Contents/Info.plist"
+  EXECUTABLE="eBIRForms"
+fi
 APP_EXE="$APP/Contents/MacOS/$EXECUTABLE"
 [[ -x "$APP_EXE" ]] || fail "missing executable $APP_EXE"
 require_universal "$APP_EXE"
@@ -248,7 +255,9 @@ fi
 
 # ── d. Updater archives from the signed app ──────────────────────────────────
 
-ARCHIVE_BASE="$(printf '%s' "$APP_NAME" | tr -c 'A-Za-z0-9' '-')-$VERSION"
+# Keep updater archive names on the existing feed's release stem; the app
+# inside is the renamed bundle with the compatibility executable above.
+ARCHIVE_BASE="eBIRForms-$VERSION"
 UPDATE_ARCHIVES=()
 for platform in macos-aarch64 macos-x86_64; do
   archive="$ARCHIVE_BASE-$platform.tar.gz"
@@ -265,7 +274,8 @@ rm -rf "$CHECK_DIR"
 
 # ── e. DMG ───────────────────────────────────────────────────────────────────
 
-DMG_NAME="$APP_NAME-macOS-universal-$VERSION.dmg"
+# Public download names keep the existing release stem; the .app inside carries the new name.
+DMG_NAME="eBIRForms-macOS-universal-$VERSION.dmg"
 DMG="$OUT_DIR/$DMG_NAME"
 rm -f "$DMG"
 

@@ -627,10 +627,10 @@ pub const fn direct_filing_built_in() -> bool {
 
 /// What a build without `direct-bir` says where it would have filed with the BIR.
 pub const SENDING_UNAVAILABLE: &str =
-    "This version of eBIRForms cannot send returns to the BIR yet.";
+    "This version of Buwiz Forms cannot send returns to the BIR yet.";
 
 /// What a refused Queue says while [`sending_unavailable`] holds.
-pub const QUEUE_UNAVAILABLE: &str = "This version of eBIRForms cannot send returns to the BIR yet. The return was not queued and stays a draft.";
+pub const QUEUE_UNAVAILABLE: &str = "This version of Buwiz Forms cannot send returns to the BIR yet. The return was not queued and stays a draft.";
 
 /// Where a send goes, in the order [`resolve_sftp_endpoint`] decides it. Reads
 /// settings only: no network, no keychain.

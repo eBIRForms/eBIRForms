@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 /// The line of a return the worker is sending now.
-pub const SENDING_LINE: &str = "Sending now. Keep eBIRForms open.";
+pub const SENDING_LINE: &str = "Sending now. Keep Buwiz Forms open.";
 /// The line of a Queued return with no reason kept.
 pub const QUEUED_LINE: &str = "Queued to send.";
 /// The line of a Submitted test send: the app's one sentence for it, the
@@ -32,7 +32,7 @@ pub const OWNER_SENT_LINE: &str =
     "The BIR's confirmation for this return goes to the TIN owner's Buwiz account.";
 /// The line of a claimed return whose relay send the worker is asking Buwiz about.
 pub const CHECKING_LINE: &str =
-    "Checking with Buwiz whether this return was sent. Keep eBIRForms open.";
+    "Checking with Buwiz whether this return was sent. Keep Buwiz Forms open.";
 /// The line of an unclaimed restored or moved return whose stored send evidence means the worker never sends it again.
 pub const RESTORE_HELD_LINE: &str = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself.";
 /// The line of a claimed restored or moved return whose interrupted upload the person can reconcile.

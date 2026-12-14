@@ -2749,7 +2749,7 @@ mod windows_print {
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
                 class,
-                w!("eBIRForms print"),
+                w!("Buwiz Forms print"),
                 WS_OVERLAPPEDWINDOW,
                 0,
                 0,

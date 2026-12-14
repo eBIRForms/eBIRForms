@@ -126,7 +126,7 @@ test("desktop: a taxpayer with two branches names the selected branch in the led
 test("desktop: with no taxpayer the library lists every form, and a card asks for one first", async () => {
   const app = await open(ENTRY, { ...DESKTOP, ...asking({ start: "view=library", demo: false }) });
   await app.waitFor("id:library-grid");
-  expect(app.texts()).toContain("Every return eBIRForms can prepare. Add a taxpayer to fill one in.");
+  expect(app.texts()).toContain("Every return Buwiz Forms can prepare. Add a taxpayer to fill one in.");
   expect(app.texts().some((t) => t.startsWith("Filed in"))).toBe(false);
   expect(app.texts()).toContain(`${TOTAL} of ${TOTAL}`);
 

@@ -107,7 +107,7 @@ test("a manual check that finds nothing says the app is up to date; Later puts i
   await updater.handle("check");
   expect(calls).toEqual(["check"]);
   expect(phases()).toEqual(["checking", "up_to_date"]);
-  expect(updater.report().message).toBe("eBIRForms 0.2.0 is up to date.");
+  expect(updater.report().message).toBe("Buwiz Forms 0.2.0 is up to date.");
   await updater.handle("dismiss");
   expect(updater.report()).toMatchObject({ phase: "idle", message: null });
 });
@@ -252,7 +252,7 @@ test("the banner: Install now and Later for a ready release, Later alone for a f
   });
   expect(promptFor(status("failed", "0.3.0", "It broke."))).toEqual({ message: "It broke.", install: false });
   expect(promptFor(status("failed", null, null))).toEqual({ message: VERIFY_REJECTED, install: false });
-  expect(promptFor(status("up_to_date", null, "eBIRForms 0.2.0 is up to date."))).toEqual({ message: "eBIRForms 0.2.0 is up to date.", install: false });
+  expect(promptFor(status("up_to_date", null, "Buwiz Forms 0.2.0 is up to date."))).toEqual({ message: "Buwiz Forms 0.2.0 is up to date.", install: false });
   expect(promptFor(status("up_to_date", null, null))).toBeNull();
   for (const phase of ["idle", "checking", "downloading", "available", "installing"]) expect(promptFor(status(phase, "0.3.0", "x"))).toBeNull();
   // Not configured: the status is idle with a sentence, and the banner never shows.

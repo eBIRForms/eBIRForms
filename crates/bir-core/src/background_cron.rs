@@ -2681,7 +2681,7 @@ async fn reconcile_2551q<T: SubmissionTransport>(
 pub const RELAY_SINCE_SETTING: &str = "relay_filing_since";
 
 /// The reason on a return that was queued before the app could send through Buwiz.
-pub const QUEUED_BEFORE_RELAY: &str = "This return was queued in an earlier version of eBIRForms and was not sent. Check it and queue it again to send it to the BIR through Buwiz.";
+pub const QUEUED_BEFORE_RELAY: &str = "This return was queued in an earlier version of Buwiz Forms and was not sent. Check it and queue it again to send it to the BIR through Buwiz.";
 
 /// Once per database, the first time a version that files through Buwiz runs its queue: every return that is
 /// still Queued and unclaimed goes back to Draft with [`QUEUED_BEFORE_RELAY`]. The person queued it for another
@@ -6721,10 +6721,10 @@ mod tests {
             .with_ymd_and_hms(2026, 9, 12, 15, 17, 25)
             .unwrap();
         let (title, body) = submission_notice(&profile, "1601C", "09/26", &sent_at, true);
-        assert_eq!(title, "eBIRForms");
+        assert_eq!(title, "Buwiz Forms");
         assert_eq!(
             body,
-            "Test send. Nothing reached the BIR. Open eBIRForms to see it."
+            "Test send. Nothing reached the BIR. Open Buwiz Forms to see it."
         );
         assert_no_identity_in_notice(&title, &body);
     }
@@ -6741,10 +6741,10 @@ mod tests {
             .with_ymd_and_hms(2026, 9, 12, 15, 17, 25)
             .unwrap();
         let (title, body) = submission_notice(&profile, "1601C", "09/26", &sent_at, true);
-        assert_eq!(title, "eBIRForms");
+        assert_eq!(title, "Buwiz Forms");
         assert_eq!(
             body,
-            "Test send. Nothing reached the BIR. Open eBIRForms to see it."
+            "Test send. Nothing reached the BIR. Open Buwiz Forms to see it."
         );
         assert!(!body.contains(&profile.full_name), "{body}");
         assert_no_identity_in_notice(&title, &body);
@@ -6783,8 +6783,8 @@ mod tests {
             .with_ymd_and_hms(2026, 9, 12, 15, 17, 25)
             .unwrap();
         let (title, body) = submission_notice(&profile, "1601C", "09/26", &sent_at, false);
-        assert_eq!(title, "eBIRForms");
-        assert_eq!(body, "A return was sent. Open eBIRForms to see it.");
+        assert_eq!(title, "Buwiz Forms");
+        assert_eq!(body, "A return was sent. Open Buwiz Forms to see it.");
         assert_no_identity_in_notice(&title, &body);
     }
 
@@ -6799,10 +6799,10 @@ mod tests {
             "12 September 2026, 11:43 AM",
             "filer@example.com",
         );
-        assert_eq!(title, "eBIRForms");
+        assert_eq!(title, "Buwiz Forms");
         assert_eq!(
             body,
-            "BIR's confirmation arrived. Open eBIRForms to see it."
+            "BIR's confirmation arrived. Open Buwiz Forms to see it."
         );
         assert_no_identity_in_notice(&title, &body);
         assert_eq!(

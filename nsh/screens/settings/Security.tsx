@@ -59,7 +59,7 @@ export function SecurityCard() {
         <StackRow
           testID="settings-biometric"
           title={biometricSecurity()?.kind === "face_id" ? "Face ID" : biometricSecurity()?.kind === "touch_id" ? "Touch ID" : "Windows Hello"}
-          hint="Anyone whose face or fingerprint is set up on this device can unlock eBIRForms. The PIN stays as the fallback."
+          hint="Anyone whose face or fingerprint is set up on this device can unlock Buwiz Forms. The PIN stays as the fallback."
         >
           <Switch
             testID="settings-biometric-switch"

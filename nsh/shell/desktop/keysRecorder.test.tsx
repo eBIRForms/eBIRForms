@@ -44,18 +44,18 @@ async function pressUntil(app: App, keys: string, done: () => boolean, cap = 15_
 test("macOS: Cmd+Q is made Hide and Option+Cmd+Q Quit with the recorders; the menu shows them and the keys do it", async () => {
   const app = await open(ENTRY, { ...WIDE, ...asking() });
   await app.waitFor("id:settings-keys", { timeout: 30000 });
-  expect(app.texts()).toContain("Quit eBIRForms");
+  expect(app.texts()).toContain("Quit Buwiz Forms");
   expect(app.texts()).toContain("Hides to the tray. Never asks.");
   expect(app.texts()).toContain("⌘Q");
   expect(app.texts()).toContain("⌘H");
   // macOS has no close question: the row says what the red button does.
-  expect(app.texts()).toContain("The red button and ⌘W hide eBIRForms to the menu bar. Quit is always in the eBIRForms menu and the menu-bar icon.");
-  await app.waitFor("id:run:eBIRForms > Quit eBIRForms");
+  expect(app.texts()).toContain("The red button and ⌘W hide Buwiz Forms to the menu bar. Quit is always in the Buwiz Forms menu and the menu-bar icon.");
+  await app.waitFor("id:run:Buwiz Forms > Quit Buwiz Forms");
 
   // Cmd+Q for Hide while Quit has it: refused under the box, which keeps listening; the app does not quit.
   await app.press(HIDE);
   await app.waitFor("text:Type shortcut");
-  await pressUntil(app, "mod+q", () => app.texts().includes("That shortcut is already Quit eBIRForms."));
+  await pressUntil(app, "mod+q", () => app.texts().includes("That shortcut is already Quit Buwiz Forms."));
   expect(app.texts()).toContain("Type shortcut");
   expect(app.texts()).toContain("quits=0");
   // Another item's key is refused too, in its words.
@@ -77,10 +77,10 @@ test("macOS: Cmd+Q is made Hide and Option+Cmd+Q Quit with the recorders; the me
   expect(JSON.parse(app.storage()["desktop.close"] ?? "{}")).toEqual({ quit: "alt+cmd+q", hide: "cmd+q", close: "ask" });
 
   // The menu shows the new keys, and they do it: Cmd+Q hides, Option+Cmd+Q quits.
-  await app.waitFor("id:run:eBIRForms > Hide eBIRForms");
+  await app.waitFor("id:run:Buwiz Forms > Hide Buwiz Forms");
   await pressUntil(app, "mod+q", () => hidden(app));
   expect(app.storage()["fixture.desktop"]).toContain('"quits":0');
-  await app.host.send("run", { id: "tray:Show eBIRForms" });
+  await app.host.send("run", { id: "tray:Show Buwiz Forms" });
   await app.waitUntil(() => shown(app));
   await pressUntil(app, "alt+cmd+q", () => app.texts().includes("quits=1"));
 });
@@ -93,7 +93,7 @@ test("a key is removed with Delete while recording: the item stays in the menu w
   await app.keyboard.press("delete");
   await app.waitUntil(() => stored(app).hide === "");
   await app.waitFor("text:Click to record");
-  await app.waitFor("id:run:eBIRForms > Hide eBIRForms");
+  await app.waitFor("id:run:Buwiz Forms > Hide Buwiz Forms");
 });
 
 for (const platform of ["windows", "linux"] as const) {
@@ -112,7 +112,7 @@ for (const platform of ["windows", "linux"] as const) {
     // The close button now hides without asking.
     await app.window("main").pressClose();
     await app.waitUntil(() => hidden(app));
-    await app.host.send("run", { id: "tray:Show eBIRForms" });
+    await app.host.send("run", { id: "tray:Show Buwiz Forms" });
     await app.waitUntil(() => shown(app));
     expect(app.shows("id:close-ask")).toBe(false);
 

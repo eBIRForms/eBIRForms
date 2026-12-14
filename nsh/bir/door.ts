@@ -50,7 +50,7 @@ export function clearRecoveredDatabaseNotice(database: string): void {
 
 /**
  * The quit path of the old host: stops the submission worker and closes the database, which frees its owner lock.
- * Call it once, when the app quits: every door call on this engine after it is refused ("eBIRForms is closing.").
+ * Call it once, when the app quits: every door call on this engine after it is refused ("Buwiz Forms is closing.").
  */
 export function shutdown(): void {
   Door.shutdown();

@@ -47,7 +47,7 @@ test("desktop: a Queued page follows a send that jumps past Sending", async () =
 
   await app.press("id:fx-sending");
   await app.waitUntil(() => opens(app) === 2, { timeout: 10_000 });
-  await app.waitFor("text:Sending now. Keep eBIRForms open.", { timeout: 10_000 });
+  await app.waitFor("text:Sending now. Keep Buwiz Forms open.", { timeout: 10_000 });
 
   await app.press("id:fx-send");
   await look(app);
@@ -207,7 +207,7 @@ test("desktop: a Queued return says what its send is: queued, sending, held with
   expect(queued.shows("id:fp-email-came")).toBe(false);
 
   const sending = await open(ENTRY, DESK({ send: "sending" }));
-  await sending.waitFor("text:Sending now. Keep eBIRForms open.", { timeout: 15_000 });
+  await sending.waitFor("text:Sending now. Keep Buwiz Forms open.", { timeout: 15_000 });
   expect(sending.shows("id:fp-email-came")).toBe(false);
 
   const clock = new Date(new Date().getFullYear(), 10, 5, 9, 0);
@@ -276,7 +276,7 @@ test("desktop: an unknown outcome asks the person; The email came, confirmed, ma
 
 test("desktop: a send the worker is checking with Buwiz says so and offers no answer and no Cancel queue", async () => {
   const app = await open(ENTRY, DESK({ send: "checking" }));
-  await app.waitFor("text:Checking with Buwiz whether this return was sent. Keep eBIRForms open.", { timeout: 15_000 });
+  await app.waitFor("text:Checking with Buwiz whether this return was sent. Keep Buwiz Forms open.", { timeout: 15_000 });
   expect(app.texts()).toContain("Queued · read-only");
   expect(app.shows("id:fp-email-came")).toBe(false);
   expect(app.shows("id:fp-email-missing")).toBe(false);

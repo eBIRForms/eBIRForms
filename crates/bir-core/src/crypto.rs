@@ -217,7 +217,7 @@ pub fn generate_totp_secret(account_name: &str) -> (String, std::path::PathBuf) 
         1,
         30,
         secret,
-        Some("e-BIRForms".to_string()),
+        Some("Buwiz Forms".to_string()),
         account_name.to_string(),
     )
     .unwrap();
