@@ -7,7 +7,7 @@ import { canvasFamily, computeHit, layoutFieldLines, layoutWordSpacedRuns } from
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
 
-// The cells' form-page positions (the page's affine is identity, the sheet is its own size).
+// The cells' form-page positions (already laid out into paper points by the Rust side).
 function sheet(): SheetOpsPage {
   const cell = (id: string, writerKey: string, x: number, y: number, w: number, h: number) => ({ id, writerKey, x, y, w, h });
   return {
@@ -16,26 +16,26 @@ function sheet(): SheetOpsPage {
     height: 800,
     ops: [],
     cells: [
-          // A TIN's four digit groups (multi).
-          cell("p1c20", "tin1", 100, 100, 40, 18),
-          cell("p1c22", "tin2", 160, 100, 40, 18),
-          cell("p1c24", "tin3", 220, 100, 40, 18),
-          cell("p1c26", "tinB", 280, 100, 60, 18),
-          // Calendar vs Fiscal (single each).
-          cell("p1c7", "cal", 100, 140, 13, 11),
-          cell("p1c8", "fisc", 160, 140, 13, 11),
-          // A money join's peso and cents (union).
-          cell("p1c55", "amt", 100, 200, 170, 18),
-          cell("p1c57", "amt", 300, 200, 28, 18),
-          // A schedule row's cells (union).
-          cell("p2c14", "atc1", 40, 300, 70, 18),
-          cell("p2c15", "amt1", 120, 300, 170, 18),
-          cell("p2c18", "rate1", 300, 300, 28, 18),
-          // A Rule 6 specify cell and its continuation band: SAME cell id on both.
-          cell("p1c187", "specify", 100, 500, 151, 10),
-          cell("p1c187", "specify", 100, 514, 200, 10),
-          // Never mapped: the BIR-use-only box.
-          cell("p1c0", "", 100, 400, 200, 18),
+      // A TIN's four digit groups (multi).
+      cell("p1c20", "tin1", 100, 100, 40, 18),
+      cell("p1c22", "tin2", 160, 100, 40, 18),
+      cell("p1c24", "tin3", 220, 100, 40, 18),
+      cell("p1c26", "tinB", 280, 100, 60, 18),
+      // Calendar vs Fiscal (single each).
+      cell("p1c7", "cal", 100, 140, 13, 11),
+      cell("p1c8", "fisc", 160, 140, 13, 11),
+      // A money join's peso and cents (union).
+      cell("p1c55", "amt", 100, 200, 170, 18),
+      cell("p1c57", "amt", 300, 200, 28, 18),
+      // A schedule row's cells (union).
+      cell("p2c14", "atc1", 40, 300, 70, 18),
+      cell("p2c15", "amt1", 120, 300, 170, 18),
+      cell("p2c18", "rate1", 300, 300, 28, 18),
+      // A Rule 6 specify cell and its continuation band: SAME cell id on both.
+      cell("p1c187", "specify", 100, 500, 151, 10),
+      cell("p1c187", "specify", 100, 514, 200, 10),
+      // Never mapped: the BIR-use-only box.
+      cell("p1c0", "", 100, 400, 200, 18),
     ],
   };
 }
@@ -212,7 +212,7 @@ test("layoutFieldLines drops lines completely outside the clipped box when a val
 });
 
 test("layoutFieldLines binary-searches wrap breaks so a 200-char line uses under 40 measure calls", () => {
-  // Type-level check pinning SheetOp's generated camelCase fields from Rust's SheetOp (line_height, wrap).
+  // Type-level check pinning SheetOp's generated camelCase fields from Rust's text operation (line_height, wrap).
   const textProps: Pick<SheetOp, "lineHeight" | "wrap"> = { lineHeight: 9.36, wrap: true };
   expect(textProps.lineHeight).toBe(9.36);
   expect(textProps.wrap).toBe(true);

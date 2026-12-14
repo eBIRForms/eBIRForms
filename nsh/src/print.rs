@@ -11,7 +11,7 @@
 //! layout -> write_pdf`; Print hands those exact bytes to PDFKit centered on A4.
 //! No WKWebView, HTML value parsing or browser capture is in the macOS path.
 //! Output on the other desktop lanes is transitional: `legacy_html_for`
-//! reconstructs the old HTML document only for their web-engine PDF/print
+//! reconstructs the old HTML document only inside their web-engine PDF/print
 //! implementations. Linux and Android use their lane APIs against the same
 //! structured input; the HTML parser/raster adapters below remain compiled only
 //! for those in-flight lanes.
@@ -24,29 +24,30 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 #[cfg(target_os = "ios")]
 use std::collections::HashSet;
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(target_os = "ios")]
 use std::sync::{LazyLock, Mutex};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
-use bir_sheet::PrintState;
 #[cfg(target_os = "ios")]
 use bir_print::html_output::{
     PdfExpectation, merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels,
 };
+use bir_sheet::PrintState;
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
 
 /// The sentence of a device that cannot open a second window.
 pub const UNAVAILABLE: &str = "Print preview is not available on this device.";
 
-/// The retired fixed name of the sheet inside a preview's folder; tests still use it for generic files.
 #[cfg(target_os = "ios")]
-static NATIVE_SHOWN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+static NATIVE_SHOWN: LazyLock<Mutex<HashSet<String>>> =
+    LazyLock::new(|| Mutex::new(HashSet::new()));
 
 /// Marks this request's system print sheet as up (iOS only).
 #[cfg(target_os = "ios")]
@@ -275,7 +276,7 @@ fn sweep_stale(parent: &Path, alive: impl Fn(u32) -> bool) {
 }
 
 /// `path` as a file URL (everything but unreserved characters and `/` is percent-encoded).
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 fn url_for(path: &Path) -> String {
     file_url(&path.to_string_lossy(), cfg!(windows))
 }
@@ -285,7 +286,7 @@ fn url_for(path: &Path) -> String {
 /// (encoding both gave `file://C%3A%5CUsers...`, which names no file); a verbatim path (`\\?\C:\...`, what
 /// `canonicalize` gives) loses its prefix, and a share (`\\server\share\...`) puts its server in the URL's host.
 /// Elsewhere a backslash is a character of a name and is encoded with the rest.
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "linux", target_os = "android"))]
 fn file_url(path: &str, windows: bool) -> String {
     let mut url = String::from("file://");
     let plain: String;
@@ -379,7 +380,8 @@ fn file_stem(title: &str) -> String {
         .map(|c| {
             if matches!(
                 c,
-                '/' | ':' | '\\' | '-' | '\u{2010}'..='\u{2015}' | '\u{2212}' | '\u{fe58}' | '\u{fe63}' | '\u{ff0d}'
+                '/' | ':' | '\\' | '-' | '\u{2010}'
+                    ..='\u{2015}' | '\u{2212}' | '\u{fe58}' | '\u{fe63}' | '\u{ff0d}'
             ) {
                 '-'
             } else {
@@ -438,12 +440,8 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// Writes the print PDF of a preview into its private folder, named by form
 /// plus a random id rather than any window or sheet title.
-// Windows and Linux print the sheet themselves (`windows_print::print_document`, `linux_print::print_document`), so
-// only the tests write a PDF there.
-#[cfg_attr(
-    all(any(all(windows, target_env = "msvc"), target_os = "linux"), not(test)),
-    allow(dead_code)
-)]
+// Windows and Linux print the sheet themselves (`windows_print::print_document`, `linux_print::print_document`),
+// but Save as PDF still uses the same artifact handoff everywhere.
 fn write_pdf(dir: &Path, form: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
     private_dir(dir)?;
     // Reuse the random private preview folder's own stem for its one PDF. Repeated Print presses
@@ -555,19 +553,11 @@ impl State {
         &mut self,
         key: &str,
         title: String,
-        mut input: PrintState,
+        input: PrintState,
         form: &str,
     ) -> Result<Vec<PrintEvent>, String> {
         if self.root.as_os_str().is_empty() {
             self.root = print_work_dir();
-        }
-        if let Some(open) = self.previews.get(key) {
-            let next = open.state.revision().saturating_add(1);
-            if input.revision() < next {
-                input = input
-                    .with_revision(next)
-                    .map_err(|error| format!("The newer print input is invalid: {error}"))?;
-            }
         }
         let info = page_info_for_state(&input)?;
         self.sequence += 1;
@@ -627,21 +617,13 @@ impl State {
         let Some(open) = self.previews.get_mut(key) else {
             return Vec::new();
         };
-        if input == open.state {
+        if input.envelope_hash() == open.state.envelope_hash() {
             return Vec::new();
         }
         let info = match page_info_for_state(&input) {
             Ok(info) => info,
             Err(error) => {
                 tracing::warn!(%error, "print preview: the new committed-sheet input did not lay out");
-                return Vec::new();
-            }
-        };
-        let revision = input.revision().max(open.state.revision().saturating_add(1));
-        let input = match input.with_revision(revision) {
-            Ok(input) => input,
-            Err(error) => {
-                tracing::warn!(%error, "print preview: the newer committed-sheet input is invalid");
                 return Vec::new();
             }
         };
@@ -809,9 +791,9 @@ pub(crate) fn has_live(key: &str) -> bool {
     })
 }
 
-/// `print_preview_live_update`: make the newer document, then bring the window up to it. A host function is a synchronous
+/// `print_preview_live_update`: lay out the newer input, then bring the window up to it. A host function is a synchronous
 /// call of the engine, with no task to hand work to, so the fill runs here: about 35 ms for a 2551Q (808 boxes, 490 KB)
-/// in a debug build, less in a release one. The page itself is patched by script, not reloaded.
+/// in a debug build, less in a release one. The canvas window receives the new revision and redraws its operations.
 pub(crate) fn live_update(key: &str, input: PrintState, started: Instant) {
     let Some(backend) = backend() else {
         return;
@@ -860,9 +842,6 @@ fn legacy_html_for(input: &PrintState) -> Result<String, String> {
 }
 
 // ------------------------------------------------------------------------------------------------ the PDF
-
-// The five items below are what the macOS PDF maker (`mac`) and the tests use; elsewhere nothing makes a PDF yet
-// (`platform_pdf`), so they are allowed to stand unused there instead of warning.
 
 /// CSS pixels per PDF point: WebKit captures one point per CSS pixel, the sheets are laid out at 96 per inch.
 #[cfg(target_os = "ios")]
@@ -980,10 +959,10 @@ pub struct SheetCell {
     /// The writer key whose value fills the cell (`frm2551Qv2018:txtTIN1`),
     /// empty when the cell is not a known writer box.
     pub writer_key: String,
-    /// Hit box top-left in paper points.
+    /// Hit box top-left in form-page points.
     pub x: f64,
     pub y: f64,
-    /// Hit box size in paper points.
+    /// Hit box size in form-page points.
     pub w: f64,
     pub h: f64,
 }
@@ -1082,7 +1061,7 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
 /// The committed sheet as the preview canvas takes it: pages of bir-sheet `PageOps`, plus the
 /// hit boxes the form guide needs (the ops themselves carry no cells). Coordinates are paper
 /// points; every operation's matrix is already the final one `layout` produced.
-#[derive(Debug, Clone, PartialEq, JsObject)]
+#[derive(Clone, PartialEq, JsObject)]
 pub struct SheetOpsDocument {
     /// One printed A4 page, in print order.
     pub pages: Vec<SheetOpsPage>,
@@ -1091,7 +1070,7 @@ pub struct SheetOpsDocument {
 }
 
 /// One printed page of a [`SheetOpsDocument`].
-#[derive(Debug, Clone, PartialEq, JsObject)]
+#[derive(Clone, PartialEq, JsObject)]
 pub struct SheetOpsPage {
     /// The paper's label ("Page 1 of 2").
     pub label: String,
@@ -1107,7 +1086,7 @@ pub struct SheetOpsPage {
 
 /// One drawing operation. `kind` is `rect`, `path`, `image` or `text`; fields of the other kinds
 /// are empty or zero. Keeping one flat object preserves the operation order without a JS enum.
-#[derive(Debug, Clone, PartialEq, JsObject)]
+#[derive(Clone, PartialEq, JsObject)]
 pub struct SheetOp {
     /// `rect`, `path`, `image` or `text`.
     pub kind: String,
@@ -1151,6 +1130,40 @@ pub struct SheetOp {
     /// CSS colour (`#000000`).
     pub colour: String,
     pub text: String,
+}
+
+impl fmt::Debug for SheetOpsDocument {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SheetOpsDocument")
+            .field("pages_len", &self.pages.len())
+            .field("form", &self.form)
+            .finish()
+    }
+}
+
+impl fmt::Debug for SheetOpsPage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SheetOpsPage")
+            .field("label", &self.label)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("ops_len", &self.ops.len())
+            .field("cells_len", &self.cells.len())
+            .finish()
+    }
+}
+
+impl fmt::Debug for SheetOp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SheetOp")
+            .field("kind", &self.kind)
+            .field("x", &self.x)
+            .field("y", &self.y)
+            .field("w", &self.w)
+            .field("h", &self.h)
+            .field("text", &"<redacted>")
+            .finish()
+    }
 }
 
 impl Default for SheetOp {
@@ -1206,7 +1219,7 @@ fn anchor_number(anchor: bir_sheet::TextAnchor) -> u32 {
     }
 }
 
-fn flat_op(op: &bir_sheet::Op) -> SheetOp {
+fn flat_op(op: &bir_sheet::Op) -> Result<SheetOp, String> {
     let mut flat = SheetOp::default();
     match op {
         bir_sheet::Op::Rect(op) => {
@@ -1261,9 +1274,9 @@ fn flat_op(op: &bir_sheet::Op) -> SheetOp {
             flat.text = op.text.clone();
             flat.matrix = op.matrix.to_vec();
         }
-        _ => unreachable!("PageOps added a kind this canvas bridge does not know"),
+        _ => return Err("PageOps added a kind this canvas bridge does not know".to_owned()),
     }
-    flat
+    Ok(flat)
 }
 fn affine_box(matrix: [f64; 6], x: f64, y: f64, w: f64, h: f64) -> (f64, f64, f64, f64) {
     let point = |px, py| {
@@ -1316,7 +1329,7 @@ struct PageMeta {
 }
 
 /// The metadata `PageOps` does not carry: paper labels and form-guide hit boxes.
-fn page_metas(filled: &bir_sheet::FilledSheet) -> Vec<PageMeta> {
+fn page_metas(filled: &bir_sheet::FilledSheet) -> Result<Vec<PageMeta>, String> {
     let mut metas = Vec::new();
     for paper in &filled.papers {
         let base = metas.len();
@@ -1338,11 +1351,15 @@ fn page_metas(filled: &bir_sheet::FilledSheet) -> Vec<PageMeta> {
                         meta.cells.extend(cells);
                     }
                 }
-                _ => unreachable!("sheet flow added a placement this preview does not know"),
+                _ => {
+                    return Err(
+                        "sheet flow added a placement this preview does not know".to_owned()
+                    );
+                }
             }
         }
     }
-    metas
+    Ok(metas)
 }
 
 /// The preview document from committed sheet data: `PrintState -> FilledSheet ->
@@ -1352,7 +1369,7 @@ fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocu
         .map_err(|error| format!("The committed sheet did not fill: {error}"))?;
     let pages = bir_sheet::layout(&filled)
         .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
-    let metas = page_metas(&filled);
+    let metas = page_metas(&filled)?;
     if pages.len() != metas.len() {
         return Err(format!(
             "The committed sheet laid out {} pages for {} page descriptions.",
@@ -1360,18 +1377,22 @@ fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocu
             metas.len()
         ));
     }
+    let mut output = Vec::with_capacity(pages.len());
+    for (page, meta) in pages.iter().zip(metas) {
+        output.push(SheetOpsPage {
+            label: meta.label,
+            width: page.size_pt[0],
+            height: page.size_pt[1],
+            ops: page
+                .ops
+                .iter()
+                .map(flat_op)
+                .collect::<Result<Vec<_>, _>>()?,
+            cells: meta.cells,
+        });
+    }
     Ok(SheetOpsDocument {
-        pages: pages
-            .iter()
-            .zip(metas)
-            .map(|(page, meta)| SheetOpsPage {
-                label: meta.label,
-                width: page.size_pt[0],
-                height: page.size_pt[1],
-                ops: page.ops.iter().map(flat_op).collect(),
-                cells: meta.cells,
-            })
-            .collect(),
+        pages: output,
         form: form.to_owned(),
     })
 }
@@ -2986,7 +3007,7 @@ mod windows_print {
 }
 
 /// The iOS print sheet: UIKit's UIPrintInteractionController with the preview's PDF (the PDF the `mac` half's hidden
-/// WKWebView still makes on iOS) as its printing item, so the system shows its own page previews, printer choice and
+/// WKWebView makes, as on macOS) as its printing item, so the system shows its own page previews, printer choice and
 /// copies. UIKit is linked by the NSH host; its classes are looked up at run time.
 #[cfg(target_os = "ios")]
 mod ios_print {
@@ -3667,9 +3688,22 @@ impl Print {
         #[cfg(target_os = "android")]
         {
             let generation = crate::print_android::generation();
-            let (_, _, sheet, _) =
+            let (input, _, dir, _) =
                 snapshot(&key).ok_or("The print preview is no longer available.")?;
             let request = STATE.with(|state| state.borrow().previews[&key].request.clone());
+            // Android's system preview still consumes the legacy HTML artifact until
+            // lane E lands its native replacement. This is output materialization in
+            // the private print folder, not the app-to-host preview transport.
+            let html = legacy_html_for(&input)?;
+            let stem = dir
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or("The print preview artifact folder is not valid UTF-8.")?;
+            let sheet = dir.join(sheet_file_name(stem));
+            private_dir(&dir)
+                .map_err(|error| format!("Could not prepare the print preview: {error}"))?;
+            write_private(&sheet, html.as_bytes())
+                .map_err(|error| format!("Could not write the print preview: {error}"))?;
             // PrintManager.print's job name is this string. It must be the
             // form number only; no window or sheet title is a print name.
             let _ = title;
@@ -3911,73 +3945,322 @@ mod tests {
 
     use super::*;
 
-    fn print_state(revision: u32) -> PrintState {
-        let fields = BTreeMap::from([
-            ("frm2551Qv2018:txtTIN1".to_owned(), "000".to_owned()),
-            (
-                "frm2551Qv2018:registeredName".to_owned(),
-                "PRINT STATE TEST".to_owned(),
-            ),
-        ]);
+    fn print_state(revision: u32, values: &[(&str, &str)]) -> PrintState {
+        let fields = values
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect::<BTreeMap<_, _>>();
         PrintState::new("2551q-2018", revision, fields, None, false).expect("print state")
     }
 
     #[test]
-    fn a_preview_event_carries_the_render_key_and_revision_never_markup() {
-        let folder = tempfile::tempdir().expect("temp folder");
-        let mut state = State::new(folder.path().to_path_buf());
-        let input = print_state(1);
+    fn a_preview_request_carries_a_render_key_and_writes_no_sheet_file() {
+        let folder = tempfile::tempdir().expect("temp");
+        let root = folder.path().join("print");
+        let mut state = State::new(root.clone());
+        let input = print_state(1, &[("planted", "TIN 123-456-789")]);
         let render_key = input.render_key();
         let events = state
-            .request("2551Q", "BIR Form 2551Q".to_owned(), input, "2551Q")
-            .expect("preview request");
+            .request("draft-1", "BIR Form 2551Q".to_owned(), input, "2551Q")
+            .expect("request");
         assert_eq!(events.len(), 1);
-        let open = &events[0];
-        assert_eq!(open.kind, PrintEventKind::Open);
-        assert_eq!(open.render_key, render_key);
-        assert_eq!(open.revision, 1);
-        assert!(open.pages > 0);
-        assert_eq!(open.paper, "A4");
+        assert_eq!(events[0].kind, PrintEventKind::Open);
+        assert_eq!(events[0].render_key, render_key);
+        assert_eq!(events[0].revision, 1);
+        assert!(events[0].pages > 0);
+        assert!(
+            !root.exists(),
+            "the preview request itself wrote an artifact"
+        );
+        let shown = format!("{:?}", events[0]);
+        assert!(!shown.contains("123-456-789"), "{shown}");
     }
 
     #[test]
-    fn a_newer_print_state_updates_the_open_preview_in_place() {
-        let folder = tempfile::tempdir().expect("temp folder");
-        let mut state = State::new(folder.path().to_path_buf());
+    fn an_update_uses_the_structured_input_revision_and_equal_input_is_not_sent() {
+        let folder = tempfile::tempdir().expect("temp");
+        let mut state = State::new(folder.path().join("print"));
+        let input = print_state(1, &[]);
         state
-            .request("2551Q", "BIR Form 2551Q".to_owned(), print_state(1), "2551Q")
-            .expect("preview request");
-        let update = print_state(2);
-        let render_key = update.render_key();
-        let events = state.update("2551Q", update);
+            .request(
+                "draft-1",
+                "BIR Form 2551Q".to_owned(),
+                input.clone(),
+                "2551Q",
+            )
+            .expect("request");
+        assert!(state.update("draft-1", input).is_empty());
+        let same_input_new_revision = print_state(2, &[]);
+        assert!(
+            state.update("draft-1", same_input_new_revision).is_empty(),
+            "an unchanged input is not repainted only because its revision moved"
+        );
+
+        let newer = print_state(3, &[("planted", "changed")]);
+        let events = state.update("draft-1", newer);
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, PrintEventKind::Update);
-        assert_eq!(events[0].render_key, render_key);
-        assert!(events[0].revision >= 2);
+        assert_eq!(events[0].revision, 3);
     }
 
     #[test]
-    fn a_repeated_print_request_advances_the_preview_revision() {
-        let folder = tempfile::tempdir().expect("temp folder");
-        let mut state = State::new(folder.path().to_path_buf());
+    fn a_second_request_reloads_changed_text_in_the_canvas_operations() {
+        let folder = tempfile::tempdir().expect("temp");
+        let mut state = State::new(folder.path().join("print"));
+        let writer_key = "frm1601c:txtTaxpayerName";
+        let first = PrintState::new(
+            "1601c-2018",
+            1,
+            BTreeMap::from([(writer_key.to_owned(), "FIRST NAME".to_owned())]),
+            None,
+            false,
+        )
+        .expect("first print state");
         state
-            .request("2551Q", "BIR Form 2551Q".to_owned(), print_state(1), "2551Q")
-            .expect("preview request");
+            .request("draft-1", "BIR Form 1601C".to_owned(), first, "1601C")
+            .expect("first request");
+        let second = PrintState::new(
+            "1601c-2018",
+            2,
+            BTreeMap::from([(writer_key.to_owned(), "SECOND NAME".to_owned())]),
+            None,
+            false,
+        )
+        .expect("second print state");
         let events = state
-            .request("2551Q", "BIR Form 2551Q".to_owned(), print_state(1), "2551Q")
-            .expect("repeated preview request");
+            .request("draft-1", "BIR Form 1601C".to_owned(), second, "1601C")
+            .expect("second request");
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, PrintEventKind::Update);
         assert_eq!(events[0].revision, 2);
-        let open = state.previews.get("2551Q").expect("open preview");
-        assert_eq!(open.state.revision(), 2);
+
+        let input = state.previews["draft-1"].state.clone();
+        let document = sheet_ops_document_for(&input, "1601C").expect("canvas operations");
+        let condensed_pages: Vec<String> = document
+            .pages
+            .iter()
+            .map(|page| {
+                page.ops
+                    .iter()
+                    .map(|op| op.text.as_str())
+                    .collect::<String>()
+                    .chars()
+                    .filter(|character| !character.is_whitespace())
+                    .collect()
+            })
+            .collect();
+        assert!(
+            condensed_pages
+                .iter()
+                .any(|text| text.contains("SECONDNAME")),
+            "the new revision's text is visible in the canvas data"
+        );
+        assert!(
+            !condensed_pages
+                .iter()
+                .any(|text| text.contains("FIRSTNAME")),
+            "the old revision's text is not still visible"
+        );
+    }
+
+    #[test]
+    fn closing_removes_only_the_preview_artifact_folder() {
+        let folder = tempfile::tempdir().expect("temp");
+        let root = folder.path().join("print");
+        let mut state = State::new(root.clone());
+        state
+            .request(
+                "draft-1",
+                "BIR Form 2551Q".to_owned(),
+                print_state(1, &[]),
+                "2551Q",
+            )
+            .expect("request");
+        let artifact = state.previews["draft-1"].dir.clone();
+        std::fs::create_dir_all(&artifact).expect("artifact folder");
+        std::fs::write(artifact.join("print.pdf"), b"pdf").expect("artifact");
+        state.close("draft-1");
+        assert!(!artifact.exists());
+    }
+
+    #[test]
+    fn sheet_ops_debug_masks_field_text() {
+        let op = SheetOp {
+            kind: "text".to_owned(),
+            text: "TIN 123-456-789".to_owned(),
+            ..SheetOp::default()
+        };
+        let op_debug = format!("{op:?}");
+        assert!(!op_debug.contains("123-456-789"), "{op_debug}");
+        assert!(op_debug.contains("<redacted>"), "{op_debug}");
+        let page = SheetOpsPage {
+            label: "Page".to_owned(),
+            width: 1.0,
+            height: 1.0,
+            ops: vec![op],
+            cells: Vec::new(),
+        };
+        let document = SheetOpsDocument {
+            pages: vec![page],
+            form: "2551Q".to_owned(),
+        };
+        let shown = format!("{document:?}");
+        assert!(!shown.contains("123-456-789"), "{shown}");
+    }
+
+    #[test]
+    fn sheet_ops_are_derived_from_the_structured_print_state() {
+        let input = print_state(1, &[]);
+        let document = sheet_ops_document_for(&input, "2551Q").expect("sheet operations");
+        assert_eq!(document.form, "2551Q");
+        assert!(!document.pages.is_empty());
+        assert!(document.pages[0].width > 0.0);
+        assert!(document.pages[0].height > 0.0);
+        assert!(!document.pages[0].ops.is_empty());
+    }
+
+    #[test]
+    fn canvas_forms_matches_directory_and_is_valid_sorted() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("canvas-forms");
+        let mut on_disk: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+        on_disk.sort();
+        let compiled: Vec<String> = CANVAS_FORMS.iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(
+            compiled, on_disk,
+            "generated CANVAS_FORMS must match nsh/canvas-forms/ exactly"
+        );
+        for pair in CANVAS_FORMS.windows(2) {
+            assert!(
+                pair[0] < pair[1],
+                "CANVAS_FORMS must be strictly sorted with no duplicates: {:?} >= {:?}",
+                pair[0],
+                pair[1]
+            );
+        }
+        for &form in CANVAS_FORMS {
+            assert!(
+                bir_app_api::print_slug_for(form).is_some(),
+                "unknown form code in nsh/canvas-forms/: {form}"
+            );
+        }
+    }
+
+    #[test]
+    fn canvas_forms_every_entry_has_a_frozen_sheet_and_is_subset_of_frozen_forms() {
+        let schema_path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../forms/forms-schema.json");
+        let raw = std::fs::read_to_string(&schema_path).unwrap();
+        let entries: Vec<serde_json::Value> = serde_json::from_str(&raw).unwrap();
+        let mut frozen_forms: Vec<String> = entries
+            .iter()
+            .filter_map(|v| v.get("c").and_then(|c| c.as_str()))
+            .filter(|code| bir_app_api::print_slug_for(code).is_some())
+            .map(str::to_owned)
+            .collect();
+        frozen_forms.sort();
+        frozen_forms.dedup();
+        assert!(
+            !frozen_forms.is_empty(),
+            "forms/forms-schema.json must list forms with frozen sheets"
+        );
+        for &form in CANVAS_FORMS {
+            let slug = bir_app_api::print_slug_for(form)
+                .unwrap_or_else(|| panic!("{form} has no frozen print slug"));
+            assert!(
+                !bir_print::frozen_html::cell_writer_map(slug).is_empty(),
+                "{form} ({slug}) has an empty frozen writer map"
+            );
+            assert!(
+                frozen_forms.binary_search(&form.to_owned()).is_ok(),
+                "{form} is not in the frozen-sheet form set"
+            );
+        }
+    }
+
+    /// Sorted, validated form codes of every `nsh/canvas-form-tests/<form>.rs` file.
+    fn canvas_form_test_codes() -> Vec<String> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("canvas-form-tests");
+        let mut stems = Vec::new();
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let entry = entry.unwrap();
+            let file = entry.file_name().into_string().unwrap();
+            if file.starts_with('.') {
+                continue;
+            }
+            assert!(
+                entry.path().is_file(),
+                "{} must be a regular file",
+                entry.path().display()
+            );
+            let stem = file
+                .strip_suffix(".rs")
+                .unwrap_or_else(|| panic!("canvas form test {file} is not <form>.rs"));
+            stems.push(stem.to_owned());
+        }
+        validate_canvas_form_names(stems).unwrap()
+    }
+
+    #[test]
+    fn canvas_form_tests_match_markers() {
+        let tests = canvas_form_test_codes();
+        let markers: Vec<String> = CANVAS_FORMS.iter().map(|form| (*form).to_owned()).collect();
+        let missing: Vec<String> = markers
+            .iter()
+            .filter(|form| !tests.contains(form))
+            .cloned()
+            .collect();
+        let extra: Vec<String> = tests
+            .iter()
+            .filter(|form| !markers.contains(form))
+            .cloned()
+            .collect();
+        assert!(
+            missing.is_empty() && extra.is_empty(),
+            "canvas form tests must match markers; missing test files for {missing:?}; test files without markers {extra:?}"
+        );
+    }
+
+    include!("../canvas_forms_validate.rs");
+
+    #[test]
+    fn canvas_form_name_validation_rejects_case_collisions_and_lowercase() {
+        assert_eq!(
+            validate_canvas_form_names([".DS_Store", "2551Q", "0619F"]).unwrap(),
+            vec!["0619F", "2551Q"]
+        );
+        let collision = validate_canvas_form_names(["2551Q", "2551q"]).unwrap_err();
+        assert!(
+            collision.contains("collision"),
+            "unexpected err: {collision}"
+        );
+        let lowercase = validate_canvas_form_names(["2551q"]).unwrap_err();
+        assert!(
+            lowercase.contains("uppercase"),
+            "unexpected err: {lowercase}"
+        );
+        let symbol = validate_canvas_form_names(["2551-Q"]).unwrap_err();
+        assert!(symbol.contains("uppercase"), "unexpected err: {symbol}");
+    }
+
+    fn macos_print_state(revision: u32) -> PrintState {
+        print_state(
+            revision,
+            &[
+                ("frm2551Qv2018:txtTIN1", "000"),
+                ("frm2551Qv2018:registeredName", "PRINT STATE TEST"),
+            ],
+        )
     }
 
     /// Save as PDF and Print start from bytes made by filled_for, layout and write_pdf, with no web capture.
     #[cfg(target_os = "macos")]
     #[test]
     fn the_macos_pdf_is_the_native_write_pdf_output() {
-        let state = print_state(1);
+        let state = macos_print_state(1);
         let pdf = native_pdf(&state).expect("native PDF");
         assert!(pdf.starts_with(b"%PDF-"));
 
@@ -4002,11 +4285,16 @@ mod tests {
         STATE.with(|state| {
             state
                 .borrow_mut()
-                .request("2551Q", "BIR Form 2551Q".to_owned(), print_state(1), "2551Q")
+                .request(
+                    "2551Q",
+                    "BIR Form 2551Q".to_owned(),
+                    macos_print_state(1),
+                    "2551Q",
+                )
                 .expect("preview request");
         });
         let (pdf, ..) = futures::executor::block_on(pdf_bytes_of("2551Q")).expect("PDF bytes");
-        let input = print_state(1);
+        let input = macos_print_state(1);
         assert_eq!(pdf, native_pdf(&input).expect("native PDF"));
         STATE.with(|state| state.borrow_mut().close_all());
     }
@@ -4021,7 +4309,7 @@ mod tests {
         use objc2::runtime::{AnyObject, Bool};
         use objc2_foundation::NSSize;
 
-        let pdf = native_pdf(&print_state(1)).expect("native PDF");
+        let pdf = native_pdf(&macos_print_state(1)).expect("native PDF");
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("sheet.pdf");
         std::fs::write(&path, pdf).expect("write PDF");
@@ -4047,4 +4335,5 @@ mod tests {
         }
         assert!(mac::print_operation("/no/such/file.pdf", "2551Q").is_err());
     }
+
 }

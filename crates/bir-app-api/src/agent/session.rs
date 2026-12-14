@@ -2186,12 +2186,24 @@ const INVOKES: &[Invoke] = &[
             return Err("test.open_print_state exists only in the test environment".into());
         }
         let (state, key, form_code) = test_print_state_args(args)?;
+        let next = crate::hooks::hooks()
+            .print_preview_revision(&key)
+            .saturating_add(1);
+        let state = if state.revision() < next {
+            state
+                .with_revision(next)
+                .map_err(|error| format!("the next test print state is invalid: {error}"))?
+        } else {
+            state
+        };
         let render_key = state.render_key();
+        let revision = state.revision();
         let title = format!("BIR Form {form_code}");
         crate::hooks::hooks().print_preview_request(state, title, key.clone(), &form_code);
         Ok(DispatchResult::json(json!({
             "key": key,
             "render_key": render_key,
+            "revision": revision,
         })))
     }),
     invoke("test.assert_print_pdf", |_, args| {

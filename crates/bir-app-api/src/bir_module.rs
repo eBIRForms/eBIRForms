@@ -4041,10 +4041,9 @@ pub fn html_document_for_print_state(state: &bir_sheet::PrintState) -> Result<St
     )
 }
 
-/// Fill the form's frozen print sheet, write it to a temp HTML file, and open
-/// it with the platform's default handler (the shell app opens it in a wry
-/// preview window — the shell has no wry, and `cx.open_url` is HTTP-only, so
-/// the printable equivalent is the system browser via xdg-open/open/start).
+/// Fill the form's print sheet input and hand it to the preview host. This is
+/// the legacy shell print entry; `open_in_system_browser` below remains only for
+/// that shell's non-window fallback.
 fn form_print_html(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
     let form_code = arguments.string(1)?.to_owned();
@@ -4086,23 +4085,6 @@ pub(crate) fn preview_document(
     ))
 }
 
-#[cfg(test)]
-thread_local! {
-    static PRINT_PREVIEW_CAPTURES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-#[cfg(test)]
-fn capture_print_preview_document(html: &str) {
-    PRINT_PREVIEW_CAPTURES.with(|captures| captures.borrow_mut().push(html.to_owned()));
-}
-
-#[cfg(test)]
-pub(crate) fn take_print_preview_captures() -> Vec<String> {
-    PRINT_PREVIEW_CAPTURES.with(|captures| std::mem::take(&mut *captures.borrow_mut()))
-}
-
-/// Fill `slug`'s frozen sheet with `fields`, write it to the app's own
-/// `data_dir()/previews/` folder and hand it to the preview host. Answers
 /// The preview window's whole title: the form number only. A taxpayer's name stays inside the sheet, never in a
 /// window or print string that can reach a log — pinned by `print_preview_title_is_the_form_number_only`.
 fn print_preview_title(form_code: &str) -> String {
@@ -4151,12 +4133,9 @@ pub(crate) fn open_print_preview(
     receipt: Option<&bir_print::frozen_html::ReceiptPage>,
     test_send: bool,
 ) -> HostResult {
-    let state = print_state_for(slug, 1, fields, receipt, test_send)
+    let revision = crate::hooks::hooks().print_preview_revision(preview_key) + 1;
+    let state = print_state_for(slug, revision, fields, receipt, test_send)
         .map_err(|error| HostError::new(error.to_string()))?;
-    #[cfg(test)]
-    if let Ok(html) = preview_document(slug, fields, receipt, test_send) {
-        capture_print_preview_document(&html);
-    }
     let render_key = state.render_key();
     let title = print_preview_title(form_code);
     crate::hooks::hooks().print_preview_request(state, title, preview_key.to_string(), form_code);

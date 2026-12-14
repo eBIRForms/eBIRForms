@@ -1,7 +1,7 @@
 // The print preview, end to end against the real Rust side (src/print.rs) in headless runs: Print preview on a 2551Q opens ONE
 // second window with the sheet's toolbar, pressing it again focuses that window, edits reach it, leaving the form or closing
-// the window ends it, and a phone has no second window. The web view itself draws only in a real window
-// (shots/print.test.tsx); here the windows, their titles and what the Rust side sent are what is checked.
+// the window ends it, and a phone has no second window. Here the windows, their titles and what the Rust side sent
+// are what is checked.
 import { type App, expect, open, test } from "nsh/test";
 
 const DEMO = "../../PrintDemo.tsx";

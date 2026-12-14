@@ -1,7 +1,7 @@
 // The preview window's toolbar (PreviewWindow) over a made-up preview, with buttons that only record their calls
-// (PreviewDemo.tsx): the summary, Print and Save as PDF, busy and failure notes, the zoom choice, and the native
-// canvas sheet. There is no web-view, picture or raster fallback. At a desktop window's size and at the least width
-// the window allows (560); a phone has no preview window (print.test.tsx).
+// (PreviewDemo.tsx): the summary, Print and Save as PDF, busy and failure notes, the zoom choice, and the committed
+// PageOps canvases (the only sheet drawing path). At a desktop window's size and at the least width the window
+// allows (560); a phone has no preview window (print.test.tsx).
 import { expect, open, test } from "nsh/test";
 
 const DEMO = "./PreviewDemo.tsx";
@@ -97,7 +97,7 @@ test("Fit width says the percent that shows, and the steps start from it", async
     await app.press("id:print-info");
     await app.waitUntil(() => !app.shows("id:print-info-zoom"));
   };
-  // The canvas fits the sheet with a 16 point desk each side: 908 / 793.7, rounded.
+  // The canvases fit an A4 sheet (793.7 wide) into the window less the 16 point desk on each side: 908 / 793.7.
   await showing("Showing at 114%");
   // A step moves 5% from what shows: up to the next 5 over, down to the next 5 under.
   await app.press("id:print-zoom-in");
@@ -112,12 +112,12 @@ test("Fit width says the percent that shows, and the steps start from it", async
 test("the canvas path mounts the sheet's canvases", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-sheet-1");
-  expect(app.shows("id:print-form-guide")).toBe(true);
 });
 
-test("the sheet operations are asked again at every revision, with one page load", async () => {
+test("the preview asks for PageOps at every revision, and its first page load is counted once", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-sheet-1");
+  expect(app.shows("id:print-form-guide")).toBe(true);
   expect(app.texts()).toContain("asked: ops");
   expect(app.texts()).toContain("page loads: 1");
   await app.press("id:pd-revise");
@@ -126,7 +126,7 @@ test("the sheet operations are asked again at every revision, with one page load
   expect(app.texts()).toContain("page loads: 1");
 });
 
-test("Windows uses the same canvas operations and asks for no picture", async () => {
+test("Windows and Linux use the same PageOps canvas transport", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "windows" });
   await app.waitFor("id:print-sheet-1");
   expect(app.shows("id:print-form-guide")).toBe(true);
@@ -137,21 +137,25 @@ test("Windows uses the same canvas operations and asks for no picture", async ()
   expect(app.texts()).toContain("page loads: 1");
 });
 
-test("a failed first sheet load is a plain note; there is no fallback", async () => {
+test("a failed first PageOps answer says why and mounts no canvas", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "no-doc" } } });
   await app.waitFor("text:The sheet did not load: The preview is closed.");
   expect(app.shows("id:print-sheet-1")).toBe(false);
   expect(app.shows("id:print-form-guide")).toBe(false);
   expect(app.texts()).toContain("asked: ops");
+  expect(app.texts()).toContain("page loads: 0");
 });
 
-test("a failed later sheet load clears the prior pages instead of leaving them current", async () => {
+test("a failed revision clears the prior sheet instead of leaving it current", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "fail-revision" } } });
   await app.waitFor("id:print-sheet-1");
+  expect(app.texts()).toContain("asked: ops");
   await app.press("id:pd-revise");
   await app.waitFor("text:The sheet did not load: The preview is closed.");
-  expect(app.shows("id:print-sheet-1")).toBe(false);
+  await app.waitUntil(() => !app.shows("id:print-sheet-1"));
   expect(app.texts()).toContain("asked: ops, ops");
+  expect(app.texts()).toContain("revision: 2");
+  expect(app.texts()).toContain("page loads: 1");
 });
 
 test("desktop: the Form guide switch is there, off by default, and presses on", async () => {
