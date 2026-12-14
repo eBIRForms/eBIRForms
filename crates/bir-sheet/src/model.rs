@@ -383,6 +383,97 @@ fn validate_cell(
     }
 }
 
+fn validate_rule6_layout(
+    layout: &Rule6PageLayoutData,
+    form_page: usize,
+    cell_ids: &HashSet<&str>,
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    if layout.page == 0 {
+        errors.push(format!("{path}: page must be 1-based"));
+    } else if layout.page as usize != form_page {
+        errors.push(format!(
+            "{path}: page {} does not match committed form-page sequence {form_page}",
+            layout.page
+        ));
+    }
+    if layout.rule6_fields.is_empty() {
+        errors.push(format!("{path}: rule6_fields is empty"));
+    }
+    if layout.bands.is_empty() {
+        errors.push(format!("{path}: bands is empty"));
+    }
+    let mut band_ids = HashSet::new();
+    for (index, band) in layout.bands.iter().enumerate() {
+        let band_path = format!("{path}.bands[{index}]");
+        if band.id.is_empty() {
+            errors.push(format!("{band_path}: id is empty"));
+        } else if !band_ids.insert(band.id.as_str()) {
+            errors.push(format!("{band_path}: duplicate band id {:?}", band.id));
+        }
+        if band.kind.is_empty() {
+            errors.push(format!("{band_path}: kind is empty"));
+        }
+        if !finite(band.y0) || !finite(band.y1) || band.y1 <= band.y0 {
+            errors.push(format!(
+                "{band_path}: y0/y1 must be finite and strictly increasing"
+            ));
+        }
+        if let Some(min_height) = band.min_height_pt {
+            if !positive(min_height) {
+                errors.push(format!(
+                    "{band_path}: min_height_pt must be positive and finite"
+                ));
+            } else if finite(band.y0) && finite(band.y1) && min_height > band.y1 - band.y0 {
+                errors.push(format!(
+                    "{band_path}: min_height_pt exceeds the band height"
+                ));
+            }
+        }
+    }
+    let mut field_keys = HashSet::new();
+    for (index, field) in layout.rule6_fields.iter().enumerate() {
+        let field_path = format!("{path}.rule6_fields[{index}]");
+        if field.writer_key.is_empty() {
+            errors.push(format!("{field_path}: writer_key is empty"));
+        } else if !field_keys.insert(field.writer_key.as_str()) {
+            errors.push(format!(
+                "{field_path}: duplicate writer_key {:?}",
+                field.writer_key
+            ));
+        }
+        if field.cell_id.is_empty() {
+            errors.push(format!("{field_path}: cell_id is empty"));
+        } else {
+            if !cell_ids.contains(field.cell_id.as_str()) {
+                errors.push(format!(
+                    "{field_path}: Rule 6 field references missing page cell {:?}",
+                    field.cell_id
+                ));
+            }
+        }
+        if field.band_id.is_empty() {
+            errors.push(format!("{field_path}: band_id is empty"));
+        } else if !band_ids.contains(field.band_id.as_str()) {
+            errors.push(format!(
+                "{field_path}: band_id {:?} is not one of the page-layout bands",
+                field.band_id
+            ));
+        }
+        if !finite(field.insert_after_y) || field.insert_after_y < 0.0 {
+            errors.push(format!(
+                "{field_path}: insert_after_y must be finite and non-negative"
+            ));
+        }
+        if !finite(field.x0) || !finite(field.x1) || field.x1 <= field.x0 {
+            errors.push(format!(
+                "{field_path}: x0/x1 must be finite and strictly increasing"
+            ));
+        }
+    }
+}
+
 fn validate_join_key(seen: &mut HashSet<String>, key: &str, errors: &mut Vec<String>) {
     if key.is_empty() {
         errors.push("writer join has an empty writer_key".to_owned());
@@ -475,6 +566,7 @@ impl SheetData {
         }
         let mut ids = HashSet::new();
         let mut targets = HashSet::new();
+        let mut form_page_sequence = 0usize;
         for (paper_index, paper) in self.papers.iter().enumerate() {
             let paper_path = format!("papers[{paper_index}]");
             if !positive(paper.width) || !positive(paper.height) {
@@ -496,6 +588,7 @@ impl SheetData {
                 errors.push(format!("{paper_path}: pages is empty"));
             }
             for (page_index, page) in paper.pages.iter().enumerate() {
+                form_page_sequence += 1;
                 let page_path = format!("{paper_path}.pages[{page_index}]");
                 if !positive(page.width) || !positive(page.height) {
                     errors.push(format!(
@@ -523,12 +616,19 @@ impl SheetData {
                         &mut errors,
                     );
                 }
+                let page_cell_ids: HashSet<&str> = page
+                    .cells
+                    .iter()
+                    .map(|cell| cell.id.as_str())
+                    .filter(|id| !id.is_empty())
+                    .collect();
+                let mut page_targets = HashSet::new();
                 for (index, cell) in page.cells.iter().enumerate() {
                     validate_cell(
                         cell,
                         &format!("{page_path}.cells[{index}]"),
                         &mut ids,
-                        &mut targets,
+                        &mut page_targets,
                         true,
                         &mut errors,
                     );
@@ -536,6 +636,16 @@ impl SheetData {
                 for (index, band) in page.bands.iter().enumerate() {
                     band.validate(&format!("{page_path}.bands[{index}]"), &mut errors);
                 }
+                if let Some(layout) = &page.rule6_layout {
+                    validate_rule6_layout(
+                        layout,
+                        form_page_sequence,
+                        &page_cell_ids,
+                        &format!("{page_path}.rule6_layout"),
+                        &mut errors,
+                    );
+                }
+                targets.extend(page_targets);
             }
         }
 
@@ -671,6 +781,55 @@ pub struct FormPageData {
     /// documents row-relative coordinates.
     #[serde(default)]
     pub bands: Vec<BandTemplateData>,
+    /// The Rule 6 page-layout contract copied from the writer's
+    /// `formgen-page-layout` metadata. Present only on pages that have Rule 6
+    /// specify fields; absent on every other page and in older sheet data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule6_layout: Option<Rule6PageLayoutData>,
+}
+
+/// The page-layout facts the Rule 6 writer reads for one form page. `bands`
+/// is the page's vertical band segmentation, not the repeating-row templates
+/// in [`FormPageData::bands`]. All coordinates are in the form page's point
+/// frame.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule6PageLayoutData {
+    /// The writer layout's 1-based form-page number. It must match this
+    /// page's sequence in the committed sheet.
+    pub page: u32,
+    #[serde(default)]
+    pub bands: Vec<Rule6LayoutBandData>,
+    #[serde(default)]
+    pub rule6_fields: Vec<Rule6FieldData>,
+}
+
+/// One vertical page-layout band used by Rule 6 room accounting and elastic
+/// shrinking. `kind` is the writer's kind string (`trailing_space`,
+/// `elastic_box`, `plain_block`, and the other formgen kinds).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule6LayoutBandData {
+    pub id: String,
+    pub kind: String,
+    pub y0: f64,
+    pub y1: f64,
+    #[serde(default)]
+    pub min_height_pt: Option<f64>,
+}
+
+/// One inline "(specify)" field that can overflow onto an inserted Rule 6
+/// band. `x0`/`x1` are the row span in form-page points; `insert_after_y` is
+/// the writer's unsnapped row-bottom position in the same frame.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule6FieldData {
+    pub writer_key: String,
+    pub cell_id: String,
+    pub band_id: String,
+    pub insert_after_y: f64,
+    pub x0: f64,
+    pub x1: f64,
 }
 
 /// A painted print rule in form-page points. The enum keeps the operation
