@@ -111,6 +111,7 @@ struct ScheduleBandPlan<'a> {
 #[derive(Debug, Clone)]
 struct TotalJoinInfo {
     writer_key: String,
+    printed: String,
     html_id: String,
     cents_html_id: Option<String>,
     cent_shares_peso_comb: bool,
@@ -642,6 +643,7 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
         };
         let info = TotalJoinInfo {
             writer_key: writer_key.to_string(),
+            printed: printed.to_string(),
             html_id: html_id.to_string(),
             cents_html_id: cents_html_id.map(str::to_string),
             cent_shares_peso_comb,
@@ -697,15 +699,53 @@ fn find_schedule_total_join(data: &SheetData, sched: &OverflowSchedule) -> Optio
     best_same_ns.or(best_mentions)
 }
 
-fn copy_total_strip(
-    strip: &mut FlowStrip,
-    data: &SheetData,
-    page: &FormPageData,
-    fields: &BTreeMap<String, String>,
+fn push_total_fit_entry(
+    truncated_entries: &mut Vec<crate::continuation::TruncatedEntry>,
     total: &TotalJoinInfo,
+    official_page_number: usize,
+    outcome: &CellFitOutcome,
+    original_text: &str,
+    rendered_text: &str,
+) {
+    if original_text.is_empty() {
+        return;
+    }
+    let label = if total.printed.trim().is_empty() {
+        "Schedule total".to_string()
+    } else {
+        total.printed.clone()
+    };
+    truncated_entries.push(crate::continuation::TruncatedEntry {
+        writer_key: total.writer_key.clone(),
+        page_number: official_page_number,
+        label,
+        original_text: original_text.to_string(),
+        rendered_text: rendered_text.to_string(),
+        kind: outcome.kind,
+        font_size_pt: outcome.font_size_pt,
+    });
+}
+
+struct TotalStripContext<'a> {
+    data: &'a SheetData,
+    page: &'a FormPageData,
+    fields: &'a BTreeMap<String, String>,
+    total: &'a TotalJoinInfo,
     cursor_y: f64,
     official_page_number: usize,
+}
+
+fn copy_total_strip(
+    strip: &mut FlowStrip,
+    context: TotalStripContext<'_>,
+    truncated_entries: &mut Vec<crate::continuation::TruncatedEntry>,
 ) {
+    let data = context.data;
+    let page = context.page;
+    let fields = context.fields;
+    let total = context.total;
+    let cursor_y = context.cursor_y;
+    let official_page_number = context.official_page_number;
     let Some(total_cell) = page.cells.iter().find(|cell| cell.id == total.html_id) else {
         return;
     };
@@ -782,7 +822,7 @@ fn copy_total_strip(
             cent_slot_count,
         ) {
             MoneyJoinPrint::Split { peso, cents } => {
-                strip.cells.push(filled_cell_formatted(
+                let peso_fitted = filled_cell_formatted_with_fit(
                     data,
                     render_peso_cell,
                     &peso,
@@ -790,9 +830,9 @@ fn copy_total_strip(
                     false,
                     false,
                     false,
-                ));
-                if let Some(render_cents_cell) = render_cents_cell {
-                    strip.cells.push(filled_cell_formatted(
+                );
+                let cents_fitted = render_cents_cell.map(|render_cents_cell| {
+                    filled_cell_formatted_with_fit(
                         data,
                         render_cents_cell,
                         &cents,
@@ -800,19 +840,56 @@ fn copy_total_strip(
                         false,
                         false,
                         false,
-                    ));
+                    )
+                });
+                let fit_outcome = [
+                    peso_fitted.1.as_ref(),
+                    cents_fitted
+                        .as_ref()
+                        .and_then(|(_, outcome)| outcome.as_ref()),
+                ]
+                .into_iter()
+                .flatten()
+                .min_by(|a, b| {
+                    a.font_size_pt
+                        .partial_cmp(&b.font_size_pt)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+                if let Some(outcome) = fit_outcome {
+                    push_total_fit_entry(
+                        truncated_entries,
+                        total,
+                        official_page_number,
+                        outcome,
+                        &value,
+                        &value,
+                    );
+                }
+                strip.cells.push(peso_fitted.0);
+                if let Some((cents_cell, _)) = cents_fitted {
+                    strip.cells.push(cents_cell);
                 }
             }
             MoneyJoinPrint::Rect(text) => {
-                strip.cells.push(
-                    filled_money_rect_with_fit(data, &cloned_total, cents_cell.as_ref(), &text).0,
-                );
+                let fitted =
+                    filled_money_rect_with_fit(data, &cloned_total, cents_cell.as_ref(), &text);
+                if let Some(outcome) = fitted.1.as_ref() {
+                    push_total_fit_entry(
+                        truncated_entries,
+                        total,
+                        official_page_number,
+                        outcome,
+                        &value,
+                        &value,
+                    );
+                }
+                strip.cells.push(fitted.0);
             }
         }
     } else if total.is_peso {
         match peso_print_for_cell(&value, data.negative_style, &cloned_total) {
             PesoPrint::Boxes(print) => {
-                strip.cells.push(filled_cell_formatted(
+                let fitted = filled_cell_formatted_with_fit(
                     data,
                     cloned_total,
                     &print,
@@ -820,24 +897,48 @@ fn copy_total_strip(
                     false,
                     false,
                     false,
-                ));
+                );
+                if let Some(outcome) = fitted.1.as_ref() {
+                    push_total_fit_entry(
+                        truncated_entries,
+                        total,
+                        official_page_number,
+                        outcome,
+                        &value,
+                        &value,
+                    );
+                }
+                strip.cells.push(fitted.0);
             }
             PesoPrint::Rect(text) => {
-                strip
-                    .cells
-                    .push(filled_money_rect_with_fit(data, &cloned_total, None, &text).0);
+                let fitted = filled_money_rect_with_fit(data, &cloned_total, None, &text);
+                if let Some(outcome) = fitted.1.as_ref() {
+                    push_total_fit_entry(
+                        truncated_entries,
+                        total,
+                        official_page_number,
+                        outcome,
+                        &value,
+                        &value,
+                    );
+                }
+                strip.cells.push(fitted.0);
             }
         }
     } else {
-        strip.cells.push(filled_cell_formatted(
-            data,
-            cloned_total,
-            &value,
-            false,
-            false,
-            false,
-            false,
-        ));
+        let fitted =
+            filled_cell_formatted_with_fit(data, cloned_total, &value, false, false, false, false);
+        if let Some(outcome) = fitted.1.as_ref() {
+            push_total_fit_entry(
+                truncated_entries,
+                total,
+                official_page_number,
+                outcome,
+                &outcome.original_text,
+                &outcome.rendered_text,
+            );
+        }
+        strip.cells.push(fitted.0);
     }
 }
 
@@ -3381,12 +3482,15 @@ fn render_band_schedule_strips(
         if is_last_page && let Some(total) = &total_join {
             copy_total_strip(
                 &mut strip,
-                data,
-                page,
-                fields,
-                total,
-                cursor_y,
-                plan.page_index + 1,
+                TotalStripContext {
+                    data,
+                    page,
+                    fields,
+                    total,
+                    cursor_y,
+                    official_page_number: plan.page_index + 1,
+                },
+                truncated_entries,
             );
         }
         strips.push(strip);
@@ -3488,6 +3592,65 @@ pub fn build_band_continuation_strips(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shrunk_schedule_total_produces_an_additional_sheet_entry() {
+        let data = crate::embedded_sheet("1600wp-2010").expect("embedded 1600WP");
+        let mut page = data.papers[0].pages[0].clone();
+        let cursor_y = {
+            let cell = page
+                .cells
+                .iter_mut()
+                .find(|cell| cell.id == "p1c243")
+                .expect("1600WP tax-withheld total cell");
+            cell.w = 28.0;
+            cell.inputs[0].inset[1] = 0.5;
+            cell.inputs[0].inset[3] = 0.5;
+            cell.y
+        };
+        let total = TotalJoinInfo {
+            writer_key: "fixture:total".into(),
+            printed: "Schedule 1.1 Total Tax Required to be Withheld".into(),
+            html_id: "p1c243".into(),
+            cents_html_id: None,
+            cent_shares_peso_comb: false,
+            point_slot: false,
+            is_money: true,
+            is_peso: false,
+        };
+        let value = "12345678901234567890.00";
+        let fields = BTreeMap::from([(total.writer_key.clone(), value.to_string())]);
+        let mut strip = FlowStrip {
+            kind: FlowStripKind::Band,
+            id: "test-total-strip".into(),
+            placement: FlowPlacement::Page,
+            width: 612.0,
+            height: 120.0,
+            transform: IDENTITY_MATRIX,
+            rules: Vec::new(),
+            captions: Vec::new(),
+            cells: Vec::new(),
+        };
+        let mut entries = Vec::new();
+        copy_total_strip(
+            &mut strip,
+            TotalStripContext {
+                data: &data,
+                page: &page,
+                fields: &fields,
+                total: &total,
+                cursor_y,
+                official_page_number: 1,
+            },
+            &mut entries,
+        );
+        assert_eq!(entries.len(), 1, "entries: {entries:?}");
+        assert_eq!(entries[0].kind, crate::continuation::TruncationKind::Shrunk);
+        assert!(entries[0].font_size_pt < 5.0);
+        assert!(entries[0].prints_on_additional_sheet());
+        assert_eq!(entries[0].page_number, 1);
+        assert_eq!(entries[0].original_text, value);
+    }
 
     #[test]
     fn nonzero_parenthesised_negative_money_uses_one_rectangle() {
