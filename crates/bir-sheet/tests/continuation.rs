@@ -563,15 +563,40 @@ fn truncated_entries_produce_plain_pages_even_without_row_overflow() {
 }
 
 #[test]
-fn form_2550m_header_period_includes_the_filing_month() {
+fn form_2550m_continuation_period_matches_the_writer_year_only() {
     let fields = BTreeMap::from([
-        ("frm2550m:RtnYear".to_string(), "06".to_string()),
-        ("frm2550m:txtYear".to_string(), "2026".to_string()),
+        ("frm2550m:RtnYear".to_string(), "08".to_string()),
+        ("frm2550m:txtYear".to_string(), "2022".to_string()),
     ]);
     assert_eq!(
         extract_header_meta_pub("2550m-2007", &fields).period,
-        "06/2026"
+        "2022"
     );
+
+    let truncated = [TruncatedEntry {
+        writer_key: "writer:description".into(),
+        page_number: 1,
+        label: "Description".into(),
+        original_text: "LONG DESCRIPTION".into(),
+        rendered_text: "LONG...".into(),
+        kind: TruncationKind::Truncated,
+        font_size_pt: 6.5,
+    }];
+    let strips = plain_continuation_strips(
+        &sheet("2550m-2007"),
+        &fields,
+        &OverflowReport::default(),
+        &truncated,
+        612.0,
+        936.0,
+    );
+    let period = strips[0]
+        .cells
+        .iter()
+        .find(|cell| cell.cell.id == "continuation-p1-period")
+        .and_then(|cell| cell.runs.first())
+        .expect("2550M continuation period");
+    assert_eq!(period.text.text, "2022");
 }
 
 #[test]
