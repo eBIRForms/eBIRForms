@@ -1,37 +1,22 @@
-//! Print preview, the desktop glue (track D3).
+//! Print preview and platform print glue.
 //!
-//! NSH has no print API, so this file is ours. What the host functions ask (`print_preview_request`,
-//! `print_preview_has_live`, `print_preview_live_update`: see `hooks.rs`, which only delegates here) and what the
-//! preview window (TSX, `screens/print/`) needs are answered in four parts:
+//! The app hands this module a structured [`PrintState`]: the form slug, the exact
+//! print writer map, and the receipt/test-send facts. No filled HTML, script, or
+//! sheet file crosses the preview transport. `PrintEvent` carries the privacy-safe
+//! render key and revision; the window asks `Print.sheetOps` for committed
+//! `PageOps` and draws them itself.
 //!
-//! 1. **The document.** The filled sheet arrives as static HTML (bir-app-api's `print_sheet` + `static_html`: one A4
-//!    paper per form page, script-free). It is copied into a folder of its own, one per form code, because the
-//!    macOS web view may read a file URL's own folder and nothing above it. Edits arrive as a producer; each
-//!    answer rewrites the file (atomically) and tells the window what changed.
-//! 2. **The live update.** The window is told by a script it runs in its page: the text of every field box, by
-//!    position, when the sheet has the same shape as the one shown, else the whole body. The page is never
-//!    reloaded, so the scroll position stays. A host function is a synchronous call of the engine (no task, no
-//!    reactive runtime), so the fill runs inside it and the events are posted to the TSX listener.
-//! 3. **The PDF.** macOS: a hidden WKWebView loads the same HTML and `createPDF` captures each `.sheet` as one A4
-//!    page; bir-print normalizes the pages and merges them (the reference app's way, see `internal/DECISIONS.md`
-//!    D24). Windows: a hidden WebView2 of this crate's own loads the sheet and `PrintToPdf` prints it to a PDF by the
-//!    page rule below, one A4 page per sheet, which is checked. Save as PDF uses the host save panel.
-//! 4. **Print.** macOS: the system print panel for that PDF (PDFKit's print operation), A4, no scaling, as a sheet of
-//!    the key window, so the file has the pages the printer gets. Windows: the system print dialog (printer, copies,
-//!    pages, sides, colour), then WebView2 prints the sheet there by the same page rule as its PDF.
+//! Live sync sends a new `PrintState` revision through the same boundary. Output
+//! is transitional until the platform lanes land: `filled_for` is the structured
+//! input, while `legacy_html_for` reconstructs the old HTML document only for the
+//! web-engine PDF/print implementations that lanes D/E and the Mac are replacing.
+//! Linux and Android use their lane APIs against the same structured input; the
+//! HTML parser/raster adapters below remain compiled only for those in-flight
+//! lanes.
 //!
-//! **What the window shows.** macOS: the sheet's page in a web view, which the live update patches by script. Windows
-//! and Linux: one picture per sheet, drawn on the CPU by Blitz and vello_cpu (`sheets.rs`), asked again at every
-//! revision. No web view and no GPU are involved there: WebView2's page never reaches the screen on a computer
-//! without a GPU, and a browser process is slow to start. The PDF and the printout still come from the web engine.
-//!
-//! **The page rule** (kept from the old shell): paper is always A4, 595.28 x 841.89 pt, zero margins. A sheet
-//! whose own `@page` size is another (the frozen BIR forms are Folio, 612 x 936 pt) is scaled by
-//! min((595.28 - 20) / w, (841.89 - 20) / h, 1) with 10 pt of safety above it: down to fit, never up. One printed
-//! page per form page (`.sheet`).
-//!
-//! Linux: WebKitGTK's print operation makes the PDF (GTK's "Print to File" printer, the same page rule, checked as
-//! Windows' is) and prints after GTK's print dialog. Other systems answer "not available" honestly.
+//! The printed-page rule is unchanged: paper is A4, 595.28 x 841.89 pt, zero
+//! margins. A sheet whose committed size is another (the frozen BIR forms are
+//! Folio, 612 x 936 pt) is scaled down to fit, never up.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -100,7 +85,7 @@ fn native_shown(request_id: &str) -> bool {
 pub enum PrintEventKind {
     /// A preview was asked for: open its window, or focus the one that is open (the title may have changed).
     Open,
-    /// The open preview has a newer document: run the event's script in its page.
+    /// The open preview has a newer structured input revision.
     Update,
     /// This device cannot open a preview window: say the event's message.
     Unavailable,
@@ -120,14 +105,14 @@ pub struct PrintEvent {
     /// The privacy-safe key of the structured print input (`print-state-v1:<hash>`),
     /// never filled HTML, script, or a file URL.
     pub render_key: String,
-    /// How many documents this preview has shown; grows with every change.
+    /// The structured input revision this event carries.
     pub revision: u32,
     /// How many printed pages the document has.
     pub pages: u32,
     /// The paper it prints on ("A4").
     pub paper: String,
     /// The paper's width in points (595.28 for A4): every sheet of the page is that wide, so the
-    /// window works out from it the zoom that Fit width gives a web view's page.
+    /// window works out from it the zoom that Fit width gives the sheet canvas.
     pub paper_width: f64,
     /// The size the form page itself is laid out in ("Folio"), before it is scaled onto the paper.
     pub sheet: String,
@@ -239,83 +224,6 @@ fn page_info_for_state(state: &PrintState) -> Result<PageInfo, String> {
         zoom,
         pages: pages.len() as u32,
     })
-}
-
-// ------------------------------------------------------------------------------------------------ the document
-
-/// A document taken apart for live updates.
-#[derive(Debug, Clone, PartialEq)]
-struct Doc {
-    /// What is between `<body>` and `</body>`.
-    body: String,
-    /// The text of every field box (`span.fs`), in order.
-    texts: Vec<String>,
-    /// The body with those texts taken out: two documents of one shape differ only in their texts.
-    shape: String,
-}
-
-fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let needle = format!(" {name}=\"");
-    let at = tag.find(&needle)? + needle.len();
-    let end = tag[at..].find('"')?;
-    Some(&tag[at..at + end])
-}
-
-fn parse_doc(html: &str) -> Doc {
-    let start = html
-        .find("<body")
-        .and_then(|at| html[at..].find('>').map(|end| at + end + 1))
-        .unwrap_or(0);
-    let end = html.rfind("</body>").unwrap_or(html.len()).max(start);
-    let body = &html[start..end];
-    let (mut texts, mut shape, mut at) = (Vec::new(), String::with_capacity(body.len()), 0);
-    while let Some(found) = body[at..].find("<span ") {
-        let open = at + found;
-        let Some(close) = body[open..].find('>') else {
-            break;
-        };
-        let tag = &body[open..open + close + 1];
-        let content = open + close + 1;
-        shape.push_str(&body[at..content]);
-        at = content;
-        if attr(tag, "class").is_some_and(|class| class.split_whitespace().any(|c| c == "fs")) {
-            let Some(span_end) = body[content..].find("</span>") else {
-                break;
-            };
-            texts.push(body[content..content + span_end].to_owned());
-            at = content + span_end;
-        }
-    }
-    shape.push_str(&body[at..]);
-    Doc {
-        body: body.to_owned(),
-        texts,
-        shape,
-    }
-}
-
-/// Whether `html` is a document with printed pages (a failed fill is empty).
-fn has_sheets(html: &str) -> bool {
-    html.contains("<div class=\"sheet")
-}
-
-/// The script that sets every field box of the open page to `texts` (the page must have as many), then marks the revision.
-fn patch_script(texts: &[String], revision: u32) -> String {
-    let texts = serde_json::to_string(texts).unwrap_or_else(|_| "[]".to_owned());
-    format!(
-        "(function(t,r){{var n=document.querySelectorAll(\"span.fs\");if(n.length!==t.length)return \"shape\";\
-for(var i=0;i<t.length;i++){{if(n[i].innerHTML!==t[i])n[i].innerHTML=t[i];}}\
-document.documentElement.setAttribute(\"data-rev\",String(r));return \"patch\";}})({texts},{revision});"
-    )
-}
-
-/// The script that replaces the open page's body (a sheet of another shape: a receipt page grew or shrank).
-fn body_script(body: &str, revision: u32) -> String {
-    let body = serde_json::to_string(body).unwrap_or_else(|_| "\"\"".to_owned());
-    format!(
-        "(function(h,r){{document.body.innerHTML=h;document.documentElement.setAttribute(\"data-rev\",String(r));\
-return \"body\";}})({body},{revision});"
-    )
 }
 
 /// Whether a process with this id is running.
@@ -522,16 +430,6 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         options.mode(0o600);
     }
     options.open(path)?.write_all(bytes)
-}
-
-/// Writes `text` to `path` so that a reader sees the old file or the new one, never half of it. The folder and the file are
-/// this user's only (a filled return is in them).
-fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    private_dir(dir)?;
-    let temp = path.with_extension("tmp");
-    write_private(&temp, text.as_bytes())?;
-    std::fs::rename(&temp, path)
 }
 
 /// Writes the print PDF of a preview into its private folder, named by form
@@ -1025,6 +923,7 @@ pub struct SheetImage {
 /// A preview's document parsed for native drawing: what `SheetPage` (TSX)
 /// paints with a canvas instead of a web view. Produced by `sheetdoc::parse`
 /// from the same static HTML the page loads.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetDocument {
     /// One per `.sheet` (one printed page of paper). Empty for a document the canvases do not
@@ -1036,6 +935,7 @@ pub struct SheetDocument {
 }
 
 /// One `.sheet`: the paper box and the form pages fitted onto it.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetPaper {
     /// `data-preview-label` ("Page 1 of 2"), drawn as the sheet's corner tag on screen.
@@ -1050,6 +950,7 @@ pub struct SheetPaper {
 }
 
 /// One `.page` (the form, e.g. 612x936 Folio) fitted onto its sheet.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetFormPage {
     /// Form-page point -> sheet point affine `[a,b,c,d,e,f]`; apply with `ctx.transform`.
@@ -1083,6 +984,7 @@ pub struct SheetCell {
 }
 
 /// One `<rect>`, `<path>`, or `<image>` of the `.rl` svg layer.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetRule {
     /// `true` for `<image>` (draw `href`), `false` for `<rect>` or `<path>`.
@@ -1108,6 +1010,7 @@ pub struct SheetRule {
 }
 
 /// A positioned text run, resolved to points by `sheetdoc`.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetText {
     /// The element id (`p1t0`, `p1c4-s2`), for tests.
@@ -1146,6 +1049,7 @@ pub struct SheetText {
     pub wrap: bool,
 }
 
+#[allow(dead_code)]
 fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     SheetText {
         id: t.id,
@@ -1484,6 +1388,7 @@ include!(concat!(env!("OUT_DIR"), "/canvas_forms.rs"));
 /// page, a plain continuation table, the "Test send: not filed" strip), with a caption or a value the
 /// parser has no place for, or with a flow sheet, whose height only an HTML layout gives, holds no
 /// sheets either: the window shows it as it did before the canvases, with nothing left out.
+#[allow(dead_code)]
 fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
     let kept = || SheetDocument {
         sheets: Vec::new(),
@@ -1505,6 +1410,7 @@ fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
 }
 
 /// The parsed sheets as the canvases take them (the HTML->NSH spike).
+#[allow(dead_code)]
 fn sheet_document_of(doc: crate::sheetdoc::SheetDoc) -> SheetDocument {
     SheetDocument {
         form: String::new(),
