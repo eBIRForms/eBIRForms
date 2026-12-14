@@ -155,6 +155,13 @@ function Install-Ghostscript {
         if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) {
             throw "Chocolatey Ghostscript install failed with exit code $LASTEXITCODE"
         }
+        # Chocolatey updates the machine PATH for future processes only; merge the
+        # persisted machine/user entries into this process before probing gswin64c.exe.
+        foreach ($entry in (@([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) -split ';')) {
+            if ($entry -and (($env:Path -split ';') -notcontains $entry)) {
+                $env:Path = "$env:Path;$entry"
+            }
+        }
         return
     }
     throw 'Ghostscript is missing and Chocolatey is not available'

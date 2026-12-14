@@ -4,7 +4,7 @@ name: Windows print proof
 # runs on GitHub's hosted Windows runner: it has no GPU, while the direct
 # spooler proof must still reach Microsoft Print to PDF and the Microsoft XPS
 # Document Writer. Manual dispatches select the ref input. A pull-request run
-# proves its own head when the PR changes nsh/src/print/windows; otherwise it
+# proves its own head when the PR changes nsh/src/print*; otherwise it
 # explicitly falls back to lane D, which carries the printing module.
 on:
   workflow_dispatch:
@@ -64,12 +64,12 @@ jobs:
             if (-not $env:PR_NUMBER -or -not $env:PR_HEAD_SHA) { throw 'pull-request lane selection is missing the PR number or head SHA' }
             $files = @(gh api --paginate "repos/$env:GITHUB_REPOSITORY/pulls/$env:PR_NUMBER/files" --jq '.[].filename')
             if ($LASTEXITCODE -ne 0) { throw 'could not list the pull request files' }
-            if ($files | Where-Object { $_ -like 'nsh/src/print/windows*' }) {
+            if ($files | Where-Object { $_ -like 'nsh/src/print*' }) {
               $ref = $env:PR_HEAD_SHA
-              $source = 'the pull-request head because the PR changes nsh/src/print/windows'
+              $source = 'the pull-request head because the PR changes nsh/src/print*'
             } else {
               $ref = 'html-removal/d-windows-print'
-              $source = 'html-removal/d-windows-print because the PR does not change nsh/src/print/windows'
+              $source = 'html-removal/d-windows-print because the PR does not change nsh/src/print*'
             }
           }
           if (-not $ref) { throw 'no lane ref was selected' }

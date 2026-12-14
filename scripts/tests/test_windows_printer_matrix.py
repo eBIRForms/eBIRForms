@@ -29,6 +29,8 @@ class WindowsPrinterMatrixScriptTests(unittest.TestCase):
         self.assertIn("Start-Service -Name Spooler", SCRIPT)
         self.assertIn("$GhostscriptVersion = '10.8.1'", SCRIPT)
         self.assertIn("choco.exe install ghostscript --version=$GhostscriptVersion -y --no-progress", SCRIPT)
+        self.assertIn("[Environment]::GetEnvironmentVariable('Path', 'Machine')", SCRIPT)
+        self.assertIn("$env:Path = \"$env:Path;$entry\"", SCRIPT)
         self.assertIn("throw 'Ghostscript is missing and Chocolatey is not available'", SCRIPT)
         self.assertIn("Test-PinnedGhostscript $ghostscript", SCRIPT)
         self.assertIn("Test-Ghostscript $ghostscript", SCRIPT)
@@ -72,7 +74,8 @@ class WindowsPrintProofWorkflowTests(unittest.TestCase):
         self.assertIn("runs-on: windows-2025", WORKFLOW)
         self.assertIn("timeout-minutes: 60", WORKFLOW)
         self.assertIn("contains(github.event.pull_request.labels.*.name, 'ci:windows-print')", WORKFLOW)
-        self.assertIn("the PR changes nsh/src/print/windows", WORKFLOW)
+        self.assertIn("the PR changes nsh/src/print*", WORKFLOW)
+        self.assertIn("$_ -like 'nsh/src/print*'", WORKFLOW)
         self.assertIn("ref: ${{ steps.lane.outputs.lane_ref }}", WORKFLOW)
         self.assertIn("print_to spooler proof, no GPU", WORKFLOW)
         self.assertIn(
