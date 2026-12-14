@@ -369,7 +369,7 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
-    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    /** This answer changed the room's synced account profiles or details. The shell drops its cached taxpayer reads then. */
     sync_changed: boolean;
     /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
     sync_error: string | null;
@@ -1553,7 +1553,13 @@ fn drain_step_read(
                     .map_err(|error| HostError::new(error.to_string()))?;
                 continue;
             }
-            Err(error) => return Err(HostError::new(error.to_string())),
+            Err(error) => {
+                // One unreadable profile is that row's problem, never the
+                // drain's: leave its outbox row queued and continue with the
+                // rows behind it.
+                tracing::warn!(error = %error, "Details drain skipped an unreadable profile row");
+                continue;
+            }
         };
         let local_name = name;
         let (payload_values, refusals) = ad::split_refusals(&values, &memory.base);
@@ -1728,17 +1734,15 @@ async fn drain_details_outbox(
                 if conflict_retries > 2 {
                     return;
                 }
-                let mut server = ad::values_from_json(&current);
+                let server = ad::values_from_json(&current);
                 // The type and the birth date are the taxpayer's, written to
-                // every row: a branch row's own details can be stale beside
-                // the root's. Measure both against what the root last agreed
+                // every row: measure both against what the root last agreed
                 // (the head-office memory first, else the lowest branch), as
-                // merge_rows_for_root does, or a branch could flip the type.
+                // merge_rows_for_root does. The server's current values stay
+                // authoritative for fields this device did not change: substituting
+                // the root memory here would send the old type or birth back over
+                // another device's newer write.
                 let root_agreed = root_memory_type_birth(room.connection(), &step.tin);
-                if let Some((agreed_type, agreed_birth)) = root_agreed.clone() {
-                    server.taxpayer_type = agreed_type;
-                    server.birth_date = agreed_birth;
-                }
                 match bir_core::account_details_sync::merge_one_row_with_type_base(
                     room.connection(),
                     &step.tin,
@@ -1763,8 +1767,8 @@ async fn drain_details_outbox(
             }
             Err(DetailsError::BadField(field, reason)) => {
                 // Rule drift: the client validator passed what the server
-                // refuses. Swap in the last agreed value exactly as a
-                // client-side refusal would, mark it, and write again.
+                // refuses. Carry a valid last-agreed value when one exists,
+                // otherwise drop only that field, mark it, and write again.
                 bad_field_retries += 1;
                 if bad_field_retries > 2 {
                     return;
@@ -1789,7 +1793,8 @@ async fn drain_details_outbox(
                     macro_rules! swap {
                         ($f:ident) => {
                             if field == stringify!($f) {
-                                values.$f = memory.base.$f.clone();
+                                values.$f =
+                                    ad::refusal_fallback(stringify!($f), &values, &memory.base);
                             }
                         };
                     }
@@ -2991,6 +2996,7 @@ fn account_tins(
                                         + report.branches_renamed
                                         + report.branches_type_confirmed
                                         + report.confirmation_emails_changed
+                                        + report.details_changed
                                         > 0;
                                     if last_sync_failed {
                                         match room
@@ -6603,6 +6609,39 @@ mod tests {
         });
     }
 
+    /// A details merge that changes the room is a display change even when no
+    /// profile was created, renamed or retyped: the chips must reload.
+    #[test]
+    fn a_details_merge_change_marks_account_tins_sync_changed() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            mock.seed_details("00022233300000", &[("zip_code", "1100")]);
+            let first = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(
+                first["sync_changed"], true,
+                "the first sync creates the row"
+            );
+            let unchanged = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(
+                unchanged["sync_changed"], false,
+                "control: no details changed"
+            );
+            mock.seed_details("00022233300000", &[("zip_code", "1600")]);
+            let changed = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(
+                changed["sync_changed"], true,
+                "the details merge alone must mark the answer changed"
+            );
+        });
+    }
+
     /// The list memory answers a chip's cached read; only the server read that
     /// made the list applies account-profile sync. Otherwise every chip's read
     /// would rewrite server-owned facts over a local edit made since the pull.
@@ -6813,6 +6852,151 @@ mod tests {
         });
     }
 
+    /// Putting back one merged field removes that field's notice only; every
+    /// other dropped or refused value remains visible for its own answer.
+    #[test]
+    fn putting_back_one_merged_value_keeps_the_other_notices() {
+        use bir_core::account_details as ad;
+        setup();
+        let base = ad::DetailsValues {
+            taxpayer_type: Some("corporation".to_owned()),
+            registered_address: Some("1 Example Street, Pasig".to_owned()),
+            zip_code: Some("1600".to_owned()),
+            rdo_code: Some("040".to_owned()),
+            phone: Some("0280000000".to_owned()),
+            email: Some("office@example.com".to_owned()),
+            ..Default::default()
+        };
+        with_database(|db| {
+            bir_core::account_details_sync::write_memory_full(
+                db.connection(),
+                HEAD,
+                "row-1",
+                1,
+                &base,
+                Some("Example Trading Corp"),
+                Some("unverified"),
+            )
+            .map_err(|error| HostError::new(error.to_string()))?;
+            ad::memory_notice_write(
+                db.connection(),
+                HEAD,
+                Some(&json!({
+                    "zip_code": {"kind": "merge", "dropped": "1700", "kept": "1600"},
+                    "email": {"kind": "merge", "dropped": "branch@example.com", "kept": "office@example.com"}
+                })),
+            )
+            .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+
+        ok(
+            profile_details_merge_apply,
+            vec![json!(HEAD), json!("zip_code")],
+        );
+        with_database(|db| {
+            let notice = ad::memory_read(db.connection(), HEAD)
+                .unwrap()
+                .and_then(|memory| memory.notice)
+                .expect("the other notice stays");
+            assert!(notice.get("zip_code").is_none(), "{notice}");
+            assert!(notice.get("email").is_some(), "{notice}");
+            let zip: Option<String> = db
+                .connection()
+                .query_row(
+                    "SELECT json_extract(data_json, '$.zip_code') FROM profiles WHERE tin = ?1",
+                    [HEAD],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(zip.as_deref(), Some("1700"));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// A conflict retry must not send this device's untouched type back over
+    /// another device's newer type. The server's current value stays for every
+    /// field this device did not change; only the device's own ZIP edit retries.
+    #[test]
+    fn a_conflict_retry_keeps_the_server_type_when_this_device_did_not_edit_it() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details(
+                "12345678800000",
+                &[("taxpayer_type", "individual"), ("zip_code", "1100")],
+            );
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            // Another device changes only the type after this device's last
+            // sync but before its PUT arrives. Seeding before the local edit
+            // makes the first PUT's stale base version conflict deterministically.
+            mock.seed_details("12345678800000", &[("taxpayer_type", "corporation")]);
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"zip_code": "1111"}}),
+                ],
+            );
+            let mut puts = mock.details_puts();
+            for _ in 0..120 {
+                if puts >= 2 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(
+                puts >= 2,
+                "the conflicted write must retry after the merge (puts {puts})"
+            );
+            let mut drained = false;
+            for _ in 0..100 {
+                with_database(|db| {
+                    drained = bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty();
+                    Ok(())
+                })
+                .unwrap();
+                if drained {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            assert!(drained, "the retried write reaches the account");
+            with_database(|db| {
+                assert!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty(),
+                    "the retried write reaches the account"
+                );
+                let memory =
+                    bir_core::account_details::memory_read(db.connection(), "12345678800000")
+                        .unwrap()
+                        .unwrap();
+                assert_eq!(
+                    memory.base.taxpayer_type.as_deref(),
+                    Some("corporation"),
+                    "the server's newer type is not reverted"
+                );
+                assert_eq!(memory.base.zip_code.as_deref(), Some("1111"));
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
     /// The type and the birth date are the taxpayer's: the drain's conflict
     /// merge measures them against the root's agreed memory (head office
     /// first), never the branch row's own stale details, or a branch could
@@ -6929,31 +7113,52 @@ mod tests {
         assert_eq!(ad::outbox_list(conn).unwrap().len(), 1);
     }
 
-    /// A SQLite error is not proof that the profile is gone. The read fails and
-    /// the outbox row is left in place for a later drain.
+    /// A SQLite error is not proof that the profile is gone. The bad row is
+    /// left in place for a later drain and the rows behind it still drain.
     #[test]
-    fn a_profile_read_error_leaves_the_outbox_row_queued() {
+    fn a_profile_read_error_skips_that_row_and_keeps_draining() {
         use bir_core::account_details as ad;
         let db = bir_core::db::Database::open_ephemeral().unwrap();
         let conn = db.connection();
-        let tin = "12345678800000";
+        let bad = "12345678800000";
+        let good = "12345678900000";
         conn.execute(
             "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
-            rusqlite::params![tin, "not json"],
+            rusqlite::params![bad, "not json"],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params![good, r#"{"full_name":"Good"}"#],
         )
         .unwrap();
         let values = ad::DetailsValues {
             zip_code: Some("1111".to_owned()),
             ..Default::default()
         };
-        ad::memory_write(conn, tin, Some("row-1"), 1, &values).unwrap();
-        ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+        for (tin, row_id) in [(bad, "row-bad"), (good, "row-good")] {
+            ad::memory_write(conn, tin, Some(row_id), 1, &values).unwrap();
+            ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+        }
+        conn.execute(
+            "UPDATE details_outbox SET enqueued_at = '2024-01-01 00:00:00' WHERE tin = ?1",
+            [bad],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE details_outbox SET enqueued_at = '2024-01-01 00:00:01' WHERE tin = ?1",
+            [good],
+        )
+        .unwrap();
 
-        assert!(drain_step_read(&db, &std::collections::BTreeSet::new()).is_err());
+        let step = drain_step_read(&db, &std::collections::BTreeSet::new())
+            .unwrap()
+            .expect("the readable row behind the bad one drains");
+        assert_eq!(step.tin, good);
         assert_eq!(
             ad::outbox_list(conn).unwrap().len(),
-            1,
-            "the error must not silently delete the queued write"
+            2,
+            "the error must not silently delete the bad row's queued write"
         );
     }
 

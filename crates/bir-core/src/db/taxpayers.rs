@@ -639,9 +639,10 @@ pub(crate) fn write_type_birth_on(
 }
 
 /// Write the line of business the account and the device agreed on, by the
-/// account's rule: the newest year that has one, and the current calendar
-/// year when none does. Other years keep their own values; which year is
-/// open on the screen plays no part.
+/// account's rule: a value goes to the newest year that has one, and the
+/// current calendar year when none does. Clearing is different: every year
+/// that still carries one must clear, or an older year becomes effective
+/// again and the device sends the cleared value back.
 pub(crate) fn write_account_line_of_business_on(
     conn: &Connection,
     tin: &str,
@@ -653,9 +654,8 @@ pub(crate) fn write_account_line_of_business_on(
     let rows: Vec<(u16, String)> = stmt
         .query_map([tin], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<std::result::Result<Vec<(u16, String)>, rusqlite::Error>>()?;
-    let mut target = None;
-    for (year, raw) in &rows {
-        let has = serde_json::from_str::<Value>(raw)
+    let has_line = |raw: &str| {
+        serde_json::from_str::<Value>(raw)
             .ok()
             .and_then(|facts| {
                 facts
@@ -663,12 +663,21 @@ pub(crate) fn write_account_line_of_business_on(
                     .and_then(Value::as_str)
                     .map(str::to_owned)
             })
-            .is_some_and(|lob| !lob.trim().is_empty());
-        if has {
-            target = Some(*year);
-            break;
+            .is_some_and(|lob| !lob.trim().is_empty())
+    };
+    if value.is_none() {
+        for (year, _) in rows.iter().filter(|(_, raw)| has_line(raw)) {
+            let year = *year;
+            let mut facts = ensure_year_facts(conn, tin, year)?;
+            facts.line_of_business = None;
+            write_year_facts(conn, tin, year, &facts)?;
         }
+        return Ok(());
     }
+    let target = rows
+        .iter()
+        .find(|(_, raw)| has_line(raw))
+        .map(|(year, _)| *year);
     use chrono::Datelike as _;
     let year = target.unwrap_or_else(|| chrono::Utc::now().date_naive().year() as u16);
     let mut facts = ensure_year_facts(conn, tin, year)?;
@@ -923,6 +932,16 @@ fn load_branch_settings(conn: &Connection, tin: &str) -> Result<BranchSettings> 
         .map(serde_json::from_str)
         .transpose()?
         .unwrap_or_default())
+}
+
+/// The profile keys this branch inherits from its head office. Legacy rows
+/// with no branch settings inherit nothing: every key is their own.
+pub(crate) fn inherited_profile_keys_on(conn: &Connection, tin: &str) -> Result<BTreeSet<String>> {
+    Ok(load_branch_settings(conn, tin)?
+        .inherited
+        .iter()
+        .map(|field| profile_key(*field).to_owned())
+        .collect())
 }
 
 /// Remember `year` as one of the branch's tax years (idempotent).
@@ -3207,6 +3226,26 @@ mod tests {
         })
         .unwrap();
         db
+    }
+
+    #[test]
+    fn clearing_the_account_line_of_business_clears_every_year_that_carries_one() {
+        let db = db_with_taxpayer(TaxpayerType::Individual);
+        for year in [2023, 2025] {
+            let mut facts = YearFacts::default();
+            facts.line_of_business = Some(format!("Shop {year}"));
+            write_year_facts(&db.conn, HEAD, year, &facts).unwrap();
+        }
+        write_account_line_of_business_on(&db.conn, HEAD, None).unwrap();
+        for year in [2023, 2025] {
+            assert_eq!(
+                ensure_year_facts(&db.conn, HEAD, year)
+                    .unwrap()
+                    .line_of_business,
+                None,
+                "year {year} must not become effective again"
+            );
+        }
     }
 
     #[test]

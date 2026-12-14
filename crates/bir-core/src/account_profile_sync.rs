@@ -87,6 +87,8 @@ pub struct AccountProfileSyncReport {
     /// Branches whose stored Buwiz address this read wrote or cleared. Counted
     /// in the change total: a screen holding the old address must reload.
     pub confirmation_emails_changed: usize,
+    /// Rows whose details merge wrote a changed value onto this device.
+    pub details_changed: usize,
     pub branches_unchanged: usize,
     pub rows_skipped: usize,
 }
@@ -282,7 +284,9 @@ fn write_server_owned_facts(
                 .and_then(|code| branch_names.get(code))
                 .map(String::as_str)
         };
-        if let Some(server_name) = server_name
+        let rename_pending = crate::account_details_sync::local_rename_pending(conn, &tin)?;
+        if !rename_pending
+            && let Some(server_name) = server_name
             && object.get("full_name").and_then(Value::as_str) != Some(server_name)
         {
             object.insert("full_name".into(), Value::from(server_name));
@@ -484,7 +488,8 @@ pub fn sync_account_profiles(
         // created carry the server's values already, so they merge clean
         // and never queue a write.
         let branch_rows: Vec<&AccountTin> = branches.values().copied().collect();
-        crate::account_details_sync::merge_rows_for_root(&tx, &branch_rows)?;
+        report.details_changed +=
+            crate::account_details_sync::merge_rows_for_root(&tx, &branch_rows)?;
     }
 
     // `include=all` is the complete list. A stored profile whose key the read

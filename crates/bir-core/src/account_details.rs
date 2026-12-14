@@ -295,10 +295,30 @@ pub fn validate_value(
     }
 }
 
+/// The last agreed value a refused field can safely carry in the payload.
+/// A cross-field refusal can make the last agreed value invalid in the new
+/// object too — the classic case is a birth date after the type became a
+/// corporation. Then the field is left out of the write; only the refused
+/// field drops, never the rest of the row.
+pub fn refusal_fallback(
+    field: &str,
+    merged: &DetailsValues,
+    base: &DetailsValues,
+) -> Option<String> {
+    let fallback = get(base, field).clone()?;
+    let type_context = if field == "birth_date" {
+        merged.taxpayer_type.as_deref()
+    } else {
+        None
+    };
+    validate_value(field, &fallback, type_context).ok()?;
+    Some(fallback)
+}
+
 /// Split a merged object into what the account will take and what it refuses.
-/// A refused field keeps the value last agreed with the account in the
-/// payload (leaving it out would REMOVE it on every other device); the typed
-/// value stays on the device with the refusal shown. `(payload, refusals)`.
+/// A refused field keeps a valid last-agreed value in the payload when one
+/// exists, or is left out when it does not; the typed value stays on the
+/// device with the refusal shown. `(payload, refusals)`.
 pub fn split_refusals(
     merged: &DetailsValues,
     base: &DetailsValues,
@@ -316,9 +336,7 @@ pub fn split_refusals(
             None
         };
         if let Err(reason) = validate_value(field, &value, type_context) {
-            // Correction B: the write carries the last agreed value for this
-            // field, or leaves it out when there was none.
-            *get_mut(&mut payload, field) = get(base, field).clone();
+            *get_mut(&mut payload, field) = refusal_fallback(field, merged, base);
             refusals.push((field.to_owned(), reason));
         }
     }
@@ -654,6 +672,30 @@ mod tests {
         let merged = values(Some("12345"), None, None);
         let (payload, _) = split_refusals(&merged, &base);
         assert_eq!(payload.zip_code, None);
+    }
+
+    #[test]
+    fn a_refused_birth_date_drops_only_that_field_when_the_type_changed() {
+        let mut base = values(Some("1600"), None, None);
+        base.taxpayer_type = Some("individual".to_owned());
+        base.birth_date = Some("1990-01-15".to_owned());
+        let mut merged = base.clone();
+        merged.taxpayer_type = Some("corporation".to_owned());
+        merged.zip_code = Some("1100".to_owned());
+        let (payload, refusals) = split_refusals(&merged, &base);
+        assert_eq!(payload.birth_date, None, "the refused field drops");
+        assert_eq!(
+            payload.taxpayer_type.as_deref(),
+            Some("corporation"),
+            "the valid type still saves"
+        );
+        assert_eq!(
+            payload.zip_code.as_deref(),
+            Some("1100"),
+            "the valid detail still saves"
+        );
+        assert_eq!(refusals.len(), 1);
+        assert_eq!(refusals[0].0, "birth_date");
     }
 
     #[test]

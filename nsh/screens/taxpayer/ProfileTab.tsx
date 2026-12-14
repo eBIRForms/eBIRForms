@@ -108,10 +108,8 @@ const DETAILS_FIELD_LABELS: Record<string, string> = {
  */
 function AccountSyncLine() {
   const tin = () => app.branch()?.tin ?? null;
-  // The tin the line mounted for: acting or dismissing must reach the
-  // profile the notice was read on, never the branch the view has since
-  // moved to.
-  const mountedTin = untracked(tin);
+  // Actions read the branch at click time: the branch switcher reuses this
+  // line, so a captured mount-time TIN would write another branch's notice.
   const state = () => {
     const t = tin();
     return t ? store.detailsState(t) : null;
@@ -121,7 +119,7 @@ function AccountSyncLine() {
   const merges = () => entries().filter(([, entry]) => entry.kind === "merge");
   const refusals = () => entries().filter(([, entry]) => entry.kind === "refused");
   const markSeen = () => {
-    const key = mountedTin;
+    const key = tin();
     if (!key) return;
     try {
       store.writeFor(/^details:/, "profile_details_notice_seen", key);
@@ -130,11 +128,11 @@ function AccountSyncLine() {
     }
   };
   const putBack = (field: string) => {
-    const key = mountedTin ?? "";
+    const key = tin() ?? "";
     try {
+      // The host clears this field's notice only; other dropped or refused
+      // values stay visible until the person answers or dismisses them.
       store.writeFor(/^details:/, "profile_details_merge_apply", key, field);
-      // The apply is the person's answer to the notice: it is seen with it.
-      store.writeFor(/^details:/, "profile_details_notice_seen", key);
     } catch (error) {
       toast(errorText(error));
     }

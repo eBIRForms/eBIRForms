@@ -137,7 +137,10 @@ pub fn apply_details_values(
         return Ok(false);
     };
     let mut changed = false;
-    // Branch facts: the own keys, trimmed; a merged absence clears the key.
+    // Branch facts: only keys the branch owns may be written. An inherited
+    // key's stored value is the head-office cache, not this branch's own
+    // answer; writing the account row into it would silently break inheritance.
+    let inherited = conv(crate::db::taxpayers::inherited_profile_keys_on(conn, tin))?;
     let mut updates = Vec::new();
     for (key, value) in [
         ("registered_address", &merged.registered_address),
@@ -146,6 +149,9 @@ pub fn apply_details_values(
         ("email", &merged.email),
         ("rdo_code", &merged.rdo_code),
     ] {
+        if inherited.contains(key) {
+            continue;
+        }
         let current = match key {
             "registered_address" => &local.registered_address,
             "zip_code" => &local.zip_code,
@@ -274,8 +280,9 @@ fn type_unconfirmed(conn: &rusqlite::Connection, tin: &str) -> bool {
 /// [`merge_one_row`] with the root's agreed type and birth as the base for
 /// those two fields: they are the taxpayer's, so a branch row that is new to
 /// this device still measures change against what the root last agreed.
+/// Returns `(write_needed, device_changed)`.
 #[allow(clippy::too_many_arguments)]
-pub fn merge_one_row_with_type_base(
+fn merge_one_row_effect(
     conn: &rusqlite::Connection,
     tin: &str,
     row_id: &str,
@@ -284,7 +291,7 @@ pub fn merge_one_row_with_type_base(
     registered_name: Option<&str>,
     state: Option<&str>,
     type_birth_base: Option<(Option<String>, Option<String>)>,
-) -> Result<bool, DbError> {
+) -> Result<(bool, bool), DbError> {
     let memory = memory_read(conn, tin)?.unwrap_or_default();
     let mut base = memory.base;
     if let Some((base_type, base_birth)) = type_birth_base {
@@ -292,13 +299,13 @@ pub fn merge_one_row_with_type_base(
         base.birth_date = base_birth;
     }
     let Some(mut local) = local_details_values(conn, tin)? else {
-        return Ok(false);
+        return Ok((false, false));
     };
     if local.taxpayer_type.is_none() && type_unconfirmed(conn, tin) {
         local.taxpayer_type = base.taxpayer_type.clone();
     }
     let outcome = merge_three_way(&base, &local, server);
-    apply_details_values(conn, tin, &outcome.values)?;
+    let device_changed = apply_details_values(conn, tin, &outcome.values)?;
     // The base is the account's details as read — what the device and the
     // account last agreed the account holds — never the merged target: a
     // local change still waiting for its write must keep measuring against
@@ -320,12 +327,40 @@ pub fn merge_one_row_with_type_base(
     }
     if write_needed {
         outbox_upsert(conn, tin, &outcome.values, version)?;
-    } else {
+    } else if !local_rename_pending(conn, tin)? {
         // Nothing needs to go up: a row still queued for this TIN is stale —
-        // what it carried either just converged or can never be written.
+        // what it carried either just converged or can never be written. A
+        // rename-only row is the exception: its payload is in the companion,
+        // not the eight details values.
         crate::account_details::outbox_drop(conn, tin)?;
     }
-    Ok(write_needed)
+    Ok((write_needed, device_changed))
+}
+
+/// [`merge_one_row`] with the root's agreed type and birth as the base for
+/// those two fields. The bool is whether a write is queued.
+#[allow(clippy::too_many_arguments)]
+pub fn merge_one_row_with_type_base(
+    conn: &rusqlite::Connection,
+    tin: &str,
+    row_id: &str,
+    version: u64,
+    server: &DetailsValues,
+    registered_name: Option<&str>,
+    state: Option<&str>,
+    type_birth_base: Option<(Option<String>, Option<String>)>,
+) -> Result<bool, DbError> {
+    Ok(merge_one_row_effect(
+        conn,
+        tin,
+        row_id,
+        version,
+        server,
+        registered_name,
+        state,
+        type_birth_base,
+    )?
+    .0)
 }
 
 /// The base object in memory keeps the row's name and state beside the
@@ -451,8 +486,9 @@ pub fn add_refusal_notice(
 pub fn merge_rows_for_root(
     conn: &rusqlite::Connection,
     rows: &[&bir_submit::AccountTin],
-) -> Result<(), DbError> {
+) -> Result<usize, DbError> {
     let (server_type, server_birth) = server_type_birth(rows);
+    let mut device_changed = 0;
     // The base for the type and the birth date is the root's, read from the
     // first row of the root that remembers one: a branch new to this device
     // must not treat the root's chosen type as a both-changed conflict.
@@ -515,7 +551,7 @@ pub fn merge_rows_for_root(
         server.birth_date = server_birth.clone();
         let version = row.details_version.unwrap_or(0);
         let state = format!("{:?}", row.status).to_lowercase();
-        merge_one_row_with_type_base(
+        let (_, changed) = merge_one_row_effect(
             conn,
             &tin,
             &row.id,
@@ -525,8 +561,34 @@ pub fn merge_rows_for_root(
             Some(&state),
             type_birth_base.clone(),
         )?;
+        if changed {
+            device_changed += 1;
+        }
     }
-    Ok(())
+    Ok(device_changed)
+}
+
+/// Whether this device has typed a different non-empty name for an
+/// unverified account row. Details values do not carry the row's name, so
+/// enqueueing and profile sync both need this explicit companion check.
+pub fn local_rename_pending(conn: &rusqlite::Connection, tin: &str) -> Result<bool, DbError> {
+    let (base_name, row_state) = memory_companions(conn, tin)?;
+    if row_state.as_deref() != Some("unverified") {
+        return Ok(false);
+    }
+    let local_name: Option<String> = conn
+        .query_row(
+            "SELECT json_extract(data_json, '$.full_name') FROM profiles WHERE tin = ?1",
+            [tin],
+            |row| row.get(0),
+        )
+        .optional()?
+        .flatten();
+    let Some(local_name) = local_name else {
+        return Ok(false);
+    };
+    let local_name = local_name.trim();
+    Ok(!local_name.is_empty() && base_name.as_deref() != Some(local_name))
 }
 
 /// Queue one row's write after a local edit, when the account lists the TIN
@@ -547,7 +609,8 @@ pub fn enqueue_details_write(conn: &rusqlite::Connection, tin: &str) -> Result<b
     if local.taxpayer_type.is_none() && type_unconfirmed(conn, tin) {
         local.taxpayer_type = memory.base.taxpayer_type.clone();
     }
-    if local == memory.base {
+    let rename_pending = local_rename_pending(conn, tin)?;
+    if local == memory.base && !rename_pending {
         // A value typed and then changed back while its write still waited
         // leaves the row holding the middle value: the write would send what
         // the profile no longer says. The drop matches merge_one_row's.
@@ -557,9 +620,10 @@ pub fn enqueue_details_write(conn: &rusqlite::Connection, tin: &str) -> Result<b
     // A change the account would only ever carry as its last agreed value is
     // no change the account can take: the write would bump the version for
     // nothing and the next sync would queue it again. The refusal is marked
-    // beside the value instead, and correcting it is what queues.
+    // beside the value instead, and correcting it is what queues. A pending
+    // rename still needs the row queued even when the eight values are equal.
     let (payload, refusals) = crate::account_details::split_refusals(&local, &memory.base);
-    if payload == memory.base {
+    if payload == memory.base && !rename_pending {
         if !refusals.is_empty() {
             add_refusal_notice(conn, tin, &refusals)?;
         }
@@ -717,6 +781,70 @@ mod tests {
         serde_json::from_str(&raw).unwrap()
     }
 
+    #[test]
+    fn applying_account_values_preserves_inherited_branch_keys() {
+        let db = open();
+        db.create_taxpayer(crate::tax_profile::NewTaxpayer {
+            tin_root: "123-456-789".into(),
+            name: "Juan Dela Cruz".into(),
+            taxpayer_type: crate::profile::TaxpayerType::Individual,
+            birth_date: None,
+            head_office: crate::tax_profile::BranchFacts {
+                rdo_code: "039".into(),
+                registered_address: "Quezon City".into(),
+                zip_code: "1100".into(),
+                phone: "09170000000".into(),
+                email: "head@example.com".into(),
+            },
+        })
+        .unwrap();
+        db.create_branch(
+            "123456789",
+            crate::tax_profile::NewBranch {
+                branch_code: "00001".into(),
+                name: "Store 00001".into(),
+                fields: std::collections::BTreeMap::from([(
+                    crate::tax_profile::BranchField::Email,
+                    crate::tax_profile::FieldSetting::Override("branch@example.com".into()),
+                )]),
+            },
+        )
+        .unwrap();
+        let branch = "12345678900001";
+        let mut merged = DetailsValues {
+            taxpayer_type: Some("individual".to_owned()),
+            zip_code: Some("9999".to_owned()),
+            email: Some("new@example.com".to_owned()),
+            ..DetailsValues::default()
+        };
+        apply_details_values(db.connection(), branch, &merged).unwrap();
+        let facts = profile_facts(&db, branch);
+        assert_eq!(
+            facts["zip_code"].as_str(),
+            Some("1100"),
+            "an inherited key keeps the head-office cache"
+        );
+        assert_eq!(
+            facts["email"].as_str(),
+            Some("new@example.com"),
+            "an owned key still applies"
+        );
+        merged.email = Some("again@example.com".to_owned());
+        apply_details_values(db.connection(), branch, &merged).unwrap();
+        let raw: String = db
+            .connection()
+            .query_row(
+                "SELECT branch_json FROM profiles WHERE tin = ?1",
+                [branch],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(
+            raw.contains("zip_code"),
+            "inheritance is still recorded: {raw}"
+        );
+    }
+
     /// Correction C: a fresh device signs in, reads details, and queues no
     /// write. The base is the account's details as read.
     #[test]
@@ -805,6 +933,43 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_rename_only_edit_queues_and_survives_the_next_sync() {
+        let db = open();
+        let rows = vec![row_with_details(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            json!({}),
+            0,
+        )];
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        db.connection()
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.full_name', 'Juan D. Cruz')
+                 WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+        assert!(
+            enqueue_details_write(db.connection(), "12345678900000").unwrap(),
+            "the rename alone must queue the row"
+        );
+        assert_eq!(outbox_list(db.connection()).unwrap().len(), 1);
+        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        let facts = profile_facts(&db, "12345678900000");
+        assert_eq!(
+            facts["full_name"].as_str(),
+            Some("Juan D. Cruz"),
+            "the account's older name must not revert the pending rename"
+        );
+        assert_eq!(
+            outbox_list(db.connection()).unwrap().len(),
+            1,
+            "the queued rename stays queued"
+        );
+    }
+
     /// A change made on another device replaces the locally untouched value.
     #[test]
     fn server_change_replaces_an_untouched_local_value() {
@@ -826,7 +991,11 @@ mod tests {
             changed,
             8,
         )];
-        crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        let report = crate::account_profile_sync::sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(
+            report.details_changed, 1,
+            "the details merge changed this device, so the display must reload"
+        );
         let facts = profile_facts(&db, "12345678900000");
         assert_eq!(facts["zip_code"].as_str(), Some("1600"));
         assert!(
