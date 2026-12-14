@@ -5,23 +5,17 @@
 import { expect, test } from "nsh/test";
 import { canvasFamily, computeHit, layoutFieldLines, layoutWordSpacedRuns } from "./SheetCanvas";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
-import type { SheetPaper, SheetText } from "./native";
+import type { SheetOp, SheetOpsPage } from "./native";
 
 // The cells' form-page positions (the page's affine is identity, the sheet is its own size).
-function sheet(): SheetPaper {
+function sheet(): SheetOpsPage {
   const cell = (id: string, writerKey: string, x: number, y: number, w: number, h: number) => ({ id, writerKey, x, y, w, h });
   return {
     label: "Page 1 of 1",
-    flow: false,
     width: 600,
     height: 800,
-    pages: [
-      {
-        transform: [1, 0, 0, 1, 0, 0],
-        rules: [],
-        texts: [],
-        fields: [],
-        cells: [
+    ops: [],
+    cells: [
           // A TIN's four digit groups (multi).
           cell("p1c20", "tin1", 100, 100, 40, 18),
           cell("p1c22", "tin2", 160, 100, 40, 18),
@@ -42,8 +36,6 @@ function sheet(): SheetPaper {
           cell("p1c187", "specify", 100, 514, 200, 10),
           // Never mapped: the BIR-use-only box.
           cell("p1c0", "", 100, 400, 200, 18),
-        ],
-      },
     ],
   };
 }
@@ -220,8 +212,8 @@ test("layoutFieldLines drops lines completely outside the clipped box when a val
 });
 
 test("layoutFieldLines binary-searches wrap breaks so a 200-char line uses under 40 measure calls", () => {
-  // Type-level check pinning SheetText's generated camelCase fields from Rust's SheetText (line_height, wrap).
-  const textProps: Pick<SheetText, "lineHeight" | "wrap"> = { lineHeight: 9.36, wrap: true };
+  // Type-level check pinning SheetOp's generated camelCase fields from Rust's SheetOp (line_height, wrap).
+  const textProps: Pick<SheetOp, "lineHeight" | "wrap"> = { lineHeight: 9.36, wrap: true };
   expect(textProps.lineHeight).toBe(9.36);
   expect(textProps.wrap).toBe(true);
 

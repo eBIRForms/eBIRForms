@@ -102,6 +102,7 @@ fn tiny_sheet() -> SheetData {
                         name: "name".to_owned(),
                         max_length: Some(20),
                         inset: [1.0, 1.0, 1.0, 1.0],
+                        fit_inset: None,
                         style: input_style(),
                     }],
                     comb: None,
@@ -596,6 +597,7 @@ fn comb_cell() -> CellData {
         name: "tin".to_owned(),
         max_length: Some(1),
         inset: [0.0, 0.0, 0.0, 0.0],
+        fit_inset: None,
         style: input_style(),
     };
     CellData {
@@ -1047,6 +1049,7 @@ fn field_kind_agrees_with_comb_slots_and_inputs() {
         name: "tin".to_owned(),
         max_length: Some(1),
         inset: [0.0, 0.0, 0.0, 0.0],
+        fit_inset: None,
         style: input_style(),
     });
     let error = expect_sheet_validation_error(&sheet);
@@ -1294,6 +1297,7 @@ fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
         name: "tin".to_owned(),
         max_length: Some(1),
         inset: [0.0, 0.0, 0.0, 0.0],
+        fit_inset: None,
         style: input_style(),
     });
 

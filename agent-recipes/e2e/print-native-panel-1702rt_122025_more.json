@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "name": "print-native-panel-1702rt_122025_more",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "panel-up",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   }
+  },
+  {
+   "id": "cancel",
+   "op": "invoke",
+   "name": "test.cancel_print_panel"
+  },
+  {
+   "id": "panel-closed",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": false
+   }
+  }
+ ]
+}

@@ -4836,6 +4836,7 @@ dependencies = [
  "robius-authentication",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "temp-env",
  "tempfile",
  "tracing",
@@ -11217,15 +11218,7 @@ name = "nsh-bundler"
 version = "0.8.1"
 
 [[patch.unused]]
-name = "nsh-cli"
-version = "0.8.1"
-
-[[patch.unused]]
 name = "nsh-ios-app"
-version = "0.8.1"
-
-[[patch.unused]]
-name = "nsh-ios-host"
 version = "0.8.1"
 
 [[patch.unused]]
@@ -11254,4 +11247,12 @@ version = "0.8.1"
 
 [[patch.unused]]
 name = "nsh-windows-app"
+version = "0.8.1"
+
+[[patch.unused]]
+name = "nsh-cli"
+version = "0.8.1"
+
+[[patch.unused]]
+name = "nsh-ios-host"
 version = "0.8.1"

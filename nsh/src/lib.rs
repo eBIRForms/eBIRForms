@@ -37,7 +37,6 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
-mod sheetdoc;
 #[cfg(any(windows, target_os = "linux"))]
 mod sheets;
 
@@ -78,6 +77,8 @@ fn native(registry: &mut Registry) {
     // where the platform crate's surface hook is installed (see agent.rs, "Agent remote control").
     agent::install_window_plane();
     bir_app_api::print_control::register_cancel_print_panel(print::cancel_print_panel);
+    bir_app_api::print_control::register_print_panel_shown(print::print_panel_shown);
+    bir_app_api::print_control::register_assert_print_pdf(print::assert_print_pdf);
     // Desktop hosts register before NSH starts. Android waits for injected System.data_dir and
     // uses in-process configuration rather than changing the environment (see `door::process`).
     #[cfg(not(target_os = "android"))]

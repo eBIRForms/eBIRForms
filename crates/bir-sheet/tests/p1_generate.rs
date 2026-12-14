@@ -187,7 +187,10 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
         .flat_map(|page| &page.cells)
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
-    let decimal = decimal_cells["p1c56"].inputs.first().expect("decimal input");
+    let decimal = decimal_cells["p1c56"]
+        .inputs
+        .first()
+        .expect("decimal input");
     assert_eq!(
         decimal.inset[1], 1.75,
         "preprinted-decimal peso values use 1 pt"
@@ -201,13 +204,22 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
         .flat_map(|page| &page.cells)
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
-    let description = text_cells["p1c34"].inputs.first().expect("description input");
+    let description = text_cells["p1c34"]
+        .inputs
+        .first()
+        .expect("description input");
     assert_eq!(
         description.inset[1], 0.96,
         "description text is not numeric padding"
     );
-    let month_amount = text_cells["p1c195"].inputs.first().expect("month amount input");
-    assert_eq!(month_amount.inset[1], 2.96, "month amount columns are numeric");
+    let month_amount = text_cells["p1c195"]
+        .inputs
+        .first()
+        .expect("month amount input");
+    assert_eq!(
+        month_amount.inset[1], 2.96,
+        "month amount columns are numeric"
+    );
 
     let (quarterly_data, _) = converted("2550q-2024");
     let quarterly_cells: BTreeMap<_, _> = quarterly_data
@@ -234,9 +246,18 @@ fn writer_right_aligned_amounts_carry_print_value_padding() {
         .flat_map(|page| &page.cells)
         .map(|cell| (cell.id.as_str(), cell))
         .collect();
-    let nature = quarterly_cells["p2c19"].inputs.first().expect("nature input");
-    assert_eq!(nature.inset[1], 0.48, "nature-of-payment text is not numeric");
-    let amount = quarterly_cells["p2c20"].inputs.first().expect("amount input");
+    let nature = quarterly_cells["p2c19"]
+        .inputs
+        .first()
+        .expect("nature input");
+    assert_eq!(
+        nature.inset[1], 0.48,
+        "nature-of-payment text is not numeric"
+    );
+    let amount = quarterly_cells["p2c20"]
+        .inputs
+        .first()
+        .expect("amount input");
     assert_eq!(amount.inset[1], 2.48, "the paired amount column is numeric");
 }
 

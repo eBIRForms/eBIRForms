@@ -840,6 +840,7 @@ impl<'a> FillPass<'a> {
                     name: String::new(),
                     max_length: None,
                     inset: [0.0; 4],
+                    fit_inset: None,
                     style: crate::model::InputStyle {
                         face: "Arimo".to_string(),
                         size,
@@ -1456,6 +1457,7 @@ impl<'a> FillPass<'a> {
             name: cell_id.to_string(),
             max_length: None,
             inset: [0.96, 1.92, 0.96, 2.0],
+            fit_inset: None,
             style,
         })
     }
@@ -2529,7 +2531,8 @@ pub(crate) fn fit_plain_text_for_input(
         letter_spacing_pt: input.style.letter_spacing,
     };
     let default_size = default_input_size(data, input);
-    let room = width - input.inset[1] - input.inset[3];
+    let fit_inset = input.fit_inset.unwrap_or(input.inset);
+    let room = width - fit_inset[1] - fit_inset[3];
     if measure.width(text, default_size) <= room + FIT_EPSILON_PT {
         return None;
     }
@@ -2543,7 +2546,7 @@ pub(crate) fn fit_plain_text_for_input(
     }
     let min_pt = a4_min_text_pt_for_sheet(data).min(default_size.max(PLAIN_TEXT_MIN_PT));
     let start_size = default_size.max(min_pt);
-    let default_inner_height = (height - input.inset[0] - input.inset[2]).max(0.0);
+    let default_inner_height = (height - fit_inset[0] - fit_inset[2]).max(0.0);
     let needed_two_line = min_pt * PLAIN_TWO_LINE_HEIGHT_FACTOR;
     let inner_height = if default_inner_height >= needed_two_line {
         default_inner_height

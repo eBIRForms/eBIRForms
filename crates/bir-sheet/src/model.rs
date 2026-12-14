@@ -926,6 +926,11 @@ pub struct InputData {
     pub max_length: Option<u32>,
     #[serde(default)]
     pub inset: [f64; 4],
+    /// The inset the HTML writer's fitting pass saw before writer value
+    /// padding was folded into `inset` for drawing. Missing means the two
+    /// are identical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit_inset: Option<[f64; 4]>,
     pub style: InputStyle,
 }
 

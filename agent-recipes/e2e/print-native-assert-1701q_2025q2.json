@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "print-native-assert-1701q_2025q2",
+ "app": "bir-shell",
+ "params": [
+  "out"
+ ],
+ "steps": [
+  {
+   "id": "assert-pdf",
+   "op": "invoke",
+   "name": "test.assert_print_pdf",
+   "args": {
+    "key": "native-print-proof",
+    "path": "$out/native-print.pdf"
+   }
+  }
+ ]
+}

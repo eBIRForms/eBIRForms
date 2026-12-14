@@ -84,6 +84,9 @@ pub fn convert(
                         .map(|source| (source.id.as_str(), padding_box(&source.style)[1]))
                         .collect();
                     for input in &mut inputs {
+                        if input.fit_inset.is_none() {
+                            input.fit_inset = Some(input.inset);
+                        }
                         input.inset[1] += value_padding
                             - static_right.get(input.id.as_str()).copied().unwrap_or(0.0);
                     }
@@ -104,6 +107,7 @@ pub fn convert(
                                 template_cell.inputs.iter_mut().zip(&inputs)
                             {
                                 template_input.inset = static_input.inset;
+                                template_input.fit_inset = static_input.fit_inset;
                             }
                         }
                     }
@@ -506,12 +510,7 @@ fn cell_join_contexts(
     let mut out: BTreeMap<String, Vec<(&str, Option<&str>)>> = BTreeMap::new();
     for join in &writer_cells.joins {
         for cell in &join.html_ids {
-            insert_join_context(
-                &mut out,
-                cell,
-                &join.writer_key,
-                join.printed.as_deref(),
-            );
+            insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
         }
     }
     for join in &writer_cells.money_joins {
@@ -532,12 +531,7 @@ fn cell_join_contexts(
     }
     for join in &writer_cells.peso_joins {
         for cell in &join.html_ids {
-            insert_join_context(
-                &mut out,
-                cell,
-                &join.writer_key,
-                join.printed.as_deref(),
-            );
+            insert_join_context(&mut out, cell, &join.writer_key, join.printed.as_deref());
         }
     }
     out
@@ -592,7 +586,12 @@ fn key_tokens(key: &str) -> Vec<String> {
 fn is_non_numeric_writer_key(key: &str) -> bool {
     let tokens = key_tokens(key);
     let lower = key.to_ascii_lowercase();
-    if lower.rsplit(':').next().unwrap_or(&lower).starts_with("txtreceipt") {
+    if lower
+        .rsplit(':')
+        .next()
+        .unwrap_or(&lower)
+        .starts_with("txtreceipt")
+    {
         return true;
     }
     if lower.contains("officialreceiptnumber") {
@@ -725,27 +724,138 @@ fn is_amount_typed_key(key: &str) -> bool {
         return false;
     }
     for excluded in [
-        "rate", "percent", "pct", "area", "share", "qty", "quantity", "volume", "metric",
-        "liter", "gram", "kilo", "weight", "ratio", "unit", "count", "taxdec", "taxdebit",
-        "taxpayer", "taxagent", "taxableyear", "txttin", "_tin", "tin_", "tin1", "tin2",
-        "tin3", "tin4", "zip", "rdo", "date", "month", "year", "day", "name", "title",
-        "addr", "email", "phone", "tel", "atc", "desc", "particular", "location", "class",
-        "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check", "ror",
-        "drawee", "num", "no_", "code", "kind", "type", "status", "remarks",
+        "rate",
+        "percent",
+        "pct",
+        "area",
+        "share",
+        "qty",
+        "quantity",
+        "volume",
+        "metric",
+        "liter",
+        "gram",
+        "kilo",
+        "weight",
+        "ratio",
+        "unit",
+        "count",
+        "taxdec",
+        "taxdebit",
+        "taxpayer",
+        "taxagent",
+        "taxableyear",
+        "txttin",
+        "_tin",
+        "tin_",
+        "tin1",
+        "tin2",
+        "tin3",
+        "tin4",
+        "zip",
+        "rdo",
+        "date",
+        "month",
+        "year",
+        "day",
+        "name",
+        "title",
+        "addr",
+        "email",
+        "phone",
+        "tel",
+        "atc",
+        "desc",
+        "particular",
+        "location",
+        "class",
+        "oct",
+        "tct",
+        "cct",
+        "sheet",
+        "page",
+        "seq",
+        "memo",
+        "bank",
+        "check",
+        "ror",
+        "drawee",
+        "num",
+        "no_",
+        "code",
+        "kind",
+        "type",
+        "status",
+        "remarks",
     ] {
         if tail.contains(excluded) {
             return false;
         }
     }
     [
-        "_base", "_withheld", "amount", "amt", "fairmarketvalue", "fmv", "zonal", "ftd",
-        "total", "tax", "income", "payment", "payable", "value", "gross", "net", "deduct",
-        "credit", "surcharge", "interest", "compromise", "penalt", "remit", "price", "cost",
-        "sales", "receipt", "purchase", "loss", "claim", "estate", "realprop", "fam_",
-        "personalprop", "business_", "transfer", "gift", "asset", "liab", "equity", "capital",
-        "profit", "expense", "revenue", "allowance", "exemption", "withholding", "withheld",
-        "base", "shed7_", "shed8_", "due", "paid", "overpay", "refund", "balance", "dividend",
-        "royalt", "compensation", "benefit", "gain", "proceed", "consideration",
+        "_base",
+        "_withheld",
+        "amount",
+        "amt",
+        "fairmarketvalue",
+        "fmv",
+        "zonal",
+        "ftd",
+        "total",
+        "tax",
+        "income",
+        "payment",
+        "payable",
+        "value",
+        "gross",
+        "net",
+        "deduct",
+        "credit",
+        "surcharge",
+        "interest",
+        "compromise",
+        "penalt",
+        "remit",
+        "price",
+        "cost",
+        "sales",
+        "receipt",
+        "purchase",
+        "loss",
+        "claim",
+        "estate",
+        "realprop",
+        "fam_",
+        "personalprop",
+        "business_",
+        "transfer",
+        "gift",
+        "asset",
+        "liab",
+        "equity",
+        "capital",
+        "profit",
+        "expense",
+        "revenue",
+        "allowance",
+        "exemption",
+        "withholding",
+        "withheld",
+        "base",
+        "shed7_",
+        "shed8_",
+        "due",
+        "paid",
+        "overpay",
+        "refund",
+        "balance",
+        "dividend",
+        "royalt",
+        "compensation",
+        "benefit",
+        "gain",
+        "proceed",
+        "consideration",
     ]
     .iter()
     .any(|token| tail.contains(token))
@@ -761,18 +871,33 @@ fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
             .filter(|word| !word.is_empty())
             .collect();
         for excluded_phrase in [
-            "%", "percent", "taxable year", "calendar year", "fiscal year", "year ended",
-            "year incurred", "year of", "description", "classification", "remarks",
-            "taxpayer identification", "address", "email", "phone", "title", "quantity", "volume",
+            "%",
+            "percent",
+            "taxable year",
+            "calendar year",
+            "fiscal year",
+            "year ended",
+            "year incurred",
+            "year of",
+            "description",
+            "classification",
+            "remarks",
+            "taxpayer identification",
+            "address",
+            "email",
+            "phone",
+            "title",
+            "quantity",
+            "volume",
         ] {
             if pl.contains(excluded_phrase) {
                 return false;
             }
         }
         for excluded_word in [
-            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes",
-            "seq", "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share",
-            "shares", "qty", "unit", "units", "count", "stock", "stocks",
+            "rate", "rates", "date", "dates", "tin", "zip", "rdo", "atc", "code", "codes", "seq",
+            "sheet", "sheets", "page", "pages", "name", "names", "tel", "area", "share", "shares",
+            "qty", "unit", "units", "count", "stock", "stocks",
         ] {
             if words.contains(&excluded_word) {
                 return false;
@@ -785,12 +910,49 @@ fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
             return true;
         }
         return [
-            "sales", "receipt", "revenue", "fees", "returns", "cost", "gross", "income",
-            "deduct", "nolco", "credit", "payment", "tax", "mcit", "amount", "total", "balance",
-            "payable", "overpay", "excess", "loss", "allowance", "exemption", "dividend", "royalt",
-            "compensation", "expense", "asset", "liabilit", "equity", "capital", "profit", "fmv",
-            "zonal", "value", "surcharge", "interest", "compromise", "penalt", "withheld",
-            "withholding", "remit", "refund",
+            "sales",
+            "receipt",
+            "revenue",
+            "fees",
+            "returns",
+            "cost",
+            "gross",
+            "income",
+            "deduct",
+            "nolco",
+            "credit",
+            "payment",
+            "tax",
+            "mcit",
+            "amount",
+            "total",
+            "balance",
+            "payable",
+            "overpay",
+            "excess",
+            "loss",
+            "allowance",
+            "exemption",
+            "dividend",
+            "royalt",
+            "compensation",
+            "expense",
+            "asset",
+            "liabilit",
+            "equity",
+            "capital",
+            "profit",
+            "fmv",
+            "zonal",
+            "value",
+            "surcharge",
+            "interest",
+            "compromise",
+            "penalt",
+            "withheld",
+            "withholding",
+            "remit",
+            "refund",
         ]
         .iter()
         .any(|token| pl.contains(token));
@@ -804,19 +966,72 @@ fn is_quantity_typed_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     let tail = lower.rsplit(':').next().unwrap_or(&lower);
     for excluded in [
-        "rate", "percent", "pct", "taxdec", "taxpayer", "taxagent", "taxableyear", "txttin",
-        "_tin", "tin_", "tin1", "tin2", "tin3", "tin4", "zip", "rdo", "date", "month", "year",
-        "day", "name", "title", "addr", "email", "phone", "tel", "atc", "desc", "particular",
-        "location", "class", "oct", "tct", "cct", "sheet", "page", "seq", "memo", "bank", "check",
-        "ror", "drawee", "code", "kind", "type", "status", "remarks", "cert",
+        "rate",
+        "percent",
+        "pct",
+        "taxdec",
+        "taxpayer",
+        "taxagent",
+        "taxableyear",
+        "txttin",
+        "_tin",
+        "tin_",
+        "tin1",
+        "tin2",
+        "tin3",
+        "tin4",
+        "zip",
+        "rdo",
+        "date",
+        "month",
+        "year",
+        "day",
+        "name",
+        "title",
+        "addr",
+        "email",
+        "phone",
+        "tel",
+        "atc",
+        "desc",
+        "particular",
+        "location",
+        "class",
+        "oct",
+        "tct",
+        "cct",
+        "sheet",
+        "page",
+        "seq",
+        "memo",
+        "bank",
+        "check",
+        "ror",
+        "drawee",
+        "code",
+        "kind",
+        "type",
+        "status",
+        "remarks",
+        "cert",
     ] {
         if tail.contains(excluded) {
             return false;
         }
     }
     [
-        "area", "share", "qty", "quantity", "volume", "metric", "liter", "gram", "kilo",
-        "weight", "installment", "txttotaln",
+        "area",
+        "share",
+        "qty",
+        "quantity",
+        "volume",
+        "metric",
+        "liter",
+        "gram",
+        "kilo",
+        "weight",
+        "installment",
+        "txttotaln",
     ]
     .iter()
     .any(|token| tail.contains(token))
@@ -842,8 +1057,16 @@ fn is_rate_cell(key: &str, caption: Option<&str>) -> bool {
         return false;
     }
     if [
-        "amount", "income", "tax due", "payment", "export", "taxable", "stock", "(whole)",
-        "(tenths)", "(decimals)",
+        "amount",
+        "income",
+        "tax due",
+        "payment",
+        "export",
+        "taxable",
+        "stock",
+        "(whole)",
+        "(tenths)",
+        "(decimals)",
     ]
     .iter()
     .any(|bad| caption_lower.contains(bad))
@@ -882,19 +1105,22 @@ fn input_data(input: &ScannedInput, css: &sheetdoc::SheetCss) -> InputData {
         .filter(|v| *v > 0.0)
         .or_else(|| fh.map(|f| f.1).filter(|v| *v > 0.0))
         .unwrap_or(size * 1.2);
+    let inset = {
+        let [pad_t, pad_r, pad_b, pad_l] = padding_box(&input.style);
+        [
+            input.inset[0] + pad_t,
+            input.inset[1] + pad_r,
+            input.inset[2] + pad_b,
+            input.inset[3] + pad_l,
+        ]
+    };
+    let fit_inset = (inset != input.inset).then_some(input.inset);
     InputData {
         id: input.id.clone(),
         name: input.name.clone(),
         max_length: input.maxlength.map(|n| n as u32),
-        inset: {
-            let [pad_t, pad_r, pad_b, pad_l] = padding_box(&input.style);
-            [
-                input.inset[0] + pad_t,
-                input.inset[1] + pad_r,
-                input.inset[2] + pad_b,
-                input.inset[3] + pad_l,
-            ]
-        },
+        inset,
+        fit_inset,
         style: InputStyle {
             face: style
                 .get("font-family")

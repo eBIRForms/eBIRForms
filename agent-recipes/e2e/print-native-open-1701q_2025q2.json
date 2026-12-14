@@ -1,0 +1,17 @@
+{
+ "v": 1,
+ "name": "print-native-open-1701q_2025q2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "test.open_print_state",
+   "args": {
+    "fixture": "1701Q-2025Q2",
+    "key": "native-print-proof",
+    "revision": 1
+   }
+  }
+ ]
+}

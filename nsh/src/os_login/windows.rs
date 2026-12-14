@@ -162,8 +162,10 @@ fn screen_lock_count_step(count: u64, before: Option<bool>, locked: bool) -> (u6
     (count + u64::from(before.is_some_and(|was| was != locked)), locked)
 }
 
+#[cfg(windows)]
 static SCREEN_LOCK_STATE: std::sync::Mutex<(Option<bool>, u64)> = std::sync::Mutex::new((None, 0));
 
+#[cfg(windows)]
 fn note_screen_lock_query(locked: bool) -> u64 {
     let mut state = SCREEN_LOCK_STATE
         .lock()
@@ -177,6 +179,7 @@ fn screen_lock_event_step(count: u64, locked: bool) -> (u64, bool) {
     (count + 1, locked)
 }
 
+#[cfg(windows)]
 fn note_screen_lock_event(locked: bool) -> u64 {
     let mut state = SCREEN_LOCK_STATE
         .lock()
@@ -186,6 +189,7 @@ fn note_screen_lock_event(locked: bool) -> u64 {
     count
 }
 
+#[cfg(windows)]
 fn current_screen_lock_count() -> u64 {
     SCREEN_LOCK_STATE
         .lock()

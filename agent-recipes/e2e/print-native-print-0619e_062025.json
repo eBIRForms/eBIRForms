@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "name": "print-native-print-0619e_062025",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "doc",
+   "op": "wait_until",
+   "target": "print-doc-revision-3",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "print-print"
+  }
+ ]
+}

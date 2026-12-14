@@ -809,6 +809,101 @@
       "args": {}
     },
     {
+      "name": "test.assert_print_panel",
+      "kind": "invoke",
+      "description": "Test-environment macOS proof fixture: assert whether the native system print sheet is up. Refused outside the test environment.",
+      "effects": [
+        "read"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {
+        "shown": {
+          "type": "boolean",
+          "required": true
+        }
+      },
+      "keywords": [
+        "print",
+        "panel",
+        "test"
+      ]
+    },
+    {
+      "name": "test.open_print_state",
+      "kind": "invoke",
+      "description": "Test-environment print proof fixture: open a preview from an explicit structured PrintState print map, never HTML. Refused outside the test environment.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": false,
+      "verified": true,
+      "required": [],
+      "args": {
+        "fixture": {
+          "type": "string",
+          "required": false
+        },
+        "slug": {
+          "type": "string",
+          "required": false
+        },
+        "form_code": {
+          "type": "string",
+          "required": false
+        },
+        "key": {
+          "type": "string",
+          "required": false
+        },
+        "revision": {
+          "type": "number",
+          "required": false
+        },
+        "print_map": {
+          "type": "object",
+          "required": false
+        },
+        "test_send": {
+          "type": "boolean",
+          "required": false
+        }
+      },
+      "keywords": [
+        "print",
+        "preview",
+        "state",
+        "test"
+      ]
+    },
+    {
+      "name": "test.assert_print_pdf",
+      "kind": "invoke",
+      "description": "Test-environment print proof fixture: assert saved PDF bytes exactly equal write_pdf(filled_for(PrintState)). Refused outside the test environment.",
+      "effects": [
+        "read"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {
+        "key": {
+          "type": "string",
+          "required": true
+        },
+        "path": {
+          "type": "string",
+          "required": true
+        }      },
+      "keywords": [
+        "print",
+        "pdf",
+        "bytes",
+        "test"
+      ]
+    },
+    {
       "name": "test.pause_submission",
       "kind": "invoke",
       "description": "Test-environment evidence fixture: pause the submission worker so queue evidence cannot race it. Refused outside the test environment.",

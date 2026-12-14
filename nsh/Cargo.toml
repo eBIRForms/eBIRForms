@@ -25,6 +25,7 @@ bir-core = { path = "../crates/bir-core", default-features = false }
 # Object keys keep their order (the host functions rely on it); bir-app-api turns it on, this states it.
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
 tracing = "0.1"
 log = "0.4"
 tracing-log = "0.2"
@@ -137,7 +138,6 @@ bir-sheet = { path = "../crates/bir-sheet", default-features = false }
 nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
 
 [features]
-legacy-print-tests = []
 default = []
 mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # Agent remote control, as the old app (`bir --features agent`): the shared gpui-agent session over a loopback listener,

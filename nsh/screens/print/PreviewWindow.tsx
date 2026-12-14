@@ -27,6 +27,7 @@ interface Note {
 export function PreviewWindow(props: { previewKey: string; actions?: PrintActions }) {
   const info = () => previews.get(props.previewKey);
   const loaded = signal(false);
+  const loadedRevision = signal(0);
   const width = signal(0);
   // The zoom: null is Fit width, a number the percent (the buttons and the keys step it by 5).
   const zoomPct = signal<number | null>(null);
@@ -49,12 +50,15 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const revision = info()?.revision;
     if (!drawDoc || revision === undefined || revision === docRevision) return;
     docRevision = revision;
+    note.set(null);
+    printPanelUp.set(false);
     const mine = ++askedDoc;
     void drawDoc(props.previewKey)
       .then((parsed) => {
         if (mine !== askedDoc) return;
         const first = doc() === null;
         doc.set(parsed);
+        loadedRevision.set(revision);
         if (first) {
           previews.noteLoad(props.previewKey);
           loaded.set(true);
@@ -247,10 +251,13 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       </View>
       <View class="flex-1 bg-selected" onLayout={(e) => width.set(Math.round(e.bounds.size.width))}>
         <If when={loaded()}>
-          <View testID="print-sheet-loaded" style={{ width: 0, height: 0 }} />
+          <View testID="print-sheet-loaded" class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         </If>
         <If when={printPanelUp()}>
-          <View testID="print-panel-up" style={{ width: 0, height: 0 }} />
+          <View testID="print-panel-up" class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+        </If>
+        <If when={loadedRevision() > 0 && loadedRevision() === info()?.revision}>
+          <View testID={`print-doc-revision-${loadedRevision()}`} class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         </If>
         <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
           <Each of={(doc()?.pages ?? []).map((page, at) => ({ ...page, page: at + 1 }))} key={(page) => page.page}>

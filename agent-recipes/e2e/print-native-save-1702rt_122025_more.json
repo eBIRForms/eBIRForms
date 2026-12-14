@@ -1,0 +1,19 @@
+{
+ "v": 1,
+ "name": "print-native-save-1702rt_122025_more",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "save",
+   "op": "click",
+   "target": "print-save-pdf"
+  },
+  {
+   "id": "saved",
+   "op": "wait_until",
+   "target": "print-note",
+   "name": "Saved native-print.pdf",
+   "timeout_ms": 20000
+  }
+ ]
+}

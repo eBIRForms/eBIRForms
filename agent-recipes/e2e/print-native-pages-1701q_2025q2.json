@@ -1,0 +1,47 @@
+{
+ "v": 1,
+ "name": "print-native-pages-1701q_2025q2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "top",
+   "op": "scroll_until",
+   "target": "print-sheet",
+   "until": "print-sheet-1",
+   "dy": -500,
+   "max_steps": 20
+  },
+  {
+   "id": "page-1",
+   "op": "wait_until",
+   "target": "print-sheet-1",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "shot-p1",
+   "op": "screenshot",
+   "path": "1701Q-2025Q2-page-1.png",
+   "screenshot": true
+  },
+  {
+   "id": "scroll-p2",
+   "op": "scroll_until",
+   "target": "print-sheet",
+   "until": "print-sheet-2",
+   "dy": 500,
+   "max_steps": 12
+  },
+  {
+   "id": "page-2",
+   "op": "wait_until",
+   "target": "print-sheet-2",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "shot-p2",
+   "op": "screenshot",
+   "path": "1701Q-2025Q2-page-2.png",
+   "screenshot": true
+  }
+ ]
+}
