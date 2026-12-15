@@ -1,0 +1,126 @@
+{
+ "v": 1,
+ "entries": [
+  {
+   "path": "docs/proof/451/windows/10-queue-send",
+   "kind": "folder",
+   "reason": "recipe drift",
+   "added": "2026-12-14",
+   "steps": [
+    "s13",
+    "s20",
+    "s23",
+    "s24"
+   ]
+  },
+  {
+   "path": "docs/proof/531/android/client-relaunch-return",
+   "kind": "folder",
+   "reason": "real gap",
+   "added": "2026-12-14",
+   "steps": [
+    "s3"
+   ]
+  },
+  {
+   "path": "docs/proof/531/android/owner-return",
+   "kind": "folder",
+   "reason": "real gap",
+   "added": "2026-12-14",
+   "steps": [
+    "s3"
+   ]
+  },
+  {
+   "path": "docs/proof/765/macos-after-c47/02-sign-up",
+   "kind": "folder",
+   "reason": "recipe drift",
+   "added": "2026-12-14",
+   "steps": [
+    "s14",
+    "s19"
+   ]
+  },
+  {
+   "path": "docs/proof/771/macos-smoke/02-sign-up",
+   "kind": "folder",
+   "reason": "recipe drift",
+   "added": "2026-12-14",
+   "steps": [
+    "s14",
+    "s19"
+   ]
+  },
+  {
+   "path": "docs/proof/771/macos-smoke/09-queue",
+   "kind": "folder",
+   "reason": "recipe drift",
+   "added": "2026-12-14",
+   "steps": [
+    "s1",
+    "s3",
+    "s6",
+    "s7",
+    "s8",
+    "s11"
+   ]
+  },
+  {
+   "path": "docs/proof/531/android",
+   "kind": "folder",
+   "reason": "no report.json",
+   "added": "2026-12-14"
+  },
+  {
+   "path": "docs/proof/734/windows",
+   "kind": "folder",
+   "reason": "no report.json",
+   "added": "2026-12-14"
+  },
+  {
+   "path": "docs/proof/1041/after-receipt.json",
+   "kind": "artifact",
+   "reason": "recipe drift",
+   "added": "2026-12-14",
+   "steps": [
+    "s15"
+   ],
+   "evidence_folder": "04-windows-hello-no-hardware"
+  },
+  {
+   "path": "docs/proof/530/lock-forgot/lock-forgot-receipt.json",
+   "kind": "artifact",
+   "reason": "recipe drift",
+   "added": "2026-12-14",
+   "steps": [
+    "s5"
+   ],
+   "evidence_folder": "02-lock-forgot-mock"
+  },
+  {
+   "path": "docs/proof/e2e-recipes-refresh/windows/no-send-queue-receipt.json",
+   "kind": "artifact",
+   "reason": "recipe drift",
+   "added": "2026-12-14",
+   "steps": [
+    "s13",
+    "s20",
+    "s23"
+   ],
+   "evidence_folder": "10-queue"
+  },
+  {
+   "path": "docs/proof/e2e-recipes-refresh/windows/queue-send-receipt.json",
+   "kind": "artifact",
+   "reason": "recipe drift",
+   "added": "2026-12-14",
+   "steps": [
+    "s13",
+    "s20",
+    "s23",
+    "s24"
+   ],
+   "evidence_folder": "09-queue-send"
+  }
+ ]
+}

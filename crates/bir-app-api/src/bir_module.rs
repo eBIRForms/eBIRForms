@@ -289,6 +289,11 @@ static LIVE_HANDLES: std::sync::Mutex<Vec<std::sync::Weak<std::sync::Mutex<Datab
     std::sync::Mutex::new(Vec::new());
 static SUBMISSION_WORKER_REFUSED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+/// Quit is terminal for the process's worker. It is written and read while holding
+/// SUBMISSION_WORKER, so a start either inserts before quit's take (and is taken) or sees the
+/// flag and refuses; there is no replacement-worker gap between the two.
+static SUBMISSION_WORKER_QUITTING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 static NEXT_ENGINE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// How long an engine's end waits for its worker to stop before it drops
@@ -548,6 +553,10 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
         let mut slot = SUBMISSION_WORKER
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if SUBMISSION_WORKER_QUITTING.load(std::sync::atomic::Ordering::SeqCst) {
+            tracing::info!("submission worker not started: the session is quitting");
+            return;
+        }
         if let Some(live) = slot.as_ref().filter(|worker| !worker.loop_ended()) {
             tracing::info!(
                 engine = live.engine,
@@ -577,6 +586,11 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
     let mut slot = SUBMISSION_WORKER
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if SUBMISSION_WORKER_QUITTING.load(std::sync::atomic::Ordering::SeqCst) {
+        tracing::info!("submission worker not started: the session is quitting");
+        runtime.shutdown_background();
+        return;
+    }
     if slot.is_some() {
         // Another engine started one while this one built its runtime.
         tracing::info!("submission worker not started: another engine started one meanwhile");
@@ -620,10 +634,7 @@ pub(crate) enum TakenWorker {
 /// `engine`'s (an engine's end), or with `None` whichever runs (a quit or an
 /// update's restart ends the process's sending, whoever started it). Another
 /// engine's worker stays. Does not log (see [`shutdown_at_engine_end`]).
-fn take_worker(engine: Option<u64>) -> TakenWorker {
-    let mut slot = SUBMISSION_WORKER
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+fn take_worker_locked(slot: &mut Option<SubmissionWorker>, engine: Option<u64>) -> TakenWorker {
     match (slot.as_ref(), engine) {
         (None, _) => TakenWorker::None,
         (Some(other), Some(engine)) if other.engine != engine => TakenWorker::Others(other.engine),
@@ -635,6 +646,13 @@ fn take_worker(engine: Option<u64>) -> TakenWorker {
             None => TakenWorker::None,
         },
     }
+}
+
+fn take_worker(engine: Option<u64>) -> TakenWorker {
+    let mut slot = SUBMISSION_WORKER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    take_worker_locked(&mut slot, engine)
 }
 
 /// Wait for a taken worker to stop and drop it (see [`SubmissionWorker::stop_and_drop`]).
@@ -694,7 +712,7 @@ pub fn shutdown_for_quit() {
         return;
     }
     LAUNCH_PENDING.with(|pending| pending.set(false));
-    finish_worker(take_worker(None), this_engine());
+    finish_worker(take_submission_worker_for_quit(), this_engine());
     release_taken(take_database_slot());
     // F9: the rooms-mode slot and the device guard go too — an update relaunch must not meet
     // this process's device guard or room lock.
@@ -959,6 +977,30 @@ fn launch_on(handle: std::sync::Arc<std::sync::Mutex<Database>>) {
 /// ordered after this worker's finish.
 pub(crate) fn take_submission_worker_for_close() -> TakenWorker {
     take_worker(None)
+}
+
+/// Take the worker for quit and refuse every later start. The flag and the take are one
+/// SUBMISSION_WORKER section: a concurrent start either inserts first and is the worker taken
+/// here, or reaches its insertion check after this section and refuses.
+pub(crate) fn take_submission_worker_for_quit() -> TakenWorker {
+    let mut slot = SUBMISSION_WORKER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    SUBMISSION_WORKER_QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
+    take_worker_locked(&mut slot, None)
+}
+
+#[cfg(test)]
+pub(crate) fn reset_submission_worker_quitting_for_test() {
+    SUBMISSION_WORKER_QUITTING.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(test)]
+pub(crate) fn submission_worker_installed_for_test() -> bool {
+    SUBMISSION_WORKER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some()
 }
 
 /// Finish a worker taken by [`take_submission_worker_for_close`] after SESSION is released.
@@ -3143,16 +3185,19 @@ fn keep_stored_trigger_flag(
     Ok(())
 }
 
-/// `submitted_dry_run` and `submitted_via_relay` are the submission worker's (bir-core
-/// `background_cron`, at the moment it marks a return Submitted): a save
-/// never stores a client's. Whatever this save writes did not come from
-/// the worker's send (a stored return that left Draft cannot be saved over).
+/// `submitted_dry_run`, `submitted_via_relay` and `confirmation_owner_only`
+/// are the submission worker's (bir-core `background_cron`, at the moment it
+/// marks a return Submitted): a save never stores a client's. Whatever this
+/// save writes did not come from the worker's send (a stored return that left
+/// Draft cannot be saved over).
 pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
     let Some(object) = data.as_object_mut() else {
         return;
     };
     object.remove("submitted_dry_run");
     object.remove("submitted_via_relay");
+    object.remove("confirmation_owner_only");
+    object.remove("confirmation_owner_unknown");
     // The shapes that keep their lifecycle in a `lifecycle` object.
     if let Some(lifecycle) = object
         .get_mut("lifecycle")
@@ -3160,6 +3205,8 @@ pub(crate) fn drop_client_dry_run(data: &mut serde_json::Value) {
     {
         lifecycle.remove("submitted_dry_run");
         lifecycle.remove("submitted_via_relay");
+        lifecycle.remove("confirmation_owner_only");
+        lifecycle.remove("confirmation_owner_unknown");
     }
 }
 
@@ -4081,7 +4128,7 @@ pub(crate) fn preview_unique_name() -> String {
 
 /// Makes `dir` (and any folder above it that is missing) readable by this user only (0700 where modes exist). A folder that
 /// is there already must be a real folder of this user (not a link someone left at the predictable name); it is made 0700 too.
-fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
+pub(crate) fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -4108,7 +4155,7 @@ fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
 
 /// Writes `bytes` to a NEW file at `path` that only this user can read (0600 where modes exist): `create_new`, so a
 /// name someone else made first — or a link left at it — is an error, never a file written through.
-fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+pub(crate) fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -4120,9 +4167,11 @@ fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Resul
     options.open(path)?.write_all(bytes)
 }
 
-/// `{ path, preview_key }`. The file is transient: the host reads it synchronously and this
-/// function removes anything still left when the host returns. The privacy-safe key lets the
-/// form page recognize the preview window it just opened without putting taxpayer identity in it.
+/// `{ preview_key }`. The source file is transient: the host reads it
+/// synchronously and this function removes anything still left when the host
+/// returns, so no path is returned to name a file already gone. The
+/// privacy-safe key lets the form page recognize the preview window it just
+/// opened without putting taxpayer identity in it.
 pub(crate) fn open_print_preview(
     slug: &str,
     form_code: &str,
@@ -4161,10 +4210,7 @@ pub(crate) fn open_print_preview(
     {
         tracing::warn!(path = %path.display(), %error, "print preview source not removed");
     }
-    Ok(HostObject::new()
-        .field("path", path.display().to_string())
-        .field("preview_key", preview_key)
-        .into())
+    Ok(HostObject::new().field("preview_key", preview_key).into())
 }
 
 /// Launch the platform's default HTML viewer on `path` — detached, so the
@@ -5841,6 +5887,7 @@ pub fn module() -> HostModule {
         .function("agent_take", |_| agent_take())
         .function("pull_device_filings", |_| pull_device_filings())
         .function("shell_set_chrome", shell_set_chrome);
+    let module = crate::account_confirmations_module::register(module);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
     let module = crate::cloud_pin_reset::register(module);
@@ -5856,7 +5903,8 @@ pub fn module() -> HostModule {
     module
         .hook_functions(crate::client_scope::before, crate::client_scope::after)
         .declarations(format!(
-            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}",
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}{}{}",
+            crate::account_confirmations_module::DECLARATIONS,
             crate::cloud_account::DECLARATIONS,
             crate::cloud_email::DECLARATIONS,
             crate::cloud_pin_reset::DECLARATIONS,
@@ -6082,10 +6130,7 @@ export interface ExportResult {
 }
 /** The taxpayer's profile archive under the host's save dialog. A taxpayer with a PIN needs it as `pin`; the page never passes a path — the host chooses the file. */
 export function export_profile(tin: string, pin?: string | null): Promise<ExportResult>;
-export interface PrintPreview {
-    path: string;
-}
-export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): PrintPreview;
+export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): void;
 export interface BackgroundJob {
     kind: "job" | "submission";
     id: number | null;
@@ -6843,15 +6888,15 @@ mod tests {
             false,
         )
         .expect("preview two");
-        let path_of = |opened: &HostValue| {
-            std::path::PathBuf::from(
-                opened
-                    .get("path")
-                    .and_then(HostValue::as_str)
-                    .expect("path"),
-            )
-        };
-        let (one, two) = (path_of(&one), path_of(&two));
+        let one_answer = to_json(&one);
+        let two_answer = to_json(&two);
+        assert!(one_answer["path"].is_null(), "{one_answer}");
+        assert!(two_answer["path"].is_null(), "{two_answer}");
+        assert_eq!(one_answer["preview_key"], "draft-test");
+        assert_eq!(two_answer["preview_key"], "draft-test");
+        let paths = crate::hooks::take_default_print_preview_paths();
+        assert_eq!(paths.len(), 2, "{paths:?}");
+        let (one, two) = (paths[0].clone(), paths[1].clone());
         assert_ne!(one, two, "two prints in the same second never collide");
         let name = one.file_name().unwrap().to_string_lossy().to_string();
         assert!(name.starts_with("bir-2551Q-2026-"), "{name}");
@@ -6900,12 +6945,12 @@ mod tests {
             false,
         )
         .expect("preview");
-        let path = std::path::PathBuf::from(
-            opened
-                .get("path")
-                .and_then(HostValue::as_str)
-                .expect("path"),
-        );
+        let opened_answer = to_json(&opened);
+        assert!(opened_answer["path"].is_null(), "{opened_answer}");
+        assert_eq!(opened_answer["preview_key"], "draft-test");
+        let paths = crate::hooks::take_default_print_preview_paths();
+        assert_eq!(paths.len(), 1, "{paths:?}");
+        let path = paths[0].clone();
         assert_eq!(
             path.parent(),
             Some(bir_core::platform::print_previews_dir().as_path()),
@@ -12968,6 +13013,9 @@ mod tests {
     impl Drop for EngineEnd {
         fn drop(&mut self) {
             shutdown_for_quit();
+            // A test engine's end stands for the process end; the next test engine is a new
+            // process, so the terminal quit fence lifts there. Production never resets it.
+            reset_submission_worker_quitting_for_test();
         }
     }
 
@@ -13448,6 +13496,8 @@ mod tests {
                 );
                 assert!(owner_lock_released(), "month {month}: closed");
                 assert!(owner_lock_is_free(), "month {month}: the lock is free");
+                // The next launch on this reused thread stands for a fresh process.
+                reset_submission_worker_quitting_for_test();
             }
         });
         std::fs::write(scratch.join("child-done"), "ok").unwrap();
