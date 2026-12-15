@@ -452,6 +452,135 @@ fn fit_scale_rejects_zero_negative_and_non_finite_geometry() {
 }
 
 #[test]
+fn webkit_page_registration_splits_text_and_alternates_even_pages() {
+    let sheet = embedded_sheet("1701-2018").expect("embedded 1701");
+    let filled = fill_sheet(&sheet, &std::collections::BTreeMap::new()).expect("fill 1701");
+    let pages = layout(&filled).expect("layout 1701");
+    let exact_writer_left = 28.9452;
+
+    for (page_index, art_top) in [(0usize, 9.75), (1, 10.5), (2, 9.75), (3, 10.5)] {
+        let art = pages[page_index]
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                Op::Rect(rect) => Some(rect),
+                _ => None,
+            })
+            .expect("first page rectangle");
+        assert!(
+            (art.matrix[4] - 29.25).abs() < 1e-9,
+            "page {} art x",
+            page_index + 1
+        );
+        assert!(
+            (art.matrix[5] - art_top).abs() < 1e-9,
+            "page {} art y",
+            page_index + 1
+        );
+
+        let text = pages[page_index]
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                Op::Text(text) if text.text == "BIR Form No" => Some(text),
+                _ => None,
+            })
+            .expect("BIR Form caption");
+        assert!(
+            (text.matrix[4] - exact_writer_left).abs() < 1e-6,
+            "page {} text x: {} vs {exact_writer_left}",
+            page_index + 1,
+            text.matrix[4]
+        );
+    }
+
+    let text_y = |page_index: usize| {
+        pages[page_index]
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                Op::Text(text) if text.text == "BIR Form No" => Some(text.matrix[5]),
+                _ => None,
+            })
+            .expect("BIR Form caption")
+    };
+    assert!(
+        (text_y(1) - text_y(0) - 0.75).abs() < 1e-9,
+        "even-page text registration shift"
+    );
+}
+
+#[test]
+fn webkit_sheet_top_follows_fragment_positions_beyond_simple_parity() {
+    let sheet = embedded_sheet("1701-2018").expect("embedded 1701");
+    let mut filled = fill_sheet(&sheet, &std::collections::BTreeMap::new()).expect("fill 1701");
+    let template = filled.papers[0].clone();
+    filled.papers = (0..12)
+        .map(|index| {
+            let mut paper = template.clone();
+            paper.label = format!("Page {}", index + 1);
+            paper
+        })
+        .collect();
+    let pages = layout(&filled).expect("layout repeated pages");
+    let art_top = |page_index: usize| {
+        pages[page_index]
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                Op::Rect(rect) => Some(rect.matrix[5]),
+                _ => None,
+            })
+            .expect("page rectangle")
+    };
+    assert_eq!(
+        (0..12).map(art_top).collect::<Vec<_>>(),
+        [
+            9.75, 10.5, 9.75, 10.5, 9.75, 10.5, 9.75, 10.5, 9.75, 10.5, 10.5, 10.5
+        ]
+    );
+}
+
+#[test]
+fn webkit_text_left_uses_the_written_margin_for_each_committed_folio_fit() {
+    for (slug, caption_prefix, writer_left, art_left) in [
+        ("1701-2018", "BIR Form No", 28.9452, 29.25),
+        ("0619e-2018", "For BIR", 10.0, 9.75),
+        ("2550m-2007", "BIR Form No", 48.1377, 48.0),
+    ] {
+        let sheet = embedded_sheet(slug).expect("embedded sheet");
+        let filled = fill_sheet(&sheet, &std::collections::BTreeMap::new()).expect("fill sheet");
+        let pages = layout(&filled).expect("layout sheet");
+        let art = pages[0]
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                Op::Rect(rect) => Some(rect),
+                _ => None,
+            })
+            .expect("first page rectangle");
+        let text = pages[0]
+            .ops
+            .iter()
+            .find_map(|op| match op {
+                Op::Text(text) if text.text.trim_start().starts_with(caption_prefix) => Some(text),
+                _ => None,
+            })
+            .expect("BIR Form caption");
+        assert!(
+            (art.matrix[4] - art_left).abs() < 1e-9,
+            "{slug} art x: {} vs {art_left}",
+            art.matrix[4]
+        );
+        assert!(
+            (text.matrix[4] - writer_left).abs() < 1e-6,
+            "{slug} text x: {} vs {writer_left}",
+            text.matrix[4]
+        );
+    }
+}
+
+#[test]
 fn transformed_boxed_run_uses_nonzero_pivot_not_anchor() {
     let mut run = value_run();
     run.x = 10.0;

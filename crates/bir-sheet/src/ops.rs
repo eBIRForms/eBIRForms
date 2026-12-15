@@ -428,6 +428,91 @@ fn rule_op(rule: &RuleData, page_matrix: [f64; 6]) -> Op {
     }
 }
 
+fn writer_css_4dp(value: f64) -> f64 {
+    (value * 10_000.0).round() / 10_000.0
+}
+
+/// WebKit's print painter snaps the form page's box and vector art to whole
+/// CSS pixels, but keeps text glyph positioning on the fractional CSS margin
+/// written by the print rule. `page.transform` is committed in the snapped
+/// art frame; return the unsnapped writer margin when, and only when, the
+/// transform is that standard WebKit folio fit. The small tolerance keeps
+/// explicit test and custom transforms outside this compatibility rule.
+fn standard_webkit_text_left(
+    transform: [f64; 6],
+    paper_width: f64,
+    paper_height: f64,
+    page_width: f64,
+    page_height: f64,
+) -> Option<f64> {
+    if (transform[1]).abs() > 1e-9
+        || (transform[2]).abs() > 1e-9
+        || (transform[0] - transform[3]).abs() > 1e-9
+    {
+        return None;
+    }
+    let exact_scale =
+        fit_scale_for_paper(paper_width, paper_height, page_width, page_height).ok()?;
+    let written_scale = writer_css_4dp(exact_scale);
+    if (transform[0] - written_scale).abs() > 1e-6 {
+        return None;
+    }
+    let exact_left = ((paper_width - page_width * exact_scale) / 2.0).max(0.0);
+    let written_left = writer_css_4dp(exact_left);
+    let snapped_left = snap_css_px(exact_left);
+    let snapped_top = snap_css_px(SAFETY_PT);
+    if (transform[4] - snapped_left).abs() > 0.03 || (transform[5] - snapped_top).abs() > 0.03 {
+        return None;
+    }
+    Some(written_left)
+}
+
+/// The pinned WKWebView output behaves as if pagination used a continuous
+/// CSS-pixel coordinate space: each physical tile origin is the floored integer
+/// pixel containing that page's fractional start, while the sheet's ten-point
+/// padding is snapped relative to the tile. For exact-A4 output this produces
+/// the observed 9.75/10.5 pt alternation on the first pages; using the fragment
+/// formula keeps the same rule for longer documents instead of hard-coding page
+/// parity.
+fn webkit_sheet_top_pt(paper_height: f64, output_page_index: usize) -> Option<f64> {
+    if !positive_finite(paper_height) {
+        return None;
+    }
+    const CSS_PX_PER_PT: f64 = 4.0 / 3.0;
+    let page_height_px = paper_height * CSS_PX_PER_PT;
+    let fragment_start_px = output_page_index as f64 * page_height_px;
+    let tile_origin_px = fragment_start_px.floor();
+    let exact_top_px = fragment_start_px + SAFETY_PT * CSS_PX_PER_PT - tile_origin_px;
+    let top = exact_top_px.round() * 0.75;
+    top.is_finite().then_some(top)
+}
+
+fn form_page_matrices(
+    page: &crate::model::FilledPage,
+    paper: &crate::model::FilledPaper,
+    output_page_index: usize,
+) -> ([f64; 6], [f64; 6]) {
+    let mut art_matrix = page.transform;
+    let mut text_matrix = page.transform;
+    let standard = standard_webkit_text_left(
+        page.transform,
+        paper.width,
+        paper.height,
+        page.width,
+        page.height,
+    );
+    if let Some(writer_left) = standard {
+        text_matrix[4] += writer_left - art_matrix[4];
+    }
+    if standard.is_some()
+        && let Some(sheet_top) = webkit_sheet_top_pt(paper.height, output_page_index)
+    {
+        art_matrix[5] = sheet_top;
+        text_matrix[5] = sheet_top;
+    }
+    (art_matrix, text_matrix)
+}
+
 /// The one geometry source for preview canvas, PDF and raster output. Paint
 /// order is the sheet order: rules, captions, then final field value runs.
 ///
@@ -452,12 +537,13 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                     page.width, page.height
                 )));
             }
-            let page_matrix = page.transform;
+            let output_page_index = pages.len();
+            let (art_matrix, text_matrix) = form_page_matrices(page, paper, output_page_index);
             let mut ops = Vec::new();
-            ops.extend(page.rules.iter().map(|rule| rule_op(rule, page_matrix)));
-            ops.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
+            ops.extend(page.rules.iter().map(|rule| rule_op(rule, art_matrix)));
+            ops.extend(page.captions.iter().map(|text| text_op(text, text_matrix)));
             for cell in &page.cells {
-                ops.extend(cell.runs.iter().map(|run| text_op(&run.text, page_matrix)));
+                ops.extend(cell.runs.iter().map(|run| text_op(&run.text, text_matrix)));
             }
             pages.push(PageOps {
                 size_pt: [paper.width, paper.height],
