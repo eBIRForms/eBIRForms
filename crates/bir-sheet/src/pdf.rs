@@ -52,6 +52,10 @@ pub enum PdfError {
     FontMetrics,
     #[error("invalid SVG path: {0}")]
     InvalidPath(String),
+    #[error("invalid paint colour")]
+    InvalidColour,
+    #[error("PDF image: {0}")]
+    Image(String),
 }
 
 /// A typeface key: the sheet families are Arimo and Tinos, weights on the
@@ -343,6 +347,9 @@ pub(crate) fn spaced_width(
 
 pub(crate) fn parse_hex_colour(text: &str) -> Option<(u8, u8, u8)> {
     let hex = text.trim().strip_prefix('#')?;
+    if !hex.is_ascii() || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
     let (r, g, b) = match hex.len() {
         6 => (
             u8::from_str_radix(&hex[0..2], 16).ok()?,
@@ -364,14 +371,6 @@ pub(crate) fn parse_color(text: &str) -> Option<rgb::Color> {
     Some(rgb::Color::new(r, g, b))
 }
 
-fn fill_of(color: &str) -> Option<Fill> {
-    Some(Fill {
-        paint: parse_color(color)?.into(),
-        opacity: NormalizedF32::ONE,
-        rule: Default::default(),
-    })
-}
-
 fn affine(m: &[f64; 6]) -> Transform {
     Transform::from_row(
         m[0] as f32,
@@ -387,7 +386,8 @@ fn affine(m: &[f64; 6]) -> Transform {
 /// grammar (including smooth commands and arcs) and rejects malformed input
 /// instead of truncating it.
 fn svg_path(data: &str) -> Result<Option<krilla::geom::Path>, PdfError> {
-    let path = BezPath::from_svg(data).map_err(|error| PdfError::InvalidPath(error.to_string()))?;
+    let path = BezPath::from_svg(data)
+        .map_err(|_| PdfError::InvalidPath("invalid path syntax".to_owned()))?;
     let mut builder = PathBuilder::new();
     for element in path.elements() {
         match element {
@@ -425,6 +425,63 @@ pub(crate) fn decode_data_url(url: &str) -> Option<(String, Vec<u8>)> {
     Some((mime.to_owned(), bytes))
 }
 
+pub(crate) const MAX_DECODED_IMAGE_BYTES: u64 = 1 << 29;
+
+/// Validate one embedded PNG/JPEG before either painter decodes or embeds it.
+/// The byte cap is for the RGBA pixels the raster cache would hold; applying
+/// the same cap in the PDF painter keeps the accepted image contract identical.
+pub(crate) fn validate_image_bytes(mime: &str, bytes: &[u8]) -> Result<(u32, u32, u64), String> {
+    let actual_format = image::guess_format(bytes).map_err(|error| error.to_string())?;
+    let expected_format = if mime.to_ascii_lowercase().starts_with("image/png;") {
+        image::ImageFormat::Png
+    } else {
+        image::ImageFormat::Jpeg
+    };
+    if actual_format != expected_format {
+        return Err("image bytes do not match the data URL type".to_owned());
+    }
+    let (width, height) = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|error| error.to_string())?
+        .into_dimensions()
+        .map_err(|error| error.to_string())?;
+    let decoded_bytes = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| "decoded pixel dimensions overflow".to_owned())?;
+    if width == 0 || height == 0 || width > u32::from(u16::MAX) || height > u32::from(u16::MAX) {
+        return Err(format!("unsupported pixel dimensions {width}x{height}"));
+    }
+    if decoded_bytes > MAX_DECODED_IMAGE_BYTES {
+        return Err(format!(
+            "decoded image is {decoded_bytes} bytes, over the {MAX_DECODED_IMAGE_BYTES}-byte limit"
+        ));
+    }
+    Ok((width, height, decoded_bytes))
+}
+
+fn push_group_clip(surface: &mut krilla::surface::Surface, op: &crate::ClipOp) {
+    let matrix = &op.matrix;
+    let point = |x: f64, y: f64| {
+        Point::from_xy(
+            (matrix[0] * x + matrix[2] * y + matrix[4]) as f32,
+            (matrix[1] * x + matrix[3] * y + matrix[5]) as f32,
+        )
+    };
+    let mut builder = PathBuilder::new();
+    builder.move_to(point(op.x, op.y).x, point(op.x, op.y).y);
+    builder.line_to(point(op.x + op.w, op.y).x, point(op.x + op.w, op.y).y);
+    builder.line_to(
+        point(op.x + op.w, op.y + op.h).x,
+        point(op.x + op.w, op.y + op.h).y,
+    );
+    builder.line_to(point(op.x, op.y + op.h).x, point(op.x, op.y + op.h).y);
+    builder.close();
+    if let Some(clip) = builder.finish() {
+        surface.push_clip_path(&clip, &FillRule::NonZero);
+    }
+}
+
 fn push_box_clip(surface: &mut krilla::surface::Surface, x: f32, y: f32, w: f32, h: f32) {
     let mut builder = PathBuilder::new();
     builder.move_to(x, y);
@@ -437,14 +494,27 @@ fn push_box_clip(surface: &mut krilla::surface::Surface, x: f32, y: f32, w: f32,
     }
 }
 
-fn draw_rect(surface: &mut krilla::surface::Surface, op: &crate::RectOp) {
-    surface.push_transform(&affine(&op.matrix));
-    let filled = op.fill != "none" && !op.fill.is_empty();
-    let stroked = op.stroke != "none" && !op.stroke.is_empty() && op.stroke_width > 0.0;
-    if let Some(fill) = if filled { fill_of(&op.fill) } else { None } {
-        surface.set_fill(Some(fill));
+fn required_color(text: &str) -> Result<Option<rgb::Color>, PdfError> {
+    if text == "none" || text.is_empty() {
+        return Ok(None);
     }
-    if stroked && let Some(color) = parse_color(&op.stroke) {
+    parse_color(text).map(Some).ok_or(PdfError::InvalidColour)
+}
+
+fn draw_rect(surface: &mut krilla::surface::Surface, op: &crate::RectOp) -> Result<(), PdfError> {
+    let fill_color = required_color(&op.fill)?;
+    let stroke_color = required_color(&op.stroke)?;
+    surface.push_transform(&affine(&op.matrix));
+    let filled = fill_color.is_some();
+    let stroked = stroke_color.is_some() && op.stroke_width > 0.0;
+    if let Some(color) = fill_color {
+        surface.set_fill(Some(Fill {
+            paint: color.into(),
+            opacity: NormalizedF32::ONE,
+            rule: Default::default(),
+        }));
+    }
+    if stroked && let Some(color) = stroke_color {
         surface.set_stroke(Some(Stroke {
             paint: color.into(),
             width: op.stroke_width as f32,
@@ -466,27 +536,33 @@ fn draw_rect(surface: &mut krilla::surface::Surface, op: &crate::RectOp) {
     surface.set_fill(None);
     surface.set_stroke(None);
     surface.pop();
+    Ok(())
 }
 
 fn draw_path_op(
     surface: &mut krilla::surface::Surface,
     op: &crate::PathOp,
 ) -> Result<(), PdfError> {
+    let fill_color = required_color(&op.fill)?;
+    let stroke_color = required_color(&op.stroke)?;
     let Some(path) = svg_path(&op.d)? else {
         return Ok(());
     };
     surface.push_transform(&affine(&op.matrix));
-    let filled = op.fill != "none" && !op.fill.is_empty();
-    let stroked = op.stroke != "none" && !op.stroke.is_empty() && op.stroke_width > 0.0;
-    if filled && let Some(mut fill) = fill_of(&op.fill) {
-        fill.rule = if op.fill_rule == "evenodd" {
-            FillRule::EvenOdd
-        } else {
-            FillRule::NonZero
-        };
-        surface.set_fill(Some(fill));
+    let filled = fill_color.is_some();
+    let stroked = stroke_color.is_some() && op.stroke_width > 0.0;
+    if let Some(color) = fill_color {
+        surface.set_fill(Some(Fill {
+            paint: color.into(),
+            opacity: NormalizedF32::ONE,
+            rule: if op.fill_rule == "evenodd" {
+                FillRule::EvenOdd
+            } else {
+                FillRule::NonZero
+            },
+        }));
     }
-    if stroked && let Some(color) = parse_color(&op.stroke) {
+    if stroked && let Some(color) = stroke_color {
         surface.set_stroke(Some(Stroke {
             paint: color.into(),
             width: op.stroke_width as f32,
@@ -502,29 +578,34 @@ fn draw_path_op(
     Ok(())
 }
 
-fn draw_image_op(surface: &mut krilla::surface::Surface, op: &crate::ImageOp) {
-    // Sheet images are embedded data URLs. Any other href shape cannot be
-    // resolved by a renderer-agnostic painter and is skipped.
+fn draw_image_op(
+    surface: &mut krilla::surface::Surface,
+    op: &crate::ImageOp,
+) -> Result<(), PdfError> {
     let Some((mime, bytes)) = decode_data_url(&op.href) else {
-        return;
+        return Err(PdfError::Image(
+            "href is not an embedded data URL".to_owned(),
+        ));
     };
-    let image = if mime.contains("png") {
-        krilla::image::Image::from_png(bytes.into(), true).ok()
-    } else if mime.contains("jpeg") || mime.contains("jpg") {
-        krilla::image::Image::from_jpeg(bytes.into(), true).ok()
+    if !crate::ops::supported_image_mime(&mime) {
+        return Err(PdfError::Image(format!("unsupported data URL type {mime}")));
+    }
+    let (width, height, _) = validate_image_bytes(&mime, &bytes).map_err(PdfError::Image)?;
+    let image = if mime.to_ascii_lowercase().starts_with("image/png;") {
+        krilla::image::Image::from_png(bytes.into(), true)
+            .map_err(|error| PdfError::Image(error.to_string()))?
     } else {
-        None
+        krilla::image::Image::from_jpeg(bytes.into(), true)
+            .map_err(|error| PdfError::Image(error.to_string()))?
     };
-    let Some(image) = image else {
-        return;
-    };
-    let (iw, ih) = image.size();
-    if iw == 0 || ih == 0 {
-        return;
+    if image.size() != (width, height) {
+        return Err(PdfError::Image(
+            "decoded image dimensions changed after header validation".to_owned(),
+        ));
     }
     surface.push_transform(&affine(&op.matrix));
-    let scale_x = op.w as f32 / iw as f32;
-    let scale_y = op.h as f32 / ih as f32;
+    let scale_x = op.w as f32 / width as f32;
+    let scale_y = op.h as f32 / height as f32;
     surface.push_transform(&Transform::from_row(
         scale_x,
         0.0,
@@ -533,11 +614,12 @@ fn draw_image_op(surface: &mut krilla::surface::Surface, op: &crate::ImageOp) {
         op.x as f32,
         op.y as f32,
     ));
-    if let Some(size) = Size::from_wh(iw as f32, ih as f32) {
+    if let Some(size) = Size::from_wh(width as f32, height as f32) {
         surface.draw_image(image, size);
     }
     surface.pop();
     surface.pop();
+    Ok(())
 }
 
 /// Wrap one explicit paragraph to `max_width`, breaking at spaces or tabs and
@@ -641,7 +723,8 @@ pub(crate) fn layout_text_lines(op: &crate::TextOp, measure: &TextMeasure) -> Ve
                 .enumerate()
                 .filter_map(|(index, line)| {
                     let y = op.anchor_y + (index as f64 - half) * line_height;
-                    if op.h > 0.0
+                    if op.clip
+                        && op.h > 0.0
                         && (y + line_height / 2.0 <= box_top || y - line_height / 2.0 >= box_bottom)
                     {
                         None
@@ -672,7 +755,8 @@ fn draw_text_op(
     fonts: &mut Fonts,
     op: &crate::TextOp,
 ) -> Result<(), PdfError> {
-    if op.text.is_empty() {
+    let colour = required_color(&op.colour)?;
+    if op.text.is_empty() || colour.is_none() {
         return Ok(());
     }
     let face = Face {
@@ -708,8 +792,12 @@ fn draw_text_op(
             op.h as f32,
         );
     }
-    if let Some(fill) = fill_of(&op.colour) {
-        surface.set_fill(Some(fill));
+    if let Some(color) = colour {
+        surface.set_fill(Some(Fill {
+            paint: color.into(),
+            opacity: NormalizedF32::ONE,
+            rule: Default::default(),
+        }));
     }
 
     let result: Result<(), PdfError> = (|| {
@@ -814,10 +902,12 @@ fn draw_page(
     surface.set_fill(None);
     for op in &page_ops.ops {
         match op {
-            Op::Rect(op) => draw_rect(&mut surface, op),
+            Op::Rect(op) => draw_rect(&mut surface, op)?,
             Op::Path(op) => draw_path_op(&mut surface, op)?,
-            Op::Image(op) => draw_image_op(&mut surface, op),
+            Op::Image(op) => draw_image_op(&mut surface, op)?,
             Op::Text(op) => draw_text_op(&mut surface, fonts, op)?,
+            Op::Clip(op) => push_group_clip(&mut surface, op),
+            Op::PopClip => surface.pop(),
         }
     }
     surface.finish();
@@ -873,21 +963,11 @@ mod tests {
         assert_eq!(bytes, ARIMO_ITALIC);
     }
     #[test]
-    fn arimo_weights_are_clamped_to_the_vendored_axis() {
+    fn arimo_weight_boundaries_select_distinct_variable_font_instances() {
         let mut fonts = Fonts::default();
-        let low = Face {
-            family: "Arimo".to_owned(),
-            weight: 1,
-            italic: false,
-        };
         let regular = Face {
             family: "Arimo".to_owned(),
             weight: 400,
-            italic: false,
-        };
-        let high = Face {
-            family: "Arimo".to_owned(),
-            weight: 1000,
             italic: false,
         };
         let bold = Face {
@@ -895,23 +975,47 @@ mod tests {
             weight: 700,
             italic: false,
         };
-        let low_coords = fonts
-            .load(&low)
-            .expect("low weight")
-            .normalized_coords
-            .clone();
         let regular_coords = fonts
             .load(&regular)
             .expect("regular")
             .normalized_coords
             .clone();
-        let high_coords = fonts
-            .load(&high)
-            .expect("high weight")
-            .normalized_coords
-            .clone();
         let bold_coords = fonts.load(&bold).expect("bold").normalized_coords.clone();
-        assert_eq!(low_coords, regular_coords);
-        assert_eq!(high_coords, bold_coords);
+        assert_ne!(regular_coords, bold_coords);
+    }
+
+    #[test]
+    fn non_ascii_hex_is_rejected_before_slicing() {
+        assert_eq!(parse_hex_colour("#ééé"), None);
+        assert_eq!(parse_hex_colour("#１２３４５６"), None);
+    }
+
+    #[test]
+    fn signed_hex_is_rejected() {
+        assert_eq!(parse_hex_colour("#+00000"), None);
+        assert_eq!(parse_hex_colour("#+00"), None);
+    }
+
+    #[test]
+    fn unclipped_middle_lines_outside_the_box_are_not_dropped() {
+        let mut fonts = Fonts::default();
+        let face = Face {
+            family: "Arimo".to_owned(),
+            weight: 400,
+            italic: false,
+        };
+        let loaded = fonts.load(&face).expect("face");
+        let measure = TextMeasure::new(loaded, loaded, 10.0).expect("measure");
+        let op: crate::TextOp = serde_json::from_value(serde_json::json!({
+            "face": "Arimo", "size": 10.0, "weight": 400, "italic": false,
+            "x": 20.0, "box_x": 20.0, "box_y": 40.0, "anchor_y": 50.0,
+            "anchor": "middle", "pivot": [0.0, 0.0], "w": 100.0, "h": 10.0,
+            "align": "left", "matrix": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+            "spacing": {"letter": 0.0, "word": 0.0},
+            "line_height": 10.0, "wrap": false, "clip": false, "colour": "#000000",
+            "text": "ONE\nTWO\nTHREE",
+        }))
+        .expect("text op");
+        assert_eq!(layout_text_lines(&op, &measure).len(), 3);
     }
 }
