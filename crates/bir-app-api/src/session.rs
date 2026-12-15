@@ -95,6 +95,7 @@ pub enum Phase {
         owner: Owner,
         engine: u64,
         why: OpenWhy,
+        worker_generation: u64,
     },
     Open {
         owner: Owner,
@@ -749,7 +750,12 @@ fn begin_open_locked(
     // non-blocking file lock: no blocking I/O under SESSION.
     match ensure_device_guard() {
         Ok(()) => {
-            session.phase = Phase::Opening { owner, engine, why };
+            session.phase = Phase::Opening {
+                owner,
+                engine,
+                why,
+                worker_generation: crate::bir_module::worker_start_generation(),
+            };
             // K1: the epoch reads as a LIVE claim from the moment it is made, INSIDE the lock —
             // the spawn happens only after SESSION is released, and any same-owner begin_open or
             // signed_in in that window would read this Opening as stale and replace it.
@@ -2153,22 +2159,30 @@ pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Datab
         Installed {
             handle: Arc<Mutex<Database>>,
             count_opened: Option<RoomId>,
+            worker_generation: u64,
         },
     }
     let outcome = {
         let mut session = locked();
-        let opening_owner = match (&session.phase, session.epoch == epoch) {
-            (Phase::Opening { owner, .. }, true) => Some(owner.clone()),
+        let opening = match (&session.phase, session.epoch == epoch) {
+            (
+                Phase::Opening {
+                    owner,
+                    worker_generation,
+                    ..
+                },
+                true,
+            ) => Some((owner.clone(), *worker_generation)),
             _ => None,
         };
-        match opening_owner {
+        match opening {
             None => {
                 tracing::info!(
                     "commit abandoned: epoch {epoch} is not current or nothing is opening"
                 );
                 Outcome::Abandon(handle)
             }
-            Some(owner) if !stored_is(&owner) => {
+            Some((owner, _)) if !stored_is(&owner) => {
                 // F12/F9: the epoch IS current — abandoning would leave Opening standing and the
                 // page polling forever with no button. The open cannot complete for a sign-in
                 // that is gone, so the phase is Blocked::Transient: a Try again can leave it.
@@ -2182,7 +2196,7 @@ pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Datab
                 };
                 Outcome::Blocked(handle)
             }
-            Some(owner) => match (target, handle) {
+            Some((owner, worker_generation)) => match (target, handle) {
                 (Target::Blocked(reason), handle) => {
                     session.phase = Phase::Blocked { owner, reason };
                     Outcome::Blocked(handle)
@@ -2238,6 +2252,7 @@ pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Datab
                     Outcome::Installed {
                         handle,
                         count_opened: count,
+                        worker_generation,
                     }
                 }
             },
@@ -2248,13 +2263,14 @@ pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Datab
         Outcome::Installed {
             handle,
             count_opened,
+            worker_generation,
         } => {
             // §3 step 3, outside the lock: the worker is the process's (§6) — started at the
             // first commit into Open or Legacy, only woken at every later one — and the menu
             // refreshes. F13: the zip rule's room-opened count runs here on a LATER open of the
             // room (never the claim's own Done); a failed count is logged, never fatal.
             hooks::at("commit.before_worker");
-            crate::bir_module::ensure_worker(handle);
+            crate::bir_module::ensure_worker_in_generation(handle, worker_generation);
             bir_core::background_cron::wake();
             post_menu_notice();
             if let Some(room_id) = count_opened
@@ -2355,6 +2371,7 @@ pub(crate) fn force_opening_phase_for_test() {
         owner,
         engine: 0,
         why: OpenWhy::SignIn,
+        worker_generation: crate::bir_module::worker_start_generation(),
     };
 }
 
@@ -2392,6 +2409,7 @@ pub fn open_room_in_place_for_test_with_practice(
             owner: owner.clone(),
             engine: 0,
             why: OpenWhy::SignIn,
+            worker_generation: crate::bir_module::worker_start_generation(),
         };
     }
     let handle = crate::open_room::open_path(&path, None)?;
@@ -9523,6 +9541,35 @@ mod tests {
         assert!(
             !crate::bir_module::submission_worker_installed_for_test(),
             "a replacement worker started after the door shutdown began"
+        );
+    }
+
+    /// A later boot does not wash an old open's generation: the open carries the generation it
+    /// began in, and quit's watermark covers it even when the boot advanced the counter first.
+    #[test]
+    fn a_worker_start_carried_across_a_later_boot_is_refused_after_quit() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        let gate = hooks::pause("commit.before_worker");
+        let commit_owner = owner_a.clone();
+        let committer = std::thread::spawn(move || {
+            commit(epoch, room_target(&commit_owner), Some((handle, path)));
+        });
+        gate.reached();
+        crate::bir_module::prepare_engine();
+        crate::bir_module::shutdown_for_quit();
+        gate.release();
+        committer.join().expect("the racing commit panicked");
+        assert!(
+            !crate::bir_module::submission_worker_installed_for_test(),
+            "the old open's worker started after the door shutdown began"
         );
     }
 

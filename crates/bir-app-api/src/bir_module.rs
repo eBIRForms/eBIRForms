@@ -293,11 +293,11 @@ static SUBMISSION_WORKER_REFUSED: std::sync::atomic::AtomicBool =
 /// fence can end with the engine whose quit raised it instead of refusing every later engine.
 static SUBMISSION_WORKER_GENERATION: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(1);
-/// The generation whose quit is terminal for worker starts made in that generation. It is written
-/// and read while holding SUBMISSION_WORKER after the first check, so a start either inserts before
-/// quit's take (and is taken) or sees its own generation fenced and refuses; there is no
-/// replacement-worker gap between the two. Zero means no quit fence.
-static SUBMISSION_WORKER_QUIT_GENERATION: std::sync::atomic::AtomicU64 =
+/// The quit watermark: starts whose initiating generation is this or older are terminal. It is
+/// written under SUBMISSION_WORKER, the same section that advances the boot generation, so a start
+/// either inserts before quit's take (and is taken) or is at or behind the watermark and refuses;
+/// there is no replacement-worker gap between the two. Zero means no quit fence.
+static SUBMISSION_WORKER_QUIT_WATERMARK: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 static NEXT_ENGINE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
@@ -451,8 +451,11 @@ pub fn submission_worker_refused() -> bool {
 pub(crate) static LOG_MAINTENANCE_RUNS: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 
-pub(crate) fn ensure_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
-    start_submission_worker(db.clone());
+pub(crate) fn ensure_worker_in_generation(
+    db: std::sync::Arc<std::sync::Mutex<Database>>,
+    generation: u64,
+) {
+    start_submission_worker_in_generation(db.clone(), generation);
     // Item 9: launch log maintenance runs here, at the machine's commit, not only at the
     // launch's open — in rooms mode the launch's is_unlocked check is false until the commit,
     // so the maintenance never started. Same shape as launch_on's.
@@ -543,13 +546,13 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
     })
 }
 
-fn worker_start_generation() -> u64 {
+pub(crate) fn worker_start_generation() -> u64 {
     SUBMISSION_WORKER_GENERATION.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 fn worker_start_refused_for_quit(generation: u64) -> bool {
-    let quitting = SUBMISSION_WORKER_QUIT_GENERATION.load(std::sync::atomic::Ordering::SeqCst);
-    quitting != 0 && quitting == generation
+    let quitting = SUBMISSION_WORKER_QUIT_WATERMARK.load(std::sync::atomic::Ordering::SeqCst);
+    quitting != 0 && generation <= quitting
 }
 
 /// Start `bir_core::background_cron` — queued submissions, their retries,
@@ -559,13 +562,18 @@ fn worker_start_refused_for_quit(generation: u64) -> bool {
 /// the one owner-locked connection, rather than opening a second.
 /// `BIR_SFTP_DRY_RUN` is read by the worker's transport, unchanged.
 fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
+    let generation = worker_start_generation();
+    start_submission_worker_in_generation(db, generation);
+}
+
+fn start_submission_worker_in_generation(
+    db: std::sync::Arc<std::sync::Mutex<Database>>,
+    start_generation: u64,
+) {
     if SUBMISSION_WORKER_REFUSED.load(std::sync::atomic::Ordering::SeqCst) {
         tracing::warn!("submission worker not started: the host refused sending in this process");
         return;
     }
-    // Captured when the start begins: a start that raced one engine's quit stays refused even if a
-    // later engine boots while this one is still building its runtime.
-    let start_generation = worker_start_generation();
     let ended = {
         let mut slot = SUBMISSION_WORKER
             .lock()
@@ -803,10 +811,15 @@ pub fn shutdown_at_engine_end() {
 /// first used after it (a launch that found the database held, opened by Try
 /// again) would be gone already, and the guard could not close it.
 pub fn prepare_engine() {
-    // The door calls this once as each engine boots. The generation is what lets a new engine start
-    // a worker after an earlier engine's quit while starts that already belonged to the quitting
-    // generation remain refused.
-    SUBMISSION_WORKER_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    // The door calls this once as each engine boots. Advancing inside the worker slot's section
+    // orders the boot against a quit take: a boot before the quit is inside its watermark, while a
+    // boot after it gets a generation the watermark does not refuse.
+    {
+        let _slot = SUBMISSION_WORKER
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        SUBMISSION_WORKER_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
     DATABASE.with(|_| ());
     READER.with(|_| ());
 }
@@ -1000,22 +1013,22 @@ pub(crate) fn take_submission_worker_for_close() -> TakenWorker {
     take_worker(None)
 }
 
-/// Take the worker for quit and refuse starts made in the current engine generation. The fence and
-/// the take are one SUBMISSION_WORKER section: a concurrent start either inserts first and is the
-/// worker taken here, or reaches its insertion check after this section and refuses. A later engine
-/// boot advances the generation, so its own starts are not refused.
+/// Take the worker for quit and refuse starts initiated at or before the current generation. The
+/// watermark and the take are one SUBMISSION_WORKER section: a concurrent start either inserts first
+/// and is the worker taken here, or reaches its insertion check after this section and refuses. A
+/// later engine boot advances the generation, so its own starts are not refused.
 pub(crate) fn take_submission_worker_for_quit() -> TakenWorker {
-    let generation = worker_start_generation();
     let mut slot = SUBMISSION_WORKER
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    SUBMISSION_WORKER_QUIT_GENERATION.store(generation, std::sync::atomic::Ordering::SeqCst);
+    let generation = worker_start_generation();
+    SUBMISSION_WORKER_QUIT_WATERMARK.store(generation, std::sync::atomic::Ordering::SeqCst);
     take_worker_locked(&mut slot, None)
 }
 
 #[cfg(test)]
 pub(crate) fn reset_submission_worker_quitting_for_test() {
-    SUBMISSION_WORKER_QUIT_GENERATION.store(0, std::sync::atomic::Ordering::SeqCst);
+    SUBMISSION_WORKER_QUIT_WATERMARK.store(0, std::sync::atomic::Ordering::SeqCst);
 }
 
 #[cfg(test)]
