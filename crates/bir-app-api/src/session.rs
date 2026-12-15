@@ -2415,9 +2415,12 @@ pub fn open_room_in_place_for_test_with_practice(
     Ok((handle, generation))
 }
 
-/// quit (§8's state part): the epoch bumps, the phase is terminal, the gate locks. The full
-/// release order — worker, Arc holders, checkpoint, registry, guards — is still pending.
+/// quit (§8's state part): the worker is stopped first, then the epoch bumps, the phase is
+/// terminal and the gate locks. Stopping first ends any in-flight room-source tick that still
+/// holds the room Arc; without that ordering the Arc's release depended on the worker's timing.
+/// The registry, checkpoint and OS guard release belongs to the host shutdown that follows.
 pub fn quit() {
+    let worker = crate::bir_module::take_submission_worker_for_close();
     let dropped = {
         let mut session = locked();
         session.epoch += 1;
@@ -2431,6 +2434,7 @@ pub fn quit() {
             _ => None,
         }
     };
+    crate::bir_module::finish_taken_submission_worker(worker, || {});
     drop(dropped);
     hooks::at("quit.after_bump");
     report_invariants();

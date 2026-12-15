@@ -1630,24 +1630,26 @@ fn keyring_entry() -> Result<keyring::Entry, keyring::Error> {
 // nothing (the private file, if any, still answers), a write reports failure
 // (the private file is still written), a delete has nothing to delete.
 
-/// #648 test seam: an in-memory keychain, so tests can exercise the keychain-wins paths
-/// without ever touching the OS keychain. `None` is disarmed (the real backend answers);
-/// `Some(content)` is armed with the entry's content (`None` inside: no entry).
+// #648 test seam: an in-memory keychain, so tests can exercise the keychain-wins paths
+// without ever touching the OS keychain. `None` is disarmed (the real backend answers);
+// `Some(content)` is armed with the entry's content (`None` inside: no entry). The seam is
+// thread-local: tests run in parallel threads of one process, so one test's armed keychain
+// must never answer another test's read.
 #[cfg(all(
     not(any(target_os = "android", target_os = "ios")),
     any(test, feature = "test-support")
 ))]
-static MEMORY_KEYRING: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+thread_local! {
+    static MEMORY_KEYRING: std::cell::RefCell<Option<Option<String>>> =
+        const { std::cell::RefCell::new(None) };
+}
 
 #[cfg(all(
     not(any(target_os = "android", target_os = "ios")),
     any(test, feature = "test-support")
 ))]
 fn memory_keyring() -> Option<Option<String>> {
-    MEMORY_KEYRING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
+    MEMORY_KEYRING.with(|slot| slot.borrow().clone())
 }
 
 #[cfg(all(
@@ -1655,16 +1657,15 @@ fn memory_keyring() -> Option<Option<String>> {
     any(test, feature = "test-support")
 ))]
 fn memory_keyring_write(content: Option<String>) -> bool {
-    let armed = MEMORY_KEYRING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .is_some();
-    if armed {
-        *MEMORY_KEYRING
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(content);
-    }
-    armed
+    MEMORY_KEYRING.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        if slot.is_some() {
+            *slot = Some(content);
+            true
+        } else {
+            false
+        }
+    })
 }
 
 // Test seam for the bounded OS read: when armed, this function answers instead of the real
@@ -1712,16 +1713,14 @@ pub fn disarm_test_keyring_read() {
     TEST_KEYRING_READ.with(|slot| slot.set(None));
 }
 
-/// Arm the in-memory keychain (empty) for a test. The test disarms it with
+/// Arm this thread's in-memory keychain (empty) for a test. The test disarms it with
 /// [`disarm_memory_keyring`], or the next arm starts empty again.
 #[cfg(all(
     not(any(target_os = "android", target_os = "ios")),
     any(test, feature = "test-support")
 ))]
 pub fn arm_memory_keyring() {
-    *MEMORY_KEYRING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(None);
+    MEMORY_KEYRING.with(|slot| *slot.borrow_mut() = Some(None));
 }
 
 #[cfg(all(
@@ -1729,9 +1728,7 @@ pub fn arm_memory_keyring() {
     any(test, feature = "test-support")
 ))]
 pub fn disarm_memory_keyring() {
-    *MEMORY_KEYRING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    MEMORY_KEYRING.with(|slot| *slot.borrow_mut() = None);
 }
 
 /// How long one OS keychain read may take to answer. A healthy store answers in milliseconds;
@@ -2034,9 +2031,8 @@ fn clear_stale_finished_keyring_read() {
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_load() -> Option<String> {
     clear_stale_finished_keyring_read();
-    // The thread-local test seam answers first: it is strictly narrower than the process-wide
-    // memory keyring (one test's thread, never the process), so a parallel test's armed memory
-    // keychain can never bypass a hanging-read probe.
+    // A test-armed OS-read probe answers before the in-memory keychain, so the probe always
+    // exercises the bounded read path it installed.
     #[cfg(any(test, feature = "test-support"))]
     if let Some(read) = test_keyring_read() {
         return bounded_keyring_read(read);
@@ -3499,6 +3495,19 @@ mod tests {
             practice_confirmed_at_unix: 0,
             practice: false,
         }
+    }
+
+    /// The memory keychain is a test seam for one test, never process-wide state: arming it
+    /// in one thread leaves another thread's keychain-off read empty.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn the_memory_keychain_is_local_to_the_arming_thread() {
+        let _reset = MemoryKeyringReset;
+        arm_memory_keyring();
+        assert!(keyring_save("thread-secret"), "the seam is armed");
+        let seen = std::thread::spawn(keyring_load).join().unwrap();
+        assert_eq!(seen, None, "the seam leaked into another thread");
+        assert_eq!(keyring_load().as_deref(), Some("thread-secret"));
     }
 
     /// #648 box 1: the sign-in file save failed after the keychain was already updated —

@@ -1971,25 +1971,18 @@ mod tests {
                     crate::session::snapshot().phase_kind,
                     crate::session::PhaseKind::Open
                 );
-                // The token endpoint parks, then answers invalid_grant: the flight's hook runs
-                // with the disk ALREADY emptied by the other process's sign-out.
-                struct Parked {
-                    parked_tx: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>>,
-                    gate: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
-                }
-                struct ParkedHttp(std::sync::Arc<Parked>);
-                impl cloud_account::Http for ParkedHttp {
+                // The token endpoint itself empties the disk before answering invalid_grant:
+                // the hook runs with the disk already emptied by the other process's sign-out,
+                // without a second test-side handshake whose scheduling time depends on CI load.
+                struct EmptyingHttp;
+                impl cloud_account::Http for EmptyingHttp {
                     fn exchange(
                         &mut self,
                         request: &HttpRequest,
                     ) -> Result<HttpResponse, CloudError> {
                         if request.url.ends_with("/oauth/token") {
-                            let parked = self.0.parked_tx.lock().unwrap().take();
-                            let gate = self.0.gate.lock().unwrap().take();
-                            if let (Some(parked), Some(gate)) = (parked, gate) {
-                                let _ = parked.send(());
-                                let _ = gate.recv();
-                            }
+                            // bir-mcp's sign-out: the disk empties outside this process's machine.
+                            bir_core::account_session::clear_stored();
                             return Ok(HttpResponse {
                                 status: 400,
                                 body: r#"{"error":"invalid_grant"}"#.into(),
@@ -2003,29 +1996,18 @@ mod tests {
                         })
                     }
                 }
-                let (parked_tx, parked_rx) = std::sync::mpsc::channel();
-                let (gate_tx, gate_rx) = std::sync::mpsc::channel();
-                let parked = std::sync::Arc::new(Parked {
-                    parked_tx: std::sync::Mutex::new(Some(parked_tx)),
-                    gate: std::sync::Mutex::new(Some(gate_rx)),
-                });
-                let factory_parked = std::sync::Arc::clone(&parked);
-                set_test_refresh_http(Some(Box::new(move || {
-                    Box::new(ParkedHttp(std::sync::Arc::clone(&factory_parked)))
-                })));
+                set_test_refresh_http(Some(Box::new(|| Box::new(EmptyingHttp))));
                 let verb =
                     crate::cloud_account::refresh_account(&gpui_shell::HostArguments::default())
                         .expect("the refresh verb spawns");
-                let driver = std::thread::spawn(move || {
+                let (done_tx, done_rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
                     let _ = futures::executor::block_on(verb);
+                    let _ = done_tx.send(());
                 });
-                parked_rx
-                    .recv_timeout(std::time::Duration::from_secs(5))
-                    .expect("the token fetch never parked");
-                // bir-mcp's sign-out: the disk empties outside this process's machine.
-                bir_core::account_session::clear_stored();
-                let _ = gate_tx.send(());
-                driver.join().expect("the refresh thread panicked");
+                done_rx
+                    .recv_timeout(std::time::Duration::from_secs(30))
+                    .expect("the refresh verb never finished");
                 set_test_refresh_http(None);
                 let snapshot = crate::session::snapshot();
                 assert_eq!(
