@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "name": "ios-native-print-open-1701q_2025q2",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "test.open_print_state",
+   "args": {
+    "fixture": "1701Q-2025Q2",
+    "key": "ios-native-print-1701q"
+   }
+  },
+  {
+   "id": "native-preview",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "needs": [
+    "open"
+   ]
+  }
+ ]
+}

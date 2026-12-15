@@ -1,0 +1,57 @@
+{
+ "v": 1,
+ "description": "iOS native print/PDF output proof: the real Print path and three independent real-path print-input fixtures hand the exact final native PDF bytes to UIKit. Needs a Mac and booted iOS Simulator.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "2551Q"
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "real-open",
+   "ios": "ios-native-print-real-open.json",
+   "required": true
+  },
+  {
+   "name": "open-1701q",
+   "ios": "ios-native-print-open-1701q_2025q2.json",
+   "required": true
+  },
+  {
+   "name": "handoff-1701q",
+   "ios": "ios-native-print-handoff-1701q_2025q2.json",
+   "required": true
+  },
+  {
+   "name": "open-1702rt",
+   "ios": "ios-native-print-open-1702rt_122025_more.json",
+   "required": true
+  },
+  {
+   "name": "handoff-1702rt",
+   "ios": "ios-native-print-handoff-1702rt_122025_more.json",
+   "required": true
+  },
+  {
+   "name": "open-0619e",
+   "ios": "ios-native-print-open-0619e_062025.json",
+   "required": true
+  },
+  {
+   "name": "handoff-0619e",
+   "ios": "ios-native-print-handoff-0619e_062025.json",
+   "required": true
+  }
+ ]
+}

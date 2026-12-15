@@ -6,12 +6,11 @@
 //! render key and revision; the window asks `Print.sheetOps` for committed
 //! `PageOps` and draws them itself.
 //!
-//! Live sync sends a new `PrintState` revision through the same boundary. Output
-//! is transitional until the platform lanes land: `filled_for` is the structured
-//! input, while `legacy_html_for` reconstructs the old HTML document only inside
-//! the web-engine PDF/print implementations that lanes D/E and the Mac are
-//! replacing. The HTML parser/raster adapters below remain compiled only for
-//! those in-flight lanes.
+//! Live sync sends a new `PrintState` revision through the same boundary. iOS
+//! output is native: the same committed-sheet fill and layout the canvas draws is
+//! written by `bir_sheet::pdf::write_pdf` and validated/stamped as the final PDF.
+//! `legacy_html_for` remains only inside the transitional web-engine output of the
+//! other platform lanes.
 //!
 //! The printed-page rule is unchanged: paper is A4, 595.28 x 841.89 pt, zero
 //! margins. A sheet whose committed size is another (the frozen BIR forms are
@@ -434,12 +433,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 /// plus a random id rather than any window or sheet title.
 // Windows and Linux print the sheet themselves (`windows_print::print_document`, `linux_print::print_document`), so
 // only the tests write a PDF there.
-#[cfg_attr(
-    all(any(all(windows, target_env = "msvc"), target_os = "linux"), not(test)),
-    allow(dead_code)
-)]
-fn write_pdf(dir: &Path, form: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
-    private_dir(dir)?;
+fn handoff_pdf_path(dir: &Path, form: &str) -> PathBuf {
     // Reuse the random private preview folder's own stem for its one PDF. Repeated Print presses
     // then replace that file instead of leaving one random PDF copy each until the window closes.
     let stem = dir
@@ -447,9 +441,72 @@ fn write_pdf(dir: &Path, form: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
         .and_then(|name| name.to_str())
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| format!("{}-print", sanitize(form)));
-    let path = dir.join(format!("{stem}.pdf"));
+    dir.join(format!("{stem}.pdf"))
+}
+
+#[cfg_attr(
+    all(any(all(windows, target_env = "msvc"), target_os = "linux"), not(test)),
+    allow(dead_code)
+)]
+fn write_pdf(dir: &Path, form: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
+    private_dir(dir)?;
+    let path = handoff_pdf_path(dir, form);
     write_private(&path, pdf)?;
     Ok(path)
+}
+
+/// Asserts the private handoff PDF of `key` is exactly the final native output
+/// recomputed from its immutable `PrintState`. This is the iOS print/share
+/// contract: UIKit receives these bytes, not a WebKit rendering or a raster.
+fn assert_native_print_handoff(key: String) -> Result<(usize, String), String> {
+    #[cfg(target_os = "ios")]
+    if !native_print_panel_shown() {
+        return Err("The native print sheet is not up.".to_owned());
+    }
+    let (input, _title, dir, form) =
+        snapshot(&key).ok_or("The print preview is no longer available.")?;
+    let (expected, _, _, _) = native_pdf_for(&input, &form)?;
+    let path = handoff_pdf_path(&dir, &form);
+    let actual = std::fs::read(&path)
+        .map_err(|error| format!("Could not read the native print handoff PDF: {error}"))?;
+    let actual_hash = sha256_hex(&actual);
+    if actual != expected {
+        let expected_hash = sha256_hex(&expected);
+        return Err(format!(
+            "The native print handoff bytes differ from the final native PDF: handoff sha256 {actual_hash}, expected {expected_hash}"
+        ));
+    }
+    Ok((actual.len(), actual_hash))
+}
+
+/// Whether a native system print sheet is tracked as up. The callback shape is
+/// platform-neutral; only iOS ever answers true today.
+fn native_print_panel_shown() -> bool {
+    #[cfg(target_os = "ios")]
+    return !NATIVE_SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_empty();
+    #[cfg(not(target_os = "ios"))]
+    return false;
+}
+
+/// Dismisses the native system print sheet when one is tracked. False means
+/// this platform has no such sheet to cancel.
+fn cancel_native_print_panel() -> bool {
+    if !native_print_panel_shown() {
+        return false;
+    }
+    #[cfg(target_os = "ios")]
+    ios_print::dismiss();
+    true
+}
+
+/// Registers the shell print-control hooks with the UI-free agent crate.
+pub(crate) fn install_print_control() {
+    bir_app_api::print_control::register_cancel_print_panel(cancel_native_print_panel);
+    bir_app_api::print_control::register_print_panel_shown(native_print_panel_shown);
+    bir_app_api::print_control::register_assert_native_print_handoff(assert_native_print_handoff);
 }
 
 // ------------------------------------------------------------------------------------------------ the previews
@@ -587,7 +644,7 @@ impl State {
                     key.to_owned(),
                     Preview {
                         request: request.clone(),
-                        dir: artifact_paths(&self.root, &artifact_stem(key)).0,
+                        dir: artifact_paths(&self.root, &artifact_stem(form)).0,
                         title,
                         form: form.to_owned(),
                         state: input,
@@ -849,17 +906,11 @@ fn legacy_html_for(input: &PrintState) -> Result<String, String> {
 // ------------------------------------------------------------------------------------------------ the PDF
 
 /// CSS pixels per PDF point: WebKit captures one point per CSS pixel, the sheets are laid out at 96 per inch.
-#[cfg_attr(
-    not(any(test, target_os = "macos", target_os = "ios")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 const CSS_PER_PT: f64 = 96.0 / 72.0;
 
 /// The capture rectangle of one sheet in CSS pixels: A4, rounded down to whole pixels as WebKit emits it.
-#[cfg_attr(
-    not(any(test, target_os = "macos", target_os = "ios")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 fn capture_size() -> (f64, f64) {
     (
         (f64::from(PAPER_WIDTH_PT) * CSS_PER_PT).floor(),
@@ -869,18 +920,12 @@ fn capture_size() -> (f64, f64) {
 
 /// Pins every sheet to A4 with no screen gaps, so that sheet i starts at i times the paper height and each
 /// capture is exactly one page.
-#[cfg_attr(
-    not(any(test, target_os = "macos", target_os = "ios")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 const CAPTURE_CSS: &str = "<style id=\"pdf-capture\">html,body{width:595.28pt !important;margin:0 !important;padding:0 !important;background:#fff !important}\
 .sheet{margin:0 !important;box-shadow:none !important;height:841.89pt !important}.sheet::after{content:none !important}</style>";
 
 /// The document with the capture style last in its head.
-#[cfg_attr(
-    not(any(test, target_os = "macos", target_os = "ios")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 fn for_capture(html: &str) -> String {
     match html.rfind("</head>") {
         Some(at) => format!("{}{CAPTURE_CSS}{}", &html[..at], &html[at..]),
@@ -889,10 +934,7 @@ fn for_capture(html: &str) -> String {
 }
 
 /// Turns one single-page capture per sheet (WebKit's CSS-pixel pages) into one A4 PDF with a page each.
-#[cfg_attr(
-    not(any(test, target_os = "macos", target_os = "ios")),
-    allow(dead_code)
-)]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 pub(crate) fn assemble_pdf(pages: &[Vec<u8>]) -> Result<Vec<u8>, String> {
     let (width, height) = capture_size();
     let expectation = PdfExpectation {
@@ -909,6 +951,29 @@ pub(crate) fn assemble_pdf(pages: &[Vec<u8>]) -> Result<Vec<u8>, String> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| format!("A page did not come out as A4: {error}"))?;
     merge_single_page_pdfs(&normalized).map_err(|error| error.to_string())
+}
+
+/// The final native PDF bytes of the same committed-sheet fill the canvas draws.
+fn native_pdf_for(
+    input: &PrintState,
+    form: &str,
+) -> Result<(Vec<u8>, f64, f64, usize), String> {
+    bir_app_api::native_print::native_pdf_for(input, form).map(|pdf| {
+        (
+            pdf.bytes,
+            pdf.width_points,
+            pdf.height_points,
+            pdf.page_count,
+        )
+    })
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// One sheet of a preview as a picture (where the app draws the sheets itself: [`Print::draws_sheets`]).
@@ -1745,7 +1810,7 @@ fn parse_unicode_map(cmap: &str) -> UnicodeMap {
 }
 
 /// The PDF of `html` (the document of a preview), made by the platform's web engine.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 fn platform_pdf(_form: &str, html: &str, _root: PathBuf) -> Result<Vec<u8>, String> {
     mac::make_pdf(html)
 }
@@ -3013,9 +3078,9 @@ mod windows_print {
     }
 }
 
-/// The iOS print sheet: UIKit's UIPrintInteractionController with the preview's PDF (the PDF the `mac` half's hidden
-/// WKWebView makes, as on macOS) as its printing item, so the system shows its own page previews, printer choice and
-/// copies. UIKit is linked by the NSH host; its classes are looked up at run time.
+/// The iOS print sheet: UIKit's UIPrintInteractionController with the final native PDF as its printing item,
+/// so the system shows its own page previews, printer choice, copies and share action. UIKit is linked by the
+/// NSH host; its classes are looked up at run time.
 #[cfg(target_os = "ios")]
 mod ios_print {
     use std::sync::mpsc;
@@ -3119,7 +3184,7 @@ mod ios_print {
 
 /// The macOS half: WebKit and PDFKit through objc2, on the main thread (every AppKit call is posted to the main
 /// queue and waited for; callers are worker threads, never the main thread and never the engine's).
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 mod mac {
     use std::cell::RefCell;
     #[cfg(target_os = "macos")]
@@ -3132,10 +3197,7 @@ mod mac {
     use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
-    #[cfg(target_os = "ios")]
-    use objc2_core_foundation::{CGPoint as NSPoint, CGRect as NSRect, CGSize as NSSize};
     use objc2_foundation::{NSData, NSString, NSURL};
-    #[cfg(target_os = "macos")]
     use objc2_foundation::{NSPoint, NSRect, NSSize};
 
     use super::{
@@ -3440,9 +3502,9 @@ fn with_pdf_extension(path: PathBuf) -> PathBuf {
 /// are applied as they come, in order).
 async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
     key: &str,
-    render: impl FnOnce(String) -> F,
-) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    let (input, title, dir, request) = STATE
+    render: impl FnOnce(PrintState, String) -> F,
+) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest, String), String> {
+    let (input, title, dir, request, form) = STATE
         .with(|state| {
             let state = state.borrow();
             let open = state.previews.get(key)?;
@@ -3451,22 +3513,32 @@ async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
                 open.title.clone(),
                 open.dir.clone(),
                 open.request.clone(),
+                open.form.clone(),
             ))
         })
         .ok_or("The preview is closed.")?;
-    let html = legacy_html_for(&input)?;
-    let pdf = render(html).await?;
+    let pdf = render(input, form.clone()).await?;
     request.check()?;
-    Ok((pdf, title, dir, request))
+    Ok((pdf, title, dir, request, form))
 }
 
-async fn pdf_of(key: &str) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    let form = key.to_owned();
-    let print_root = print_work_dir();
-    pdf_with(key, |html| async move {
-        blocking(move || platform_pdf(&form, &html, print_root))
-            .await
-            .map_err(|error| error.to_string())?
+async fn pdf_of(key: &str) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest, String), String> {
+    pdf_with(key, |input, form| async move {
+        #[cfg(target_os = "ios")]
+        {
+            blocking(move || native_pdf_for(&input, &form))
+                .await
+                .map_err(|error| error.to_string())?
+                .map(|(bytes, _, _, _)| bytes)
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let print_root = print_work_dir();
+            let html = legacy_html_for(&input)?;
+            blocking(move || platform_pdf(&form, &html, print_root))
+                .await
+                .map_err(|error| error.to_string())?
+        }
     })
     .await
 }
@@ -3641,8 +3713,8 @@ impl Print {
     /// Prints the preview of `key`. macOS: makes the PDF of its document, then shows the system print panel (A4, no
     /// scaling) as a sheet of the front window, and resolves once the panel is up. Windows: shows the system print
     /// dialog, then prints the document by the PDF's page rule, and resolves once the job is with the printer (or the
-    /// dialog was cancelled). iOS: makes the same PDF, then shows the system print sheet with its page previews, and
-    /// resolves once the sheet is dismissed or finished. Rejects with a sentence.
+    /// dialog was cancelled). iOS: writes the final native PDF, then shows the system print sheet with its page
+    /// previews, and resolves once the sheet is dismissed or finished. Rejects with a sentence.
     pub async fn print(key: String) -> Result<(), String> {
         logged("Print", print_now(key).await)
     }
@@ -3694,10 +3766,9 @@ async fn print_now(key: String) -> Result<(), String> {
     }
     #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
     {
-        let (pdf, _title, dir, request) = pdf_of(&key).await?;
-        let path = write_pdf(&dir, &key, &pdf)
+        let (pdf, _title, dir, request, form) = pdf_of(&key).await?;
+        let path = write_pdf(&dir, &form, &pdf)
             .map_err(|error| format!("Could not write the PDF: {error}"))?;
-        let form = key.clone();
         blocking(move || platform_print(&path, &form, request))
             .await
             .map_err(|error| error.to_string())?
@@ -3706,7 +3777,7 @@ async fn print_now(key: String) -> Result<(), String> {
 
 /// [`Print::save_pdf`]'s work.
 async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<String>, String> {
-    let (pdf, title, _, request) = pdf_of(&key).await?;
+    let (pdf, title, _, request, _) = pdf_of(&key).await?;
     let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
         Some(path) => path,
         None => {
@@ -4056,6 +4127,43 @@ mod tests {
         assert_eq!(file_stem("  "), "Print preview");
     }
 
+    #[test]
+    fn the_handoff_assertion_compares_the_exact_final_native_bytes() {
+        let folder = tempfile::tempdir().expect("temp");
+        let _recorder = host(folder.path());
+        let key = key();
+        request(
+            print_state(8, &[]),
+            "BIR Form 2551Q".to_owned(),
+            key.clone(),
+            "2551Q",
+        );
+        let (input, _title, dir, form) = snapshot(&key).expect("preview");
+        let (expected, _, _, _) = native_pdf_for(&input, &form).expect("native PDF");
+        let path = write_pdf(&dir, &form, &expected).expect("handoff");
+        let (bytes, sha256) = assert_native_print_handoff(key.clone()).expect("assertion");
+        assert_eq!(bytes, expected.len());
+        assert_eq!(sha256, sha256_hex(&expected));
+        assert_eq!(path, handoff_pdf_path(&dir, &form));
+
+        let mut changed = expected.clone();
+        let last = changed.len() - 1;
+        changed[last] ^= 1;
+        write_private(&path, &changed).expect("mutated handoff");
+        let error = assert_native_print_handoff(key.clone()).expect_err("mutated bytes");
+        assert!(
+            error.contains("handoff bytes differ") && error.contains(&sha256_hex(&expected)),
+            "{error}"
+        );
+        std::fs::remove_file(&path).expect("remove handoff");
+        let missing = assert_native_print_handoff(key.clone()).expect_err("missing handoff");
+        assert!(missing.contains("Could not read"), "{missing}");
+        write_private(&path, &expected).expect("restored handoff");
+        forget(&key);
+        let stale = assert_native_print_handoff(key).expect_err("closed preview");
+        assert!(stale.contains("no longer available"), "{stale}");
+    }
+
     /// Repeated Print presses reuse the one PDF path inside the preview's already random private folder.
     #[test]
     fn repeated_prints_reuse_one_private_pdf_path() {
@@ -4210,13 +4318,13 @@ mod tests {
         let mut state = State::new(root.clone());
         state
             .request(
-                "2551Q",
+                "draft-1",
                 "BIR Form 2551Q — Juana Santos".to_owned(),
                 print_state(1, &[("planted", "Juana Santos")]),
                 "2551Q",
             )
             .unwrap();
-        let preview_dir = state.previews["2551Q"].dir.clone();
+        let preview_dir = state.previews["draft-1"].dir.clone();
         let dir_name = preview_dir.file_name().unwrap().to_string_lossy();
         assert!(dir_name.starts_with("2551Q-"), "{dir_name}");
         assert_ne!(dir_name, "2551Q");
@@ -4410,8 +4518,12 @@ mod tests {
             });
             futures::executor::block_on(async {
                 let (send, receive) = futures::channel::oneshot::channel();
-                let mut pending = Box::pin(pdf_with("2551Q", |html| async move {
-                    assert!(!html.is_empty());
+                let mut pending = Box::pin(pdf_with("2551Q", |input, form| async move {
+                    assert_eq!(form, "2551Q");
+                    assert_eq!(
+                        input.print_map().get("planted").map(String::as_str),
+                        Some("old")
+                    );
                     receive.await.unwrap();
                     Ok(vec![1, 2, 3])
                 }));
@@ -4443,8 +4555,9 @@ mod tests {
                     !old.is_live(),
                     "a queued main-thread presentation also refuses the old request"
                 );
-                let (pdf, title, _, current) =
-                    pdf_with("2551Q", |_| async { Ok(vec![4]) }).await.unwrap();
+                let (pdf, title, _, current, _) = pdf_with("2551Q", |_, _| async { Ok(vec![4]) })
+                    .await
+                    .unwrap();
                 assert_eq!(pdf, vec![4]);
                 assert_eq!(title, "New taxpayer");
                 assert!(current.is_live());
@@ -4463,7 +4576,7 @@ mod tests {
         STATE.with(|state| *state.borrow_mut() = State::new(folder.path().to_path_buf()));
         futures::executor::block_on(async {
             assert!(
-                pdf_with("2551Q", |_| async {
+                pdf_with("2551Q", |_, _| async {
                     panic!("a missing preview must not be rendered")
                 })
                 .await
@@ -4476,7 +4589,7 @@ mod tests {
                     .unwrap();
             });
             assert_eq!(
-                pdf_with("2551Q", |_| async { Err("PDF failed".into()) })
+                pdf_with("2551Q", |_, _| async { Err("PDF failed".into()) })
                     .await
                     .unwrap_err(),
                 "PDF failed"
