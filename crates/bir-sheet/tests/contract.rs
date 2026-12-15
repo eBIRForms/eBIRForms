@@ -1617,8 +1617,11 @@ fn validation_rejects_tinos_italic_because_no_italic_face_is_vendored() {
     sheet.papers[0].pages[0].captions[0].face = "Tinos".to_owned();
     sheet.papers[0].pages[0].captions[0].italic = true;
     let error = match sheet.validate() {
-        Err(error) => error.to_string(),
+        Err(error) => error,
         Ok(()) => panic!("Tinos italic must be rejected"),
+    };
+    let SheetDataError::Validation(error) = error else {
+        panic!("expected a structural validation error: {error}");
     };
     assert!(
         error.contains("Tinos has no vendored italic face"),
@@ -1640,8 +1643,11 @@ fn validation_accepts_only_the_painter_image_types() {
             }
         }
         let error = match sheet.validate() {
-            Err(error) => error.to_string(),
+            Err(error) => error,
             Ok(()) => panic!("{href} must be rejected"),
+        };
+        let SheetDataError::Validation(error) = error else {
+            panic!("expected a structural validation error: {error}");
         };
         assert!(
             error.contains("base64 PNG or JPEG data:image URL"),
@@ -1661,7 +1667,10 @@ fn sheet_load_rejects_a_rule6_field_outside_its_page_layout() {
     let SheetDataError::Validation(detail) = error else {
         panic!("expected a structural validation error: {error}");
     };
-    assert!(detail.contains("not one of the page-layout bands"), "{detail}");
+    assert!(
+        detail.contains("not one of the page-layout bands"),
+        "{detail}"
+    );
 
     let mut value: Value = serde_json::from_str(json).expect("sheet json");
     let field = &mut value["papers"][0]["pages"][0]["rule6_layout"]["rule6_fields"][0];

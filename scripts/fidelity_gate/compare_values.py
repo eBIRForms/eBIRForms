@@ -1,15 +1,14 @@
-#!/usr/bin/env python3
-"""Compare dynamic print values in oracle/native PDFs.
+"""Compare dynamic print values by committed sheet cell.
 
-Values are located in extracted PDF text runs, using visual baseline clustering
-and horizontal comb segmentation. The report row is per unique manifest value,
-but every oracle occurrence of that value must consume a distinct native
-occurrence position-wise. A multiline value scores every line, not only the
-first. The row passes when every occurrence is on the same page within one
-point, is misplaced when present elsewhere or farther away, and is missing when
-any expected occurrence is absent. Missing and misplaced values are fatal; the
-report names the oracle omissions and the misplaced form/page locations
-explicitly.
+The matcher iterates the same committed fillable cell list used by native fill.
+For each cell it collects every oracle and native glyph whose ink center lies
+inside the transformed cell box, reconstructs the full cell string (including
+spaces implied by horizontal glyph gaps in text cells), and compares those full
+strings. It never searches for a value elsewhere on the page. Ink outside every
+committed cell is paired positionally and unmatched native or oracle glyphs are
+reported as extra or missing. Money equivalences are limited to committed money
+or split-cent fields: one trailing integer .00 form, or a ● in the declared
+decimal position without realigning any other glyph.
 """
 
 import argparse
@@ -64,68 +63,170 @@ def transformed_rect(rect, matrix):
     }
 
 
-def comb_has_money_decimal_slot(cell):
-    """Return whether comb geometry reserves a preprinted decimal point.
+def load_money_writer_keys():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "money_writer_keys.json")
+    return read_json_if_exists(path) or {}
 
-    Money combs in the sheet data have one unwritable slot immediately before
-    the two cent slots; that slot is where the form's preprinted ● is drawn.
-    This is structural sheet metadata, not a guess from the printed value.
-    """
-    slots = cell.get("comb_slots") or []
-    for index, slot in enumerate(slots):
-        if slot.get("input") is not None or len(slots) - index != 3:
-            continue
-        if all(next_slot.get("input") is not None for next_slot in slots[index + 1 :]):
-            return True
-    return False
+
+def normalized_rect(rect):
+    return {
+        "x0": min(rect["x0"], rect["x1"]),
+        "y0": min(rect["y0"], rect["y1"]),
+        "x1": max(rect["x0"], rect["x1"]),
+        "y1": max(rect["y0"], rect["y1"]),
+    }
+
+
+def transformed_slot_rect(slot, matrix):
+    return normalized_rect(transformed_rect(slot, matrix))
 
 
 def sheet_cell_regions(sheet):
-    money_cell_ids = set()
-    for join in sheet.get("writer_cells", {}).get("money_joins", []):
-        for cells in join.get("cells", []):
-            for key in ("peso_html_id", "cent_html_id", "decimal_html_id"):
-                if cells.get(key):
-                    money_cell_ids.add(cells[key])
-    regions = []
+    """Return committed fillable cell boxes in output-PDF coordinates.
+
+    Money status and decimal positions come only from committed metadata:
+    writer_cells.money_joins, or the checked-in money_writer_keys.json writer-key
+    list for money combs not represented as joins. Comb slot shape never decides
+    whether a cell is money.
+    """
+    entries = {}
     output_page = 0
     for paper in sheet.get("papers", []):
         for page in paper.get("pages", []):
             matrix = page.get("transform", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
             for cell in page.get("cells", []):
-                if not cell.get("field_kind"):
-                    continue
-                pieces = cell.get("comb_slots") or [cell]
-                rects = [transformed_rect(piece, matrix) for piece in pieces]
-                regions.append(
-                    {
+                if cell.get("field_kind"):
+                    entries[cell.get("id", "")] = {
+                        "cell": cell,
+                        "matrix": matrix,
                         "page": output_page,
-                        "id": cell.get("id", ""),
-                        "field_kind": cell.get("field_kind"),
-                        "money": cell.get("id") in money_cell_ids
-                        or comb_has_money_decimal_slot(cell),
-                        "x0": min(rect["x0"] for rect in rects),
-                        "y0": min(rect["y0"] for rect in rects),
-                        "x1": max(rect["x1"] for rect in rects),
-                        "y1": max(rect["y1"] for rect in rects),
                     }
-                )
             output_page += 1
+
+    money_cell_ids = set()
+    decimal_ranges = {}
+    for join in sheet.get("writer_cells", {}).get("money_joins", []):
+        for cells in join.get("cells", []):
+            ids = [
+                cells.get(key)
+                for key in ("peso_html_id", "cent_html_id", "decimal_html_id")
+                if cells.get(key)
+            ]
+            money_cell_ids.update(ids)
+            peso = entries.get(cells.get("peso_html_id"))
+            cent = entries.get(cells.get("cent_html_id"))
+            decimal = entries.get(cells.get("decimal_html_id"))
+            if decimal is not None:
+                decimal_ranges[decimal["cell"]["id"]] = transformed_slot_rect(
+                    decimal["cell"], decimal["matrix"]
+                )
+            elif peso is not None and cent is not None:
+                peso_rect = transformed_slot_rect(peso["cell"], peso["matrix"])
+                cent_rect = transformed_slot_rect(cent["cell"], cent["matrix"])
+                if peso_rect["x1"] <= cent_rect["x0"]:
+                    decimal_ranges[peso["cell"]["id"]] = {
+                        "x0": peso_rect["x1"],
+                        "y0": max(peso_rect["y0"], cent_rect["y0"]),
+                        "x1": cent_rect["x0"],
+                        "y1": min(peso_rect["y1"], cent_rect["y1"]),
+                    }
+
+    explicit = load_money_writer_keys().get(sheet.get("slug", ""), {})
+    for entry in entries.values():
+        cell = entry["cell"]
+        writer_key = cell.get("writer_key", "")
+        if writer_key not in explicit:
+            continue
+        money_cell_ids.add(cell.get("id", ""))
+        slots = cell.get("comb_slots") or []
+        slot = next(
+            (item for item in slots if item.get("index") == explicit[writer_key]), None
+        )
+        if slot is not None:
+            decimal_ranges[cell.get("id", "")] = transformed_slot_rect(
+                slot, entry["matrix"]
+            )
+
+    grouped_ids = set()
+    regions = []
+    for join in sheet.get("writer_cells", {}).get("money_joins", []):
+        for join_index, cells in enumerate(join.get("cells", [])):
+            ids = [
+                cells.get(key)
+                for key in ("peso_html_id", "cent_html_id", "decimal_html_id")
+                if cells.get(key) and cells.get(key) in entries
+            ]
+            if not ids:
+                continue
+            group_entries = [entries[cell_id] for cell_id in ids]
+            pages = {entry["page"] for entry in group_entries}
+            if len(pages) != 1:
+                continue
+            rects = [
+                transformed_slot_rect(entry["cell"], entry["matrix"])
+                for entry in group_entries
+            ]
+            grouped_ids.update(ids)
+            peso_id = cells.get("peso_html_id")
+            regions.append(
+                {
+                    "page": group_entries[0]["page"],
+                    "id": peso_id or ids[0],
+                    "writer_key": join.get("writer_key", ""),
+                    "field_kind": "comb"
+                    if any(entry["cell"].get("field_kind") == "comb" for entry in group_entries)
+                    else "text",
+                    "money": True,
+                    "decimal_range": decimal_ranges.get(peso_id)
+                    or decimal_ranges.get(cells.get("decimal_html_id")),
+                    "member_cells": ids,
+                    "x0": min(rect["x0"] for rect in rects),
+                    "y0": min(rect["y0"] for rect in rects),
+                    "x1": max(rect["x1"] for rect in rects),
+                    "y1": max(rect["y1"] for rect in rects),
+                }
+            )
+
+    for cell_id, entry in entries.items():
+        if cell_id in grouped_ids:
+            continue
+        cell = entry["cell"]
+        rect = transformed_slot_rect(cell, entry["matrix"])
+        regions.append(
+            {
+                "page": entry["page"],
+                "id": cell_id,
+                "writer_key": cell.get("writer_key", ""),
+                "field_kind": cell.get("field_kind"),
+                "money": cell_id in money_cell_ids,
+                "decimal_range": decimal_ranges.get(cell_id),
+                **rect,
+            }
+        )
     return regions
 
 
 def artifact_sheet_scope(slug):
-    """Return sheet-data cell geometry used for field-scoped equivalences.
-
-    Money equivalence is positional: the matched glyph must lie in a committed
-    money/split-cents cell (from money_joins or a comb's structural decimal
-    slot). No equivalence is inferred from the shape or text of a value.
-    """
+    """Return the committed sheet-cell scope used by the comparator."""
     sheet = read_json_if_exists(os.path.join(repo_root(), "sheets", f"{slug}.json"))
     if not sheet:
         return {"regions": []}
     return {"regions": sheet_cell_regions(sheet)}
 
+
+def artifact_filled_sheet_scope(cell_scope_dir, stem, slug):
+    """Return the exact filled cell layout emitted by the native generator.
+
+    The sidecar is generated from the same ``FilledSheet`` as the native PDF,
+    so continuation, band and overlay cells are compared as committed cells
+    rather than as unscoped ink. Static sheet data remains the fallback for
+    focused unit tests that do not run the generator.
+    """
+    if cell_scope_dir:
+        sidecar = read_json_if_exists(os.path.join(cell_scope_dir, f"{stem}.cells.json"))
+        if sidecar:
+            return {"regions": sheet_cell_regions(sidecar)}
+    return artifact_sheet_scope(slug)
 
 def omitted_text_values(artifact):
     return list(dict.fromkeys(artifact.get("text_values_missing", [])))
@@ -216,6 +317,7 @@ def occurrence(segment, start, length):
         "end_x": max(char["bbox"][2] for char in selected),
         "y": sum(char["y"] for char in selected) / len(selected),
         "segment": segment["seq"],
+        "chars": selected,
     }
 
 
@@ -587,19 +689,6 @@ def printed_form_token(segment, start, length, needle, original_needle=None):
                 and needle == run_text[2:4]
             ):
                 return True
-        # Some money combs lose the decimal glyph in extraction but retain a
-        # gap in the source character indexes where that glyph belongs. Their
-        # integer zero is still a printed form of the atomic zero input.
-        if needle == "0" and run_length >= 3:
-            run_chars = chars[run_start:run_end]
-            indexes = [char.get("source_index") for char in run_chars]
-            if all(
-                isinstance(index, int)
-                for index in indexes
-            ) and any(
-                right - left > 1 for left, right in zip(indexes, indexes[1:])
-            ):
-                return True
         if inner_gaps and positive_gaps:
             median_gap = sorted(positive_gaps)[len(positive_gaps) // 2]
             if max(inner_gaps) >= 8.0 and max(inner_gaps) - median_gap >= 4.0:
@@ -782,176 +871,500 @@ def pair_metrics(left, right):
     }
 
 
-def choose_pair(oracle, native):
-    best = None
-    for left in oracle:
-        for right in native:
-            pair = pair_metrics(left, right)
-            key = (
-                pair["cost"],
-                pair["distance"],
-                abs(pair["dx"]),
-                abs(pair["dy"]),
-                left["ordinal"],
-                right["ordinal"],
-            )
-            item = (key, pair, right, left)
-            if best is None or key < best[0]:
-                best = item
-    _, pair, right, left = best
-    pair = dict(pair)
-    pair.pop("cost", None)
-    return pair, right, left
+def flattened_page_chars(segments):
+    pages = {}
+    for segment in segments:
+        pages.setdefault(segment["page"], []).extend(segment["chars"])
+    for chars in pages.values():
+        chars.sort(key=lambda char: (char["y"], char["x"]))
+    return pages
 
 
-def occurrence_contains(container, containee):
-    for container_line in occurrence_lines(container):
-        for containee_line in occurrence_lines(containee):
-            if (
-                container_line["page"] == containee_line["page"]
-                and abs(container_line["y"] - containee_line["y"]) <= 0.75
-                and container_line["x"] - 0.75 <= containee_line["x"]
-                and containee_line.get("end_x", containee_line["x"])
-                <= container_line.get("end_x", container_line["x"]) + 0.75
-            ):
-                return True
-    return False
-
-
-def money_token_equivalent(oracle_token, native_token):
-    if oracle_token.replace("●", "") == native_token.replace("●", ""):
-        return True
+def glyph_intersects_region(char, region, tolerance=0.0):
+    x0, y0, x1, y1 = char["bbox"]
+    x = (x0 + x1) / 2.0
+    y = (y0 + y1) / 2.0
     return (
-        oracle_token + ".00" == native_token
-        or native_token + ".00" == oracle_token
-    )
-
-
-def printed_tokens_match(oracle_token, native_token, money_cell):
-    if oracle_token == native_token:
-        return True
-    return money_cell and money_token_equivalent(oracle_token, native_token)
-
-
-def printed_occurrence_tokens_match(left, right):
-    left_lines = occurrence_lines(left)
-    right_lines = occurrence_lines(right)
-    if len(left_lines) != len(right_lines):
-        return False
-    for left_line, right_line in zip(left_lines, right_lines):
-        left_token = left_line.get("whole_token")
-        right_token = right_line.get("whole_token")
-        if left_token is None or right_token is None:
-            return False
-        scoped_money = bool(left_line.get("money_cell")) or bool(
-            right_line.get("money_cell")
-        )
-        if not printed_tokens_match(left_token, right_token, scoped_money):
-            return False
-    return True
-
-
-def greedy_position_matches(oracle, native):
-    candidates = []
-    for oracle_index, left in enumerate(oracle):
-        for native_index, right in enumerate(native):
-            if not printed_occurrence_tokens_match(left, right):
-                continue
-            pair = pair_metrics(left, right)
-            candidates.append(
-                (
-                    (
-                        pair["cost"],
-                        pair["distance"],
-                        abs(pair["dx"]),
-                        abs(pair["dy"]),
-                        left["ordinal"],
-                        right["ordinal"],
-                    ),
-                    oracle_index,
-                    native_index,
-                    pair,
-                )
-            )
-    candidates.sort(key=lambda item: item[0])
-    matched_oracle = set()
-    matched_native = set()
-    matches = {}
-    for _, oracle_index, native_index, pair in candidates:
-        if oracle_index in matched_oracle or native_index in matched_native:
-            continue
-        matched_oracle.add(oracle_index)
-        matched_native.add(native_index)
-        pair = dict(pair)
-        pair.pop("cost", None)
-        matches[oracle_index] = (pair, native[native_index], native_index)
-    unmatched = [index for index in range(len(oracle)) if index not in matches]
-    return matches, unmatched
-
-
-def occurrence_key(item):
-    return (item["page"], round(item["x"], 2), round(item["y"], 2))
-
-
-def region_contains(region, page, x, y, tolerance=0.75):
-    return (
-        region["page"] == page
-        and region["x0"] - tolerance <= x <= region["x1"] + tolerance
+        region["x0"] - tolerance <= x <= region["x1"] + tolerance
         and region["y0"] - tolerance <= y <= region["y1"] + tolerance
     )
 
 
-def sheet_region_at(regions, page, x, y):
-    hits = [region for region in regions if region_contains(region, page, x, y)]
-    if not hits:
-        return None
-    return min(
-        hits,
-        key=lambda region: (region["x1"] - region["x0"]) * (region["y1"] - region["y0"]),
-    )
+def chars_in_region(chars, region, tolerance=0.0):
+    return [char for char in chars if glyph_intersects_region(char, region, tolerance)]
 
 
-def annotate_sheet_token(item, segments, regions):
-    if not regions:
-        return item
-    region = sheet_region_at(regions, item["page"], item["x"], item["y"])
-    if region is None:
-        return item
-    if region["field_kind"] == "comb":
-        chars = []
-        for segment in segments:
-            if segment["page"] != item["page"]:
+def median_number(values):
+    values = sorted(values)
+    if not values:
+        return 0.0
+    middle = len(values) // 2
+    if len(values) % 2:
+        return values[middle]
+    return (values[middle - 1] + values[middle]) / 2.0
+
+
+def infer_text_lines(chars):
+    chars = sorted(chars, key=lambda char: (char["y"], char["x"]))
+    clusters = []
+    for char in chars:
+        if not clusters or abs(char["y"] - clusters[-1]["ymean"]) > BASELINE_CLUSTER_PT:
+            clusters.append({"chars": [char], "ys": [char["y"]], "ymean": char["y"]})
+        else:
+            clusters[-1]["chars"].append(char)
+            clusters[-1]["ys"].append(char["y"])
+            clusters[-1]["ymean"] = sum(clusters[-1]["ys"]) / len(clusters[-1]["ys"])
+    return [sorted(cluster["chars"], key=lambda char: char["x"]) for cluster in clusters]
+
+
+def cell_content(chars, region):
+    """Build the full visible string in one committed cell.
+
+    PDF extraction does not emit space glyphs. In text cells a sufficiently
+    wide horizontal ink gap is represented as a space; fixed comb slot pitch is
+    not a word space.
+    """
+    if not chars:
+        return {"text": "", "glyphs": []}
+    if region.get("field_kind") == "comb":
+        lines = [sorted(chars, key=lambda char: char["x"])]
+    else:
+        lines = infer_text_lines(chars)
+    pieces = []
+    glyphs = []
+    for line_index, line in enumerate(lines):
+        if line_index:
+            pieces.append("\n")
+        heights = [(char["bbox"][3] - char["bbox"][1]) for char in line]
+        space_threshold = max(0.8, median_number(heights) * 0.12)
+        previous = None
+        for char in line:
+            if (
+                previous is not None
+                and region.get("field_kind") != "comb"
+                and char["bbox"][0] - previous["bbox"][2] > space_threshold
+            ):
+                pieces.append(" ")
+            pieces.append(char["c"])
+            glyphs.append(
+                {
+                    "c": char["c"],
+                    "x": char["x"],
+                    "y": char["y"],
+                    "line": line_index,
+                    "bbox": char["bbox"],
+                }
+            )
+            previous = char
+    return {"text": "".join(pieces), "glyphs": glyphs}
+
+
+def positional_metrics(oracle_content, native_content):
+    glyphs_left = oracle_content["glyphs"]
+    glyphs_right = native_content["glyphs"]
+    worst = {"dx": 0.0, "dy": 0.0, "distance": 0.0}
+    if len(glyphs_left) != len(glyphs_right):
+        return worst
+    for left, right in zip(glyphs_left, glyphs_right):
+        dx = right["x"] - left["x"]
+        dy = right["y"] - left["y"]
+        distance = math.hypot(dx, dy)
+        if distance > worst["distance"]:
+            worst = {
+                "dx": dx,
+                "dy": dy,
+                "distance": distance,
+                "oracle_x": left["x"],
+                "oracle_y": left["y"],
+                "native_x": right["x"],
+                "native_y": right["y"],
+            }
+    return worst
+
+
+def zero_decimal_equivalent(oracle_text, native_text):
+    def check(short, long):
+        return (
+            long.endswith(".00")
+            and not long.endswith(".00.00")
+            and short == long[:-3]
+            and "." not in short
+            and "●" not in short
+        )
+
+    return check(oracle_text, native_text) or check(native_text, oracle_text)
+
+
+def declared_decimal_details(content, region):
+    """Canonicalize a money cell's declared decimal mark, positionally.
+
+    A valid preprinted bullet becomes ``.`` in the canonical string but is not
+    a positional ink glyph. Any bullet outside the committed decimal slot, or
+    more than one bullet in it, makes the cell ineligible for equivalence.
+    Positions are indexed without the decimal separator so a printed dot and a
+    preprinted bullet align the integer and cent digits they separate.
+    """
+    decimal_range = region.get("decimal_range")
+    canonical = []
+    entries = []
+    decimal_index = None
+    valid = True
+    for glyph in content["glyphs"]:
+        char = glyph["c"]
+        canonical_index = len(canonical)
+        if char == "●":
+            in_slot = decimal_range is not None and (
+                decimal_range["x0"] - 0.75 <= glyph["x"] <= decimal_range["x1"] + 0.75
+                and decimal_range["y0"] - 2.5 <= glyph["y"] <= decimal_range["y1"] + 2.5
+            )
+            if not in_slot or decimal_index is not None:
+                valid = False
+            else:
+                decimal_index = canonical_index
+                canonical.append(".")
                 continue
-            for char in segment["chars"]:
-                if (
-                    abs(char["y"] - item["y"]) <= BASELINE_CLUSTER_PT
-                    and region["x0"] - 0.75 <= char["x"] <= region["x1"] + 0.75
-                    and region["y0"] - 0.75 <= char["y"] <= region["y1"] + 0.75
-                ):
-                    chars.append(char)
-        chars.sort(key=lambda char: (char["x"], char["bbox"][0]))
-        if chars:
-            item["whole_token"] = "".join(char["c"] for char in chars)
-    item["sheet_cell"] = region["id"]
-    item["money_cell"] = region["money"]
-    return item
+        canonical.append(char)
+        entries.append((canonical_index, glyph))
+    text = "".join(canonical)
+    if decimal_index is None and len(text) >= 4 and text[-3] == ".":
+        decimal_index = len(text) - 3
+    logical_positions = {}
+    logical_index = 0
+    for canonical_index, glyph in entries:
+        if canonical_index == decimal_index:
+            continue
+        logical_positions[logical_index] = glyph
+        logical_index += 1
+    return {
+        "text": text,
+        "valid": valid,
+        "glyphs": [glyph for _, glyph in entries],
+        "logical_positions": logical_positions,
+        "decimal_index": decimal_index,
+    }
 
 
-def annotate_sheet_tokens(items, segments, sheet_scope):
-    regions = sheet_scope.get("regions", [])
-    if not regions:
-        return items
-    annotated = []
-    for item in items:
-        copied = annotate_sheet_token(dict(item), segments, regions)
-        if item.get("line_occurrences"):
-            copied["line_occurrences"] = [
-                annotate_sheet_token(dict(line), segments, regions)
-                for line in item["line_occurrences"]
-            ]
-        annotated.append(copied)
-    return annotated
+def equivalent_positions(oracle_details, native_details):
+    shared = set(oracle_details["logical_positions"]) & set(
+        native_details["logical_positions"]
+    )
+    if not shared:
+        return False
+    for index in shared:
+        oracle_glyph = oracle_details["logical_positions"][index]
+        native_glyph = native_details["logical_positions"][index]
+        if oracle_glyph["c"] != native_glyph["c"]:
+            return False
+        distance = math.hypot(
+            native_glyph["x"] - oracle_glyph["x"],
+            native_glyph["y"] - oracle_glyph["y"],
+        )
+        if distance > PASS_DISTANCE_PT:
+            return False
+    return True
 
+
+def money_cell_equivalent(oracle_content, native_content, region):
+    if not region.get("money"):
+        return False
+    oracle_details = declared_decimal_details(oracle_content, region)
+    native_details = declared_decimal_details(native_content, region)
+    if not oracle_details["valid"] or not native_details["valid"]:
+        return False
+    oracle_text = oracle_details["text"]
+    native_text = native_details["text"]
+    if oracle_text != native_text and not zero_decimal_equivalent(oracle_text, native_text):
+        return False
+    return equivalent_positions(oracle_details, native_details)
+
+
+def compare_cell_content(oracle_content, native_content, region):
+    result = {
+        "cell": region["id"],
+        "writer_key": region.get("writer_key", ""),
+        "page": region["page"] + 1,
+        "oracle_text": oracle_content["text"],
+        "native_text": native_content["text"],
+        "money": bool(region.get("money")),
+    }
+    if oracle_content["text"] == native_content["text"]:
+        metrics = positional_metrics(oracle_content, native_content)
+        result.update(metrics)
+        result["status"] = (
+            "misplaced" if metrics.get("distance", 0.0) > PASS_DISTANCE_PT else "pass"
+        )
+    elif money_cell_equivalent(oracle_content, native_content, region):
+        result.update({"dx": 0.0, "dy": 0.0, "distance": 0.0})
+        result["status"] = "pass"
+    else:
+        result.update({"dx": None, "dy": None, "distance": None})
+        result["status"] = "missing"
+    return result
+
+
+def compare_committed_cells(oracle_pages, native_pages, regions):
+    results = {}
+    for region in regions:
+        oracle_chars = chars_in_region(oracle_pages.get(region["page"], []), region)
+        native_chars = chars_in_region(native_pages.get(region["page"], []), region)
+        results[region["id"]] = compare_cell_content(
+            cell_content(oracle_chars, region),
+            cell_content(native_chars, region),
+            region,
+        )
+    return results
+
+
+def glyph_is_inside_any_region(char, page_regions):
+    return any(glyph_intersects_region(char, region) for region in page_regions)
+
+
+def glyph_brief(char):
+    return {"char": char["c"], "x": round(char["x"], 2), "y": round(char["y"], 2)}
+
+
+def compare_outside_cell_ink(oracle_pages, native_pages, regions):
+    pages = sorted(set(oracle_pages) | set(native_pages))
+    regions_by_page = {}
+    for region in regions:
+        regions_by_page.setdefault(region["page"], []).append(region)
+    unmatched_oracle = []
+    unmatched_native = []
+    match_lookup = {}
+    matched = 0
+    for page in pages:
+        page_regions = regions_by_page.get(page, [])
+        oracle_chars = [
+            char
+            for char in oracle_pages.get(page, [])
+            if not glyph_is_inside_any_region(char, page_regions)
+        ]
+        native_chars = [
+            char
+            for char in native_pages.get(page, [])
+            if not glyph_is_inside_any_region(char, page_regions)
+        ]
+        native_by_char = {}
+        for index, char in enumerate(native_chars):
+            native_by_char.setdefault(char["c"], []).append((index, char))
+        used = set()
+        for oracle_char in oracle_chars:
+            best = None
+            for native_index, native_char in native_by_char.get(oracle_char["c"], []):
+                if native_index in used:
+                    continue
+                dx = native_char["x"] - oracle_char["x"]
+                dy = native_char["y"] - oracle_char["y"]
+                distance = math.hypot(dx, dy)
+                if distance > PASS_DISTANCE_PT:
+                    continue
+                key = (distance, abs(dx), abs(dy), native_index)
+                if best is None or key < best[0]:
+                    best = (key, native_index)
+            if best is None:
+                unmatched_oracle.append({"page": page + 1, **glyph_brief(oracle_char)})
+            else:
+                used.add(best[1])
+                native_char = native_chars[best[1]]
+                dx = native_char["x"] - oracle_char["x"]
+                dy = native_char["y"] - oracle_char["y"]
+                key = (
+                    page,
+                    round(oracle_char["x"], 3),
+                    round(oracle_char["y"], 3),
+                    oracle_char["c"],
+                )
+                match_lookup.setdefault(key, []).append(
+                    {
+                        "dx": dx,
+                        "dy": dy,
+                        "distance": math.hypot(dx, dy),
+                        "native_x": native_char["x"],
+                        "native_y": native_char["y"],
+                    }
+                )
+                matched += 1
+        for native_index, native_char in enumerate(native_chars):
+            if native_index not in used:
+                unmatched_native.append({"page": page + 1, **glyph_brief(native_char)})
+    return {
+        "_match_lookup": match_lookup,
+        "matched": matched,
+        "missing": len(unmatched_oracle),
+        "extra": len(unmatched_native),
+        "missing_examples": unmatched_oracle[:50],
+        "extra_examples": unmatched_native[:50],
+    }
+
+
+def outside_cell_segments(segments, regions):
+    """Return line segments made only from glyphs outside committed cells."""
+    regions_by_page = {}
+    for region in regions:
+        regions_by_page.setdefault(region["page"], []).append(region)
+    filtered = []
+    ordinal = 0
+    for segment in segments:
+        chars = [
+            char
+            for char in segment["chars"]
+            if not glyph_is_inside_any_region(
+                char, regions_by_page.get(segment["page"], [])
+            )
+        ]
+        if not chars:
+            continue
+        copied = dict(segment)
+        copied["chars"] = chars
+        copied["seq"] = "".join(char["c"] for char in chars)
+        copied["x"] = chars[0]["x"]
+        copied["y"] = sum(char["y"] for char in chars) / len(chars)
+        copied["ordinal"] = ordinal
+        ordinal += 1
+        filtered.append(copied)
+    return filtered
+
+
+def flow_occurrence_positional_metrics(oracle_occurrence, match_lookup):
+    """Score oracle flow ink against positionally paired outside-cell native ink.
+
+    This deliberately does not search the native PDF for the value. Native ink
+    outside committed cells has already been paired glyph-for-glyph by character
+    and position; the row only reports whether the oracle occurrence's glyphs
+    are present in that pairing.
+    """
+    total = 0
+    missing = 0
+    max_distance = 0.0
+    worst = None
+    for line in occurrence_lines(oracle_occurrence):
+        for glyph in line.get("chars", []):
+            total += 1
+            key = (
+                line["page"],
+                round(glyph["x"], 3),
+                round(glyph["y"], 3),
+                glyph["c"],
+            )
+            matches = match_lookup.get(key) or []
+            if not matches:
+                missing += 1
+                continue
+            match = min(matches, key=lambda item: item["distance"])
+            if match["distance"] >= max_distance:
+                max_distance = match["distance"]
+                worst = {
+                    "oracle_page": line["page"] + 1,
+                    "native_page": line["page"] + 1,
+                    "oracle_x": glyph["x"],
+                    "oracle_y": glyph["y"],
+                    "native_x": match["native_x"],
+                    "native_y": match["native_y"],
+                    "dx": match["dx"],
+                    "dy": match["dy"],
+                    "distance": match["distance"],
+                }
+    if worst is None:
+        worst = {
+            "oracle_page": oracle_occurrence["page"] + 1,
+            "native_page": oracle_occurrence["page"] + 1,
+            "distance": 0.0,
+        }
+    return total, missing, max_distance, worst
+
+
+def normalized_cell_text(text):
+    return "".join(text.split())
+
+
+def is_subsequence(needle, haystack):
+    if not needle:
+        return False
+    position = 0
+    for char in haystack:
+        if char == needle[position]:
+            position += 1
+            if position == len(needle):
+                return True
+    return False
+
+
+def cell_occurrence_segments(content, region):
+    """Build line segments for value lookup inside one committed cell only."""
+    glyphs = sorted(content.get("glyphs", []), key=lambda char: (char["y"], char["x"]))
+    lines = []
+    if region.get("field_kind") == "comb" and glyphs:
+        lines = [{"y": sum(char["y"] for char in glyphs) / len(glyphs), "chars": glyphs}]
+    else:
+        for glyph in glyphs:
+            if not lines or abs(glyph["y"] - lines[-1]["y"]) > 2.0:
+                lines.append({"y": glyph["y"], "chars": [glyph]})
+            else:
+                line = lines[-1]
+                line["chars"].append(glyph)
+                line["y"] = sum(char["y"] for char in line["chars"]) / len(line["chars"])
+    segments = []
+    for line_index, line in enumerate(lines):
+        chars = sorted(line["chars"], key=lambda char: char["x"])
+        if not chars:
+            continue
+        segments.append(
+            {
+                "page": region["page"],
+                "ordinal": line_index,
+                "line_index": line_index,
+                "chars": chars,
+                "seq": "".join(char["c"] for char in chars),
+                "x": chars[0]["x"],
+                "y": sum(char["y"] for char in chars) / len(chars),
+            }
+        )
+    return segments
+
+
+def value_hits_in_cells(value, oracle_contents, regions):
+    """Return committed oracle cells that can account for a manifest value.
+
+    Cell comparison itself is authoritative. This lookup is only for row
+    reporting; preprinted captions can share a wide cell box, so a subsequence
+    is accepted when the value is not a contiguous substring.
+    """
+    needle = normalized_cell_text(value)
+    if not needle:
+        return []
+    hits = []
+    for region in regions:
+        haystack = normalized_cell_text(
+            oracle_contents.get(region["id"], {"text": ""})["text"]
+        )
+        contiguous = needle in haystack
+        if not (contiguous or is_subsequence(needle, haystack)):
+            continue
+        content = oracle_contents.get(region["id"], {"text": "", "glyphs": []})
+        segments = cell_occurrence_segments(content, region)
+        # Cell comparison is authoritative; this lookup only attributes a
+        # manifest value to the cell(s) already known to contain its ink.
+        # Alphabetic schedule captions can carry a printed ordinal prefix.
+        # A standalone zero can also be the integer part of a printed zero
+        # money cell; that narrow form is not a substring search inside a
+        # larger number.
+        zero_money_form = bool(region.get("money")) and needle == "0" and haystack in {"0", "000", "0.00", "0●00"}
+        alpha_caption = any(char.isalpha() for char in value) and needle in haystack
+        if not find_occurrences(segments, value) and not (zero_money_form or alpha_caption):
+            continue
+        coverage = len(needle) / max(1, len(haystack))
+        hits.append(
+            (
+                0 if haystack == needle else 1 if contiguous else 2,
+                -coverage,
+                region["page"],
+                region["y0"],
+                region["x0"],
+                region,
+            )
+        )
+    hits.sort(key=lambda item: item[:5])
+    return [item[5] for item in hits]
 
 def compare_sample(job):
     if len(job) == 7:
@@ -959,148 +1372,124 @@ def compare_sample(job):
     else:
         stem, slug, values, oracle_pdf, native_pdf, base_pages = job
         sheet_scope = {}
+    regions = sheet_scope.get("regions", [])
     oracle_segments = extract_segments(oracle_pdf)
     native_segments = extract_segments(native_pdf) if os.path.exists(native_pdf) else []
-    entries = []
-    for index, value in enumerate(values):
-        entries.append(
-            {
-                "index": index,
-                "value": value,
-                "oracle": annotate_sheet_tokens(
-                    find_occurrences(oracle_segments, value), oracle_segments, sheet_scope
-                ),
-                "native": annotate_sheet_tokens(
-                    find_occurrences(native_segments, value), native_segments, sheet_scope
-                ),
-            }
-        )
+    oracle_pages = flattened_page_chars(oracle_segments)
+    native_pages = flattened_page_chars(native_segments)
 
-    rows_by_index = {}
+    oracle_contents = {}
+    for region in regions:
+        oracle_contents[region["id"]] = cell_content(
+            chars_in_region(oracle_pages.get(region["page"], []), region), region
+        )
+    cell_results = compare_committed_cells(oracle_pages, native_pages, regions)
+    outside = compare_outside_cell_ink(oracle_pages, native_pages, regions)
+    outside_match_lookup = outside.pop("_match_lookup")
+    outside_oracle_segments = outside_cell_segments(oracle_segments, regions)
+
+    rows = []
     counts = {"pass": 0, "misplaced": 0, "missing": 0, "oracle_unmatched": 0}
-    consumed_native = {}
-    entries.sort(
-        key=lambda entry: (-len(norm(entry["value"])), len(entry["native"]), entry["index"])
-    )
-    for entry in entries:
-        value = entry["value"]
-        oracle_occurrences = entry["oracle"]
-        native_occurrences = entry["native"]
-        available_native = [
-            item for item in native_occurrences if occurrence_key(item) not in consumed_native
-        ]
+    duplicate_seen = {}
+    for value in values:
+        hits = value_hits_in_cells(value, oracle_contents, regions)
+        duplicate_seen[value] = duplicate_seen.get(value, 0) + 1
         row = {
             "stem": stem,
             "slug": slug,
             "value": value,
-            "oracle_occurrences": len(oracle_occurrences),
-            "native_occurrences": len(native_occurrences),
+            "oracle_occurrences": len(hits),
+            "native_occurrences": len(hits),
             "zone": "base",
         }
-        if not oracle_occurrences:
-            row["status"] = "oracle_unmatched"
-            counts["oracle_unmatched"] += 1
-        else:
-            value_norm = norm(value)
-            consumed_before = dict(consumed_native)
-            matches, unmatched = greedy_position_matches(
-                oracle_occurrences, available_native
-            )
-            matched_records = []
-            for oracle_index in sorted(matches):
-                pair, native_match, _ = matches[oracle_index]
-                oracle_match = oracle_occurrences[oracle_index]
-                consumed_native[occurrence_key(native_match)] = (
-                    value_norm,
-                    value,
-                    oracle_match,
-                )
-                matched_records.append((oracle_index, pair, native_match))
-
-            # Nested values can legitimately share one physical printed occurrence:
-            # for example SPECIAL inside SPECIAL DEDUCTION. Sharing is allowed only
-            # when the nested value consumed that occurrence for the same oracle
-            # position; exact duplicate values never share it.
-            for oracle_index in list(unmatched):
-                oracle_match = oracle_occurrences[oracle_index]
-                shared = None
-                for native_match in native_occurrences:
-                    consumer = consumed_before.get(occurrence_key(native_match))
-                    if not consumer:
-                        continue
-                    consumer_norm, consumer_value, consumer_oracle = consumer
-                    value_printed = alnum_text(value_norm) or value_norm
-                    consumer_printed = alnum_text(consumer_norm) or consumer_norm
-                    nested = (
-                        value_printed in consumer_printed
-                        or consumer_printed in value_printed
-                    )
-                    same_printed_form = consumer_printed == value_printed and consumer_value != value
-                    if not (
-                        nested
-                        and (consumer_printed != value_printed or same_printed_form)
-                        and occurrence_contains(consumer_oracle, oracle_match)
-                    ):
-                        continue
-                    pair_with_cost = pair_metrics(oracle_match, native_match)
-                    key = (
-                        pair_with_cost["cost"],
-                        pair_with_cost["distance"],
-                        abs(pair_with_cost["dx"]),
-                        abs(pair_with_cost["dy"]),
-                    )
-                    pair = dict(pair_with_cost)
-                    pair.pop("cost", None)
-                    if shared is None or key < shared[0]:
-                        shared = (key, pair, native_match)
-                if shared is not None:
-                    _, pair, native_match = shared
-                    matched_records.append((oracle_index, pair, native_match))
-                    unmatched.remove(oracle_index)
-
-            matched_records.sort(key=lambda item: item[0])
-            row["matched_occurrences"] = len(matched_records)
-            row["missing_occurrences"] = len(unmatched)
-            row["occurrence_details"] = [
-                {
-                    "oracle_occurrence": oracle_index + 1,
-                    **pair,
-                }
-                for oracle_index, pair, _ in matched_records
-            ]
-            bad_pairs = [
-                pair
-                for _, pair, _ in matched_records
-                if pair["oracle_page"] != pair["native_page"] or pair["distance"] > PASS_DISTANCE_PT
-            ]
-            if unmatched:
-                row["status"] = "missing"
-                counts["missing"] += 1
-                row["oracle_page"] = oracle_occurrences[unmatched[0]]["page"] + 1
-            elif bad_pairs:
-                worst = max(
-                    bad_pairs,
-                    key=lambda pair: (pair["distance"], abs(pair["dx"]), abs(pair["dy"])),
-                )
-                row.update(worst)
-                row["status"] = "misplaced"
-                counts["misplaced"] += 1
+        if not hits:
+            oracle_flow = find_occurrences(outside_oracle_segments, value)
+            row["oracle_occurrences"] = len(oracle_flow)
+            if not oracle_flow:
+                row["status"] = "oracle_unmatched"
+                row["native_occurrences"] = 0
+                counts[row["status"]] += 1
+                row["matched_occurrences"] = 0
+                row["missing_occurrences"] = 1
             else:
-                representative = max(
-                    (pair for _, pair, _ in matched_records),
-                    key=lambda pair: (pair["distance"], abs(pair["dx"]), abs(pair["dy"])),
-                    default=None,
+                occurrence_metrics = [
+                    flow_occurrence_positional_metrics(item, outside_match_lookup)
+                    for item in oracle_flow
+                ]
+                missing_occurrences = sum(1 for _, missing, _, _ in occurrence_metrics if missing)
+                row["native_occurrences"] = len(oracle_flow) - missing_occurrences
+                row["matched_occurrences"] = row["native_occurrences"]
+                row["missing_occurrences"] = missing_occurrences
+                if missing_occurrences:
+                    row["status"] = "missing"
+                    row["oracle_page"] = oracle_flow[0]["page"] + 1
+                else:
+                    worst = max(
+                        (metrics[3] for metrics in occurrence_metrics),
+                        key=lambda item: item.get("distance", 0.0),
+                    )
+                    row.update(worst)
+                    row["status"] = (
+                        "misplaced" if worst.get("distance", 0.0) > PASS_DISTANCE_PT else "pass"
+                    )
+                row["zone"] = "strip" if row.get("oracle_page", 1) - 1 >= base_pages else "base"
+                counts[row["status"]] += 1
+        elif duplicate_seen[value] > len(hits):
+            row["status"] = "missing"
+            counts[row["status"]] += 1
+            row["matched_occurrences"] = 0
+            row["missing_occurrences"] = 1
+        else:
+            ordinal = duplicate_seen[value]
+            selected_hits = hits if ordinal == 1 else [hits[ordinal - 1]]
+            selected = [(hit, cell_results[hit["id"]]) for hit in selected_hits]
+            missing_hits = [(hit, cell) for hit, cell in selected if cell["status"] == "missing"]
+            misplaced_hits = [(hit, cell) for hit, cell in selected if cell["status"] == "misplaced"]
+            if missing_hits:
+                hit, cell = missing_hits[0]
+                row["status"] = "missing"
+            elif misplaced_hits:
+                hit, cell = max(
+                    misplaced_hits,
+                    key=lambda item: item[1].get("distance") or 0.0,
                 )
-                if representative is not None:
-                    row.update(representative)
+                row["status"] = "misplaced"
+            else:
+                hit, cell = max(
+                    selected,
+                    key=lambda item: item[1].get("distance") or 0.0,
+                )
                 row["status"] = "pass"
-                counts["pass"] += 1
-            if "oracle_page" in row:
-                row["zone"] = "strip" if row["oracle_page"] - 1 >= base_pages else "base"
-        rows_by_index[entry["index"]] = row
-    rows = [rows_by_index[index] for index in range(len(values))]
-    return {"stem": stem, "slug": slug, "rows": rows, "counts": counts}
+            row["native_occurrences"] = sum(
+                1 for item in hits if cell_results[item["id"]]["native_text"]
+            )
+            row["sheet_cell"] = ",".join(item["id"] for item in selected_hits)
+            row["writer_key"] = hit.get("writer_key", "")
+            row["oracle_page"] = hit["page"] + 1
+            row["native_page"] = hit["page"] + 1
+            row["zone"] = "strip" if hit["page"] >= base_pages else "base"
+            row["oracle_cell_text"] = cell["oracle_text"]
+            row["native_cell_text"] = cell["native_text"]
+            row["matched_occurrences"] = len(selected) - len(missing_hits)
+            row["missing_occurrences"] = len(missing_hits)
+            for key in ("oracle_x", "oracle_y", "native_x", "native_y", "dx", "dy", "distance"):
+                if key in cell:
+                    row[key] = cell[key]
+            counts[row["status"]] += 1
+        rows.append(row)
 
+    cell_totals = {"pass": 0, "misplaced": 0, "missing": 0}
+    for result in cell_results.values():
+        cell_totals[result["status"]] += 1
+    return {
+        "stem": stem,
+        "slug": slug,
+        "rows": rows,
+        "counts": counts,
+        "cell_results": list(cell_results.values()),
+        "cell_totals": cell_totals,
+        "outside_cells": outside,
+    }
 
 def median(values):
     values = sorted(values)
@@ -1120,6 +1509,7 @@ def main():
     parser.add_argument("--csv", required=True)
     parser.add_argument("--json", required=True)
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+    parser.add_argument("--cell-scope-dir")
     args = parser.parse_args()
 
     manifest_path = os.path.join(args.oracle_dir, "manifest.json")
@@ -1144,7 +1534,7 @@ def main():
                 os.path.join(args.oracle_dir, artifact["pdf_file"]),
                 os.path.join(args.native_dir, f"{stem}.pdf"),
                 base_pages.get(artifact["slug"], 10**6),
-                artifact_sheet_scope(artifact["slug"]),
+                artifact_filled_sheet_scope(args.cell_scope_dir, stem, artifact["slug"]),
             )
         )
 
@@ -1157,9 +1547,15 @@ def main():
 
     rows = [row for report in reports for row in report["rows"]]
     totals = {"pass": 0, "misplaced": 0, "missing": 0, "oracle_unmatched": 0}
+    cell_totals = {"pass": 0, "misplaced": 0, "missing": 0}
+    outside_totals = {"matched": 0, "missing": 0, "extra": 0}
     for report in reports:
         for key in totals:
             totals[key] += report["counts"][key]
+        for key in cell_totals:
+            cell_totals[key] += report["cell_totals"][key]
+        for key in outside_totals:
+            outside_totals[key] += report["outside_cells"][key]
 
     zone_stats = {}
     for zone in ("base", "strip"):
@@ -1211,6 +1607,8 @@ def main():
         "samples": len(reports),
         "values": len(rows),
         "totals": totals,
+        "cell_totals": cell_totals,
+        "outside_cells": outside_totals,
         "zones": zone_stats,
         "pass_distance_pt": PASS_DISTANCE_PT,
         "excluded_text_values": excluded,
@@ -1252,7 +1650,17 @@ def main():
     # search; a value present at the wrong page or position is a visible print
     # fidelity failure. Both are fatal. The JSON report carries the exact form,
     # page and delta for every misplaced value.
-    return 1 if summary["totals"]["missing"] or summary["totals"]["misplaced"] else 0
+    return (
+        1
+        if summary["totals"]["missing"]
+        or summary["totals"]["misplaced"]
+        or summary["totals"]["oracle_unmatched"]
+        or summary["cell_totals"]["missing"]
+        or summary["cell_totals"]["misplaced"]
+        or summary["outside_cells"]["missing"]
+        or summary["outside_cells"]["extra"]
+        else 0
+    )
 
 
 if __name__ == "__main__":

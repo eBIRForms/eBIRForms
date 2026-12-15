@@ -495,6 +495,12 @@ def main():
     if harness_build.returncode:
         cargo_build_failed(out, "fidelity gate harness", cargo_statuses)
 
+    generator = ROOT / "target" / "release" / "fidelity_gate_harness"
+    native = out / "native"
+    blank_inputs = ROOT / "scripts" / "fidelity_gate" / "blank-print-input"
+    run([generator, "blank", blank_inputs, native / "blank"])
+    run([generator, "filled", filled_oracle, native / "filled"])
+
     # The text extractor is pinned too: use an isolated environment
     # instead of whatever PyMuPDF happens to be installed on the host.
     venv = out / "venv"
@@ -527,6 +533,8 @@ def main():
                 out / f"{kind}-oracle-self-values.json",
                 "--workers",
                 args.workers,
+                "--cell-scope-dir",
+                native / kind,
             ]
         )
     blank_zero_self_json = out / "blank-zero-oracle-self.json"
@@ -550,13 +558,7 @@ def main():
         ]
     )
 
-    generator = ROOT / "target" / "release" / "fidelity_gate_harness"
     batch = ROOT / "target" / "release" / "fidelity_pixel_batch"
-    native = out / "native"
-    blank_inputs = ROOT / "scripts" / "fidelity_gate" / "blank-print-input"
-    run([generator, "blank", blank_inputs, native / "blank"])
-    run([generator, "filled", filled_oracle, native / "filled"])
-
     pixel_json = out / "pixel-report.json"
     pixel_run = run(
         [
@@ -590,6 +592,8 @@ def main():
                 values_json,
                 "--workers",
                 args.workers,
+                "--cell-scope-dir",
+                native / kind,
             ],
             check=False,
         )

@@ -104,5 +104,6 @@ jobs:
             buwiz-forms/target/print-fidelity-gate/blank-zero-glyphs.json
             buwiz-forms/target/print-fidelity-gate/blank-zero-oracle-self.json
             buwiz-forms/target/print-fidelity-gate/blank-captions.json
+            buwiz-forms/target/print-fidelity-gate/native/**/*.cells.json
           if-no-files-found: warn
           retention-days: 14

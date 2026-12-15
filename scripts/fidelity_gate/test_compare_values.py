@@ -42,6 +42,21 @@ def write_spaced_text_pdf(path, text, pitch=8):
     document.save(path)
     document.close()
 
+FULL_PAGE_SCOPE = {
+    "regions": [
+        {
+            "page": 0,
+            "id": "cell",
+            "writer_key": "test:cell",
+            "field_kind": "text",
+            "money": False,
+            "x0": 0.0,
+            "y0": 0.0,
+            "x1": 595.0,
+            "y1": 842.0,
+        }
+    ]
+}
 
 class CompareValuesTest(unittest.TestCase):
     def test_omitted_short_value_inside_a_longer_one_is_missing(self):
@@ -52,8 +67,14 @@ class CompareValuesTest(unittest.TestCase):
             write_text_pdf(oracle, "123456 123")
             write_text_pdf(native, "123456")
 
+            split_scope = {
+                "regions": [
+                    {**FULL_PAGE_SCOPE["regions"][0], "id": "long", "x1": 82.0},
+                    {**FULL_PAGE_SCOPE["regions"][0], "id": "short", "x0": 82.1},
+                ]
+            }
             report = compare_values.compare_sample(
-                ("planted", "planted", ["123456", "123"], oracle, native, 1)
+                ("planted", "planted", ["123456", "123"], oracle, native, 1, split_scope)
             )
 
         rows = {row["value"]: row for row in report["rows"]}
@@ -85,7 +106,7 @@ class CompareValuesTest(unittest.TestCase):
             write_text_pdf(native, text)
 
             report = compare_values.compare_sample(
-                ("planted", "planted", ["DUMMY"], oracle, native, 1)
+                ("planted", "planted", ["DUMMY"], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
         self.assertEqual(report["rows"][0]["status"], "pass")
@@ -104,7 +125,7 @@ class CompareValuesTest(unittest.TestCase):
                 document.close()
 
             report = compare_values.compare_sample(
-                ("planted", "planted", ["SPECIAL DEDUCTION", "SPECIAL"], oracle, native, 1)
+                ("planted", "planted", ["SPECIAL DEDUCTION", "SPECIAL"], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
         self.assertEqual([row["status"] for row in report["rows"]], ["pass", "pass"])
@@ -122,7 +143,7 @@ class CompareValuesTest(unittest.TestCase):
                 document.close()
 
             report = compare_values.compare_sample(
-                ("planted", "planted", ["SPECIAL DEDUCTION", "DEDUCTION"], oracle, native, 1)
+                ("planted", "planted", ["SPECIAL DEDUCTION", "DEDUCTION"], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
         self.assertEqual([row["status"] for row in report["rows"]], ["pass", "pass"])
@@ -140,7 +161,7 @@ class CompareValuesTest(unittest.TestCase):
                 document.close()
 
             report = compare_values.compare_sample(
-                ("planted", "planted", ["123-456-788-00000", "123456788"], oracle, native, 1)
+                ("planted", "planted", ["123-456-788-00000", "123456788"], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
         self.assertEqual([row["status"] for row in report["rows"]], ["pass", "pass"])
@@ -154,7 +175,7 @@ class CompareValuesTest(unittest.TestCase):
             write_text_pdf(native, printed)
 
             report = compare_values.compare_sample(
-                ("planted", "planted", [value], oracle, native, 1)
+                ("planted", "planted", [value], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
         self.assertEqual(report["rows"][0]["status"], "missing")
@@ -211,7 +232,7 @@ class CompareValuesTest(unittest.TestCase):
             write_spaced_text_pdf(native, "X100")
 
             report = compare_values.compare_sample(
-                ("planted", "planted", ["100"], oracle, native, 1)
+                ("planted", "planted", ["100"], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
         self.assertEqual(report["rows"][0]["status"], "missing")
@@ -242,7 +263,7 @@ class CompareValuesTest(unittest.TestCase):
                 write_spaced_text_pdf(native, printed)
 
                 report = compare_values.compare_sample(
-                    ("planted", "planted", [value], oracle, native, 1)
+                    ("planted", "planted", [value], oracle, native, 1, FULL_PAGE_SCOPE)
                 )
 
                 self.assertEqual(report["rows"][0]["status"], "missing")
@@ -257,7 +278,7 @@ class CompareValuesTest(unittest.TestCase):
             write_spaced_text_pdf(native, "1,100")
 
             report = compare_values.compare_sample(
-                ("planted", "planted", ["100"], oracle, native, 1)
+                ("planted", "planted", ["100"], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
         self.assertEqual(report["rows"][0]["status"], "missing")
@@ -280,7 +301,7 @@ class CompareValuesTest(unittest.TestCase):
             write_lines(native, "%")
 
             report = compare_values.compare_sample(
-                ("planted", "planted", ["ABC\nDEF"], oracle, native, 1)
+                ("planted", "planted", ["ABC\nDEF"], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
         self.assertEqual(report["rows"][0]["status"], "missing")
@@ -322,7 +343,7 @@ class CompareValuesTest(unittest.TestCase):
             self.assertEqual(report["rows"][0]["status"], "pass")
 
             unscoped = compare_values.compare_sample(
-                ("planted", "planted", ["10000"], oracle, native, 1)
+                ("planted", "planted", ["10000"], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
             self.assertEqual(unscoped["rows"][0]["status"], "missing")
@@ -353,14 +374,14 @@ class CompareValuesTest(unittest.TestCase):
         segment = compare_values.alnum_view(self.spaced_segment("20252"))
         self.assertTrue(compare_values.printed_form_token(segment, 2, 2, "25"))
 
-    def test_zero_matches_a_money_comb_with_an_unextracted_decimal(self):
+    def test_zero_does_not_use_an_unextracted_decimal_shape_inference(self):
         chars = [
             {"c": "0", "bbox": (0.0, 0.0, 4.6, 10.0), "source_index": 0},
             {"c": "0", "bbox": (9.5, 0.0, 14.1, 10.0), "source_index": 2},
             {"c": "0", "bbox": (14.1, 0.0, 18.7, 10.0), "source_index": 3},
         ]
         segment = compare_values.alnum_view({"seq": "000", "chars": chars})
-        self.assertTrue(compare_values.printed_form_token(segment, 0, 1, "0"))
+        self.assertFalse(compare_values.printed_form_token(segment, 0, 1, "0"))
 
     def test_short_amount_is_not_a_comb_component(self):
         segment = compare_values.alnum_view(self.spaced_segment("123456"))
@@ -392,7 +413,7 @@ class CompareValuesTest(unittest.TestCase):
             write_text_pdf(native, "123")
 
             report = compare_values.compare_sample(
-                ("planted", "planted", ["123", "123"], oracle, native, 1)
+                ("planted", "planted", ["123", "123"], oracle, native, 1, FULL_PAGE_SCOPE)
             )
 
         self.assertEqual(
@@ -413,8 +434,14 @@ class CompareValuesTest(unittest.TestCase):
                 document.save(path)
                 document.close()
 
+            two_page_scope = {
+                "regions": [
+                    FULL_PAGE_SCOPE["regions"][0],
+                    {**FULL_PAGE_SCOPE["regions"][0], "id": "page-two", "page": 1},
+                ]
+            }
             report = compare_values.compare_sample(
-                ("planted", "planted", ["123"], oracle, native, 2)
+                ("planted", "planted", ["123"], oracle, native, 2, two_page_scope)
             )
 
         row = report["rows"][0]
@@ -448,6 +475,7 @@ class CompareValuesTest(unittest.TestCase):
                     oracle,
                     native,
                     1,
+                    FULL_PAGE_SCOPE,
                 )
             )
 
@@ -464,10 +492,14 @@ class CompareValuesTest(unittest.TestCase):
             native_dir = root / "native"
             oracle_dir.mkdir()
             native_dir.mkdir()
-            write_text_pdf(oracle_dir / "planted.pdf", "123")
             document = fitz.open()
             page = document.new_page(width=595, height=842)
-            page.insert_text((54, 100), "123", fontsize=10)
+            page.insert_text((497, 195), "123", fontsize=10)
+            document.save(oracle_dir / "planted.pdf")
+            document.close()
+            document = fitz.open()
+            page = document.new_page(width=595, height=842)
+            page.insert_text((501, 195), "123", fontsize=10)
             document.save(native_dir / "planted.pdf")
             document.close()
             (oracle_dir / "manifest.json").write_text(
@@ -476,7 +508,7 @@ class CompareValuesTest(unittest.TestCase):
                         "artifacts": [
                             {
                                 "stem": "planted",
-                                "slug": "planted",
+                                "slug": "1600wp-2010",
                                 "pdf_file": "planted.pdf",
                                 "text_values": ["123", "OMITTED"],
                                 "text_values_missing": ["OMITTED"],
@@ -488,7 +520,7 @@ class CompareValuesTest(unittest.TestCase):
             )
             blank_manifest = root / "blank-manifest.json"
             blank_manifest.write_text(
-                json.dumps({"artifacts": [{"slug": "planted", "pages": 1}]}),
+                json.dumps({"artifacts": [{"slug": "1600wp-2010", "pages": 1}]}),
                 encoding="utf-8",
             )
             out_json = root / "out.json"
@@ -519,6 +551,239 @@ class CompareValuesTest(unittest.TestCase):
         self.assertEqual(summary["misplaced_locations"][0]["value"], "123")
         self.assertEqual(summary["excluded_text_values_total"], 1)
         self.assertEqual(summary["excluded_text_values"][0]["values"], ["OMITTED"])
+
+
+    def write_positioned_pdf(self, path, items):
+        document = fitz.open()
+        page = document.new_page(width=595, height=842)
+        fontfile = (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+            if Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf").exists()
+            else "C:/Windows/Fonts/arial.ttf"
+        )
+        for text, x, y, size in items:
+            if text == "●":
+                page.insert_text(
+                    (x, y), text, fontname="bulletfont", fontfile=fontfile, fontsize=size
+                )
+            else:
+                page.insert_text((x, y), text, fontsize=size)
+        document.save(path)
+        document.close()
+
+    def test_direct_cell_hit_is_not_shadowed_by_other_cell_ink(self):
+        def write_pair(path, first):
+            document = fitz.open()
+            page = document.new_page(width=595, height=842)
+            if first:
+                page.insert_text((50, 100), "1,000", fontsize=10)
+            page.insert_text((50, 200), "1000%", fontsize=10)
+            document.save(path)
+            document.close()
+
+        scope = {
+            "regions": [
+                {**FULL_PAGE_SCOPE["regions"][0], "id": "first", "y0": 80.0, "y1": 120.0},
+                {**FULL_PAGE_SCOPE["regions"][0], "id": "second", "y0": 180.0, "y1": 220.0},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_pair(oracle, True)
+            write_pair(native, False)
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["1,000"], oracle, native, 1, scope)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "missing")
+        self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
+
+    def test_space_separated_suffixes_change_the_full_cell_string(self):
+        for value, printed in (
+            ("ABC", "ABC X"),
+            ("SPECIAL", "SPECIAL DEDUCTION"),
+            ("1000", "1000 999"),
+        ):
+            with self.subTest(value=value, printed=printed):
+                self.assert_wrong_printed_form_is_missing(value, printed)
+
+    def test_year_comb_is_not_a_money_cell(self):
+        scope = compare_values.artifact_sheet_scope("1600-pt-2018")
+        region = next(item for item in scope["regions"] if item["id"] == "p1c5")
+        self.assertFalse(region["money"])
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            for path, suffix in ((oracle, []), (native, [(".", 184.0), ("0", 186.5), ("0", 189.0)])):
+                items = [("2", 168.5, 116.0, 10), ("5", 181.2, 116.0, 10)]
+                items.extend((char, x, 116.0, 10) for char, x in suffix)
+                self.write_positioned_pdf(path, items)
+            report = compare_values.compare_sample(
+                ("planted", "1600-pt-2018", ["25"], oracle, native, 1, scope)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "missing")
+        self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
+
+    def write_0619_money_pdf(self, path, items):
+        self.write_positioned_pdf(path, [(char, x, y, size) for char, x, y, size in items])
+
+    def assert_0619_money_cell_is_missing(self, oracle_items, native_items, value):
+        scope = compare_values.artifact_sheet_scope("0619e-2018")
+        region = next(item for item in scope["regions"] if item["id"] == "p1c54")
+        self.assertTrue(region["money"])
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            self.write_0619_money_pdf(oracle, oracle_items)
+            self.write_0619_money_pdf(native, native_items)
+            report = compare_values.compare_sample(
+                ("planted", "0619e-2018", [value], oracle, native, 1, scope)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "missing")
+        self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
+
+    def integer_5000_items(self):
+        return [
+            ("5", 473.1, 320.0, 10),
+            ("0", 486.7, 320.0, 10),
+            ("0", 500.2, 320.0, 10),
+            ("0", 513.7, 320.0, 10),
+        ]
+
+
+    def assert_0619_money_cell_status(self, oracle_items, native_items, value, status):
+        scope = compare_values.artifact_sheet_scope("0619e-2018")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            self.write_0619_money_pdf(oracle, oracle_items)
+            self.write_0619_money_pdf(native, native_items)
+            report = compare_values.compare_sample(
+                ("planted", "0619e-2018", [value], oracle, native, 1, scope)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], status)
+
+    def test_money_trailing_zero_decimal_equivalence_passes_without_realignment(self):
+        native = self.integer_5000_items() + [
+            (".", 532.6, 327.0, 5),
+            ("0", 541.0, 320.0, 10),
+            ("0", 554.3, 320.0, 10),
+        ]
+        self.assert_0619_money_cell_status(
+            self.integer_5000_items(), native, "5000", "pass"
+        )
+
+    def test_money_declared_decimal_mark_and_zero_cents_pass_without_realignment(self):
+        native = self.integer_5000_items() + [
+            ("●", 532.6, 327.0, 5),
+            ("0", 541.0, 320.0, 10),
+            ("0", 554.3, 320.0, 10),
+        ]
+        self.assert_0619_money_cell_status(
+            self.integer_5000_items(), native, "5000", "pass"
+        )
+
+
+    def test_money_declared_decimal_mark_matches_a_printed_decimal_point(self):
+        oracle = self.integer_5000_items() + [
+            (".", 532.6, 327.0, 5),
+            ("0", 541.0, 320.0, 10),
+            ("0", 554.3, 320.0, 10),
+        ]
+        native = self.integer_5000_items() + [
+            ("●", 532.6, 327.0, 5),
+            ("0", 541.0, 320.0, 10),
+            ("0", 554.3, 320.0, 10),
+        ]
+        self.assert_0619_money_cell_status(oracle, native, "5000.00", "pass")
+
+    def test_money_decimal_mark_after_the_first_digit_is_rejected(self):
+        native = self.integer_5000_items() + [("●", 480.0, 327.0, 5)]
+        self.assert_0619_money_cell_is_missing(self.integer_5000_items(), native, "5000")
+
+    def test_money_decimal_mark_after_the_amount_is_rejected(self):
+        native = self.integer_5000_items() + [("●", 560.0, 327.0, 5)]
+        self.assert_0619_money_cell_is_missing(self.integer_5000_items(), native, "5000")
+
+    def test_money_multiple_decimal_marks_are_rejected(self):
+        native = [
+            ("5", 500.2, 320.0, 10),
+            ("0", 513.7, 320.0, 10),
+            ("●", 532.6, 327.0, 5),
+            ("0", 541.0, 320.0, 10),
+            ("0", 554.3, 320.0, 10),
+            ("●", 560.0, 327.0, 5),
+        ]
+        self.assert_0619_money_cell_is_missing(self.integer_5000_items(), native, "5000")
+
+    def test_money_decimal_slot_does_not_realign_the_integer_digits(self):
+        native = [
+            ("5", 500.2, 320.0, 10),
+            ("0", 513.7, 320.0, 10),
+            ("●", 532.6, 327.0, 5),
+            ("0", 541.0, 320.0, 10),
+            ("0", 554.3, 320.0, 10),
+        ]
+        self.assert_0619_money_cell_is_missing(self.integer_5000_items(), native, "5000")
+
+    def test_money_zero_decimal_equivalence_is_not_recursive(self):
+        scope = {
+            "regions": [
+                {**FULL_PAGE_SCOPE["regions"][0], "money": True}
+            ]
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_text_pdf(oracle, "100.00")
+            write_text_pdf(native, "100.00.00")
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["100.00"], oracle, native, 1, scope)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "missing")
+        self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
+
+
+    def test_native_ink_outside_every_committed_cell_is_extra(self):
+        narrow_scope = {
+            "regions": [
+                {
+                    **FULL_PAGE_SCOPE["regions"][0],
+                    "x0": 40.0,
+                    "y0": 80.0,
+                    "x1": 160.0,
+                    "y1": 120.0,
+                }
+            ]
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_text_pdf(oracle, "ABC")
+            document = fitz.open()
+            page = document.new_page(width=595, height=842)
+            page.insert_text((50, 100), "ABC", fontsize=10)
+            page.insert_text((300, 300), "0", fontsize=10)
+            document.save(native)
+            document.close()
+            report = compare_values.compare_sample(
+                ("planted", "planted", ["ABC"], oracle, native, 1, narrow_scope)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "pass")
+        self.assertEqual(report["outside_cells"]["extra"], 1)
+        self.assertEqual(report["outside_cells"]["extra_examples"][0]["char"], "0")
 
     def test_missing_blank_caption_text_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

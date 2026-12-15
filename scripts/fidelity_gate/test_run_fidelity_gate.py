@@ -76,6 +76,21 @@ class OraclePinTest(unittest.TestCase):
         self.assertIn("| blank | form-a p2 | 123 | -2.000 / 3.000 |", report)
         self.assertIn("| blank | form-a | OMITTED |", report)
 
+
+    def test_value_comparison_uses_the_filled_cell_layout_sidecars(self):
+        source = (Path(__file__).with_name("run_fidelity_gate.py")).read_text(encoding="utf-8")
+        harness = (
+            Path(__file__).resolve().parents[2]
+            / "crates"
+            / "bir-pdf-compare"
+            / "src"
+            / "bin"
+            / "fidelity_gate_harness.rs"
+        ).read_text(encoding="utf-8")
+        self.assertIn("write_cell_scope", harness)
+        self.assertIn(".cells.json", harness)
+        self.assertGreaterEqual(source.count('"--cell-scope-dir"'), 2)
+
     def test_cargo_build_failure_report_is_not_a_fixture_mismatch(self):
         with tempfile.TemporaryDirectory() as temporary:
             out = Path(temporary)

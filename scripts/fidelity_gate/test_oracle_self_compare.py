@@ -22,7 +22,7 @@ PINNED_ROW_COUNTS = {
 }
 
 
-def self_jobs(oracle_dir, blank_manifest):
+def self_jobs(oracle_dir, blank_manifest, cell_scope_dir=None):
     with open(os.path.join(oracle_dir, "manifest.json"), encoding="utf-8") as handle:
         manifest = json.load(handle)
     with open(blank_manifest, encoding="utf-8") as handle:
@@ -40,7 +40,9 @@ def self_jobs(oracle_dir, blank_manifest):
                 pdf_path,
                 pdf_path,
                 base_pages.get(artifact["slug"], 10**6),
-                compare_values.artifact_sheet_scope(artifact["slug"]),
+                compare_values.artifact_filled_sheet_scope(
+                    cell_scope_dir, artifact["stem"], artifact["slug"]
+                ),
             )
         )
     return jobs
@@ -52,9 +54,10 @@ def main():
     parser.add_argument("blank_manifest")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     parser.add_argument("--json")
+    parser.add_argument("--cell-scope-dir")
     args = parser.parse_args()
 
-    jobs = self_jobs(args.oracle_dir, args.blank_manifest)
+    jobs = self_jobs(args.oracle_dir, args.blank_manifest, args.cell_scope_dir)
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         reports = list(pool.map(compare_values.compare_sample, jobs))
     totals = collections.Counter()
