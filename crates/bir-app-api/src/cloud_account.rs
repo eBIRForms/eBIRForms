@@ -1884,39 +1884,36 @@ mod tests {
             });
         }
 
-        /// The machine-native open for the rewritten safety-table tests: the production
-        /// begin_open, its open completed through the machine's own commit as session's tests
-        /// drive it.
-        fn open_machine_room_at(
-            owner: &crate::session::Owner,
-            path: &std::path::Path,
-        ) -> std::sync::Arc<std::sync::Mutex<bir_core::db::Database>> {
-            crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
-            let epoch = crate::session::snapshot().epoch;
-            let handle = std::sync::Arc::new(std::sync::Mutex::new(
-                bir_core::db::Database::open(path).unwrap(),
-            ));
-            crate::session::commit(
-                epoch,
-                crate::session::Target::Room {
-                    room_id: bir_core::rooms::room_id_for(&owner.origin, &owner.user_id),
-                    note: crate::session::Note::None,
-                    count_opened: false,
-                },
-                Some((handle.clone(), path.to_path_buf())),
-            );
-            handle
-        }
-
+        /// The machine-native open for the rewritten safety-table tests: the real claim
+        /// thread, joined before the test continues. Driving a second hand-opened room into
+        /// the same epoch while that thread is still running makes the open order depend on
+        /// the host scheduler; the join is the explicit synchronisation point instead.
         fn open_machine_room(
             owner: &crate::session::Owner,
         ) -> (
             std::sync::Arc<std::sync::Mutex<bir_core::db::Database>>,
             PathBuf,
         ) {
-            let folder = tempfile::tempdir().unwrap();
-            let path = folder.keep().join("room.db");
-            let handle = open_machine_room_at(owner, &path);
+            // These session-machine tests never exercise queued sending. Refusing the
+            // worker keeps a Tokio runtime, its network/token flights and its room lock
+            // out of the sign-out ordering entirely; in the child process the one-way
+            // refusal cannot leak into another test.
+            crate::bir_module::refuse_submission_worker();
+            crate::session::permit_claim_threads();
+            crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
+            crate::session::join_claim_threads();
+            let snapshot = crate::session::snapshot();
+            assert_eq!(
+                snapshot.phase_kind,
+                crate::session::PhaseKind::Open,
+                "the real claim thread did not open the room"
+            );
+            let (handle, _, opened_room, path) =
+                snapshot.room.expect("the real claim thread opened no room");
+            assert_eq!(
+                opened_room.as_ref(),
+                Some(&bir_core::rooms::room_id_for(&owner.origin, &owner.user_id))
+            );
             (handle, path)
         }
 
@@ -2024,9 +2021,7 @@ mod tests {
                     &stored,
                 ));
                 let owner = crate::session::Owner::of_stored(&stored).expect("a room owner");
-                let folder = tempfile::tempdir().unwrap();
-                let room_path = folder.keep().join("room.db");
-                let handle = open_machine_room_at(&owner, &room_path);
+                let (handle, _room_path) = open_machine_room(&owner);
                 let account_row = || bir_core::bir_submit::AccountTin {
                     id: "claim-typed-email".into(),
                     key: bir_core::bir_submit::TinKey::parse(TIN).unwrap(),
@@ -2106,7 +2101,7 @@ mod tests {
 
                 save_stored(&stored).unwrap();
                 crate::session::signed_in(&stored, 1).expect("the re-sign-in persists");
-                let reopened = open_machine_room_at(&owner, &room_path);
+                let (reopened, _reopened_path) = open_machine_room(&owner);
                 crate::account_gate::set_unlocked(true);
                 {
                     let db = reopened.lock().unwrap();
@@ -2202,6 +2197,7 @@ mod tests {
                     answer: answered,
                 }))
                 .expect("the sign-out answers");
+                crate::session::join_device_forget_threads();
                 let db = handle
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
