@@ -496,6 +496,14 @@ fn paint_visits_ops_in_layout_order_and_propagates_errors() {
             self.0.push("text");
             Ok(())
         }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            self.0.push("clip");
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
+            self.0.push("pop");
+            Ok(())
+        }
     }
 
     let filled = FilledSheet::empty(&tiny_sheet());
@@ -519,8 +527,19 @@ fn paint_visits_ops_in_layout_order_and_propagates_errors() {
         fn text(&mut self, _: &TextOp) -> Result<(), Self::Error> {
             Ok(())
         }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
+            Ok(())
+        }
     }
     assert_eq!(paint(&pages, &mut Failing).unwrap_err(), "rect failed");
+
+    let pages = layout(&filled_with_strips()).expect("strip layout");
+    let mut seen = Seen::default();
+    paint(&pages, &mut seen).expect("strip paint");
+    assert_eq!(&seen.0[seen.0.len() - 3..], ["clip", "text", "pop"]);
 }
 
 fn strip_text() -> TextData {
@@ -559,17 +578,21 @@ fn filled_with_strips() -> FilledSheet {
         width: PAPER_WIDTH_PT,
         height: 9.0,
         transform: IDENTITY_MATRIX,
+        clip: None,
         rules: Vec::new(),
         captions: vec![strip_text()],
         cells: Vec::new(),
     });
+    let continuation_transform =
+        fit_transform(612.0, 936.0, 28.9, 10.0).expect("continuation transform");
     filled.papers[0].strips.push(FlowStrip {
         kind: FlowStripKind::Continuation,
         id: "continuation".to_owned(),
         placement: FlowPlacement::Page,
         width: 612.0,
         height: 936.0,
-        transform: fit_transform(612.0, 936.0, 28.9, 10.0).expect("continuation transform"),
+        transform: continuation_transform,
+        clip: writer_visible_clip_rect(continuation_transform),
         rules: Vec::new(),
         captions: vec![strip_text()],
         cells: Vec::new(),
@@ -587,7 +610,26 @@ fn filled_sheet_and_flow_strips_round_trip_and_lay_out() {
     let pages = layout(&filled).expect("layout");
     assert_eq!(pages.len(), 2);
     assert_eq!(pages[0].ops.len(), 6, "overlay appends to the base page");
-    assert_eq!(pages[1].ops.len(), 1, "continuation is its own page");
+    assert_eq!(
+        pages[1].ops.len(),
+        3,
+        "continuation wraps its text in one group clip"
+    );
+    assert!(matches!(pages[1].ops[0], Op::Clip(_)));
+    assert!(matches!(pages[1].ops[2], Op::PopClip));
+}
+
+#[test]
+fn clipped_strips_permit_overflow_geometry_and_unclipped_strips_reject_it() {
+    let mut filled = filled_with_strips();
+    let strip = &mut filled.papers[0].strips[1];
+    assert!(strip.clip.is_some());
+    strip.captions[0].x = strip.width + 1.0;
+    layout(&filled).expect("the group clip bounds overflow ink after layout");
+
+    filled.papers[0].strips[1].clip = None;
+    let error = layout(&filled).expect_err("unclipped overflow is invalid");
+    assert!(matches!(error, SheetDataError::Validation(_)));
 }
 
 #[test]
@@ -600,6 +642,7 @@ fn out_of_range_overlay_is_an_error_not_an_abort() {
         width: PAPER_WIDTH_PT,
         height: 9.0,
         transform: IDENTITY_MATRIX,
+        clip: None,
         rules: Vec::new(),
         captions: Vec::new(),
         cells: Vec::new(),
@@ -952,6 +995,12 @@ fn pdf_style_painter_flips_y_down_contract_coordinates() {
             }
             Ok(())
         }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
+            Ok(())
+        }
     }
 
     let filled = FilledSheet::empty(&tiny_sheet());
@@ -1043,6 +1092,12 @@ fn text_ops_carry_box_left_and_painters_clip_the_transformed_box() {
                 self.0
                     .push((left_top.0, left_top.1, right_bottom.0, right_bottom.1));
             }
+            Ok(())
+        }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
             Ok(())
         }
     }
@@ -1600,6 +1655,158 @@ fn malformed_paint_colours_are_rejected_at_validation() {
     sheet.papers[0].pages[0].captions[0].colour = "#123".to_owned();
     SheetData::from_json(&sheet.to_json().expect("serialize shorthand colour"))
         .expect("#RGB shorthand is valid hexadecimal CSS");
+}
+
+#[test]
+fn font_weights_are_limited_to_the_vendored_variable_axis() {
+    for weight in [0, 1, 399, 701, 1000] {
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].captions[0].weight = weight;
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("400..=700"),
+            "caption weight {weight} should be rejected: {error}"
+        );
+
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].cells[0].inputs[0].style.weight = weight;
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("400..=700"),
+            "input weight {weight} should be rejected: {error}"
+        );
+    }
+
+    for weight in [400, 500, 700] {
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].captions[0].weight = weight;
+        sheet.papers[0].pages[0].cells[0].inputs[0].style.weight = weight;
+        SheetData::from_json(&sheet.to_json().expect("serialize weight"))
+            .expect("weight inside the vendored axis is valid");
+    }
+}
+
+#[test]
+fn validation_rejects_tinos_italic_because_no_italic_face_is_vendored() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].face = "Tinos".to_owned();
+    sheet.papers[0].pages[0].captions[0].italic = true;
+    let error = match sheet.validate() {
+        Err(error) => error.to_string(),
+        Ok(()) => panic!("Tinos italic must be rejected"),
+    };
+    assert!(
+        error.contains("Tinos has no vendored italic face"),
+        "{error}"
+    );
+}
+
+#[test]
+fn validation_accepts_only_the_painter_image_types() {
+    for href in [
+        "data:image/gif;base64,AAAA",
+        "data:image/svg+xml;base64,AAAA",
+        "data:image/x-png;base64,AAAA",
+    ] {
+        let mut sheet = tiny_sheet();
+        for rule in &mut sheet.papers[0].pages[0].rules {
+            if let RuleData::Image(image) = rule {
+                image.href = href.to_owned();
+            }
+        }
+        let error = match sheet.validate() {
+            Err(error) => error.to_string(),
+            Ok(()) => panic!("{href} must be rejected"),
+        };
+        assert!(
+            error.contains("base64 PNG or JPEG data:image URL"),
+            "{href}: {error}"
+        );
+    }
+}
+
+#[test]
+fn continuation_debug_masks_taxpayer_values() {
+    let row = OverflowRow {
+        row_number: 7,
+        values: vec![PLANTED_TIN.to_owned()],
+        keys: vec!["frm0000:txtTIN".to_owned()],
+    };
+    assert_debug_masks("OverflowRow", &row);
+
+    let entry = TruncatedEntry {
+        writer_key: "frm0000:txtTIN".to_owned(),
+        page_number: 1,
+        label: "TIN".to_owned(),
+        original_text: PLANTED_TIN.to_owned(),
+        rendered_text: PLANTED_TIN.to_owned(),
+        kind: TruncationKind::Truncated,
+        font_size_pt: 7.5,
+    };
+    assert_debug_masks("TruncatedEntry", &entry);
+
+    let schedule = OverflowSchedule {
+        heading: "Schedule A".to_owned(),
+        printed_capacity: 1,
+        columns: vec![OverflowColumn {
+            heading: "Amount".to_owned(),
+            is_amount: true,
+            subtotal: Some(PLANTED_TIN.to_owned()),
+        }],
+        rows: vec![row],
+        has_total: true,
+    };
+    assert_debug_masks("OverflowSchedule", &schedule);
+
+    let report = OverflowReport {
+        schedules: vec![schedule],
+    };
+    assert_debug_masks("OverflowReport", &report);
+}
+
+#[test]
+fn receipt_page_debug_masks_taxpayer_values() {
+    let receipt = ReceiptPage {
+        filename: PLANTED_TIN.to_owned(),
+        subject: PLANTED_TIN.to_owned(),
+        from: PLANTED_TIN.to_owned(),
+        to: PLANTED_TIN.to_owned(),
+        received_at: PLANTED_TIN.to_owned(),
+        email_received_at: Some(PLANTED_TIN.to_owned()),
+        authentication_line: Some(PLANTED_TIN.to_owned()),
+        body_text: PLANTED_TIN.to_owned(),
+        body_html: Some(PLANTED_TIN.to_owned()),
+    };
+    assert_debug_masks("ReceiptPage", &receipt);
+}
+
+#[test]
+fn sheet_load_validates_band_row_positions() {
+    let mut sheet = embedded_sheet("1801-2018").expect("embedded 1801");
+    let band = sheet
+        .papers
+        .iter_mut()
+        .flat_map(|paper| paper.pages.iter_mut())
+        .flat_map(|page| page.bands.iter_mut())
+        .next()
+        .expect("1801 band");
+    band.row_y.pop();
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("row_y"), "{error}");
+}
+
+#[test]
+fn sheet_load_rejects_a_band_row_cell_without_static_cell_data() {
+    let json = embedded_sheet_json("1601-fq-2020").expect("embedded sheet json");
+    let mut value: Value = serde_json::from_str(json).expect("sheet json");
+    let cell = &mut value["papers"][0]["pages"][0]["bands"][0]["rows"][0]["cells"][0]["id"];
+    *cell = Value::String("missing-static-cell".to_owned());
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("missing static row cell data must reject the sheet");
+    assert!(
+        error.to_string().contains("has no static cell data"),
+        "{error}"
+    );
 }
 
 #[test]
