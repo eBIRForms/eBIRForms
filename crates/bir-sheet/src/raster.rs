@@ -6,6 +6,7 @@
 //! in the whole page, with `y1` exclusive. Rows are top-down, tightly packed,
 //! premultiplied RGBA8 (`R, G, B, A` byte order), four bytes per pixel.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use glifo::{
@@ -25,12 +26,23 @@ use vello_cpu::{
 use crate::ops::{Op, PageOps};
 use crate::pdf::{
     self, Face, GlyphFace, TextMeasure, decode_data_url, horizontal_box_left, lay_out,
-    layout_text_lines, spaced_width, vertical_box_top,
+    layout_text_lines, parse_hex_colour, spaced_width, vertical_box_top,
 };
 use crate::{TextAlign, TextAnchor};
 
+const MAX_RASTER_IMAGE_BYTES: u64 = 1 << 30;
+
+fn dimensions_within_limit(width_px: u32, height_px: u32) -> bool {
+    width_px <= u32::from(u16::MAX)
+        && height_px <= u32::from(u16::MAX)
+        && u64::from(width_px)
+            .checked_mul(u64::from(height_px))
+            .and_then(|pixels| pixels.checked_mul(4))
+            .is_some_and(|bytes| bytes <= MAX_RASTER_IMAGE_BYTES)
+}
+
 /// One rasterized page or band.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 #[non_exhaustive]
 pub struct RasterImage {
     /// Width in device pixels.
@@ -47,10 +59,27 @@ pub struct RasterImage {
     pub rgba: Vec<u8>,
 }
 
+impl std::fmt::Debug for RasterImage {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RasterImage")
+            .field("width_px", &self.width_px)
+            .field("height_px", &self.height_px)
+            .field("band_y0_px", &self.band_y0_px)
+            .field("dpi_x", &self.dpi_x)
+            .field("dpi_y", &self.dpi_y)
+            .field("rgba", &format_args!("<{} bytes>", self.rgba.len()))
+            .finish()
+    }
+}
+
 impl RasterImage {
     /// The required byte length of `rgba`.
     pub fn byte_len(&self) -> usize {
-        self.width_px as usize * self.height_px as usize * 4
+        (self.width_px as usize)
+            .checked_mul(self.height_px as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .expect("raster image dimensions overflow usize")
     }
 }
 
@@ -114,6 +143,17 @@ pub fn rasterize_page_band_xy(
     y0_px: u32,
     y1_px: u32,
 ) -> Result<RasterImage, RasterError> {
+    rasterize_page_band_xy_inner(page, dpi_x, dpi_y, y0_px, y1_px, None)
+}
+
+fn rasterize_page_band_xy_inner(
+    page: &PageOps,
+    dpi_x: f64,
+    dpi_y: f64,
+    y0_px: u32,
+    y1_px: u32,
+    cached_images: Option<&HashMap<String, Image>>,
+) -> Result<RasterImage, RasterError> {
     let (width_px, height_px) = page_dimensions_xy_px(page, dpi_x, dpi_y)?;
     if y0_px >= y1_px || y1_px > height_px {
         return Err(RasterError::InvalidBand {
@@ -123,7 +163,7 @@ pub fn rasterize_page_band_xy(
         });
     }
     let band_height_px = y1_px - y0_px;
-    if width_px > u32::from(u16::MAX) || height_px > u32::from(u16::MAX) {
+    if !dimensions_within_limit(width_px, height_px) {
         return Err(RasterError::Dimensions {
             width_px,
             height_px,
@@ -148,12 +188,12 @@ pub fn rasterize_page_band_xy(
     for op in &page.ops {
         draw_op(
             &mut context,
-            &mut resources,
             &mut fonts,
             base,
             scene_y0_px,
             height_px,
             op,
+            cached_images,
         )?;
     }
 
@@ -184,34 +224,68 @@ pub fn rasterize_page_band_xy(
 /// A page rasterization session for backends that emit several bands of one page.
 ///
 /// Unlike a retained full-page scene, this session re-records each band into a
-/// band-sized renderer so peak memory stays proportional to the band rather
-/// than the whole page. Keeping the page and prevalidated dimensions avoids
+/// band-sized renderer. Vector/text work stays band-sized plus fixed per-page
+/// setup; embedded images are decoded once into a capped per-page cache rather
+/// than once per band. Keeping the page and prevalidated dimensions avoids
 /// repeating caller-side setup while preserving byte-exact stitching.
-pub struct PageRasterizer {
-    page: PageOps,
+pub struct PageRasterizer<'a> {
+    page: &'a PageOps,
+    images: HashMap<String, Image>,
     width_px: u32,
     height_px: u32,
     dpi_x: f64,
     dpi_y: f64,
 }
 
-impl PageRasterizer {
+impl<'a> PageRasterizer<'a> {
     /// Prepare one page at the same DPI in both axes.
-    pub fn new(page: &PageOps, dpi: f64) -> Result<Self, RasterError> {
+    pub fn new(page: &'a PageOps, dpi: f64) -> Result<Self, RasterError> {
         Self::new_xy(page, dpi, dpi)
     }
 
     /// Prepare one page with independent horizontal and vertical DPI.
-    pub fn new_xy(page: &PageOps, dpi_x: f64, dpi_y: f64) -> Result<Self, RasterError> {
+    pub fn new_xy(page: &'a PageOps, dpi_x: f64, dpi_y: f64) -> Result<Self, RasterError> {
+        Self::new_xy_with_image_cache_limit(page, dpi_x, dpi_y, pdf::MAX_DECODED_IMAGE_BYTES)
+    }
+
+    fn new_xy_with_image_cache_limit(
+        page: &'a PageOps,
+        dpi_x: f64,
+        dpi_y: f64,
+        image_cache_limit: u64,
+    ) -> Result<Self, RasterError> {
         let (width_px, height_px) = page_dimensions_xy_px(page, dpi_x, dpi_y)?;
-        if width_px > u32::from(u16::MAX) || height_px > u32::from(u16::MAX) {
+        if !dimensions_within_limit(width_px, height_px) {
             return Err(RasterError::Dimensions {
                 width_px,
                 height_px,
             });
         }
+        let mut images = HashMap::new();
+        let mut cached_decoded_bytes = 0u64;
+        for op in &page.ops {
+            if let Op::Image(image_op) = op
+                && !images.contains_key(&image_op.href)
+            {
+                let image = decode_image_brush(image_op)?;
+                let image_bytes = decoded_image_bytes(&image)?;
+                cached_decoded_bytes =
+                    cached_decoded_bytes
+                        .checked_add(image_bytes)
+                        .ok_or_else(|| {
+                            RasterError::Image("decoded image cache size overflow".to_owned())
+                        })?;
+                if cached_decoded_bytes > image_cache_limit {
+                    return Err(RasterError::Image(format!(
+                        "decoded image cache is {cached_decoded_bytes} bytes, over the {image_cache_limit}-byte total limit"
+                    )));
+                }
+                images.insert(image_op.href.clone(), image);
+            }
+        }
         Ok(Self {
-            page: page.clone(),
+            page,
+            images,
             width_px,
             height_px,
             dpi_x,
@@ -231,7 +305,14 @@ impl PageRasterizer {
 
     /// Rasterize rows `y0_px..y1_px` of the page; `y1_px` is exclusive.
     pub fn rasterize_band(&mut self, y0_px: u32, y1_px: u32) -> Result<RasterImage, RasterError> {
-        rasterize_page_band_xy(&self.page, self.dpi_x, self.dpi_y, y0_px, y1_px)
+        rasterize_page_band_xy_inner(
+            self.page,
+            self.dpi_x,
+            self.dpi_y,
+            y0_px,
+            y1_px,
+            Some(&self.images),
+        )
     }
 }
 
@@ -265,30 +346,17 @@ fn color(r: u8, g: u8, b: u8, a: u8) -> AlphaColor<Srgb> {
 }
 
 fn parse_hex_color(text: &str) -> Option<AlphaColor<Srgb>> {
-    let hex = text.trim().strip_prefix('#')?;
-    let (r, g, b, a) = match hex.len() {
-        6 => (
-            u8::from_str_radix(&hex[0..2], 16).ok()?,
-            u8::from_str_radix(&hex[2..4], 16).ok()?,
-            u8::from_str_radix(&hex[4..6], 16).ok()?,
-            255,
-        ),
-        8 => (
-            u8::from_str_radix(&hex[0..2], 16).ok()?,
-            u8::from_str_radix(&hex[2..4], 16).ok()?,
-            u8::from_str_radix(&hex[4..6], 16).ok()?,
-            u8::from_str_radix(&hex[6..8], 16).ok()?,
-        ),
-        _ => return None,
-    };
-    Some(color(r, g, b, a))
+    let (r, g, b) = parse_hex_colour(text)?;
+    Some(color(r, g, b, 255))
 }
 
-fn paint_color(text: &str) -> Option<AlphaColor<Srgb>> {
+fn paint_color(text: &str) -> Result<Option<AlphaColor<Srgb>>, RasterError> {
     if text == "none" || text.is_empty() {
-        None
+        Ok(None)
     } else {
         parse_hex_color(text)
+            .map(Some)
+            .ok_or_else(|| RasterError::Paint("invalid paint colour".to_owned()))
     }
 }
 
@@ -298,26 +366,47 @@ fn set_op_transform(context: &mut RenderContext, base: Affine, matrix: &[f64; 6]
 
 fn draw_op(
     context: &mut RenderContext,
-    resources: &mut Resources,
     fonts: &mut pdf::Fonts,
     base: Affine,
     scene_y0_px: u32,
     page_height_px: u32,
     op: &Op,
+    cached_images: Option<&HashMap<String, Image>>,
 ) -> Result<(), RasterError> {
     match op {
         Op::Rect(op) => draw_rect(context, base, scene_y0_px, page_height_px, op),
         Op::Path(op) => draw_path(context, base, scene_y0_px, page_height_px, op),
-        Op::Image(op) => draw_image(context, base, op),
-        Op::Text(op) => draw_text(
-            context,
-            resources,
-            fonts,
-            base,
-            scene_y0_px,
-            page_height_px,
-            op,
-        ),
+        Op::Image(op) => {
+            if !image_intersects_scene(base, op, scene_y0_px, u32::from(context.height())) {
+                return Ok(());
+            }
+            let brush = match cached_images.and_then(|images| images.get(&op.href)) {
+                Some(image) => image.clone(),
+                None => decode_image_brush(op)?,
+            };
+            draw_image(context, base, scene_y0_px, op, &brush)
+        }
+        Op::Text(op) => draw_text(context, fonts, base, scene_y0_px, page_height_px, op),
+        Op::Clip(op) => {
+            let clip = Rect::new(op.x, op.y, op.x + op.w, op.y + op.h);
+            let transform = base * affine(&op.matrix);
+            let quantized = quantized_flattened_fill_path(
+                context,
+                transform,
+                &clip.to_path(0.0),
+                scene_y0_px,
+                page_height_px,
+            );
+            let draw_transform = *context.transform();
+            context.set_transform(Affine::IDENTITY);
+            context.push_clip_path(&quantized);
+            context.set_transform(draw_transform);
+            Ok(())
+        }
+        Op::PopClip => {
+            context.pop_clip();
+            Ok(())
+        }
     }
 }
 
@@ -330,12 +419,14 @@ fn draw_rect(
 ) -> Result<(), RasterError> {
     let transform = base * affine(&op.matrix);
     let rect = Rect::new(op.x, op.y, op.x + op.w, op.y + op.h);
-    if let Some(fill) = paint_color(&op.fill) {
+    let fill = paint_color(&op.fill)?;
+    let stroke = paint_color(&op.stroke)?;
+    if let Some(fill) = fill {
         context.set_paint(fill);
         fill_rect_exact(context, transform, &rect, scene_y0_px, page_height_px);
     }
     if op.stroke_width > 0.0
-        && let Some(stroke) = paint_color(&op.stroke)
+        && let Some(stroke) = stroke
     {
         context.set_paint(stroke);
         let style = Stroke::new(op.stroke_width);
@@ -359,9 +450,11 @@ fn draw_path(
     op: &crate::PathOp,
 ) -> Result<(), RasterError> {
     let path = BezPath::from_svg(&op.d)
-        .map_err(|error| RasterError::Paint(format!("path {}: {error}", op.d)))?;
+        .map_err(|_| RasterError::Paint("invalid path syntax".to_owned()))?;
     let transform = base * affine(&op.matrix);
-    if let Some(fill) = paint_color(&op.fill) {
+    let fill = paint_color(&op.fill)?;
+    let stroke = paint_color(&op.stroke)?;
+    if let Some(fill) = fill {
         context.set_paint(fill);
         context.set_fill_rule(if op.fill_rule == "evenodd" {
             Fill::EvenOdd
@@ -372,7 +465,7 @@ fn draw_path(
         context.set_fill_rule(Fill::NonZero);
     }
     if op.stroke_width > 0.0
-        && let Some(stroke) = paint_color(&op.stroke)
+        && let Some(stroke) = stroke
     {
         context.set_paint(stroke);
         let style = Stroke::new(op.stroke_width);
@@ -388,30 +481,26 @@ fn draw_path(
     Ok(())
 }
 
-fn draw_image(
-    context: &mut RenderContext,
-    base: Affine,
-    op: &crate::ImageOp,
-) -> Result<(), RasterError> {
+fn decode_image_brush(op: &crate::ImageOp) -> Result<Image, RasterError> {
     let Some((mime, bytes)) = decode_data_url(&op.href) else {
         return Err(RasterError::Image(
             "href is not an embedded data URL".to_owned(),
         ));
     };
-    if !(mime.contains("png") || mime.contains("jpeg") || mime.contains("jpg")) {
+    if !crate::ops::supported_image_mime(&mime) {
         return Err(RasterError::Image(format!(
             "unsupported data URL type {mime}"
         )));
     }
+    let (width, height, _) =
+        pdf::validate_image_bytes(&mime, &bytes).map_err(RasterError::Image)?;
     let decoded = image::load_from_memory(&bytes)
         .map_err(|error| RasterError::Image(error.to_string()))?
         .to_rgba8();
-    let width = decoded.width();
-    let height = decoded.height();
-    if width == 0 || height == 0 || width > u32::from(u16::MAX) || height > u32::from(u16::MAX) {
-        return Err(RasterError::Image(format!(
-            "unsupported pixel dimensions {width}x{height}"
-        )));
+    if decoded.width() != width || decoded.height() != height {
+        return Err(RasterError::Image(
+            "decoded image dimensions changed after header validation".to_owned(),
+        ));
     }
     let pixmap = Pixmap::from_parts(
         decoded.into_raw(),
@@ -419,13 +508,59 @@ fn draw_image(
         height as u16,
         PixelMetadata::new(ImageAlphaType::Alpha, true),
     );
-    let brush = Image {
+    Ok(Image {
         image: ImageSource::Pixmap(Arc::new(pixmap)),
         sampler: ImageSampler::default(),
-    };
+    })
+}
 
-    set_op_transform(context, base, &op.matrix);
-    context.set_paint(brush);
+fn decoded_image_bytes(image: &Image) -> Result<u64, RasterError> {
+    let ImageSource::Pixmap(pixmap) = &image.image else {
+        return Err(RasterError::Image(
+            "cached image is not a pixmap".to_owned(),
+        ));
+    };
+    u64::from(pixmap.width())
+        .checked_mul(u64::from(pixmap.height()))
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| RasterError::Image("decoded image size overflow".to_owned()))
+}
+
+fn image_intersects_scene(
+    base: Affine,
+    op: &crate::ImageOp,
+    scene_y0_px: u32,
+    scene_height_px: u32,
+) -> bool {
+    let device_transform =
+        Affine::translate((0.0, f64::from(scene_y0_px))) * base * affine(&op.matrix);
+    let bbox = device_transform
+        .transform_rect_bbox(Rect::new(op.x, op.y, op.x + op.w, op.y + op.h))
+        .abs();
+    let scene_y0 = f64::from(scene_y0_px);
+    let scene_y1 = scene_y0 + f64::from(scene_height_px);
+    bbox.y1 > scene_y0 && bbox.y0 < scene_y1
+}
+
+fn draw_image(
+    context: &mut RenderContext,
+    base: Affine,
+    scene_y0_px: u32,
+    op: &crate::ImageOp,
+    brush: &Image,
+) -> Result<(), RasterError> {
+    let ImageSource::Pixmap(pixmap) = &brush.image else {
+        return Err(RasterError::Image(
+            "cached image is not a pixmap".to_owned(),
+        ));
+    };
+    let width = u32::from(pixmap.width());
+    let height = u32::from(pixmap.height());
+    context.set_transform(quantized_scene_transform(
+        base * affine(&op.matrix),
+        scene_y0_px,
+    ));
+    context.set_paint(brush.clone());
     context.set_paint_transform(
         Affine::translate((op.x, op.y))
             * Affine::scale_non_uniform(op.w / f64::from(width), op.h / f64::from(height)),
@@ -447,17 +582,29 @@ fn shifted_whole_transform(transform: Affine, scene_y0_px: u32) -> Affine {
     Affine::new([a, b, c, d, e, f + f64::from(scene_y0_px)])
 }
 
+fn quantized_scene_transform(transform: Affine, scene_y0_px: u32) -> Affine {
+    let [a, b, c, d, e, f] = shifted_whole_transform(transform, scene_y0_px).as_coeffs();
+    Affine::new([
+        a,
+        b,
+        c,
+        d,
+        f64::from(e as f32),
+        f64::from(f as f32) - f64::from(scene_y0_px),
+    ])
+}
+
 fn full_page_cull(width: u16, page_height_px: u32) -> RectU16 {
     RectU16::new(0, 0, width, page_height_px.min(u32::from(u16::MAX)) as u16)
 }
 
-fn quantized_fill_path(
+fn quantized_flattened_fill_path(
     context: &mut RenderContext,
     transform: Affine,
     path: &BezPath,
     scene_y0_px: u32,
     page_height_px: u32,
-) {
+) -> BezPath {
     let whole_transform = shifted_whole_transform(transform, scene_y0_px);
     let cull_bbox = full_page_cull(context.width(), page_height_px);
     let mut lines = Vec::new();
@@ -470,7 +617,18 @@ fn quantized_fill_path(
         &mut flatten_ctx,
         cull_bbox,
     );
-    let flattened = flattened_lines_path(&lines, scene_y0_px);
+    flattened_lines_path(&lines, scene_y0_px)
+}
+
+fn quantized_fill_path(
+    context: &mut RenderContext,
+    transform: Affine,
+    path: &BezPath,
+    scene_y0_px: u32,
+    page_height_px: u32,
+) {
+    let flattened =
+        quantized_flattened_fill_path(context, transform, path, scene_y0_px, page_height_px);
     context.set_transform(Affine::IDENTITY);
     context.fill_path(&flattened);
 }
@@ -551,7 +709,6 @@ fn flattened_lines_path(lines: &[vello_common::flatten::Line], scene_y0_px: u32)
         let start = lines[index].p0;
         path.move_to(local_point(start, scene_y0_px));
         let mut current = start;
-        let mut closed = false;
         while index < lines.len() {
             let line = lines[index];
             if line.p0 != current {
@@ -561,13 +718,9 @@ fn flattened_lines_path(lines: &[vello_common::flatten::Line], scene_y0_px: u32)
             index += 1;
             if line.p1 == start {
                 path.close_path();
-                closed = true;
                 break;
             }
             path.line_to(local_point(line.p1, scene_y0_px));
-        }
-        if !closed {
-            path.close_path();
         }
     }
     path
@@ -789,13 +942,13 @@ impl<'a> GlyphRunBackend<'a> for QuantizingGlyphBackend<'a> {
 
 fn draw_text(
     context: &mut RenderContext,
-    _resources: &mut Resources,
     fonts: &mut pdf::Fonts,
     base: Affine,
     scene_y0_px: u32,
     page_height_px: u32,
     op: &crate::TextOp,
 ) -> Result<(), RasterError> {
+    let paint = paint_color(&op.colour)?;
     if op.text.is_empty() {
         return Ok(());
     }
@@ -832,9 +985,20 @@ fn draw_text(
             horizontal_box_left(op) + op.w,
             vertical_box_top(op) + op.h,
         );
-        context.push_clip_path(&clip.to_path(0.0));
+        let transform = base * affine(&op.matrix);
+        let quantized = quantized_flattened_fill_path(
+            context,
+            transform,
+            &clip.to_path(0.0),
+            scene_y0_px,
+            page_height_px,
+        );
+        let draw_transform = *context.transform();
+        context.set_transform(Affine::IDENTITY);
+        context.push_clip_path(&quantized);
+        context.set_transform(draw_transform);
     }
-    let Some(paint) = paint_color(&op.colour) else {
+    let Some(paint) = paint else {
         if clipped {
             context.pop_clip();
         }
@@ -938,4 +1102,138 @@ fn draw_text(
         context.pop_clip();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::IDENTITY_MATRIX;
+
+    const RED_1_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
+    const BLUE_1_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/5ncLrgAAAABJRU5ErkJggg==";
+
+    fn tiny_image(href: &str) -> Op {
+        Op::Image(crate::ImageOp {
+            href: href.to_owned(),
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            matrix: IDENTITY_MATRIX,
+        })
+    }
+
+    fn aligned_text_op() -> Op {
+        Op::Text(crate::TextOp {
+            face: "Arimo".to_owned(),
+            size: 12.0,
+            weight: 400,
+            italic: false,
+            x: 25.0,
+            box_x: 0.0,
+            box_y: 0.0,
+            anchor_y: 50.0,
+            anchor: crate::TextAnchor::Baseline,
+            pivot: [0.0, 0.0],
+            w: 25.0,
+            h: 50.0,
+            align: crate::TextAlign::Right,
+            matrix: IDENTITY_MATRIX,
+            spacing: crate::ops::TextSpacing {
+                letter: 0.0,
+                word: 0.0,
+            },
+            line_height: 12.0,
+            wrap: false,
+            clip: false,
+            font_fallback: false,
+            colour: "#000000".to_owned(),
+            text: "mmmm".to_owned(),
+        })
+    }
+
+    fn pixel(rgba: &[u8], width: usize, x: usize, y: usize) -> [u8; 4] {
+        let offset = (y * width + x) * 4;
+        rgba[offset..offset + 4].try_into().expect("RGBA pixel")
+    }
+
+    #[test]
+    fn group_clip_clips_after_text_alignment() {
+        let text = aligned_text_op();
+        let clipped_page = PageOps {
+            size_pt: [100.0, 80.0],
+            ops: vec![
+                Op::Clip(crate::ClipOp {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 20.0,
+                    h: 45.0,
+                    matrix: IDENTITY_MATRIX,
+                }),
+                text.clone(),
+                Op::PopClip,
+            ],
+        };
+        let unclipped_page = PageOps {
+            size_pt: [100.0, 80.0],
+            ops: vec![text],
+        };
+        let clipped = rasterize_page(&clipped_page, 72.0).expect("clipped raster");
+        let unclipped = rasterize_page(&unclipped_page, 72.0).expect("unclipped raster");
+        let width = clipped.width_px as usize;
+        assert_eq!(width, 100);
+        assert_eq!(clipped.height_px, 80);
+        let mut inside_ink = 0usize;
+        for y in 0..45usize {
+            for x in 0..20usize {
+                let clipped_pixel = pixel(&clipped.rgba, width, x, y);
+                assert_eq!(
+                    clipped_pixel,
+                    pixel(&unclipped.rgba, width, x, y),
+                    "clip changed aligned glyph geometry inside the clip at {x},{y}"
+                );
+                if clipped_pixel != [255, 255, 255, 255] {
+                    inside_ink += 1;
+                }
+            }
+            for x in 20..100usize {
+                assert_eq!(
+                    pixel(&clipped.rgba, width, x, y),
+                    [255, 255, 255, 255],
+                    "aligned glyph ink escaped the group clip at {x},{y}"
+                );
+            }
+        }
+        for y in 45..80usize {
+            for x in 0..100usize {
+                assert_eq!(
+                    pixel(&clipped.rgba, width, x, y),
+                    [255, 255, 255, 255],
+                    "over-tall glyph ink escaped the group clip at {x},{y}"
+                );
+            }
+        }
+        assert!(
+            inside_ink > 0,
+            "partly visible right-aligned text must keep its ink inside the clip"
+        );
+    }
+
+    #[test]
+    fn page_image_cache_has_a_total_decoded_byte_cap() {
+        let page = PageOps {
+            size_pt: [10.0, 10.0],
+            ops: vec![tiny_image(RED_1_PNG), tiny_image(BLUE_1_PNG)],
+        };
+        PageRasterizer::new_xy_with_image_cache_limit(&page, 72.0, 72.0, 8)
+            .expect("two one-pixel RGBA images exactly fill an 8-byte cache");
+        let error = match PageRasterizer::new_xy_with_image_cache_limit(&page, 72.0, 72.0, 7) {
+            Err(error) => error,
+            Ok(_) => panic!("the second image crosses the total cache cap"),
+        };
+        assert!(
+            matches!(error, RasterError::Image(ref message) if message.contains("-byte total limit")),
+            "{error}"
+        );
+    }
 }

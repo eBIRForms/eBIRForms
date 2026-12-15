@@ -460,6 +460,18 @@ fn svg_smooth_and_arc_commands_are_supported_and_malformed_paths_error() {
     assert!(matches!(error, PdfError::InvalidPath(_)));
 }
 
+#[test]
+fn pdf_path_errors_do_not_echo_path_input() {
+    let secretish_path = "M taxpayer-secret 0 L 10 10";
+    let error = one_path_pdf(secretish_path).expect_err("malformed path");
+    let message = error.to_string();
+    assert!(message.contains("invalid path syntax"), "{message}");
+    assert!(
+        !message.contains("taxpayer-secret") && !message.contains("Unknown command"),
+        "path input and parser details must not leak into errors: {message}"
+    );
+}
+
 fn rect_pdf(stroke: &str, stroke_width: f64) -> Vec<u8> {
     let op: Op = serde_json::from_value(json!({
         "type": "rect",
@@ -489,6 +501,122 @@ fn zero_width_stroke_is_not_a_pdf_hairline() {
         content_and_document(&none).1,
         "stroke_width 0 paints no stroke, as CSS does"
     );
+}
+
+fn one_op_pdf(value: serde_json::Value) -> Result<Vec<u8>, PdfError> {
+    let op: Op = serde_json::from_value(value).expect("op");
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![op],
+    };
+    write_pdf(&[page], &mut Fonts::default())
+}
+
+#[test]
+fn malformed_colours_are_pdf_errors_even_without_paint() {
+    for (kind, field) in [
+        ("rect", "fill"),
+        ("rect", "stroke"),
+        ("path", "fill"),
+        ("text", "colour"),
+    ] {
+        let mut value = if kind == "rect" {
+            json!({
+                "type": "rect", "x": 20.0, "y": 20.0, "w": 40.0, "h": 20.0,
+                "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
+                "matrix": IDENTITY_MATRIX,
+            })
+        } else if kind == "path" {
+            json!({
+                "type": "path", "d": "M 0 0 L 10 10", "fill": "#000000",
+                "stroke": "none", "stroke_width": 0.0, "fill_rule": "nonzero",
+                "matrix": IDENTITY_MATRIX,
+            })
+        } else {
+            json!({
+                "type": "text", "face": "Arimo", "size": 10.0, "weight": 400,
+                "italic": false, "x": 20.0, "box_x": 20.0, "box_y": 40.0,
+                "anchor_y": 50.0, "anchor": "baseline", "pivot": [0.0, 0.0],
+                "w": 200.0, "h": 20.0, "align": "left", "matrix": IDENTITY_MATRIX,
+                "spacing": {"letter": 0.0, "word": 0.0}, "line_height": 12.0,
+                "wrap": false, "clip": false, "colour": "#000000", "text": "SAMPLE",
+            })
+        };
+        value[field] = json!("not-a-colour");
+        let error = one_op_pdf(value).expect_err("malformed colour");
+        assert!(
+            matches!(error, PdfError::InvalidColour),
+            "{kind}.{field}: {error}"
+        );
+    }
+
+    let mut zero_width = json!({
+        "type": "rect", "x": 20.0, "y": 20.0, "w": 40.0, "h": 20.0,
+        "fill": "none", "stroke": "not-a-colour", "stroke_width": 0.0,
+        "matrix": IDENTITY_MATRIX,
+    });
+    let error = one_op_pdf(zero_width.clone()).expect_err("invalid zero-width stroke colour");
+    assert!(matches!(error, PdfError::InvalidColour));
+    zero_width["stroke"] = json!("#0000");
+    let error = one_op_pdf(zero_width).expect_err("alpha hex is invalid");
+    assert!(matches!(error, PdfError::InvalidColour));
+}
+
+#[test]
+fn unusable_pdf_images_are_errors() {
+    for href in [
+        "https://example.invalid/image.png",
+        "data:image/gif;base64,AAAA",
+        "data:image/png;base64,AAAA",
+    ] {
+        let error = one_op_pdf(json!({
+            "type": "image", "href": href, "x": 20.0, "y": 20.0, "w": 10.0, "h": 10.0,
+            "matrix": IDENTITY_MATRIX,
+        }))
+        .expect_err("unusable image");
+        assert!(matches!(error, PdfError::Image(_)), "{href}: {error}");
+    }
+}
+
+#[test]
+fn overlarge_decoded_pdf_images_error_before_embedding() {
+    // Only the PNG header is real here: dimension preflight must reject the
+    // 12000x12000 (576 MiB decoded) size before the truncated pixel stream is read.
+    let huge_header_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAALuAAAC7gCAYAAABRRYzxAAAACUlEQVR4nGMAAAABAAFe/335AAAAAElFTkSuQmCC";
+    let error = one_op_pdf(json!({
+        "type": "image", "href": huge_header_png, "x": 20.0, "y": 20.0, "w": 10.0, "h": 10.0,
+        "matrix": IDENTITY_MATRIX,
+    }))
+    .expect_err("oversized decoded image");
+    assert!(
+        matches!(error, PdfError::Image(ref message) if message.contains("-byte limit")),
+        "{error}"
+    );
+}
+
+#[test]
+fn none_and_empty_text_colours_emit_no_pdf_glyphs() {
+    for colour in ["none", ""] {
+        let op: Op = serde_json::from_value(json!({
+            "type": "text", "face": "Arimo", "size": 10.0, "weight": 400,
+            "italic": false, "x": 20.0, "box_x": 20.0, "box_y": 40.0,
+            "anchor_y": 50.0, "anchor": "baseline", "pivot": [0.0, 0.0],
+            "w": 200.0, "h": 20.0, "align": "left", "matrix": IDENTITY_MATRIX,
+            "spacing": {"letter": 0.0, "word": 0.0}, "line_height": 12.0,
+            "wrap": false, "clip": false, "colour": colour, "text": "INVISIBLE SAMPLE",
+        }))
+        .expect("text op");
+        let page = PageOps {
+            size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+            ops: vec![op],
+        };
+        let bytes = write_pdf(&[page], &mut Fonts::default()).expect("invisible text PDF");
+        let extracted = pdf_extract::extract_text_from_mem(&bytes).expect("extract PDF text");
+        assert!(
+            !extracted.contains("INVISIBLE"),
+            "colour {colour:?} must not emit glyphs: {extracted:?}"
+        );
+    }
 }
 
 #[test]
@@ -560,4 +688,61 @@ fn every_representative_filled_value_is_extractable_text() {
             );
         }
     }
+}
+
+#[test]
+fn group_clip_writes_a_real_pdf_clip_region() {
+    let rect = json!({
+        "type": "rect",
+        "x": 10.0,
+        "y": 20.0,
+        "w": 80.0,
+        "h": 30.0,
+        "fill": "#000000",
+        "stroke": "none",
+        "stroke_width": 0.0,
+        "matrix": IDENTITY_MATRIX,
+    });
+    let clip = json!({
+        "type": "clip",
+        "x": 0.0,
+        "y": 0.0,
+        "w": 40.0,
+        "h": 841.89,
+        "matrix": IDENTITY_MATRIX,
+    });
+    let pop = json!({"type": "pop_clip"});
+    let clipped_ops = vec![
+        serde_json::from_value(clip).expect("clip op"),
+        serde_json::from_value(rect.clone()).expect("rect op"),
+        serde_json::from_value(pop).expect("pop clip op"),
+    ];
+    let clipped = write_pdf(
+        &[PageOps {
+            size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+            ops: clipped_ops,
+        }],
+        &mut Fonts::default(),
+    )
+    .expect("clipped PDF");
+    let (_, clipped_content) = content_and_document(&clipped);
+    assert_eq!(
+        clipped_content.matches("W\nn").count(),
+        1,
+        "the group clip must be a PDF clip path: {clipped_content:?}"
+    );
+
+    let unclipped = write_pdf(
+        &[PageOps {
+            size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+            ops: vec![serde_json::from_value(rect).expect("rect op")],
+        }],
+        &mut Fonts::default(),
+    )
+    .expect("unclipped PDF");
+    let (_, unclipped_content) = content_and_document(&unclipped);
+    assert!(
+        !unclipped_content.contains("W\nn"),
+        "the rectangle itself does not otherwise clip"
+    );
 }

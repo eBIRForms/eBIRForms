@@ -157,8 +157,8 @@ fn rasterized_native_pdf_matches_the_vello_raster_painter() {
     let pdf = write_pdf(std::slice::from_ref(&page), &mut Fonts::default()).expect("native PDF");
     let raster = rasterize_page(&page, 72.0).expect("vello raster");
     let temp = tempfile::tempdir().expect("temporary directory");
-    let poppler_png = write_poppler_png(&pdf, temp.path())
-        .expect("pdftoppm rasterizes the native PDF");
+    let poppler_png =
+        write_poppler_png(&pdf, temp.path()).expect("pdftoppm rasterizes the native PDF");
     let decoded = image::load_from_memory(&poppler_png)
         .expect("poppler PNG decodes")
         .to_rgba8();
