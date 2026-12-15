@@ -1,17 +1,17 @@
-2026-12-15T01:56:57.173Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
-2026-12-15T01:57:00.195Z	mock-account	127.0.0.1:3008	listening	3020ms
-2026-12-15T01:57:00.226Z	runner	mock-seed-details	details of TIN ending 0000 seeded server-side	0ms
-2026-12-15T01:57:00.228Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-015655-e223f84f\bir_data.db	started	0ms
-2026-12-15T01:57:20.359Z	wait	window plane	ready	20128ms
-2026-12-15T01:57:20.372Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-015655-e223f84f\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-15T01:57:26.033Z	recipe	sign-in-mock	pass	5498ms
-2026-12-15T01:57:26.083Z	app.info	info	answered	50ms
-2026-12-15T01:57:28.093Z	recipe	setup-finish	pass	2005ms
-2026-12-15T01:57:30.031Z	recipe	open-profile	pass	1937ms
-2026-12-15T01:57:30.039Z	runner	set-mock-details	details of TIN ending 0000 moved server-side	0ms
-2026-12-15T01:57:30.039Z	recipe	account-moves	pass	8ms
-2026-12-15T01:57:36.178Z	recipe	edit-zip	pass	6138ms
-2026-12-15T01:57:41.975Z	recipe	merge-seen	pass	5795ms
-2026-12-15T01:57:42.092Z	stop	app	stopped	116ms
-2026-12-15T01:57:42.206Z	stop	mock-account	stopped	113ms
-2026-12-15T01:57:42.214Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-015655-e223f84f	mock device store and scratch database removed	0ms
+2026-12-15T05:53:21.894Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
+2026-12-15T05:53:24.914Z	mock-account	127.0.0.1:3008	listening	3019ms
+2026-12-15T05:53:25.057Z	runner	mock-seed-details	details of TIN ending 0000 seeded server-side	0ms
+2026-12-15T05:53:25.058Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-055320-eb45a8dc\bir_data.db	started	0ms
+2026-12-15T05:53:39.394Z	wait	window plane	ready	14333ms
+2026-12-15T05:53:39.397Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-055320-eb45a8dc\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-15T05:53:44.610Z	recipe	sign-in-mock	pass	5153ms
+2026-12-15T05:53:44.665Z	app.info	info	answered	54ms
+2026-12-15T05:53:45.739Z	recipe	setup-finish	pass	1071ms
+2026-12-15T05:53:47.321Z	recipe	open-profile	pass	1581ms
+2026-12-15T05:53:47.348Z	runner	set-mock-details	details of TIN ending 0000 moved server-side	0ms
+2026-12-15T05:53:47.348Z	recipe	account-moves	pass	27ms
+2026-12-15T05:53:52.892Z	recipe	edit-zip	pass	5542ms
+2026-12-15T05:53:56.842Z	recipe	merge-seen	pass	3949ms
+2026-12-15T05:53:59.213Z	stop	app	stopped	2370ms
+2026-12-15T05:53:59.361Z	stop	mock-account	stopped	147ms
+2026-12-15T05:53:59.369Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-055320-eb45a8dc	mock device store and scratch database removed	0ms

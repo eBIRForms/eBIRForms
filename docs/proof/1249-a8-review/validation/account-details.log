@@ -1,0 +1,232 @@
+warning: field `0` is never read
+   --> crates\bir-core\src\db\mod.rs:744:29
+    |
+744 | pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+    |            ---------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |            |
+    |            field in this struct
+    |
+    = help: consider removing this field
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `bir-core` (lib) generated 1 warning
+warning: unused import: `Form1702RTDate`
+ --> crates\bir-core\tests\sample_payloads\form_1702rt.rs:5:5
+  |
+5 |     Form1702RTDate, Form1702RTDeductionMethod, Form1702RTDraft, Form1702RTNamedAmount,
+  |     ^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `ContextFingerprint`
+   --> crates\bir-core\src\form_rules\shadow.rs:237:9
+    |
+237 |         ContextFingerprint, ContextValueSnapshot, FormCode, FormRevision, FormRevisionKey,
+    |         ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `error`
+   --> crates\bir-core\src\legacy_claim\rehearsal.rs:513:62
+    |
+513 |     std::fs::copy(&source, install.legacy()).unwrap_or_else(|error| {
+    |                                                              ^^^^^ help: if this is intentional, prefix it with an underscore: `_error`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `name`
+   --> crates\bir-core\src\legacy_claim\tests.rs:228:22
+    |
+228 |         for (index, (name, data)) in cases.iter().enumerate() {
+    |                      ^^^^ help: if this is intentional, prefix it with an underscore: `_name`
+
+warning: variable does not need to be mutable
+   --> crates\bir-core\src\sqlcipher_import.rs:995:13
+    |
+995 |         let mut unreadable = fs::metadata(scratch.old.join(ROOM_DB_FILE))
+    |             ----^^^^^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `bir-core` (test "sample_payloads_test") generated 1 warning (run `cargo fix --test "sample_payloads_test" -p bir-core` to apply 1 suggestion)
+warning: `bir-core` (lib test) generated 5 warnings (1 duplicate) (run `cargo fix --lib -p bir-core --tests` to apply 4 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.38s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src\lib.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\bir_core-8fd641d82e252412.exe)
+
+running 19 tests
+test account_details::tests::both_changed_to_the_same_value_converges_silently ... ok
+test account_details::tests::a_refused_value_carries_the_base_value_in_the_payload ... ok
+test account_details::tests::different_fields_on_the_two_sides_converge_in_one_object ... ok
+test account_details::tests::an_invalid_account_birth_date_is_resent_while_the_type_stays_individual ... ok
+test account_details::tests::a_refused_value_with_no_base_is_left_out ... ok
+test account_details::tests::both_changed_keeps_the_account_value_and_names_the_dropped_one ... ok
+test account_details::tests::an_account_value_this_build_cannot_validate_is_resent_not_cleared ... ok
+test account_details::tests::branch_blanks_are_distinct_from_absent_inheritance ... ok
+test account_details::tests::a_refused_birth_date_drops_only_that_field_when_the_type_changed ... ok
+test account_details::tests::email_validation_matches_the_server ... ok
+test account_details::tests::only_the_device_changed_goes_up_in_a_write ... ok
+test account_details::tests::personal_details_debug_output_is_redacted ... ok
+test account_details::tests::validation_rules ... ok
+test account_details::tests::only_the_server_changed_replaces_the_local_value ... ok
+test account_details::tests::zip_and_rdo_validation_match_the_server ... ok
+test account_details::tests::phone_validation_matches_the_server ... ok
+test account_details::tests::an_unparseable_outbox_payload_is_quarantined_and_never_listed ... ok
+test account_details::tests::outbox_and_memory_roundtrip ... ok
+test account_details::tests::carried_refusals_roundtrip_inside_the_stored_payload ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 2577 filtered out; finished in 0.16s
+
+     Running unittests src\bin\dump_xml.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\dump_xml-ef3aeabea5d0234a.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\legacy_fixture.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\legacy_fixture-106256f3ab14b2d3.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\seam_probe.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\seam_probe-3fa57954db61e4c0.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\test_cron.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\test_cron-7182991f0881256a.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\bin\test_parse.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\test_parse-6e364fb3f7d2e07f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\adversarial_stress_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\adversarial_stress_test-9a7c487d5b9796c6.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.00s
+
+     Running tests\confirmation_email_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\confirmation_email_test-5dd00e867f7a4516.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+     Running tests\cron_shutdown.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\cron_shutdown-cf087301ffec524f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\dashboard_profile_matrix_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\dashboard_profile_matrix_test-942fdc5c1b74186e.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s
+
+     Running tests\deadline_start_date_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\deadline_start_date_test-c2670094c494c13e.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 17 filtered out; finished in 0.00s
+
+     Running tests\debug_masking_format.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\debug_masking_format-5cd0d756fc5674cc.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+     Running tests\debug_masking_policy.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\debug_masking_policy-dd4e8ebbd447af74.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\env_file_spawn_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\env_file_spawn_test-0bb9d7bbea55078a.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\form_lifecycle_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\form_lifecycle_test-ce1af2ac0be75854.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\keychain_off_switch_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\keychain_off_switch_test-a3dfda7a0077b48d.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\mshta_oracle_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\mshta_oracle_test-25495d1e7ad5acff.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\per_year_forms_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\per_year_forms_test-f8654065f23a84e0.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 22 filtered out; finished in 0.00s
+
+     Running tests\periodic_deadlines_golden_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\periodic_deadlines_golden_test-df691af2af3e41c7.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+     Running tests\plain_recovery.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\plain_recovery-0953a73d229e2b62.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 0.00s
+
+     Running tests\post_commit_refresh_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\post_commit_refresh_test-4fc333bc13e9f8b2.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s
+
+     Running tests\sample_payloads_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\sample_payloads_test-c0a2061aef6e7331.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 159 filtered out; finished in 0.00s
+
+     Running tests\seam.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\seam-0dde9a37db04b227.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.00s
+
+     Running tests\temp_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\temp_test-55dcc3419734826a.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+     Running tests\test_isolation_guard.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\test_isolation_guard-26eb5ac5c1c80d4f.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+     Running tests\test_key_never_quarantines_test.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\test_key_never_quarantines_test-5b817a5ebc1739dd.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

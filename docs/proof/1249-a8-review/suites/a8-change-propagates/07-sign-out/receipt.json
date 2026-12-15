@@ -9,72 +9,72 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 449
+      "elapsed_ms": 452
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 153
+      "elapsed_ms": 86
     },
     {
       "id": "s3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 470
+      "elapsed_ms": 460
     },
     {
       "id": "s4",
       "ok": true,
-      "elapsed_ms": 76
+      "elapsed_ms": 62
     },
     {
       "id": "s5",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 574
+      "elapsed_ms": 484
     },
     {
       "id": "s6",
       "ok": true,
-      "elapsed_ms": 102
+      "elapsed_ms": 58
     },
     {
       "id": "s7",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 604
+      "elapsed_ms": 628
     },
     {
       "id": "s8",
       "ok": true,
-      "elapsed_ms": 95
+      "elapsed_ms": 59
     },
     {
       "id": "s9",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 623
+      "elapsed_ms": 744
     },
     {
       "id": "s10",
       "ok": true,
-      "elapsed_ms": 16
+      "elapsed_ms": 10
     },
     {
       "id": "s11",
       "ok": true,
-      "elapsed_ms": 224,
+      "elapsed_ms": 182,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-change-propagates\\07-sign-out\\011-s11.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round5-job\\e2e\\a8-change-propagates\\07-sign-out\\011-s11.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-change-propagates\\07-sign-out\\011-s11.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round5-job\\e2e\\a8-change-propagates\\07-sign-out\\011-s11.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 3392
+  "elapsed_ms": 3230
 }

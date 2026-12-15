@@ -1,0 +1,59 @@
+warning: patch `nsh-bundler v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-bundler)` was not used in the crate graph
+warning: patch `nsh-ios-app v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-ios-app)` was not used in the crate graph
+warning: patch `nsh-ios-host v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-ios-host)` was not used in the crate graph
+warning: patch `nsh-linux-app v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-linux-app)` was not used in the crate graph
+warning: patch `nsh-macos-app v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-macos-app)` was not used in the crate graph
+warning: patch `nsh-platform-tui v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-platform-tui)` was not used in the crate graph
+warning: patch `nsh-platform-web v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-platform-web)` was not used in the crate graph
+warning: patch `nsh-tui-host v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-tui-host)` was not used in the crate graph
+warning: patch `nsh-windows-app v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-windows-app)` was not used in the crate graph
+warning: patch `nsh-cli v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-cli)` was not used in the crate graph
+warning: patch `nsh-ios-host v0.8.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\nsh\crates\nsh-ios-host)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling bir-core v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\worktree\crates\bir-core)
+warning: field `0` is never read
+   --> C:\Users\Administrator\targetdirs\a8-1249-round5-job\worktree\crates\bir-core\src\db\mod.rs:744:29
+    |
+744 | pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+    |            ---------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |            |
+    |            field in this struct
+    |
+    = help: consider removing this field
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling bir-print v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\worktree\crates\bir-print)
+   Compiling bir-app-api v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\worktree\crates\bir-app-api)
+   Compiling nsh-app-ebirforms v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round5-job\worktree\nsh)
+warning: `bir-core` (lib) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 13s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running unittests src\lib.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\nsh_app_ebirforms-aab81a60d690cc82.exe)
+
+running 1 test
+test door::tests::the_committed_types_file_is_current ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 263 filtered out; finished in 0.01s
+
+     Running tests\agent.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\agent-95be4b3e5ac63336.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\agent_send.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\agent_send-3a1ecb489dcd4b09.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\window_plane.rs (C:\Users\Administrator\targetdirs\a8-1249-round5-job\target-check\debug\deps\window_plane-0d7c98cba1f35ae9.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

@@ -8,18 +8,18 @@
     {
       "id": "saved",
       "ok": true,
-      "elapsed_ms": 111
+      "elapsed_ms": 102
     },
     {
       "id": "never-waiting",
       "ok": true,
-      "elapsed_ms": 107
+      "elapsed_ms": 82
     },
     {
       "id": "narrow",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 187,
+      "elapsed_ms": 191,
       "result": {
         "height": 700.0,
         "width": 420.0
@@ -28,9 +28,9 @@
     {
       "id": "saved-390",
       "ok": true,
-      "elapsed_ms": 160,
+      "elapsed_ms": 129,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-second-device\\04-details-came-back\\004-saved-390.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round5-job\\e2e\\a8-second-device\\04-details-came-back\\004-saved-390.png",
         "ok": true
       }
     },
@@ -38,7 +38,7 @@
       "id": "to-address",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 1889,
+      "elapsed_ms": 1915,
       "result": {
         "found": true,
         "node": "tp-read-registered_address",
@@ -49,22 +49,22 @@
     {
       "id": "address",
       "ok": true,
-      "elapsed_ms": 187,
+      "elapsed_ms": 131,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-second-device\\04-details-came-back\\006-address.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round5-job\\e2e\\a8-second-device\\04-details-came-back\\006-address.png",
         "ok": true
       }
     },
     {
       "id": "zip",
       "ok": true,
-      "elapsed_ms": 96
+      "elapsed_ms": 72
     },
     {
       "id": "wide-again",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 218,
+      "elapsed_ms": 214,
       "result": {
         "height": 750.0,
         "width": 1150.0
@@ -73,13 +73,13 @@
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-second-device\\04-details-came-back\\004-saved-390.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round5-job\\e2e\\a8-second-device\\04-details-came-back\\004-saved-390.png",
       "ok": true
     },
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-second-device\\04-details-came-back\\006-address.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round5-job\\e2e\\a8-second-device\\04-details-came-back\\006-address.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 2958
+  "elapsed_ms": 2840
 }
