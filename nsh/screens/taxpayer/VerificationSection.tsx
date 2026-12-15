@@ -10,6 +10,7 @@ import { TOUCH } from "../../ui/look";
 import {
   handoffPaperKinds,
   PAPER_LABEL,
+  paperAddHint,
   paperFromFile,
   requiredPaperKinds,
   visiblePaperKinds,
@@ -52,7 +53,9 @@ function PaperTile(props: {
           >
             <Icon name="upload" tone={props.missing ? "danger" : "fg3"} />
             <Text variant="metaStrong" tone={props.missing ? "danger" : "fg2"}>{label()}</Text>
-            <Text variant="meta" tone={props.missing ? "danger" : "fg3"}>{props.missing ? "Required" : "Tap to add"}</Text>
+            <Text variant="meta" tone={props.missing ? "danger" : "fg3"} testID={`${props.testID}-add-hint`}>
+              {props.missing ? "Required" : paperAddHint(TOUCH)}
+            </Text>
           </PressCard>
         }
       >
