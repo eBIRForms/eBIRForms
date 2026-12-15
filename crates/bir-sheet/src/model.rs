@@ -712,6 +712,9 @@ impl SheetData {
             validate_join_key(&mut writer_keys, &join.writer_key, &mut errors);
             check_target_list(&targets, &join.html_ids, "xbox join", &mut errors);
         }
+        for join in &cells.derived_joins {
+            check_target(&targets, &join.html_id, "derived join", &mut errors);
+        }
         for not_joined in &cells.not_joined {
             if not_joined.writer_keys.is_empty() {
                 errors.push("not_joined has no writer keys".to_owned());
@@ -733,6 +736,14 @@ impl SheetData {
             if not_joined_cell.reason.is_empty() {
                 errors.push("not_joined_cells contains an empty reason".to_owned());
             }
+        }
+        if let Err(structural) = crate::validate::validate_sheet(self) {
+            errors.extend(
+                structural
+                    .issues()
+                    .iter()
+                    .map(|issue| format!("{}: {}", issue.path, issue.message)),
+            );
         }
         if errors.is_empty() {
             Ok(())
@@ -931,6 +942,18 @@ pub enum TextAnchor {
     Middle,
 }
 
+/// The alphabetic baseline corresponding to a middle-anchored run in one of
+/// the frozen print faces. The factors are the hhea ascent/descent metrics of
+/// the committed Arimo and Tinos fonts; the HTML canvas path used the same
+/// centre-of-line-box contract.
+pub(crate) fn baseline_y_for_middle(face: &str, size: f64, middle_y: f64) -> f64 {
+    let (ascent, descent, units) = match face {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    };
+    middle_y + size * (ascent - descent) / (2.0 * units)
+}
+
 /// A resolved text run in form-page points. Captions use this statically;
 /// filled values use it inside `FilledTextRun` after the fill chooses the
 /// final size and split.
@@ -1101,6 +1124,10 @@ pub struct CombSlotData {
 
 /// The geometry-independent input data the fill needs. `inset` is the input's
 /// inset inside its cell or slot box `[top, right, bottom, left]`, in points.
+/// Lane-A sheet data has no explicit writer-value-padding marker yet; newer
+/// sheets fold the HTML writer's generated 1/2 pt right padding into this
+/// inset. The fill therefore detects that conversion from the uniform inset
+/// fractions for compatibility with pre-padding sheets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputData {

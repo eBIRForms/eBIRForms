@@ -1,0 +1,555 @@
+{
+  "schema_version": 1,
+  "slug": "2550m-2007",
+  "sample": "2550M-082022",
+  "unprinted_keys": [],
+  "cells": {
+    "p1c1": {
+      "text": "08",
+      "font_size_pt": 9.2,
+      "slots": [
+        "0",
+        "8"
+      ]
+    },
+    "p1c11": {
+      "text": "788",
+      "font_size_pt": 9.2,
+      "slots": [
+        "7",
+        "8",
+        "8"
+      ]
+    },
+    "p1c127": {
+      "text": "123",
+      "font_size_pt": 9.2,
+      "slots": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    "p1c13": {
+      "text": "00000",
+      "font_size_pt": 9.2,
+      "slots": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p1c130": {
+      "text": "039",
+      "font_size_pt": 9.2,
+      "slots": [
+        "0",
+        "3",
+        "9"
+      ]
+    },
+    "p1c15": {
+      "text": "SAMPLE CONSULTING SERVICES",
+      "font_size_pt": 9.2
+    },
+    "p1c17": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.2
+    },
+    "p1c18": {
+      "text": "09170000000",
+      "font_size_pt": 9.2
+    },
+    "p1c2": {
+      "text": "2022",
+      "font_size_pt": 9.2,
+      "slots": [
+        "2",
+        "0",
+        "2",
+        "2"
+      ]
+    },
+    "p1c20": {
+      "text": "123 SAMPLE STREET, BARANGAY EXAMPLE, QUEZON CITY",
+      "font_size_pt": 9.2
+    },
+    "p1c21": {
+      "text": "1100",
+      "font_size_pt": 9.2,
+      "slots": [
+        "1",
+        "1",
+        "0",
+        "0"
+      ]
+    },
+    "p1c25": {
+      "text": "X",
+      "font_size_pt": 9.2
+    },
+    "p1c26": {
+      "text": "3,000,000.00",
+      "font_size_pt": 9.2
+    },
+    "p1c27": {
+      "text": "360,000.00",
+      "font_size_pt": 9.2
+    },
+    "p1c28": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c29": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c3": {
+      "text": "0",
+      "font_size_pt": 9.2,
+      "slots": [
+        "",
+        "0"
+      ]
+    },
+    "p1c30": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c31": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c32": {
+      "text": "3,000,000.00",
+      "font_size_pt": 9.2
+    },
+    "p1c33": {
+      "text": "360,000.00",
+      "font_size_pt": 9.2
+    },
+    "p1c34": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c35": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c36": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c37": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c38": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c39": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c40": {
+      "text": "205,000.55",
+      "font_size_pt": 9.2
+    },
+    "p1c41": {
+      "text": "24,200.07",
+      "font_size_pt": 9.2
+    },
+    "p1c42": {
+      "text": "1,750,000.25",
+      "font_size_pt": 9.2
+    },
+    "p1c43": {
+      "text": "210,000.03",
+      "font_size_pt": 9.2
+    },
+    "p1c44": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c45": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c46": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c47": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c48": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c49": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c5": {
+      "text": "X",
+      "font_size_pt": 9.2
+    },
+    "p1c50": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c51": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c52": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c53": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c54": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c55": {
+      "text": "1,955,000.80",
+      "font_size_pt": 9.2
+    },
+    "p1c56": {
+      "text": "234,200.10",
+      "font_size_pt": 9.2
+    },
+    "p1c57": {
+      "text": "402,864.16",
+      "font_size_pt": 9.2
+    },
+    "p1c58": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c59": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c60": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c61": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c62": {
+      "text": "402,864.16",
+      "font_size_pt": 9.2
+    },
+    "p1c63": {
+      "text": "-168,664.06",
+      "font_size_pt": 9.2
+    },
+    "p1c64": {
+      "text": "528,664.06",
+      "font_size_pt": 9.2
+    },
+    "p1c65": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c66": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c67": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c68": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c69": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c70": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c71": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c72": {
+      "text": "528,664.06",
+      "font_size_pt": 9.2
+    },
+    "p1c73": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c74": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c75": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c76": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p1c77": {
+      "text": "528,664.06",
+      "font_size_pt": 9.2
+    },
+    "p1c9": {
+      "text": "456",
+      "font_size_pt": 9.2,
+      "slots": [
+        "4",
+        "5",
+        "6"
+      ]
+    },
+    "p2c13": {
+      "text": "08/20/2022",
+      "font_size_pt": 9.2
+    },
+    "p2c14": {
+      "text": "DELIVERY MOTORBIKE",
+      "font_size_pt": 9.2
+    },
+    "p2c15": {
+      "text": "120,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c154": {
+      "text": "VT010",
+      "font_size_pt": 9.2
+    },
+    "p2c155": {
+      "text": "3,000,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c156": {
+      "text": "360,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c158": {
+      "text": "3,000,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c159": {
+      "text": "360,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c16": {
+      "text": "14,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c165": {
+      "text": "08/05/2022",
+      "font_size_pt": 9.2
+    },
+    "p2c166": {
+      "text": "OFFICE LAPTOP",
+      "font_size_pt": 9.2
+    },
+    "p2c167": {
+      "text": "85,000.55",
+      "font_size_pt": 9.2
+    },
+    "p2c168": {
+      "text": "10,200.07",
+      "font_size_pt": 9.2
+    },
+    "p2c170": {
+      "text": "205,000.55",
+      "font_size_pt": 9.2
+    },
+    "p2c171": {
+      "text": "24,200.07",
+      "font_size_pt": 9.2
+    },
+    "p2c182": {
+      "text": "08/10/2022",
+      "font_size_pt": 9.2
+    },
+    "p2c183": {
+      "text": "FACTORY MACHINE",
+      "font_size_pt": 9.2
+    },
+    "p2c184": {
+      "text": "1,500,000.25",
+      "font_size_pt": 9.2
+    },
+    "p2c185": {
+      "text": "180,000.03",
+      "font_size_pt": 9.2
+    },
+    "p2c186": {
+      "text": "120",
+      "font_size_pt": 9.2
+    },
+    "p2c187": {
+      "text": "60",
+      "font_size_pt": 9.2
+    },
+    "p2c188": {
+      "text": "3,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c189": {
+      "text": "177,000.03",
+      "font_size_pt": 9.2
+    },
+    "p2c191": {
+      "text": "1,750,000.25",
+      "font_size_pt": 9.2
+    },
+    "p2c192": {
+      "text": "210,000.03",
+      "font_size_pt": 9.2
+    },
+    "p2c194": {
+      "text": "206,500.03",
+      "font_size_pt": 9.2
+    },
+    "p2c204": {
+      "text": "03/01/2022",
+      "font_size_pt": 9.2
+    },
+    "p2c205": {
+      "text": "GENERATOR SET",
+      "font_size_pt": 9.2
+    },
+    "p2c206": {
+      "text": "2,000,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c207": {
+      "text": "200,000.50",
+      "font_size_pt": 9.2
+    },
+    "p2c208": {
+      "text": "120",
+      "font_size_pt": 9.2
+    },
+    "p2c209": {
+      "text": "55",
+      "font_size_pt": 9.2
+    },
+    "p2c210": {
+      "text": "3,636.37",
+      "font_size_pt": 9.2
+    },
+    "p2c211": {
+      "text": "196,364.13",
+      "font_size_pt": 9.2
+    },
+    "p2c213": {
+      "text": "196,364.13",
+      "font_size_pt": 9.2
+    },
+    "p2c215": {
+      "text": "402,864.16",
+      "font_size_pt": 9.2
+    },
+    "p2c219": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c221": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c225": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c226": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c239": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c240": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c255": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c256": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c26": {
+      "text": "08/15/2022",
+      "font_size_pt": 9.2
+    },
+    "p2c269": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c27": {
+      "text": "WAREHOUSE...",
+      "font_size_pt": 9.2
+    },
+    "p2c270": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c28": {
+      "text": "250,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c29": {
+      "text": "30,000.00",
+      "font_size_pt": 9.2
+    },
+    "p2c30": {
+      "text": "60",
+      "font_size_pt": 9.2
+    },
+    "p2c31": {
+      "text": "60",
+      "font_size_pt": 9.2
+    },
+    "p2c32": {
+      "text": "500.00",
+      "font_size_pt": 9.2
+    },
+    "p2c33": {
+      "text": "29,500.00",
+      "font_size_pt": 9.2
+    },
+    "p2c76": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c77": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    },
+    "p2c79": {
+      "text": "5.00",
+      "font_size_pt": 9.2
+    },
+    "p2c81": {
+      "text": "0.00",
+      "font_size_pt": 9.2
+    }
+  }
+}

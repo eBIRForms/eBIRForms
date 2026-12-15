@@ -280,6 +280,62 @@ fn tiny_sheet_round_trips_through_json() {
     assert_eq!(back, sheet);
 }
 
+fn flow_text(sheet: &FilledSheet) -> String {
+    sheet
+        .papers
+        .iter()
+        .flat_map(|paper| paper.strips.iter())
+        .flat_map(|strip| {
+            strip.captions.iter().map(|text| text.text.as_str()).chain(
+                strip
+                    .cells
+                    .iter()
+                    .flat_map(|cell| cell.runs.iter())
+                    .map(|run| run.text.text.as_str()),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn short_prefix_truncation_still_carries_the_full_writer_value() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells[0].w = 8.0;
+    let original = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let fields = std::collections::BTreeMap::from([("tiny:name".to_owned(), original.to_owned())]);
+
+    let filled = bir_sheet::fill::fill(&sheet, &fields).expect("tiny fill");
+    let rendered = filled.papers[0].pages[0].cells[0]
+        .runs
+        .iter()
+        .map(|run| run.text.text.as_str())
+        .collect::<String>();
+    assert_eq!(rendered, "...");
+    assert!(
+        flow_text(&filled).contains(original),
+        "the additional sheet carries the original value, not a reverse-inferred prefix"
+    );
+}
+
+#[test]
+fn joined_values_that_reach_nowhere_are_errors_but_control_keys_are_not() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells[0].inputs.clear();
+    sheet.papers[0].pages[0].cells[0].comb_slots.clear();
+    let fields = std::collections::BTreeMap::from([
+        ("tiny:name".to_owned(), "JOINED VALUE".to_owned()),
+        ("ui:modal-counter".to_owned(), "CONTROL".to_owned()),
+    ]);
+    let error = bir_sheet::fill::fill(&sheet, &fields)
+        .expect_err("a joined value that reaches nowhere is rejected");
+    assert!(error.to_string().contains("tiny:name"), "{error}");
+    assert!(
+        !error.to_string().contains("ui:modal-counter"),
+        "unjoined control keys are report-only: {error}"
+    );
+}
+
 #[test]
 fn tiny_sheet_lays_out_to_known_ops() {
     let filled = filled_tiny();
@@ -732,6 +788,21 @@ fn money_peso_date_and_xbox_join_targets_are_validated() {
     let sheet = sheet_with_every_join_kind();
     SheetData::from_json(&sheet.to_json().expect("serialize joins")).expect("all join kinds valid");
 
+    for (html_id, valid) in [("p1c0", true), ("missing-target", false)] {
+        let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+        value["writer_cells"]["derived_joins"] = serde_json::json!([{
+            "writer_key": "tiny:zip",
+            "html_id": html_id,
+            "op": {"type": "key", "source": "tiny:zip"}
+        }]);
+        value["writer_cells"]["not_joined"] = serde_json::json!([{
+            "writer_keys": ["tiny:zip"],
+            "reason": "derived source inventory"
+        }]);
+        let result = SheetData::from_json(&value.to_string());
+        assert_eq!(result.is_ok(), valid, "derived target {html_id}");
+    }
+
     for (list, path) in [
         ("money_joins", "cells/0/peso_html_id"),
         ("peso_joins", "html_ids/0"),
@@ -751,6 +822,56 @@ fn money_peso_date_and_xbox_join_targets_are_validated() {
         let error = SheetData::from_json(&value.to_string()).expect_err("missing join target");
         assert!(matches!(error, SheetDataError::Validation(_)), "{list}");
     }
+
+    for (op, reason) in [
+        (
+            serde_json::json!({"type": "key", "source": ""}),
+            "empty source",
+        ),
+        (
+            serde_json::json!({"type": "concat", "sources": ["tiny:zip"]}),
+            "one-source concat",
+        ),
+        (
+            serde_json::json!({"type": "key", "source": "tiny:other"}),
+            "direct source differs from the derived key",
+        ),
+    ] {
+        let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+        value["writer_cells"]["derived_joins"] = serde_json::json!([{
+            "writer_key": "tiny:zip",
+            "html_id": "p1c0",
+            "op": op
+        }]);
+        value["writer_cells"]["not_joined"] = serde_json::json!([{
+            "writer_keys": ["tiny:zip", "tiny:other"],
+            "reason": "derived source inventory"
+        }]);
+        let error = SheetData::from_json(&value.to_string())
+            .expect_err("invalid derived op shape is rejected on load");
+        assert!(matches!(error, SheetDataError::Validation(_)), "{reason}");
+    }
+
+    let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+    value["writer_cells"]["derived_joins"] = serde_json::json!([
+        {
+            "writer_key": "tiny:zip",
+            "html_id": "p1c0",
+            "op": {"type": "key", "source": "tiny:zip"}
+        },
+        {
+            "writer_key": "tiny:zip-2",
+            "html_id": "p1c0",
+            "op": {"type": "key", "source": "tiny:zip-2"}
+        }
+    ]);
+    value["writer_cells"]["not_joined"] = serde_json::json!([{
+        "writer_keys": ["tiny:zip", "tiny:zip-2"],
+        "reason": "derived source inventory"
+    }]);
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("duplicate derived target cell is rejected on load");
+    assert!(matches!(error, SheetDataError::Validation(_)));
 
     let mut value = serde_json::to_value(&sheet).expect("join sheet value");
     value["writer_cells"]["money_joins"][0]["writer_key"] = Value::from("tiny:name");
@@ -1318,6 +1439,56 @@ fn sheet_schema_matches_serde_and_committed_sheets() {
 }
 
 #[test]
+fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let filled_validator = schema_validator(
+        &root
+            .join("schemas/filled-sheet.schema.json")
+            .to_string_lossy(),
+    );
+    let strip_validator = schema_validator(
+        &root
+            .join("schemas/flow-strip.schema.json")
+            .to_string_lossy(),
+    );
+
+    let mut comb = comb_cell();
+    comb.inputs.push(InputData {
+        id: "comb-direct".to_owned(),
+        name: "tin".to_owned(),
+        max_length: Some(1),
+        inset: [0.0, 0.0, 0.0, 0.0],
+        style: input_style(),
+    });
+
+    let mut page_bad = filled_with_strips();
+    page_bad.papers[0].pages[0].cells.push(FilledCell {
+        cell: comb.clone(),
+        runs: Vec::new(),
+    });
+    let error = page_bad.validate().expect_err("page comb direct input");
+    assert!(error.to_string().contains("not direct inputs"), "{error}");
+    let page_value = serde_json::to_value(&page_bad).expect("page filled value");
+    assert!(
+        !filled_validator.is_valid(&page_value),
+        "filled-sheet schema rejects a comb cell with direct inputs"
+    );
+
+    let mut strip_bad = filled_with_strips();
+    strip_bad.papers[0].strips[1].cells.push(FilledCell {
+        cell: comb,
+        runs: Vec::new(),
+    });
+    let error = strip_bad.validate().expect_err("strip comb direct input");
+    assert!(error.to_string().contains("not direct inputs"), "{error}");
+    let strip_value = serde_json::to_value(&strip_bad.papers[0].strips[1]).expect("strip value");
+    assert!(
+        !strip_validator.is_valid(&strip_value),
+        "flow-strip schema rejects a comb cell with direct inputs"
+    );
+}
+
+#[test]
 fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let filled = filled_with_strips();
@@ -1367,6 +1538,7 @@ fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     .validate(&run_value)
     .expect("filled text run matches schema");
 }
+
 #[test]
 fn malformed_paint_colours_are_rejected_at_validation() {
     for (field, value) in [

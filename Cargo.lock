@@ -641,6 +641,7 @@ dependencies = [
  "base64 0.22.1",
  "bir-core",
  "bir-print",
+ "bir-sheet-test-fixtures",
  "glifo",
  "image",
  "jsonschema",
@@ -655,6 +656,19 @@ dependencies = [
  "thiserror",
  "vello_common",
  "vello_cpu",
+]
+
+[[package]]
+name = "bir-sheet-test-fixtures"
+version = "1.0.1"
+dependencies = [
+ "bir-core",
+ "bir-sheet",
+ "chrono",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
