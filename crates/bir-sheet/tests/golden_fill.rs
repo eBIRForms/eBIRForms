@@ -623,6 +623,19 @@ fn sheet_fill_matches_html_oracle_goldens() {
                 continue;
             }
         };
+        let print_state =
+            bir_sheet::PrintState::new(sample.slug, 1, sample.fields.clone(), None, false)
+                .unwrap_or_else(|error| {
+                    panic!("{} {}: print state {error}", sample.slug, sample.sample)
+                });
+        let structured = bir_sheet::filled_for(&print_state).unwrap_or_else(|error| {
+            panic!("{} {}: structured fill {error}", sample.slug, sample.sample)
+        });
+        assert_eq!(
+            structured, filled,
+            "{} {}: filled_for must consume exactly the HTML fill input",
+            sample.slug, sample.sample
+        );
         let actual = sheet_cells(&filled);
         let cell_diff = diff_cells(&expected.cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)

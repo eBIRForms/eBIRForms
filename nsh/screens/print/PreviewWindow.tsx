@@ -1,15 +1,14 @@
-// The print preview window's content (track D3): a toolbar over the filled sheet. Opened by host.tsx in a second window
-// (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (the page is the Rust side's static
-// HTML, shown inline: a `file:` page is never granted to a web view where capabilities are enforced). Nothing here prints: Print and Save as PDF
-// ask the Rust side (native.ts), which makes one PDF from the same document for both.
-import { cleanup, colorScheme, effect, Image, keymap, platform, Scroll, signal, token, View, WebView, type WebViewRef } from "nsh";
+// The print preview window's content: a toolbar over the filled sheet drawn from committed sheet data.
+// Nothing here prints: Print and Save as PDF ask the Rust side (native.ts); the canvas and those paths share
+// bir-sheet's PageOps geometry.
+import { cleanup, effect, keymap, platform, Scroll, signal, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
-import { printFlush, type PrintActions, REAL_ACTIONS, type SheetDocument, type SheetImage } from "./native";
+import { printFlush, type PrintActions, REAL_ACTIONS, type SheetOpsDocument } from "./native";
 import { SHEET_PT, SheetCanvas } from "./SheetCanvas";
 import { previews } from "./store";
-import { baseName, chromeScript, fitZoom, pageSummary } from "./titles";
+import { baseName, pageSummary } from "./titles";
 
 /** The desk around the sheets, in points. */
 const DESK_PAD = 16;
@@ -24,12 +23,8 @@ interface Note {
   text: string;
 }
 
-/** What shows the sheet: the canvases (a form drawn natively), the pictures the Rust side draws, or the web view's page. */
-type SheetView = "canvas" | "pictures" | "web";
-
 /** The window of the preview of `previewKey` (the key of a return's preview). `actions` are the buttons' work: a test passes its own. */
 export function PreviewWindow(props: { previewKey: string; actions?: PrintActions }) {
-  let web!: WebViewRef;
   const info = () => previews.get(props.previewKey);
   const loaded = signal(false);
   const width = signal(0);
@@ -41,94 +36,34 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // boxes, clicking scrolls the form page to it with a fading highlight.
   const formGuide = signal(false);
   const interactive = () => platform.desktop && formGuide();
-  // What shows the sheet is decided by the first document the Rust side makes for the canvases (sheetDoc: the
-  // HTML->NSH spike, every platform of the real app). It comes with sheets for a document the canvases draw (BIR Form
-  // 2551Q today; one form at a time, docs/nsh-html-forms.md: the gate is the Rust side's) and with none for every
-  // other, which keeps what it had: the pictures where the app draws them itself (Windows, Linux), a web view showing
-  // the sheet's page elsewhere (macOS). Until that answer nothing is mounted, so no web view starts and no picture is
-  // drawn for a sheet the canvases show, and its page load is counted once. One change can follow, one way only: a
-  // later document the canvases cannot draw whole (it gained a receipt page, a continuation table or the test-send
-  // strip) comes with no sheets too, and what the form had before the canvases shows the preview from there on.
   const actions = props.actions ?? REAL_ACTIONS;
-  const draw = actions.sheets;
-  const drawDoc = actions.sheetDoc;
-  /** What shows a document the canvases do not draw. */
-  const kept: SheetView = draw ? "pictures" : "web";
-  const view = signal<SheetView | null>(drawDoc ? null : kept);
-  const native = () => view() === "canvas";
-  const sheets = signal<SheetImage[]>([]);
-  const doc = signal<SheetDocument | null>(null);
-  /** The page of a web view that starts after the canvases: the document as it was then ("": the page the preview opened with). */
-  const page = signal("");
-  /** The preview's document as it is now ("" when it cannot be read: the preview is closing). */
-  const readPage = () => {
-    try {
-      return actions.sheetPage?.(props.previewKey) ?? "";
-    } catch {
-      return "";
-    }
-  };
-  let asked = 0;
+  const drawDoc = actions.sheetOps;
+  const doc = signal<SheetOpsDocument | null>(null);
   let askedDoc = 0;
-  let drawnRevision = -1;
   let docRevision = -1;
 
-  // The document for the canvases: asked when the window opens and, while the canvases show the sheet, again at every
-  // revision like the pictures. A document they do not draw ends the asking. An answer that a newer question overtook is dropped.
+  // The document for the canvases: asked when the window opens and again at every revision. An answer a newer
+  // question overtook is dropped. There is no web-view or raster fallback: PageOps are the preview.
   effect(() => {
     const revision = info()?.revision;
-    const now = view();
-    if (!drawDoc || (now !== null && now !== "canvas") || revision === undefined || revision === docRevision) return;
+    if (!drawDoc || revision === undefined || revision === docRevision) return;
     docRevision = revision;
     const mine = ++askedDoc;
     void drawDoc(props.previewKey)
       .then((parsed) => {
         if (mine !== askedDoc) return;
-        if (parsed.sheets.length === 0) {
-          // The canvases drew this preview until now. A web view then starts from the document as it is, not from the
-          // page the preview opened with: the scripts that came since were never run in a page.
-          if (view() === "canvas") {
-            if (kept === "web") page.set(readPage());
-            loaded.set(false);
-            doc.set(null);
-          }
-          view.set(kept);
-          return;
-        }
+        const first = doc() === null;
         doc.set(parsed);
-        if (view() !== null) return;
-        view.set("canvas");
-        previews.noteLoad(props.previewKey);
-        loaded.set(true);
-      })
-      .catch((error) => {
-        if (mine !== askedDoc) return;
-        // The first document did not come (the app's log says why): the sheet still shows, as it did before the canvases.
-        if (view() === null) view.set(kept);
-        else note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
-      });
-  });
-
-  // The pictures of the newest document, where they show the sheet: asked again at every revision (the Rust side draws
-  // only the sheets that changed). An answer that a newer question overtook is dropped.
-  effect(() => {
-    const revision = info()?.revision;
-    // Once per revision: the store changes for other reasons too (the load count below).
-    if (!draw || view() !== "pictures" || revision === undefined || revision === drawnRevision) return;
-    drawnRevision = revision;
-    const mine = ++asked;
-    void draw(props.previewKey)
-      .then((drawn) => {
-        if (mine !== asked) return;
-        const first = sheets().length === 0;
-        sheets.set(drawn);
         if (first) {
           previews.noteLoad(props.previewKey);
           loaded.set(true);
         }
       })
       .catch((error) => {
-        if (mine === asked) note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
+        if (mine !== askedDoc) return;
+        // An unprintable revision must not leave the prior sheet standing in as if it were current.
+        doc.set(null);
+        note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
       });
   });
 
@@ -139,14 +74,8 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const pct = zoomPct();
     if (pct !== null) return pct;
     if (width() <= 0) return 100;
-    if (view() === "web") {
-      // The web view's page fits its sheets itself (titles.ts chromeScript): the same sum here, from the paper's width.
-      const paper = (info()?.paperWidth ?? 0) * SHEET_PT;
-      return paper > 0 ? Math.round(fitZoom(width(), paper) * 100) : 100;
-    }
-    const first = doc()?.sheets[0];
-    const pic = sheets()[0];
-    const sheetW = first ? first.width * SHEET_PT : pic?.width;
+    const first = doc()?.pages[0];
+    const sheetW = first ? first.width * SHEET_PT : 0;
     if (!sheetW) return 100;
     return Math.round((fitWidth(sheetW) / sheetW) * 100);
   };
@@ -160,30 +89,13 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     zoomPct.set(next);
   };
 
-  /** A sheet's size on screen, in window points: pictures arrive in points, canvases' sheet points are x4/3 first. */
-  const shown = (sheet: { width: number; height: number }) => {
+  /** A page's shown size in window points: its points are paper points, the canvas's are window points. */
+  const shownPage = (page: { width: number; height: number }) => {
+    const sheet = { width: page.width * SHEET_PT, height: page.height * SHEET_PT };
     const pct = zoomPct();
     const w = pct !== null ? (sheet.width * pct) / 100 : fitWidth(sheet.width);
     return { width: w, height: (w * sheet.height) / sheet.width };
   };
-  /** A parsed sheet's shown size: its points are sheet points, the canvas's are window points. */
-  const shownSheet = (sheet: { width: number; height: number }) => shown({ width: sheet.width * SHEET_PT, height: sheet.height * SHEET_PT });
-
-  // The Rust side sends a script for every change of the document: the page is never reloaded, so it keeps its scroll.
-  // The newest script is also run when the page finishes loading (a change may have come while it loaded).
-  effect(() => {
-    const script = info()?.script;
-    if (view() === "web" && loaded() && script) web.injectJavaScript(script);
-  });
-
-  // The desk and the size of the sheets: again when the theme, the choice or the window's width changes.
-  effect(() => {
-    const pct = zoomPct();
-    const desk = token("selected");
-    const dark = colorScheme() === "dark";
-    width();
-    if (view() === "web" && loaded()) web.injectJavaScript(chromeScript(pct === null ? "fit" : pct / 100, desk, dark));
-  });
 
   const summary = () => {
     const now = info();
@@ -287,7 +199,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
             <AppButton testID="print-stop-waiting" label="Cancel" variant="ghost" size="sm" onPress={stopWaiting} />
           </If>
         </View>
-        <If when={platform.desktop && native()}>
+        <If when={platform.desktop && loaded()}>
           <Text variant="meta" tone="fg2">Form guide</Text>
           <Switch testID="print-form-guide" label="Form guide" checked={formGuide()} onChange={(on) => formGuide.set(on)} />
         </If>
@@ -334,46 +246,20 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         <If when={loaded()}>
           <View testID="print-sheet-loaded" style={{ width: 0, height: 0 }} />
         </If>
-        <If when={native()}>
-          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
-            <Each of={(doc()?.sheets ?? []).map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
-              {(sheet) => (
-                <SheetCanvas
-                  testID={`print-sheet-${sheet().page}`}
-                  sheet={sheet}
-                  width={shownSheet(sheet()).width}
-                  height={shownSheet(sheet()).height}
-                  previewKey={props.previewKey}
-                  interactive={interactive}
-                />
-              )}
-            </Each>
-          </Scroll>
-        </If>
-        <If when={view() === "pictures"}>
-          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
-            <Each of={sheets().map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
-              {(sheet) => (
-                <Image testID={`print-sheet-${sheet().page}`} src={sheet().src} class="bg-paper shadow-md" style={shown(sheet())} />
-              )}
-            </Each>
-          </Scroll>
-        </If>
-        <If when={view() === "web"}>
-        <WebView
-          ref={web}
-          testID="print-sheet"
-          html={page() || (info()?.html ?? "")}
-          scrollable
-          style={{ flex: 1 }}
-          onLoadStart={() => loaded.set(false)}
-          onLoad={() => {
-            previews.noteLoad(props.previewKey);
-            loaded.set(true);
-          }}
-          onError={(e) => note.set({ tone: "danger", text: `The sheet did not load: ${e.message}` })}
-        />
-        </If>
+        <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
+          <Each of={(doc()?.pages ?? []).map((page, at) => ({ ...page, page: at + 1 }))} key={(page) => page.page}>
+            {(page) => (
+              <SheetCanvas
+                testID={`print-sheet-${page().page}`}
+                page={page}
+                width={shownPage(page()).width}
+                height={shownPage(page()).height}
+                previewKey={props.previewKey}
+                interactive={interactive}
+              />
+            )}
+          </Each>
+        </Scroll>
       </View>
     </View>
   );

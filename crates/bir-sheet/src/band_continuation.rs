@@ -1402,6 +1402,15 @@ enum MoneyJoinPrint {
     Rect(String),
 }
 
+fn money_rect_print(value: &str, negative_style: NegativeStyle) -> String {
+    match split_writer_money(value) {
+        Some((negative, peso, cents)) => {
+            format_rect_amount(negative, &peso, Some(&cents), negative_style)
+        }
+        None => format_comb_amount_for_rect(value, negative_style),
+    }
+}
+
 fn money_join_print(
     value: &str,
     negative_style: NegativeStyle,
@@ -2181,7 +2190,8 @@ fn emit_band_rows(
                 }
             }
             let ids: Vec<String> = std::iter::once(peso_id).chain(cents_id).collect();
-            reconcile_money_fit_events(events, &ids, &value);
+            let logical_text = money_rect_print(&value, data.negative_style);
+            reconcile_money_fit_events(events, &ids, &logical_text);
         }
         for (_, (month, day, year)) in date_parts_by_col {
             let Some((month_cell, value)) = month else {

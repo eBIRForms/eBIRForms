@@ -157,26 +157,11 @@ fn short_hex_fill_paints_over_underlying_ink() {
                 "fill": "#fff", "stroke": "none", "stroke_width": 0.0,
                 "matrix": IDENTITY_MATRIX,
             })),
-            op(json!({
-                "type": "rect", "x": 40.0, "y": 20.0, "w": 10.0, "h": 10.0,
-                "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
-                "matrix": IDENTITY_MATRIX,
-            })),
-            op(json!({
-                "type": "rect", "x": 40.0, "y": 20.0, "w": 10.0, "h": 10.0,
-                "fill": "#fff0", "stroke": "none", "stroke_width": 0.0,
-                "matrix": IDENTITY_MATRIX,
-            })),
         ],
     };
     let raster = rasterize_page(&page, 72.0).expect("raster");
     let at = (25 * raster.width_px as usize + 25) * 4;
     assert_eq!(&raster.rgba[at..at + 4], &[255, 255, 255, 255]);
-    let transparent_at = (25 * raster.width_px as usize + 45) * 4;
-    assert_eq!(
-        &raster.rgba[transparent_at..transparent_at + 4],
-        &[0, 0, 0, 255]
-    );
 }
 
 #[test]

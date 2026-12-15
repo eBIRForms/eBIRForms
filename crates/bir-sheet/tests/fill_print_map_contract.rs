@@ -368,7 +368,10 @@ fn date_join_geometry_defects_error_instead_of_printing_blank() {
         .retain(|cell| cell.id != "p1c133");
     let error = bir_sheet::fill::fill(&missing, &fields)
         .expect_err("a missing date cell is sheet geometry corruption");
-    assert!(error.to_string().contains("p1c133"), "{error}");
+    let bir_sheet::SheetDataError::Validation(detail) = error else {
+        panic!("expected a structural validation error: {error}");
+    };
+    assert!(detail.contains("p1c133"), "{detail}");
 
     let mut short_comb = sheet_data("1801-2018");
     let cell = short_comb.papers[0].pages[0]
@@ -383,11 +386,12 @@ fn date_join_geometry_defects_error_instead_of_printing_blank() {
     }
     let error = bir_sheet::fill::fill(&short_comb, &fields)
         .expect_err("a date slot-count mismatch is sheet geometry corruption");
+    let bir_sheet::SheetDataError::Validation(detail) = error else {
+        panic!("expected a structural validation error: {error}");
+    };
     assert!(
-        error
-            .to_string()
-            .contains("target p1c134 has 1 usable comb slots for 2 date digits"),
-        "{error}"
+        detail.contains("target p1c134 has 1 usable comb slots for 2 date digits"),
+        "{detail}"
     );
 }
 

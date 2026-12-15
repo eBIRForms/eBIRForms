@@ -23,6 +23,7 @@ mod model;
 mod ops;
 pub mod pdf;
 mod print_keys;
+mod print_state;
 pub mod raster;
 mod rule6;
 pub mod validate;
@@ -40,7 +41,8 @@ pub use fill::fill as fill_sheet;
 pub use flow::*;
 pub use model::*;
 pub use ops::*;
-pub use print_keys::{printed_writer_keys, printed_writer_keys_for};
+pub use print_keys::*;
+pub use print_state::*;
 pub use validate::*;
 
 use std::collections::HashMap;
