@@ -422,6 +422,15 @@ struct State {
     details_writes: HashMap<String, Vec<Instant>>,
     /// Every authenticated `PUT .../details` request, answered or refused.
     details_puts: usize,
+    /// Test-scripted one-shot refusals: (row id, field, answer delay). A server
+    /// stricter than this build is the rule-drift case the drain's bad-field
+    /// path exists for; the aligned validators can no longer produce it, so the
+    /// fixture scripts it.
+    scripted_details_refusals: Vec<(String, String, u64)>,
+    /// Counts every scripted refusal the moment its answer starts — before the
+    /// delay — so a test can tell the write is in flight without waiting on
+    /// the state lock the sleeping answer holds.
+    scripted_refusal_starts: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     /// Synthetic sharing-invite rows a test puts on an account, by account id.
     invite_rows: HashMap<String, Vec<Value>>,
     /// Ask-to-file requests, oldest first.
@@ -705,6 +714,7 @@ fn upsert_claim(
 pub struct MockAccount {
     addr: SocketAddr,
     state: Arc<Mutex<State>>,
+    scripted_refusal_starts: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     task: tokio::task::JoinHandle<()>,
 }
 impl MockAccount {
@@ -751,6 +761,7 @@ impl MockAccount {
         if let Some(dir) = &state_dir {
             save_state(dir, &initial);
         }
+        let scripted_refusal_starts = initial.scripted_refusal_starts.clone();
         let state = Arc::new(Mutex::new(initial));
         let shared = state.clone();
         let task = tokio::spawn(async move {
@@ -785,7 +796,12 @@ impl MockAccount {
                 });
             }
         });
-        Ok(Self { addr, state, task })
+        Ok(Self {
+            addr,
+            state,
+            scripted_refusal_starts,
+            task,
+        })
     }
     pub fn url(&self) -> String {
         format!("http://{}", self.addr)
@@ -924,6 +940,53 @@ impl MockAccount {
         state.details.insert(row_id, stored);
         version
     }
+    /// The details fields the server row holds, as the test's evidence of
+    /// what the writes carried.
+    pub fn read_details(&self, tin: &str) -> Value {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let wanted: String = tin.chars().filter(|c| c.is_ascii_digit()).collect();
+        let index = state
+            .claims
+            .iter()
+            .position(|claim| format!("{}{}", claim.root, claim.branch) == wanted)
+            .expect("no claim for the read tin");
+        let row_id = state.claims[index].id.clone();
+        let stored = state.details.get(&row_id).cloned().unwrap_or_default();
+        Value::Object(
+            stored
+                .fields
+                .into_iter()
+                .collect::<serde_json::Map<String, Value>>(),
+        )
+    }
+
+    /// Script the next `PUT .../details` for the TIN's row to be refused as
+    /// `bad_field` on `field` after `delay_ms` — once, then the fixture is
+    /// spent. The delay holds the answer open so a test can queue a newer edit
+    /// while the write is in flight. A stricter tomorrow's server is the only
+    /// honest bad-field source left once client and mock validation agree.
+    pub fn refuse_next_details_put(&self, tin: &str, field: &str, delay_ms: u64) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let wanted: String = tin.chars().filter(|c| c.is_ascii_digit()).collect();
+        let index = state
+            .claims
+            .iter()
+            .position(|claim| format!("{}{}", claim.root, claim.branch) == wanted)
+            .expect("no claim for the scripted refusal's tin");
+        let row_id = state.claims[index].id.clone();
+        state
+            .scripted_details_refusals
+            .push((row_id, field.to_owned(), delay_ms));
+    }
+
+    /// How many scripted refusals have started answering. Lock-free on
+    /// purpose: the delayed answer holds the state lock, and a test syncing
+    /// on the flight cannot wait for it.
+    pub fn scripted_refusals_started(&self) -> usize {
+        self.scripted_refusal_starts
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     /// How many `POST /api/tax-profiles` requests came in, refused or not.
     pub fn tax_profile_posts(&self) -> usize {
         self.state
@@ -3188,6 +3251,22 @@ fn tax_profile_details_put(r: &Request, state: &mut State, id: &str) -> Response
                 }
             }),
         );
+    }
+    // A test-scripted refusal answers before any rule runs: the drift it
+    // stands for is a server stricter than every validator here.
+    if let Some(position) = state
+        .scripted_details_refusals
+        .iter()
+        .position(|(row, _, _)| row == id)
+    {
+        let (_, field, delay_ms) = state.scripted_details_refusals.remove(position);
+        state
+            .scripted_refusal_starts
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if delay_ms > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(delay_ms));
+        }
+        return bad_field(&field, "The server refuses this field.");
     }
     // The names: validated like POST, compared after trimming. A different
     // name on a row past unverified is `409 name_locked`; written to the row

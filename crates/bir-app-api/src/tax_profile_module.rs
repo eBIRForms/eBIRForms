@@ -1859,12 +1859,53 @@ async fn drain_details_outbox(
                 }
                 let memory = ad::memory_read(room.connection(), &step.tin).ok().flatten();
                 if let Some(memory) = memory {
-                    let mut values = step.payload_values.clone();
+                    // The lock was dropped while the PUT flew: an edit saved in
+                    // that window re-queued the write, and rewriting the row
+                    // from the stale step would erase it. Read the row as it
+                    // stands now, start from those newer values, and merge the
+                    // refusal only into a field the edit did not change.
+                    let current_row = room
+                        .connection()
+                        .query_row(
+                            "SELECT payload_json, enqueued_at, base_version FROM details_outbox WHERE tin = ?1",
+                            rusqlite::params![step.tin],
+                            |row| {
+                                Ok((
+                                    row.get::<_, String>(0)?,
+                                    row.get::<_, String>(1)?,
+                                    row.get::<_, i64>(2)?,
+                                ))
+                            },
+                        )
+                        .ok();
+                    let Some((current_json, current_at, current_base)) = current_row else {
+                        // The row is gone; recreating it would resurrect a
+                        // write its owner already let go. The notice is still
+                        // written below.
+                        let _ = bir_core::account_details_sync::add_refusal_notice(
+                            room.connection(),
+                            &step.tin,
+                            &[(field, reason)],
+                        );
+                        continue;
+                    };
+                    let row_unchanged =
+                        current_json == step.queued_payload_json && current_at == step.queued_at;
+                    let current_values = if row_unchanged {
+                        step.payload_values.clone()
+                    } else {
+                        serde_json::from_str::<Value>(&current_json)
+                            .map(|json| ad::values_from_json(&json))
+                            .unwrap_or_default()
+                    };
+                    let mut values = current_values.clone();
+                    let mut field_substituted = false;
                     macro_rules! swap {
                         ($f:ident) => {
-                            if field == stringify!($f) {
+                            if field == stringify!($f) && values.$f == step.payload_values.$f {
                                 values.$f =
                                     ad::refusal_fallback(stringify!($f), &values, &memory.base);
+                                field_substituted = true;
                             }
                         };
                     }
@@ -1879,24 +1920,31 @@ async fn drain_details_outbox(
                     // A refusal that swaps nothing must never re-queue the
                     // payload just refused: the same write would come back
                     // the same way until the retries run out, every drain.
-                    if values != step.payload_values {
+                    if values != current_values {
                         // Carry the refusal — and every refusal this write
                         // already swapped for — inside the stored payload.
                         // The retry validates clean against the fallback, so
                         // without the carry applying the answer would rewrite
                         // the typed value the notice asks the person to correct.
-                        let mut carried = ad::carried_refusals(&step.queued_payload_json);
-                        if !carried.iter().any(|(known, _)| known == &field) {
+                        // An edit that landed during the flight wrote its row
+                        // without carries: the payload there holds the typed
+                        // values themselves, so only this refusal is carried.
+                        let mut carried = if row_unchanged {
+                            ad::carried_refusals(&step.queued_payload_json)
+                        } else {
+                            Vec::new()
+                        };
+                        if field_substituted && !carried.iter().any(|(known, _)| known == &field) {
                             carried.push((field.clone(), reason.clone()));
                         }
                         let _ = ad::outbox_upsert_with_refusals(
                             room.connection(),
                             &step.tin,
                             &values,
-                            step.base_version,
+                            current_base as u64,
                             &carried,
                         );
-                    } else {
+                    } else if row_unchanged {
                         let _ = ad::outbox_attempt(room.connection(), &step.tin);
                     }
                     let _ = bir_core::account_details_sync::add_refusal_notice(
@@ -8014,6 +8062,129 @@ mod tests {
                     notice.contains("phone"),
                     "the notice names the carried field"
                 );
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// The in-flight race probe: the agreed ZIP is 1100 and the person types
+    /// 1101; the write flies, and the server — scripted strict, the rule-drift
+    /// case — refuses the ZIP after a pause that holds the flight open. While
+    /// the answer is still out the person edits the email: that edit is a newer
+    /// decision than anything the step read. The refusal must merge into only
+    /// the ZIP it names — the email edit survives the rewrite and is sent next.
+    #[test]
+    fn a_newer_edit_survives_the_bad_field_answer_of_the_write_it_interrupted() {
+        let _turn = crate::session::test_turn();
+        use bir_core::account_details as ad;
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details(
+                "12345678800000",
+                &[("zip_code", "1100"), ("email", "old@example.com")],
+            );
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            mock.refuse_next_details_put("12345678800000", "zip_code", 1500);
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"zip_code": "1101"}}),
+                ],
+            );
+            // Wait for the write to be in flight — the mock is holding its
+            // refusal answer open, and the lock-free counter is the only
+            // signal that does not wait on the state lock the answer holds —
+            // then make the newer edit.
+            let mut in_flight = mock.scripted_refusals_started();
+            for _ in 0..100 {
+                if in_flight > 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                in_flight = mock.scripted_refusals_started();
+            }
+            assert!(in_flight > 0, "the first write is in flight");
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"email": "new@example.com"}}),
+                ],
+            );
+            // The refusal arrives, the rewrite runs, the retry drains. Wait
+            // for the outbox to empty.
+            for _ in 0..200 {
+                let done =
+                    with_database(|db| Ok(ad::outbox_list(db.connection()).unwrap().is_empty()))
+                        .unwrap();
+                if done {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            with_database(|db| {
+                assert!(
+                    ad::outbox_list(db.connection()).unwrap().is_empty(),
+                    "the writes drain"
+                );
+                Ok(())
+            })
+            .unwrap();
+            // The server end state proves the rewrite kept the newer edit:
+            // the email the person typed during the flight is what the
+            // account now holds. The ZIP the server refused is the fallback
+            // it last agreed, and the typed ZIP waits on the device with its
+            // notice.
+            let server = mock.read_details("12345678800000");
+            assert_eq!(
+                server["email"].as_str(),
+                Some("new@example.com"),
+                "the in-flight edit is sent next, not erased by the rewrite"
+            );
+            assert_eq!(
+                server["zip_code"].as_str(),
+                Some("1100"),
+                "the refused field carries its fallback until corrected"
+            );
+            with_database(|db| {
+                let raw: String = db
+                    .connection()
+                    .query_row(
+                        "SELECT data_json FROM profiles WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let facts: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(
+                    facts["zip_code"].as_str(),
+                    Some("1101"),
+                    "the typed ZIP survives locally"
+                );
+                assert_eq!(
+                    facts["email"].as_str(),
+                    Some("new@example.com"),
+                    "the newer edit was never rewritten away locally either"
+                );
+                let notice: Option<String> = db
+                    .connection()
+                    .query_row(
+                        "SELECT notice_json FROM details_sync WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let notice = notice.expect("the refusal notice is written");
+                assert!(notice.contains("zip_code"), "the notice names the ZIP");
                 Ok(())
             })
             .unwrap();
