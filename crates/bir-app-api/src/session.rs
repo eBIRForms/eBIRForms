@@ -9573,6 +9573,72 @@ mod tests {
         );
     }
 
+    /// Two engines can quit out of boot order. The older quit must not lower the newer one's
+    /// watermark and let a delayed worker start from the newer engine through.
+    #[test]
+    fn out_of_order_engine_quits_do_not_reopen_the_worker_watermark() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+
+        let (a_generation_tx, a_generation_rx) = std::sync::mpsc::channel();
+        let (a_quit_tx, a_quit_rx) = std::sync::mpsc::channel();
+        let (a_done_tx, a_done_rx) = std::sync::mpsc::channel();
+        let engine_a = std::thread::spawn(move || {
+            crate::bir_module::prepare_engine();
+            a_generation_tx
+                .send(crate::bir_module::worker_start_generation())
+                .unwrap();
+            a_quit_rx.recv().unwrap();
+            crate::bir_module::take_submission_worker_for_quit();
+            a_done_tx.send(()).unwrap();
+        });
+        let generation_a = a_generation_rx.recv().unwrap();
+
+        let (b_generation_tx, b_generation_rx) = std::sync::mpsc::channel();
+        let (epoch_tx, epoch_rx) = std::sync::mpsc::channel();
+        let (b_quit_tx, b_quit_rx) = std::sync::mpsc::channel();
+        let (b_done_tx, b_done_rx) = std::sync::mpsc::channel();
+        let owner_b = owner_a.clone();
+        let engine_b = std::thread::spawn(move || {
+            crate::bir_module::prepare_engine();
+            b_generation_tx
+                .send(crate::bir_module::worker_start_generation())
+                .unwrap();
+            begin_open(owner_b, 2, OpenWhy::SignIn);
+            epoch_tx.send(snapshot().epoch).unwrap();
+            b_quit_rx.recv().unwrap();
+            crate::bir_module::take_submission_worker_for_quit();
+            b_done_tx.send(()).unwrap();
+        });
+        let generation_b = b_generation_rx.recv().unwrap();
+        assert!(generation_b > generation_a);
+        let epoch = epoch_rx.recv().unwrap();
+
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        let gate = hooks::pause("commit.before_worker");
+        let commit_owner = owner_a.clone();
+        let committer = std::thread::spawn(move || {
+            commit(epoch, room_target(&commit_owner), Some((handle, path)));
+        });
+        gate.reached();
+        b_quit_tx.send(()).unwrap();
+        b_done_rx.recv().unwrap();
+        a_quit_tx.send(()).unwrap();
+        a_done_rx.recv().unwrap();
+        gate.release();
+        committer.join().expect("the racing commit panicked");
+        engine_a.join().expect("engine A panicked");
+        engine_b.join().expect("engine B panicked");
+        assert!(
+            !crate::bir_module::submission_worker_installed_for_test(),
+            "the newer engine's delayed worker started after its quit"
+        );
+    }
+
     /// F5: an arrival BEFORE the pause was set never satisfies reached() — only one past it,
     /// at this gate's generation, counts. The probe reports through a channel: a "returned"
     /// message arriving BEFORE the new arrival is made means reached() counted the stale one.

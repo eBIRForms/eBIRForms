@@ -1030,7 +1030,7 @@ pub(crate) fn take_submission_worker_for_quit() -> TakenWorker {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let generation = worker_start_generation();
-    SUBMISSION_WORKER_QUIT_WATERMARK.store(generation, std::sync::atomic::Ordering::SeqCst);
+    SUBMISSION_WORKER_QUIT_WATERMARK.fetch_max(generation, std::sync::atomic::Ordering::SeqCst);
     take_worker_locked(&mut slot, None)
 }
 
