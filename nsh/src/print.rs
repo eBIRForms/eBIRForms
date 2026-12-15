@@ -3766,10 +3766,13 @@ mod windows_print {
 
     /// Runs `job` with a hidden web view on a thread of its own (a single-threaded apartment, as WebView2 needs) and
     /// waits for it.
-    fn on_print_thread(
+    fn on_print_thread<T>(
         profile: PathBuf,
-        job: impl FnOnce(&Page) -> Result<(), String> + Send + 'static,
-    ) -> Result<(), String> {
+        job: impl FnOnce(&Page) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String>
+    where
+        T: Send + 'static,
+    {
         std::thread::Builder::new()
             .name("print".into())
             .spawn(move || {

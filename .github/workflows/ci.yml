@@ -204,7 +204,8 @@ jobs:
           libayatana-appindicator3-1 \
           libxdo-dev \
           xvfb \
-          mesa-vulkan-drivers
+          mesa-vulkan-drivers \
+          poppler-utils
 
     # The GTK native-print tests call `gtk::init`, which needs a display server.
     # Hosted runners are headless, so without this they fail with
@@ -274,6 +275,21 @@ jobs:
         } else {
           Write-Warning "Could not find *crypto*.lib inside $openssl_dir"
         }
+
+    # rendered_parity compares the native PDF through Poppler's pdftoppm. It is a test-only tool,
+    # installed only in the workspace-test lane; Windows needs its package folder added to PATH explicitly.
+    - name: Install Poppler for rendered parity tests
+      if: ${{ runner.os == 'Windows' && matrix.tests && !cancelled() }}
+      shell: pwsh
+      run: |
+        choco install poppler --version 0.89.0 -y --no-progress
+        $pdftoppm = Get-ChildItem "$env:ChocolateyInstall\lib\poppler\tools" -Filter pdftoppm.exe -Recurse | Select-Object -First 1
+        if ($null -eq $pdftoppm) { throw "pdftoppm.exe is missing after the poppler install" }
+        echo "$($pdftoppm.DirectoryName)" >> $env:GITHUB_PATH
+
+    - name: Install Poppler for rendered parity tests
+      if: ${{ runner.os == 'macOS' && matrix.tests && !cancelled() }}
+      run: brew list poppler >/dev/null 2>&1 || brew install poppler
 
     - name: Save OpenSSL
       if: runner.os == 'Windows' && steps.openssl.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'

@@ -53,7 +53,7 @@ mod proof {
                 ExitCode::SUCCESS
             }
             Err(error) => {
-                eprintln!("{error}");
+                eprintln!("{}", bir_core::logging::redact_secrets(&error));
                 ExitCode::from(1)
             }
         }
@@ -131,7 +131,7 @@ mod proof {
         match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{error}");
+                eprintln!("{}", bir_core::logging::redact_secrets(&error));
                 ExitCode::from(1)
             }
         }
@@ -166,7 +166,7 @@ mod proof {
         match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{error}");
+                eprintln!("{}", bir_core::logging::redact_secrets(&error));
                 ExitCode::from(1)
             }
         }
@@ -254,7 +254,7 @@ mod proof {
         match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{error}");
+                eprintln!("{}", bir_core::logging::redact_secrets(&error));
                 ExitCode::from(1)
             }
         }
