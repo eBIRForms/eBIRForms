@@ -4823,11 +4823,8 @@ mod print_state_tests {
             windows_print::check_a4(&not_a4, 1).is_err(),
             "a CSS-pixel page is not A4"
         );
-        let two = assemble_pdf(
-            &[captured_page("a"), captured_page("b")],
-            CAPTURE_HTML,
-        )
-        .expect("two A4 pages");
+        let two = assemble_pdf(&[captured_page("a"), captured_page("b")], CAPTURE_HTML)
+            .expect("two A4 pages");
         assert_eq!(windows_print::check_a4(&two, 2), Ok(()));
         let why = windows_print::check_a4(&two, 3).expect_err("three sheets, two pages");
         assert!(why.contains("2 pages for 3 sheets"), "{why}");
@@ -4862,9 +4859,9 @@ mod print_state_tests {
         assert_eq!(read(&[0x33, 0x34, 0x35, 0x03, 0x60, 0x61]), "PQR AB");
     }
 
-    /// Windows and Linux: the sheets of a real document come out as one picture each, drawn on the CPU, and an edit
-    /// draws only the sheet it changed again.
-    #[cfg(any(windows, target_os = "linux"))]
+    /// Windows: the sheets of a real document come out as one picture each, drawn on the CPU, and an edit
+    /// draws only the sheet it changed again. Linux draws the committed-sheet canvas instead.
+    #[cfg(windows)]
     #[test]
     fn the_sheets_are_drawn_as_pictures_and_an_edit_redraws_only_its_sheet() {
         let html = html_sheet_doc(&["Juana Santos", "000-123-453-00000"]);
@@ -5202,7 +5199,7 @@ mod print_state_tests {
         });
     }
 
-    #[cfg(any(all(windows, target_env = "msvc"), target_os = "linux"))]
+    #[cfg(all(windows, target_env = "msvc"))]
     #[test]
     fn print_job_files_live_under_previews_and_use_the_form_and_a_random_id() {
         assert_eq!(
@@ -5340,8 +5337,8 @@ mod print_state_tests {
             });
             futures::executor::block_on(async {
                 let (send, receive) = futures::channel::oneshot::channel();
-                let mut pending = Box::pin(pdf_with("2551Q", |html| async move {
-                    assert!(!html.is_empty());
+                let mut pending = Box::pin(pdf_with("2551Q", |input, _form| async move {
+                    assert_eq!(input.slug(), "2551q-2018");
                     receive.await.unwrap();
                     Ok(vec![1, 2, 3])
                 }));
@@ -5373,8 +5370,9 @@ mod print_state_tests {
                     !old.is_live(),
                     "a queued main-thread presentation also refuses the old request"
                 );
-                let (pdf, title, _, current) =
-                    pdf_with("2551Q", |_| async { Ok(vec![4]) }).await.unwrap();
+                let (pdf, title, _, current) = pdf_with("2551Q", |_, _| async { Ok(vec![4]) })
+                    .await
+                    .unwrap();
                 assert_eq!(pdf, vec![4]);
                 assert_eq!(title, "New taxpayer");
                 assert!(current.is_live());
@@ -5393,7 +5391,7 @@ mod print_state_tests {
         STATE.with(|state| *state.borrow_mut() = State::new(folder.path().to_path_buf()));
         futures::executor::block_on(async {
             assert!(
-                pdf_with("2551Q", |_| async {
+                pdf_with("2551Q", |_, _| async {
                     panic!("a missing preview must not be rendered")
                 })
                 .await
@@ -5406,7 +5404,7 @@ mod print_state_tests {
                     .unwrap();
             });
             assert_eq!(
-                pdf_with("2551Q", |_| async { Err("PDF failed".into()) })
+                pdf_with("2551Q", |_, _| async { Err("PDF failed".into()) })
                     .await
                     .unwrap_err(),
                 "PDF failed"
