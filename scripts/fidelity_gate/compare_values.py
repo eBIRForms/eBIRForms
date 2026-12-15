@@ -82,10 +82,30 @@ def transformed_slot_rect(slot, matrix):
     return normalized_rect(transformed_rect(slot, matrix))
 
 
-def transformed_comb_slots(cell, matrix):
+def transformed_comb_slots(cell, matrix, input_only=False):
     return [
-        transformed_slot_rect(slot, matrix) for slot in cell.get("comb_slots") or []
+        transformed_slot_rect(slot, matrix)
+        for slot in cell.get("comb_slots") or []
+        if not input_only or slot.get("input") is not None
     ]
+
+
+def committed_decimal_slot_rect(cell, matrix):
+    """Return the inputless decimal slot before two usable centavo slots."""
+    slots = sorted(
+        cell.get("comb_slots") or [], key=lambda slot: slot.get("index", -1)
+    )
+    for slot in slots:
+        if slot.get("input") is not None:
+            continue
+        following = [
+            item for item in slots if item.get("index", -1) > slot.get("index", -1)
+        ]
+        if len(following) >= 2 and all(
+            item.get("input") is not None for item in following[:2]
+        ):
+            return transformed_slot_rect(slot, matrix)
+    return None
 
 
 def sheet_cell_regions(sheet):
@@ -125,7 +145,9 @@ def sheet_cell_regions(sheet):
             cent = entries.get(cells.get("cent_html_id"))
             decimal = entries.get(cells.get("decimal_html_id"))
             if cent is not None:
-                cent_slots = transformed_comb_slots(cent["cell"], cent["matrix"])
+                cent_slots = transformed_comb_slots(
+                    cent["cell"], cent["matrix"], input_only=True
+                )
                 cent_ranges[cells.get("peso_html_id")] = cent_slots or [
                     transformed_slot_rect(cent["cell"], cent["matrix"])
                 ]
@@ -134,15 +156,21 @@ def sheet_cell_regions(sheet):
                     decimal["cell"], decimal["matrix"]
                 )
             elif peso is not None and cent is not None:
-                peso_rect = transformed_slot_rect(peso["cell"], peso["matrix"])
-                cent_rect = transformed_slot_rect(cent["cell"], cent["matrix"])
-                if peso_rect["x1"] <= cent_rect["x0"]:
-                    decimal_ranges[peso["cell"]["id"]] = {
-                        "x0": peso_rect["x1"],
-                        "y0": max(peso_rect["y0"], cent_rect["y0"]),
-                        "x1": cent_rect["x0"],
-                        "y1": min(peso_rect["y1"], cent_rect["y1"]),
-                    }
+                committed_decimal = committed_decimal_slot_rect(
+                    cent["cell"], cent["matrix"]
+                )
+                if committed_decimal is not None:
+                    decimal_ranges[peso["cell"]["id"]] = committed_decimal
+                else:
+                    peso_rect = transformed_slot_rect(peso["cell"], peso["matrix"])
+                    cent_rect = transformed_slot_rect(cent["cell"], cent["matrix"])
+                    if peso_rect["x1"] <= cent_rect["x0"]:
+                        decimal_ranges[peso["cell"]["id"]] = {
+                            "x0": peso_rect["x1"],
+                            "y0": max(peso_rect["y0"], cent_rect["y0"]),
+                            "x1": cent_rect["x0"],
+                            "y1": min(peso_rect["y1"], cent_rect["y1"]),
+                        }
 
     explicit = load_money_writer_keys().get(sheet.get("slug", ""), {})
     for entry in entries.values():
@@ -1088,6 +1116,14 @@ def declared_decimal_details(content, region):
     text = "".join(canonical)
     if decimal_index is None and len(text) >= 4 and text[-3] == ".":
         decimal_index = len(text) - 3
+    if decimal_index is not None and not decimal_from_bullet:
+        decimal_entries = [
+            glyph for canonical_index, glyph in entries if canonical_index == decimal_index
+        ]
+        if decimal_range is None or len(decimal_entries) != 1 or not glyph_inside_slot(
+            decimal_entries[0], decimal_range
+        ):
+            valid = False
     logical_positions = {}
     logical_index = 0
     for canonical_index, glyph in entries:

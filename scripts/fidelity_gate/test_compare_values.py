@@ -747,6 +747,61 @@ class CompareValuesTest(unittest.TestCase):
 
         self.assertEqual(report["rows"][0]["status"], "pass")
 
+    def test_1801_joined_money_comb_uses_the_committed_decimal_and_cent_slots(self):
+        scope = compare_values.artifact_sheet_scope("1801-2018")
+        oracle_items = [
+            ("5", 462.8, 345.0, 10),
+            ("0", 475.4, 345.0, 10),
+            ("0", 488.1, 345.0, 10),
+            ("0", 500.9, 345.0, 10),
+        ]
+        native_items = oracle_items + [
+            (".", 513.8, 345.8, 5),
+            ("0", 526.5, 345.0, 10),
+            ("0", 539.2, 345.0, 10),
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            self.write_positioned_pdf(oracle, oracle_items)
+            self.write_positioned_pdf(native, native_items)
+            report = compare_values.compare_sample(
+                ("planted", "1801-2018", ["5000"], oracle, native, 1, scope)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "pass")
+
+    def test_dst_printed_decimal_point_must_be_inside_the_declared_slot(self):
+        scope = compare_values.artifact_sheet_scope("2000-dst-2018")
+        region = next(
+            item
+            for item in scope["regions"]
+            if item["writer_key"] == "frm2000:txtTax14" and item["page"] == 0
+        )
+        decimal = region["decimal_range"]
+        decimal_x = (decimal["x0"] + decimal["x1"]) / 2.0
+        y = (decimal["y0"] + decimal["y1"]) / 2.0
+        cent_ranges = sorted(region["cent_ranges"], key=lambda slot: slot["x0"])
+        cent_x = [
+            (slot["x0"] + slot["x1"]) / 2.0 for slot in cent_ranges
+        ]
+
+        def glyphs(decimal_char, point_x):
+            return [
+                {"c": "2", "x": 488.07, "y": y},
+                {"c": "0", "x": 500.40, "y": y},
+                {"c": decimal_char, "x": point_x, "y": y},
+                {"c": "0", "x": cent_x[0], "y": y},
+                {"c": "0", "x": cent_x[1], "y": y},
+            ]
+
+        oracle_content = {"text": "20●00", "glyphs": glyphs("●", decimal_x)}
+        native_content = {"text": "20.00", "glyphs": glyphs(".", decimal_x + 30.0)}
+        result = compare_values.compare_cell_content(oracle_content, native_content, region)
+
+        self.assertEqual(result["status"], "missing")
+
     def test_money_zero_decimal_equivalence_requires_a_numeric_short_form(self):
         oracle = [("A", 473.1, 320.0, 10), ("B", 486.7, 320.0, 10), ("C", 500.2, 320.0, 10)]
         native = oracle + [
