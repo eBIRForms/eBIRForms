@@ -19,7 +19,7 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 | Papers are encrypted for storage; unsent drafts are deleted after 30 days | Verification-server protocol behavior. | PROTOCOL |
 | Sharing is owner-controlled by invite or Ask to file; view cannot send, file can send while approved | Owner actions are in `nsh/screens/home/AccessRequests.tsx`; invite/ask/grant semantics are the A4 protocol. | TRUE for visible owner actions; PROTOCOL for full enforcement |
 | The asker does not learn the owner's email; an invitee sees the inviter's email | A4 sharing protocol. | PROTOCOL |
-| The listing makes no Buwiz confirmation-address, account-feed or confirmation-copy claim | Those parts are server-dark in the 1.0.2 rollout: A5 has only outbound `confirmation_email` support, the feed UI belongs to open A6 work, the copy UI belongs to open A7 work, and production `TIN_MAIL` rollout is server-controlled outside this repository. The privacy policy keeps the conditional data-use text for when the account service turns them on. | TRUE for omission at the audit base |
+| The listing makes no Buwiz confirmation-address, account-feed or confirmation-copy claim | Those parts ship in 1.0.2 but stay server-gated: the account-feed UI is merged A6 work (#1252) and the copy UI is A7 work (#1266, merging next), while production `TIN_MAIL` rollout is server-controlled outside this repository, so nothing of them shows until the account service turns them on. The privacy policy keeps the conditional data-use text for when it does. | TRUE for omission at the audit base |
 | Receipt tracking can still read a user-chosen mailbox from the device | `crates/bir-core/src/email/fetcher.rs`. | TRUE |
 | No analytics, advertising, crash reporting or usage tracking | No such sender exists in the repository; logging is local. | TRUE |
 | Photos/files are used only for chosen verification papers | Windows verification uses file picking or the phone hand-off; verification controls are in `nsh/screens/taxpayer/VerificationSection.tsx`. | TRUE |
@@ -34,7 +34,7 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 | Sharing can be view-only or prepare/file, and Ask to file is owner-decided | Merged #1254 (`3e56cdd9b`) implements Ask to file, owner answers and queue gating. | TRUE |
 | Print preview covers every form, including BIR Form 2307 | Merged `cf86c8c07` says every one of the 44 frozen BIR forms prints on the native canvas, including 2307. | TRUE |
 | On Windows the preview follows edits live with a form guide and toolbar | `cf86c8c07` and `nsh/screens/print/PreviewWindow.tsx` implement the desktop preview, icon toolbar and Form guide. | TRUE for Windows |
-| The What's New text makes no Buwiz confirmation-address or copy claim | A5's outbound `confirmation_email` support is present, but the account-feed and copy UI belong to open A6/A7 work and production `TIN_MAIL` rollout is server-controlled outside this repository. | TRUE for omission at the audit base |
+| The What's New text makes no Buwiz confirmation-address or copy claim | The account-feed UI ships in 1.0.2 (merged A6 #1252) and the copy UI ships with A7 (#1266, merging next), but production `TIN_MAIL` rollout is server-controlled outside this repository: nothing of them shows until the account service turns them on, so the What's New text leaves them out. | TRUE for omission at the audit base |
 
 ## Forbidden/brand wording
 

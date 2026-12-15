@@ -20,11 +20,11 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 | Sharing is owner-controlled by invite or approved Ask to file | Owner-facing Ask rows and the actions `Decline`, `Allow view` and `Allow filing` are in `nsh/screens/home/AccessRequests.tsx`; invite/ask/grant roles are the A4 sharing protocol. | TRUE for owner actions; PROTOCOL for invite storage and the complete grant lifecycle |
 | View can prepare/print but not send; file can prepare and file while approved | Sharing roles are enforced through the account permission path; the UI exposes view/file outcomes in the shared TIN rows. | TRUE for the app-side permission outcome; PROTOCOL for server enforcement |
 | The asker does not learn the owner's email; an invitee sees the inviter's email | The owner request row shows `requester_email`; the protocol says Ask answers never expose the owner account identity or email, and invites carry the inviter email plus only an HMAC/hint of the invitee address. | PROTOCOL |
-| The listing makes no Buwiz confirmation-address, account-feed or confirmation-copy claim | Those parts are server-dark in the 1.0.2 rollout: A5 has only outbound `confirmation_email` support, the feed UI belongs to open A6 work, the copy UI belongs to open A7 work, and production `TIN_MAIL` rollout is server-controlled outside this repository. The privacy policy keeps the conditional data-use text for when the account service turns them on. | TRUE for omission at the audit base |
+| The listing makes no Buwiz confirmation-address, account-feed or confirmation-copy claim | Those parts ship in 1.0.2 but stay server-gated: the account-feed UI is merged A6 work (#1252) and the copy UI is A7 work (#1266, merging next), while production `TIN_MAIL` rollout is server-controlled outside this repository, so nothing of them shows until the account service turns them on. The privacy policy keeps the conditional data-use text for when it does. | TRUE for omission at the audit base |
 | Mailbox receipt tracking still reads a user-chosen mailbox from the device | Direct mailbox access is `crates/bir-core/src/email/fetcher.rs`; credentials are local profile data. | TRUE |
 | No analytics, advertising, crash reporting or usage tracking | No analytics/ad/crash-reporting sender exists in the repository; logging is local in `crates/bir-core/src/log_files.rs`. | TRUE |
 | Camera/photos are used only for chosen verification papers | iOS usage text is `nsh/nsh.json` `ios.infoPlist.NSCameraUsageDescription`; verification controls are in `nsh/screens/taxpayer/VerificationSection.tsx`; the manifest declares Photos or Videos and Other User Content. | TRUE |
-| Promotional text length | The promotional text is exactly 170 characters, within the App Store Connect limit. | TRUE |
+| Promotional text length | The promotional text is 128 characters, within App Store Connect's 170-character limit. | TRUE |
 
 ## What's New text
 
@@ -36,7 +36,7 @@ Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`
 | Sharing can be view-only or prepare/file, and Ask to file is owner-decided | Merged #1254 (`3e56cdd9b`) implements Ask to file, owner answers and queue gating. | TRUE |
 | Print preview covers every form, including BIR Form 2307 | Merged `cf86c8c07` says every one of the 44 frozen BIR forms prints on the native canvas, including 2307. | TRUE |
 | On Mac the preview follows edits live with a form guide and toolbar | `cf86c8c07` and `nsh/screens/print/PreviewWindow.tsx` implement the desktop preview, icon toolbar and Form guide; the iOS text does not make this desktop-only claim. | TRUE for Mac |
-| The What's New texts make no Buwiz confirmation-address or copy claim | A5's outbound `confirmation_email` support is present, but the account-feed and copy UI belong to open A6/A7 work and production `TIN_MAIL` rollout is server-controlled outside this repository. | TRUE for omission at the audit base |
+| The What's New texts make no Buwiz confirmation-address or copy claim | The account-feed UI ships in 1.0.2 (merged A6 #1252) and the copy UI ships with A7 (#1266, merging next), but production `TIN_MAIL` rollout is server-controlled outside this repository: nothing of them shows until the account service turns them on, so the What's New text leaves them out. | TRUE for omission at the audit base |
 
 ## Removed or corrected brand/affiliation wording
 

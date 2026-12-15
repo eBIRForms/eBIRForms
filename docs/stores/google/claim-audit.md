@@ -27,7 +27,7 @@ The owner's Google Play scope is title and icon only. The short and full descrip
 | TIN verification in the app is optional and uses photos or PDF papers | Merged #1165 (`55ab75df7`) adds the optional verification section, uploads and retry behavior. | TRUE |
 | Sharing can be view-only or prepare/file, and Ask to file is owner-decided | Merged #1254 (`3e56cdd9b`) implements Ask to file, owner answers and queue gating. | TRUE |
 | Print preview covers every form, including BIR Form 2307 | Merged `cf86c8c07` says every one of the 44 frozen BIR forms prints, including 2307; Android presents the sheet through `nsh/src/print_android.rs`. | TRUE |
-| The What's New text makes no Buwiz confirmation-address or copy claim | A5's outbound `confirmation_email` support is present, but the account-feed and copy UI belong to open A6/A7 work and production `TIN_MAIL` rollout is server-controlled outside this repository. | TRUE for omission at the audit base |
+| The What's New text makes no Buwiz confirmation-address or copy claim | The account-feed UI ships in 1.0.2 (merged A6 #1252) and the copy UI ships with A7 (#1266, merging next), but production `TIN_MAIL` rollout is server-controlled outside this repository: nothing of them shows until the account service turns them on, so the What's New text leaves them out. | TRUE for omission at the audit base |
 
 ## Forbidden/brand wording
 
