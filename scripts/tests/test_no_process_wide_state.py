@@ -124,7 +124,6 @@ MACHINERY_TESTS = {
     ("nsh/src/lib.rs", "android_status_uses_injected_directory_without_a_reactive_runtime"),
     ("nsh/src/lib.rs", "bir_core_is_built_as_plain_sqlite_with_the_nsh_data_folder"),
     ("nsh/src/print.rs", "a_failed_print_or_save_is_written_to_the_log_and_a_cancel_is_not"),
-    ("nsh/src/print.rs", "windows_makes_the_pdf_one_a4_page_per_sheet"),
 }
 
 
@@ -190,6 +189,29 @@ class NoProcessWideStateTests(unittest.TestCase):
             findings,
             "set_current_dir is process-wide; run the case in a child process "
             "or justify a new allowlist entry:\n" + "\n".join(findings),
+        )
+
+
+    def test_no_test_repoints_the_process_temp_folder(self):
+        mutation_call = re.compile(
+            r"(?:bir_core::|crate::)?test_env::(?:async_with_vars|with_vars|with_var)"
+            r"(?:_scoped)?\s*\("
+        )
+        temp_key = re.compile(r'"(?:TEMP|TMP|TMPDIR)"')
+        findings = []
+        for path in rust_files():
+            rel = path.relative_to(ROOT).as_posix()
+            text = path.read_text(encoding="utf-8")
+            for match in mutation_call.finditer(text):
+                if temp_key.search(text[match.end() : match.end() + 500]):
+                    line = text[: match.start()].count("\n") + 1
+                    findings.append(f"{rel}:{line}: {text[match.start():match.end()].strip()}")
+        self.assertEqual(
+            [],
+            findings,
+            "TEMP/TMP/TMPDIR are process-wide inputs to std::env::temp_dir and "
+            "tempfile, and those readers do not take the test lock; pass the "
+            "folder explicitly or use a child process:\n" + "\n".join(findings),
         )
 
 
