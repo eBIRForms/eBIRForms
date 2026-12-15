@@ -319,6 +319,9 @@ thread_local! {
     /// This engine's number (0 until asked). No destructor, so the engine's
     /// end can read it while the thread's other locals are going.
     static ENGINE: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// The boot generation this engine's worker starts belong to. A reused OS thread gets a new
+    /// one in prepare_engine, unlike its engine number.
+    static ENGINE_WORKER_GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// [`shutdown_for_quit`] already ran for the handle this engine opened
     /// last. Cleared when the engine opens a new handle.
     static ENGINE_SHUT_DOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -547,7 +550,11 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
 }
 
 pub(crate) fn worker_start_generation() -> u64 {
-    SUBMISSION_WORKER_GENERATION.load(std::sync::atomic::Ordering::SeqCst)
+    ENGINE_WORKER_GENERATION
+        .try_with(|generation| generation.get())
+        .ok()
+        .filter(|generation| *generation != 0)
+        .unwrap_or_else(|| SUBMISSION_WORKER_GENERATION.load(std::sync::atomic::Ordering::SeqCst))
 }
 
 fn worker_start_refused_for_quit(generation: u64) -> bool {
@@ -814,12 +821,13 @@ pub fn prepare_engine() {
     // The door calls this once as each engine boots. Advancing inside the worker slot's section
     // orders the boot against a quit take: a boot before the quit is inside its watermark, while a
     // boot after it gets a generation the watermark does not refuse.
-    {
+    let generation = {
         let _slot = SUBMISSION_WORKER
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        SUBMISSION_WORKER_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    }
+        SUBMISSION_WORKER_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+    };
+    ENGINE_WORKER_GENERATION.with(|slot| slot.set(generation));
     DATABASE.with(|_| ());
     READER.with(|_| ());
 }
