@@ -87,6 +87,24 @@ fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
         "the single overflow area row must be detected"
     );
     let output = build_band_continuation_strips(&data, &fields, &report).unwrap();
+    let expected_transform = page_fit_transform(
+        PAPER_WIDTH_PT,
+        PAPER_HEIGHT_PT,
+        data.papers[0].pages[0].width,
+        data.papers[0].pages[0].height,
+    )
+    .expect("folio transform");
+    assert!(
+        output
+            .strips
+            .iter()
+            .all(|strip| strip.transform == expected_transform),
+        "band continuation uses the writer's snapped folio transform"
+    );
+    assert_eq!(
+        [expected_transform[4], expected_transform[5]],
+        [29.25, 9.75]
+    );
     let cell = output
         .strips
         .iter()
@@ -120,11 +138,15 @@ fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
             .flat_map(|strip| &strip.cells)
             .find(|cell| cell.cell.id.contains(cell_fragment))
             .unwrap_or_else(|| panic!("missing {cell_fragment}"));
-        assert_eq!(
-            cell.runs.first().expect("numeric run").text.align,
-            expected,
-            "{cell_fragment}"
-        );
+        let run = &cell.runs.first().expect("numeric run").text;
+        assert_eq!(run.align, expected, "{cell_fragment}");
+        let right_gap = cell.cell.x + cell.cell.w - run.x - run.w;
+        if expected == TextAlign::Right {
+            assert!(
+                (right_gap - 2.96).abs() < 0.001,
+                "{cell_fragment} keeps the writer input inset plus 2 pt right padding, got {right_gap}"
+            );
+        }
     }
 }
 
@@ -422,6 +444,18 @@ fn negative_money_uses_the_writer_rectangle_for_each_negative_style() {
         "parenthesised negative must leave the split boxes as one rectangle\n{text}"
     );
     assert!(!text.contains("-5000.01"), "{text}");
+    let (cell, run) = output
+        .strips
+        .iter()
+        .flat_map(|strip| strip.cells.iter())
+        .flat_map(|cell| cell.runs.iter().map(move |run| (cell, run)))
+        .find(|(_, run)| run.text.text == "(5,000.01)")
+        .expect("parenthesised amount rectangle");
+    let right_gap = cell.cell.x + cell.cell.w - run.text.x - run.text.w;
+    assert!(
+        (right_gap - 2.0).abs() < 0.001,
+        "the writer rectangle keeps 1 pt of input inset and 1 pt of right padding, got {right_gap}"
+    );
 
     let long_amount = "-12345678901234.99".to_string();
     let minus_fields = BTreeMap::from([

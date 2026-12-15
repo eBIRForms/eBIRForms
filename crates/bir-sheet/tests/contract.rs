@@ -407,18 +407,74 @@ fn paper_size_is_honoured_by_layout() {
 }
 
 #[test]
-fn page_rule_scale_and_placement_match_the_webkit_css_pixel_grid() {
+fn page_rule_scale_and_placement_match_the_writer_css() {
     let folio = fit_scale(612.0, 936.0).expect("folio scale");
     assert!((folio - 0.8780876068376068).abs() < 1e-12);
     assert_eq!(fit_scale(400.0, 500.0).expect("small scale"), 1.0);
 
-    let transform = page_fit_transform(595.28, 841.89, 612.0, 936.0).expect("page transform");
-    assert!((transform[0] - 0.8780876068376068).abs() < 1e-12);
-    assert_eq!(transform[1], 0.0);
-    assert_eq!(transform[2], 0.0);
-    assert!((transform[3] - 0.8780876068376068).abs() < 1e-12);
-    assert!((transform[4] - 29.25).abs() < 1e-12);
-    assert_eq!(transform[5], 9.75);
+    for (height, scale, left) in [
+        (792.0, 0.94, 9.75),
+        (936.0, 0.8781, 29.25),
+        (1008.0, 0.8154, 48.0),
+    ] {
+        let transform = page_fit_transform(595.28, 841.89, 612.0, height).expect("page transform");
+        assert_eq!(transform[0], scale, "{height} scale");
+        assert_eq!(transform[1], 0.0);
+        assert_eq!(transform[2], 0.0);
+        assert_eq!(transform[3], scale, "{height} scale");
+        assert_eq!(transform[4], left, "{height} left");
+        assert_eq!(transform[5], 9.75);
+    }
+}
+
+fn writer_reference_page_fit(native_width: f64, native_height: f64) -> [f64; 6] {
+    // Reference copy of bir-print/src/print_html.rs's private fit_scale and
+    // WebKit page_scale_rule margin arithmetic. Keep this f32: the exactness
+    // being pinned is the writer's precision before its `{:.4}` CSS output.
+    let paper_width = 595.28f32;
+    let paper_height = 841.89f32;
+    let safety = 10.0f32;
+    let native_width = native_width as f32;
+    let native_height = native_height as f32;
+    let raw_scale = ((paper_width - 2.0 * safety) / native_width)
+        .min((paper_height - 2.0 * safety) / native_height)
+        .min(1.0);
+    let raw_left = ((paper_width - native_width * raw_scale) / 2.0).max(0.0);
+    let css4 = |value: f32| {
+        format!("{value:.4}")
+            .parse::<f64>()
+            .expect("finite writer reference")
+    };
+    let scale = css4(raw_scale);
+    let left = css4(raw_left);
+    let snapped_left = (left / 0.75).round() * 0.75;
+    [scale, 0.0, 0.0, scale, snapped_left, 9.75]
+}
+
+#[test]
+fn page_fit_transform_matches_the_writer_f32_arithmetic_over_a_size_sweep() {
+    for (width, height, scale) in [
+        (612.0, 792.0, 0.94),
+        (612.0, 936.0, 0.8781),
+        (612.0, 1008.0, 0.8154),
+        (612.0, 879.45, 0.9345),
+        (576.0, 700.0, 0.9988),
+    ] {
+        let transform = page_fit_transform(595.28, 841.89, width, height).expect("page fit");
+        assert_eq!(transform[0], scale, "{width}x{height} writer scale");
+    }
+
+    for width in [560.0, 576.0, 595.28, 612.0, 650.0] {
+        for hundredths in (50_000usize..=110_000).step_by(7) {
+            let height = hundredths as f64 / 100.0;
+            let actual = page_fit_transform(595.28, 841.89, width, height).expect("page fit");
+            let expected = writer_reference_page_fit(width, height);
+            assert_eq!(
+                actual, expected,
+                "{width}x{height} diverges from the writer f32 fit"
+            );
+        }
+    }
 }
 
 #[test]

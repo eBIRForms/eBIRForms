@@ -22,7 +22,7 @@ use crate::fill::{
 };
 use crate::metrics::{Face, TextMeasure};
 use crate::model::*;
-use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform, writer_visible_clip_rect};
+use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, page_fit_transform, writer_visible_clip_rect};
 
 const PAGE_BOTTOM_MARGIN_PT: f64 = 36.0;
 const SECTION_GAP_PT: f64 = 10.0;
@@ -926,9 +926,8 @@ fn copy_total_strip(
 }
 
 fn strip_transform(width: f64, height: f64) -> [f64; 6] {
-    let scale = fit_scale(width, height).expect("positive continuation strip geometry");
-    let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
-    fit_transform(width, height, left, 10.0).expect("positive continuation strip geometry")
+    page_fit_transform(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, width, height)
+        .expect("positive continuation strip geometry")
 }
 
 fn rule_bounds(rule: &RuleData) -> (f64, f64, f64, f64) {
@@ -1090,7 +1089,7 @@ fn filled_amount_rect_cell(
     }
     let x = cell.x + 1.0;
     let y = cell.y + 0.75;
-    let w = (cell.w - 2.0).max(1.0);
+    let w = (cell.w - 3.0).max(1.0);
     let h = (cell.h - 1.5).max(1.0);
     let mut text = input_text_data(data, cell, input, value.to_string(), x, y, w, h);
     text.align = TextAlign::Right;

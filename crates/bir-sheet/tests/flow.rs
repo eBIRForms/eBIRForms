@@ -19,6 +19,13 @@ fn receipt_strip_is_a_page_and_carries_the_receipt_text() {
         .expect("one receipt page");
     assert_eq!(strip.kind, FlowStripKind::Receipt);
     assert_eq!(strip.placement, FlowPlacement::Page);
+    let expected_transform = page_fit_transform(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, 612.0, 936.0)
+        .expect("receipt folio transform");
+    assert_eq!(strip.transform, expected_transform);
+    assert_eq!(
+        [expected_transform[4], expected_transform[5]],
+        [29.25, 9.75]
+    );
     let text = strip
         .captions
         .iter()
@@ -143,9 +150,8 @@ fn test_send_flow_page_warning_uses_the_absolute_writer_strip() {
     let paper_width = filled.papers[0].width;
     let width = 612.0;
     let height = 936.0;
-    let scale = fit_scale(width, height).expect("flow strip scale");
-    let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
-    let transform = fit_transform(width, height, left, 10.0).expect("flow strip transform");
+    let transform = page_fit_transform(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, width, height)
+        .expect("flow strip transform");
     filled.papers[0].strips.push(FlowStrip {
         kind: FlowStripKind::Continuation,
         id: "page-continuation".to_string(),

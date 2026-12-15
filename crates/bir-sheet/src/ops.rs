@@ -141,9 +141,42 @@ pub fn page_fit_transform(
     native_width: f64,
     native_height: f64,
 ) -> Result<[f64; 6], SheetDataError> {
-    let scale = fit_scale_for_paper(paper_width, paper_height, native_width, native_height)?;
-    let left = snap_css_px(((paper_width - native_width * scale) / 2.0).max(0.0));
+    fit_scale_for_paper(paper_width, paper_height, native_width, native_height)?;
+    let paper_width32 = paper_width as f32;
+    let paper_height32 = paper_height as f32;
+    let native_width32 = native_width as f32;
+    let native_height32 = native_height as f32;
+    if ![
+        paper_width32,
+        paper_height32,
+        native_width32,
+        native_height32,
+    ]
+    .iter()
+    .all(|value| value.is_finite() && *value > 0.0)
+    {
+        return Err(invalid_geometry(
+            "page fit geometry must be finite in the writer's f32 arithmetic",
+        ));
+    }
+    // Mirror bir-print/src/print_html.rs::fit_scale exactly: the writer does
+    // this arithmetic in f32 before serialising the CSS number.
+    let safety32 = SAFETY_PT as f32;
+    let raw_scale = ((paper_width32 - 2.0 * safety32) / native_width32)
+        .min((paper_height32 - 2.0 * safety32) / native_height32)
+        .min(1.0);
+    let scale = round_css_rule4(f64::from(raw_scale));
+    // print_html.rs centres with the unrounded f32 scale, then serialises the
+    // margin itself to the same four CSS decimals as the scale.
+    let raw_left = ((paper_width32 - native_width32 * raw_scale) / 2.0).max(0.0);
+    let left = snap_css_px(round_css_rule4(f64::from(raw_left)));
     Ok([scale, 0.0, 0.0, scale, left, snap_css_px(SAFETY_PT)])
+}
+
+fn round_css_rule4(value: f64) -> f64 {
+    format!("{value:.4}")
+        .parse()
+        .expect("finite CSS rule number")
 }
 
 /// Matrix multiplication for `[a,b,c,d,e,f]` affine matrices: `outer * inner`.
