@@ -50,7 +50,7 @@ impl PrintCancel {
 
 /// How a document is printed. `devmode` is normally the dialog's copy; tests leave it empty and this module asks
 /// the driver for its default DEVMODE, then applies the committed sheet's page size to that copy.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct PrintSettings {
     pub job_name: String,
     pub copies: u32,

@@ -3204,6 +3204,7 @@ mod tests {
         assert_eq!(read(&[0x33, 0x34, 0x35, 0x03, 0x60, 0x61]), "PQR AB");
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_folio_sheet_prints_on_a4_scaled_down_to_fit() {
         let info = page_info(&html_sheet_doc(&["x"]));
@@ -3218,6 +3219,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_sheet_that_fits_is_never_scaled_up() {
         let raw = "<html><head><style>@page{size:400pt 500pt}</style></head><body><div class=\"page\"></div></body></html>";
@@ -3235,6 +3237,7 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_document_without_the_paper_style_is_a4_at_scale_one() {
         let info = page_info("<html><body><div class=\"sheet\"></div></body></html>");
