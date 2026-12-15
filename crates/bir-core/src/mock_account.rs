@@ -148,6 +148,10 @@ pub struct MockOptions {
     /// `(owner email, TIN root, branch, role, grantee email)` shares live when
     /// the server starts: a file grant and a view grant are the tests' fixtures.
     pub seed_shares: Vec<(String, String, String, String, String)>,
+    /// Drop empty strings for the five branch facts instead of keeping them,
+    /// as the account server does before buwiz-com#127. A head-office row's
+    /// empty string drops either way: only branch rows keep a deliberate blank.
+    pub strip_empty_branch_facts: bool,
     /// Where the account, grant and device state is kept across restarts
     /// (`state.json` inside). `None`: everything disappears on exit, the default.
     /// Test builds on loopback only; the binary refuses anything else.
@@ -184,6 +188,7 @@ impl Default for MockOptions {
             tin_mail: TinMail::Off,
             staff: Vec::new(),
             seed_shares: Vec::new(),
+            strip_empty_branch_facts: false,
         }
     }
 }
@@ -3253,6 +3258,17 @@ fn tax_profile_details_put(r: &Request, state: &mut State, id: &str) -> Response
         if let Some(value) = checked {
             if field == "taxpayer_type" {
                 effective_type = value.as_str().map(str::to_owned);
+            }
+            // A branch row keeps its deliberate blank once the server carries
+            // buwiz-com#127; the head office's empty string and every empty
+            // string before it are absent, never a stored value.
+            let empty_branch_fact = matches!(
+                field,
+                "registered_address" | "zip_code" | "rdo_code" | "phone" | "email"
+            ) && value.as_str().is_some_and(str::is_empty);
+            let head_row = crate::tax_profile::is_head_office_code(&claim.branch);
+            if empty_branch_fact && (head_row || state.options.strip_empty_branch_facts) {
+                continue;
             }
             fields.insert(field.to_owned(), value);
         }
@@ -7791,9 +7807,9 @@ mod tests {
             assert!(body["details"]["registered_address"].is_null());
             assert!(body["details"]["email"].is_null());
 
-            // A present empty branch fact is a deliberate blank, not an
-            // omitted inherited field: it round-trips as an empty string.
-            let blank = json!({
+            // A present empty branch fact on the head-office row is absent,
+            // never a stored blank: only branch rows keep one.
+            let head_blank = json!({
                 "version": 2,
                 "details": {
                     "taxpayer_type": "individual",
@@ -7801,9 +7817,29 @@ mod tests {
                     "birth_date": "1990-01-15"
                 }
             });
-            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(blank)).await;
+            let (status, _, body) = raw(reqwest::Method::PUT, &url, &token, Some(head_blank)).await;
             assert_eq!(status, 200, "{body}");
             assert_eq!(body["version"], 3);
+            assert!(
+                body["details"]["zip_code"].is_null(),
+                "a head-office empty string is absent: {body}"
+            );
+
+            // On a branch row the same empty string is a deliberate blank,
+            // not an omitted inherited field: it round-trips as an empty string.
+            let branch_id = server.add_tin(EMAIL, "000-123-453-00001", TinState::Unverified);
+            let branch_url = format!("{}/api/tax-profiles/{branch_id}/details", server.url());
+            let blank = json!({
+                "version": 0,
+                "details": {
+                    "taxpayer_type": "individual",
+                    "zip_code": "",
+                    "birth_date": "1990-01-15"
+                }
+            });
+            let (status, _, body) =
+                raw(reqwest::Method::PUT, &branch_url, &token, Some(blank)).await;
+            assert_eq!(status, 200, "{body}");
             assert_eq!(body["details"]["zip_code"], "");
 
             // A stale version is 409 with `current`.
@@ -7812,7 +7848,10 @@ mod tests {
             assert_eq!(status, 409, "{body}");
             assert_eq!(body["error"]["code"], "version_conflict");
             assert_eq!(body["current"]["version"], 3);
-            assert_eq!(body["current"]["details"]["zip_code"], "");
+            assert!(
+                body["current"]["details"]["zip_code"].is_null(),
+                "the head-office blank was never stored"
+            );
         }
 
         /// Section 9's refusals: unknown field, bad values, the birth-date

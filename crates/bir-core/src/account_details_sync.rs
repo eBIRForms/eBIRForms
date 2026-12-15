@@ -222,8 +222,10 @@ pub fn apply_details_values(
     // inheritance in the same row write. A device cannot have a local edit for
     // a key while the key is still marked inherited.
     let inherited = conv(crate::db::taxpayers::inherited_profile_keys_on(conn, tin))?;
+    let is_head = head_office_tin(tin);
     let mut updates = Vec::new();
     let mut adopts_inherited = false;
+    let mut turns_inherited: Vec<&str> = Vec::new();
     for (key, value) in [
         ("registered_address", &merged.registered_address),
         ("zip_code", &merged.zip_code),
@@ -246,8 +248,24 @@ pub fn apply_details_values(
             _ => &local.rdo_code,
         };
         if current != value {
-            updates.push((key, Value::from(value.clone().unwrap_or_default())));
+            if value.is_none() && !is_head {
+                // Absent on the account is inheritance, never an owned blank:
+                // another device choosing Inherit clears the account key, and
+                // this device follows the head office again rather than
+                // writing the omission back as its own empty answer.
+                turns_inherited.push(key);
+            } else {
+                updates.push((key, Value::from(value.clone().unwrap_or_default())));
+            }
         }
+    }
+    if !turns_inherited.is_empty() {
+        conv(crate::db::taxpayers::write_inherited_profile_keys_pub(
+            conn,
+            tin,
+            &turns_inherited,
+        ))?;
+        changed = true;
     }
     if !updates.is_empty() {
         if adopts_inherited {
@@ -260,6 +278,14 @@ pub fn apply_details_values(
             ))?;
         }
         changed = true;
+        if is_head && let Some(root) = tin.get(..9) {
+            // The branches' inherited copies of these facts are caches of the
+            // head office's value: an account-driven write here must refresh
+            // them, or the branch rows keep exporting the stale value.
+            conv(crate::db::taxpayers::refresh_inherited_caches_pub(
+                conn, root,
+            ))?;
+        }
     }
     if local.line_of_business != merged.line_of_business {
         conv(crate::db::taxpayers::write_account_line_of_business_on(
@@ -1400,6 +1426,115 @@ mod tests {
             "a genuinely omitted field still infers inheritance"
         );
         assert!(outbox_list(fresh.connection()).unwrap().is_empty());
+    }
+
+    /// The cross-device Inherit probe: device B last agreed the branch email
+    /// was its owned `branch@example.com`; device A's Inherit choice then
+    /// clears the account key. B's next read must turn the key back into
+    /// inheritance — absent on the account is never an owned blank — and the
+    /// sync after that must not queue the omission as a blank write.
+    #[test]
+    fn absent_account_key_turns_an_owned_value_back_into_inheritance() {
+        let db = open();
+        let branch = "12345678900001";
+        let owned = head_and_branch_rows(
+            "Acme North Store",
+            json!({"email": "branch@example.com"}),
+            3,
+        );
+        crate::account_profile_sync::sync_account_profiles(&db, &owned).unwrap();
+        assert!(
+            !crate::db::taxpayers::inherited_profile_keys_on(db.connection(), branch)
+                .unwrap()
+                .contains("email"),
+            "the imported account override starts owned"
+        );
+
+        let cleared = head_and_branch_rows("Acme North Store", json!({}), 4);
+        crate::account_profile_sync::sync_account_profiles(&db, &cleared).unwrap();
+        assert!(
+            crate::db::taxpayers::inherited_profile_keys_on(db.connection(), branch)
+                .unwrap()
+                .contains("email"),
+            "absent on the account is inheritance, not an owned blank"
+        );
+        let resolved = db.get_branch(branch).unwrap().unwrap();
+        assert_eq!(
+            resolved.facts[&crate::tax_profile::BranchField::Email].value,
+            "head@example.com",
+            "the branch follows the head office again"
+        );
+        assert!(resolved.facts[&crate::tax_profile::BranchField::Email].inherited);
+        assert!(
+            !resolved.facts[&crate::tax_profile::BranchField::Email]
+                .value
+                .is_empty(),
+            "the visible cache is the head office's value, never a blank"
+        );
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "following the account's absence is not a local edit"
+        );
+
+        crate::account_profile_sync::sync_account_profiles(&db, &cleared).unwrap();
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "the second sync must not queue the omission back as a blank"
+        );
+        let memory = memory_read(db.connection(), branch).unwrap().unwrap();
+        assert_eq!(memory.base.email, None);
+        let resolved = db.get_branch(branch).unwrap().unwrap();
+        assert!(resolved.facts[&crate::tax_profile::BranchField::Email].inherited);
+    }
+
+    /// The stale-cache probe: the account carries a new head-office email and
+    /// the merge writes it onto the head-office row. Every inheriting
+    /// branch's cached copy must move with it, or the branch data_json — and
+    /// the safety-copy export that reads it — keeps the old address forever.
+    #[test]
+    fn a_head_office_account_write_refreshes_inherited_branch_caches() {
+        let (db, branch) = inheriting_branch_db();
+        let first = head_and_branch_rows("Acme North Store", json!({}), 3);
+        crate::account_profile_sync::sync_account_profiles(&db, &first).unwrap();
+        assert!(
+            crate::db::taxpayers::inherited_profile_keys_on(db.connection(), branch)
+                .unwrap()
+                .contains("email")
+        );
+        assert_eq!(
+            profile_facts(&db, branch)["email"].as_str(),
+            Some("head@example.com"),
+            "the locally created branch's cache starts at the head office's value"
+        );
+
+        let mut moved_head = head_details();
+        moved_head["email"] = json!("new-head@example.com");
+        let second = vec![
+            row_with_details("123456789", "00000", "Acme", moved_head, 4),
+            row_with_details("123456789", "00001", "Acme North Store", json!({}), 4),
+        ];
+        crate::account_profile_sync::sync_account_profiles(&db, &second).unwrap();
+
+        assert_eq!(
+            profile_facts(&db, "12345678900000")["email"].as_str(),
+            Some("new-head@example.com"),
+            "the head-office row carries the account's new value"
+        );
+        assert_eq!(
+            profile_facts(&db, branch)["email"].as_str(),
+            Some("new-head@example.com"),
+            "the inheriting branch's cache moves with the head office"
+        );
+        let resolved = db.get_branch(branch).unwrap().unwrap();
+        assert_eq!(
+            resolved.facts[&crate::tax_profile::BranchField::Email].value,
+            "new-head@example.com"
+        );
+        assert!(resolved.facts[&crate::tax_profile::BranchField::Email].inherited);
+        assert!(
+            outbox_list(db.connection()).unwrap().is_empty(),
+            "a cache refresh is not a local edit"
+        );
     }
 
     /// A taxpayer-level save copies the taxpayer's name into every profile for

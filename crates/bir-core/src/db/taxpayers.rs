@@ -628,6 +628,57 @@ pub(crate) fn write_owned_profile_keys_pub(
     Ok(())
 }
 
+/// Mark branch facts as inherited without a person choosing Inherit:
+/// inferred inheritance. The visible cache takes the head office's current
+/// value, exactly as a typed Inherit would write it. The details merge uses
+/// this when the account carries no value for the key: absent on the account
+/// is inheritance, never an owned blank.
+pub(crate) fn write_inherited_profile_keys_pub(
+    conn: &Connection,
+    tin: &str,
+    keys: &[&str],
+) -> Result<()> {
+    let Some(root) = tin.get(..9) else {
+        return Ok(());
+    };
+    let rows = load_branch_rows(conn, root)?;
+    let head_facts = head_office(&rows).map(|head| head.own_facts());
+    let mut settings = load_branch_settings(conn, tin)?;
+    let mut updates = Vec::new();
+    for key in keys {
+        let Some(field) = branch_field_for_profile_key(key) else {
+            continue;
+        };
+        settings.inherited.insert(field);
+        let value = head_facts
+            .as_ref()
+            .map(|facts| facts.get(field).to_string())
+            .unwrap_or_default();
+        updates.push((*key, Value::from(value)));
+    }
+    if updates.is_empty() {
+        return Ok(());
+    }
+    write_profile_keys(conn, tin, &updates)?;
+    let branch_value = if settings == BranchSettings::default() {
+        None
+    } else {
+        Some(serde_json::to_string(&settings)?)
+    };
+    conn.execute(
+        "UPDATE profiles SET branch_json = ?2 WHERE tin = ?1",
+        params![tin, branch_value],
+    )?;
+    Ok(())
+}
+
+/// [`refresh_inherited_caches`] for the details merge: an account-driven
+/// write onto a head-office row must reach every inheriting branch's cache,
+/// or the branch's `data_json` keeps the stale value the safety copy exports.
+pub(crate) fn refresh_inherited_caches_pub(conn: &Connection, root: &str) -> Result<()> {
+    refresh_inherited_caches(conn, root)
+}
+
 /// The taxpayer's type and birth date as the details fields carry them.
 pub(crate) fn type_birth_on(
     conn: &Connection,

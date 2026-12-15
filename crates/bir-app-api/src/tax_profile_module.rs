@@ -1622,22 +1622,25 @@ fn drain_step_read(
 }
 
 /// The writeback after a PUT answers: the memory learns what the account now
-/// holds, a refusal is marked, and the row drops only while it is still the
-/// row that was sent. An edit saved while the PUT was in flight re-queued the
-/// row with a new payload and queue time, so the conditional drop keeps it
-/// and the drain's loop sends it next.
+/// holds — the server's returned object, never the sent payload, so a value
+/// the server dropped or normalized is agreed as the server keeps it and is
+/// not written again forever — a refusal is marked, and the row drops only
+/// while it is still the row that was sent. An edit saved while the PUT was
+/// in flight re-queued the row with a new payload and queue time, so the
+/// conditional drop keeps it and the drain's loop sends it next.
 fn drain_answer_written(
     conn: &rusqlite::Connection,
     step: &DrainStep,
-    answer_version: u64,
+    answer: &bir_core::bir_submit::tins::DetailsAnswer,
 ) -> Result<(), bir_core::db::DbError> {
     use bir_core::account_details as ad;
+    let answered = ad::values_from_json(&answer.details);
     bir_core::account_details_sync::write_memory_full(
         conn,
         &step.tin,
         &step.row_id,
-        answer_version,
-        &step.payload_values,
+        answer.version,
+        &answered,
         step.sent_registered_name
             .as_deref()
             .or(step.registered_name.as_deref()),
@@ -1646,12 +1649,28 @@ fn drain_answer_written(
     if !step.refusals.is_empty() {
         bir_core::account_details_sync::add_refusal_notice(conn, &step.tin, &step.refusals)?;
     }
+    // Where the server kept less than what went up (today's server drops an
+    // empty string), the device accepts the server's object rather than
+    // re-queueing the dropped value forever — but only while no edit saved
+    // during the flight is still queued: that edit is a newer decision the
+    // next PUT carries.
+    let in_flight_edit: bool = conn
+        .query_row(
+            "SELECT COUNT(1) FROM details_outbox WHERE tin = ?1 AND (payload_json != ?2 OR enqueued_at != ?3)",
+            rusqlite::params![step.tin, step.queued_payload_json, step.queued_at],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|count| count > 0)
+        .unwrap_or(false);
+    if !in_flight_edit {
+        bir_core::account_details_sync::apply_details_values(conn, &step.tin, &answered)?;
+    }
     ad::outbox_drop_if_unchanged(conn, &step.tin, &step.queued_payload_json, &step.queued_at)?;
     // A row that survived the drop carries an edit saved while this write
     // was in flight. Its payload is newer than what went up, but the version
     // it builds on is the one just answered: without the rebase the next PUT
     // would offer the stale base version and conflict for certain.
-    ad::outbox_rebase(conn, &step.tin, answer_version)?;
+    ad::outbox_rebase(conn, &step.tin, answer.version)?;
     Ok(())
 }
 
@@ -1755,7 +1774,7 @@ async fn drain_details_outbox(
             Ok(answer) => {
                 conflict_retries = 0;
                 bad_field_retries = 0;
-                let _ = drain_answer_written(room.connection(), &step, answer.version);
+                let _ = drain_answer_written(room.connection(), &step, &answer);
             }
             Err(DetailsError::VersionConflict(version, current)) => {
                 conflict_retries += 1;
@@ -7055,14 +7074,21 @@ mod tests {
     /// the app's account site, and a client for it installed on this thread
     /// for the account verbs.
     fn against_the_account(body: impl FnOnce(&bir_core::mock_account::MockAccount)) {
-        use bir_core::mock_account::{MockAccount, MockOptions};
+        against_the_account_with(bir_core::mock_account::MockOptions::default(), body);
+    }
+
+    fn against_the_account_with(
+        options: bir_core::mock_account::MockOptions,
+        body: impl FnOnce(&bir_core::mock_account::MockAccount),
+    ) {
+        use bir_core::mock_account::MockAccount;
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let mock = runtime
             .block_on(MockAccount::start_with(
                 "127.0.0.1:0".parse().unwrap(),
-                MockOptions {
+                bir_core::mock_account::MockOptions {
                     account_origin: Some(bir_core::bir_submit::tins::account_site()),
-                    ..MockOptions::default()
+                    ..options
                 },
             ))
             .unwrap();
@@ -7584,6 +7610,163 @@ mod tests {
         });
     }
 
+    /// The blank-write probe against today's strip-empty server (before
+    /// buwiz-com#127): the server drops the empty string, the client accepts
+    /// the answer it got, and neither the drain nor the next sync queues the
+    /// blank again. The branch ends inherited, exactly what an account with
+    /// no answer for the key means.
+    #[test]
+    fn a_blank_branch_write_does_not_requeue_against_a_strip_empty_server() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::{MockOptions, TinState};
+        setup();
+        add_branch("00001");
+        against_the_account_with(
+            MockOptions {
+                strip_empty_branch_facts: true,
+                ..MockOptions::default()
+            },
+            |mock| {
+                mock.add_tin(
+                    "filer@example.test",
+                    "123-456-788-00000",
+                    TinState::Approved,
+                );
+                mock.add_tin(
+                    "filer@example.test",
+                    "123-456-788-00001",
+                    TinState::Approved,
+                );
+                let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+                assert_eq!(list["sync_changed"], true);
+                let branch = "12345678800001";
+                ok(
+                    update_branch,
+                    vec![json!(branch), json!({"fields": {"email": ""}})],
+                );
+                let mut puts = mock.details_puts();
+                for _ in 0..100 {
+                    if puts > 0 {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    puts = mock.details_puts();
+                }
+                assert!(puts > 0, "the blank write drains");
+                let settled = puts;
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                with_database(|db| {
+                    assert!(
+                        bir_core::account_details::outbox_list(db.connection())
+                            .unwrap()
+                            .is_empty(),
+                        "the answered write leaves the outbox"
+                    );
+                    let memory = bir_core::account_details::memory_read(db.connection(), branch)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(
+                        memory.base.email, None,
+                        "the agreed state is what the server kept, not the sent blank"
+                    );
+                    let resolved = db.get_branch(branch).unwrap().unwrap();
+                    assert!(
+                        resolved.facts[&bir_core::tax_profile::BranchField::Email].inherited,
+                        "the dropped blank is accepted as absence: the branch inherits again"
+                    );
+                    assert_eq!(
+                        resolved.facts[&bir_core::tax_profile::BranchField::Email].value,
+                        "office@example.com"
+                    );
+                    Ok(())
+                })
+                .unwrap();
+                let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(800));
+                assert_eq!(
+                    mock.details_puts(),
+                    settled,
+                    "no sync re-queues the blank the strip-empty server dropped"
+                );
+            },
+        );
+    }
+
+    /// The same blank write against the buwiz-com#127 server: the branch
+    /// row's empty string is kept, the agreed state is the blank, and a fresh
+    /// read still shows the branch's own blank answer — no inheritance, no
+    /// re-queue either.
+    #[test]
+    fn a_blank_branch_write_round_trips_against_a_keep_empty_server() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        add_branch("00001");
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00001",
+                TinState::Approved,
+            );
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            let branch = "12345678800001";
+            ok(
+                update_branch,
+                vec![json!(branch), json!({"fields": {"email": ""}})],
+            );
+            let mut puts = mock.details_puts();
+            for _ in 0..100 {
+                if puts > 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(puts > 0, "the blank write drains");
+            let settled = puts;
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            with_database(|db| {
+                assert!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty()
+                );
+                let memory = bir_core::account_details::memory_read(db.connection(), branch)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    memory.base.email.as_deref(),
+                    Some(""),
+                    "the kept blank is the agreed state"
+                );
+                let resolved = db.get_branch(branch).unwrap().unwrap();
+                assert!(
+                    !resolved.facts[&bir_core::tax_profile::BranchField::Email].inherited,
+                    "the blank stays the branch's own answer"
+                );
+                assert_eq!(
+                    resolved.facts[&bir_core::tax_profile::BranchField::Email].value,
+                    ""
+                );
+                Ok(())
+            })
+            .unwrap();
+            let _ = call_verb("account_tins", vec![json!(0)]).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            assert_eq!(
+                mock.details_puts(),
+                settled,
+                "a kept blank never re-queues either"
+            );
+        });
+    }
+
     /// Putting back one merged field removes that field's notice only; every
     /// other dropped or refused value remains visible for its own answer.
     #[test]
@@ -8078,6 +8261,11 @@ mod tests {
         let db = bir_core::db::Database::open_ephemeral().unwrap();
         let conn = db.connection();
         let tin = "12345678800000";
+        let answered_put = |version: u64, zip: &str| bir_core::bir_submit::tins::DetailsAnswer {
+            version,
+            updated_at: None,
+            details: json!({"zip_code": zip}),
+        };
         let base = ad::DetailsValues {
             zip_code: Some("1100".to_owned()),
             ..Default::default()
@@ -8105,7 +8293,7 @@ mod tests {
             ..Default::default()
         };
         ad::outbox_upsert(conn, tin, &newer, 1).unwrap();
-        drain_answer_written(conn, &step, 2).unwrap();
+        drain_answer_written(conn, &step, &answered_put(2, "1111")).unwrap();
         let rows = ad::outbox_list(conn).unwrap();
         assert_eq!(
             rows.len(),
@@ -8123,7 +8311,7 @@ mod tests {
             .unwrap()
             .expect("the newer row reads");
         assert_eq!(step.payload_values.zip_code.as_deref(), Some("1112"));
-        drain_answer_written(conn, &step, 3).unwrap();
+        drain_answer_written(conn, &step, &answered_put(3, "1112")).unwrap();
         assert!(ad::outbox_list(conn).unwrap().is_empty());
 
         // Control: an untouched row drops with the first answer.
@@ -8131,7 +8319,7 @@ mod tests {
         let step = drain_step_read(&db, &suppress)
             .unwrap()
             .expect("the requeued row reads");
-        drain_answer_written(conn, &step, 4).unwrap();
+        drain_answer_written(conn, &step, &answered_put(4, "1111")).unwrap();
         assert!(
             ad::outbox_list(conn).unwrap().is_empty(),
             "an unchanged row drops with its answer"
