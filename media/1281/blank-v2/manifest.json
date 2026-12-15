@@ -48,7 +48,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 8
+      "zero_default_values": 8,
+      "input_sha256": "f486b8c1d0f99ba723ef5da6805a30fc2c6f6c3bb0067d9851f3c44923966c18"
     },
     {
       "stem": "0619e-2018",
@@ -97,7 +98,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 8
+      "zero_default_values": 8,
+      "input_sha256": "772c779199ccb86439a259c274ffaf0682866d10e03d1775bdf9b29daf7d2777"
     },
     {
       "stem": "0619f-2018",
@@ -147,7 +149,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 10
+      "zero_default_values": 10,
+      "input_sha256": "0cb639a9e5dd500792bfd7f95641da626539c51e1cde5d18f0dfb9d6e68d57e3"
     },
     {
       "stem": "1600-pt-2018",
@@ -197,7 +200,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 33
+      "zero_default_values": 33,
+      "input_sha256": "b2c60f7f08747ced34fbc4c65c206917b6b7898ac91ce84c754e83997ed7da0e"
     },
     {
       "stem": "1600-vt-2018",
@@ -247,7 +251,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 33
+      "zero_default_values": 33,
+      "input_sha256": "5a5de1ff7b9bcd2c88a9bb9ce593d626dee82d48b400147e394682bc7fb4340f"
     },
     {
       "stem": "1600wp-2010",
@@ -299,7 +304,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 22
+      "zero_default_values": 22,
+      "input_sha256": "f4620e78a23625e783cda905af3e85cd72bb3bb1856875406ac1ff0abf0b2127"
     },
     {
       "stem": "1601c-2018",
@@ -347,7 +353,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 35
+      "zero_default_values": 35,
+      "input_sha256": "ac9f147c5395d751fb65915a013ae753933329ea7d90521b3fdd5c977c16683e"
     },
     {
       "stem": "1601eq-2019",
@@ -394,7 +401,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 19
+      "zero_default_values": 19,
+      "input_sha256": "1880b8438bfd38b3978a7948fe27bbf658d53c73f9a0a2e6f7c9d60a0a6ea0ff"
     },
     {
       "stem": "1601-fq-2020",
@@ -444,7 +452,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 37
+      "zero_default_values": 37,
+      "input_sha256": "fab5d312eb7c4ebe2c2c776fb66fe4f59ed4c90f4c3881e372ffc50b33867275"
     },
     {
       "stem": "1602q-2019",
@@ -492,7 +501,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 64
+      "zero_default_values": 64,
+      "input_sha256": "684d640d1851bdb0577418c6dac8a63d3df4d93f4721c9430064015cd9acc971"
     },
     {
       "stem": "1603q-2018",
@@ -539,7 +549,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 19
+      "zero_default_values": 19,
+      "input_sha256": "3a4cd8d8394ac5547e19701d6346cdf8b2c8737286e2b88c480037b08ac3a7c1"
     },
     {
       "stem": "1604c-2018",
@@ -585,7 +596,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 54
+      "zero_default_values": 54,
+      "input_sha256": "71056fe8093059fce1815cef897c33dfce344d17222a8e4c407e3e2c36a6c1e0"
     },
     {
       "stem": "1604e-2018",
@@ -632,7 +644,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 55
+      "zero_default_values": 55,
+      "input_sha256": "289dd2c1ab3e2d7fc4a4363e61433ecd711ff781d6c484ceb4946260e6fadc60"
     },
     {
       "stem": "1604f-2018",
@@ -680,7 +693,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 46
+      "zero_default_values": 46,
+      "input_sha256": "7ff8d32c1da17f067ec6e4a928d7d7f8766d15afa5fdcbbd7128f7b1d3426073"
     },
     {
       "stem": "1606-2018",
@@ -722,7 +736,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 17
+      "zero_default_values": 17,
+      "input_sha256": "cf703cd0353f66bc9863e4becc2e532c105d8e550909c60b22f0abe6d767c2a9"
     },
     {
       "stem": "1700-2018",
@@ -766,7 +781,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 75
+      "zero_default_values": 75,
+      "input_sha256": "4716014bbee76883a139c85d21f81b65cf7edd797d4b6e706208e15fc109d1c6"
     },
     {
       "stem": "1701-2018",
@@ -811,7 +827,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 253
+      "zero_default_values": 253,
+      "input_sha256": "b029422febae706349787844ab0593ab4f88b028e6caffeb01085ce3561b39f7"
     },
     {
       "stem": "1701a-2018",
@@ -857,7 +874,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 83
+      "zero_default_values": 83,
+      "input_sha256": "08162fbd5f10e91ed475e48f4a4cd8f5dd26bcf2028e90696d1a1ce56d3e808c"
     },
     {
       "stem": "1701ms-2024",
@@ -899,7 +917,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 107
+      "zero_default_values": 107,
+      "input_sha256": "2ab8d8837ef4279c21ed5aee7776669ceb6961311332dddc7c986f29db3e59af"
     },
     {
       "stem": "1701q-2018",
@@ -944,7 +963,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 79
+      "zero_default_values": 79,
+      "input_sha256": "8e752f57fb6e7b5bd9f447c5727ca1982735053062afb44c4dc97769aa654014"
     },
     {
       "stem": "1702ex-2018",
@@ -995,7 +1015,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 75
+      "zero_default_values": 75,
+      "input_sha256": "7b81b15c2fd0526bc502141f12f3a72f7b601df9a90f2a9b37633b714ad0926d"
     },
     {
       "stem": "1702mx-2018c",
@@ -1044,7 +1065,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 361
+      "zero_default_values": 361,
+      "input_sha256": "b3aade05750bcebfc1fcf9f0a1449da6e1d0b2501cfc0f51f388789453e82a11"
     },
     {
       "stem": "1702q-2018",
@@ -1095,7 +1117,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 65
+      "zero_default_values": 65,
+      "input_sha256": "e651de60e8a59107dd35e654d8022fb7595ed6c91b7b730e4a46e43922a4e799"
     },
     {
       "stem": "1702rt-2018c",
@@ -1147,7 +1170,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 151
+      "zero_default_values": 151,
+      "input_sha256": "a80f51fb0c75508f39d2200082c60c0f0e18f4500e2400b5f19d8e6d132b4fa0"
     },
     {
       "stem": "1706-2018",
@@ -1190,7 +1214,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 17
+      "zero_default_values": 17,
+      "input_sha256": "c0425cc3f9e3d93e597cd922cab9e45490957f9e21bccf3746abeb32a0d6ddf8"
     },
     {
       "stem": "1707-2021",
@@ -1229,7 +1254,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 35
+      "zero_default_values": 35,
+      "input_sha256": "ad94d386e1fdc3b7a8befa8ebc8950e0ddbf15cdf5c276b717158608692bd847"
     },
     {
       "stem": "1707a-2021",
@@ -1279,7 +1305,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 49
+      "zero_default_values": 49,
+      "input_sha256": "ffe84a4523c51e4e41ae8531b4b60d829424086b93cd494d525587441e87e0bd"
     },
     {
       "stem": "1800-2018",
@@ -1328,7 +1355,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 32
+      "zero_default_values": 32,
+      "input_sha256": "8ac8b5a2e7bde9fd2d32982d34128a72795e08f0c1720a34ff570e8e530b0246"
     },
     {
       "stem": "1801-2018",
@@ -1374,7 +1402,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 97
+      "zero_default_values": 97,
+      "input_sha256": "7d8eec736dd0a852b09c06ce2d6848c25c4fa239041d71c3689d34f3bd383a5d"
     },
     {
       "stem": "2000-dst-2018",
@@ -1423,7 +1452,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 33
+      "zero_default_values": 33,
+      "input_sha256": "c8f5d0e1dbac604ff6740341b2886113f5f00f6ac6b0fb551cc063d635102ecd"
     },
     {
       "stem": "2000-ot-2018",
@@ -1466,7 +1496,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 38
+      "zero_default_values": 38,
+      "input_sha256": "0f47411ffc880af2b42437d507561a464133195ed68a967858508d3b795ae4dc"
     },
     {
       "stem": "2200a-2020",
@@ -1515,7 +1546,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 207
+      "zero_default_values": 207,
+      "input_sha256": "6ac46134b5ae3dbea12a2bde9d713ebc8575dbb11a32bf9346a40c99fd5a0869"
     },
     {
       "stem": "2200an-2018",
@@ -1565,7 +1597,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 47
+      "zero_default_values": 47,
+      "input_sha256": "5f6fd3440ac335b07f09d9b24dc1e87b60e096cbcfc9cfd926a4c5e5f1ab0b0b"
     },
     {
       "stem": "2200c-2018",
@@ -1614,7 +1647,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 118
+      "zero_default_values": 118,
+      "input_sha256": "4c381b74710e23dcecd931dee14c27761097fef6e99f971bc4fd023beea1e1ba"
     },
     {
       "stem": "2200m-2018",
@@ -1663,7 +1697,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 18
+      "zero_default_values": 18,
+      "input_sha256": "749f82fa764b95033fbd70e6b92cd6100262aab1ca99e8edeaaa16be4cb79b87"
     },
     {
       "stem": "2200p-2020",
@@ -1711,7 +1746,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 18
+      "zero_default_values": 18,
+      "input_sha256": "c2513e65d6a07d7a9825b42f75ab2f5c83f194e8be5bf1cb1e9691275d0bb58d"
     },
     {
       "stem": "2200s-2018",
@@ -1761,7 +1797,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 53
+      "zero_default_values": 53,
+      "input_sha256": "2c7806bb4f94820172de008e36d45ad483863096d2487c7526f61c08141b26a9"
     },
     {
       "stem": "2200t-2020",
@@ -1811,7 +1848,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 204
+      "zero_default_values": 204,
+      "input_sha256": "2ad23e896d2a39fe30a5cfe0a587f81e97f8d3a335a179d0ee52870ee3632bc9"
     },
     {
       "stem": "2307-2018",
@@ -1849,7 +1887,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 0
+      "zero_default_values": 0,
+      "input_sha256": "70a261c21707d85319c89732d81f233b3bde0832a85ca07cf81f13d749155bf4"
     },
     {
       "stem": "2550m-2007",
@@ -1897,7 +1936,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 82
+      "zero_default_values": 82,
+      "input_sha256": "823e1d4f0d4da91bbcb23d4f74e58bb54db246e3fde381a3c5ffdd4e54155505"
     },
     {
       "stem": "2550q-2024",
@@ -1948,7 +1988,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 91
+      "zero_default_values": 91,
+      "input_sha256": "5a53404287de3a7214965cfdaff79f84bc20f1aa8a6bc0fe24540367afe687e8"
     },
     {
       "stem": "2551q-2018",
@@ -1999,7 +2040,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 29
+      "zero_default_values": 29,
+      "input_sha256": "cae0fca56ae2f9d75a1b159ac1ba7ba84cfb5823a5757e8c577ff39d1b69d9f7"
     },
     {
       "stem": "2552-2018",
@@ -2049,7 +2091,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 82
+      "zero_default_values": 82,
+      "input_sha256": "5ac3b5a040f4b5ae05c5e48b6c3f31cb89bd890fa0fbfae4693b3d2e42584290"
     },
     {
       "stem": "2553-1999",
@@ -2096,7 +2139,8 @@
       "refused_keys": 0,
       "receipt_page": false,
       "test_send": false,
-      "zero_default_values": 27
+      "zero_default_values": 27,
+      "input_sha256": "f09fe2e333bcad13c4fc96ecd621bfe9d114f6d3311305bfdb35f98e0621765e"
     }
   ]
 }

@@ -1,0 +1,3 @@
+*.print-input.json -text
+*.pdf -text
+*.json -text

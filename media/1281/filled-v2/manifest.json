@@ -48,7 +48,8 @@
       "skipped_keys": 0,
       "refused_keys": 0,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "960305c455cab272a8f8f9008c12c4f7438389c04f5596a02a3aeb8f25d5c23f"
     },
     {
       "stem": "0619E-062025",
@@ -92,7 +93,8 @@
       "skipped_keys": 0,
       "refused_keys": 0,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "27bf1dd993cab802c830a79922d3f223044ed961faa27cdac01da9ef8b165b28"
     },
     {
       "stem": "0619F-062025WF",
@@ -137,7 +139,8 @@
       "skipped_keys": 0,
       "refused_keys": 0,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "ba7f16c6d8b2e9e8ca0bf9b8014fd5c573781e951d7669de70d55898b6aee01c"
     },
     {
       "stem": "1600PT-062025",
@@ -205,7 +208,8 @@
       "skipped_keys": 54,
       "refused_keys": 47,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "7963b50bc841caa89bee8665f77c61bd39de3d5cbaaaa978a4981d8b42f86d05"
     },
     {
       "stem": "1600PT-072025",
@@ -255,7 +259,8 @@
       "skipped_keys": 30,
       "refused_keys": 45,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "cdacb32381dcf5653433829e5e0764afcef99c802f53fcc3d573679b0f6f3fdf"
     },
     {
       "stem": "1600PT-082025",
@@ -313,7 +318,8 @@
       "skipped_keys": 52,
       "refused_keys": 55,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "04d7fd6f7a77ba6a390b70de75b9bdf61b30ba73c988a0e7c37c9afe16e6f76b"
     },
     {
       "stem": "1600VT-062025",
@@ -381,7 +387,8 @@
       "skipped_keys": 35,
       "refused_keys": 49,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "31a8e69fb42c88a14905931012ef4b0b386eed8c44ce8f0badd7bc6ed6d45356"
     },
     {
       "stem": "1600VT-072025",
@@ -431,7 +438,8 @@
       "skipped_keys": 34,
       "refused_keys": 47,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "cfe89b68ff9d393dabd36fd16d4750078f5da0a62e29681af585b153c1c3ac2a"
     },
     {
       "stem": "1600VT-082025",
@@ -491,7 +499,8 @@
       "skipped_keys": 31,
       "refused_keys": 59,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "5c140317a9e96c057b333589d582095800481785cbffea5dc90ea736d59e5362"
     },
     {
       "stem": "1600WP-06152025",
@@ -550,7 +559,8 @@
       "skipped_keys": 38,
       "refused_keys": 37,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "dc170a88780242cad68e47a5a662862b303301bb699feb94510cfbd4b7d04ae4"
     },
     {
       "stem": "1600WP-07012025",
@@ -589,7 +599,8 @@
       "skipped_keys": 35,
       "refused_keys": 39,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "4ac01f4019aadd1036b7578d6d79f02e7574144c33a230b9705a29942b69a156"
     },
     {
       "stem": "1600WP-08312025",
@@ -627,7 +638,8 @@
       "skipped_keys": 32,
       "refused_keys": 29,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "3672bfea675685fbc5407b483aa3182de268169db2b785ef3cdfc861481270a0"
     },
     {
       "stem": "1601C-062025",
@@ -680,7 +692,8 @@
       "skipped_keys": 0,
       "refused_keys": 0,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "3f930807391fc26953dca86d8c095c278a318535b9c5615944180d18374829af"
     },
     {
       "stem": "1601EQ-2025Q1",
@@ -744,7 +757,8 @@
       "skipped_keys": 35,
       "refused_keys": 138,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "f8ef88a7ca11e99f82c63c78beef3f0269df705dd26ae11eb2972cb4f1715178"
     },
     {
       "stem": "1601FQ-2025Q2",
@@ -800,7 +814,8 @@
       "skipped_keys": 69,
       "refused_keys": 70,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "8afa5dbc39e09894a1ac823b052ca3dea7549b162afe5cc5c79a11aa46c4a9ca"
     },
     {
       "stem": "1602Q-2025Q3",
@@ -866,7 +881,8 @@
       "skipped_keys": 50,
       "refused_keys": 10,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "3924eb56398f91f5610eb0ff2dec7452d91ee3c83a8bf9ebd88f06a935058a2e"
     },
     {
       "stem": "1603Q-2025Q3",
@@ -918,7 +934,8 @@
       "skipped_keys": 17,
       "refused_keys": 38,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "62ced2332104ce4fb2a15ce5ce942b3c265585957b7cc560817da21fdbebf371"
     },
     {
       "stem": "1604C-2025",
@@ -992,7 +1009,8 @@
       "skipped_keys": 26,
       "refused_keys": 5,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "bbc842d32bef56369ec0304e8e752827b26f88b3ede1c56a8e43f969c3393f39"
     },
     {
       "stem": "1604E-2025",
@@ -1067,7 +1085,8 @@
       "skipped_keys": 31,
       "refused_keys": 12,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "f09bc90fcef0b2861cc853d26ddf7dd4329616d9e536bb393bfbbdd3bef081c4"
     },
     {
       "stem": "1604F-2025",
@@ -1132,7 +1151,8 @@
       "skipped_keys": 31,
       "refused_keys": 12,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "d2f0ef071132e0f1e1776068233fe6ca62535ddf22a1d7a58c18bb98e24d91c4"
     },
     {
       "stem": "1606-06152025_T123456",
@@ -1195,7 +1215,8 @@
       "skipped_keys": 35,
       "refused_keys": 10,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "029a453ed402bdb37dc3b7694ef8f334a3bac06009a7297edeadae1e54183d69"
     },
     {
       "stem": "1700-2025",
@@ -1257,7 +1278,8 @@
       "skipped_keys": 27,
       "refused_keys": 71,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "9fcf1518b3007a42dddae56db0ca01a0f99f750b017c755df85f3c2c31ec5500"
     },
     {
       "stem": "1700-2025-joint",
@@ -1330,7 +1352,8 @@
       "skipped_keys": 22,
       "refused_keys": 75,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "25a654f823b9ced47f7d2728afd507ea4fdc3d12e2aca2c52b25417b98df4eb9"
     },
     {
       "stem": "1700-2025-others",
@@ -1396,7 +1419,8 @@
       "skipped_keys": 26,
       "refused_keys": 72,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "959a6fdef915dda06064f092bfcac523ca6400246e57e0874cdcce6d67cece2e"
     },
     {
       "stem": "1701-122025",
@@ -1464,7 +1488,8 @@
       "skipped_keys": 113,
       "refused_keys": 491,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "3aa80fda4eca1e429f6887a6f2c77b3ee934c9f688c55c0dfed51f67d7b179f5"
     },
     {
       "stem": "1701-122025-joint",
@@ -1524,7 +1549,8 @@
       "skipped_keys": 106,
       "refused_keys": 507,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "32fe6d7d888853ba052c3bcece38211dadadbd389d34a76b5b58d2547bdd0f64"
     },
     {
       "stem": "1701A-122025",
@@ -1589,7 +1615,8 @@
       "skipped_keys": 73,
       "refused_keys": 49,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "08ae85c2bacdd3e9f6f4e8bf1f53de7446b91099f175521fac78576eb0916db5"
     },
     {
       "stem": "1701A-122025-joint",
@@ -1667,7 +1694,8 @@
       "skipped_keys": 67,
       "refused_keys": 50,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "bc850426d2938cf8c942024b84249bec3d9231bae4c29022e10c9e9df807178f"
     },
     {
       "stem": "1701A-122025-joint-many",
@@ -1771,7 +1799,8 @@
       "skipped_keys": 67,
       "refused_keys": 50,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "b379c63579777fc794b8000317f6bae4811759914bc47223bd2a954adee5dc6d"
     },
     {
       "stem": "1701A-122025-joint-more",
@@ -1857,7 +1886,8 @@
       "skipped_keys": 67,
       "refused_keys": 50,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "ce4d229e0cdda7b5c754f74c69570fbc17b4d1303b20afcba9ff41c71e1b6e57"
     },
     {
       "stem": "1701A-122025-more",
@@ -1925,7 +1955,8 @@
       "skipped_keys": 73,
       "refused_keys": 49,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "c8d6ff979053745a9dd8e6ce0be7ff4d492a02315cb0c53fb9a94ee12db178e4"
     },
     {
       "stem": "1701MS-122025",
@@ -1985,7 +2016,8 @@
       "skipped_keys": 71,
       "refused_keys": 38,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "ca9b11dc7e04860cb01ecf5c470ec58593a0f984a37eb978c808f2231a48a8a7"
     },
     {
       "stem": "1701MS-122025-special",
@@ -2033,7 +2065,8 @@
       "skipped_keys": 74,
       "refused_keys": 41,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "b1dc9b63c4288f883fd297fe31c1f3557de5664ec39f0374021b904e412e3b40"
     },
     {
       "stem": "1701Q-2025Q2",
@@ -2095,7 +2128,8 @@
       "skipped_keys": 74,
       "refused_keys": 44,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "c4caab2d9464f57612e46e6b43206e3c669da02fd148ffb6a1578991e303ba76"
     },
     {
       "stem": "1702EX-122025",
@@ -2170,7 +2204,8 @@
       "skipped_keys": 66,
       "refused_keys": 55,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "d6a67aedebd81b549bd9c73fe0e86ba7b76e0d8b0550b7f4cdb6a1eedf5f449a"
     },
     {
       "stem": "1702EX-122025-popups",
@@ -2256,7 +2291,8 @@
       "skipped_keys": 66,
       "refused_keys": 55,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "4751a3939ab9c51a4e1ebc0fe0a1cbc0303821aa3d91bf10ff0d7497d8e6e0aa"
     },
     {
       "stem": "1702MX-0625-fiscal",
@@ -2329,7 +2365,8 @@
       "skipped_keys": 293,
       "refused_keys": 84,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "ff4539a36046c8aebebefa47d95529f701e7187a81b0d777aa6f3019dd199c8c"
     },
     {
       "stem": "1702MX-1225",
@@ -2444,7 +2481,8 @@
       "skipped_keys": 294,
       "refused_keys": 88,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "9fb2a2db1a012fcd25231f747d34d6f30892a58ea1be8757d566498ac8d1be45"
     },
     {
       "stem": "1702MX-1225-sched6",
@@ -2569,7 +2607,8 @@
       "skipped_keys": 294,
       "refused_keys": 95,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "5432be5e99a15e119e5380ce8e30d9398210932597e0168e933ddb8148207b0b"
     },
     {
       "stem": "1702Q-2025Q2",
@@ -2642,7 +2681,8 @@
       "skipped_keys": 42,
       "refused_keys": 22,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "82ba49fe8137d55a21fd84f6a3daddb0eba7d6375d04a5fe581f066cc723a70d"
     },
     {
       "stem": "1702RT-122025",
@@ -2731,7 +2771,8 @@
       "skipped_keys": 0,
       "refused_keys": 0,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "6f71174c013e86369dc5de25d0f9dd7d704fbc8e01a2f4adaa8b9b6c1ac2be8a"
     },
     {
       "stem": "1702RT-122025-more",
@@ -2841,7 +2882,8 @@
       "skipped_keys": 41,
       "refused_keys": 91,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "ba468de4e8af6c53c98219b85c7b81666ae599251c417b87135ba6b91992fa64"
     },
     {
       "stem": "1702RT-122025-small-loss",
@@ -2886,7 +2928,8 @@
       "skipped_keys": 0,
       "refused_keys": 0,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "8fd1b4c86a16644817dfb9a65ccc30a2d826d58357748f6813be29ab6cac58d9"
     },
     {
       "stem": "1706-03152025_T123456",
@@ -2941,7 +2984,8 @@
       "skipped_keys": 35,
       "refused_keys": 10,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "e34933904f39ef49d0d4ae495fb1d70476076b91e3afb8f28800d5a00be03f4a"
     },
     {
       "stem": "1707-06302025",
@@ -3002,7 +3046,8 @@
       "skipped_keys": 28,
       "refused_keys": 46,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "6c20dce209b5f7ccfe8ea9f9eb23825665ea96d7dd3ed7c699615fa3abd698a0"
     },
     {
       "stem": "1707-07152025",
@@ -3071,7 +3116,8 @@
       "skipped_keys": 28,
       "refused_keys": 52,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "1ab361f15be04e4a925622c4f0093dbaf31a7eb511bec8e06aa42b4615c98d78"
     },
     {
       "stem": "1707-08292025",
@@ -3154,7 +3200,8 @@
       "skipped_keys": 28,
       "refused_keys": 52,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "86cb1fe3237ee19eb86b4e3bf6c4dea9c5209001a9e9c2f6fbfa0385cc7bddbf"
     },
     {
       "stem": "1707A-12312023",
@@ -3240,7 +3287,8 @@
       "skipped_keys": 35,
       "refused_keys": 76,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "b24f1e9b961687422501c0b914c9cc9c925a97814c0eca58cedfbdfff88042e5"
     },
     {
       "stem": "1707A-12312024",
@@ -3324,7 +3372,8 @@
       "skipped_keys": 35,
       "refused_keys": 61,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "8ac0160576f6060a9e57151eb4fb104d5f4707c745b3d9a6ae3cf2c046893701"
     },
     {
       "stem": "1707A-12312025",
@@ -3387,7 +3436,8 @@
       "skipped_keys": 35,
       "refused_keys": 59,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "3bda890cdab9a3096e52f29129ce671c0aea6f33175ce775023de3eb124c4315"
     },
     {
       "stem": "1800-03102025",
@@ -3452,7 +3502,8 @@
       "skipped_keys": 20,
       "refused_keys": 50,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "93440a214123cc1b1664878f8829ce20163fd18a5ac1e2b1ae855dbbedb0fe97"
     },
     {
       "stem": "1800-03112025",
@@ -3566,7 +3617,8 @@
       "skipped_keys": 20,
       "refused_keys": 57,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "05135a39b6c66893d0b7044f788165bb79bceb4f34deab507d2653e841673d11"
     },
     {
       "stem": "1801-06052025",
@@ -3660,7 +3712,8 @@
       "skipped_keys": 61,
       "refused_keys": 11,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "a85f791c56b9dc8eb21d11892778c733dcd011770a16167ecdbc6322e581e2cc"
     },
     {
       "stem": "1801-09152025",
@@ -3780,7 +3833,8 @@
       "skipped_keys": 61,
       "refused_keys": 11,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "aece4bf392f84aa5d41b2aeec8a16397b52e962df343dc00786a38592f954e79"
     },
     {
       "stem": "1801-09162025",
@@ -4092,7 +4146,8 @@
       "skipped_keys": 61,
       "refused_keys": 11,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "dc78ef10272be34cfca37e4b4b47d0ff814a91fc412f5f95e75522c8cda6ca10"
     },
     {
       "stem": "2000-062025",
@@ -4158,7 +4213,8 @@
       "skipped_keys": 26,
       "refused_keys": 67,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "5c3306f43144276e03951986c56a8a812f1542ce1de35fc63acae8f3f16aa316"
     },
     {
       "stem": "2000OT-06152025",
@@ -4236,7 +4292,8 @@
       "skipped_keys": 22,
       "refused_keys": 28,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "7357a2c27f429a889ff08cbe048958c0680dc77dd1fe0b065dc14b4221c0382f"
     },
     {
       "stem": "2000OT-06162025",
@@ -4289,7 +4346,8 @@
       "skipped_keys": 21,
       "refused_keys": 27,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "d0a121af700e73da5ba156b8bccfc9bba60ca8fb8b0516b5e6eebdbe5a1fecab"
     },
     {
       "stem": "2200A-03142025",
@@ -4371,7 +4429,8 @@
       "skipped_keys": 80,
       "refused_keys": 11,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "ffde985be36b36ac2873850868add50356ee23575960746110b31d5e1c4543e4"
     },
     {
       "stem": "2200AN-06302025",
@@ -4447,7 +4506,8 @@
       "skipped_keys": 22,
       "refused_keys": 78,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "dadf670963835f1b0977f449f3981b4ef2ee2d813ca60618c3df16e5f53e3a12"
     },
     {
       "stem": "2200C-06302025",
@@ -4526,7 +4586,8 @@
       "skipped_keys": 50,
       "refused_keys": 37,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "034d53b865e840c270edf069328e6bc9adc362494c9d6a9fc3cd0f874764922f"
     },
     {
       "stem": "2200M-03132025",
@@ -4608,7 +4669,8 @@
       "skipped_keys": 26,
       "refused_keys": 96,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "3d860d7f2e5098dc02256e9d5c2b9ffa69c8861642bb035e6107e52ca166f4bb"
     },
     {
       "stem": "2200M-03142025",
@@ -4690,7 +4752,8 @@
       "skipped_keys": 22,
       "refused_keys": 88,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "5d8fa92a34278c879cdc2f3e10ccdc61d9aed4529ababa947f989ff5933afe84"
     },
     {
       "stem": "2200P-03132025",
@@ -4777,7 +4840,8 @@
       "skipped_keys": 20,
       "refused_keys": 42,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "5d59014660c0ca56dc3b1a8833fde1b018da5484a1b510b5957f3dd2c5b521c5"
     },
     {
       "stem": "2200P-03142025",
@@ -4858,7 +4922,8 @@
       "skipped_keys": 20,
       "refused_keys": 41,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "cee4d9a8aae7784623745cb415386438f0ab4e4f42a6c869797568a359b89704"
     },
     {
       "stem": "2200S-06292025",
@@ -4930,7 +4995,8 @@
       "skipped_keys": 34,
       "refused_keys": 40,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "20f8463612f277d10bea38d3f9918393a6072426ba42fb955505f2bb1bf207dd"
     },
     {
       "stem": "2200S-06302025",
@@ -4996,7 +5062,8 @@
       "skipped_keys": 30,
       "refused_keys": 36,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "f751adffe03ad317f337955eb82f42ea7a6210c9f1e2b1faab369183a1d20a78"
     },
     {
       "stem": "2200T-03142025",
@@ -5068,7 +5135,8 @@
       "skipped_keys": 20,
       "refused_keys": 16,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "53b5694cb3fae946957fd0de09a25aaa0162be30682ccd4c160adfd88d16117d"
     },
     {
       "stem": "2307-2025Q1",
@@ -5156,7 +5224,8 @@
       "skipped_keys": 0,
       "refused_keys": 0,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "c901711896bd799329f68ea55528acb76e9d94e62ed585a45aa0293971ff89c4"
     },
     {
       "stem": "2550M-062022",
@@ -5224,7 +5293,8 @@
       "skipped_keys": 53,
       "refused_keys": 46,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "bee1628ba3af865a1f27761200f7c628ad4a40feb56b3e87f7731f3644351382"
     },
     {
       "stem": "2550M-072022",
@@ -5282,7 +5352,8 @@
       "skipped_keys": 56,
       "refused_keys": 46,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "68fb351d647cd28dbefd5a08c08eb7b023f38bd0283a3eb783ea856f0ea97b32"
     },
     {
       "stem": "2550M-082022",
@@ -5356,7 +5427,8 @@
       "skipped_keys": 65,
       "refused_keys": 52,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "c03ff9dddf00b6421c7f3eb31b4672498fe7bc13864aee3138f1b1092999bc07"
     },
     {
       "stem": "2550M-092022",
@@ -5416,7 +5488,8 @@
       "skipped_keys": 57,
       "refused_keys": 54,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "e77295756a8915313dbabb151f76e962deccdbb61fccd87acec5852e1a40d11c"
     },
     {
       "stem": "2550Q-122025Q1",
@@ -5464,7 +5537,8 @@
       "skipped_keys": 0,
       "refused_keys": 0,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "3966661bb08568fa2ed05f649511661ce4be151246b482c4a05b635da68eb2fe"
     },
     {
       "stem": "2550Q-122025Q1-schedules",
@@ -5555,7 +5629,8 @@
       "skipped_keys": 49,
       "refused_keys": 37,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "104ceda60027d60412f34d6ddb70df187d87b07141e8c80a42485b9873ff30af"
     },
     {
       "stem": "2550Q-122025Q1-specify",
@@ -5614,7 +5689,8 @@
       "skipped_keys": 47,
       "refused_keys": 41,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "5d5c2f2610bf8fd4bc596314a356faf2f8d050ea72997834470ab0c55c4ff78a"
     },
     {
       "stem": "2551Q-122025Q1",
@@ -5659,7 +5735,8 @@
       "skipped_keys": 38,
       "refused_keys": 35,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "fdf0f98f1ee104d42f9f6a31c79b208c9ef668807274a915d4d596fe79c900b5"
     },
     {
       "stem": "2552-03122025",
@@ -5732,7 +5809,8 @@
       "skipped_keys": 43,
       "refused_keys": 125,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "5f8148bce994e3297fcb1786300a15f6261e6dacf218afe2293d9be420639fde"
     },
     {
       "stem": "2552-03142025",
@@ -5810,7 +5888,8 @@
       "skipped_keys": 43,
       "refused_keys": 117,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "6d082bde965f6797578f6fa8c950539576f521f7d06579d04e345286db8d9919"
     },
     {
       "stem": "2553-122025Q1",
@@ -5857,7 +5936,8 @@
       "skipped_keys": 24,
       "refused_keys": 13,
       "receipt_page": false,
-      "test_send": false
+      "test_send": false,
+      "input_sha256": "d0051b331d78a3399e63e10ddcf39e3921df932d476e282932cd88eeb8856e21"
     }
   ]
 }
