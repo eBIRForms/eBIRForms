@@ -245,7 +245,7 @@ fn parse_fixture(bytes: &str) -> frozen::AccountTins {
 
 const GOLDEN: &str = include_str!("fixtures/tax_profiles_all.json");
 const SERVER_001496EFE: &str = include_str!("fixtures/server_include_all_001496efe.json");
-const SERVER_CURRENT: &str = include_str!("fixtures/server_include_all_1f90e127.json");
+const SERVER_CURRENT: &str = include_str!("fixtures/server_include_all_a835b574.json");
 
 fn row_for<'a>(list: &'a frozen::AccountTins, tin: &str) -> &'a frozen::AccountTin {
     list.find(&TinKey::parse(tin).unwrap())
@@ -261,7 +261,7 @@ fn reserved_test_root(root: &str) -> bool {
 #[test]
 fn every_row_of_the_server_current_answer_parses() {
     let list = parse_fixture(SERVER_CURRENT);
-    assert_eq!(list.rows.len(), 11, "every row of the fixture parses");
+    assert_eq!(list.rows.len(), 12, "every row of the fixture parses");
     assert!(
         list.complete,
         "no row was dropped, so the list stays complete"
@@ -327,7 +327,7 @@ fn reserved_test_root_rows_have_the_real_test_shape() {
 fn the_fixture_covers_todays_full_scope_shapes() {
     let body: Value = serde_json::from_str(SERVER_CURRENT).expect("the fixture is JSON");
     let rows = body["profiles"].as_array().unwrap();
-    assert_eq!(rows.len(), 11);
+    assert_eq!(rows.len(), 12);
     for status in ["approved", "paused", "unverified", "pending", "needs_fix"] {
         assert!(
             rows.iter().any(|row| row["status"] == status),
@@ -338,15 +338,32 @@ fn the_fixture_covers_todays_full_scope_shapes() {
         rows.iter()
             .filter(|row| row.get("confirmation_email").is_some())
             .count(),
-        4,
-        "the three own full-scope rows and the file-grant row carry the address"
+        5,
+        "the four own full-scope rows and the file-grant row carry the address"
     );
     let mut copy_states: Vec<&str> = rows
         .iter()
         .filter_map(|row| row["copy"]["state"].as_str())
         .collect();
     copy_states.sort_unstable();
-    assert_eq!(copy_states, ["off", "on", "waiting"]);
+    assert_eq!(copy_states, ["off", "off", "on", "waiting"]);
+    for row in rows {
+        assert!(
+            row["details"]["registered_name"].is_string(),
+            "{} details carry the row's registered name",
+            row["tin"]
+        );
+        assert!(
+            row["details_version"].is_u64(),
+            "{} details version",
+            row["tin"]
+        );
+        assert!(
+            row["details_updated_at"].is_number() || row["details_updated_at"].is_null(),
+            "{} details write time",
+            row["tin"]
+        );
+    }
     let waiting = rows
         .iter()
         .find(|row| row["copy"]["state"] == "waiting")
@@ -487,6 +504,60 @@ fn unknown_extra_keys_are_ignored() {
 }
 
 #[test]
+fn branch_detail_blanks_are_ignored_by_the_shipped_parse() {
+    let body: Value = serde_json::from_str(SERVER_CURRENT).unwrap();
+    let row_json = body["profiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["tin"] == "123-456-789-00003")
+        .expect("the branch blank-details row");
+    assert_eq!(
+        row_json["details"]["registered_name"],
+        "SYNTHETIC NON-TEST BRANCH BLANK DETAILS"
+    );
+    assert_eq!(row_json["details"]["email"], "");
+    assert_eq!(row_json["details"]["phone"], "");
+    assert_eq!(
+        row_json["details"]["registered_address"],
+        "Synthetic branch address"
+    );
+
+    let list = parse_fixture(SERVER_CURRENT);
+    assert!(list.complete, "the details object drops no row");
+    let row = row_for(&list, "123-456-789-00003");
+    assert_eq!(
+        row.registered_name,
+        "SYNTHETIC NON-TEST BRANCH BLANK DETAILS"
+    );
+    assert_eq!(row.status, TinStatus::Approved);
+    assert!(row.can_send);
+    assert_eq!(chip(row), Chip::Activated);
+    assert_eq!(
+        row.message.as_deref(),
+        Some("Active. You can send returns for this TIN.")
+    );
+    assert!(row.action_url.is_none());
+
+    let mut stripped = body.clone();
+    let stripped_row = stripped["profiles"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|row| row["tin"] == "123-456-789-00003")
+        .unwrap();
+    let object = stripped_row.as_object_mut().unwrap();
+    object.remove("details");
+    object.remove("details_version");
+    object.remove("details_updated_at");
+    assert_eq!(
+        frozen::AccountTins::parse(&stripped, 1_767_225_600),
+        frozen::AccountTins::parse(&body, 1_767_225_600),
+        "1.0.1 reads the same account fields whether the branch details are there or not"
+    );
+}
+
+#[test]
 fn full_scope_fields_the_frozen_parser_never_knew_are_ignored() {
     let body: Value = serde_json::from_str(SERVER_CURRENT).unwrap();
     let mut stripped = body.clone();
@@ -503,6 +574,9 @@ fn full_scope_fields_the_frozen_parser_never_knew_are_ignored() {
             "confirmation_email",
             "copy",
             "reason_codes",
+            "details",
+            "details_version",
+            "details_updated_at",
         ] {
             object.remove(key);
         }
@@ -564,7 +638,7 @@ fn the_parse_rules_themselves_are_the_shipped_ones() {
     let mut body: Value = serde_json::from_str(SERVER_CURRENT).unwrap();
     body["profiles"][0]["tin"] = serde_json::json!("not a tin");
     let dropped = frozen::AccountTins::parse(&body, 1_767_225_600);
-    assert_eq!(dropped.rows.len(), 10);
+    assert_eq!(dropped.rows.len(), 11);
     assert!(!dropped.complete);
     // Root and branch match as one key: the 9-digit root finds the
     // 14-digit row, and of two rows for one TIN the one that can send wins.

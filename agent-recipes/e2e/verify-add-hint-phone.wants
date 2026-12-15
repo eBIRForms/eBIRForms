@@ -1,0 +1,2 @@
+# Touch verification tiles keep the finger verb.
+assert verify-tile-tin_id-add-hint name="Tap to add" --screenshot

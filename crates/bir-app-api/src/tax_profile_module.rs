@@ -7289,7 +7289,7 @@ mod tests {
         let answer = call_verb("activate_tin", vec![json!("12345678800002")]);
         TEST_ACCOUNT_SUBMITTER.with(|slot| slot.borrow_mut().take());
         crate::session::reset_for_tests();
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         assert_eq!(
             answer,
             Err("The signed-in account changed; try again.".to_owned()),
@@ -8801,7 +8801,7 @@ mod tests {
         let answer = call_verb("account_tins", vec![json!(0)]);
         TEST_ACCOUNT_SUBMITTER.with(|slot| slot.borrow_mut().take());
         crate::session::reset_for_tests();
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         assert_eq!(
             answer,
             Err("The signed-in account changed; try again.".to_owned())

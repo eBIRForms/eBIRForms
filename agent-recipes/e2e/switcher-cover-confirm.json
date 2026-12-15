@@ -42,7 +42,8 @@
      "before_first_use": true
     }
    },
-   "phone": "sign-up-phone.json"
+   "phone": "sign-up-phone.json",
+   "android": "sign-up-phone-android.json"
   },
   {
    "name": "tax-year",

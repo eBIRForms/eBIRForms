@@ -45,6 +45,7 @@
         }
       },
       "phone": "sign-up-phone.json",
+      "android": "sign-up-phone-android.json",
       "set": {
         "tin": "12345678800000",
         "tin_root": "123456788"

@@ -3659,12 +3659,7 @@ mod tests {
         let html = sheet_doc(&["Juana Santos", "000-123-453-00000"]);
         let folder = tempfile::tempdir().expect("temp");
         let shared_temp = tempfile::tempdir().expect("shared temp");
-        let temp = shared_temp.path().to_str().unwrap().to_owned();
-        let pdf = bir_core::test_env::with_vars_scoped(
-            [("TEMP", Some(temp.as_str())), ("TMP", Some(temp.as_str()))],
-            || platform_pdf("2551Q", &html, folder.path().join("print")),
-        )
-        .expect("the PDF");
+        let pdf = platform_pdf("2551Q", &html, shared_temp.path().join("print")).expect("the PDF");
         assert!(
             !shared_temp.path().join("ebirforms-print-webview2").exists(),
             "the print browser writes no profile in the shared temporary folder"

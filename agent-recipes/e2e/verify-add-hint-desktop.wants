@@ -1,0 +1,2 @@
+# Desktop verification tiles use the pointer verb. The screenshot is the Microsoft Store regression proof.
+assert verify-tile-tin_id-add-hint name="Click to add" --screenshot
