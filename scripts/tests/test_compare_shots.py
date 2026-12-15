@@ -100,6 +100,8 @@ def allowlist_base_ref():
 
 def test_push_merge_base(repo, base_ref):
     """The main merge-base constraining a disposable test push, when it is available locally."""
+    if os.environ.get("GRANDFATHERED_PROOFS_BASE_REF"):
+        return None
     if os.environ.get("GITHUB_EVENT_NAME") != "push":
         return None
     if not os.environ.get("GITHUB_REF_NAME", "").startswith("test/"):
