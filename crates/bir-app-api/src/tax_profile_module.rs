@@ -1663,7 +1663,18 @@ fn drain_answer_written(
         .map(|count| count > 0)
         .unwrap_or(false);
     if !in_flight_edit {
-        bir_core::account_details_sync::apply_details_values(conn, &step.tin, &answered)?;
+        // A refused field's answer repeats the last agreed fallback the
+        // payload carried — applying it over the typed value would erase
+        // exactly what the refusal notice asks the person to correct. Skip
+        // those fields; the answer is still recorded as agreed above.
+        let refused: Vec<&str> = step
+            .refusals
+            .iter()
+            .map(|(field, _)| field.as_str())
+            .collect();
+        bir_core::account_details_sync::apply_details_values_skipping(
+            conn, &step.tin, &answered, &refused,
+        )?;
     }
     ad::outbox_drop_if_unchanged(conn, &step.tin, &step.queued_payload_json, &step.queued_at)?;
     // A row that survived the drop carries an edit saved while this write
@@ -7764,6 +7775,91 @@ mod tests {
                 settled,
                 "a kept blank never re-queues either"
             );
+        });
+    }
+
+    /// The refused-value probe: the agreed ZIP is 1100 and the person types
+    /// the invalid `abcd`. The write carries the last agreed fallback, the
+    /// server's answer is 1100, and applying that answer must not erase the
+    /// typed value — the refusal notice asks the person to correct exactly
+    /// it. The answer is still the agreed state.
+    #[test]
+    fn a_refused_typed_value_survives_the_answer_that_carried_its_fallback() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details("12345678800000", &[("zip_code", "1100")]);
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"zip_code": "abcd"}}),
+                ],
+            );
+            let mut puts = mock.details_puts();
+            for _ in 0..100 {
+                if puts > 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(puts > 0, "the refused write drains with its fallback");
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            with_database(|db| {
+                assert!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty(),
+                    "the answered write leaves the outbox"
+                );
+                let memory =
+                    bir_core::account_details::memory_read(db.connection(), "12345678800000")
+                        .unwrap()
+                        .unwrap();
+                assert_eq!(
+                    memory.base.zip_code.as_deref(),
+                    Some("1100"),
+                    "the answer is recorded as the agreed state"
+                );
+                let raw: String = db
+                    .connection()
+                    .query_row(
+                        "SELECT data_json FROM profiles WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let facts: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(
+                    facts["zip_code"].as_str(),
+                    Some("abcd"),
+                    "the typed value survives the answer that carried its fallback"
+                );
+                let notice: Option<String> = db
+                    .connection()
+                    .query_row(
+                        "SELECT notice_json FROM details_sync WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let notice = notice.expect("the refusal notice is written");
+                assert!(
+                    notice.contains("zip_code"),
+                    "the notice names the refused field"
+                );
+                Ok(())
+            })
+            .unwrap();
         });
     }
 

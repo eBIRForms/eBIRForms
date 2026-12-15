@@ -212,6 +212,20 @@ pub fn apply_details_values(
     tin: &str,
     merged: &DetailsValues,
 ) -> Result<bool, DbError> {
+    apply_details_values_skipping(conn, tin, merged, &[])
+}
+
+/// [`apply_details_values`] leaving every field named in `skip` exactly as
+/// typed. The drain applies the server's answer with the refused fields
+/// skipped: the write carried their last agreed fallback, so the answer
+/// repeats a value the person already overtyped — rewriting it would erase
+/// the value the refusal notice asks them to correct.
+pub fn apply_details_values_skipping(
+    conn: &rusqlite::Connection,
+    tin: &str,
+    merged: &DetailsValues,
+    skip: &[&str],
+) -> Result<bool, DbError> {
     let Some(local) = local_details_values(conn, tin)? else {
         return Ok(false);
     };
@@ -233,6 +247,9 @@ pub fn apply_details_values(
         ("email", &merged.email),
         ("rdo_code", &merged.rdo_code),
     ] {
+        if skip.contains(&key) {
+            continue;
+        }
         if inherited.contains(key) {
             if let Some(text) = value {
                 updates.push((key, Value::from(text.clone())));
@@ -287,7 +304,22 @@ pub fn apply_details_values(
             ))?;
         }
     }
-    if local.line_of_business != merged.line_of_business {
+    if !is_head && let Some(root) = tin.get(..9) {
+        // A branch that keeps or gains inherited facts must hold the head
+        // office's value in its cache, not a blank: the merge itself writes
+        // nothing for an inherited key whose account value stays absent, so
+        // without this refresh a fresh import's branch rows export empty
+        // facts while the resolution shows the head office's. The refresh
+        // cannot wait for a head-office update in the same merge — a merge
+        // that changes nothing on the head office is the common case.
+        let still_inherited = conv(crate::db::taxpayers::inherited_profile_keys_on(conn, tin))?;
+        if !still_inherited.is_empty() {
+            conv(crate::db::taxpayers::refresh_inherited_caches_pub(
+                conn, root,
+            ))?;
+        }
+    }
+    if !skip.contains(&"line_of_business") && local.line_of_business != merged.line_of_business {
         conv(crate::db::taxpayers::write_account_line_of_business_on(
             conn,
             tin,
@@ -323,8 +355,25 @@ pub fn apply_details_values(
     // Type and birth live once on the taxpayer row, but every profile keeps
     // the flat copy forms read. A fresh import can seed the taxpayer from the
     // head office before this branch merges, leaving the root value already
-    // correct while this branch copy is still empty. Copy it anyway.
-    if local_type != merged_type || local_birth != merged_birth || profile_birth != merged_birth {
+    // correct while this branch copy is still empty. Copy it anyway. A
+    // skipped field keeps its typed value: measuring it against itself here
+    // leaves it out of the write entirely.
+    let birth_skipped = skip.contains(&"birth_date");
+    let merged_type = if skip.contains(&"taxpayer_type") {
+        local_type.clone()
+    } else {
+        merged_type
+    };
+    let merged_birth = if birth_skipped {
+        local_birth
+    } else {
+        merged_birth
+    };
+    // A skipped birth must not write at all, so its flat-copy mismatch is no
+    // trigger either: the propagation rewrites every branch profile's copy
+    // and would erase the typed value the person is asked to correct.
+    let birth_copy_trigger = !birth_skipped && profile_birth != merged_birth;
+    if local_type != merged_type || local_birth != merged_birth || birth_copy_trigger {
         conv(crate::db::taxpayers::write_type_birth_on(
             conn,
             root_of_tin(tin),
@@ -1237,8 +1286,8 @@ mod tests {
         );
         assert_eq!(
             profile_facts(&db, branch)["email"].as_str(),
-            Some(""),
-            "the imported branch cache starts empty"
+            Some("head@example.com"),
+            "the imported branch cache follows the head office from the start"
         );
 
         // Saving the branch form sends the visible Inherit state again. That

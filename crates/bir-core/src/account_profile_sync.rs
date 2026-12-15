@@ -700,6 +700,48 @@ mod tests {
         );
     }
 
+    /// The blank-cache probe: a fresh import whose head-office row carries
+    /// the ZIP while the branch row omits it marks the branch fact inherited.
+    /// The merge writes nothing for an inherited key the account omits, so
+    /// without the refresh the raw profile cache — what the safety-copy
+    /// export reads — would stay blank even though resolution shows 1100.
+    #[test]
+    fn fresh_import_populates_inherited_branch_caches_without_a_head_office_update() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut head = row("123456789", "00000", "Acme");
+        head.details = Some(serde_json::json!({
+            "zip_code": "1100",
+            "email": "head@example.com"
+        }));
+        head.details_version = Some(3);
+        let mut branch = row("123456789", "00001", "Acme Branch");
+        branch.details = Some(serde_json::json!({}));
+        branch.details_version = Some(3);
+
+        sync_account_profiles(&db, &[head, branch]).unwrap();
+
+        let raw: String = db
+            .connection()
+            .query_row(
+                "SELECT data_json FROM profiles WHERE tin = '12345678900001'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let facts: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(
+            facts["zip_code"].as_str(),
+            Some("1100"),
+            "the inherited cache holds the head office's value, not a blank"
+        );
+        assert_eq!(facts["email"].as_str(), Some("head@example.com"));
+        let imported = db.get_branch("12345678900001").unwrap().unwrap();
+        assert!(
+            imported.facts[&crate::tax_profile::BranchField::ZipCode].inherited,
+            "the fact stays inherited; only its cache is populated"
+        );
+    }
+
     #[test]
     fn the_rows_buwiz_address_is_written_and_cleared_with_the_read() {
         let db = Database::open_in_memory_for_tests().unwrap();
