@@ -69,14 +69,38 @@ def allowlist_shrink_problems(current_entries, base_entries):
     return problems
 
 
+def push_before():
+    """The push event's previous commit, or None when the event has none."""
+    if os.environ.get("GITHUB_EVENT_NAME") != "push":
+        return None
+    before = None
+    event_path = os.environ.get("GITHUB_EVENT_PATH")
+    if event_path:
+        try:
+            with open(event_path, encoding="utf-8") as fh:
+                before = json.load(fh).get("before")
+        except (OSError, json.JSONDecodeError, AttributeError):
+            before = None
+    if not isinstance(before, str) or not before or before == "0" * 40:
+        return None
+    return before
+
+
 def allowlist_base_ref():
-    """The base ref whose allowlist copy constrains this branch."""
-    return os.environ.get("GRANDFATHERED_PROOFS_BASE_REF") or "origin/" + os.environ.get("GITHUB_BASE_REF", "main")
+    """The base ref whose allowlist copy constrains this branch, or None when a push has no base."""
+    explicit = os.environ.get("GRANDFATHERED_PROOFS_BASE_REF")
+    if explicit:
+        return explicit
+    if os.environ.get("GITHUB_EVENT_NAME") == "push":
+        return push_before()
+    return "origin/" + (os.environ.get("GITHUB_BASE_REF") or "main")
 
 
 def base_allowlist_entries(repo, allowlist_path):
     """`(base entries, skip reason)` for the base branch's allowlist."""
     base_ref = allowlist_base_ref()
+    if base_ref is None:
+        return None, "this push has no previous commit to compare against"
     ref = subprocess.run(["git", "rev-parse", "--verify", base_ref], cwd=repo,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
     if ref.returncode != 0:
@@ -108,8 +132,14 @@ def raw_first_parent(repo):
 
 
 def allowlist_comparison_base(repo):
-    """The merge-base commit for the branch diff, including GitHub's shallow pull merge checkout."""
+    """The exact push base or the pull branch merge-base, including GitHub's shallow merge checkout."""
     base_ref = allowlist_base_ref()
+    if base_ref is None:
+        return None
+    if os.environ.get("GITHUB_EVENT_NAME") == "push":
+        # The event's `before` is the exact comparison base. Diffing its tree with HEAD needs no
+        # merge-base chain, which a shallow push checkout does not have when several commits land together.
+        return base_ref
     merge_base = subprocess.run(["git", "merge-base", base_ref, "HEAD"], cwd=repo,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
     if merge_base.returncode == 0 and merge_base.stdout.strip():
@@ -158,6 +188,8 @@ class GrandfatheredProofsListTests(unittest.TestCase):
             print(f"SKIP base-copy comparison: {skip_reason}; this head carries the bootstrap copy")
             self.assertTrue(all(date.fromisoformat(entry.get("added", "9999-01-01"))
                                 <= ALLOWLIST_BOOTSTRAP_CUTOFF for entry in entries))
+        elif allowlist_base_ref() is None:
+            print(f"SKIP base-copy comparison: {skip_reason}")
         else:
             self.fail(f"base-copy comparison cannot run: {skip_reason}")
 
@@ -221,6 +253,53 @@ class GrandfatheredProofsListTests(unittest.TestCase):
                 self.assertIsNone(base_entries)
                 self.assertIn("has no", skip_reason)
                 self.assertFalse(head_adds_allowlist(repo, BASE_ALLOWLIST))
+
+    def test_a_push_compares_against_the_previous_commit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = os.path.join(tmp, "repo")
+            os.mkdir(repo)
+            self.git(repo, "init", "-q", "-b", "main")
+            self.git(repo, "config", "user.name", "Proof Test")
+            self.git(repo, "config", "user.email", "proof-user")
+            base_entry = {"path": "docs/proof/old", "kind": "folder", "reason": "real gap",
+                          "added": "2026-12-14", "steps": ["s1"]}
+            self.commit_repo_file(repo, BASE_ALLOWLIST, json.dumps({"entries": [base_entry]}) + "\n", "base allowlist")
+            before = self.git(repo, "rev-parse", "HEAD")
+            self.commit_repo_file(repo, BASE_ALLOWLIST, '{"entries": []}\n', "shrink the allowlist")
+            self.commit_repo_file(repo, "later.txt", "later\n", "a second pushed commit")
+            event = os.path.join(tmp, "event.json")
+            with open(event, "w", encoding="utf-8") as fh:
+                json.dump({"before": before}, fh)
+            env = {
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_EVENT_PATH": event,
+                "GITHUB_BASE_REF": "",
+            }
+            with mock.patch.dict(os.environ, env):
+                os.environ.pop("GRANDFATHERED_PROOFS_BASE_REF", None)
+                self.assertEqual(allowlist_base_ref(), before)
+                base_entries, skip_reason = base_allowlist_entries(repo, BASE_ALLOWLIST)
+                self.assertIsNone(skip_reason)
+                self.assertEqual(base_entries, [base_entry])
+                self.assertEqual(allowlist_comparison_base(repo), before)
+                self.assertFalse(head_adds_allowlist(repo, BASE_ALLOWLIST))
+
+    def test_a_push_without_a_previous_commit_has_no_comparison_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            event = os.path.join(tmp, "event.json")
+            with open(event, "w", encoding="utf-8") as fh:
+                json.dump({"before": "0" * 40}, fh)
+            env = {
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_EVENT_PATH": event,
+                "GITHUB_BASE_REF": "",
+            }
+            with mock.patch.dict(os.environ, env):
+                os.environ.pop("GRANDFATHERED_PROOFS_BASE_REF", None)
+                self.assertIsNone(allowlist_base_ref())
+                base_entries, skip_reason = base_allowlist_entries(tmp, BASE_ALLOWLIST)
+                self.assertIsNone(base_entries)
+                self.assertIn("no previous commit", skip_reason)
 
     def test_the_introduction_is_detected_in_a_shallow_pull_merge_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:

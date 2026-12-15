@@ -99,8 +99,17 @@ jobs:
     - name: Fetch base branch for allowlist comparison
       shell: bash
       run: |
-        base_ref="${GITHUB_BASE_REF:-main}"
-        git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        push_before="${{ github.event.before }}"
+        if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+          if [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$push_before"
+          else
+            echo "No previous push commit; the allowlist comparison will skip with that reason."
+          fi
+        else
+          base_ref="${GITHUB_BASE_REF:-main}"
+          git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        fi
 
     - name: Check out formgen scripts from buwiz-forms-html
       uses: actions/checkout@v4
@@ -768,8 +777,17 @@ jobs:
     - name: Fetch base branch for allowlist comparison
       shell: bash
       run: |
-        base_ref="${GITHUB_BASE_REF:-main}"
-        git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        push_before="${{ github.event.before }}"
+        if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+          if [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$push_before"
+          else
+            echo "No previous push commit; the allowlist comparison will skip with that reason."
+          fi
+        else
+          base_ref="${GITHUB_BASE_REF:-main}"
+          git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        fi
 
     - name: Install Python
       uses: actions/setup-python@v5
@@ -802,8 +820,17 @@ jobs:
     - name: Fetch base branch for allowlist comparison
       shell: bash
       run: |
-        base_ref="${GITHUB_BASE_REF:-main}"
-        git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        push_before="${{ github.event.before }}"
+        if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+          if [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$push_before"
+          else
+            echo "No previous push commit; the allowlist comparison will skip with that reason."
+          fi
+        else
+          base_ref="${GITHUB_BASE_REF:-main}"
+          git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        fi
 
     - name: Install Python
       uses: actions/setup-python@v5
