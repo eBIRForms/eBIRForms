@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CI = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 NSH = (ROOT / ".github/workflows/nsh.yml").read_text(encoding="utf-8")
+POPPLER_ACTION = (ROOT / ".github/actions/poppler/action.yml").read_text(encoding="utf-8")
 
 spec = importlib.util.spec_from_file_location("ci_plan", ROOT / "scripts/ci_plan.py")
 ci_plan = importlib.util.module_from_spec(spec)
@@ -840,21 +841,38 @@ class WorkflowTests(unittest.TestCase):
         check = job(CI, "check")
         self.assertNotIn("poppler", self.step(check, "Install Linux Dependencies").lower())
 
-        steps = re.findall(r"(?ms)^    - name: Install Poppler for rendered parity tests\n(.*?)(?=^    - |\Z)", check)
-        self.assertEqual(len(steps), 3)
-        for install in steps:
-            with self.subTest(install=install):
-                self.assertIn("matrix.tests && !cancelled()", install)
-                self.assertNotIn("(matrix.tests || success())", install)
+        install = self.step(check, "Install Poppler for rendered parity tests")
+        self.assertIn("matrix.tests && !cancelled()", install)
+        self.assertNotIn("(matrix.tests || success())", install)
+        self.assertEqual(install.count("uses: ./.github/actions/poppler"), 1)
 
-        linux = next(install for install in steps if "runner.os == 'Linux'" in install)
-        windows = next(install for install in steps if "runner.os == 'Windows'" in install)
-        macos = next(install for install in steps if "runner.os == 'macOS'" in install)
-        self.assertIn("poppler-utils=22.02.0-2ubuntu0.15", linux)
-        self.assertIn("--version 0.89.0", windows)
-        self.assertIn("version=26.12.0", macos)
-        self.assertIn("bottle_sha256=22deacd14681f3a323f86b53f20a8e09c150327610156e982b7b7b46ccc311bb", macos)
-        self.assertNotIn("brew install poppler", macos)
+        self.assertIn("if: runner.os == 'Linux'", POPPLER_ACTION)
+        self.assertIn("if: runner.os == 'Windows'", POPPLER_ACTION)
+        self.assertIn("if: runner.os == 'macOS'", POPPLER_ACTION)
+        self.assertIn("poppler-utils=22.02.0-2ubuntu0.15", POPPLER_ACTION)
+        self.assertIn("--version 0.89.0", POPPLER_ACTION)
+        self.assertIn("version=26.12.0", POPPLER_ACTION)
+        self.assertIn("bottle_sha256=22deacd14681f3a323f86b53f20a8e09c150327610156e982b7b7b46ccc311bb", POPPLER_ACTION)
+        self.assertNotIn("brew install poppler", POPPLER_ACTION)
+
+        workspace_test_files = []
+        for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
+            lines = workflow.read_text(encoding="utf-8").splitlines()
+            commands = [index for index, line in enumerate(lines)
+                        if "cargo test --locked --workspace" in line and not line.lstrip().startswith("#")]
+            if not commands:
+                continue
+            with self.subTest(workflow=workflow.name):
+                for command in commands:
+                    containing_job = workflow_job(lines, command)
+                    self.assertIn("uses: ./.github/actions/poppler", containing_job,
+                                  "workspace tests run without the pinned Poppler install")
+                    self.assertLess(containing_job.index("uses: ./.github/actions/poppler"),
+                                    containing_job.index("cargo test --locked --workspace"),
+                                    "the pinned Poppler install is after the workspace tests")
+            workspace_test_files.append(workflow.name)
+        self.assertEqual(workspace_test_files,
+                         ["ci.yml", "html-candidate-certification.yml", "release-macos.yml", "release.yml"])
 
     def test_windows_script_tests_are_planned_for_script_inputs_and_count_in_the_gates(self):
         changes = job(CI, "changes")

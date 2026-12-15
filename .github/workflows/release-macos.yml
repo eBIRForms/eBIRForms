@@ -144,6 +144,9 @@ jobs:
       # The env ci.yml's Test step gives bir-app-api's tests: the debug-only
       # account-gate bypass (release builds ignore it), the dry-run sender,
       # and no keychain.
+      - name: Install Poppler for rendered parity tests
+        uses: ./.github/actions/poppler
+
       - name: Verify Rust workspace
         env:
           EBIR_TEST_ENV: "1"

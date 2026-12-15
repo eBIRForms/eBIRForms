@@ -275,35 +275,9 @@ jobs:
           Write-Warning "Could not find *crypto*.lib inside $openssl_dir"
         }
 
-    # rendered_parity compares the native PDF through Poppler's pdftoppm. The comparison is a
-    # one-pixel ink-mask comparison because rasterizers antialias differently, so the oracle does
-    # not depend on one Poppler major line; each test lane uses its cheapest pinned native package
-    # (Ubuntu 22.02.0, macOS 26.12.0, Windows 0.89.0). Windows needs its package folder on PATH.
     - name: Install Poppler for rendered parity tests
-      if: ${{ runner.os == 'Linux' && matrix.tests && !cancelled() }}
-      run: sudo apt-get install -y --allow-downgrades poppler-utils=22.02.0-2ubuntu0.15
-
-    - name: Install Poppler for rendered parity tests
-      if: ${{ runner.os == 'Windows' && matrix.tests && !cancelled() }}
-      shell: pwsh
-      run: |
-        choco install poppler --version 0.89.0 -y --no-progress
-        $pdftoppm = Get-ChildItem "$env:ChocolateyInstall\lib\poppler\tools" -Filter pdftoppm.exe -Recurse | Select-Object -First 1
-        if ($null -eq $pdftoppm) { throw "pdftoppm.exe is missing after the poppler install" }
-        echo "$($pdftoppm.DirectoryName)" >> $env:GITHUB_PATH
-
-    - name: Install Poppler for rendered parity tests
-      if: ${{ runner.os == 'macOS' && matrix.tests && !cancelled() }}
-      run: |
-        set -euo pipefail
-        version=26.12.0
-        bottle_sha256=22deacd14681f3a323f86b53f20a8e09c150327610156e982b7b7b46ccc311bb
-        bottle_file="$RUNNER_TEMP/poppler--${version}.arm64_sequoia.bottle.tar.gz"
-        token="$(curl -fsS 'https://ghcr.io/token?scope=repository:homebrew/core/poppler:pull' | python3 -c 'import json, sys; print(json.load(sys.stdin)["token"])')"
-        curl -fsSL -H "Authorization: Bearer ${token}" "https://ghcr.io/v2/homebrew/core/poppler/blobs/sha256:${bottle_sha256}" -o "$bottle_file"
-        echo "${bottle_sha256}  ${bottle_file}" | shasum -a 256 -c -
-        brew uninstall --force poppler >/dev/null 2>&1 || true
-        HOMEBREW_NO_AUTO_UPDATE=1 brew install --formula "$bottle_file"
+      if: ${{ matrix.tests && !cancelled() }}
+      uses: ./.github/actions/poppler
 
     - name: Save OpenSSL
       if: runner.os == 'Windows' && steps.openssl.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
