@@ -9,6 +9,7 @@ const DEMO = "./PreviewDemo.tsx";
 test("desktop: the info popover says the page rule; Print and Save as PDF ask for their work and note the result", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-window");
+  expect(app.shows("id:print-window-identity:main")).toBe(true);
   // The page rule is not in the toolbar: the info button's popover says it.
   expect(app.texts()).not.toContain("A4 · 4 pages · Folio sheet at 88%");
   expect(app.shows("id:print-zoom-out")).toBe(true);

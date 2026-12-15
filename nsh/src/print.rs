@@ -8,7 +8,8 @@
 //!
 //! Live sync sends a new `PrintState` revision through the same boundary. On
 //! macOS the preview, Save as PDF and Print all use `PrintState -> filled_for ->
-//! layout -> write_pdf`; Print hands those exact bytes to PDFKit centered on A4.
+//! layout -> write_pdf`; the bytes are finalized with their evidence keys, then Print hands them
+//! to PDFKit centered on A4.
 //! No WKWebView, HTML value parsing or browser capture is in the macOS path.
 //! Output on the other desktop lanes is transitional: `legacy_html_for`
 //! reconstructs the old HTML document only inside their web-engine PDF/print
@@ -34,10 +35,10 @@ use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
 use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
+#[cfg(any(test, target_os = "ios", target_os = "macos"))]
+use bir_print::html_output::PdfExpectation;
 #[cfg(any(test, target_os = "ios"))]
-use bir_print::html_output::{
-    PdfExpectation, merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels,
-};
+use bir_print::html_output::{merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels};
 use bir_sheet::PrintState;
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
@@ -1744,17 +1745,63 @@ fn platform_pdf(_form: &str, html: &str, _root: PathBuf) -> Result<Vec<u8>, Stri
     mac::make_pdf(html)
 }
 
-/// filled_for → layout → write_pdf for one print revision. This is the only macOS output source once the
-/// preview-state hook is wired; nothing here reads values back out of markup.
+/// The form revision encoded as the print slug's last component (`2551q-2018` -> `2018`).
+/// `PrintState::revision` is transport ordering, not the form revision evidence key.
 #[cfg(target_os = "macos")]
-fn native_pdf(state: &bir_sheet::PrintState) -> Result<Vec<u8>, String> {
+fn form_revision_for_slug(slug: &str) -> Result<&str, String> {
+    slug.rsplit_once('-')
+        .map(|(_, revision)| revision)
+        .filter(|revision| {
+            !revision.is_empty()
+                && revision.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                && revision.bytes().any(|byte| byte.is_ascii_digit())
+        })
+        .ok_or_else(|| format!("The print slug {slug} does not carry a form revision."))
+}
+
+/// The PDF expectation of already laid-out pages, with their input envelope as its evidence identity.
+#[cfg(target_os = "macos")]
+fn native_pdf_expectation(
+    input: &bir_sheet::PrintState,
+    form: &str,
+    pages: &[bir_sheet::PageOps],
+) -> Result<PdfExpectation, String> {
+    let first = pages
+        .first()
+        .ok_or_else(|| "The native print sheet produced no pages.".to_owned())?;
+    let width = first.size_pt[0];
+    let height = first.size_pt[1];
+    if pages.iter().any(|page| {
+        (page.size_pt[0] - width).abs() > 0.01 || (page.size_pt[1] - height).abs() > 0.01
+    }) {
+        return Err("The native print sheet produced pages of more than one paper size.".to_owned());
+    }
+    Ok(PdfExpectation {
+        form_code: form.to_owned(),
+        revision: form_revision_for_slug(input.slug())?.to_owned(),
+        envelope_hash: input.envelope_hash().to_owned(),
+        expected_page_count: pages.len(),
+        width_points: width,
+        height_points: height,
+    })
+}
+
+/// The final native PDF bytes of one print revision: filled_for → layout → write_pdf, validated and
+/// stamped by finalize_native_pdf. This is the only macOS output source once the preview-state hook is
+/// wired; nothing here reads values back out of markup.
+#[cfg(target_os = "macos")]
+fn native_pdf(state: &bir_sheet::PrintState, form: &str) -> Result<Vec<u8>, String> {
     let filled = bir_sheet::filled_for(state)
         .map_err(|error| format!("The native print sheet did not fill: {error}"))?;
     let pages = bir_sheet::layout(&filled)
         .map_err(|error| format!("The native print sheet did not lay out: {error}"))?;
     let mut fonts = bir_sheet::pdf::Fonts::default();
-    bir_sheet::pdf::write_pdf(&pages, &mut fonts)
-        .map_err(|error| format!("The native print PDF did not write: {error}"))
+    let bytes = bir_sheet::pdf::write_pdf(&pages, &mut fonts)
+        .map_err(|error| format!("The native print PDF did not write: {error}"))?;
+    let expectation = native_pdf_expectation(state, form, &pages)?;
+    let (stamped, _) = bir_print::pdf_output::finalize_native_pdf(&bytes, &expectation)
+        .map_err(|error| format!("The native print PDF did not validate: {error}"))?;
+    Ok(stamped)
 }
 
 #[cfg(all(windows, target_env = "msvc"))]
@@ -1779,13 +1826,23 @@ fn platform_pdf(_form: &str, _html: &str, _root: PathBuf) -> Result<Vec<u8>, Str
 
 /// The system print panel for the PDF at `path`: up when this returns.
 #[cfg(target_os = "macos")]
-fn platform_print(path: &Path, form: &str, request: PreviewRequest) -> Result<(), String> {
-    mac::print_pdf(path, form, request)
+fn platform_print(
+    path: &Path,
+    form: &str,
+    window: Option<String>,
+    request: PreviewRequest,
+) -> Result<(), String> {
+    mac::print_pdf(path, form, window, request)
 }
 
 /// The system print sheet (UIPrintInteractionController) for the PDF at `path`, until it is dismissed or finished.
 #[cfg(target_os = "ios")]
-fn platform_print(path: &Path, form: &str, request: PreviewRequest) -> Result<(), String> {
+fn platform_print(
+    path: &Path,
+    form: &str,
+    _window: Option<String>,
+    request: PreviewRequest,
+) -> Result<(), String> {
     let pdf = std::fs::read(path).map_err(|error| format!("Could not read the PDF: {error}"))?;
     ios_print::present(pdf, print_job_name(form), request)
 }
@@ -1796,7 +1853,12 @@ fn platform_print(path: &Path, form: &str, request: PreviewRequest) -> Result<()
     all(windows, target_env = "msvc"),
     target_os = "linux"
 )))]
-fn platform_print(_path: &Path, _form: &str, _request: PreviewRequest) -> Result<(), String> {
+fn platform_print(
+    _path: &Path,
+    _form: &str,
+    _window: Option<String>,
+    _request: PreviewRequest,
+) -> Result<(), String> {
     Err("Print and Save as PDF are available on macOS, Windows and Linux only for now.".to_owned())
 }
 
@@ -3439,12 +3501,75 @@ mod mac {
         }
     }
 
-    /// The system print panel for the PDF at `path`: A4, no scaling, as a sheet of the key window (a panel of
-    /// its own when no window is key). Returns once the panel is up.
+    /// Whether `view` or one of its subviews carries `identifier` as its accessibility identifier.
+    /// The preview window marks one zero-sized view with its NSH window id; the print panel can then
+    /// belong to that window regardless of where the focus moved while the PDF was made.
+    #[cfg(target_os = "macos")]
+    pub(super) unsafe fn view_has_identifier(view: &AnyObject, identifier: &NSString) -> bool {
+        // SAFETY: AppKit's documented view/accessibility API. The caller keeps this on the main thread;
+        // the test that builds a view tree only reads objects it owns.
+        unsafe {
+            let own: Option<Retained<NSString>> = msg_send![view, accessibilityIdentifier];
+            if own.is_some_and(|own| {
+                let same: Bool = msg_send![&own, isEqualToString: identifier];
+                same.as_bool()
+            }) {
+                return true;
+            }
+            let subviews: Option<Retained<AnyObject>> = msg_send![view, subviews];
+            let Some(subviews) = subviews else {
+                return false;
+            };
+            let count: usize = msg_send![&subviews, count];
+            for index in 0..count {
+                let child: Retained<AnyObject> = msg_send![&subviews, objectAtIndex: index];
+                if view_has_identifier(&child, identifier) {
+                    return true;
+                }
+            }
+            false
+        }
+    }
+
+    /// The app window whose content carries the preview marker of `window_id`, if it is still open.
+    #[cfg(target_os = "macos")]
+    unsafe fn preview_window(window_id: &str) -> Result<Option<Retained<AnyObject>>, String> {
+        // SAFETY: AppKit's documented application/window/view API, on the main thread.
+        unsafe {
+            let app_class = AnyClass::get(c"NSApplication").ok_or("AppKit has no NSApplication.")?;
+            let app: Retained<AnyObject> = msg_send![app_class, sharedApplication];
+            let wanted = NSString::from_str(&format!("print-window-identity:{window_id}"));
+            let windows: Retained<AnyObject> = msg_send![&app, windows];
+            let count: usize = msg_send![&windows, count];
+            for index in 0..count {
+                let window: Retained<AnyObject> = msg_send![&windows, objectAtIndex: index];
+                let content: Option<Retained<AnyObject>> = msg_send![&window, contentView];
+                if let Some(content) = content
+                    && view_has_identifier(&content, &wanted)
+                {
+                    return Ok(Some(window));
+                }
+            }
+            Ok(None)
+        }
+    }
+
+    /// The preview window, or the sentence a closed one answers with: the print sheet has no fallback parent.
+    #[cfg(target_os = "macos")]
+    pub(super) fn require_preview_window(
+        window: Option<Retained<AnyObject>>,
+    ) -> Result<Retained<AnyObject>, String> {
+        window.ok_or_else(|| "The preview window is no longer available.".to_owned())
+    }
+
+    /// The system print panel for the PDF at `path`: A4, no scaling, as a sheet of the preview window
+    /// `window` names. Returns once the panel is up; a closed or unknown preview window is an error,
+    /// never a reason to attach the sheet to whichever window happens to be key.
     #[cfg(target_os = "macos")]
     pub(super) fn print_pdf(
         path: &Path,
         form: &str,
+        window: Option<String>,
         request: super::PreviewRequest,
     ) -> Result<(), String> {
         let path = path.display().to_string();
@@ -3455,31 +3580,20 @@ mod mac {
             let answer = unsafe {
                 (|| -> Result<(), String> {
                     request.check()?;
-                    let operation = print_operation(&path, &job_name)?;
-                    let app_class =
-                        AnyClass::get(c"NSApplication").ok_or("AppKit has no NSApplication.")?;
-                    let app: Retained<AnyObject> = msg_send![app_class, sharedApplication];
-                    let key: Option<Retained<AnyObject>> = msg_send![&app, keyWindow];
-                    let window = match key {
-                        Some(window) => Some(window),
-                        None => msg_send![&app, mainWindow],
+                    let Some(window_id) = window.as_deref().filter(|id| !id.is_empty()) else {
+                        return Err("The preview window is unknown.".to_owned());
                     };
+                    let window = require_preview_window(preview_window(window_id)?)?;
+                    let operation = print_operation(&path, &job_name)?;
                     request.check()?;
-                    match window {
-                        Some(window) => {
-                            let none: *const AnyObject = std::ptr::null();
-                            let _: () = msg_send![
-                                &operation,
-                                runOperationModalForWindow: &*window,
-                                delegate: none,
-                                didRunSelector: Option::<objc2::runtime::Sel>::None,
-                                contextInfo: std::ptr::null_mut::<std::ffi::c_void>()
-                            ];
-                        }
-                        None => {
-                            let _: Bool = msg_send![&operation, runOperation];
-                        }
-                    }
+                    let none: *const AnyObject = std::ptr::null();
+                    let _: () = msg_send![
+                        &operation,
+                        runOperationModalForWindow: &*window,
+                        delegate: none,
+                        didRunSelector: Option::<objc2::runtime::Sel>::None,
+                        contextInfo: std::ptr::null_mut::<std::ffi::c_void>()
+                    ];
                     Ok(())
                 })()
             };
@@ -3649,7 +3763,7 @@ async fn pdf_bytes_of(
 ) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest, String), String> {
     #[cfg(target_os = "macos")]
     {
-        pdf_with(key, |input, _form| async move { native_pdf(&input) }).await
+        pdf_with(key, |input, form| async move { native_pdf(&input, &form) }).await
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -3664,8 +3778,8 @@ async fn pdf_bytes_of(
     }
 }
 
-/// The private PDF handoff Print uses. On macOS the bytes are the native painter's exact `write_pdf`
-/// output before PDFKit placement; other platforms keep their existing print-engine capture.
+/// The private PDF handoff Print uses. On macOS the bytes are the final native PDF before PDFKit
+/// placement; other platforms keep their existing print-engine capture.
 struct PrintPdf {
     path: PathBuf,
     form: String,
@@ -3754,7 +3868,7 @@ impl Print {
         if !Self::current(key.clone(), request_id) {
             return Err("The preview is closed or was replaced.".to_owned());
         }
-        Self::print(key).await
+        Self::print(key, None).await
     }
 
     /// Whether this device previews in the system's print sheet (iOS) instead of a preview window: the host calls
@@ -3852,12 +3966,12 @@ impl Print {
     }
 
     /// Prints the preview of `key`. macOS: makes the PDF of its document, then shows the system print panel (A4, no
-    /// scaling) as a sheet of the front window, and resolves once the panel is up. Windows: shows the system print
-    /// dialog, then prints the document by the PDF's page rule, and resolves once the job is with the printer (or the
-    /// dialog was cancelled). iOS: makes the same PDF, then shows the system print sheet with its page previews, and
-    /// resolves once the sheet is dismissed or finished. Rejects with a sentence.
-    pub async fn print(key: String) -> Result<(), String> {
-        logged("Print", print_now(key).await)
+    /// scaling) as a sheet of the preview window `window` names, and resolves once the panel is up. Windows: shows the
+    /// system print dialog, then prints the document by the PDF's page rule, and resolves once the job is with the
+    /// printer (or the dialog was cancelled). iOS: makes the same PDF, then shows the system print sheet with its page
+    /// previews, and resolves once the sheet is dismissed or finished. Rejects with a sentence.
+    pub async fn print(key: String, window: Option<String>) -> Result<(), String> {
+        logged("Print", print_now(key, window).await)
     }
 
     /// Saves the PDF of `key`'s document: asks where with the system save panel and resolves with the path it
@@ -3896,13 +4010,13 @@ pub(crate) fn cancel_print_panel() -> bool {
     }
 }
 
-/// Asserts that the saved PDF at `path` is exactly the current preview's native `write_pdf` bytes.
+/// Asserts that the saved PDF at `path` is exactly the current preview's final native PDF bytes.
 /// Returns its byte length and SHA-256; a mismatch is the agent step's failure.
 pub(crate) fn assert_print_pdf(key: String, path: String) -> Result<(usize, String), String> {
     #[cfg(target_os = "macos")]
     {
-        let (input, ..) = snapshot(&key).ok_or("The print preview is no longer available.")?;
-        let expected = native_pdf(&input)?;
+        let (input, _, _, form) = snapshot(&key).ok_or("The print preview is no longer available.")?;
+        let expected = native_pdf(&input, &form)?;
         let actual = std::fs::read(&path)
             .map_err(|error| format!("Could not read the saved PDF: {error}"))?;
         use sha2::{Digest, Sha256};
@@ -3910,7 +4024,7 @@ pub(crate) fn assert_print_pdf(key: String, path: String) -> Result<(usize, Stri
         let actual_hash = format!("{:x}", Sha256::digest(&actual));
         if actual != expected {
             return Err(format!(
-                "The saved PDF bytes differ from write_pdf(filled_for(state)): saved sha256 {actual_hash}, expected {expected_hash}"
+                "The saved PDF bytes differ from the final native PDF: saved sha256 {actual_hash}, expected {expected_hash}"
             ));
         }
         Ok((actual.len(), actual_hash))
@@ -3935,7 +4049,7 @@ pub(crate) fn print_panel_shown() -> bool {
 }
 
 /// [`Print::print`]'s work.
-async fn print_now(key: String) -> Result<(), String> {
+async fn print_now(key: String, window: Option<String>) -> Result<(), String> {
     #[cfg(all(windows, target_env = "msvc"))]
     {
         let form = key.clone();
@@ -3959,7 +4073,7 @@ async fn print_now(key: String) -> Result<(), String> {
     #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
     {
         let pdf = pdf_for(&key).await?;
-        blocking(move || platform_print(&pdf.path, &pdf.form, pdf.request))
+        blocking(move || platform_print(&pdf.path, &pdf.form, window, pdf.request))
             .await
             .map_err(|error| error.to_string())?
     }
@@ -5534,30 +5648,78 @@ mod tests {
         )
     }
 
-    /// Save as PDF and Print start from bytes made by filled_for, layout and write_pdf, with no web capture.
+    #[cfg(target_os = "macos")]
+    fn resolved_pdf_object<'a>(
+        document: &'a lopdf::Document,
+        object: &'a lopdf::Object,
+    ) -> Option<&'a lopdf::Object> {
+        match object {
+            lopdf::Object::Reference(id) => document.get_object(*id).ok(),
+            object => Some(object),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn pdf_info_string(document: &lopdf::Document, key: &[u8]) -> Option<String> {
+        let info = document.trailer.get(b"Info").ok()?;
+        let info = resolved_pdf_object(document, info)?.as_dict().ok()?;
+        let value = info.get(key).ok()?;
+        Some(
+            resolved_pdf_object(document, value)?
+                .as_string()
+                .ok()?
+                .into_owned(),
+        )
+    }
+
+    /// The final native PDF carries the form revision and input envelope finalize_native_pdf stamps.
     #[cfg(target_os = "macos")]
     #[test]
-    fn the_macos_pdf_is_the_native_write_pdf_output() {
+    fn native_pdf_marks_the_form_revision_and_input_envelope() {
+        assert_eq!(
+            form_revision_for_slug("1702rt-2018c").expect("revision"),
+            "2018c"
+        );
+        let input = macos_print_state(7);
+        let pdf = native_pdf(&input, "2551Q").expect("native PDF");
+        let document = lopdf::Document::load_mem(&pdf).expect("native PDF parses");
+        assert_eq!(
+            pdf_info_string(&document, b"BirFormRevision").as_deref(),
+            Some("2018")
+        );
+        assert_eq!(
+            pdf_info_string(&document, b"BirEnvelopeSha256").as_deref(),
+            Some(input.envelope_hash())
+        );
+    }
+
+    /// Save as PDF and Print start from final native bytes made by filled_for, layout and write_pdf, with no web capture.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_macos_pdf_is_the_final_native_pdf_output() {
         let state = macos_print_state(1);
-        let pdf = native_pdf(&state).expect("native PDF");
+        let pdf = native_pdf(&state, "2551Q").expect("native PDF");
         assert!(pdf.starts_with(b"%PDF-"));
 
         let filled = bir_sheet::filled_for(&state).expect("filled sheet");
         let pages = bir_sheet::layout(&filled).expect("laid out sheet");
         let mut fonts = bir_sheet::pdf::Fonts::default();
-        let expected = bir_sheet::pdf::write_pdf(&pages, &mut fonts).expect("write_pdf");
-        assert_eq!(pdf, expected, "the output is exactly write_pdf's bytes");
+        let raw = bir_sheet::pdf::write_pdf(&pages, &mut fonts).expect("write_pdf");
+        let expectation = native_pdf_expectation(&state, "2551Q", &pages).expect("expectation");
+        let (expected, _) = bir_print::pdf_output::finalize_native_pdf(&raw, &expectation)
+            .expect("final native PDF");
+        assert_eq!(pdf, expected, "the output is exactly the final native PDF");
         assert_eq!(
-            native_pdf(&state).expect("repeat"),
+            native_pdf(&state, "2551Q").expect("repeat"),
             pdf,
-            "write_pdf is deterministic"
+            "the final native PDF is deterministic"
         );
     }
 
     /// The shared PDF handoff returns the same native bytes for the preview's current structured state.
     #[cfg(target_os = "macos")]
     #[test]
-    fn pdf_bytes_of_uses_the_native_write_pdf_output() {
+    fn pdf_bytes_of_uses_the_final_native_pdf_output() {
         let folder = tempfile::tempdir().expect("temp folder");
         STATE.with(|state| *state.borrow_mut() = State::new(folder.path().to_path_buf()));
         STATE.with(|state| {
@@ -5573,7 +5735,7 @@ mod tests {
         });
         let (pdf, ..) = futures::executor::block_on(pdf_bytes_of("2551Q")).expect("PDF bytes");
         let input = macos_print_state(1);
-        assert_eq!(pdf, native_pdf(&input).expect("native PDF"));
+        assert_eq!(pdf, native_pdf(&input, "2551Q").expect("native PDF"));
         STATE.with(|state| state.borrow_mut().close_all());
     }
 
@@ -5627,7 +5789,17 @@ mod tests {
         let target = folder.path().join("chosen.pdf");
         let written = write_saved_pdf(Some(target.clone()), &pdf).expect("write");
         assert_eq!(written, Some(target.display().to_string()));
-        assert_eq!(std::fs::read(&target).expect("saved PDF"), pdf);
+        let saved = std::fs::read(&target).expect("saved PDF");
+        assert_eq!(saved, pdf);
+        let document = lopdf::Document::load_mem(&saved).expect("saved PDF parses");
+        assert_eq!(
+            pdf_info_string(&document, b"BirFormRevision").as_deref(),
+            Some("2018")
+        );
+        assert_eq!(
+            pdf_info_string(&document, b"BirEnvelopeSha256").as_deref(),
+            Some(macos_print_state(1).envelope_hash())
+        );
         assert!(
             !dir.exists(),
             "Save as PDF still uses the private handoff folder"
@@ -5668,7 +5840,7 @@ mod tests {
         let folder = tempfile::tempdir().expect("temp folder");
         let source = folder.path().join("source.pdf");
         let output = folder.path().join("printed.pdf");
-        let pdf = native_pdf(&macos_print_state(1)).expect("native PDF");
+        let pdf = native_pdf(&macos_print_state(1), "2551Q").expect("native PDF");
         std::fs::write(&source, pdf).expect("source PDF");
         mac::print_pdf_to_file(&source, &output).expect("PDFKit print-to-PDF");
 
@@ -5721,7 +5893,7 @@ mod tests {
         use objc2::runtime::{AnyObject, Bool};
         use objc2_foundation::NSSize;
 
-        let pdf = native_pdf(&macos_print_state(1)).expect("native PDF");
+        let pdf = native_pdf(&macos_print_state(1), "2551Q").expect("native PDF");
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("sheet.pdf");
         std::fs::write(&path, pdf).expect("write PDF");
@@ -5746,6 +5918,42 @@ mod tests {
             assert!(centered_h.as_bool() && centered_v.as_bool());
         }
         assert!(mac::print_operation("/no/such/file.pdf", "2551Q").is_err());
+    }
+
+    /// The preview-window marker matches only the view tree carrying the exact window identity.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn preview_window_identity_marks_one_exact_window_tree() {
+        use objc2::msg_send;
+        use objc2::rc::Retained;
+        use objc2::runtime::{AnyClass, AnyObject};
+        use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+
+        // SAFETY: the test owns these AppKit objects; no window is shown and nothing is shared.
+        unsafe {
+            let view_class = AnyClass::get(c"NSView").expect("NSView");
+            let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(10.0, 10.0));
+            let root_alloc: objc2::rc::Allocated<AnyObject> = msg_send![view_class, alloc];
+            let root: Retained<AnyObject> = msg_send![root_alloc, initWithFrame: frame];
+            let child_alloc: objc2::rc::Allocated<AnyObject> = msg_send![view_class, alloc];
+            let child: Retained<AnyObject> = msg_send![child_alloc, initWithFrame: frame];
+            let _: () = msg_send![&root, addSubview: &*child];
+            let wanted = NSString::from_str("print-window-identity:print:2551Q");
+            let _: () = msg_send![&child, setAccessibilityIdentifier: &*wanted];
+            assert!(mac::view_has_identifier(&root, &wanted));
+            let other = NSString::from_str("print-window-identity:print:1701Q");
+            assert!(!mac::view_has_identifier(&root, &other));
+        }
+    }
+
+    /// A preview window that is gone is an error, never a fallback to whichever window is key.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_missing_preview_window_is_a_print_error() {
+        let Err(error) = mac::require_preview_window(None) else {
+            panic!("a missing preview window produced a parent");
+        };
+        assert_eq!(error, "The preview window is no longer available.");
     }
 
 }

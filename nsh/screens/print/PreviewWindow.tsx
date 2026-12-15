@@ -40,6 +40,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // boxes, clicking scrolls the form page to it with a fading highlight.
   const formGuide = signal(false);
   const interactive = () => platform.desktop && formGuide();
+  // The window handle is captured while this component renders: after an await it cannot be asked again.
+  const win = currentWindow();
+  const windowId = win.id;
   const actions = props.actions ?? REAL_ACTIONS;
   const drawDoc = actions.sheetOps;
   const doc = signal<SheetOpsDocument | null>(null);
@@ -144,7 +147,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       // when nothing is staged.
       printFlush.run?.();
       if (kind === "print") {
-        await actions.print(key);
+        await actions.print(key, windowId);
         if (mine === ticket) printPanelUp.set(true);
       } else {
         const path = await actions.savePdf(key);
@@ -171,7 +174,6 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // The keys (desktop, only while this window has the keyboard focus): the bindings come and go with the focus,
   // so a key pressed in another window is never taken here.
   if (platform.desktop) {
-    const win = currentWindow();
     let unbind: (() => void) | null = null;
     const applyFocus = (focused: boolean) => {
       if (focused && !unbind) {
@@ -207,6 +209,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
 
   return (
     <View testID="print-window" class="flex-1 bg-background">
+      <If when={platform.desktop}>
+        <View testID={`print-window-identity:${windowId}`} accessibilityElementsHidden class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+      </If>
       <View class="h-12 shrink-0 flex-row items-center gap-1.5 border-b border-border bg-card px-3">
         <AppButton testID="print-zoom-100" label="100%" variant="secondary" size="sm" onPress={() => zoomPct.set(100)} />
         <IconButton
