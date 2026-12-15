@@ -101,7 +101,9 @@ jobs:
       run: |
         push_before="${{ github.event.before }}"
         if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
-          if [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+          if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
+            git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+          elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
             git fetch --depth=1 origin "$push_before"
           else
             echo "No previous push commit; the allowlist comparison will skip with that reason."
@@ -779,7 +781,9 @@ jobs:
       run: |
         push_before="${{ github.event.before }}"
         if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
-          if [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+          if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
+            git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+          elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
             git fetch --depth=1 origin "$push_before"
           else
             echo "No previous push commit; the allowlist comparison will skip with that reason."
@@ -822,7 +826,9 @@ jobs:
       run: |
         push_before="${{ github.event.before }}"
         if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
-          if [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+          if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
+            git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+          elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
             git fetch --depth=1 origin "$push_before"
           else
             echo "No previous push commit; the allowlist comparison will skip with that reason."

@@ -92,6 +92,8 @@ def allowlist_base_ref():
     if explicit:
         return explicit
     if os.environ.get("GITHUB_EVENT_NAME") == "push":
+        if os.environ.get("GITHUB_REF_NAME", "").startswith("test/"):
+            return "origin/main"
         return push_before()
     return "origin/" + (os.environ.get("GITHUB_BASE_REF") or "main")
 
@@ -273,6 +275,7 @@ class GrandfatheredProofsListTests(unittest.TestCase):
             env = {
                 "GITHUB_EVENT_NAME": "push",
                 "GITHUB_EVENT_PATH": event,
+                "GITHUB_REF_NAME": "main",
                 "GITHUB_BASE_REF": "",
             }
             with mock.patch.dict(os.environ, env):
@@ -292,6 +295,7 @@ class GrandfatheredProofsListTests(unittest.TestCase):
             env = {
                 "GITHUB_EVENT_NAME": "push",
                 "GITHUB_EVENT_PATH": event,
+                "GITHUB_REF_NAME": "main",
                 "GITHUB_BASE_REF": "",
             }
             with mock.patch.dict(os.environ, env):
@@ -300,6 +304,80 @@ class GrandfatheredProofsListTests(unittest.TestCase):
                 base_entries, skip_reason = base_allowlist_entries(tmp, BASE_ALLOWLIST)
                 self.assertIsNone(base_entries)
                 self.assertIn("no previous commit", skip_reason)
+
+    def make_test_push_repo(self, repo):
+        """A main baseline plus a test-branch candidate carrying one added allowlist entry."""
+        self.git(repo, "init", "-q", "-b", "main")
+        self.git(repo, "config", "user.name", "Proof Test")
+        self.git(repo, "config", "user.email", "proof-user")
+        base_entry = {"path": "docs/proof/old", "kind": "folder", "reason": "real gap",
+                      "added": "2026-12-14", "steps": ["s1"]}
+        added_entry = {"path": "docs/proof/new", "kind": "folder", "reason": "candidate gap",
+                       "added": "2026-12-14", "steps": ["s2"]}
+        self.commit_repo_file(repo, BASE_ALLOWLIST, json.dumps({"entries": [base_entry]}) + "\n", "base allowlist")
+        base = self.git(repo, "rev-parse", "HEAD")
+        self.git(repo, "update-ref", "refs/remotes/origin/main", base)
+        self.git(repo, "checkout", "-qb", "test/linux/fix-main-green")
+        self.commit_repo_file(
+            repo,
+            BASE_ALLOWLIST,
+            json.dumps({"entries": [base_entry, added_entry]}) + "\n",
+            "candidate allowlist",
+        )
+        candidate = self.git(repo, "rev-parse", "HEAD")
+        return base_entry, added_entry, candidate
+
+    def test_a_fresh_test_push_compares_against_main(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = os.path.join(tmp, "repo")
+            os.mkdir(repo)
+            base_entry, added_entry, _candidate = self.make_test_push_repo(repo)
+            event = os.path.join(tmp, "event.json")
+            with open(event, "w", encoding="utf-8") as fh:
+                json.dump({"before": "0" * 40}, fh)
+            env = {
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_EVENT_PATH": event,
+                "GITHUB_REF_NAME": "test/linux/fix-main-green",
+                "GITHUB_BASE_REF": "",
+            }
+            with mock.patch.dict(os.environ, env):
+                os.environ.pop("GRANDFATHERED_PROOFS_BASE_REF", None)
+                self.assertEqual(allowlist_base_ref(), "origin/main")
+                base_entries, skip_reason = base_allowlist_entries(repo, BASE_ALLOWLIST)
+                self.assertIsNone(skip_reason)
+                self.assertEqual(base_entries, [base_entry])
+                with open(os.path.join(repo, *BASE_ALLOWLIST.split("/")), encoding="utf-8") as fh:
+                    current_entries = json.load(fh)["entries"]
+                self.assertIn("docs/proof/new: added entry",
+                              allowlist_shrink_problems(current_entries, base_entries))
+
+    def test_a_followup_test_push_still_compares_against_main(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = os.path.join(tmp, "repo")
+            os.mkdir(repo)
+            base_entry, added_entry, candidate = self.make_test_push_repo(repo)
+            self.commit_repo_file(repo, "followup.txt", "followup\n", "an unrelated follow-up")
+            event = os.path.join(tmp, "event.json")
+            with open(event, "w", encoding="utf-8") as fh:
+                json.dump({"before": candidate}, fh)
+            env = {
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_EVENT_PATH": event,
+                "GITHUB_REF_NAME": "test/linux/fix-main-green",
+                "GITHUB_BASE_REF": "",
+            }
+            with mock.patch.dict(os.environ, env):
+                os.environ.pop("GRANDFATHERED_PROOFS_BASE_REF", None)
+                self.assertEqual(allowlist_base_ref(), "origin/main")
+                self.assertNotEqual(allowlist_base_ref(), candidate)
+                base_entries, skip_reason = base_allowlist_entries(repo, BASE_ALLOWLIST)
+                self.assertIsNone(skip_reason)
+                self.assertEqual(base_entries, [base_entry])
+                with open(os.path.join(repo, *BASE_ALLOWLIST.split("/")), encoding="utf-8") as fh:
+                    current_entries = json.load(fh)["entries"]
+                self.assertIn("docs/proof/new: added entry",
+                              allowlist_shrink_problems(current_entries, base_entries))
 
     def test_the_introduction_is_detected_in_a_shallow_pull_merge_checkout(self):
         with tempfile.TemporaryDirectory() as tmp:
