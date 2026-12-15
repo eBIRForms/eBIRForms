@@ -125,9 +125,17 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
             validate_paint_colour(&rule.stroke, path, "stroke", errors);
         }
         RuleData::Image(rule) => {
-            if !rule.href.starts_with("data:image/") {
+            let lower_href = rule.href.to_ascii_lowercase();
+            let supported_href = [
+                "data:image/png;base64,",
+                "data:image/jpeg;base64,",
+                "data:image/jpg;base64,",
+            ]
+            .iter()
+            .any(|prefix| lower_href.starts_with(prefix));
+            if !supported_href {
                 errors.push(format!(
-                    "{path}: image href must be a self-contained data:image URL"
+                    "{path}: image href must be a base64 PNG or JPEG data:image URL"
                 ));
             }
             if !finite(rule.x) || !finite(rule.y) || !positive(rule.w) || !positive(rule.h) {
@@ -137,6 +145,14 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
             }
             validate_affine(rule.matrix, path, errors);
         }
+    }
+}
+
+fn validate_clip_rect(clip: &ClipRect, path: &str, errors: &mut Vec<String>) {
+    if !finite(clip.x) || !finite(clip.y) || !positive(clip.w) || !positive(clip.h) {
+        errors.push(format!(
+            "{path}: clip geometry must be finite with positive width and height"
+        ));
     }
 }
 
@@ -161,11 +177,14 @@ fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>)
     if text.face.is_empty() {
         errors.push(format!("{path}: text face is empty"));
     }
+    if text.face.eq_ignore_ascii_case("tinos") && text.italic {
+        errors.push(format!("{path}: Tinos has no vendored italic face"));
+    }
     if !positive(text.size) {
         errors.push(format!("{path}: text size must be positive"));
     }
-    if !(1..=1000).contains(&text.weight) {
-        errors.push(format!("{path}: weight must be in 1..=1000"));
+    if !(400..=700).contains(&text.weight) {
+        errors.push(format!("{path}: weight must be in 400..=700"));
     }
     if !finite(text.x)
         || !finite(text.y)
@@ -253,8 +272,8 @@ fn validate_input(
         errors.push(format!("{path}: input style size must be positive"));
     }
     validate_paint_colour(&input.style.colour, path, "style.colour", errors);
-    if !(1..=1000).contains(&input.style.weight) {
-        errors.push(format!("{path}: input style weight must be in 1..=1000"));
+    if !(400..=700).contains(&input.style.weight) {
+        errors.push(format!("{path}: input style weight must be in 400..=700"));
     }
     if !finite(input.style.line_height) || !finite(input.style.letter_spacing) {
         errors.push(format!("{path}: input style geometry must be finite"));
@@ -1461,34 +1480,42 @@ impl FilledSheet {
                     &strip_path,
                     &mut errors,
                 );
+                if let Some(clip) = &strip.clip {
+                    validate_clip_rect(clip, &strip_path, &mut errors);
+                }
+                let strict_child_bounds = strip.clip.is_none();
                 for (index, rule) in strip.rules.iter().enumerate() {
                     let rule_path = format!("{strip_path}.rules[{index}]");
                     validate_rule(rule, &rule_path, &mut errors);
-                    match rule {
-                        RuleData::Rect(rect) => validate_child_box(
-                            (rect.x, rect.y, rect.w, rect.h),
-                            (strip.width, strip.height),
-                            &rule_path,
-                            &mut errors,
-                        ),
-                        RuleData::Image(image) => validate_child_box(
-                            (image.x, image.y, image.w, image.h),
-                            (strip.width, strip.height),
-                            &rule_path,
-                            &mut errors,
-                        ),
-                        RuleData::Path(_) => {}
+                    if strict_child_bounds {
+                        match rule {
+                            RuleData::Rect(rect) => validate_child_box(
+                                (rect.x, rect.y, rect.w, rect.h),
+                                (strip.width, strip.height),
+                                &rule_path,
+                                &mut errors,
+                            ),
+                            RuleData::Image(image) => validate_child_box(
+                                (image.x, image.y, image.w, image.h),
+                                (strip.width, strip.height),
+                                &rule_path,
+                                &mut errors,
+                            ),
+                            RuleData::Path(_) => {}
+                        }
                     }
                 }
                 for (index, text) in strip.captions.iter().enumerate() {
                     let text_path = format!("{strip_path}.captions[{index}]");
                     validate_text(text, &text_path, &mut ids, &mut errors);
-                    validate_child_box(
-                        (text.x, text.y, text.w, text.h),
-                        (strip.width, strip.height),
-                        &text_path,
-                        &mut errors,
-                    );
+                    if strict_child_bounds {
+                        validate_child_box(
+                            (text.x, text.y, text.w, text.h),
+                            (strip.width, strip.height),
+                            &text_path,
+                            &mut errors,
+                        );
+                    }
                 }
                 for (index, cell) in strip.cells.iter().enumerate() {
                     let cell_path = format!("{strip_path}.cells[{index}]");
@@ -1500,12 +1527,14 @@ impl FilledSheet {
                         false,
                         &mut errors,
                     );
-                    validate_child_box(
-                        (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h),
-                        (strip.width, strip.height),
-                        &cell_path,
-                        &mut errors,
-                    );
+                    if strict_child_bounds {
+                        validate_child_box(
+                            (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h),
+                            (strip.width, strip.height),
+                            &cell_path,
+                            &mut errors,
+                        );
+                    }
                     for (run_index, run) in cell.runs.iter().enumerate() {
                         validate_text_geometry(
                             &run.text,
@@ -1584,12 +1613,27 @@ pub enum FlowPlacement {
     Overlay { page_index: usize },
 }
 
+/// A rectangular clip region in a flow strip's own y-down coordinate frame.
+/// Unlike a text run's layout-box clip, this is a group clip: painters align
+/// and lay out every child from its unchanged geometry first, then discard ink
+/// outside the rectangle after transforming it with the strip matrix.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClipRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
 /// A self-contained flow strip. Geometry is in the strip's own y-down points;
 /// `transform` maps it into paper coordinates and already includes its
 /// placement. Overlay `page_index` is an index in the owning paper's `pages`,
 /// not in the final output page list. Width and height are the strip's own
 /// positive extent before `transform`; layout validates them but does not
-/// otherwise need them because every child carries explicit geometry.
+/// otherwise need them because every child carries explicit geometry. When
+/// `clip` is present, child geometry may extend beyond the strip's nominal
+/// extent and the emitted clip operation bounds the visible ink instead.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlowStrip {
@@ -1601,6 +1645,8 @@ pub struct FlowStrip {
     pub height: f64,
     #[serde(default = "identity_matrix")]
     pub transform: [f64; 6],
+    #[serde(default)]
+    pub clip: Option<ClipRect>,
     #[serde(default)]
     pub rules: Vec<RuleData>,
     #[serde(default)]
@@ -1705,6 +1751,7 @@ impl fmt::Debug for FlowStrip {
             .field("width", &self.width)
             .field("height", &self.height)
             .field("transform", &self.transform)
+            .field("clip", &self.clip)
             .field("rules_len", &self.rules.len())
             .field("captions_len", &self.captions.len())
             .field("cells_len", &self.cells.len())

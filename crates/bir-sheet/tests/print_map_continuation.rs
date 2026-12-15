@@ -147,3 +147,78 @@ fn v2_print_map_fixtures_drive_continuation_counts_and_contents() {
         }
     }
 }
+
+fn strips_for_sample(
+    sample: &bir_sheet_test_fixtures::PrintMapSample,
+    truncated_entries: &[TruncatedEntry],
+) -> Vec<FlowStrip> {
+    let data = embedded_sheet(sample.slug).expect("embedded sheet");
+    let report = detect_overflow(&data, &sample.fields).expect("detect overflow");
+    let output =
+        build_band_continuation_strips(&data, &sample.fields, &report).expect("band continuation");
+    let fallback_report = OverflowReport {
+        schedules: output.fallback_schedules,
+    };
+    let first_page = data.papers[0].pages[0].clone();
+    let mut strips = output.strips;
+    strips.extend(plain_continuation_strips(
+        &data,
+        &sample.fields,
+        &fallback_report,
+        truncated_entries,
+        first_page.width,
+        first_page.height,
+    ));
+    strips
+}
+
+fn transformed_anchor_y(strip: &FlowStrip, text: &str) -> f64 {
+    strip
+        .cells
+        .iter()
+        .flat_map(|cell| cell.runs.iter())
+        .find(|run| run.text.text == text)
+        .map(|run| strip.transform[3] * run.text.anchor_y + strip.transform[5])
+        .unwrap_or_else(|| panic!("missing strip value {text:?}"))
+}
+
+#[test]
+fn continuation_strip_values_match_v2_oracle_vertical_positions() {
+    let samples = bir_sheet_test_fixtures::print_map_samples();
+    let by_name = |name: &str| {
+        samples
+            .iter()
+            .find(|sample| sample.sample == name)
+            .unwrap_or_else(|| panic!("missing print-map sample {name}"))
+    };
+
+    let strips = strips_for_sample(by_name("1707A-12312023"), &[]);
+    let gain = transformed_anchor_y(&strips[0], "GAIN CO 4");
+    assert!(
+        (gain - 141.465).abs() <= 0.5,
+        "1707A continuation row baseline {gain} differs from the v2 oracle 141.465"
+    );
+
+    let strips = strips_for_sample(by_name("1702EX-122025-popups"), &[]);
+    let ra = transformed_anchor_y(&strips[0], "RA 0004");
+    assert!(
+        (ra - 235.641).abs() <= 0.5,
+        "1702EX continuation row baseline {ra} differs from the v2 oracle 235.641"
+    );
+
+    let entries = [TruncatedEntry {
+        writer_key: "fixture".into(),
+        page_number: 2,
+        label: "Schedule 1, row 9, (XM060 other 1) Description (specify)".into(),
+        original_text: "SAND AND GRAVEL".into(),
+        rendered_text: "truncated...".into(),
+        kind: TruncationKind::Truncated,
+        font_size_pt: 7.5,
+    }];
+    let strips = strips_for_sample(by_name("2200M-03142025"), &entries);
+    let sand = transformed_anchor_y(&strips[0], "SAND AND GRAVEL");
+    assert!(
+        (sand - 258.033).abs() <= 0.5,
+        "2200M truncated-entry baseline {sand} differs from the v2 oracle 258.033"
+    );
+}
