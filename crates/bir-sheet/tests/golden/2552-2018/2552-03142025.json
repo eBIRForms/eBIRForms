@@ -1,0 +1,999 @@
+{
+  "schema_version": 1,
+  "slug": "2552-2018",
+  "sample": "2552-03142025",
+  "unprinted_keys": [],
+  "cells": {
+    "p1c10": {
+      "text": "X",
+      "font_size_pt": 9.0
+    },
+    "p1c100": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c102": {
+      "text": "12357",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "1",
+        "2",
+        "3",
+        "5",
+        "7"
+      ]
+    },
+    "p1c104": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c14": {
+      "text": "123",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    "p1c16": {
+      "text": "456",
+      "font_size_pt": 9.0,
+      "slots": [
+        "4",
+        "5",
+        "6"
+      ]
+    },
+    "p1c18": {
+      "text": "788",
+      "font_size_pt": 9.0,
+      "slots": [
+        "7",
+        "8",
+        "8"
+      ]
+    },
+    "p1c20": {
+      "text": "00000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p1c22": {
+      "text": "039",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "3",
+        "9"
+      ]
+    },
+    "p1c24": {
+      "text": "SAMPLE DUMMY TAXPAYER",
+      "font_size_pt": 9.0,
+      "slots": [
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "D",
+        "U",
+        "M",
+        "M",
+        "Y",
+        " ",
+        "T",
+        "A",
+        "X",
+        "P",
+        "A",
+        "Y",
+        "E",
+        "R",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p1c26": {
+      "text": "123 SAMPLE STREET, BARANGAY EXAMPLE,",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "2",
+        "3",
+        " ",
+        "S",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        " ",
+        "S",
+        "T",
+        "R",
+        "E",
+        "E",
+        "T",
+        ",",
+        " ",
+        "B",
+        "A",
+        "R",
+        "A",
+        "N",
+        "G",
+        "A",
+        "Y",
+        " ",
+        "E",
+        "X",
+        "A",
+        "M",
+        "P",
+        "L",
+        "E",
+        ",",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p1c27": {
+      "text": "QUEZON CITY",
+      "font_size_pt": 9.0,
+      "slots": [
+        "Q",
+        "U",
+        "E",
+        "Z",
+        "O",
+        "N",
+        " ",
+        "C",
+        "I",
+        "T",
+        "Y",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "p1c28": {
+      "text": "1100",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "1",
+        "0",
+        "0"
+      ]
+    },
+    "p1c31": {
+      "text": "09170000000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "9",
+        "1",
+        "7",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        ""
+      ]
+    },
+    "p1c32": {
+      "text": "sample.taxpayer@example.com",
+      "font_size_pt": 9.0,
+      "slots": [
+        "s",
+        "a",
+        "m",
+        "p",
+        "l",
+        "e",
+        ".",
+        "t",
+        "a",
+        "x",
+        "p",
+        "a",
+        "y",
+        "e",
+        "r",
+        "@",
+        "e",
+        "x",
+        "a",
+        "m",
+        "p",
+        "l",
+        "e",
+        ".",
+        "c",
+        "o",
+        "m",
+        ""
+      ]
+    },
+    "p1c35": {
+      "text": "SPECIAL LAW SAMPLE",
+      "font_size_pt": 9.0
+    },
+    "p1c36": {
+      "text": "X",
+      "font_size_pt": 9.0
+    },
+    "p1c41": {
+      "text": "X",
+      "font_size_pt": 9.0
+    },
+    "p1c51": {
+      "text": "13422",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "1",
+        "3",
+        "4",
+        "2",
+        "2"
+      ]
+    },
+    "p1c53": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c56": {
+      "text": "0",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "0"
+      ]
+    },
+    "p1c58": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c6": {
+      "text": "03",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "3"
+      ]
+    },
+    "p1c61": {
+      "text": "0",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "0"
+      ]
+    },
+    "p1c63": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c65": {
+      "text": "13422",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "1",
+        "3",
+        "4",
+        "2",
+        "2"
+      ]
+    },
+    "p1c67": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c7": {
+      "text": "14",
+      "font_size_pt": 9.0,
+      "slots": [
+        "1",
+        "4"
+      ]
+    },
+    "p1c70": {
+      "text": "100",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "1",
+        "0",
+        "0"
+      ]
+    },
+    "p1c72": {
+      "text": "50",
+      "font_size_pt": 9.0,
+      "slots": [
+        "5",
+        "0"
+      ]
+    },
+    "p1c74": {
+      "text": "1000",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "1",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    "p1c76": {
+      "text": "25",
+      "font_size_pt": 9.0,
+      "slots": [
+        "2",
+        "5"
+      ]
+    },
+    "p1c78": {
+      "text": "1101",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "1",
+        "1",
+        "0",
+        "1"
+      ]
+    },
+    "p1c8": {
+      "text": "2025",
+      "font_size_pt": 9.0,
+      "slots": [
+        "2",
+        "0",
+        "2",
+        "5"
+      ]
+    },
+    "p1c80": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c82": {
+      "text": "12321",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "1",
+        "2",
+        "3",
+        "2",
+        "1"
+      ]
+    },
+    "p1c84": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c86": {
+      "text": "25",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "2",
+        "5"
+      ]
+    },
+    "p1c88": {
+      "text": "50",
+      "font_size_pt": 9.0,
+      "slots": [
+        "5",
+        "0"
+      ]
+    },
+    "p1c9": {
+      "text": "001",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0",
+        "1"
+      ]
+    },
+    "p1c90": {
+      "text": "10",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "1",
+        "0"
+      ]
+    },
+    "p1c92": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c94": {
+      "text": "0",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "0"
+      ]
+    },
+    "p1c96": {
+      "text": "00",
+      "font_size_pt": 9.0,
+      "slots": [
+        "0",
+        "0"
+      ]
+    },
+    "p1c98": {
+      "text": "36",
+      "font_size_pt": 9.0,
+      "slots": [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "3",
+        "6"
+      ]
+    },
+    "p2c109": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c11": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c110": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c111": {
+      "text": "0 %",
+      "font_size_pt": 8.91
+    },
+    "p2c112": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c115": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c116": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c117": {
+      "text": "0 %",
+      "font_size_pt": 8.8
+    },
+    "p2c118": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c121": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c122": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c123": {
+      "text": "0 %",
+      "font_size_pt": 8.91
+    },
+    "p2c124": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c127": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c128": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c129": {
+      "text": "0 %",
+      "font_size_pt": 8.8
+    },
+    "p2c13": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c130": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c133": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c134": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c135": {
+      "text": "0 %",
+      "font_size_pt": 8.8
+    },
+    "p2c136": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c138": {
+      "text": "0.00",
+      "font_size_pt": 8.48
+    },
+    "p2c15": {
+      "text": "0.00",
+      "font_size_pt": 9.0
+    },
+    "p2c170": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c171": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c172": {
+      "text": "0 %",
+      "font_size_pt": 8.8
+    },
+    "p2c173": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c176": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c177": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c178": {
+      "text": "0 %",
+      "font_size_pt": 8.91
+    },
+    "p2c179": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c182": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c183": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c184": {
+      "text": "0 %",
+      "font_size_pt": 8.8
+    },
+    "p2c185": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c188": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c189": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c190": {
+      "text": "0 %",
+      "font_size_pt": 8.91
+    },
+    "p2c191": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c194": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c195": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c196": {
+      "text": "0 %",
+      "font_size_pt": 8.8
+    },
+    "p2c197": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c199": {
+      "text": "0.00",
+      "font_size_pt": 9.0
+    },
+    "p2c207": {
+      "text": "03/12/2025",
+      "font_size_pt": 8.8
+    },
+    "p2c208": {
+      "text": "SAMPLE SELLER SIX",
+      "font_size_pt": 8.8
+    },
+    "p2c209": {
+      "text": "SAMPLE BUYER SIX",
+      "font_size_pt": 8.8
+    },
+    "p2c210": {
+      "text": "OTHER SAMPLE CORP",
+      "font_size_pt": 8.8
+    },
+    "p2c211": {
+      "text": "42.00",
+      "font_size_pt": 8.8
+    },
+    "p2c217": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c22": {
+      "text": "03/14/2025",
+      "font_size_pt": 8.8
+    },
+    "p2c223": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c229": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c23": {
+      "text": "SAMPLE SELLER ONE",
+      "font_size_pt": 8.8
+    },
+    "p2c235": {
+      "text": "0.00",
+      "font_size_pt": 9.0
+    },
+    "p2c24": {
+      "text": "SAMPLE BUYER ONE",
+      "font_size_pt": 8.8
+    },
+    "p2c26": {
+      "text": "03/14/2025",
+      "font_size_pt": 8.91
+    },
+    "p2c27": {
+      "text": "SAMPLE SELLER TWO",
+      "font_size_pt": 8.91
+    },
+    "p2c28": {
+      "text": "SAMPLE BUYER TWO",
+      "font_size_pt": 8.91
+    },
+    "p2c30": {
+      "text": "03/13/2025",
+      "font_size_pt": 8.8
+    },
+    "p2c31": {
+      "text": "SAMPLE SELLER THREE",
+      "font_size_pt": 8.8
+    },
+    "p2c32": {
+      "text": "SAMPLE BUYER THREE",
+      "font_size_pt": 8.8
+    },
+    "p2c47": {
+      "text": "SAMPLE LISTED CORP",
+      "font_size_pt": 8.8
+    },
+    "p2c48": {
+      "text": "1,000.00",
+      "font_size_pt": 8.8
+    },
+    "p2c49": {
+      "text": "1,234,567.89",
+      "font_size_pt": 8.8
+    },
+    "p2c50": {
+      "text": "6/10 OF 1%",
+      "font_size_pt": 8.8
+    },
+    "p2c51": {
+      "text": "7,407.00",
+      "font_size_pt": 8.8
+    },
+    "p2c53": {
+      "text": "SAMPLE LISTED CORP",
+      "font_size_pt": 8.91
+    },
+    "p2c54": {
+      "text": "500.50",
+      "font_size_pt": 8.91
+    },
+    "p2c55": {
+      "text": "1,000,000.00",
+      "font_size_pt": 8.91
+    },
+    "p2c56": {
+      "text": "6/10 OF 1%",
+      "font_size_pt": 8.91
+    },
+    "p2c57": {
+      "text": "6,000.00",
+      "font_size_pt": 8.91
+    },
+    "p2c59": {
+      "text": "SAMPLE LISTED CORP",
+      "font_size_pt": 8.8
+    },
+    "p2c6": {
+      "text": "EXEMPT SAMPLE ONE",
+      "font_size_pt": 8.8
+    },
+    "p2c60": {
+      "text": "75.00",
+      "font_size_pt": 8.8
+    },
+    "p2c61": {
+      "text": "2,500.83",
+      "font_size_pt": 8.8
+    },
+    "p2c62": {
+      "text": "6/10 OF 1%",
+      "font_size_pt": 8.8
+    },
+    "p2c63": {
+      "text": "15.00",
+      "font_size_pt": 8.8
+    },
+    "p2c66": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c67": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c68": {
+      "text": "6/10 OF 1%",
+      "font_size_pt": 8.8
+    },
+    "p2c69": {
+      "text": "0.00",
+      "font_size_pt": 8.8
+    },
+    "p2c7": {
+      "text": "1,000.01",
+      "font_size_pt": 8.8
+    },
+    "p2c72": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c73": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c74": {
+      "text": "6/10 OF 1%",
+      "font_size_pt": 8.91
+    },
+    "p2c75": {
+      "text": "0.00",
+      "font_size_pt": 8.91
+    },
+    "p2c77": {
+      "text": "13,422.00",
+      "font_size_pt": 8.37
+    },
+    "p2c8": {
+      "text": "EXEMPT SAMPLE TWO",
+      "font_size_pt": 8.91
+    },
+    "p2c9": {
+      "text": "250.00",
+      "font_size_pt": 8.91
+    }
+  }
+}

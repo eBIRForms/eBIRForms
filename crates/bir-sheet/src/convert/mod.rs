@@ -9,6 +9,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::SheetDataError;
@@ -28,6 +29,103 @@ fn conversion_error(message: impl Into<String>) -> SheetDataError {
     SheetDataError::Validation(message.into())
 }
 
+#[derive(Deserialize)]
+struct Rule6LayoutScriptDoc {
+    pages: Vec<Rule6LayoutScriptPage>,
+}
+
+#[derive(Deserialize)]
+struct Rule6LayoutScriptPage {
+    page: usize,
+    bands: Vec<Rule6LayoutScriptBand>,
+    #[serde(default)]
+    rule6_fields: Vec<Rule6LayoutScriptField>,
+}
+
+#[derive(Deserialize)]
+struct Rule6LayoutScriptBand {
+    id: String,
+    kind: String,
+    y0: f64,
+    y1: f64,
+    min_height_pt: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct Rule6LayoutScriptField {
+    writer_key: String,
+    cell_id: String,
+    band_id: String,
+    insert_after_y: f64,
+    x0: f64,
+    x1: f64,
+}
+
+/// Parse the writer's raw `formgen-page-layout` script. Conversion must use
+/// `input_html`, not the staticized print HTML: staticizing strips every
+/// script block. Only the fields consumed by the Rule 6 writer are committed;
+/// the script's drawing inventories stay derivable from the sheet geometry.
+fn scan_rule6_layouts(
+    input_html: &str,
+) -> Result<BTreeMap<usize, Rule6PageLayoutData>, SheetDataError> {
+    const START_TAG: &str = "<script type=\"application/json\" id=\"formgen-page-layout\">";
+    let mut starts = input_html.match_indices(START_TAG);
+    let Some((script_start, _)) = starts.next() else {
+        return Ok(BTreeMap::new());
+    };
+    if starts.next().is_some() {
+        return Err(conversion_error("duplicate formgen-page-layout script"));
+    }
+    let json_start = script_start + START_TAG.len();
+    let Some(end) = input_html[json_start..].find("</script>") else {
+        return Err(conversion_error("unterminated formgen-page-layout script"));
+    };
+    let script: Rule6LayoutScriptDoc =
+        serde_json::from_str(&input_html[json_start..json_start + end]).map_err(|error| {
+            conversion_error(format!("invalid formgen-page-layout JSON: {error}"))
+        })?;
+    let mut layouts = BTreeMap::new();
+    for page in script.pages {
+        if page.rule6_fields.is_empty() {
+            continue;
+        }
+        let layout = Rule6PageLayoutData {
+            page: u32::try_from(page.page)
+                .map_err(|_| conversion_error("formgen-page-layout page exceeds u32"))?,
+            bands: page
+                .bands
+                .into_iter()
+                .map(|band| Rule6LayoutBandData {
+                    id: band.id,
+                    kind: band.kind,
+                    y0: band.y0,
+                    y1: band.y1,
+                    min_height_pt: band.min_height_pt,
+                })
+                .collect(),
+            rule6_fields: page
+                .rule6_fields
+                .into_iter()
+                .map(|field| Rule6FieldData {
+                    writer_key: field.writer_key,
+                    cell_id: field.cell_id,
+                    band_id: field.band_id,
+                    insert_after_y: field.insert_after_y,
+                    x0: field.x0,
+                    x1: field.x1,
+                })
+                .collect(),
+        };
+        if layouts.insert(page.page, layout).is_some() {
+            return Err(conversion_error(format!(
+                "duplicate formgen-page-layout page {}",
+                page.page
+            )));
+        }
+    }
+    Ok(layouts)
+}
+
 /// Convert `html` (already prepared, overridden and staticized) into static
 /// sheet data. `writers` must be the merged writer-cells JSON for `slug`.
 pub fn convert(
@@ -39,6 +137,7 @@ pub fn convert(
     let writer_map = cell_writer_map(writers);
     let doc = sheetdoc::parse_with_writers(html, &writer_map);
     let writer_cells = writer_cells_data(slug, writers)?;
+    let rule6_layouts = scan_rule6_layouts(input_html)?;
     let input_html = promote_empty_joined_cells(input_html, &writer_cells);
     let (scanned, page_sizes) = scan_inputs(&input_html);
     let css = sheet_css(html);
@@ -202,6 +301,7 @@ pub fn convert(
                     .filter(|(band_page, _)| *band_page == global_page as u32)
                     .map(|(_, band)| band.clone())
                     .collect(),
+                rule6_layout: rule6_layouts.get(&global_page).cloned(),
             });
         }
         papers.push(SheetPaperData {
@@ -1917,7 +2017,7 @@ fn scan_bands(
     let rows = match serde_json::from_str::<Value>(json_str) {
         Ok(Value::Array(rows)) => rows,
         Ok(_) => return Err(conversion_error("formgen-bands JSON is not an array")),
-        Err(error) => return Err(conversion_error(format!("formgen-bands JSON: {error}"))),
+        Err(_) => return Err(conversion_error("formgen-bands JSON is invalid")),
     };
     let templates = scan_templates(html, css);
     rows.iter()

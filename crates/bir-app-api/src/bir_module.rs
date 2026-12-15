@@ -3980,10 +3980,78 @@ pub(crate) fn print_fields(
     }
 }
 
-/// Fill the form's frozen print sheet, write it to a temp HTML file, and open
-/// it with the platform's default handler (the shell app opens it in a wry
-/// preview window — the shell has no wry, and `cx.open_url` is HTTP-only, so
-/// the printable equivalent is the system browser via xdg-open/open/start).
+fn sheet_receipt_facts(receipt: &bir_print::frozen_html::ReceiptPage) -> bir_sheet::ReceiptPage {
+    bir_sheet::ReceiptPage {
+        filename: receipt.filename.clone(),
+        subject: receipt.subject.clone(),
+        from: receipt.from.clone(),
+        to: receipt.to.clone(),
+        received_at: receipt.received_at.clone(),
+        email_received_at: receipt.email_received_at.clone(),
+        authentication_line: receipt.authentication_line.clone(),
+        body_text: receipt.body_text.clone(),
+        body_html: receipt.body_html.clone(),
+    }
+}
+
+fn html_receipt_facts(receipt: &bir_sheet::ReceiptPage) -> bir_print::frozen_html::ReceiptPage {
+    bir_print::frozen_html::ReceiptPage {
+        filename: receipt.filename.clone(),
+        subject: receipt.subject.clone(),
+        from: receipt.from.clone(),
+        to: receipt.to.clone(),
+        received_at: receipt.received_at.clone(),
+        email_received_at: receipt.email_received_at.clone(),
+        authentication_line: receipt.authentication_line.clone(),
+        body_text: receipt.body_text.clone(),
+        body_html: receipt.body_html.clone(),
+    }
+}
+
+static NEXT_PRINT_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// The next process-wide print revision. It never resets when a preview or
+/// engine closes, so a reopen can never reuse an older revision.
+pub(crate) fn next_print_revision() -> u64 {
+    NEXT_PRINT_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The structured input of one print revision. `fields` must already be the
+/// exact print-chain map (`to_print_field_map` after print zero defaults);
+/// this constructor copies it unchanged.
+pub(crate) fn print_state_for(
+    slug: &str,
+    revision: u64,
+    fields: &std::collections::BTreeMap<String, String>,
+    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    test_send: bool,
+) -> Result<bir_sheet::PrintState, bir_sheet::PrintStateError> {
+    bir_sheet::PrintState::new(
+        slug,
+        revision,
+        fields.clone(),
+        receipt.map(sheet_receipt_facts),
+        test_send,
+    )
+}
+
+/// Transitional HTML for platform print lanes that still consume the old
+/// writer. The structured state is the input; this is a downstream rendering
+/// adapter, not the preview transport.
+#[doc(hidden)]
+pub fn html_document_for_print_state(state: &bir_sheet::PrintState) -> Result<String, String> {
+    let receipt = state.receipt().map(html_receipt_facts);
+    preview_document(
+        state.slug(),
+        state.print_map(),
+        receipt.as_ref(),
+        state.test_send(),
+    )
+}
+
+/// Fill the form's print sheet input and hand it to the preview host. This is
+/// the legacy shell print entry; `open_in_system_browser` below remains only for
+/// that shell's non-window fallback.
 fn form_print_html(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
     let form_code = arguments.string(1)?.to_owned();
@@ -4034,23 +4102,6 @@ pub(crate) fn preview_document(
     preview_document_parts(slug, fields, receipt, test_send).map(|(_, static_html)| static_html)
 }
 
-#[cfg(test)]
-thread_local! {
-    static PRINT_PREVIEW_CAPTURES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-#[cfg(test)]
-fn capture_print_preview_document(html: &str) {
-    PRINT_PREVIEW_CAPTURES.with(|captures| captures.borrow_mut().push(html.to_owned()));
-}
-
-#[cfg(test)]
-pub(crate) fn take_print_preview_captures() -> Vec<String> {
-    PRINT_PREVIEW_CAPTURES.with(|captures| std::mem::take(&mut *captures.borrow_mut()))
-}
-
-/// Fill `slug`'s frozen sheet with `fields`, write it to the app's own
-/// `data_dir()/previews/` folder and hand it to the preview host. Answers
 /// The preview window's whole title: the form number only. A taxpayer's name stays inside the sheet, never in a
 /// window or print string that can reach a log — pinned by `print_preview_title_is_the_form_number_only`.
 fn print_preview_title(form_code: &str) -> String {
@@ -4088,90 +4139,25 @@ pub(crate) fn preview_unique_name() -> String {
     )
 }
 
-/// Makes `dir` (and any folder above it that is missing) readable by this user only (0700 where modes exist). A folder that
-/// is there already must be a real folder of this user (not a link someone left at the predictable name); it is made 0700 too.
-fn preview_private_dir(dir: &std::path::Path) -> std::io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-        builder.mode(0o700);
-        builder.create(dir)?;
-        let meta = std::fs::symlink_metadata(dir)?;
-        // SAFETY: geteuid only reads the process's own id.
-        if !meta.file_type().is_dir() || meta.uid() != unsafe { libc::geteuid() } {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
-                format!("{} is not a folder of this user", dir.display()),
-            ));
-        }
-        if meta.mode() & 0o777 != 0o700 {
-            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-        }
-        Ok(())
-    }
-    #[cfg(not(unix))]
-    builder.create(dir)
-}
-
-/// Writes `bytes` to a NEW file at `path` that only this user can read (0600 where modes exist): `create_new`, so a
-/// name someone else made first — or a link left at it — is an error, never a file written through.
-fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    options.open(path)?.write_all(bytes)
-}
-
-/// `{ path, preview_key }`. The file is transient: the host reads it synchronously and this
-/// function removes anything still left when the host returns. The privacy-safe key lets the
-/// form page recognize the preview window it just opened without putting taxpayer identity in it.
+/// `{ render_key, preview_key }`. No HTML file is written: the host receives
+/// the structured print input and renders it from committed sheet data.
 pub(crate) fn open_print_preview(
     slug: &str,
     form_code: &str,
-    year: u16,
+    _year: u16,
     preview_key: &str,
     fields: &std::collections::BTreeMap<String, String>,
     receipt: Option<&bir_print::frozen_html::ReceiptPage>,
     test_send: bool,
 ) -> HostResult {
-    // A4 layout + static markup (no scripts, values as text): prints one A4
-    // page per form page from any engine; `print-overrides/<slug>.css` on top.
-    let html = preview_document(slug, fields, receipt, test_send).map_err(HostError::new)?;
-    #[cfg(test)]
-    capture_print_preview_document(&html);
-    let root = bir_core::platform::print_previews_dir();
-    preview_private_dir(&root).map_err(|error| HostError::new(error.to_string()))?;
-    // A random name, created exclusively at 0600: nothing predictable to pre-plant a link at, no two prints in one
-    // second colliding, and no filled return readable by another local user while it exists.
-    let unique = preview_unique_name();
-    let path = root.join(format!("bir-{form_code}-{year}-{unique}-preview.html"));
-    write_preview_private(&path, html.as_bytes())
+    let revision = next_print_revision();
+    let state = print_state_for(slug, revision, fields, receipt, test_send)
         .map_err(|error| HostError::new(error.to_string()))?;
-    // In-app preview window (Blitz view + hidden WebKit PDF for Print/Share);
-    // one window per draft/random preview key, re-opening refreshes it in place. The title is the
-    // form number only: a taxpayer's name stays inside the sheet, never in a
-    // window or print string that can reach a log.
+    let render_key = state.render_key();
     let title = print_preview_title(form_code);
-    crate::hooks::hooks().print_preview_request(
-        path.clone(),
-        title,
-        preview_key.to_string(),
-        form_code,
-    );
-    if let Err(error) = std::fs::remove_file(&path)
-        && error.kind() != std::io::ErrorKind::NotFound
-    {
-        tracing::warn!(path = %path.display(), %error, "print preview source not removed");
-    }
+    crate::hooks::hooks().print_preview_request(state, title, preview_key.to_string(), form_code);
     Ok(HostObject::new()
-        .field("path", path.display().to_string())
+        .field("render_key", render_key)
         .field("preview_key", preview_key)
         .into())
 }
@@ -6092,7 +6078,8 @@ export interface ExportResult {
 /** The taxpayer's profile archive under the host's save dialog. A taxpayer with a PIN needs it as `pin`; the page never passes a path — the host chooses the file. */
 export function export_profile(tin: string, pin?: string | null): Promise<ExportResult>;
 export interface PrintPreview {
-    path: string;
+    render_key: string;
+    preview_key: string;
 }
 export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): PrintPreview;
 export interface BackgroundJob {
@@ -6827,77 +6814,12 @@ mod tests {
     }
 
     #[test]
-    fn print_preview_files_have_random_exclusive_private_names() {
+    fn open_preview_writes_no_html_file() {
         if crate::test_isolation::isolate() {
             return;
         }
-        let slug = print_slug_for("2551Q").expect("2551Q print sheet");
-        let one = open_print_preview(
-            slug,
-            "2551Q",
-            2026,
-            "draft-test",
-            &std::collections::BTreeMap::new(),
-            None,
-            false,
-        )
-        .expect("preview one");
-        let two = open_print_preview(
-            slug,
-            "2551Q",
-            2026,
-            "draft-test",
-            &std::collections::BTreeMap::new(),
-            None,
-            false,
-        )
-        .expect("preview two");
-        let path_of = |opened: &HostValue| {
-            std::path::PathBuf::from(
-                opened
-                    .get("path")
-                    .and_then(HostValue::as_str)
-                    .expect("path"),
-            )
-        };
-        let (one, two) = (path_of(&one), path_of(&two));
-        assert_ne!(one, two, "two prints in the same second never collide");
-        let name = one.file_name().unwrap().to_string_lossy().to_string();
-        assert!(name.starts_with("bir-2551Q-2026-"), "{name}");
-        assert!(name.ends_with("-preview.html"), "{name}");
-    }
-
-    #[test]
-    fn write_preview_private_refuses_an_existing_name() {
-        if crate::test_isolation::isolate() {
-            return;
-        }
-        let dir = std::env::temp_dir().join(format!("bir-preview-test-{}", preview_unique_name()));
-        preview_private_dir(&dir).unwrap();
-        let path = dir.join("one.html");
-        write_preview_private(&path, b"a").unwrap();
-        write_preview_private(&path, b"b")
-            .expect_err("an exclusive create never follows or replaces");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(
-                std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-                0o600
-            );
-            assert_eq!(
-                std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
-                0o700
-            );
-        }
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn print_preview_file_is_in_data_dir_previews_and_removed_after_read() {
-        if crate::test_isolation::isolate() {
-            return;
-        }
+        let root = bir_core::platform::print_previews_dir();
+        let before = root.exists();
         let slug = print_slug_for("2551Q").expect("2551Q print sheet");
         let opened = open_print_preview(
             slug,
@@ -6909,18 +6831,17 @@ mod tests {
             false,
         )
         .expect("preview");
-        let path = std::path::PathBuf::from(
-            opened
-                .get("path")
-                .and_then(HostValue::as_str)
-                .expect("path"),
-        );
+        let render_key = opened
+            .get("render_key")
+            .and_then(HostValue::as_str)
+            .expect("render key");
+        assert!(render_key.starts_with("print-state-v1:"), "{render_key}");
+        assert!(opened.get("path").is_none(), "no file path is exposed");
         assert_eq!(
-            path.parent(),
-            Some(bir_core::platform::print_previews_dir().as_path()),
-            "{path:?}"
+            root.exists(),
+            before,
+            "opening the preview wrote or removed a filesystem artifact"
         );
-        assert!(!path.exists(), "the preview is deleted once read: {path:?}");
     }
 
     fn args(values: Vec<HostValue>) -> HostArguments {

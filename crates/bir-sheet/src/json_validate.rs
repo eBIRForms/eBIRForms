@@ -355,6 +355,138 @@ fn validate_cell(
     }
 }
 
+fn validate_rule6_layout_value(
+    layout: &Value,
+    form_page: usize,
+    cell_ids: &HashSet<String>,
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    let Ok(layout) = object(layout, path).map_err(|error| errors.push(error)) else {
+        return;
+    };
+    match layout.get("page").and_then(Value::as_u64) {
+        Some(0) | None => errors.push(format!("{path}: page must be 1-based")),
+        Some(page) if page as usize != form_page => errors.push(format!(
+            "{path}: page {page} does not match committed form-page sequence {form_page}"
+        )),
+        _ => {}
+    }
+    let bands = layout.get("bands").and_then(Value::as_array);
+    if bands.is_none_or(Vec::is_empty) {
+        errors.push(format!("{path}: bands is empty"));
+    }
+    let fields = layout.get("rule6_fields").and_then(Value::as_array);
+    if fields.is_none_or(Vec::is_empty) {
+        errors.push(format!("{path}: rule6_fields is empty"));
+    }
+    let mut band_ids = HashSet::new();
+    if let Some(bands) = bands {
+        for (index, band) in bands.iter().enumerate() {
+            let band_path = format!("{path}.bands[{index}]");
+            let Ok(band) = object(band, &band_path).map_err(|error| errors.push(error)) else {
+                continue;
+            };
+            let id = band.get("id").and_then(Value::as_str).unwrap_or_default();
+            if id.is_empty() {
+                errors.push(format!("{band_path}: id is empty"));
+            } else if !band_ids.insert(id.to_owned()) {
+                errors.push(format!("{band_path}: duplicate band id {id:?}"));
+            }
+            if band
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .is_empty()
+            {
+                errors.push(format!("{band_path}: kind is empty"));
+            }
+            match (
+                band.get("y0").and_then(Value::as_f64),
+                band.get("y1").and_then(Value::as_f64),
+            ) {
+                (Some(y0), Some(y1)) if y0.is_finite() && y1.is_finite() && y1 > y0 => {}
+                (Some(_), Some(_)) => errors.push(format!(
+                    "{band_path}: y0/y1 must be finite and strictly increasing"
+                )),
+                _ => {}
+            }
+            if let Some(min_height) = band.get("min_height_pt").and_then(Value::as_f64) {
+                if !(min_height.is_finite() && min_height > 0.0) {
+                    errors.push(format!(
+                        "{band_path}: min_height_pt must be positive and finite"
+                    ));
+                } else if let (Some(y0), Some(y1)) = (
+                    band.get("y0").and_then(Value::as_f64),
+                    band.get("y1").and_then(Value::as_f64),
+                ) && min_height > y1 - y0
+                {
+                    errors.push(format!(
+                        "{band_path}: min_height_pt exceeds the band height"
+                    ));
+                }
+            }
+        }
+    }
+    let mut field_keys = HashSet::new();
+    if let Some(fields) = fields {
+        for (index, field) in fields.iter().enumerate() {
+            let field_path = format!("{path}.rule6_fields[{index}]");
+            let Ok(field) = object(field, &field_path).map_err(|error| errors.push(error)) else {
+                continue;
+            };
+            let key = field
+                .get("writer_key")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if key.is_empty() {
+                errors.push(format!("{field_path}: writer_key is empty"));
+            } else if !field_keys.insert(key.to_owned()) {
+                errors.push(format!("{field_path}: duplicate writer_key {key:?}"));
+            }
+            let cell_id = field
+                .get("cell_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if cell_id.is_empty() {
+                errors.push(format!("{field_path}: cell_id is empty"));
+            } else if !cell_ids.contains(cell_id) {
+                errors.push(format!(
+                    "{field_path}: Rule 6 field references missing page cell {cell_id:?}"
+                ));
+            }
+            let band_id = field
+                .get("band_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if band_id.is_empty() {
+                errors.push(format!("{field_path}: band_id is empty"));
+            } else if !band_ids.contains(band_id) {
+                errors.push(format!(
+                    "{field_path}: band_id {band_id:?} is not one of the page-layout bands"
+                ));
+            }
+            if let Some(y) = field.get("insert_after_y").and_then(Value::as_f64)
+                && !(y.is_finite() && y >= 0.0)
+            {
+                errors.push(format!(
+                    "{field_path}: insert_after_y must be finite and non-negative"
+                ));
+            }
+            match (
+                field.get("x0").and_then(Value::as_f64),
+                field.get("x1").and_then(Value::as_f64),
+            ) {
+                (Some(x0), Some(x1)) if x0.is_finite() && x1.is_finite() && x1 > x0 => {}
+                (Some(_), Some(_)) => errors.push(format!(
+                    "{field_path}: x0/x1 must be finite and strictly increasing"
+                )),
+                _ => {}
+            }
+        }
+    }
+}
+
 fn check_target(targets: &HashSet<String>, id: &str, what: &str, errors: &mut Vec<String>) {
     if !targets.contains(id) {
         errors.push(format!("{what} references missing cell or input id {id:?}"));
@@ -388,6 +520,7 @@ pub(crate) fn validate_sheet_value(value: &Value) -> Result<(), String> {
     }
     let mut ids = HashSet::new();
     let mut targets = HashSet::new();
+    let mut form_page_sequence = 0usize;
     let papers = root
         .get("papers")
         .ok_or_else(|| "sheet.papers: missing".to_owned())?;
@@ -430,6 +563,7 @@ pub(crate) fn validate_sheet_value(value: &Value) -> Result<(), String> {
                 errors.push(format!("{paper_path}.pages: empty"));
             }
             for (page_index, page) in pages.iter().enumerate() {
+                form_page_sequence += 1;
                 let page_path = format!("{paper_path}.pages[{page_index}]");
                 let Ok(page) = object(page, &page_path).map_err(|error| errors.push(error)) else {
                     continue;
@@ -502,17 +636,36 @@ pub(crate) fn validate_sheet_value(value: &Value) -> Result<(), String> {
                         }
                     }
                 }
+                let mut page_targets = HashSet::new();
+                let mut page_cell_ids = HashSet::new();
                 if let Some(cells) = page.get("cells").and_then(Value::as_array) {
+                    for cell in cells {
+                        if let Some(id) = cell.get("id").and_then(Value::as_str)
+                            && !id.is_empty()
+                        {
+                            page_cell_ids.insert(id.to_owned());
+                        }
+                    }
                     for (cell_index, cell) in cells.iter().enumerate() {
                         validate_cell(
                             cell,
                             &format!("{page_path}.cells[{cell_index}]"),
                             &mut ids,
-                            &mut targets,
+                            &mut page_targets,
                             &mut errors,
                         );
                     }
                 }
+                if let Some(layout) = page.get("rule6_layout") {
+                    validate_rule6_layout_value(
+                        layout,
+                        form_page_sequence,
+                        &page_cell_ids,
+                        &format!("{page_path}.rule6_layout"),
+                        &mut errors,
+                    );
+                }
+                targets.extend(page_targets);
             }
         }
     }
@@ -584,6 +737,16 @@ pub(crate) fn validate_sheet_value(value: &Value) -> Result<(), String> {
                     if let Some(id) = join.get(key).and_then(Value::as_str) {
                         check_target(&targets, id, "date join", &mut errors);
                     }
+                }
+            }
+        }
+        if let Some(joins) = writer_cells.get("derived_joins").and_then(Value::as_array) {
+            for join in joins {
+                if let Some(key) = join.get("writer_key").and_then(Value::as_str) {
+                    validate_join_key(&mut writer_keys, key, &mut errors);
+                }
+                if let Some(id) = join.get("html_id").and_then(Value::as_str) {
+                    check_target(&targets, id, "derived join", &mut errors);
                 }
             }
         }

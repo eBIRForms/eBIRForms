@@ -79,6 +79,24 @@ fn validate_transformed_page_bounds(
     }
 }
 
+fn valid_paint_colour(value: &str) -> bool {
+    if value.is_empty() || value == "none" {
+        return true;
+    }
+    let Some(hex) = value.trim().strip_prefix('#') else {
+        return false;
+    };
+    matches!(hex.len(), 3 | 6) && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn validate_paint_colour(value: &str, path: &str, field: &str, errors: &mut Vec<String>) {
+    if !valid_paint_colour(value) {
+        errors.push(format!(
+            "{path}: {field} must be empty, none, #RGB or #RRGGBB hexadecimal"
+        ));
+    }
+}
+
 fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
     match rule {
         RuleData::Rect(rule) => {
@@ -93,6 +111,8 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
                 ));
             }
             validate_affine(rule.matrix, path, errors);
+            validate_paint_colour(&rule.fill, path, "fill", errors);
+            validate_paint_colour(&rule.stroke, path, "stroke", errors);
         }
         RuleData::Path(rule) => {
             if !finite(rule.stroke_width) || rule.stroke_width < 0.0 {
@@ -101,11 +121,21 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
                 ));
             }
             validate_affine(rule.matrix, path, errors);
+            validate_paint_colour(&rule.fill, path, "fill", errors);
+            validate_paint_colour(&rule.stroke, path, "stroke", errors);
         }
         RuleData::Image(rule) => {
-            if !rule.href.starts_with("data:image/") {
+            let lower_href = rule.href.to_ascii_lowercase();
+            let supported_href = [
+                "data:image/png;base64,",
+                "data:image/jpeg;base64,",
+                "data:image/jpg;base64,",
+            ]
+            .iter()
+            .any(|prefix| lower_href.starts_with(prefix));
+            if !supported_href {
                 errors.push(format!(
-                    "{path}: image href must be a self-contained data:image URL"
+                    "{path}: image href must be a base64 PNG or JPEG data:image URL"
                 ));
             }
             if !finite(rule.x) || !finite(rule.y) || !positive(rule.w) || !positive(rule.h) {
@@ -118,15 +148,43 @@ fn validate_rule(rule: &RuleData, path: &str, errors: &mut Vec<String>) {
     }
 }
 
+fn validate_clip_rect(clip: &ClipRect, path: &str, errors: &mut Vec<String>) {
+    if !finite(clip.x) || !finite(clip.y) || !positive(clip.w) || !positive(clip.h) {
+        errors.push(format!(
+            "{path}: clip geometry must be finite with positive width and height"
+        ));
+    }
+}
+
+fn validate_child_box(
+    child: (f64, f64, f64, f64),
+    bounds: (f64, f64),
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    let (x, y, w, h) = child;
+    let (width, height) = bounds;
+    let tolerance = 0.02;
+    if x < -tolerance || y < -tolerance || x + w > width + tolerance || y + h > height + tolerance {
+        errors.push(format!(
+            "{path}: child box ({x}, {y}, {w}, {h}) falls outside strip bounds {width}x{height}"
+        ));
+    }
+}
+
 fn validate_text_geometry(text: &TextData, path: &str, errors: &mut Vec<String>) {
+    validate_paint_colour(&text.colour, path, "colour", errors);
     if text.face.is_empty() {
         errors.push(format!("{path}: text face is empty"));
+    }
+    if text.face.eq_ignore_ascii_case("tinos") && text.italic {
+        errors.push(format!("{path}: Tinos has no vendored italic face"));
     }
     if !positive(text.size) {
         errors.push(format!("{path}: text size must be positive"));
     }
-    if !(1..=1000).contains(&text.weight) {
-        errors.push(format!("{path}: weight must be in 1..=1000"));
+    if !(400..=700).contains(&text.weight) {
+        errors.push(format!("{path}: weight must be in 400..=700"));
     }
     if !finite(text.x)
         || !finite(text.y)
@@ -213,8 +271,9 @@ fn validate_input(
     if !positive(input.style.size) {
         errors.push(format!("{path}: input style size must be positive"));
     }
-    if !(1..=1000).contains(&input.style.weight) {
-        errors.push(format!("{path}: input style weight must be in 1..=1000"));
+    validate_paint_colour(&input.style.colour, path, "style.colour", errors);
+    if !(400..=700).contains(&input.style.weight) {
+        errors.push(format!("{path}: input style weight must be in 400..=700"));
     }
     if !finite(input.style.line_height) || !finite(input.style.letter_spacing) {
         errors.push(format!("{path}: input style geometry must be finite"));
@@ -367,6 +426,97 @@ fn validate_cell(
     }
 }
 
+fn validate_rule6_layout(
+    layout: &Rule6PageLayoutData,
+    form_page: usize,
+    cell_ids: &HashSet<&str>,
+    path: &str,
+    errors: &mut Vec<String>,
+) {
+    if layout.page == 0 {
+        errors.push(format!("{path}: page must be 1-based"));
+    } else if layout.page as usize != form_page {
+        errors.push(format!(
+            "{path}: page {} does not match committed form-page sequence {form_page}",
+            layout.page
+        ));
+    }
+    if layout.rule6_fields.is_empty() {
+        errors.push(format!("{path}: rule6_fields is empty"));
+    }
+    if layout.bands.is_empty() {
+        errors.push(format!("{path}: bands is empty"));
+    }
+    let mut band_ids = HashSet::new();
+    for (index, band) in layout.bands.iter().enumerate() {
+        let band_path = format!("{path}.bands[{index}]");
+        if band.id.is_empty() {
+            errors.push(format!("{band_path}: id is empty"));
+        } else if !band_ids.insert(band.id.as_str()) {
+            errors.push(format!("{band_path}: duplicate band id {:?}", band.id));
+        }
+        if band.kind.is_empty() {
+            errors.push(format!("{band_path}: kind is empty"));
+        }
+        if !finite(band.y0) || !finite(band.y1) || band.y1 <= band.y0 {
+            errors.push(format!(
+                "{band_path}: y0/y1 must be finite and strictly increasing"
+            ));
+        }
+        if let Some(min_height) = band.min_height_pt {
+            if !positive(min_height) {
+                errors.push(format!(
+                    "{band_path}: min_height_pt must be positive and finite"
+                ));
+            } else if finite(band.y0) && finite(band.y1) && min_height > band.y1 - band.y0 {
+                errors.push(format!(
+                    "{band_path}: min_height_pt exceeds the band height"
+                ));
+            }
+        }
+    }
+    let mut field_keys = HashSet::new();
+    for (index, field) in layout.rule6_fields.iter().enumerate() {
+        let field_path = format!("{path}.rule6_fields[{index}]");
+        if field.writer_key.is_empty() {
+            errors.push(format!("{field_path}: writer_key is empty"));
+        } else if !field_keys.insert(field.writer_key.as_str()) {
+            errors.push(format!(
+                "{field_path}: duplicate writer_key {:?}",
+                field.writer_key
+            ));
+        }
+        if field.cell_id.is_empty() {
+            errors.push(format!("{field_path}: cell_id is empty"));
+        } else {
+            if !cell_ids.contains(field.cell_id.as_str()) {
+                errors.push(format!(
+                    "{field_path}: Rule 6 field references missing page cell {:?}",
+                    field.cell_id
+                ));
+            }
+        }
+        if field.band_id.is_empty() {
+            errors.push(format!("{field_path}: band_id is empty"));
+        } else if !band_ids.contains(field.band_id.as_str()) {
+            errors.push(format!(
+                "{field_path}: band_id {:?} is not one of the page-layout bands",
+                field.band_id
+            ));
+        }
+        if !finite(field.insert_after_y) || field.insert_after_y < 0.0 {
+            errors.push(format!(
+                "{field_path}: insert_after_y must be finite and non-negative"
+            ));
+        }
+        if !finite(field.x0) || !finite(field.x1) || field.x1 <= field.x0 {
+            errors.push(format!(
+                "{field_path}: x0/x1 must be finite and strictly increasing"
+            ));
+        }
+    }
+}
+
 fn validate_join_key(seen: &mut HashSet<String>, key: &str, errors: &mut Vec<String>) {
     if key.is_empty() {
         errors.push("writer join has an empty writer_key".to_owned());
@@ -428,6 +578,8 @@ impl SheetData {
             .map_err(crate::SheetDataError::Validation)?;
         let data: Self = serde_json::from_value(value)?;
         data.validate()?;
+        crate::validate::validate_sheet(&data)
+            .map_err(|error| crate::SheetDataError::Validation(error.to_string()))?;
         Ok(data)
     }
 
@@ -457,6 +609,7 @@ impl SheetData {
         }
         let mut ids = HashSet::new();
         let mut targets = HashSet::new();
+        let mut form_page_sequence = 0usize;
         for (paper_index, paper) in self.papers.iter().enumerate() {
             let paper_path = format!("papers[{paper_index}]");
             if !positive(paper.width) || !positive(paper.height) {
@@ -478,6 +631,7 @@ impl SheetData {
                 errors.push(format!("{paper_path}: pages is empty"));
             }
             for (page_index, page) in paper.pages.iter().enumerate() {
+                form_page_sequence += 1;
                 let page_path = format!("{paper_path}.pages[{page_index}]");
                 if !positive(page.width) || !positive(page.height) {
                     errors.push(format!(
@@ -505,16 +659,36 @@ impl SheetData {
                         &mut errors,
                     );
                 }
+                let page_cell_ids: HashSet<&str> = page
+                    .cells
+                    .iter()
+                    .map(|cell| cell.id.as_str())
+                    .filter(|id| !id.is_empty())
+                    .collect();
+                let mut page_targets = HashSet::new();
                 for (index, cell) in page.cells.iter().enumerate() {
                     validate_cell(
                         cell,
                         &format!("{page_path}.cells[{index}]"),
                         &mut ids,
-                        &mut targets,
+                        &mut page_targets,
                         true,
                         &mut errors,
                     );
                 }
+                for (index, band) in page.bands.iter().enumerate() {
+                    band.validate(&format!("{page_path}.bands[{index}]"), &mut errors);
+                }
+                if let Some(layout) = &page.rule6_layout {
+                    validate_rule6_layout(
+                        layout,
+                        form_page_sequence,
+                        &page_cell_ids,
+                        &format!("{page_path}.rule6_layout"),
+                        &mut errors,
+                    );
+                }
+                targets.extend(page_targets);
             }
         }
 
@@ -589,6 +763,9 @@ impl SheetData {
                 errors.push("not_joined_cells contains an empty reason".to_owned());
             }
         }
+        for issue in crate::validate::validation_issues(self) {
+            errors.push(format!("{}: {}", issue.path, issue.message));
+        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -647,6 +824,55 @@ pub struct FormPageData {
     /// documents row-relative coordinates.
     #[serde(default)]
     pub bands: Vec<BandTemplateData>,
+    /// The Rule 6 page-layout contract copied from the writer's
+    /// `formgen-page-layout` metadata. Present only on pages that have Rule 6
+    /// specify fields; absent on every other page and in older sheet data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule6_layout: Option<Rule6PageLayoutData>,
+}
+
+/// The page-layout facts the Rule 6 writer reads for one form page. `bands`
+/// is the page's vertical band segmentation, not the repeating-row templates
+/// in [`FormPageData::bands`]. All coordinates are in the form page's point
+/// frame.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule6PageLayoutData {
+    /// The writer layout's 1-based form-page number. It must match this
+    /// page's sequence in the committed sheet.
+    pub page: u32,
+    #[serde(default)]
+    pub bands: Vec<Rule6LayoutBandData>,
+    #[serde(default)]
+    pub rule6_fields: Vec<Rule6FieldData>,
+}
+
+/// One vertical page-layout band used by Rule 6 room accounting and elastic
+/// shrinking. `kind` is the writer's kind string (`trailing_space`,
+/// `elastic_box`, `plain_block`, and the other formgen kinds).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule6LayoutBandData {
+    pub id: String,
+    pub kind: String,
+    pub y0: f64,
+    pub y1: f64,
+    #[serde(default)]
+    pub min_height_pt: Option<f64>,
+}
+
+/// One inline "(specify)" field that can overflow onto an inserted Rule 6
+/// band. `x0`/`x1` are the row span in form-page points; `insert_after_y` is
+/// the writer's unsnapped row-bottom position in the same frame.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule6FieldData {
+    pub writer_key: String,
+    pub cell_id: String,
+    pub band_id: String,
+    pub insert_after_y: f64,
+    pub x0: f64,
+    pub x1: f64,
 }
 
 /// A painted print rule in form-page points. The enum keeps the operation
@@ -735,6 +961,18 @@ pub enum TextAlign {
 pub enum TextAnchor {
     Baseline,
     Middle,
+}
+
+/// The alphabetic baseline corresponding to a middle-anchored run in one of
+/// the frozen print faces. The factors are the hhea ascent/descent metrics of
+/// the committed Arimo and Tinos fonts; the HTML canvas path used the same
+/// centre-of-line-box contract.
+pub(crate) fn baseline_y_for_middle(face: &str, size: f64, middle_y: f64) -> f64 {
+    let (ascent, descent, units) = match face {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    };
+    middle_y + size * (ascent - descent) / (2.0 * units)
 }
 
 /// A resolved text run in form-page points. Captions use this statically;
@@ -907,6 +1145,10 @@ pub struct CombSlotData {
 
 /// The geometry-independent input data the fill needs. `inset` is the input's
 /// inset inside its cell or slot box `[top, right, bottom, left]`, in points.
+/// Lane-A sheet data has no explicit writer-value-padding marker yet; newer
+/// sheets fold the HTML writer's generated 1/2 pt right padding into this
+/// inset. The fill therefore detects that conversion from the uniform inset
+/// fractions for compatibility with pre-padding sheets.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputData {
@@ -1238,26 +1480,61 @@ impl FilledSheet {
                     &strip_path,
                     &mut errors,
                 );
+                if let Some(clip) = &strip.clip {
+                    validate_clip_rect(clip, &strip_path, &mut errors);
+                }
+                let strict_child_bounds = strip.clip.is_none();
                 for (index, rule) in strip.rules.iter().enumerate() {
-                    validate_rule(rule, &format!("{strip_path}.rules[{index}]"), &mut errors);
+                    let rule_path = format!("{strip_path}.rules[{index}]");
+                    validate_rule(rule, &rule_path, &mut errors);
+                    if strict_child_bounds {
+                        match rule {
+                            RuleData::Rect(rect) => validate_child_box(
+                                (rect.x, rect.y, rect.w, rect.h),
+                                (strip.width, strip.height),
+                                &rule_path,
+                                &mut errors,
+                            ),
+                            RuleData::Image(image) => validate_child_box(
+                                (image.x, image.y, image.w, image.h),
+                                (strip.width, strip.height),
+                                &rule_path,
+                                &mut errors,
+                            ),
+                            RuleData::Path(_) => {}
+                        }
+                    }
                 }
                 for (index, text) in strip.captions.iter().enumerate() {
-                    validate_text(
-                        text,
-                        &format!("{strip_path}.captions[{index}]"),
-                        &mut ids,
-                        &mut errors,
-                    );
+                    let text_path = format!("{strip_path}.captions[{index}]");
+                    validate_text(text, &text_path, &mut ids, &mut errors);
+                    if strict_child_bounds {
+                        validate_child_box(
+                            (text.x, text.y, text.w, text.h),
+                            (strip.width, strip.height),
+                            &text_path,
+                            &mut errors,
+                        );
+                    }
                 }
                 for (index, cell) in strip.cells.iter().enumerate() {
+                    let cell_path = format!("{strip_path}.cells[{index}]");
                     validate_cell(
                         &cell.cell,
-                        &format!("{strip_path}.cells[{index}]"),
+                        &cell_path,
                         &mut ids,
                         &mut targets,
                         false,
                         &mut errors,
                     );
+                    if strict_child_bounds {
+                        validate_child_box(
+                            (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h),
+                            (strip.width, strip.height),
+                            &cell_path,
+                            &mut errors,
+                        );
+                    }
                     for (run_index, run) in cell.runs.iter().enumerate() {
                         validate_text_geometry(
                             &run.text,
@@ -1336,12 +1613,27 @@ pub enum FlowPlacement {
     Overlay { page_index: usize },
 }
 
+/// A rectangular clip region in a flow strip's own y-down coordinate frame.
+/// Unlike a text run's layout-box clip, this is a group clip: painters align
+/// and lay out every child from its unchanged geometry first, then discard ink
+/// outside the rectangle after transforming it with the strip matrix.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClipRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
 /// A self-contained flow strip. Geometry is in the strip's own y-down points;
 /// `transform` maps it into paper coordinates and already includes its
 /// placement. Overlay `page_index` is an index in the owning paper's `pages`,
 /// not in the final output page list. Width and height are the strip's own
 /// positive extent before `transform`; layout validates them but does not
-/// otherwise need them because every child carries explicit geometry.
+/// otherwise need them because every child carries explicit geometry. When
+/// `clip` is present, child geometry may extend beyond the strip's nominal
+/// extent and the emitted clip operation bounds the visible ink instead.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FlowStrip {
@@ -1353,6 +1645,8 @@ pub struct FlowStrip {
     pub height: f64,
     #[serde(default = "identity_matrix")]
     pub transform: [f64; 6],
+    #[serde(default)]
+    pub clip: Option<ClipRect>,
     #[serde(default)]
     pub rules: Vec<RuleData>,
     #[serde(default)]
@@ -1457,6 +1751,7 @@ impl fmt::Debug for FlowStrip {
             .field("width", &self.width)
             .field("height", &self.height)
             .field("transform", &self.transform)
+            .field("clip", &self.clip)
             .field("rules_len", &self.rules.len())
             .field("captions_len", &self.captions.len())
             .field("cells_len", &self.cells.len())

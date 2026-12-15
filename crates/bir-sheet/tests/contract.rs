@@ -109,6 +109,7 @@ fn tiny_sheet() -> SheetData {
                     comb_slots: Vec::new(),
                 }],
                 bands: Vec::new(),
+                rule6_layout: None,
             }],
         }],
         writer_cells: WriterCellsData {
@@ -279,6 +280,63 @@ fn tiny_sheet_round_trips_through_json() {
     assert_eq!(back, sheet);
 }
 
+fn flow_text(sheet: &FilledSheet) -> String {
+    sheet
+        .papers
+        .iter()
+        .flat_map(|paper| paper.strips.iter())
+        .flat_map(|strip| {
+            strip.captions.iter().map(|text| text.text.as_str()).chain(
+                strip
+                    .cells
+                    .iter()
+                    .flat_map(|cell| cell.runs.iter())
+                    .map(|run| run.text.text.as_str()),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[test]
+fn short_prefix_truncation_still_carries_the_full_writer_value() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells[0].w = 8.0;
+    let original = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let fields = std::collections::BTreeMap::from([("tiny:name".to_owned(), original.to_owned())]);
+
+    let filled = bir_sheet::fill::fill(&sheet, &fields).expect("tiny fill");
+    let rendered = filled.papers[0].pages[0].cells[0]
+        .runs
+        .iter()
+        .map(|run| run.text.text.as_str())
+        .collect::<String>();
+    assert_eq!(rendered, "...");
+    assert!(
+        flow_text(&filled).contains(original),
+        "the additional sheet carries the original value, not a reverse-inferred prefix"
+    );
+}
+
+#[test]
+fn joined_values_that_reach_nowhere_are_errors_but_control_keys_are_not() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].cells[0].inputs.clear();
+    sheet.papers[0].pages[0].cells[0].comb_slots.clear();
+    let fields = std::collections::BTreeMap::from([
+        ("tiny:name".to_owned(), "JOINED VALUE".to_owned()),
+        ("ui:modal-counter".to_owned(), "CONTROL".to_owned()),
+    ]);
+    let error = bir_sheet::fill::fill(&sheet, &fields)
+        .expect_err("a joined value that reaches nowhere is rejected");
+    let detail = validation_detail(error);
+    assert!(detail.contains("tiny:name"), "{detail}");
+    assert!(
+        !detail.contains("ui:modal-counter"),
+        "unjoined control keys are report-only: {detail}"
+    );
+}
+
 #[test]
 fn tiny_sheet_lays_out_to_known_ops() {
     let filled = filled_tiny();
@@ -438,6 +496,14 @@ fn paint_visits_ops_in_layout_order_and_propagates_errors() {
             self.0.push("text");
             Ok(())
         }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            self.0.push("clip");
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
+            self.0.push("pop");
+            Ok(())
+        }
     }
 
     let filled = FilledSheet::empty(&tiny_sheet());
@@ -461,8 +527,19 @@ fn paint_visits_ops_in_layout_order_and_propagates_errors() {
         fn text(&mut self, _: &TextOp) -> Result<(), Self::Error> {
             Ok(())
         }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
+            Ok(())
+        }
     }
     assert_eq!(paint(&pages, &mut Failing).unwrap_err(), "rect failed");
+
+    let pages = layout(&filled_with_strips()).expect("strip layout");
+    let mut seen = Seen::default();
+    paint(&pages, &mut seen).expect("strip paint");
+    assert_eq!(&seen.0[seen.0.len() - 3..], ["clip", "text", "pop"]);
 }
 
 fn strip_text() -> TextData {
@@ -501,17 +578,21 @@ fn filled_with_strips() -> FilledSheet {
         width: PAPER_WIDTH_PT,
         height: 9.0,
         transform: IDENTITY_MATRIX,
+        clip: None,
         rules: Vec::new(),
         captions: vec![strip_text()],
         cells: Vec::new(),
     });
+    let continuation_transform =
+        fit_transform(612.0, 936.0, 28.9, 10.0).expect("continuation transform");
     filled.papers[0].strips.push(FlowStrip {
         kind: FlowStripKind::Continuation,
         id: "continuation".to_owned(),
         placement: FlowPlacement::Page,
         width: 612.0,
         height: 936.0,
-        transform: fit_transform(612.0, 936.0, 28.9, 10.0).expect("continuation transform"),
+        transform: continuation_transform,
+        clip: writer_visible_clip_rect(continuation_transform),
         rules: Vec::new(),
         captions: vec![strip_text()],
         cells: Vec::new(),
@@ -529,7 +610,26 @@ fn filled_sheet_and_flow_strips_round_trip_and_lay_out() {
     let pages = layout(&filled).expect("layout");
     assert_eq!(pages.len(), 2);
     assert_eq!(pages[0].ops.len(), 6, "overlay appends to the base page");
-    assert_eq!(pages[1].ops.len(), 1, "continuation is its own page");
+    assert_eq!(
+        pages[1].ops.len(),
+        3,
+        "continuation wraps its text in one group clip"
+    );
+    assert!(matches!(pages[1].ops[0], Op::Clip(_)));
+    assert!(matches!(pages[1].ops[2], Op::PopClip));
+}
+
+#[test]
+fn clipped_strips_permit_overflow_geometry_and_unclipped_strips_reject_it() {
+    let mut filled = filled_with_strips();
+    let strip = &mut filled.papers[0].strips[1];
+    assert!(strip.clip.is_some());
+    strip.captions[0].x = strip.width + 1.0;
+    layout(&filled).expect("the group clip bounds overflow ink after layout");
+
+    filled.papers[0].strips[1].clip = None;
+    let error = layout(&filled).expect_err("unclipped overflow is invalid");
+    assert!(matches!(error, SheetDataError::Validation(_)));
 }
 
 #[test]
@@ -542,6 +642,7 @@ fn out_of_range_overlay_is_an_error_not_an_abort() {
         width: PAPER_WIDTH_PT,
         height: 9.0,
         transform: IDENTITY_MATRIX,
+        clip: None,
         rules: Vec::new(),
         captions: Vec::new(),
         cells: Vec::new(),
@@ -731,6 +832,21 @@ fn money_peso_date_and_xbox_join_targets_are_validated() {
     let sheet = sheet_with_every_join_kind();
     SheetData::from_json(&sheet.to_json().expect("serialize joins")).expect("all join kinds valid");
 
+    for (html_id, valid) in [("p1c0", true), ("missing-target", false)] {
+        let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+        value["writer_cells"]["derived_joins"] = serde_json::json!([{
+            "writer_key": "tiny:zip",
+            "html_id": html_id,
+            "op": {"type": "key", "source": "tiny:zip"}
+        }]);
+        value["writer_cells"]["not_joined"] = serde_json::json!([{
+            "writer_keys": ["tiny:zip"],
+            "reason": "derived source inventory"
+        }]);
+        let result = SheetData::from_json(&value.to_string());
+        assert_eq!(result.is_ok(), valid, "derived target {html_id}");
+    }
+
     for (list, path) in [
         ("money_joins", "cells/0/peso_html_id"),
         ("peso_joins", "html_ids/0"),
@@ -750,6 +866,56 @@ fn money_peso_date_and_xbox_join_targets_are_validated() {
         let error = SheetData::from_json(&value.to_string()).expect_err("missing join target");
         assert!(matches!(error, SheetDataError::Validation(_)), "{list}");
     }
+
+    for (op, reason) in [
+        (
+            serde_json::json!({"type": "key", "source": ""}),
+            "empty source",
+        ),
+        (
+            serde_json::json!({"type": "concat", "sources": ["tiny:zip"]}),
+            "one-source concat",
+        ),
+        (
+            serde_json::json!({"type": "key", "source": "tiny:other"}),
+            "direct source differs from the derived key",
+        ),
+    ] {
+        let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+        value["writer_cells"]["derived_joins"] = serde_json::json!([{
+            "writer_key": "tiny:zip",
+            "html_id": "p1c0",
+            "op": op
+        }]);
+        value["writer_cells"]["not_joined"] = serde_json::json!([{
+            "writer_keys": ["tiny:zip", "tiny:other"],
+            "reason": "derived source inventory"
+        }]);
+        let error = SheetData::from_json(&value.to_string())
+            .expect_err("invalid derived op shape is rejected on load");
+        assert!(matches!(error, SheetDataError::Validation(_)), "{reason}");
+    }
+
+    let mut value = serde_json::to_value(&sheet).expect("join sheet value");
+    value["writer_cells"]["derived_joins"] = serde_json::json!([
+        {
+            "writer_key": "tiny:zip",
+            "html_id": "p1c0",
+            "op": {"type": "key", "source": "tiny:zip"}
+        },
+        {
+            "writer_key": "tiny:zip-2",
+            "html_id": "p1c0",
+            "op": {"type": "key", "source": "tiny:zip-2"}
+        }
+    ]);
+    value["writer_cells"]["not_joined"] = serde_json::json!([{
+        "writer_keys": ["tiny:zip", "tiny:zip-2"],
+        "reason": "derived source inventory"
+    }]);
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("duplicate derived target cell is rejected on load");
+    assert!(matches!(error, SheetDataError::Validation(_)));
 
     let mut value = serde_json::to_value(&sheet).expect("join sheet value");
     value["writer_cells"]["money_joins"][0]["writer_key"] = Value::from("tiny:name");
@@ -827,6 +993,12 @@ fn pdf_style_painter_flips_y_down_contract_coordinates() {
                 let paper_y = op.matrix[1] * op.x + op.matrix[3] * op.anchor_y + op.matrix[5];
                 self.flipped_y = Some(self.paper_height - paper_y);
             }
+            Ok(())
+        }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
             Ok(())
         }
     }
@@ -921,6 +1093,12 @@ fn text_ops_carry_box_left_and_painters_clip_the_transformed_box() {
             }
             Ok(())
         }
+        fn push_clip(&mut self, _: &ClipOp) -> Result<(), Self::Error> {
+            Ok(())
+        }
+        fn pop_clip(&mut self) -> Result<(), Self::Error> {
+            Ok(())
+        }
     }
 
     let mut painter = ClipSeen::default();
@@ -972,7 +1150,11 @@ fn unclipped_centred_text_uses_its_layout_box_and_justify_stays_left() {
 
 fn expect_sheet_validation_error(sheet: &SheetData) -> String {
     let json = sheet.to_json().expect("serialize invalid sheet");
-    match SheetData::from_json(&json).expect_err("sheet must be invalid") {
+    validation_detail(SheetData::from_json(&json).expect_err("sheet must be invalid"))
+}
+
+fn validation_detail(error: SheetDataError) -> String {
+    match error {
         SheetDataError::Validation(error) => error,
         other => panic!("expected validation error, got {other:?}"),
     }
@@ -1317,6 +1499,58 @@ fn sheet_schema_matches_serde_and_committed_sheets() {
 }
 
 #[test]
+fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let filled_validator = schema_validator(
+        &root
+            .join("schemas/filled-sheet.schema.json")
+            .to_string_lossy(),
+    );
+    let strip_validator = schema_validator(
+        &root
+            .join("schemas/flow-strip.schema.json")
+            .to_string_lossy(),
+    );
+
+    let mut comb = comb_cell();
+    comb.inputs.push(InputData {
+        id: "comb-direct".to_owned(),
+        name: "tin".to_owned(),
+        max_length: Some(1),
+        inset: [0.0, 0.0, 0.0, 0.0],
+        style: input_style(),
+    });
+
+    let mut page_bad = filled_with_strips();
+    page_bad.papers[0].pages[0].cells.push(FilledCell {
+        cell: comb.clone(),
+        runs: Vec::new(),
+    });
+    let error = page_bad.validate().expect_err("page comb direct input");
+    let detail = validation_detail(error);
+    assert!(detail.contains("not direct inputs"), "{detail}");
+    let page_value = serde_json::to_value(&page_bad).expect("page filled value");
+    assert!(
+        !filled_validator.is_valid(&page_value),
+        "filled-sheet schema rejects a comb cell with direct inputs"
+    );
+
+    let mut strip_bad = filled_with_strips();
+    strip_bad.papers[0].strips[1].cells.push(FilledCell {
+        cell: comb,
+        runs: Vec::new(),
+    });
+    let error = strip_bad.validate().expect_err("strip comb direct input");
+    let detail = validation_detail(error);
+    assert!(detail.contains("not direct inputs"), "{detail}");
+    let strip_value = serde_json::to_value(&strip_bad.papers[0].strips[1]).expect("strip value");
+    assert!(
+        !strip_validator.is_valid(&strip_value),
+        "flow-strip schema rejects a comb cell with direct inputs"
+    );
+}
+
+#[test]
 fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let filled = filled_with_strips();
@@ -1365,4 +1599,212 @@ fn filled_sheet_flow_strip_and_text_run_schemas_match_serde() {
     )
     .validate(&run_value)
     .expect("filled text run matches schema");
+}
+
+#[test]
+fn malformed_paint_colours_are_rejected_at_validation() {
+    for (field, value) in [
+        ("caption", "black"),
+        ("caption", "#12"),
+        ("caption", "#12345g"),
+        ("caption", "#11223344"),
+        ("rect", "rgb(0,0,0)"),
+        ("input", "transparent"),
+    ] {
+        let mut sheet = tiny_sheet();
+        match field {
+            "caption" => sheet.papers[0].pages[0].captions[0].colour = value.to_owned(),
+            "rect" => {
+                let RuleData::Rect(rule) = &mut sheet.papers[0].pages[0].rules[0] else {
+                    panic!("first rule is a rect")
+                };
+                rule.fill = value.to_owned();
+            }
+            "input" => sheet.papers[0].pages[0].cells[0].inputs[0].style.colour = value.to_owned(),
+            _ => unreachable!(),
+        }
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("hexadecimal"),
+            "{field} value {value:?} should be rejected: {error}"
+        );
+    }
+
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].colour = "#123".to_owned();
+    SheetData::from_json(&sheet.to_json().expect("serialize shorthand colour"))
+        .expect("#RGB shorthand is valid hexadecimal CSS");
+}
+
+#[test]
+fn font_weights_are_limited_to_the_vendored_variable_axis() {
+    for weight in [0, 1, 399, 701, 1000] {
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].captions[0].weight = weight;
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("400..=700"),
+            "caption weight {weight} should be rejected: {error}"
+        );
+
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].cells[0].inputs[0].style.weight = weight;
+        let error = expect_sheet_validation_error(&sheet);
+        assert!(
+            error.contains("400..=700"),
+            "input weight {weight} should be rejected: {error}"
+        );
+    }
+
+    for weight in [400, 500, 700] {
+        let mut sheet = tiny_sheet();
+        sheet.papers[0].pages[0].captions[0].weight = weight;
+        sheet.papers[0].pages[0].cells[0].inputs[0].style.weight = weight;
+        SheetData::from_json(&sheet.to_json().expect("serialize weight"))
+            .expect("weight inside the vendored axis is valid");
+    }
+}
+
+#[test]
+fn validation_rejects_tinos_italic_because_no_italic_face_is_vendored() {
+    let mut sheet = tiny_sheet();
+    sheet.papers[0].pages[0].captions[0].face = "Tinos".to_owned();
+    sheet.papers[0].pages[0].captions[0].italic = true;
+    let detail = match sheet.validate() {
+        Err(error) => validation_detail(error),
+        Ok(()) => panic!("Tinos italic must be rejected"),
+    };
+    assert!(
+        detail.contains("Tinos has no vendored italic face"),
+        "{detail}"
+    );
+}
+
+#[test]
+fn validation_accepts_only_the_painter_image_types() {
+    for href in [
+        "data:image/gif;base64,AAAA",
+        "data:image/svg+xml;base64,AAAA",
+        "data:image/x-png;base64,AAAA",
+    ] {
+        let mut sheet = tiny_sheet();
+        for rule in &mut sheet.papers[0].pages[0].rules {
+            if let RuleData::Image(image) = rule {
+                image.href = href.to_owned();
+            }
+        }
+        let detail = match sheet.validate() {
+            Err(error) => validation_detail(error),
+            Ok(()) => panic!("{href} must be rejected"),
+        };
+        assert!(
+            detail.contains("base64 PNG or JPEG data:image URL"),
+            "{href}: {detail}"
+        );
+    }
+}
+
+#[test]
+fn continuation_debug_masks_taxpayer_values() {
+    let row = OverflowRow {
+        row_number: 7,
+        values: vec![PLANTED_TIN.to_owned()],
+        keys: vec!["frm0000:txtTIN".to_owned()],
+    };
+    assert_debug_masks("OverflowRow", &row);
+
+    let entry = TruncatedEntry {
+        writer_key: "frm0000:txtTIN".to_owned(),
+        page_number: 1,
+        label: "TIN".to_owned(),
+        original_text: PLANTED_TIN.to_owned(),
+        rendered_text: PLANTED_TIN.to_owned(),
+        kind: TruncationKind::Truncated,
+        font_size_pt: 7.5,
+    };
+    assert_debug_masks("TruncatedEntry", &entry);
+
+    let schedule = OverflowSchedule {
+        heading: "Schedule A".to_owned(),
+        printed_capacity: 1,
+        columns: vec![OverflowColumn {
+            heading: "Amount".to_owned(),
+            is_amount: true,
+            subtotal: Some(PLANTED_TIN.to_owned()),
+        }],
+        rows: vec![row],
+        has_total: true,
+    };
+    assert_debug_masks("OverflowSchedule", &schedule);
+
+    let report = OverflowReport {
+        schedules: vec![schedule],
+    };
+    assert_debug_masks("OverflowReport", &report);
+}
+
+#[test]
+fn receipt_page_debug_masks_taxpayer_values() {
+    let receipt = ReceiptPage {
+        filename: PLANTED_TIN.to_owned(),
+        subject: PLANTED_TIN.to_owned(),
+        from: PLANTED_TIN.to_owned(),
+        to: PLANTED_TIN.to_owned(),
+        received_at: PLANTED_TIN.to_owned(),
+        email_received_at: Some(PLANTED_TIN.to_owned()),
+        authentication_line: Some(PLANTED_TIN.to_owned()),
+        body_text: PLANTED_TIN.to_owned(),
+        body_html: Some(PLANTED_TIN.to_owned()),
+    };
+    assert_debug_masks("ReceiptPage", &receipt);
+}
+
+#[test]
+fn sheet_load_validates_band_row_positions() {
+    let mut sheet = embedded_sheet("1801-2018").expect("embedded 1801");
+    let band = sheet
+        .papers
+        .iter_mut()
+        .flat_map(|paper| paper.pages.iter_mut())
+        .flat_map(|page| page.bands.iter_mut())
+        .next()
+        .expect("1801 band");
+    band.row_y.pop();
+    let error = expect_sheet_validation_error(&sheet);
+    assert!(error.contains("row_y"), "{error}");
+}
+
+#[test]
+fn sheet_load_rejects_a_band_row_cell_without_static_cell_data() {
+    let json = embedded_sheet_json("1601-fq-2020").expect("embedded sheet json");
+    let mut value: Value = serde_json::from_str(json).expect("sheet json");
+    let cell = &mut value["papers"][0]["pages"][0]["bands"][0]["rows"][0]["cells"][0]["id"];
+    *cell = Value::String("missing-static-cell".to_owned());
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("missing static row cell data must reject the sheet");
+    let detail = validation_detail(error);
+    assert!(detail.contains("has no static cell data"), "{detail}");
+}
+
+#[test]
+fn sheet_load_rejects_a_rule6_field_outside_its_page_layout() {
+    let json = embedded_sheet_json("2550q-2024").expect("embedded sheet json");
+    let mut value: Value = serde_json::from_str(json).expect("sheet json");
+    let field = &mut value["papers"][0]["pages"][0]["rule6_layout"]["rule6_fields"][0];
+    field["band_id"] = Value::String("missing-band".to_owned());
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("a missing Rule 6 layout band must reject the sheet");
+    let detail = validation_detail(error);
+    assert!(
+        detail.contains("not one of the page-layout bands"),
+        "{detail}"
+    );
+
+    let mut value: Value = serde_json::from_str(json).expect("sheet json");
+    let field = &mut value["papers"][0]["pages"][0]["rule6_layout"]["rule6_fields"][0];
+    field["cell_id"] = Value::String("p2c1".to_owned());
+    let error = SheetData::from_json(&value.to_string())
+        .expect_err("a cell on another page must reject the sheet");
+    let detail = validation_detail(error);
+    assert!(detail.contains("missing page cell"), "{detail}");
 }

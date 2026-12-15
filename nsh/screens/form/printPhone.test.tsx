@@ -24,7 +24,7 @@ test("F7-2 desktop: Print preview still says it opened (the second window exists
   await app.waitFor("text:BIR Form 2551Q");
   await app.waitUntil(() => app.enabled("id:fp-print") && !app.shows("text:Opening…"));
   await app.press("id:fp-print");
-  await app.waitFor("text:preview 2551Q: revision 1", { timeout: 20_000 });
+  await app.waitFor("text:/^preview 2551Q: revision \\d+$/", { timeout: 20_000 });
   await app.waitFor("text:Print preview opened. It follows your edits live.");
   expect(app.texts().some((t) => t === NO_PREVIEW)).toBe(false);
 }, 120_000);

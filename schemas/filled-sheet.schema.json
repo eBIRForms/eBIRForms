@@ -39,6 +39,32 @@
       "minItems": 6,
       "maxItems": 6
     },
+    "clipRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "h": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
     "paper": {
       "type": "object",
       "additionalProperties": false,
@@ -822,7 +848,40 @@
           },
           "default": []
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "field_kind": {
+                "const": "comb"
+              }
+            },
+            "required": [
+              "field_kind"
+            ]
+          },
+          "then": {
+            "properties": {
+              "comb": {
+                "type": "object"
+              },
+              "comb_slots": {
+                "type": "array",
+                "minItems": 1
+              },
+              "inputs": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "comb",
+              "comb_slots"
+            ]
+          }
+        }
+      ]
     },
     "writerCells": {
       "type": "object",
@@ -1340,6 +1399,17 @@
             0,
             0
           ]
+        },
+        "clip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/clipRect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "rules": {
           "type": "array",
