@@ -8,18 +8,18 @@
     {
       "id": "saved",
       "ok": true,
-      "elapsed_ms": 104
+      "elapsed_ms": 140
     },
     {
       "id": "never-waiting",
       "ok": true,
-      "elapsed_ms": 96
+      "elapsed_ms": 130
     },
     {
       "id": "to-address",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 1066,
+      "elapsed_ms": 1187,
       "result": {
         "found": true,
         "node": "tp-read-registered_address",
@@ -30,28 +30,28 @@
     {
       "id": "address",
       "ok": true,
-      "elapsed_ms": 107
+      "elapsed_ms": 144
     },
     {
       "id": "zip",
       "ok": true,
-      "elapsed_ms": 99
+      "elapsed_ms": 140
     },
     {
       "id": "phone",
       "ok": true,
-      "elapsed_ms": 111
+      "elapsed_ms": 184
     },
     {
       "id": "email",
       "ok": true,
-      "elapsed_ms": 181
+      "elapsed_ms": 334
     },
     {
       "id": "narrow",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 295,
+      "elapsed_ms": 289,
       "result": {
         "height": 700.0,
         "width": 420.0
@@ -61,7 +61,7 @@
       "id": "to-address-narrow",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 1012,
+      "elapsed_ms": 1045,
       "result": {
         "found": true,
         "node": "tp-read-registered_address",
@@ -72,9 +72,9 @@
     {
       "id": "values-shot",
       "ok": true,
-      "elapsed_ms": 140,
+      "elapsed_ms": 216,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round2-job\\e2e\\a8-change-propagates\\10-values-arrived\\010-values-shot.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-change-propagates\\10-values-arrived\\010-values-shot.png",
         "ok": true
       }
     },
@@ -82,7 +82,7 @@
       "id": "wide-again",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 217,
+      "elapsed_ms": 220,
       "result": {
         "height": 750.0,
         "width": 1150.0
@@ -91,9 +91,9 @@
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round2-job\\e2e\\a8-change-propagates\\10-values-arrived\\010-values-shot.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-change-propagates\\10-values-arrived\\010-values-shot.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 3434
+  "elapsed_ms": 4033
 }

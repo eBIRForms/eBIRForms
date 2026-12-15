@@ -9,44 +9,44 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 476
+      "elapsed_ms": 486
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 92
+      "elapsed_ms": 93
     },
     {
       "id": "s3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 483
+      "elapsed_ms": 419
     },
     {
       "id": "s4",
       "ok": true,
-      "elapsed_ms": 100
+      "elapsed_ms": 283
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 105
+      "elapsed_ms": 101
     },
     {
       "id": "s6",
       "ok": true,
-      "elapsed_ms": 297,
+      "elapsed_ms": 460,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round2-job\\e2e\\a8-both-changed-merge\\03-open-profile\\006-s6.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-both-changed-merge\\03-open-profile\\006-s6.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round2-job\\e2e\\a8-both-changed-merge\\03-open-profile\\006-s6.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-both-changed-merge\\03-open-profile\\006-s6.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 1557
+  "elapsed_ms": 1844
 }

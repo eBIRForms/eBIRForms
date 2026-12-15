@@ -9,7 +9,7 @@
       "id": "pin",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 184,
+      "elapsed_ms": 247,
       "result": {
         "height": 750.0,
         "width": 1150.0
@@ -19,12 +19,12 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 479
+      "elapsed_ms": 532
     },
     {
       "id": "s2",
       "ok": true,
-      "elapsed_ms": 173
+      "elapsed_ms": 452
     },
     {
       "id": "s3",
@@ -34,18 +34,18 @@
     {
       "id": "s4",
       "ok": true,
-      "elapsed_ms": 242,
+      "elapsed_ms": 597,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round2-job\\e2e\\a8-both-changed-merge\\02-setup-finish\\005-s4.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-both-changed-merge\\02-setup-finish\\005-s4.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round2-job\\e2e\\a8-both-changed-merge\\02-setup-finish\\005-s4.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round4-job\\e2e\\a8-both-changed-merge\\02-setup-finish\\005-s4.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 1147
+  "elapsed_ms": 1897
 }

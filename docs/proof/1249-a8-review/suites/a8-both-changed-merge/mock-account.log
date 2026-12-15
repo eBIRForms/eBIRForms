@@ -1,8 +1,8 @@
 cargo run --locked -p bir-core --features mock-account --bin mock_account -- --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.74s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.06s
 warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-     Running `%USERPROFILE%\targetdirs\a8-1249-round2-job\target-nsh\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices`
+     Running `%USERPROFILE%\targetdirs\a8-1249-round4-job\target-nsh\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices`
 [mock-account] listening on http://127.0.0.1:3008 (auto-approve: true, email sign-in: on, code: •••••••• and up, one per request, code life: 300s, resend after: 300s)
 [mock-account] each email sign-in code is printed below as it is sent ("sign-in code for <email>: <code>")
 [mock-account] DEVELOPMENT ONLY: no passwords; all state disappears on exit
@@ -15,9 +15,9 @@ note: to see what the problems were, use the option `--future-incompat-report`, 
 [mock-account] GET /api/tax-profiles
 [mock-account] GET /api/access-requests
 [mock-account] GET /api/access-requests
-[mock-account] GET /api/tax-profiles/a45e8b88-b5b4-412e-a1d2-cce6623e9a57
 [mock-account] GET /me
+[mock-account] GET /api/tax-profiles/2146c564-0a21-40a3-94b9-7a16bde49ea3
 [mock-account] POST /api/tax-profiles/000-222-333-00000/test-details
-[mock-account] PUT /api/tax-profiles/a45e8b88-b5b4-412e-a1d2-cce6623e9a57/details
-[mock-account] PUT /api/tax-profiles/a45e8b88-b5b4-412e-a1d2-cce6623e9a57/details
-error: process didn't exit successfully: `%USERPROFILE%\targetdirs\a8-1249-round2-job\target-nsh\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)
+[mock-account] PUT /api/tax-profiles/2146c564-0a21-40a3-94b9-7a16bde49ea3/details
+[mock-account] PUT /api/tax-profiles/2146c564-0a21-40a3-94b9-7a16bde49ea3/details
+error: process didn't exit successfully: `%USERPROFILE%\targetdirs\a8-1249-round4-job\target-nsh\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)

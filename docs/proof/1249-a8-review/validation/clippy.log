@@ -1,41 +1,40 @@
-   Compiling bir-core v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-core)
-    Checking bir-rules v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-rules)
-    Checking utf8parse v0.2.2
+   Compiling bir-core v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-core)
+    Checking bir-rules v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-rules)
+    Checking bir-submit v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-submit)
+   Compiling bir-print v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-print)
     Checking once_cell_polyfill v1.70.2
-   Compiling bir-print v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-print)
     Checking anstyle v1.0.14
+    Checking utf8parse v0.2.2
     Checking png v0.17.16
     Checking anstyle-query v1.1.5
-   Compiling proc-macro2 v1.0.107
     Checking colorchoice v1.0.5
     Checking is_terminal_polyfill v1.70.2
-   Compiling heck v0.5.0
+   Compiling proc-macro2 v1.0.107
     Checking clap_lex v1.1.1
-    Checking strsim v0.11.1
     Checking unicode-ident v1.0.24
+    Checking strsim v0.11.1
    Compiling quote v1.0.47
-   Compiling bir-app-api v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-app-api)
+   Compiling heck v0.5.0
+   Compiling bir-app-api v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-app-api)
     Checking winapi-util v0.1.11
-    Checking httpdate v1.0.3
-    Checking bir-host-shim v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-host-shim)
-    Checking chunked_transfer v1.5.0
     Checking ascii v1.1.0
-    Checking bir-rules-platform v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-rules-platform)
-    Checking bir-submit v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-submit)
+    Checking chunked_transfer v1.5.0
+    Checking bir-host-shim v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-host-shim)
+    Checking httpdate v1.0.3
+    Checking bir-rules-platform v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-rules-platform)
+    Checking anstyle-wincon v3.0.11
     Checking anstyle-parse v1.0.0
     Checking same-file v1.0.6
-    Checking anstyle-wincon v3.0.11
+   Compiling clap_derive v4.6.7
     Checking tiny_http v0.12.0
     Checking anstream v1.0.0
-    Checking clap_builder v4.6.7
-   Compiling clap_derive v4.6.7
     Checking gpui-agent v0.5.0
+    Checking clap_builder v4.6.7
     Checking syn v2.0.119
-    Checking bir-rules-codegen v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-rules-codegen)
     Checking clap v4.6.7
-    Checking bir-mcp v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-mcp)
-    Checking bir-cli v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round2-job\worktree\crates\bir-cli)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 43s
+    Checking bir-rules-codegen v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-rules-codegen)
+    Checking bir-mcp v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-mcp)
+    Checking bir-cli v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-round4-job\worktree\crates\bir-cli)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 09s
 warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-rc=0

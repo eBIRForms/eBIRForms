@@ -1,14 +1,14 @@
-2026-12-15T00:24:15.629Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
-2026-12-15T00:24:18.658Z	mock-account	127.0.0.1:3008	listening	3028ms
-2026-12-15T00:24:18.693Z	runner	mock-seed-details	details of TIN ending 0000 seeded server-side	0ms
-2026-12-15T00:24:18.694Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-002414-39b84edc\bir_data.db	started	0ms
-2026-12-15T00:24:34.467Z	wait	window plane	ready	15767ms
-2026-12-15T00:24:34.469Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-002414-39b84edc\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-15T00:24:39.617Z	recipe	sign-in-mock	pass	5077ms
-2026-12-15T00:24:39.671Z	app.info	info	answered	53ms
-2026-12-15T00:24:40.850Z	recipe	setup-finish	pass	1175ms
-2026-12-15T00:24:42.464Z	recipe	open-profile	pass	1614ms
-2026-12-15T00:24:45.368Z	recipe	details-came-back	pass	2901ms
-2026-12-15T00:24:45.497Z	stop	app	stopped	129ms
-2026-12-15T00:24:45.626Z	stop	mock-account	stopped	128ms
-2026-12-15T00:24:45.635Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-002414-39b84edc	mock device store and scratch database removed	0ms
+2026-12-15T01:57:44.288Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
+2026-12-15T01:57:48.817Z	mock-account	127.0.0.1:3008	listening	4528ms
+2026-12-15T01:57:48.856Z	runner	mock-seed-details	details of TIN ending 0000 seeded server-side	0ms
+2026-12-15T01:57:48.883Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-015742-a0ae7b1d\bir_data.db	started	0ms
+2026-12-15T01:58:09.259Z	wait	window plane	ready	20344ms
+2026-12-15T01:58:09.261Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-015742-a0ae7b1d\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-15T01:58:14.490Z	recipe	sign-in-mock	pass	5154ms
+2026-12-15T01:58:14.525Z	app.info	info	answered	34ms
+2026-12-15T01:58:15.948Z	recipe	setup-finish	pass	1419ms
+2026-12-15T01:58:17.692Z	recipe	open-profile	pass	1743ms
+2026-12-15T01:58:20.692Z	recipe	details-came-back	pass	2998ms
+2026-12-15T01:58:20.832Z	stop	app	stopped	140ms
+2026-12-15T01:58:23.161Z	stop	mock-account	stopped	2327ms
+2026-12-15T01:58:23.169Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-015742-a0ae7b1d	mock device store and scratch database removed	0ms
