@@ -10,8 +10,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use bir_sheet::pdf::{write_pdf, Fonts};
-use bir_sheet::{embedded_sheet, fill_sheet, layout, FlowPlacement};
+use bir_sheet::pdf::{Fonts, write_pdf};
+use bir_sheet::{FlowPlacement, embedded_sheet, fill_sheet, layout};
 
 fn transform_point(matrix: [f64; 6], x: f64, y: f64) -> (f64, f64) {
     (
