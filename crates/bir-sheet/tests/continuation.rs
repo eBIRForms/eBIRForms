@@ -589,21 +589,32 @@ fn form_2550m_continuation_period_matches_the_writer_year_only() {
         kind: TruncationKind::Truncated,
         font_size_pt: 6.5,
     }];
-    let strips = plain_continuation_strips(
-        &sheet("2550m-2007"),
-        &fields,
-        &OverflowReport::default(),
-        &truncated,
-        612.0,
-        936.0,
-    );
-    let period = strips[0]
-        .cells
-        .iter()
-        .find(|cell| cell.cell.id == "continuation-p1-period")
-        .and_then(|cell| cell.runs.first())
-        .expect("2550M continuation period");
-    assert_eq!(period.text.text, "2022");
+    for (height, expected_transform) in [
+        (1008.0, [0.8154, 0.0, 0.0, 0.8154, 48.0, 9.75]),
+        (936.0, [0.8781, 0.0, 0.0, 0.8781, 29.25, 9.75]),
+    ] {
+        let strips = plain_continuation_strips(
+            &sheet("2550m-2007"),
+            &fields,
+            &OverflowReport::default(),
+            &truncated,
+            612.0,
+            height,
+        );
+        assert_eq!(
+            strips[0].transform, expected_transform,
+            "{height} transform"
+        );
+        let period = strips[0]
+            .cells
+            .iter()
+            .find(|cell| cell.cell.id == "continuation-p1-period")
+            .and_then(|cell| cell.runs.first())
+            .expect("2550M continuation period");
+        assert_eq!(period.text.text, "2022");
+        assert_eq!(period.text.x, 440.0, "{height} period x");
+        assert_eq!(period.text.y, 73.5, "{height} period y");
+    }
 }
 
 #[test]
