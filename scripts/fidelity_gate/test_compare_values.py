@@ -307,7 +307,7 @@ class CompareValuesTest(unittest.TestCase):
         self.assertEqual(report["rows"][0]["status"], "missing")
         self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
 
-    def test_decimal_point_ends_an_integer_amount_token(self):
+    def test_zero_decimal_equivalence_requires_committed_decimal_and_cent_slots(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             oracle = root / "oracle.pdf"
@@ -340,7 +340,7 @@ class CompareValuesTest(unittest.TestCase):
                 )
             )
 
-            self.assertEqual(report["rows"][0]["status"], "pass")
+            self.assertEqual(report["rows"][0]["status"], "missing")
 
             unscoped = compare_values.compare_sample(
                 ("planted", "planted", ["10000"], oracle, native, 1, FULL_PAGE_SCOPE)
@@ -705,6 +705,67 @@ class CompareValuesTest(unittest.TestCase):
         ]
         self.assert_0619_money_cell_status(oracle, native, "5000.00", "pass")
 
+
+
+    def test_dst_integrated_money_comb_accepts_the_declared_decimal_mark(self):
+        scope = compare_values.artifact_sheet_scope("2000-dst-2018")
+        region = next(
+            item
+            for item in scope["regions"]
+            if item["writer_key"] == "frm2000:txtTax14" and item["page"] == 0
+        )
+        cent_ranges = sorted(region["cent_ranges"], key=lambda slot: slot["x0"])
+        decimal = region["decimal_range"]
+
+        write_items = self.write_positioned_pdf
+
+        digits = [
+            (char, 380.0 + index * 13.0, 350.0, 10)
+            for index, char in enumerate("20000")
+        ]
+        decimal_x = (decimal["x0"] + decimal["x1"]) / 2.0
+        decimal_y = (decimal["y0"] + decimal["y1"]) / 2.0
+        cents = [
+            (
+                "0",
+                (slot["x0"] + slot["x1"]) / 2.0,
+                (slot["y0"] + slot["y1"]) / 2.0,
+                10,
+            )
+            for slot in cent_ranges
+        ]
+        native_items = digits + [("●", decimal_x, decimal_y, 5)] + cents
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            oracle = root / "oracle.pdf"
+            native = root / "native.pdf"
+            write_items(oracle, digits)
+            write_items(native, native_items)
+            report = compare_values.compare_sample(
+                ("planted", "2000-dst-2018", ["20000"], oracle, native, 1, scope)
+            )
+
+        self.assertEqual(report["rows"][0]["status"], "pass")
+
+    def test_money_zero_decimal_equivalence_requires_a_numeric_short_form(self):
+        oracle = [("A", 473.1, 320.0, 10), ("B", 486.7, 320.0, 10), ("C", 500.2, 320.0, 10)]
+        native = oracle + [
+            (".", 532.6, 327.0, 5),
+            ("0", 541.0, 320.0, 10),
+            ("0", 554.3, 320.0, 10),
+        ]
+        self.assert_0619_money_cell_status(oracle, native, "ABC", "missing")
+
+    def test_money_added_cent_outside_the_committed_cent_slot_is_rejected(self):
+        native = self.integer_5000_items() + [
+            (".", 532.6, 327.0, 5),
+            ("0", 536.0, 320.0, 10),
+            ("0", 554.3, 320.0, 10),
+        ]
+        self.assert_0619_money_cell_status(
+            self.integer_5000_items(), native, "5000", "missing"
+        )
+
     def test_money_decimal_mark_after_the_first_digit_is_rejected(self):
         native = self.integer_5000_items() + [("●", 480.0, 327.0, 5)]
         self.assert_0619_money_cell_is_missing(self.integer_5000_items(), native, "5000")
@@ -753,6 +814,36 @@ class CompareValuesTest(unittest.TestCase):
         self.assertEqual(report["rows"][0]["status"], "missing")
         self.assertEqual(report["rows"][0]["matched_occurrences"], 0)
 
+
+
+    def test_overlapping_alias_cells_assign_each_glyph_to_exactly_one_cell(self):
+        keyed = {
+            **FULL_PAGE_SCOPE["regions"][0],
+            "id": "keyed-money",
+            "writer_key": "frm:test_money",
+            "field_kind": "comb",
+            "money": True,
+            "x0": 40.0,
+            "y0": 80.0,
+            "x1": 120.0,
+            "y1": 120.0,
+        }
+        alias = {
+            **keyed,
+            "id": "unkeyed-alias",
+            "writer_key": "",
+            "money": False,
+        }
+        glyph = {"c": "5", "x": 60.0, "y": 100.0, "bbox": (58.0, 94.0, 62.0, 106.0)}
+        assigned = compare_values.assign_chars_to_regions([glyph], [alias, keyed])
+        self.assertEqual(assigned["keyed-money"], [glyph])
+        self.assertEqual(assigned["unkeyed-alias"], [])
+        owners = sum(
+            glyph is assigned_glyph
+            for values in assigned.values()
+            for assigned_glyph in values
+        )
+        self.assertEqual(owners, 1)
 
     def test_native_ink_outside_every_committed_cell_is_extra(self):
         narrow_scope = {

@@ -139,13 +139,18 @@ class OraclePinTest(unittest.TestCase):
             target = media / directory
             target.mkdir(parents=True)
             pdf = f"{kind} pdf bytes".encode()
+            input_bytes = f"{kind} input bytes".encode()
+            input_name = f"{kind}.print-input.json"
             (target / f"{kind}.pdf").write_bytes(pdf)
+            (target / input_name).write_bytes(input_bytes)
             manifest = {
                 "artifacts": [
                     {
                         "stem": kind,
                         "pdf_file": f"{kind}.pdf",
                         "pdf_sha256": sha256(pdf),
+                        "input_file": input_name,
+                        "input_sha256": sha256(input_bytes),
                     }
                 ]
             }
@@ -158,11 +163,90 @@ class OraclePinTest(unittest.TestCase):
         pin = {
             "commit": "c21b15ff6e2291561fb31e0f29a15395418e6da3",
             "manifests": manifests,
-            "filled_print_inputs": {},
+            "blank_print_inputs": {
+                "blank.print-input.json": sha256(b"blank input bytes")
+            },
+            "filled_print_inputs": {
+                "filled.print-input.json": sha256(b"filled input bytes")
+            },
         }
         pin_path = Path(root) / "oracle-pin.json"
         pin_path.write_text(json.dumps(pin))
         return media, pin_path
+
+
+    def write_committed_input_tree(self, root, blank_bytes, filled_bytes):
+        blank_dir = Path(root) / "scripts/fidelity_gate/blank-print-input"
+        filled_dir = Path(root) / "crates/bir-app-api/tests/v2-print-input"
+        blank_dir.mkdir(parents=True)
+        filled_dir.mkdir(parents=True)
+        (blank_dir / "blank.print-input.json").write_bytes(blank_bytes)
+        (filled_dir / "filled.print-input.json").write_bytes(filled_bytes)
+
+    def input_pin(self, blank_bytes, filled_bytes):
+        return {
+            "blank_print_inputs": {"blank.print-input.json": sha256(blank_bytes)},
+            "filled_print_inputs": {"filled.print-input.json": sha256(filled_bytes)},
+        }
+
+    def test_committed_print_inputs_are_hash_checked_before_generation(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            blank = b"blank committed input"
+            filled = b"filled committed input"
+            self.write_committed_input_tree(temporary, blank, filled)
+            self.assertEqual(
+                run_fidelity_gate.verify_committed_print_inputs(
+                    self.input_pin(blank, filled), temporary
+                ),
+                2,
+            )
+
+    def test_committed_print_input_hash_mismatch_refuses_the_gate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            blank = b"blank committed input"
+            filled = b"filled committed input"
+            self.write_committed_input_tree(temporary, blank + b" drift", filled)
+            with self.assertRaisesRegex(RuntimeError, "committed blank print input"):
+                run_fidelity_gate.verify_committed_print_inputs(
+                    self.input_pin(blank, filled), temporary
+                )
+
+    def test_oracle_input_hash_mismatch_refuses_the_gate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            media, pin_path = self.make_direct_media(temporary)
+            original_pin_path = run_fidelity_gate.PIN_PATH
+            run_fidelity_gate.PIN_PATH = pin_path
+            try:
+                out = Path(temporary) / "out"
+                out.mkdir()
+                pin = json.loads(pin_path.read_text(encoding="utf-8"))
+                pin["blank_print_inputs"]["blank.print-input.json"] = "0" * 64
+                pin_path.write_text(json.dumps(pin), encoding="utf-8")
+                with self.assertRaisesRegex(RuntimeError, "exact committed input"):
+                    run_fidelity_gate.verify_oracle(media, out)
+            finally:
+                run_fidelity_gate.PIN_PATH = original_pin_path
+
+    def test_oracle_artifact_without_input_hash_refuses_the_gate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            media, pin_path = self.make_direct_media(temporary)
+            manifest_path = media / "blank-oracle" / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            del manifest["artifacts"][0]["input_sha256"]
+            encoded = json.dumps(manifest).encode()
+            manifest_path.write_bytes(encoded)
+            pin = json.loads(pin_path.read_text(encoding="utf-8"))
+            pin["manifests"]["blank"]["sha256"] = sha256(encoded)
+            pin_path.write_text(json.dumps(pin), encoding="utf-8")
+            original_pin_path = run_fidelity_gate.PIN_PATH
+            run_fidelity_gate.PIN_PATH = pin_path
+            try:
+                out = Path(temporary) / "out"
+                out.mkdir()
+                with self.assertRaisesRegex(RuntimeError, "does not pin its print input"):
+                    run_fidelity_gate.verify_oracle(media, out)
+            finally:
+                run_fidelity_gate.PIN_PATH = original_pin_path
 
     def test_direct_media_still_requires_the_committed_manifest_hash(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -174,7 +258,7 @@ class OraclePinTest(unittest.TestCase):
                 out.mkdir()
                 _, result = run_fidelity_gate.verify_oracle(media, out)
                 self.assertIsNone(result["commit_match"])
-                self.assertEqual(result["files_checked"], 4)
+                self.assertEqual(result["files_checked"], 6)
 
                 manifest = media / "blank-oracle" / "manifest.json"
                 manifest.write_bytes(manifest.read_bytes() + b" ")

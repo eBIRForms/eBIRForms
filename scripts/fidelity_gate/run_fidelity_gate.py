@@ -114,17 +114,37 @@ def verify_oracle(oracle_root, out):
                 )
             result["files_checked"] += 1
 
-    if len(pin["filled_print_inputs"]) != counts.get(
-        "filled_print_inputs", len(pin["filled_print_inputs"])
-    ):
-        raise RuntimeError("pinned filled print-input count does not match the pin file")
-    filled_dir = manifests["filled"][0]
-    for name, expected in pin["filled_print_inputs"].items():
-        path = filled_dir / name
-        actual = sha256_file(path)
-        if actual != expected:
-            raise RuntimeError(f"{path} SHA-256 is {actual}, expected pinned {expected}")
-        result["files_checked"] += 1
+    for kind in ("blank", "filled"):
+        pin_key = f"{kind}_print_inputs"
+        pinned_inputs = pin[pin_key]
+        if len(pinned_inputs) != counts.get(pin_key, len(pinned_inputs)):
+            raise RuntimeError(f"pinned {kind} print-input count does not match the pin file")
+        oracle_dir, manifest = manifests[kind]
+        manifest_inputs = {}
+        for artifact in manifest["artifacts"]:
+            input_name = artifact.get("input_file")
+            input_hash = artifact.get("input_sha256")
+            if not input_name or not input_hash:
+                raise RuntimeError(
+                    f"{kind} oracle artifact {artifact.get('stem', '<unknown>')} does not pin its print input SHA-256"
+                )
+            if input_name in manifest_inputs and manifest_inputs[input_name] != input_hash:
+                raise RuntimeError(f"{kind} oracle input {input_name} has contradictory manifest hashes")
+            manifest_inputs[input_name] = input_hash
+        if set(manifest_inputs) != set(pinned_inputs):
+            raise RuntimeError(
+                f"{kind} oracle manifest print inputs do not match the pinned committed input set"
+            )
+        for name, expected in pinned_inputs.items():
+            if manifest_inputs[name] != expected:
+                raise RuntimeError(
+                    f"{kind} oracle manifest pins {name} as {manifest_inputs[name]}, expected exact committed input {expected}"
+                )
+            path = oracle_dir / name
+            actual = sha256_file(path)
+            if actual != expected:
+                raise RuntimeError(f"{path} SHA-256 is {actual}, expected pinned {expected}")
+            result["files_checked"] += 1
 
     with open(out / "oracle-verification.json", "w", encoding="utf-8") as handle:
         json.dump(result, handle, indent=2)
@@ -142,6 +162,37 @@ def oracle_kind_paths(media):
         kind: media / Path(pin["manifests"][kind]["path"]).parent
         for kind in ("blank", "filled")
     }
+
+
+def verify_committed_print_inputs(pin, root=ROOT):
+    """Refuse input drift before native PDFs are generated.
+
+    The oracle media carries an exact copy of every print input. The committed
+    product inputs must be byte-identical to those pinned copies, especially
+    the blank inputs the harness reads directly from this repository.
+    """
+    input_dirs = {
+        "blank": Path("scripts/fidelity_gate/blank-print-input"),
+        "filled": Path("crates/bir-app-api/tests/v2-print-input"),
+    }
+    checked = 0
+    for kind, relative in input_dirs.items():
+        pinned_inputs = pin[f"{kind}_print_inputs"]
+        directory = Path(root) / relative
+        actual_names = {path.name for path in directory.glob("*.print-input.json")}
+        if actual_names != set(pinned_inputs):
+            raise RuntimeError(
+                f"{directory} contains {len(actual_names)} print inputs, expected the pinned set of {len(pinned_inputs)}"
+            )
+        for name, expected in pinned_inputs.items():
+            path = directory / name
+            actual = sha256_file(path)
+            if actual != expected:
+                raise RuntimeError(
+                    f"committed {kind} print input {path} SHA-256 is {actual}, expected pinned {expected}"
+                )
+            checked += 1
+    return checked
 
 
 def load_json(path):
@@ -426,6 +477,9 @@ def main():
 
     out = Path(args.out_dir).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    pin = load_json(PIN_PATH)
+    committed_input_checks = verify_committed_print_inputs(pin)
+    print(f"committed print inputs verified: {committed_input_checks} SHA-256 checks", flush=True)
     media, verification = verify_oracle(args.oracle_root, out)
     oracle_paths = oracle_kind_paths(media)
     blank_oracle = oracle_paths["blank"]
@@ -520,6 +574,7 @@ def main():
         ]
     )
     run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_compare_values.py"])
+    run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_generate_money_writer_keys.py"])
     run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_compare_blank_zero_glyphs.py"])
     run([venv_python, ROOT / "scripts" / "fidelity_gate" / "test_oracle_self_compare_contract.py"])
     for kind, oracle_dir in (("blank", blank_oracle), ("filled", filled_oracle)):

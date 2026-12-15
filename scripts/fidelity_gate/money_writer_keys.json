@@ -7,56 +7,41 @@
     "frm0605:txtTax20D": null,
     "frm0605:txtTax21": null
   },
-  "1700-2018": {
-    "derived:tin_digits": 11
-  },
-  "1701-2018": {
-    "derived:tin_digits": 11
-  },
-  "1701a-2018": {
-    "derived:tin_digits": 11
-  },
-  "1701ms-2024": {
-    "derived:tin_digits": 11
-  },
-  "1701q-2018": {
-    "derived:tin_digits": 11
-  },
-  "1702ex-2018": {
-    "derived:tin_digits": 11,
-    "derived:tin_digits_p3": 11
-  },
-  "1702mx-2018c": {
-    "derived:tin_digits": 11
-  },
-  "1702q-2018": {
-    "derived:tin_digits": 11,
-    "derived:Sched1:txtTax11A": 9
-  },
-  "1702rt-2018c": {
-    "derived:tin_digits": 11
+  "2000-dst-2018": {
+    "frm2000:txtTax14": 11,
+    "frm2000:txtTax15A": 11,
+    "frm2000:txtTax15B": 11,
+    "frm2000:txtTax15C": 11,
+    "frm2000:txtTax15D": 11,
+    "frm2000:txtTax16": 11,
+    "frm2000:txtTax17A": 11,
+    "frm2000:txtTax17B": 11,
+    "frm2000:txtTax17C": 11,
+    "frm2000:txtTax17D": 11,
+    "frm2000:txtTax18": 11,
+    "frm2000:txtTax19": 11
   },
   "2200a-2020": {
+    "derived:part4_cash": 30,
+    "derived:part4_check": 30,
+    "derived:part4_others": 30,
+    "derived:part4_tdm": 25,
+    "frm2200Av2020:txtAmtPayable": 11,
+    "frm2200Av2020:txtBalance": 11,
     "frm2200Av2020:txtExciseDue": 11,
     "frm2200Av2020:txtLess_Balance": 11,
     "frm2200Av2020:txtLess_Excise": 11,
     "frm2200Av2020:txtLess_Tot": 11,
     "frm2200Av2020:txtNetTaxDue": 11,
-    "frm2200Av2020:txtPrevReturn": 11,
-    "frm2200Av2020:txtStillDue": 11,
-    "frm2200Av2020:txtPen_Surcharge": 11,
-    "frm2200Av2020:txtPen_Interest": 11,
-    "frm2200Av2020:txtPen_Compromise": 11,
-    "frm2200Av2020:txtPen_Tot": 11,
-    "frm2200Av2020:txtAmtPayable": 11,
-    "frm2200Av2020:txtPay_TaxPayment": 11,
     "frm2200Av2020:txtPay_Penalties": 11,
+    "frm2200Av2020:txtPay_TaxPayment": 11,
     "frm2200Av2020:txtPay_Tot": 11,
-    "frm2200Av2020:txtBalance": 11,
-    "derived:part4_cash": 30,
-    "derived:part4_check": 30,
-    "derived:part4_tdm": 25,
-    "derived:part4_others": 30
+    "frm2200Av2020:txtPen_Compromise": 11,
+    "frm2200Av2020:txtPen_Interest": 11,
+    "frm2200Av2020:txtPen_Surcharge": 11,
+    "frm2200Av2020:txtPen_Tot": 11,
+    "frm2200Av2020:txtPrevReturn": 11,
+    "frm2200Av2020:txtStillDue": 11
   },
   "2200c-2018": {
     "frm2200C:txtPg1P3I16ExciseTaxDue": 11,
@@ -111,8 +96,5 @@
     "frm2200S:txtTax23B": 11,
     "frm2200S:txtTax23C": 11,
     "frm2200S:txtTax24": 11
-  },
-  "2550q-2024": {
-    "derived:tin_digits": 11
   }
 }

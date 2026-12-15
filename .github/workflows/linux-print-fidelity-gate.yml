@@ -44,9 +44,10 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           path: proof-media-1281
-          ref: 519804638366895b8fa7ec339370c8c57773838c
+          ref: 10af84661855ce763fed8dd26f641c2e2adb92ad
           fetch-depth: 0
           sparse-checkout: |
+            .gitattributes
             media/1281/blank-v2
             media/1281/filled-v2
           sparse-checkout-cone-mode: false

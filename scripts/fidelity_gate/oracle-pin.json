@@ -1,10 +1,11 @@
 {
-  "branch": "proof-media/1281",
-  "commit": "519804638366895b8fa7ec339370c8c57773838c",
+  "branch": "proof-media/1281-input-pins",
+  "commit": "10af84661855ce763fed8dd26f641c2e2adb92ad",
   "expected_counts": {
     "blank_artifacts": 44,
     "filled_artifacts": 80,
-    "filled_print_inputs": 80
+    "filled_print_inputs": 80,
+    "blank_print_inputs": 44
   },
   "filled_print_inputs": {
     "0605-12312025090203.print-input.json": "960305c455cab272a8f8f9008c12c4f7438389c04f5596a02a3aeb8f25d5c23f",
@@ -91,14 +92,60 @@
   "manifests": {
     "blank": {
       "path": "blank-v2/manifest.json",
-      "sha256": "5617d214fcda0901f04b274ccdd035568ca1c128c5483d7f8e0d4ba338e37f3c"
+      "sha256": "a00acf0fde94ea115dee11908772798a2c5f06c0187f1067bc5aaa752021bd9f"
     },
     "filled": {
       "path": "filled-v2/manifest.json",
-      "sha256": "0cfc22e4b9103f0c25c0901813f50529913a1fb5092201372ad1b1da1ae64f2b"
+      "sha256": "f116234ce3fa43169bc68039f58bce73a7cca98d5fd8675a7b5d9af2e8177a4f"
     }
   },
   "media_path": "media/1281",
   "repository": "eBIRForms/eBIRForms",
-  "schema_version": 1
+  "schema_version": 1,
+  "blank_print_inputs": {
+    "0605-1999.print-input.json": "f486b8c1d0f99ba723ef5da6805a30fc2c6f6c3bb0067d9851f3c44923966c18",
+    "0619e-2018.print-input.json": "772c779199ccb86439a259c274ffaf0682866d10e03d1775bdf9b29daf7d2777",
+    "0619f-2018.print-input.json": "0cb639a9e5dd500792bfd7f95641da626539c51e1cde5d18f0dfb9d6e68d57e3",
+    "1600-pt-2018.print-input.json": "b2c60f7f08747ced34fbc4c65c206917b6b7898ac91ce84c754e83997ed7da0e",
+    "1600-vt-2018.print-input.json": "5a5de1ff7b9bcd2c88a9bb9ce593d626dee82d48b400147e394682bc7fb4340f",
+    "1600wp-2010.print-input.json": "f4620e78a23625e783cda905af3e85cd72bb3bb1856875406ac1ff0abf0b2127",
+    "1601-fq-2020.print-input.json": "fab5d312eb7c4ebe2c2c776fb66fe4f59ed4c90f4c3881e372ffc50b33867275",
+    "1601c-2018.print-input.json": "ac9f147c5395d751fb65915a013ae753933329ea7d90521b3fdd5c977c16683e",
+    "1601eq-2019.print-input.json": "1880b8438bfd38b3978a7948fe27bbf658d53c73f9a0a2e6f7c9d60a0a6ea0ff",
+    "1602q-2019.print-input.json": "684d640d1851bdb0577418c6dac8a63d3df4d93f4721c9430064015cd9acc971",
+    "1603q-2018.print-input.json": "3a4cd8d8394ac5547e19701d6346cdf8b2c8737286e2b88c480037b08ac3a7c1",
+    "1604c-2018.print-input.json": "71056fe8093059fce1815cef897c33dfce344d17222a8e4c407e3e2c36a6c1e0",
+    "1604e-2018.print-input.json": "289dd2c1ab3e2d7fc4a4363e61433ecd711ff781d6c484ceb4946260e6fadc60",
+    "1604f-2018.print-input.json": "7ff8d32c1da17f067ec6e4a928d7d7f8766d15afa5fdcbbd7128f7b1d3426073",
+    "1606-2018.print-input.json": "cf703cd0353f66bc9863e4becc2e532c105d8e550909c60b22f0abe6d767c2a9",
+    "1700-2018.print-input.json": "4716014bbee76883a139c85d21f81b65cf7edd797d4b6e706208e15fc109d1c6",
+    "1701-2018.print-input.json": "b029422febae706349787844ab0593ab4f88b028e6caffeb01085ce3561b39f7",
+    "1701a-2018.print-input.json": "08162fbd5f10e91ed475e48f4a4cd8f5dd26bcf2028e90696d1a1ce56d3e808c",
+    "1701ms-2024.print-input.json": "2ab8d8837ef4279c21ed5aee7776669ceb6961311332dddc7c986f29db3e59af",
+    "1701q-2018.print-input.json": "8e752f57fb6e7b5bd9f447c5727ca1982735053062afb44c4dc97769aa654014",
+    "1702ex-2018.print-input.json": "7b81b15c2fd0526bc502141f12f3a72f7b601df9a90f2a9b37633b714ad0926d",
+    "1702mx-2018c.print-input.json": "b3aade05750bcebfc1fcf9f0a1449da6e1d0b2501cfc0f51f388789453e82a11",
+    "1702q-2018.print-input.json": "e651de60e8a59107dd35e654d8022fb7595ed6c91b7b730e4a46e43922a4e799",
+    "1702rt-2018c.print-input.json": "a80f51fb0c75508f39d2200082c60c0f0e18f4500e2400b5f19d8e6d132b4fa0",
+    "1706-2018.print-input.json": "c0425cc3f9e3d93e597cd922cab9e45490957f9e21bccf3746abeb32a0d6ddf8",
+    "1707-2021.print-input.json": "ad94d386e1fdc3b7a8befa8ebc8950e0ddbf15cdf5c276b717158608692bd847",
+    "1707a-2021.print-input.json": "ffe84a4523c51e4e41ae8531b4b60d829424086b93cd494d525587441e87e0bd",
+    "1800-2018.print-input.json": "8ac8b5a2e7bde9fd2d32982d34128a72795e08f0c1720a34ff570e8e530b0246",
+    "1801-2018.print-input.json": "7d8eec736dd0a852b09c06ce2d6848c25c4fa239041d71c3689d34f3bd383a5d",
+    "2000-dst-2018.print-input.json": "c8f5d0e1dbac604ff6740341b2886113f5f00f6ac6b0fb551cc063d635102ecd",
+    "2000-ot-2018.print-input.json": "0f47411ffc880af2b42437d507561a464133195ed68a967858508d3b795ae4dc",
+    "2200a-2020.print-input.json": "6ac46134b5ae3dbea12a2bde9d713ebc8575dbb11a32bf9346a40c99fd5a0869",
+    "2200an-2018.print-input.json": "5f6fd3440ac335b07f09d9b24dc1e87b60e096cbcfc9cfd926a4c5e5f1ab0b0b",
+    "2200c-2018.print-input.json": "4c381b74710e23dcecd931dee14c27761097fef6e99f971bc4fd023beea1e1ba",
+    "2200m-2018.print-input.json": "749f82fa764b95033fbd70e6b92cd6100262aab1ca99e8edeaaa16be4cb79b87",
+    "2200p-2020.print-input.json": "c2513e65d6a07d7a9825b42f75ab2f5c83f194e8be5bf1cb1e9691275d0bb58d",
+    "2200s-2018.print-input.json": "2c7806bb4f94820172de008e36d45ad483863096d2487c7526f61c08141b26a9",
+    "2200t-2020.print-input.json": "2ad23e896d2a39fe30a5cfe0a587f81e97f8d3a335a179d0ee52870ee3632bc9",
+    "2307-2018.print-input.json": "70a261c21707d85319c89732d81f233b3bde0832a85ca07cf81f13d749155bf4",
+    "2550m-2007.print-input.json": "823e1d4f0d4da91bbcb23d4f74e58bb54db246e3fde381a3c5ffdd4e54155505",
+    "2550q-2024.print-input.json": "5a53404287de3a7214965cfdaff79f84bc20f1aa8a6bc0fe24540367afe687e8",
+    "2551q-2018.print-input.json": "cae0fca56ae2f9d75a1b159ac1ba7ba84cfb5823a5757e8c577ff39d1b69d9f7",
+    "2552-2018.print-input.json": "5ac3b5a040f4b5ae05c5e48b6c3f31cb89bd890fa0fbfae4693b3d2e42584290",
+    "2553-1999.print-input.json": "f09fe2e333bcad13c4fc96ecd621bfe9d114f6d3311305bfdb35f98e0621765e"
+  }
 }

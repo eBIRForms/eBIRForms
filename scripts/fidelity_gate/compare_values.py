@@ -16,6 +16,7 @@ import csv
 import json
 import math
 import os
+import re
 import sys
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
@@ -81,6 +82,12 @@ def transformed_slot_rect(slot, matrix):
     return normalized_rect(transformed_rect(slot, matrix))
 
 
+def transformed_comb_slots(cell, matrix):
+    return [
+        transformed_slot_rect(slot, matrix) for slot in cell.get("comb_slots") or []
+    ]
+
+
 def sheet_cell_regions(sheet):
     """Return committed fillable cell boxes in output-PDF coordinates.
 
@@ -105,6 +112,7 @@ def sheet_cell_regions(sheet):
 
     money_cell_ids = set()
     decimal_ranges = {}
+    cent_ranges = {}
     for join in sheet.get("writer_cells", {}).get("money_joins", []):
         for cells in join.get("cells", []):
             ids = [
@@ -116,6 +124,11 @@ def sheet_cell_regions(sheet):
             peso = entries.get(cells.get("peso_html_id"))
             cent = entries.get(cells.get("cent_html_id"))
             decimal = entries.get(cells.get("decimal_html_id"))
+            if cent is not None:
+                cent_slots = transformed_comb_slots(cent["cell"], cent["matrix"])
+                cent_ranges[cells.get("peso_html_id")] = cent_slots or [
+                    transformed_slot_rect(cent["cell"], cent["matrix"])
+                ]
             if decimal is not None:
                 decimal_ranges[decimal["cell"]["id"]] = transformed_slot_rect(
                     decimal["cell"], decimal["matrix"]
@@ -146,6 +159,11 @@ def sheet_cell_regions(sheet):
             decimal_ranges[cell.get("id", "")] = transformed_slot_rect(
                 slot, entry["matrix"]
             )
+            cent_ranges[cell.get("id", "")] = [
+                transformed_slot_rect(item, entry["matrix"])
+                for item in slots
+                if item.get("index") in {explicit[writer_key] + 1, explicit[writer_key] + 2}
+            ]
 
     grouped_ids = set()
     regions = []
@@ -179,6 +197,7 @@ def sheet_cell_regions(sheet):
                     "money": True,
                     "decimal_range": decimal_ranges.get(peso_id)
                     or decimal_ranges.get(cells.get("decimal_html_id")),
+                    "cent_ranges": cent_ranges.get(peso_id, []),
                     "member_cells": ids,
                     "x0": min(rect["x0"] for rect in rects),
                     "y0": min(rect["y0"] for rect in rects),
@@ -200,6 +219,7 @@ def sheet_cell_regions(sheet):
                 "field_kind": cell.get("field_kind"),
                 "money": cell_id in money_cell_ids,
                 "decimal_range": decimal_ranges.get(cell_id),
+                "cent_ranges": cent_ranges.get(cell_id, []),
                 **rect,
             }
         )
@@ -380,15 +400,6 @@ def token_boundaries(segment, start, length, needle):
             return False
     return True
 
-
-def median_number(values):
-    ordered = sorted(values)
-    if not ordered:
-        return 0.0
-    middle = len(ordered) // 2
-    if len(ordered) % 2:
-        return ordered[middle]
-    return (ordered[middle - 1] + ordered[middle]) / 2.0
 
 
 def whole_printed_token(segment, start, length):
@@ -894,6 +905,52 @@ def chars_in_region(chars, region, tolerance=0.0):
     return [char for char in chars if glyph_intersects_region(char, region, tolerance)]
 
 
+
+def region_area(region):
+    return max(0.0, region["x1"] - region["x0"]) * max(
+        0.0, region["y1"] - region["y0"]
+    )
+
+
+def glyph_region_owner(char, candidates):
+    """Choose the one committed cell that owns a glyph in overlapping geometry."""
+    x0, y0, x1, y1 = char["bbox"]
+    x = (x0 + x1) / 2.0
+    y = (y0 + y1) / 2.0
+
+    def priority(region):
+        center_x = (region["x0"] + region["x1"]) / 2.0
+        center_y = (region["y0"] + region["y1"]) / 2.0
+        keyed_or_money = bool(region.get("writer_key")) or bool(region.get("money"))
+        return (
+            not keyed_or_money,
+            not bool(region.get("money")),
+            math.hypot(x - center_x, y - center_y),
+            region_area(region),
+            region["id"],
+        )
+
+    return min(candidates, key=priority)
+
+
+def assign_chars_to_regions(chars, regions):
+    """Assign every in-cell glyph to exactly one committed cell.
+
+    Sheet extraction can contain alias cells with the same geometry as a keyed
+    money cell, and adjacent amount rows can overlap by a fraction of a point.
+    Ownership is deterministic: keyed/money cells beat unkeyed aliases, then
+    the nearest cell center wins. A glyph is never scored in two cells.
+    """
+    assigned = {region["id"]: [] for region in regions}
+    for char in chars:
+        candidates = [region for region in regions if glyph_intersects_region(char, region)]
+        if not candidates:
+            continue
+        owner = glyph_region_owner(char, candidates)
+        assigned[owner["id"]].append(char)
+    return assigned
+
+
 def median_number(values):
     values = sorted(values)
     if not values:
@@ -982,17 +1039,18 @@ def positional_metrics(oracle_content, native_content):
     return worst
 
 
-def zero_decimal_equivalent(oracle_text, native_text):
-    def check(short, long):
-        return (
-            long.endswith(".00")
-            and not long.endswith(".00.00")
-            and short == long[:-3]
-            and "." not in short
-            and "●" not in short
-        )
+NUMERIC_MONEY_SHORT_RE = re.compile(r"^[+-]?\d[\d,]*$")
 
-    return check(oracle_text, native_text) or check(native_text, oracle_text)
+
+def numeric_money_short(text):
+    return bool(NUMERIC_MONEY_SHORT_RE.fullmatch(text))
+
+
+def glyph_inside_slot(glyph, slot):
+    return (
+        slot["x0"] - 0.75 <= glyph["x"] <= slot["x1"] + 0.75
+        and slot["y0"] - 2.5 <= glyph["y"] <= slot["y1"] + 2.5
+    )
 
 
 def declared_decimal_details(content, region):
@@ -1008,6 +1066,7 @@ def declared_decimal_details(content, region):
     canonical = []
     entries = []
     decimal_index = None
+    decimal_from_bullet = False
     valid = True
     for glyph in content["glyphs"]:
         char = glyph["c"]
@@ -1021,6 +1080,7 @@ def declared_decimal_details(content, region):
                 valid = False
             else:
                 decimal_index = canonical_index
+                decimal_from_bullet = True
                 canonical.append(".")
                 continue
         canonical.append(char)
@@ -1039,8 +1099,10 @@ def declared_decimal_details(content, region):
         "text": text,
         "valid": valid,
         "glyphs": [glyph for _, glyph in entries],
+        "entries": entries,
         "logical_positions": logical_positions,
         "decimal_index": decimal_index,
+        "decimal_from_bullet": decimal_from_bullet,
     }
 
 
@@ -1064,6 +1126,56 @@ def equivalent_positions(oracle_details, native_details):
     return True
 
 
+def added_zero_decimal_glyphs_in_slots(details, region):
+    """Position-check the decimal mark and two added cent zeros.
+
+    The trailing-.00 equivalence is positional, not textual permission: an
+    added printed point must occupy the declared decimal slot and the two added
+    zeros must occupy the two committed cent slots in order.
+    """
+    text = details["text"]
+    if len(text) < 4 or not text.endswith(".00"):
+        return False
+    decimal_range = region.get("decimal_range")
+    cent_ranges = sorted(region.get("cent_ranges") or [], key=lambda slot: slot["x0"])
+    if decimal_range is None or len(cent_ranges) != 2:
+        return False
+    decimal_entries = [
+        glyph
+        for canonical_index, glyph in details["entries"]
+        if canonical_index == details["decimal_index"]
+    ]
+    if details.get("decimal_from_bullet"):
+        decimal_in_slot = not decimal_entries
+    else:
+        decimal_in_slot = len(decimal_entries) == 1 and glyph_inside_slot(
+            decimal_entries[0], decimal_range
+        )
+    if not decimal_in_slot:
+        return False
+    cent_entries = [
+        glyph
+        for canonical_index, glyph in details["entries"]
+        if canonical_index in {len(text) - 2, len(text) - 1}
+    ]
+    return len(cent_entries) == 2 and all(
+        glyph["c"] == "0" and glyph_inside_slot(glyph, slot)
+        for glyph, slot in zip(cent_entries, cent_ranges)
+    )
+
+
+def trailing_zero_decimal_equivalent(oracle_details, native_details, region):
+    def check(short_details, long_details):
+        short = short_details["text"]
+        return (
+            numeric_money_short(short)
+            and long_details["text"] == short + ".00"
+            and added_zero_decimal_glyphs_in_slots(long_details, region)
+        )
+
+    return check(oracle_details, native_details) or check(native_details, oracle_details)
+
+
 def money_cell_equivalent(oracle_content, native_content, region):
     if not region.get("money"):
         return False
@@ -1073,7 +1185,9 @@ def money_cell_equivalent(oracle_content, native_content, region):
         return False
     oracle_text = oracle_details["text"]
     native_text = native_details["text"]
-    if oracle_text != native_text and not zero_decimal_equivalent(oracle_text, native_text):
+    if oracle_text != native_text and not trailing_zero_decimal_equivalent(
+        oracle_details, native_details, region
+    ):
         return False
     return equivalent_positions(oracle_details, native_details)
 
@@ -1102,14 +1216,24 @@ def compare_cell_content(oracle_content, native_content, region):
     return result
 
 
+def committed_cell_assignments(pages, regions):
+    assigned = {}
+    regions_by_page = {}
+    for region in regions:
+        regions_by_page.setdefault(region["page"], []).append(region)
+    for page, page_regions in regions_by_page.items():
+        assigned.update(assign_chars_to_regions(pages.get(page, []), page_regions))
+    return assigned
+
+
 def compare_committed_cells(oracle_pages, native_pages, regions):
     results = {}
+    oracle_assignments = committed_cell_assignments(oracle_pages, regions)
+    native_assignments = committed_cell_assignments(native_pages, regions)
     for region in regions:
-        oracle_chars = chars_in_region(oracle_pages.get(region["page"], []), region)
-        native_chars = chars_in_region(native_pages.get(region["page"], []), region)
         results[region["id"]] = compare_cell_content(
-            cell_content(oracle_chars, region),
-            cell_content(native_chars, region),
+            cell_content(oracle_assignments.get(region["id"], []), region),
+            cell_content(native_assignments.get(region["id"], []), region),
             region,
         )
     return results
@@ -1378,11 +1502,11 @@ def compare_sample(job):
     oracle_pages = flattened_page_chars(oracle_segments)
     native_pages = flattened_page_chars(native_segments)
 
-    oracle_contents = {}
-    for region in regions:
-        oracle_contents[region["id"]] = cell_content(
-            chars_in_region(oracle_pages.get(region["page"], []), region), region
-        )
+    oracle_assignments = committed_cell_assignments(oracle_pages, regions)
+    oracle_contents = {
+        region["id"]: cell_content(oracle_assignments.get(region["id"], []), region)
+        for region in regions
+    }
     cell_results = compare_committed_cells(oracle_pages, native_pages, regions)
     outside = compare_outside_cell_ink(oracle_pages, native_pages, regions)
     outside_match_lookup = outside.pop("_match_lookup")
