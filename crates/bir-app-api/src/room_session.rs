@@ -996,7 +996,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -1178,7 +1178,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -1335,7 +1335,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
     }
@@ -1356,7 +1356,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -1450,7 +1450,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
     }
@@ -1598,7 +1598,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -1698,7 +1698,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -1776,7 +1776,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
     }
@@ -1875,7 +1875,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -1959,7 +1959,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
     }
@@ -2565,7 +2565,7 @@ mod tests {
         let _turn = crate::session::test_turn();
         crate::open_room::reset_for_tests();
         crate::session::reset_for_tests();
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));

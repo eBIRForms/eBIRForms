@@ -20,7 +20,12 @@
       "owned_elsewhere": false,
       "access_request": null,
       "shared": null,
-      "test_only": true
+      "test_only": true,
+      "details": {
+        "registered_name": "SYNTHETIC TEST-ROOT APPROVED"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000002",
@@ -44,7 +49,12 @@
       "confirmation_email": "123456789@buwiz.com",
       "copy": {
         "state": "off"
-      }
+      },
+      "details": {
+        "registered_name": "SYNTHETIC NON-TEST COPY OFF"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000003",
@@ -71,7 +81,12 @@
         "hint": "n***@example.com",
         "effective_at": 1767312000,
         "current_hint": "i***@example.com"
-      }
+      },
+      "details": {
+        "registered_name": "SYNTHETIC NON-TEST COPY WAITING"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000004",
@@ -96,7 +111,12 @@
       "copy": {
         "state": "on",
         "hint": "c***@example.com"
-      }
+      },
+      "details": {
+        "registered_name": "SYNTHETIC NON-TEST COPY ON"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000005",
@@ -124,7 +144,12 @@
         "role": "file",
         "since": 1767221000
       },
-      "confirmation_email": "000222001@buwiz.com"
+      "confirmation_email": "000222001@buwiz.com",
+      "details": {
+        "registered_name": "SYNTHETIC NON-TEST SHARED FILE GRANT"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000006",
@@ -144,7 +169,12 @@
       "owned_elsewhere": false,
       "access_request": null,
       "shared": null,
-      "test_only": true
+      "test_only": true,
+      "details": {
+        "registered_name": "SYNTHETIC TEST-ROOT PAUSED"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000007",
@@ -167,7 +197,12 @@
       "owned_elsewhere": false,
       "access_request": null,
       "shared": null,
-      "test_only": true
+      "test_only": true,
+      "details": {
+        "registered_name": "SYNTHETIC TEST-ROOT UNVERIFIED"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000008",
@@ -187,7 +222,12 @@
       "owned_elsewhere": false,
       "access_request": null,
       "shared": null,
-      "test_only": true
+      "test_only": true,
+      "details": {
+        "registered_name": "SYNTHETIC TEST-ROOT PENDING"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000009",
@@ -217,7 +257,12 @@
       "reason_codes": [
         "blurry"
       ],
-      "note": "Retake it in daylight."
+      "note": "Retake it in daylight.",
+      "details": {
+        "registered_name": "SYNTHETIC TEST-ROOT NEEDS FIX"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000010",
@@ -239,7 +284,12 @@
       },
       "owned_elsewhere": true,
       "access_request": null,
-      "shared": null
+      "shared": null,
+      "details": {
+        "registered_name": "SYNTHETIC NON-TEST OWNED ELSEWHERE BEFORE ASK"
+      },
+      "details_version": 0,
+      "details_updated_at": null
     },
     {
       "id": "10101010-0000-4000-8000-000000000011",
@@ -265,7 +315,44 @@
         "asked_at": 1767220000,
         "answered_at": null
       },
-      "shared": null
+      "shared": null,
+      "details": {
+        "registered_name": "SYNTHETIC NON-TEST OPEN ACCESS REQUEST"
+      },
+      "details_version": 0,
+      "details_updated_at": null
+    },
+    {
+      "id": "10101010-0000-4000-8000-000000000012",
+      "tin": "123-456-789-00003",
+      "tin_masked": "***-***-789-00003",
+      "registered_name": "SYNTHETIC NON-TEST BRANCH BLANK DETAILS",
+      "activated_at": 1767225600,
+      "permissions": [
+        "profile.view",
+        "filing.prepare",
+        "filing.submit"
+      ],
+      "status": "approved",
+      "can_send": true,
+      "next": "send",
+      "message": "Active. You can send returns for this TIN.",
+      "action": null,
+      "owned_elsewhere": false,
+      "access_request": null,
+      "shared": null,
+      "confirmation_email": "123456789@buwiz.com",
+      "copy": {
+        "state": "off"
+      },
+      "details": {
+        "registered_name": "SYNTHETIC NON-TEST BRANCH BLANK DETAILS",
+        "registered_address": "Synthetic branch address",
+        "email": "",
+        "phone": ""
+      },
+      "details_version": 1,
+      "details_updated_at": 1767226200
     }
   ]
 }

@@ -588,7 +588,7 @@ mod tests {
             );
             let again = json(verify_with(&mut fake, "246810", 1_011));
             assert_eq!(again["outcome"], "restart");
-            bir_core::account_session::clear_stored();
+            bir_core::account_session::clear_stored().unwrap();
         });
     }
 

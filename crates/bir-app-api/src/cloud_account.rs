@@ -461,6 +461,25 @@ fn close_if_disk_owner_changed(stored: &StoredAccount) -> bool {
     crate::session::close_signed_in_elsewhere(&disk)
 }
 
+/// The refresh verb can arrive after another witness already emptied the account disk. An
+/// open machine for nobody stored is still the signed-in-elsewhere shape; close only a phase
+/// that is already open or blocked for that owner, never a sign-in that is still Opening.
+fn close_an_open_owner_on_an_empty_disk() -> bool {
+    let snapshot = crate::session::snapshot();
+    if !matches!(
+        snapshot.phase_kind,
+        crate::session::PhaseKind::Open
+            | crate::session::PhaseKind::Legacy
+            | crate::session::PhaseKind::Blocked
+    ) {
+        return false;
+    }
+    let Some(owner) = snapshot.owner else {
+        return false;
+    };
+    crate::session::close_if_owner(&owner, crate::session::Reason::SignedInElsewhere)
+}
+
 pub(crate) fn refresh_account(
     _arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
@@ -469,22 +488,46 @@ pub(crate) fn refresh_account(
         // writes only — never across refresh_session's network.
         let epoch = bir_core::session_epoch::current();
         // F1: only DECIDE inside the lock. sign_out's own first step takes the account lock, so
-        // calling it here wedged every token fetch, sign-in and sign-out of the process.
-        let (stored, owner) = {
+        // calling it here wedged every token fetch, sign-in and sign-out of the process. The
+        // machine close itself happens only after the account lock is released.
+        enum Initial {
+            Empty,
+            NotRoomOwner,
+            Stored {
+                stored: StoredAccount,
+                owner: Option<bir_core::account_session::OwnerKey>,
+            },
+        }
+        let initial = {
             let _one = bir_core::account_session::lock();
-            let Some(stored) = load_stored()? else {
-                return status_now();
-            };
-            let resolved = resolve()?;
-            let another_server = stored.server_url != resolved.url;
-            if another_server {
-                (stored, None)
-            } else {
-                let Some(owner) = bir_core::account_session::OwnerKey::of(&stored) else {
-                    return status_now();
-                };
-                (stored, Some(owner))
+            match load_stored()? {
+                None => Initial::Empty,
+                Some(stored) => {
+                    let resolved = resolve()?;
+                    if stored.server_url != resolved.url {
+                        Initial::Stored {
+                            stored,
+                            owner: None,
+                        }
+                    } else {
+                        match bir_core::account_session::OwnerKey::of(&stored) {
+                            Some(owner) => Initial::Stored {
+                                stored,
+                                owner: Some(owner),
+                            },
+                            None => Initial::NotRoomOwner,
+                        }
+                    }
+                }
             }
+        };
+        let (stored, owner) = match initial {
+            Initial::Empty => {
+                close_an_open_owner_on_an_empty_disk();
+                return status_now();
+            }
+            Initial::NotRoomOwner => return status_now(),
+            Initial::Stored { stored, owner } => (stored, owner),
         };
         let Some(owner) = owner else {
             // The stored sign-in belongs to another server deployment: it ends here, through the
@@ -849,7 +892,7 @@ mod tests {
 
     /// Test fixtures write through the door directly; production's clears are the machine's.
     fn clear_stored() {
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
     }
 
     /// Tests seed the stored sign-in through the one path — the guard test allows no raw call
@@ -1401,7 +1444,7 @@ mod tests {
                 // hook leaves it.
                 let outcome = {
                     let answer = verb_refresh(&mut http, &expired, &owner, epoch, now);
-                    bir_core::account_session::clear_stored();
+                    bir_core::account_session::clear_stored().unwrap();
                     answer
                 };
                 // Hmm — the clear above is too late to matter; what matters is the hook's own
@@ -2189,30 +2232,20 @@ mod tests {
                     &expired,
                 ));
                 let owner = crate::session::Owner::of_stored(&expired).expect("a room owner");
-                open_machine_room(&owner);
-                assert_eq!(
-                    crate::session::snapshot().phase_kind,
-                    crate::session::PhaseKind::Open
-                );
-                // The token endpoint parks, then answers invalid_grant: the flight's hook runs
-                // with the disk ALREADY emptied by the other process's sign-out.
-                struct Parked {
-                    parked_tx: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>>,
-                    gate: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
-                }
-                struct ParkedHttp(std::sync::Arc<Parked>);
-                impl cloud_account::Http for ParkedHttp {
+                // The token endpoint itself empties the disk before answering invalid_grant:
+                // the hook runs with the disk already emptied by the other process's sign-out,
+                // without a second test-side handshake whose scheduling time depends on CI load.
+                // The process-wide token source uses the same endpoint: the submission worker
+                // may legitimately win the single token flight before this verb does.
+                struct EmptyingHttp;
+                impl cloud_account::Http for EmptyingHttp {
                     fn exchange(
                         &mut self,
                         request: &HttpRequest,
                     ) -> Result<HttpResponse, CloudError> {
                         if request.url.ends_with("/oauth/token") {
-                            let parked = self.0.parked_tx.lock().unwrap().take();
-                            let gate = self.0.gate.lock().unwrap().take();
-                            if let (Some(parked), Some(gate)) = (parked, gate) {
-                                let _ = parked.send(());
-                                let _ = gate.recv();
-                            }
+                            // bir-mcp's sign-out: the disk empties outside this process's machine.
+                            bir_core::account_session::clear_stored().unwrap();
                             return Ok(HttpResponse {
                                 status: 400,
                                 body: r#"{"error":"invalid_grant"}"#.into(),
@@ -2226,30 +2259,29 @@ mod tests {
                         })
                     }
                 }
-                let (parked_tx, parked_rx) = std::sync::mpsc::channel();
-                let (gate_tx, gate_rx) = std::sync::mpsc::channel();
-                let parked = std::sync::Arc::new(Parked {
-                    parked_tx: std::sync::Mutex::new(Some(parked_tx)),
-                    gate: std::sync::Mutex::new(Some(gate_rx)),
-                });
-                let factory_parked = std::sync::Arc::clone(&parked);
-                set_test_refresh_http(Some(Box::new(move || {
-                    Box::new(ParkedHttp(std::sync::Arc::clone(&factory_parked)))
+                set_test_refresh_http(Some(Box::new(|| Box::new(EmptyingHttp))));
+                bir_core::cloud_account::set_access_token_http_for_test(Some(Box::new(|| {
+                    Box::new(EmptyingHttp)
                 })));
+                open_machine_room(&owner);
+                assert_eq!(
+                    crate::session::snapshot().phase_kind,
+                    crate::session::PhaseKind::Open
+                );
                 let verb =
                     crate::cloud_account::refresh_account(&gpui_shell::HostArguments::default())
                         .expect("the refresh verb spawns");
-                let driver = std::thread::spawn(move || {
-                    let _ = futures::executor::block_on(verb);
+                let (done_tx, done_rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let answer = futures::executor::block_on(verb);
+                    let _ = done_tx.send(answer);
                 });
-                parked_rx
-                    .recv_timeout(std::time::Duration::from_secs(5))
-                    .expect("the token fetch never parked");
-                // bir-mcp's sign-out: the disk empties outside this process's machine.
-                bir_core::account_session::clear_stored();
-                let _ = gate_tx.send(());
-                driver.join().expect("the refresh thread panicked");
+                let answer = done_rx
+                    .recv_timeout(std::time::Duration::from_secs(30))
+                    .expect("the refresh verb never finished");
+                assert!(answer.is_ok(), "the refresh verb itself failed: {answer:?}");
                 set_test_refresh_http(None);
+                bir_core::cloud_account::set_access_token_http_for_test(None);
                 let snapshot = crate::session::snapshot();
                 assert_eq!(
                     snapshot.phase_kind,
