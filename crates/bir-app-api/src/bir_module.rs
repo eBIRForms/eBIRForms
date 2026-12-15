@@ -289,11 +289,16 @@ static LIVE_HANDLES: std::sync::Mutex<Vec<std::sync::Weak<std::sync::Mutex<Datab
     std::sync::Mutex::new(Vec::new());
 static SUBMISSION_WORKER_REFUSED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
-/// Quit is terminal for the process's worker. It is written and read while holding
-/// SUBMISSION_WORKER, so a start either inserts before quit's take (and is taken) or sees the
-/// flag and refuses; there is no replacement-worker gap between the two.
-static SUBMISSION_WORKER_QUITTING: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+/// The boot generation of the process's door engines. `prepare_engine` advances it, so a quit
+/// fence can end with the engine whose quit raised it instead of refusing every later engine.
+static SUBMISSION_WORKER_GENERATION: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(1);
+/// The generation whose quit is terminal for worker starts made in that generation. It is written
+/// and read while holding SUBMISSION_WORKER after the first check, so a start either inserts before
+/// quit's take (and is taken) or sees its own generation fenced and refuses; there is no
+/// replacement-worker gap between the two. Zero means no quit fence.
+static SUBMISSION_WORKER_QUIT_GENERATION: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
 static NEXT_ENGINE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// How long an engine's end waits for its worker to stop before it drops
@@ -538,6 +543,15 @@ fn session_room_source() -> bir_core::background_cron::RoomSource {
     })
 }
 
+fn worker_start_generation() -> u64 {
+    SUBMISSION_WORKER_GENERATION.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+fn worker_start_refused_for_quit(generation: u64) -> bool {
+    let quitting = SUBMISSION_WORKER_QUIT_GENERATION.load(std::sync::atomic::Ordering::SeqCst);
+    quitting != 0 && quitting == generation
+}
+
 /// Start `bir_core::background_cron` — queued submissions, their retries,
 /// confirmation-inbox polls and scheduled jobs — on a Tokio runtime of its
 /// own, owned by this engine. Nothing happens while a worker runs already
@@ -549,12 +563,15 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
         tracing::warn!("submission worker not started: the host refused sending in this process");
         return;
     }
+    // Captured when the start begins: a start that raced one engine's quit stays refused even if a
+    // later engine boots while this one is still building its runtime.
+    let start_generation = worker_start_generation();
     let ended = {
         let mut slot = SUBMISSION_WORKER
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if SUBMISSION_WORKER_QUITTING.load(std::sync::atomic::Ordering::SeqCst) {
-            tracing::info!("submission worker not started: the session is quitting");
+        if worker_start_refused_for_quit(start_generation) {
+            tracing::info!("submission worker not started: its engine is quitting");
             return;
         }
         if let Some(live) = slot.as_ref().filter(|worker| !worker.loop_ended()) {
@@ -586,8 +603,8 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
     let mut slot = SUBMISSION_WORKER
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if SUBMISSION_WORKER_QUITTING.load(std::sync::atomic::Ordering::SeqCst) {
-        tracing::info!("submission worker not started: the session is quitting");
+    if worker_start_refused_for_quit(start_generation) {
+        tracing::info!("submission worker not started: its engine is quitting");
         runtime.shutdown_background();
         return;
     }
@@ -786,6 +803,10 @@ pub fn shutdown_at_engine_end() {
 /// first used after it (a launch that found the database held, opened by Try
 /// again) would be gone already, and the guard could not close it.
 pub fn prepare_engine() {
+    // The door calls this once as each engine boots. The generation is what lets a new engine start
+    // a worker after an earlier engine's quit while starts that already belonged to the quitting
+    // generation remain refused.
+    SUBMISSION_WORKER_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     DATABASE.with(|_| ());
     READER.with(|_| ());
 }
@@ -979,20 +1000,22 @@ pub(crate) fn take_submission_worker_for_close() -> TakenWorker {
     take_worker(None)
 }
 
-/// Take the worker for quit and refuse every later start. The flag and the take are one
-/// SUBMISSION_WORKER section: a concurrent start either inserts first and is the worker taken
-/// here, or reaches its insertion check after this section and refuses.
+/// Take the worker for quit and refuse starts made in the current engine generation. The fence and
+/// the take are one SUBMISSION_WORKER section: a concurrent start either inserts first and is the
+/// worker taken here, or reaches its insertion check after this section and refuses. A later engine
+/// boot advances the generation, so its own starts are not refused.
 pub(crate) fn take_submission_worker_for_quit() -> TakenWorker {
+    let generation = worker_start_generation();
     let mut slot = SUBMISSION_WORKER
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    SUBMISSION_WORKER_QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
+    SUBMISSION_WORKER_QUIT_GENERATION.store(generation, std::sync::atomic::Ordering::SeqCst);
     take_worker_locked(&mut slot, None)
 }
 
 #[cfg(test)]
 pub(crate) fn reset_submission_worker_quitting_for_test() {
-    SUBMISSION_WORKER_QUITTING.store(false, std::sync::atomic::Ordering::SeqCst);
+    SUBMISSION_WORKER_QUIT_GENERATION.store(0, std::sync::atomic::Ordering::SeqCst);
 }
 
 #[cfg(test)]
@@ -13014,7 +13037,8 @@ mod tests {
         fn drop(&mut self) {
             shutdown_for_quit();
             // A test engine's end stands for the process end; the next test engine is a new
-            // process, so the terminal quit fence lifts there. Production never resets it.
+            // process. Production lifts the fence by booting another door engine, which these
+            // direct engine launches do not model.
             reset_submission_worker_quitting_for_test();
         }
     }
@@ -13496,7 +13520,7 @@ mod tests {
                 );
                 assert!(owner_lock_released(), "month {month}: closed");
                 assert!(owner_lock_is_free(), "month {month}: the lock is free");
-                // The next launch on this reused thread stands for a fresh process.
+                // This direct launch stands for a fresh process rather than a door engine boot.
                 reset_submission_worker_quitting_for_test();
             }
         });
