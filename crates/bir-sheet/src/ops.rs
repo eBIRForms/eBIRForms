@@ -141,9 +141,20 @@ pub fn page_fit_transform(
     native_width: f64,
     native_height: f64,
 ) -> Result<[f64; 6], SheetDataError> {
-    let scale = fit_scale_for_paper(paper_width, paper_height, native_width, native_height)?;
-    let left = snap_css_px(((paper_width - native_width * scale) / 2.0).max(0.0));
+    let raw_scale = fit_scale_for_paper(paper_width, paper_height, native_width, native_height)?;
+    let scale = round_css_rule4(raw_scale);
+    // print_html.rs centres with the unrounded scale, then serialises the
+    // margin itself to the same four CSS decimals as the scale.
+    let left = snap_css_px(round_css_rule4(
+        ((paper_width - native_width * raw_scale) / 2.0).max(0.0),
+    ));
     Ok([scale, 0.0, 0.0, scale, left, snap_css_px(SAFETY_PT)])
+}
+
+fn round_css_rule4(value: f64) -> f64 {
+    format!("{value:.4}")
+        .parse()
+        .expect("finite CSS rule number")
 }
 
 /// Matrix multiplication for `[a,b,c,d,e,f]` affine matrices: `outer * inner`.

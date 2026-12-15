@@ -406,18 +406,24 @@ fn paper_size_is_honoured_by_layout() {
 }
 
 #[test]
-fn page_rule_scale_and_placement_match_the_webkit_css_pixel_grid() {
+fn page_rule_scale_and_placement_match_the_writer_css() {
     let folio = fit_scale(612.0, 936.0).expect("folio scale");
     assert!((folio - 0.8780876068376068).abs() < 1e-12);
     assert_eq!(fit_scale(400.0, 500.0).expect("small scale"), 1.0);
 
-    let transform = page_fit_transform(595.28, 841.89, 612.0, 936.0).expect("page transform");
-    assert!((transform[0] - 0.8780876068376068).abs() < 1e-12);
-    assert_eq!(transform[1], 0.0);
-    assert_eq!(transform[2], 0.0);
-    assert!((transform[3] - 0.8780876068376068).abs() < 1e-12);
-    assert!((transform[4] - 29.25).abs() < 1e-12);
-    assert_eq!(transform[5], 9.75);
+    for (height, scale, left) in [
+        (792.0, 0.94, 9.75),
+        (936.0, 0.8781, 29.25),
+        (1008.0, 0.8154, 48.0),
+    ] {
+        let transform = page_fit_transform(595.28, 841.89, 612.0, height).expect("page transform");
+        assert_eq!(transform[0], scale, "{height} scale");
+        assert_eq!(transform[1], 0.0);
+        assert_eq!(transform[2], 0.0);
+        assert_eq!(transform[3], scale, "{height} scale");
+        assert_eq!(transform[4], left, "{height} left");
+        assert_eq!(transform[5], 9.75);
+    }
 }
 
 #[test]

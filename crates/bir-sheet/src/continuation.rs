@@ -3887,8 +3887,12 @@ mod tests {
             strip.width,
             strip.height
         );
-        assert!((clip.x + clip.w - 644.62).abs() < 0.1);
-        assert!((clip.y + clip.h - 946.53).abs() < 0.1);
+        let expected_transform =
+            page_fit_transform(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, strip.width, strip.height)
+                .expect("continuation page transform");
+        let expected = writer_visible_clip_rect(expected_transform).expect("continuation clip");
+        assert!((clip.x + clip.w - (expected.x + expected.w)).abs() < 0.1);
+        assert!((clip.y + clip.h - (expected.y + expected.h)).abs() < 0.1);
     }
 
     fn assert_strips_layout(data: &SheetData, strips: Vec<FlowStrip>) -> Vec<crate::ops::PageOps> {
