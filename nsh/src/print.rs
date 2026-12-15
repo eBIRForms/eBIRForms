@@ -599,6 +599,14 @@ impl State {
                 open.request.revoke();
                 open.request = request.clone();
                 events.push(event(
+                    PrintEventKind::Open,
+                    key,
+                    &title,
+                    render_key.clone(),
+                    input.revision(),
+                    Some(&info),
+                ));
+                events.push(event(
                     PrintEventKind::Update,
                     key,
                     &title,
@@ -4580,7 +4588,15 @@ mod tests {
             key.clone(),
             "2551Q",
         );
-        assert_eq!(recorder.events.borrow().len(), 3);
+        assert_eq!(
+            kinds(&recorder),
+            vec![
+                PrintEventKind::Open,
+                PrintEventKind::Update,
+                PrintEventKind::Open,
+                PrintEventKind::Update,
+            ]
+        );
 
         forget(&key);
         assert!(!has_live(&key));
@@ -5017,9 +5033,12 @@ mod tests {
         let events = state
             .request("draft-1", "BIR Form 1601C".to_owned(), second, "1601C")
             .expect("second request");
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].kind, PrintEventKind::Update);
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].kind, PrintEventKind::Open);
+        assert_eq!(events[1].kind, PrintEventKind::Update);
         assert_eq!(events[0].revision, 2);
+        assert_eq!(events[1].revision, 2);
+        assert_eq!(events[0].request_id, events[1].request_id);
 
         let input = state.previews["draft-1"].state.clone();
         let document = sheet_ops_document_for(&input, "1601C").expect("canvas operations");
