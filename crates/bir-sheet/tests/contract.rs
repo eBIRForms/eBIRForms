@@ -329,10 +329,11 @@ fn joined_values_that_reach_nowhere_are_errors_but_control_keys_are_not() {
     ]);
     let error = bir_sheet::fill::fill(&sheet, &fields)
         .expect_err("a joined value that reaches nowhere is rejected");
-    assert!(error.to_string().contains("tiny:name"), "{error}");
+    let detail = validation_detail(error);
+    assert!(detail.contains("tiny:name"), "{detail}");
     assert!(
-        !error.to_string().contains("ui:modal-counter"),
-        "unjoined control keys are report-only: {error}"
+        !detail.contains("ui:modal-counter"),
+        "unjoined control keys are report-only: {detail}"
     );
 }
 
@@ -1149,7 +1150,11 @@ fn unclipped_centred_text_uses_its_layout_box_and_justify_stays_left() {
 
 fn expect_sheet_validation_error(sheet: &SheetData) -> String {
     let json = sheet.to_json().expect("serialize invalid sheet");
-    match SheetData::from_json(&json).expect_err("sheet must be invalid") {
+    validation_detail(SheetData::from_json(&json).expect_err("sheet must be invalid"))
+}
+
+fn validation_detail(error: SheetDataError) -> String {
+    match error {
         SheetDataError::Validation(error) => error,
         other => panic!("expected validation error, got {other:?}"),
     }
@@ -1522,7 +1527,8 @@ fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
         runs: Vec::new(),
     });
     let error = page_bad.validate().expect_err("page comb direct input");
-    assert!(error.to_string().contains("not direct inputs"), "{error}");
+    let detail = validation_detail(error);
+    assert!(detail.contains("not direct inputs"), "{detail}");
     let page_value = serde_json::to_value(&page_bad).expect("page filled value");
     assert!(
         !filled_validator.is_valid(&page_value),
@@ -1535,7 +1541,8 @@ fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
         runs: Vec::new(),
     });
     let error = strip_bad.validate().expect_err("strip comb direct input");
-    assert!(error.to_string().contains("not direct inputs"), "{error}");
+    let detail = validation_detail(error);
+    assert!(detail.contains("not direct inputs"), "{detail}");
     let strip_value = serde_json::to_value(&strip_bad.papers[0].strips[1]).expect("strip value");
     assert!(
         !strip_validator.is_valid(&strip_value),
@@ -1663,13 +1670,13 @@ fn validation_rejects_tinos_italic_because_no_italic_face_is_vendored() {
     let mut sheet = tiny_sheet();
     sheet.papers[0].pages[0].captions[0].face = "Tinos".to_owned();
     sheet.papers[0].pages[0].captions[0].italic = true;
-    let error = match sheet.validate() {
-        Err(error) => error.to_string(),
+    let detail = match sheet.validate() {
+        Err(error) => validation_detail(error),
         Ok(()) => panic!("Tinos italic must be rejected"),
     };
     assert!(
-        error.contains("Tinos has no vendored italic face"),
-        "{error}"
+        detail.contains("Tinos has no vendored italic face"),
+        "{detail}"
     );
 }
 
@@ -1686,13 +1693,13 @@ fn validation_accepts_only_the_painter_image_types() {
                 image.href = href.to_owned();
             }
         }
-        let error = match sheet.validate() {
-            Err(error) => error.to_string(),
+        let detail = match sheet.validate() {
+            Err(error) => validation_detail(error),
             Ok(()) => panic!("{href} must be rejected"),
         };
         assert!(
-            error.contains("base64 PNG or JPEG data:image URL"),
-            "{href}: {error}"
+            detail.contains("base64 PNG or JPEG data:image URL"),
+            "{href}: {detail}"
         );
     }
 }
@@ -1775,10 +1782,8 @@ fn sheet_load_rejects_a_band_row_cell_without_static_cell_data() {
     *cell = Value::String("missing-static-cell".to_owned());
     let error = SheetData::from_json(&value.to_string())
         .expect_err("missing static row cell data must reject the sheet");
-    assert!(
-        error.to_string().contains("has no static cell data"),
-        "{error}"
-    );
+    let detail = validation_detail(error);
+    assert!(detail.contains("has no static cell data"), "{detail}");
 }
 
 #[test]
@@ -1789,11 +1794,10 @@ fn sheet_load_rejects_a_rule6_field_outside_its_page_layout() {
     field["band_id"] = Value::String("missing-band".to_owned());
     let error = SheetData::from_json(&value.to_string())
         .expect_err("a missing Rule 6 layout band must reject the sheet");
+    let detail = validation_detail(error);
     assert!(
-        error
-            .to_string()
-            .contains("not one of the page-layout bands"),
-        "{error}"
+        detail.contains("not one of the page-layout bands"),
+        "{detail}"
     );
 
     let mut value: Value = serde_json::from_str(json).expect("sheet json");
@@ -1801,5 +1805,6 @@ fn sheet_load_rejects_a_rule6_field_outside_its_page_layout() {
     field["cell_id"] = Value::String("p2c1".to_owned());
     let error = SheetData::from_json(&value.to_string())
         .expect_err("a cell on another page must reject the sheet");
-    assert!(error.to_string().contains("missing page cell"), "{error}");
+    let detail = validation_detail(error);
+    assert!(detail.contains("missing page cell"), "{detail}");
 }

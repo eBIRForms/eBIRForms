@@ -11,6 +11,7 @@ build = "build.rs"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+sha2.workspace = true
 krilla = "0.8.2"
 skrifa = "0.42"
 base64 = "0.22"
@@ -31,9 +32,9 @@ bir-core = { path = "../bir-core", default-features = false, features = ["test-s
 bir-print = { path = "../bir-print", default-features = false }
 jsonschema = { version = "=0.26.1", default-features = false }
 bir-sheet-test-fixtures = { path = "../bir-sheet-test-fixtures" }
-sha2.workspace = true
 lopdf = "0.34"
 pdf-extract = "=0.12.1"
+sha2.workspace = true
 
 [features]
 default = []

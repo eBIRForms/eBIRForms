@@ -631,8 +631,15 @@ fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
     assert_eq!(amount_entries.len(), 1, "{:?}", output.truncated_entries);
     let amount_entry = amount_entries[0];
     assert_eq!(amount_entry.kind, TruncationKind::Shrunk);
-    assert_eq!(amount_entry.original_text, long_amount);
-    assert_eq!(amount_entry.rendered_text, long_amount);
+    assert_eq!(
+        amount_entry.original_text,
+        "999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999.99"
+    );
+    assert_eq!(
+        amount_entry.rendered_text,
+        "999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999,999.99",
+        "the oracle formats amount overflow with thousands separators"
+    );
     assert!(
         amount_entry.prints_on_additional_sheet(),
         "whole shrunk amount must be listed: {:?}",
@@ -710,9 +717,11 @@ fn malformed_band_row_positions_are_rejected_on_load() {
         .expect("2000-OT band");
     band["row_y"] = serde_json::json!([]);
     let error = SheetData::from_json(&serde_json::to_string(&value).unwrap())
-        .expect_err("short row_y must be rejected while loading")
-        .to_string();
-    assert!(error.contains("row_y"), "{error}");
+        .expect_err("short row_y must be rejected while loading");
+    let bir_sheet::SheetDataError::Validation(detail) = error else {
+        panic!("expected a structural validation error: {error}");
+    };
+    assert!(detail.contains("row_y"), "{detail}");
 }
 
 #[test]
