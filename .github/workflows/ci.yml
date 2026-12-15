@@ -103,6 +103,14 @@ jobs:
         if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
           if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
             git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            test_ref="refs/heads/${GITHUB_REF_NAME}"
+            test_remote_ref="refs/remotes/origin/${GITHUB_REF_NAME}"
+            for deepen in 64 256 1024; do
+              if git merge-base origin/main HEAD >/dev/null 2>&1; then
+                break
+              fi
+              git fetch --deepen="$deepen" origin "+${test_ref}:${test_remote_ref}" "+refs/heads/main:refs/remotes/origin/main"
+            done
           elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
             git fetch --depth=1 origin "$push_before"
           else
@@ -783,6 +791,14 @@ jobs:
         if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
           if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
             git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            test_ref="refs/heads/${GITHUB_REF_NAME}"
+            test_remote_ref="refs/remotes/origin/${GITHUB_REF_NAME}"
+            for deepen in 64 256 1024; do
+              if git merge-base origin/main HEAD >/dev/null 2>&1; then
+                break
+              fi
+              git fetch --deepen="$deepen" origin "+${test_ref}:${test_remote_ref}" "+refs/heads/main:refs/remotes/origin/main"
+            done
           elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
             git fetch --depth=1 origin "$push_before"
           else
@@ -828,6 +844,14 @@ jobs:
         if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
           if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
             git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            test_ref="refs/heads/${GITHUB_REF_NAME}"
+            test_remote_ref="refs/remotes/origin/${GITHUB_REF_NAME}"
+            for deepen in 64 256 1024; do
+              if git merge-base origin/main HEAD >/dev/null 2>&1; then
+                break
+              fi
+              git fetch --deepen="$deepen" origin "+${test_ref}:${test_remote_ref}" "+refs/heads/main:refs/remotes/origin/main"
+            done
           elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
             git fetch --depth=1 origin "$push_before"
           else
