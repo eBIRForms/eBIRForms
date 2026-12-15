@@ -15,7 +15,7 @@ use crate::model::{
     CellData, FilledCell, FilledTextRun, FlowPlacement, FlowStrip, FlowStripKind, IDENTITY_MATRIX,
     RectRule, RuleData, SheetData, TextAlign, TextAnchor, TextData,
 };
-use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform, writer_visible_clip_rect};
+use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, page_fit_transform, writer_visible_clip_rect};
 
 const MAX_ROWS_PER_PAGE: usize = 20;
 
@@ -2435,9 +2435,8 @@ fn match_template_index(key: &str, template: &str) -> Option<usize> {
 }
 
 fn strip_transform(width: f64, height: f64) -> [f64; 6] {
-    let scale = fit_scale(width, height).expect("positive continuation strip geometry");
-    let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
-    fit_transform(width, height, left, 10.0).expect("positive continuation strip geometry")
+    page_fit_transform(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, width, height)
+        .expect("positive continuation strip geometry")
 }
 
 /// WebKit snaps the continuation table's CSS-pixel line boxes to whole
@@ -3888,8 +3887,8 @@ mod tests {
             strip.width,
             strip.height
         );
-        assert!((clip.x + clip.w - 644.95).abs() < 0.1);
-        assert!((clip.y + clip.h - 946.24).abs() < 0.1);
+        assert!((clip.x + clip.w - 644.62).abs() < 0.1);
+        assert!((clip.y + clip.h - 946.53).abs() < 0.1);
     }
 
     fn assert_strips_layout(data: &SheetData, strips: Vec<FlowStrip>) -> Vec<crate::ops::PageOps> {

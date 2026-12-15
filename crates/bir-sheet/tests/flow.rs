@@ -19,6 +19,13 @@ fn receipt_strip_is_a_page_and_carries_the_receipt_text() {
         .expect("one receipt page");
     assert_eq!(strip.kind, FlowStripKind::Receipt);
     assert_eq!(strip.placement, FlowPlacement::Page);
+    let expected_transform = page_fit_transform(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, 612.0, 936.0)
+        .expect("receipt folio transform");
+    assert_eq!(strip.transform, expected_transform);
+    assert_eq!(
+        [expected_transform[4], expected_transform[5]],
+        [29.25, 9.75]
+    );
     let text = strip
         .captions
         .iter()
