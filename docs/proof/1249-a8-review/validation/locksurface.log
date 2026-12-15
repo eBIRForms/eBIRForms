@@ -1,6 +1,0 @@
-$ nsh test shell/lockSurface.test.ts   (CARGO_TARGET_DIR target-nsh, worktree at d59731f13)
-✓ built 3 Rust crates (10m 18s)
-✓ built the headless runner of 3 crates (12m 19s, 2 warnings: -v shows them)
-✓ shell\lockSurface.test.ts › every exported room verb refuses while the room is locked (365ms)
-✓ 1 test: 1 passed, 0 failed (12m 27s)
-locksurface rc=0

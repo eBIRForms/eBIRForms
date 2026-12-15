@@ -8,18 +8,18 @@
     {
       "id": "saved",
       "ok": true,
-      "elapsed_ms": 112
+      "elapsed_ms": 91
     },
     {
       "id": "never-waiting",
       "ok": true,
-      "elapsed_ms": 78
+      "elapsed_ms": 79
     },
     {
       "id": "to-address",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 1034,
+      "elapsed_ms": 1014,
       "result": {
         "found": true,
         "node": "tp-read-registered_address",
@@ -35,23 +35,23 @@
     {
       "id": "zip",
       "ok": true,
-      "elapsed_ms": 131
+      "elapsed_ms": 100
     },
     {
       "id": "phone",
       "ok": true,
-      "elapsed_ms": 91
+      "elapsed_ms": 110
     },
     {
       "id": "email",
       "ok": true,
-      "elapsed_ms": 90
+      "elapsed_ms": 99
     },
     {
       "id": "narrow",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 417,
+      "elapsed_ms": 404,
       "result": {
         "height": 700.0,
         "width": 420.0
@@ -61,7 +61,7 @@
       "id": "to-address-narrow",
       "ok": true,
       "delivery_status": "delivered_verified",
-      "elapsed_ms": 1049,
+      "elapsed_ms": 984,
       "result": {
         "found": true,
         "node": "tp-read-registered_address",
@@ -72,9 +72,9 @@
     {
       "id": "values-shot",
       "ok": true,
-      "elapsed_ms": 551,
+      "elapsed_ms": 146,
       "screenshot": {
-        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round5-job\\e2e\\a8-change-propagates\\10-values-arrived\\010-values-shot.png",
+        "path": "%USERPROFILE%\\targetdirs\\a8-1249-round6-job\\e2e\\a8-change-propagates\\10-values-arrived\\010-values-shot.png",
         "ok": true
       }
     },
@@ -82,7 +82,7 @@
       "id": "wide-again",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 224,
+      "elapsed_ms": 210,
       "result": {
         "height": 750.0,
         "width": 1150.0
@@ -91,9 +91,9 @@
   ],
   "screenshots": [
     {
-      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round5-job\\e2e\\a8-change-propagates\\10-values-arrived\\010-values-shot.png",
+      "path": "%USERPROFILE%\\targetdirs\\a8-1249-round6-job\\e2e\\a8-change-propagates\\10-values-arrived\\010-values-shot.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 3883
+  "elapsed_ms": 3342
 }
