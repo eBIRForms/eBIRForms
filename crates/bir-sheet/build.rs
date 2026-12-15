@@ -1,4 +1,5 @@
 use skrifa::MetadataProvider;
+use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::path::Path;
@@ -71,6 +72,71 @@ fn validate_embedded_font_coverage(required: &std::collections::BTreeSet<char>) 
     );
 }
 
+struct ScreenCellMetadataData {
+    writer_key: String,
+    slots: Option<u32>,
+    printed: String,
+    date: bool,
+}
+
+/// The screen schema's comb/date facts, extracted while the committed sheet
+/// is already parsed and validated. Keeping this registry small means the
+/// screen never parses or caches full sheet geometry only to learn field
+/// capacities.
+fn screen_cell_metadata(data: &model::SheetData) -> Vec<ScreenCellMetadataData> {
+    let mut comb_slots = HashMap::new();
+    for cell in data
+        .papers
+        .iter()
+        .flat_map(|paper| paper.pages.iter())
+        .flat_map(|page| page.cells.iter())
+    {
+        if cell.field_kind == Some(model::FieldKind::Comb)
+            && let Some(comb) = &cell.comb
+        {
+            comb_slots.insert(cell.id.as_str(), comb.capacity);
+        }
+    }
+
+    let mut entries: Vec<ScreenCellMetadataData> = Vec::new();
+    for join in &data.writer_cells.joins {
+        if entries
+            .iter()
+            .any(|entry| entry.writer_key == join.writer_key)
+        {
+            continue;
+        }
+        let Some(id) = join.html_ids.first() else {
+            continue;
+        };
+        let Some(slots) = comb_slots.get(id.as_str()).copied() else {
+            continue;
+        };
+        entries.push(ScreenCellMetadataData {
+            writer_key: join.writer_key.clone(),
+            slots: Some(slots),
+            printed: join.printed.clone().unwrap_or_default(),
+            date: false,
+        });
+    }
+    for join in &data.writer_cells.date_joins {
+        if let Some(entry) = entries
+            .iter_mut()
+            .find(|entry| entry.writer_key == join.writer_key)
+        {
+            entry.date = true;
+        } else {
+            entries.push(ScreenCellMetadataData {
+                writer_key: join.writer_key.clone(),
+                slots: None,
+                printed: join.printed.clone().unwrap_or_default(),
+                date: true,
+            });
+        }
+    }
+    entries
+}
+
 fn main() {
     let manifest = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
     let sheets = Path::new(&manifest).join("../../sheets");
@@ -98,6 +164,9 @@ fn main() {
 
     let mut required_text = text_coverage::print_value_alphabet();
     let mut generated = String::from("pub(crate) static EMBEDDED_SHEETS: &[(&str, &str)] = &[\n");
+    let mut metadata_generated = String::from(
+        "pub(crate) static SCREEN_CELL_METADATA: &[(&str, &[crate::ScreenCellMetadata])] = &[\n",
+    );
     for (slug, path) in entries {
         println!("cargo:rerun-if-changed={}", path.display());
         let text = fs::read_to_string(&path)
@@ -121,8 +190,25 @@ fn main() {
             .replace('\\', "\\\\")
             .replace('"', "\\\"");
         generated.push_str(&format!("    ({slug:?}, include_str!(\"{path}\")),\n"));
+
+        metadata_generated.push_str(&format!("    ({slug:?}, &[\n"));
+        for cell in screen_cell_metadata(&data) {
+            let key = format!("{:?}", cell.writer_key);
+            let printed = format!("{:?}", cell.printed);
+            let slots = cell
+                .slots
+                .map(|slots| format!("Some({slots})"))
+                .unwrap_or_else(|| "None".to_owned());
+            metadata_generated.push_str(&format!(
+                "        crate::ScreenCellMetadata {{ writer_key: {key}, slots: {slots}, printed: {printed}, date: {} }},\n",
+                cell.date
+            ));
+        }
+        metadata_generated.push_str("    ]),\n");
     }
     generated.push_str("];\n");
+    metadata_generated.push_str("];\n");
+    generated.push_str(&metadata_generated);
     validate_embedded_font_coverage(&required_text);
 
     let out = Path::new(&env::var("OUT_DIR").expect("OUT_DIR")).join("embedded_sheets.rs");

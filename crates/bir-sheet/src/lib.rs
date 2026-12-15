@@ -67,6 +67,29 @@ pub fn embedded_sheet_json(slug: &str) -> Option<&'static str> {
         .find_map(|(name, json)| (*name == slug).then_some(*json))
 }
 
+/// Comb/date facts the on-screen form schema needs from one committed sheet,
+/// in writer-cells order. `slots` is the comb capacity for a text join;
+/// `date` marks a key printed through MM/DD/YYYY combs. This compact build-time
+/// registry is derived from the same validated committed sheet data but avoids
+/// parsing full sheet geometry in the screen-schema path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ScreenCellMetadata {
+    pub writer_key: &'static str,
+    pub slots: Option<u32>,
+    pub printed: &'static str,
+    pub date: bool,
+}
+
+/// The compact screen-schema metadata for `slug`, or an empty slice for a
+/// sheet the build did not embed.
+pub fn screen_cell_metadata(slug: &str) -> &'static [ScreenCellMetadata] {
+    embedded::SCREEN_CELL_METADATA
+        .iter()
+        .find_map(|(name, cells)| (*name == slug).then_some(*cells))
+        .unwrap_or(&[])
+}
+
 fn embedded_cache() -> &'static Mutex<HashMap<String, SheetData>> {
     static CACHE: OnceLock<Mutex<HashMap<String, SheetData>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
