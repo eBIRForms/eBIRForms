@@ -2253,6 +2253,7 @@ pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Datab
             // first commit into Open or Legacy, only woken at every later one — and the menu
             // refreshes. F13: the zip rule's room-opened count runs here on a LATER open of the
             // room (never the claim's own Done); a failed count is logged, never fatal.
+            hooks::at("commit.before_worker");
             crate::bir_module::ensure_worker(handle);
             bir_core::background_cron::wake();
             post_menu_notice();
@@ -2420,7 +2421,7 @@ pub fn open_room_in_place_for_test_with_practice(
 /// holds the room Arc; without that ordering the Arc's release depended on the worker's timing.
 /// The registry, checkpoint and OS guard release belongs to the host shutdown that follows.
 pub fn quit() {
-    let worker = crate::bir_module::take_submission_worker_for_close();
+    let worker = crate::bir_module::take_submission_worker_for_quit();
     let dropped = {
         let mut session = locked();
         session.epoch += 1;
@@ -3055,6 +3056,7 @@ pub(crate) fn reset_for_tests() {
         end_closing_worker();
     }
     drop(dropped);
+    crate::bir_module::reset_submission_worker_quitting_for_test();
 }
 
 #[cfg(test)]
@@ -3101,7 +3103,7 @@ mod tests {
         reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -6302,7 +6304,7 @@ mod tests {
         assert!(!closed, "the stale close of A ran");
         // The harder shape: the disk emptied after B opened (bir-mcp's sign-out outside). The
         // disk check passes now — only the owner check keeps B's session alive.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         let closed = close_if_owner(&owner_a, Reason::SignedInElsewhere);
         assert!(
             !closed,
@@ -6373,7 +6375,7 @@ mod tests {
         open_hand(&scratch, &owner_a, epoch, "a-room.db");
         assert_eq!(snapshot().phase_kind, PhaseKind::Open);
         // The cache and the disk both empty — bir-mcp's sign-out cleared everything outside.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::cache_owner(None);
         assert!(bir_core::account_session::stored_owner().is_none());
         let closed = close_if_owner(&owner_a, Reason::SignedInElsewhere);
@@ -6441,7 +6443,7 @@ mod tests {
         claim_gate.reached();
         // B's sign-in replaces A while A's claim is paused: the close of A runs, B's open starts,
         // and B's own real claim thread parks behind the same pause.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         let owner_b = seed_stored("user-b", false);
         begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
         assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
@@ -8108,7 +8110,7 @@ mod tests {
         // filled fresh, from the disk.
         {
             let _account = bir_core::account_session::lock();
-            bir_core::account_session::clear_stored();
+            bir_core::account_session::clear_stored().unwrap();
         }
         bir_core::account_session::reset_owner_cache_for_tests();
         assert_eq!(
@@ -8249,7 +8251,7 @@ mod tests {
         assert_eq!(snapshot().phase_kind, PhaseKind::Opening);
         // The disk and the cache change hands mid-Opening — nobody closed the machine, so the
         // epoch is still the opening's own.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         let _owner_b = seed_stored("user-b", false);
         commit(epoch, room_target(&owner_a), None);
         assert_eq!(
@@ -8281,7 +8283,7 @@ mod tests {
         begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
         gate.reached();
         // The disk changes hands while the claim is parked before its decision.
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         let owner_b = seed_stored("user-b", false);
         gate.release();
         join_claim_threads();
@@ -9463,6 +9465,36 @@ mod tests {
             "quit dropped the room: the Weak is dead"
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::Quitting);
+    }
+
+    /// A commit may have installed Open just before quit while still waiting to start the
+    /// worker. Once quit has begun, that late start is refused; otherwise the replacement
+    /// worker is never in the worker slot quit already took.
+    #[test]
+    fn a_worker_start_racing_quit_is_refused() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        let gate = hooks::pause("commit.before_worker");
+        let commit_owner = owner_a.clone();
+        let committer = std::thread::spawn(move || {
+            commit(epoch, room_target(&commit_owner), Some((handle, path)));
+        });
+        gate.reached();
+        quit();
+        gate.release();
+        committer.join().expect("the racing commit panicked");
+        assert_eq!(snapshot().phase_kind, PhaseKind::Quitting);
+        assert!(
+            !crate::bir_module::submission_worker_installed_for_test(),
+            "a replacement worker started after quit began"
+        );
     }
 
     /// F5: an arrival BEFORE the pause was set never satisfies reached() — only one past it,

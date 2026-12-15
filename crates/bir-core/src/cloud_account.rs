@@ -261,6 +261,37 @@ pub trait Http {
     fn exchange(&mut self, request: &HttpRequest) -> Result<HttpResponse, CloudError>;
 }
 
+/// Test seam for the process-wide token source: a host test that pins the account server for
+/// the refresh verb must pin the submission worker's token flight too, or the worker can win
+/// the single flight against the real network and answer Offline for a server the test rejected.
+#[cfg(any(test, feature = "test-support"))]
+type TestAccessTokenHttpFactory = Box<dyn Fn() -> Box<dyn Http + Send> + Send>;
+
+#[cfg(any(test, feature = "test-support"))]
+static TEST_ACCESS_TOKEN_HTTP: std::sync::Mutex<Option<TestAccessTokenHttpFactory>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_access_token_http_for_test(
+    factory: Option<Box<dyn Fn() -> Box<dyn Http + Send> + Send>>,
+) {
+    *TEST_ACCESS_TOKEN_HTTP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = factory;
+}
+
+pub(crate) fn access_token_http() -> Box<dyn Http + Send> {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(factory) = TEST_ACCESS_TOKEN_HTTP
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+    {
+        return factory();
+    }
+    Box::new(BlockingHttp::new())
+}
+
 pub enum SessionUpdate {
     Online(AccountSecrets),
     Offline(AccountSecrets),
@@ -1198,19 +1229,55 @@ pub fn save_stored_account_for_test(stored: &StoredAccount) -> Result<(), CloudE
     save_stored_account(stored)
 }
 
-/// Remove the keychain entry and the private file.
-pub(crate) fn clear_stored_account() {
+/// How long sign-out retries a private-file removal that the OS refuses. Windows may hold a
+/// file open briefly in a scanner or indexer; a refusal that disappears inside this bound is
+/// not a sign-out failure. Past it the caller is told clearly.
+const ACCOUNT_REMOVE_RETRY_BOUND: std::time::Duration = std::time::Duration::from_millis(250);
+const ACCOUNT_REMOVE_RETRY_STEP: std::time::Duration = std::time::Duration::from_millis(10);
+
+fn remove_account_file() -> Result<(), CloudError> {
+    #[cfg(any(test, feature = "test-support"))]
+    if FAIL_ACCOUNT_REMOVE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(CloudError::Unexpected(
+            "the test's injected account removal failure".into(),
+        ));
+    }
+    remove_account_file_with_retries(&account_file_path(), |path| std::fs::remove_file(path))
+}
+
+fn remove_account_file_with_retries(
+    path: &std::path::Path,
+    mut remove: impl FnMut(&std::path::Path) -> std::io::Result<()>,
+) -> Result<(), CloudError> {
+    let started = std::time::Instant::now();
+    loop {
+        match remove(path) {
+            Ok(()) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => {
+                let elapsed = started.elapsed();
+                if elapsed >= ACCOUNT_REMOVE_RETRY_BOUND {
+                    return Err(CloudError::Unexpected(format!(
+                        "the saved Buwiz sign-in file could not be removed: {error}"
+                    )));
+                }
+                std::thread::sleep(
+                    ACCOUNT_REMOVE_RETRY_STEP.min(ACCOUNT_REMOVE_RETRY_BOUND - elapsed),
+                );
+            }
+        }
+    }
+}
+
+/// Remove the keychain entry and the private file, retrying a briefly held file and reporting
+/// a removal that still fails instead of silently leaving the sign-in in place.
+pub(crate) fn clear_stored_account() -> Result<(), CloudError> {
     invalidate_shared_cache();
     keyring_delete();
     // N10: the atomic save's own temporary files hold the same refresh token while they
     // lie around — a write cut off mid-save leaves one — so sign-out removes them too.
     sweep_write_temps_scoped(&account_file_path(), true);
-    #[cfg(any(test, feature = "test-support"))]
-    if FAIL_ACCOUNT_REMOVE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst) {
-        // the simulated failure: the remove does not happen, as the OS's would not
-        return;
-    }
-    let _ = std::fs::remove_file(account_file_path());
+    remove_account_file()
 }
 
 /// The save's sibling temporary files (`<file>.write-*`), swept at the start of every save
@@ -1304,14 +1371,15 @@ pub(crate) fn forget_stored_account() -> Result<(), CloudError> {
     #[cfg(not(any(test, feature = "test-support")))]
     let remove_fails = false;
     let _ = remove_fails;
-    clear_stored_account();
+    let first_clear = clear_stored_account();
     if !sign_in_reads_back() {
         return Ok(());
     }
-    clear_stored_account();
+    let second_clear = clear_stored_account();
     if !sign_in_reads_back() {
         return Ok(());
     }
+    let clear_error = first_clear.err().or(second_clear.err());
     if keyring_load().is_some() {
         let _ = keyring_save(SIGNED_OUT_SENTINEL);
     }
@@ -1323,9 +1391,12 @@ pub(crate) fn forget_stored_account() -> Result<(), CloudError> {
         let _ = write_secret_file(SIGNED_OUT_SENTINEL);
     }
     if sign_in_reads_back() {
-        return Err(CloudError::Unexpected(
-            "the saved Buwiz sign-in could not be removed".into(),
-        ));
+        let detail = clear_error
+            .map(|error| format!(": {error}"))
+            .unwrap_or_default();
+        return Err(CloudError::Unexpected(format!(
+            "the saved Buwiz sign-in could not be removed{detail}"
+        )));
     }
     clear_revoked_credentials();
     Ok(())
@@ -3013,7 +3084,7 @@ mod tests {
                 let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
                 assert_eq!(mode, 0o600);
             }
-            clear_stored_account();
+            clear_stored_account().unwrap();
             assert!(load_stored_account().unwrap().is_none());
             assert!(!path.exists());
         });
@@ -3294,10 +3365,28 @@ mod tests {
                 save_stored_account(&stored).unwrap();
                 let loaded = load_stored_account().unwrap().expect("file account");
                 assert_eq!(loaded.refresh_token, "refresh-secret");
-                clear_stored_account();
+                clear_stored_account().unwrap();
                 assert!(load_stored_account().unwrap().is_none());
             },
         );
+    }
+
+    #[test]
+    fn a_briefly_refused_removal_is_retried() {
+        let mut calls = 0;
+        let outcome = remove_account_file_with_retries(std::path::Path::new("unused"), |_| {
+            calls += 1;
+            if calls < 3 {
+                Err(std::io::Error::new(
+                    std::io::ErrorKind::PermissionDenied,
+                    "held open",
+                ))
+            } else {
+                Ok(())
+            }
+        });
+        assert!(outcome.is_ok(), "{outcome:?}");
+        assert_eq!(calls, 3, "two brief refusals, then the removal itself");
     }
 
     /// A private file that cannot be deleted (its folder is read-only) is overwritten, so it no longer reads as
@@ -3346,7 +3435,7 @@ mod tests {
                     stuck.is_err(),
                     "a sign-in that still reads back was reported as removed"
                 );
-                clear_stored_account();
+                clear_stored_account().unwrap();
             },
         );
     }
@@ -4029,7 +4118,7 @@ mod tests {
                 // a crashed write's leftover, refresh token and all
                 let leftover = dir.path().join("account.json.write-99999");
                 std::fs::write(&leftover, b"refresh-secret").unwrap();
-                clear_stored_account();
+                clear_stored_account().unwrap();
                 assert!(!leftover.exists(), "sign-out removes the write temp");
                 assert!(!path.exists(), "positive control: the sign-in is gone");
                 // and the next save sweeps a stale leftover again — an hour old, since a
