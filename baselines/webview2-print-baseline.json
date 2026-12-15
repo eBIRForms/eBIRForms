@@ -1,0 +1,2047 @@
+﻿{
+    "generated_at_utc":  "2026-12-13T15:58:53.7505240Z",
+    "dpi":  150,
+    "total":  80,
+    "passed":  80,
+    "failed":  0,
+    "results":  [
+                    {
+                        "stem":  "1600PT-062025",
+                        "slug":  "1600-pt-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  340231,
+                        "pdf_sha256":  "0e240a6aef2fecc2e451ac9b2c984c1590340387b3aed6a7a03c0a14442d7b4b",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1600PT-062025-page-01.png",
+                                            "bytes":  74903,
+                                            "sha256":  "f1a8ffb491f837ca05c3d021de54690d538cdbeb94e4fc93b669e07ea8243079"
+                                        },
+                                        {
+                                            "file":  "1600PT-062025-page-02.png",
+                                            "bytes":  25117,
+                                            "sha256":  "335629e6fac5f8b6e6908ddc8e01e88641230ee0b3103b9e480a7f300b107599"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1600PT-072025",
+                        "slug":  "1600-pt-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  332086,
+                        "pdf_sha256":  "b82c36cccd1d16e8875e32b125f92fef0671d747be7541ce0c2d96c8b0588509",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1600PT-072025-page-01.png",
+                                            "bytes":  73148,
+                                            "sha256":  "458ab123a587b9366621eeab3c40417185b14a87c59e24d1cac3c8384dc23a47"
+                                        },
+                                        {
+                                            "file":  "1600PT-072025-page-02.png",
+                                            "bytes":  23292,
+                                            "sha256":  "f45106b30c008d4cd2c9bc49691349f2faef8da102cbf33e1028c5c51221bd98"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1600PT-082025",
+                        "slug":  "1600-pt-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  332533,
+                        "pdf_sha256":  "151aa80375390390a83aa33013c7b408b317d1c58b336ca741398dc0cb2c679c",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1600PT-082025-page-01.png",
+                                            "bytes":  74561,
+                                            "sha256":  "341090085f205ff43bd5929bb25807e71c0b53a26f77e9c748517ce5df758539"
+                                        },
+                                        {
+                                            "file":  "1600PT-082025-page-02.png",
+                                            "bytes":  23292,
+                                            "sha256":  "f45106b30c008d4cd2c9bc49691349f2faef8da102cbf33e1028c5c51221bd98"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1600VT-062025",
+                        "slug":  "1600-vt-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  333722,
+                        "pdf_sha256":  "05e1cf1e71b04298dc25df10159f114c6ca6657ac1bbc601b4b74868ee940826",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1600VT-062025-page-01.png",
+                                            "bytes":  74237,
+                                            "sha256":  "77236d341e8e86b07e6936e4b7007416ab206135742f39f45d723f84ee7065df"
+                                        },
+                                        {
+                                            "file":  "1600VT-062025-page-02.png",
+                                            "bytes":  24952,
+                                            "sha256":  "8f72c949c0a3a178b5169b9fb1cafe1f121dae558588350e300ffc93880b48e8"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1600VT-072025",
+                        "slug":  "1600-vt-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  327767,
+                        "pdf_sha256":  "374dd7fa99ae5d55e5907a4fab4d543631cb333feccde17cbb2333f18b86dae5",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1600VT-072025-page-01.png",
+                                            "bytes":  72353,
+                                            "sha256":  "7803c95d517c8ecbe77e0ebf6696c07f9390406d750c7995b76f6f0be67a882a"
+                                        },
+                                        {
+                                            "file":  "1600VT-072025-page-02.png",
+                                            "bytes":  23016,
+                                            "sha256":  "7405d22a6b26eacf987ebabbfdf12666ec735ef72288667dadea2a59bc969cd6"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1600VT-082025",
+                        "slug":  "1600-vt-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  328254,
+                        "pdf_sha256":  "a2ee3a6f21436691b23fb1a9d30f9f8df36bd1771b17f98349e3c2c8ed5e9542",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1600VT-082025-page-01.png",
+                                            "bytes":  74100,
+                                            "sha256":  "d8402e39f9921fde58f148f013b96889c935600c70cdd2e7e0312d4867c2a5a8"
+                                        },
+                                        {
+                                            "file":  "1600VT-082025-page-02.png",
+                                            "bytes":  23016,
+                                            "sha256":  "7405d22a6b26eacf987ebabbfdf12666ec735ef72288667dadea2a59bc969cd6"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1601C-062025",
+                        "slug":  "1601c-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  312097,
+                        "pdf_sha256":  "8f78a263c291c73a493ddaa6e414f67ce5a9f547c05152f453b0ebee51578531",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1601C-062025-page-01.png",
+                                            "bytes":  86213,
+                                            "sha256":  "f8862dbf01aaeb48f00619ada183ae320a47dd75f3f672f20ebefe92c8c162e2"
+                                        },
+                                        {
+                                            "file":  "1601C-062025-page-02.png",
+                                            "bytes":  26510,
+                                            "sha256":  "f81afc4dd259d835845924f2cd65d31249bda55ba1c7729650f6788389fd02c4"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1601EQ-2025Q1",
+                        "slug":  "1601eq-2019",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  284362,
+                        "pdf_sha256":  "b6cbeb36057a471cbf7ac476055462dcaf1007bf5b24bbf06a570d5b928d7fde",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1601EQ-2025Q1-page-01.png",
+                                            "bytes":  81528,
+                                            "sha256":  "70e5b75e03f0f09334b654111eed1e4cb8c2de8eb148a5ef2d0a4ce66d445161"
+                                        },
+                                        {
+                                            "file":  "1601EQ-2025Q1-page-02.png",
+                                            "bytes":  17487,
+                                            "sha256":  "bc126de2fdacf5c963229c3352dc43a913279b52b8302ea6fde89c9c479aa369"
+                                        },
+                                        {
+                                            "file":  "1601EQ-2025Q1-page-03.png",
+                                            "bytes":  30065,
+                                            "sha256":  "700c1505191a706c5f8975de8e1d6c130089203f5a2fbf1ba9faad7ecf605c82"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1601FQ-2025Q2",
+                        "slug":  "1601-fq-2020",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  386435,
+                        "pdf_sha256":  "8a367ae6185033acdd0f44415db9defc15233d6588696325219860eff8d0142f",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1601FQ-2025Q2-page-01.png",
+                                            "bytes":  81943,
+                                            "sha256":  "c95de288b2eefb719250cd19b10fb1165147b54118ff9a17796495b979de6ef6"
+                                        },
+                                        {
+                                            "file":  "1601FQ-2025Q2-page-02.png",
+                                            "bytes":  25779,
+                                            "sha256":  "5bcc89a290313edd834665c55c92bc8e7a172cc34c2be2f83b5a08b875b5a749"
+                                        },
+                                        {
+                                            "file":  "1601FQ-2025Q2-page-03.png",
+                                            "bytes":  21726,
+                                            "sha256":  "3b8996c8598a364739a668ece30661a73c60af21a8be01cada6024a42323e889"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1602Q-2025Q3",
+                        "slug":  "1602q-2019",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  324522,
+                        "pdf_sha256":  "d3ee9f497b26540447c88c8534d1318b789660dcc01d7d84e7e014d80666eb69",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1602Q-2025Q3-page-01.png",
+                                            "bytes":  79481,
+                                            "sha256":  "534eed131f6f5d0b94593d2e6be239f163baf9073361de98816b3d87839531a9"
+                                        },
+                                        {
+                                            "file":  "1602Q-2025Q3-page-02.png",
+                                            "bytes":  56815,
+                                            "sha256":  "11f2baef4da982ed9707003253b568563e2d02761b39d7c23a19a29de97156c7"
+                                        },
+                                        {
+                                            "file":  "1602Q-2025Q3-page-03.png",
+                                            "bytes":  17404,
+                                            "sha256":  "7bc6c793cdb888792511ab36749ffc5ad2f43cc71c0b7ff190ff8319f5a0c0ea"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1603Q-2025Q3",
+                        "slug":  "1603q-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  300069,
+                        "pdf_sha256":  "5b30d26f456e3b824f434d3631f13d4444e396b80879f6d4357a56a5e035a56d",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1603Q-2025Q3-page-01.png",
+                                            "bytes":  71904,
+                                            "sha256":  "0880ec1741102a71ef2d001f5d47374f5233d70c81af99d883a74f789329378f"
+                                        },
+                                        {
+                                            "file":  "1603Q-2025Q3-page-02.png",
+                                            "bytes":  29249,
+                                            "sha256":  "d2a82fffbe945da4c8e24c2b7a29db28ca004304a2413f55b297e9a5b92f1eca"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1604C-2025",
+                        "slug":  "1604c-2018",
+                        "pages":  1,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  245359,
+                        "pdf_sha256":  "798219c048e0ef213bbbaf4173b38a7458226922a81e225717ad2ac4c6716c21",
+                        "raster_pages":  1,
+                        "rasters":  [
+                                        {
+                                            "file":  "1604C-2025-page-01.png",
+                                            "bytes":  78932,
+                                            "sha256":  "60ca501d61a6114325745c3bbc2ddda12d80f95b0c354d19ad23e1f872998898"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1604E-2025",
+                        "slug":  "1604e-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  244524,
+                        "pdf_sha256":  "0ab26e780f81fc046ad759e99089873848fecf2bec5072be566252cb87d85089",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1604E-2025-page-01.png",
+                                            "bytes":  74118,
+                                            "sha256":  "6479f6d95f1906db73fbf0e38e8a7f6889ffdc357d52e41a52f23b7f0b801405"
+                                        },
+                                        {
+                                            "file":  "1604E-2025-page-02.png",
+                                            "bytes":  31315,
+                                            "sha256":  "9a8b1d69e28e217b0bc12c84a44e88567082854e3c2b0149494a9391a9a86fd2"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1604F-2025",
+                        "slug":  "1604f-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  342069,
+                        "pdf_sha256":  "2e82bff67fb323a182859cee2797e27dbefef5a19a2e50fee2575e3a34a9cad4",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1604F-2025-page-01.png",
+                                            "bytes":  72863,
+                                            "sha256":  "b9727ee496f6bc6363e1dc061d81abf4c81a3fc9b87af5accbbef5ce197bdf43"
+                                        },
+                                        {
+                                            "file":  "1604F-2025-page-02.png",
+                                            "bytes":  39204,
+                                            "sha256":  "be1d077388358bf5b56e36d2ce61ceffa5c9a9c9d945018309a4c1e4968f8db7"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1606-06152025_T123456",
+                        "slug":  "1606-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  420430,
+                        "pdf_sha256":  "4a41ba305928591e22f6c02895498891712c59558187f3fe4ce3658f88000c87",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1606-06152025_T123456-page-01.png",
+                                            "bytes":  77142,
+                                            "sha256":  "a5b4521af73f714acb6e5214d62f0837bb6e0b93f005023d00962a6900c89cc8"
+                                        },
+                                        {
+                                            "file":  "1606-06152025_T123456-page-02.png",
+                                            "bytes":  58915,
+                                            "sha256":  "538741e22e773de401d669873265a74ab14964fcdabc18927316b0e457ae9663"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1700-2025",
+                        "slug":  "1700-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  375938,
+                        "pdf_sha256":  "460e4a0b54d7fe9149c14c5f18a98a3c602e90dbbd3de14db896e77a4a5a930e",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1700-2025-page-01.png",
+                                            "bytes":  80937,
+                                            "sha256":  "225060487b3de391b627a4af10c286d881d6d9b5af04e082d98c528aa7718655"
+                                        },
+                                        {
+                                            "file":  "1700-2025-page-02.png",
+                                            "bytes":  62578,
+                                            "sha256":  "29b2f93e4635274999fe60011ba79f149c34b08e7392e4e2cb4dce50d329f74f"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1700-2025-joint",
+                        "slug":  "1700-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  377952,
+                        "pdf_sha256":  "32a7fe3d1f0047feae600cd81a02c5fb786c2b9e7d360b6cf5cbc55e4c4aaf8c",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1700-2025-joint-page-01.png",
+                                            "bytes":  83210,
+                                            "sha256":  "12ff4601a0693c4f8bf134f30a0a1ad6033b8bb558d15021e3e047a940a7e174"
+                                        },
+                                        {
+                                            "file":  "1700-2025-joint-page-02.png",
+                                            "bytes":  65107,
+                                            "sha256":  "2966e82ca03f817a4f182894682352e77783be324c4cf99a1db2bd4beb93566e"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1700-2025-others",
+                        "slug":  "1700-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  467433,
+                        "pdf_sha256":  "e79dc3e43b72a12efb70961b14704bbb68b7f1f4197544c157525246831b25dc",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1700-2025-others-page-01.png",
+                                            "bytes":  81045,
+                                            "sha256":  "f3cb90b7e33168e3ee700b3220395e8bb23dbf6f39a3a6689405d46065975429"
+                                        },
+                                        {
+                                            "file":  "1700-2025-others-page-02.png",
+                                            "bytes":  63355,
+                                            "sha256":  "a81974cab45ecfdfdcfbac2775794342bb57b0fa62d26ada4f13d8d2b9acfc61"
+                                        },
+                                        {
+                                            "file":  "1700-2025-others-page-03.png",
+                                            "bytes":  21981,
+                                            "sha256":  "64909d1bdafe6b2ea06fed9041f8010d5633061c17c68449bfda5a9f91733754"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701A-122025",
+                        "slug":  "1701a-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  349750,
+                        "pdf_sha256":  "598c1ed1192116b4e14af3af7457505493fa3fbbbd2d8613952c49229fb580a9",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701A-122025-page-01.png",
+                                            "bytes":  80827,
+                                            "sha256":  "5e5ed393d9ea5c48aba562c2ef19647612ec0ec82ebedbbaad1a2879f6ed82e0"
+                                        },
+                                        {
+                                            "file":  "1701A-122025-page-02.png",
+                                            "bytes":  69816,
+                                            "sha256":  "c996e1158109ad77b9f2c262c26b954ee800d90f8289b0a3933dc51f40485a9e"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701A-122025-joint",
+                        "slug":  "1701a-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  350133,
+                        "pdf_sha256":  "11d9457e156676d7b23012edf23d6f52af6e98b7cdfcb1b93da190841554d3f5",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701A-122025-joint-page-01.png",
+                                            "bytes":  81576,
+                                            "sha256":  "dd8dd08da2be1d7b611289b7e36ff56f3e0fd3118492e9a385094e6fbde61b5e"
+                                        },
+                                        {
+                                            "file":  "1701A-122025-joint-page-02.png",
+                                            "bytes":  71848,
+                                            "sha256":  "00cfc51b09cd7b977f1496f8b4ed09fce246bea85eb0e9eb8153871881f287fd"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701A-122025-joint-many",
+                        "slug":  "1701a-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  355188,
+                        "pdf_sha256":  "b9206c08469896c7296bb5630245e5c56da52e10f6f2d31b92576a0f9b598890",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701A-122025-joint-many-page-01.png",
+                                            "bytes":  81536,
+                                            "sha256":  "608463cedf1a410462772e319bef1e6d8cb3e2adc6858c250f4f4bc7f6fc66b8"
+                                        },
+                                        {
+                                            "file":  "1701A-122025-joint-many-page-02.png",
+                                            "bytes":  72344,
+                                            "sha256":  "f47f7fb96922da92c1eef35e71814a3108e237a195b14699ba302c4a726c741f"
+                                        },
+                                        {
+                                            "file":  "1701A-122025-joint-many-page-03.png",
+                                            "bytes":  25673,
+                                            "sha256":  "e46729b29a6f10ba2e7b302a9f92ec894d73fb34cb2da36b71208685b0bdff8f"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701A-122025-joint-more",
+                        "slug":  "1701a-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  354277,
+                        "pdf_sha256":  "48df2fa2a2e9efa0bbae222558624100ee0cede0c512959a626dd030f974cf95",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701A-122025-joint-more-page-01.png",
+                                            "bytes":  81634,
+                                            "sha256":  "61852514f020786414c884b7b93d777bdec5069df0b7b82d50e81cb40e837d63"
+                                        },
+                                        {
+                                            "file":  "1701A-122025-joint-more-page-02.png",
+                                            "bytes":  72289,
+                                            "sha256":  "23e6977fffcaa3b1721072987b47b0a446b00d7bc0635cb71d7782c8e1390db5"
+                                        },
+                                        {
+                                            "file":  "1701A-122025-joint-more-page-03.png",
+                                            "bytes":  19119,
+                                            "sha256":  "f88cb6a841a3a08e0c29b15a5c3d19839ec68e378637d3643e9c6bd8a8387d6d"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701A-122025-more",
+                        "slug":  "1701a-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  353742,
+                        "pdf_sha256":  "2716ada0d2bc10a2b32e445dbe4b9f3e438f16e9e022c0631a284a06b911725e",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701A-122025-more-page-01.png",
+                                            "bytes":  80891,
+                                            "sha256":  "806554c6a9f36e8d0ff5452412d9fe9745eb551b329082cb93b3df0bf2462d3b"
+                                        },
+                                        {
+                                            "file":  "1701A-122025-more-page-02.png",
+                                            "bytes":  69908,
+                                            "sha256":  "2880e3c2fe564b2e4ccab2796b6521e4e7420d079b4d8a23f60457672814bfd2"
+                                        },
+                                        {
+                                            "file":  "1701A-122025-more-page-03.png",
+                                            "bytes":  18682,
+                                            "sha256":  "e5ee5517044252cdb4dd4c332423a85b4d512b07f2170772b61bea2f4e460986"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701MS-122025",
+                        "slug":  "1701ms-2024",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  515667,
+                        "pdf_sha256":  "457d2cdebe9c3ab66c272a8635693a9947b195429d3f14d1dba07a03c8e3b4ab",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701MS-122025-page-01.png",
+                                            "bytes":  90157,
+                                            "sha256":  "18db1a6491e41b1acbe3404c1badcb2eb06a9578ecde0180f3982cedfbe7c352"
+                                        },
+                                        {
+                                            "file":  "1701MS-122025-page-02.png",
+                                            "bytes":  76839,
+                                            "sha256":  "0a90aa601451ec6110433a53a89fd318da1a9d7a7e4a77217b2829ec84ba1c63"
+                                        },
+                                        {
+                                            "file":  "1701MS-122025-page-03.png",
+                                            "bytes":  17338,
+                                            "sha256":  "d6138538bf3191c3a33fa0cdc78a6396fa17c29130c4a3c5f9e4f325e1691945"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701MS-122025-special",
+                        "slug":  "1701ms-2024",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  521045,
+                        "pdf_sha256":  "ea0976e26ca1a73aa2b5641323f09dfafeac7e3ebcfdb814cbc99a9605c5564d",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701MS-122025-special-page-01.png",
+                                            "bytes":  89768,
+                                            "sha256":  "0574ee9c6bffc4791804d2c763413769b31e84dfb2f68c56128187517221bd6c"
+                                        },
+                                        {
+                                            "file":  "1701MS-122025-special-page-02.png",
+                                            "bytes":  74719,
+                                            "sha256":  "719fc6c7055e297dee060d1ced008a7950f539ba1dda7a2636f135b9646ee499"
+                                        },
+                                        {
+                                            "file":  "1701MS-122025-special-page-03.png",
+                                            "bytes":  18856,
+                                            "sha256":  "71f4afe42deaade92004333d66b2e63b161e3c0939e36298dba799d20052c033"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1702EX-122025",
+                        "slug":  "1702ex-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  300107,
+                        "pdf_sha256":  "57e7a56be49e6f9ae645d0f8b7748e598883162962a27f1a940cd6ec69355519",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1702EX-122025-page-01.png",
+                                            "bytes":  73457,
+                                            "sha256":  "5a0cf4ae400ad25bc6eefe1c29ad74dfbaee998144f5564b292460e2aac36a80"
+                                        },
+                                        {
+                                            "file":  "1702EX-122025-page-02.png",
+                                            "bytes":  53588,
+                                            "sha256":  "73f3577453aa1b6a379fc194051e0eadb388ea91f0753c7d7a314c421216e0b6"
+                                        },
+                                        {
+                                            "file":  "1702EX-122025-page-03.png",
+                                            "bytes":  52058,
+                                            "sha256":  "3b615212c9349d6321278aeb7d56d5c9be1004c5d763cf54efda6865b44fcd65"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1702EX-122025-popups",
+                        "slug":  "1702ex-2018",
+                        "pages":  5,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  398623,
+                        "pdf_sha256":  "08509b6027c3f6c888897a5ba32c5f201420766d7aecea1c878be20fc2d286d4",
+                        "raster_pages":  5,
+                        "rasters":  [
+                                        {
+                                            "file":  "1702EX-122025-popups-page-01.png",
+                                            "bytes":  73457,
+                                            "sha256":  "5a0cf4ae400ad25bc6eefe1c29ad74dfbaee998144f5564b292460e2aac36a80"
+                                        },
+                                        {
+                                            "file":  "1702EX-122025-popups-page-02.png",
+                                            "bytes":  53689,
+                                            "sha256":  "7f1c649a9b970c9eeb5546a77fe110ec18e48bb6a8e7d52971a7704e4437dc15"
+                                        },
+                                        {
+                                            "file":  "1702EX-122025-popups-page-03.png",
+                                            "bytes":  57435,
+                                            "sha256":  "5bc6dd1d31f67c6e73c84fb1f022e851bcc2b46cf2b16c7bd57de5349c06b2f4"
+                                        },
+                                        {
+                                            "file":  "1702EX-122025-popups-page-04.png",
+                                            "bytes":  28766,
+                                            "sha256":  "7e853f2e78f1832bca49c7392a273d792934fa8513378b171885a2c72bd77ce6"
+                                        },
+                                        {
+                                            "file":  "1702EX-122025-popups-page-05.png",
+                                            "bytes":  16895,
+                                            "sha256":  "58174b7a575c8c2face84a0f3d269e9be6473a11beea226f146fc9e73f27df9a"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1702MX-0625-fiscal",
+                        "slug":  "1702mx-2018c",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  465869,
+                        "pdf_sha256":  "fc26b4bd5a2c8a899cdfe47468cdf25976bc26ff34dc25be68803d47841a17f3",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1702MX-0625-fiscal-page-01.png",
+                                            "bytes":  69136,
+                                            "sha256":  "19314a6acf98248fb3d53713ce971750cb70b28beae210e8ef19d1c6ba469b80"
+                                        },
+                                        {
+                                            "file":  "1702MX-0625-fiscal-page-02.png",
+                                            "bytes":  82987,
+                                            "sha256":  "5a9cd9ae05d4f06cdb5c1717038ab84a258e3fd60b6bfc9de2604a3b2d0e2833"
+                                        },
+                                        {
+                                            "file":  "1702MX-0625-fiscal-page-03.png",
+                                            "bytes":  62404,
+                                            "sha256":  "008b6cf477c0851d2324218885eeda53c386fa8445ac7444fde61f2954b63d0a"
+                                        },
+                                        {
+                                            "file":  "1702MX-0625-fiscal-page-04.png",
+                                            "bytes":  60623,
+                                            "sha256":  "ee3b5cadc18083d3b0efecb052a291bdb6d161f82a277ba98e7880b8861ddaa4"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1702MX-1225",
+                        "slug":  "1702mx-2018c",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  464918,
+                        "pdf_sha256":  "f5660c8a0358527b6b34648969c4a0edffd0d7165f3c144d9050a72d750adfef",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1702MX-1225-page-01.png",
+                                            "bytes":  69245,
+                                            "sha256":  "8c2469465570e8b38bdec248821290a57c79a331e36c72101403605d8142cef4"
+                                        },
+                                        {
+                                            "file":  "1702MX-1225-page-02.png",
+                                            "bytes":  86266,
+                                            "sha256":  "9c02a2597a2b76c4943e28319108f6befddb36eeff95dc0c504c943e28c5c2f8"
+                                        },
+                                        {
+                                            "file":  "1702MX-1225-page-03.png",
+                                            "bytes":  64138,
+                                            "sha256":  "4a75e572d4a6e6d799cd794ab06726a8d497f109309f4b6bb785788f4839db67"
+                                        },
+                                        {
+                                            "file":  "1702MX-1225-page-04.png",
+                                            "bytes":  61166,
+                                            "sha256":  "d2b4b4cee9428ca12707f1c4ea5e4ccbcad189fe0f3fa38e945e7da03c0ae298"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1702MX-1225-sched6",
+                        "slug":  "1702mx-2018c",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  465349,
+                        "pdf_sha256":  "56ff79d0d3725783b2ad737f7cf108afb6353944e06340f3ffd43e8e523fd72b",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1702MX-1225-sched6-page-01.png",
+                                            "bytes":  69234,
+                                            "sha256":  "958e10019353267d566426bac2764745c4873b502c447b639c4b56ec38d79fca"
+                                        },
+                                        {
+                                            "file":  "1702MX-1225-sched6-page-02.png",
+                                            "bytes":  86507,
+                                            "sha256":  "90f250255b5be4cee0ffc1a5ea542e74b8707ed502ea72fe7842cf55cfdc85e3"
+                                        },
+                                        {
+                                            "file":  "1702MX-1225-sched6-page-03.png",
+                                            "bytes":  65809,
+                                            "sha256":  "67a23c07453de8b2e7b80acda7a79cdb637f38ba5172bd6adb6a06d32850336c"
+                                        },
+                                        {
+                                            "file":  "1702MX-1225-sched6-page-04.png",
+                                            "bytes":  61254,
+                                            "sha256":  "a174baf9680c563872d3104c0497c890f3f7f956149989275ba7b0b223260166"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1702Q-2025Q2",
+                        "slug":  "1702q-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  446526,
+                        "pdf_sha256":  "58842be6ee911cd89a6a1d8dfddb181eda5b86f2ee55bbdcfe1ea79d0000c7e0",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1702Q-2025Q2-page-01.png",
+                                            "bytes":  75248,
+                                            "sha256":  "44b5584fbaf01f80348c9c90cf27ee4564618f4bbd4c976a2d8214ff35799613"
+                                        },
+                                        {
+                                            "file":  "1702Q-2025Q2-page-02.png",
+                                            "bytes":  71926,
+                                            "sha256":  "33f6bb82cfc8e0fbc34ff3d8ad5f20c1d6aaadfbc67673abcb40e9e371ce912b"
+                                        },
+                                        {
+                                            "file":  "1702Q-2025Q2-page-03.png",
+                                            "bytes":  17342,
+                                            "sha256":  "50bf1b1600a0046b06e7997cd535df3172d59f94b268c2078b2cb1f69b2dd1dd"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1702RT-122025-more",
+                        "slug":  "1702rt-2018c",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  363778,
+                        "pdf_sha256":  "451547ed82f13c0dbff7c78383407fc1d2ea9c5c9f02dd57c550bc4257e890e5",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1702RT-122025-more-page-01.png",
+                                            "bytes":  69079,
+                                            "sha256":  "3a6318431830d611faf7fcb6c0302daeea2f8173d41a9fda44b78339aa652a9a"
+                                        },
+                                        {
+                                            "file":  "1702RT-122025-more-page-02.png",
+                                            "bytes":  63947,
+                                            "sha256":  "6628794ca62eae556c578fe7c457a5caaf5c9d0e5a54b6e54a7736f8ed4ee0e7"
+                                        },
+                                        {
+                                            "file":  "1702RT-122025-more-page-03.png",
+                                            "bytes":  45983,
+                                            "sha256":  "235e3036414b434be2fe360f3740bc4aa142c7814c687a2fc2a271bdee96f5be"
+                                        },
+                                        {
+                                            "file":  "1702RT-122025-more-page-04.png",
+                                            "bytes":  55238,
+                                            "sha256":  "63575b09ee27a47e93f2044e2338ffc1ba00caaf515b1bebf55324528dcba814"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1706-03152025_T123456",
+                        "slug":  "1706-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  527720,
+                        "pdf_sha256":  "4a4bbbbbf1c0e3a9475635b79bc5507b9b3b04e0a820d8f59235400dbad2411e",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1706-03152025_T123456-page-01.png",
+                                            "bytes":  76879,
+                                            "sha256":  "b32d8fce1dd4b196da30f48a0382061d909adaadf45a75be93be04bbb30e22aa"
+                                        },
+                                        {
+                                            "file":  "1706-03152025_T123456-page-02.png",
+                                            "bytes":  58184,
+                                            "sha256":  "4a64af8fcf18b7c4f634a0a60f3c6d3b06b5d59cdab7124810557727a5c1f053"
+                                        },
+                                        {
+                                            "file":  "1706-03152025_T123456-page-03.png",
+                                            "bytes":  17944,
+                                            "sha256":  "32349a2768645e2dcfe13a2dc54b728924fe8e6ea54159b03fe2d3cb902325b7"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1707-06302025",
+                        "slug":  "1707-2021",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  311048,
+                        "pdf_sha256":  "2d2412bce71adb7ddb80afe12e1d3ec6c595b1ba1cfa08aa1f9f109e00ef9985",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1707-06302025-page-01.png",
+                                            "bytes":  84014,
+                                            "sha256":  "9629bbdca3232a6a7fda33d32caaba64e34ab24a3907251000c21400c826b59f"
+                                        },
+                                        {
+                                            "file":  "1707-06302025-page-02.png",
+                                            "bytes":  41097,
+                                            "sha256":  "21e061a46898c93ffeaf789a460021864d0c889bb947a32308414efeede388cc"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1707-07152025",
+                        "slug":  "1707-2021",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  407100,
+                        "pdf_sha256":  "c180b3c65118eed68bfe5cfb535fe36062c447c32bda85a76f03d31e25824e87",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1707-07152025-page-01.png",
+                                            "bytes":  83951,
+                                            "sha256":  "8f8b7756248a92898a21ec4ed0dbb6794627dc0d29931b9cdf5063df0b3e3299"
+                                        },
+                                        {
+                                            "file":  "1707-07152025-page-02.png",
+                                            "bytes":  42393,
+                                            "sha256":  "1e17e3de19f49b1f40e360591984ce3e97bced940049f23977ea75b1edfe9d0a"
+                                        },
+                                        {
+                                            "file":  "1707-07152025-page-03.png",
+                                            "bytes":  19337,
+                                            "sha256":  "2d6cde00139f10b617f1e0d615fb1962cc7c697e524b9d093f77f9db05f7c0d5"
+                                        },
+                                        {
+                                            "file":  "1707-07152025-page-04.png",
+                                            "bytes":  19901,
+                                            "sha256":  "c4a3cf4ea1aa1e74c4f2b47a4731c49e84a9d0d520cf8f4a1ee5ba68523657ae"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1707-08292025",
+                        "slug":  "1707-2021",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  411323,
+                        "pdf_sha256":  "10525dd06645c13fe72b64496d1ff3601fdeb49c31f876de20cb64cfeb761298",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1707-08292025-page-01.png",
+                                            "bytes":  83892,
+                                            "sha256":  "08d95bd8c779d811eae0aeb08f09f228aca777e13d55b4319e8c2fc9befdc4b5"
+                                        },
+                                        {
+                                            "file":  "1707-08292025-page-02.png",
+                                            "bytes":  42509,
+                                            "sha256":  "fb8926695b13d3e0a178e80d9feb700b4dbfda78d777948a469e06de88f39740"
+                                        },
+                                        {
+                                            "file":  "1707-08292025-page-03.png",
+                                            "bytes":  24598,
+                                            "sha256":  "40eed27bc258e8f7f23f424f0b850a9f7933a6700a3232086dcb6eee89275f74"
+                                        },
+                                        {
+                                            "file":  "1707-08292025-page-04.png",
+                                            "bytes":  25782,
+                                            "sha256":  "1582630b8b2f21a48eb4f749baef146605165d8e9b1fc4f8139d4b1c1821dc6a"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1707A-12312023",
+                        "slug":  "1707a-2021",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  375112,
+                        "pdf_sha256":  "bedeebf7fcd6e1021cf997ed659050f9a54c7132fe80323c957d38eb0b7a1669",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1707A-12312023-page-01.png",
+                                            "bytes":  79433,
+                                            "sha256":  "1dc461971be59db02378982910feb95fbd92cf372b44286bfd4bc49006848d1c"
+                                        },
+                                        {
+                                            "file":  "1707A-12312023-page-02.png",
+                                            "bytes":  40776,
+                                            "sha256":  "ca32f49dbb81e4f5a528bfe31b6e1d8c8d456f387917a005ee1d0d96228dd713"
+                                        },
+                                        {
+                                            "file":  "1707A-12312023-page-03.png",
+                                            "bytes":  36720,
+                                            "sha256":  "96ca06454799646f3553dd58935c97eada6b700a0c4bd9976017d5c19974fdb8"
+                                        },
+                                        {
+                                            "file":  "1707A-12312023-page-04.png",
+                                            "bytes":  21040,
+                                            "sha256":  "72aa0c62d10256fe9a6f2df1f27855094eecc513db8406d6d646449c5a1a1257"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1707A-12312024",
+                        "slug":  "1707a-2021",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  370319,
+                        "pdf_sha256":  "6a775aa5e45284ef09f50d5be0de8da52cbfc1f4ed07a8a2070efd7badc0616e",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "1707A-12312024-page-01.png",
+                                            "bytes":  79373,
+                                            "sha256":  "52dfceb37a35d2c5eba668c6e49f473fcf78211e75f6deb0d3c6538a4c638092"
+                                        },
+                                        {
+                                            "file":  "1707A-12312024-page-02.png",
+                                            "bytes":  40575,
+                                            "sha256":  "c3d02aa8029f5ecb020b029a01c3369ee91f4b35899fd1af65e6e608f7071f9f"
+                                        },
+                                        {
+                                            "file":  "1707A-12312024-page-03.png",
+                                            "bytes":  26495,
+                                            "sha256":  "0b9d6363e553d47fb99f6c7cd72555facd7eaea8bbedef2ecf6bdb71d93cca18"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1707A-12312025",
+                        "slug":  "1707a-2021",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  278929,
+                        "pdf_sha256":  "26ab820c78c4ee68212afef3e2337d3be3885ba93ed16c2e2bbe07fcd42184e6",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1707A-12312025-page-01.png",
+                                            "bytes":  79310,
+                                            "sha256":  "daf4f2d89629f9fdf886a7a181d2e0a0724473c1657db85386a17314c25678f9"
+                                        },
+                                        {
+                                            "file":  "1707A-12312025-page-02.png",
+                                            "bytes":  37515,
+                                            "sha256":  "0c8b4cc3a1d628f0220a7c3522c4ec3171c1fcbc5543bd1fe72dc99154d522db"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1800-03102025",
+                        "slug":  "1800-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  439180,
+                        "pdf_sha256":  "7bb752fa7f9a2504d6e82898c89c5b3d8d71dc9a9dd87dc317091a0d1e018bc1",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1800-03102025-page-01.png",
+                                            "bytes":  75670,
+                                            "sha256":  "111ebd463f104ec950e88bda7615eed51042a7162f51b242cbcce01b7f008b98"
+                                        },
+                                        {
+                                            "file":  "1800-03102025-page-02.png",
+                                            "bytes":  47996,
+                                            "sha256":  "811989b7926fdf6720e379fc2273849cb35cfd6f8b3740873f4e4ebe68006c2e"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1800-03112025",
+                        "slug":  "1800-2018",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  457053,
+                        "pdf_sha256":  "753162aa870e1b7359a31fc360ed460dc6daf017c05ed11fb72ca8dc96d4cea6",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1800-03112025-page-01.png",
+                                            "bytes":  75698,
+                                            "sha256":  "e7a2892a3d8e98f2daf719a44e4c38d8a8cf4d3d3070b13f21e6e869e57acb21"
+                                        },
+                                        {
+                                            "file":  "1800-03112025-page-02.png",
+                                            "bytes":  54731,
+                                            "sha256":  "23041586a26ef83ebb7f28cda86b4dee3820a14aa8b5f04499d2225f68cb462a"
+                                        },
+                                        {
+                                            "file":  "1800-03112025-page-03.png",
+                                            "bytes":  19301,
+                                            "sha256":  "071f3479cfe1a30965b44c5ed99fc27ce191e56333a8b28b75929081cb3d36a1"
+                                        },
+                                        {
+                                            "file":  "1800-03112025-page-04.png",
+                                            "bytes":  24098,
+                                            "sha256":  "605801f4b49ecda63f3cf7123903705020615f20eb05b5fb771b0ac43c3194ec"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1801-06052025",
+                        "slug":  "1801-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  404544,
+                        "pdf_sha256":  "a75e6ae75226fb8fa9961d636e1c416b26f589ffa2f610743903811031cc88a7",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1801-06052025-page-01.png",
+                                            "bytes":  72092,
+                                            "sha256":  "2cc63f1efa5e964b6cbd7eb51c0bf85ebbbe6c601b4e6845534b746fb9b3cf8f"
+                                        },
+                                        {
+                                            "file":  "1801-06052025-page-02.png",
+                                            "bytes":  80110,
+                                            "sha256":  "78a755a4ad5d1244b2d89a4519d529448dad4a083effe2851267184dccc631fd"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1801-09152025",
+                        "slug":  "1801-2018",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  418201,
+                        "pdf_sha256":  "3140dd8e5cf973f5c4599c09327cec90ed1e06b5a39dddb1cbfe92ac1aeec3df",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1801-09152025-page-01.png",
+                                            "bytes":  72552,
+                                            "sha256":  "bfacb79cc78db6ce0727fdd352bb1a5788fdcd6fde3c682e3abb2ba566531055"
+                                        },
+                                        {
+                                            "file":  "1801-09152025-page-02.png",
+                                            "bytes":  82224,
+                                            "sha256":  "c7a3d80ec54c2dac0a9dc6cff34400aa7867510213093ccead7cea83001e7e7f"
+                                        },
+                                        {
+                                            "file":  "1801-09152025-page-03.png",
+                                            "bytes":  22377,
+                                            "sha256":  "559c4ebb396148cf86c583d8636d18e661dbe6ca4d002943f05768c582df372a"
+                                        },
+                                        {
+                                            "file":  "1801-09152025-page-04.png",
+                                            "bytes":  18066,
+                                            "sha256":  "062c9b78852c3a200ddeb16c51794d9e1693282ddcf21cb1e6ac833ca33ec2bf"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1801-09162025",
+                        "slug":  "1801-2018",
+                        "pages":  8,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  446446,
+                        "pdf_sha256":  "a26504bf35efd1b06900a95062bccdd5b6702286c4037405024419c6bd9c774d",
+                        "raster_pages":  8,
+                        "rasters":  [
+                                        {
+                                            "file":  "1801-09162025-page-01.png",
+                                            "bytes":  72634,
+                                            "sha256":  "4e4936d62068124be0ce43ea2716d73dfbc008c5270ab876de7ef2b15a13e380"
+                                        },
+                                        {
+                                            "file":  "1801-09162025-page-02.png",
+                                            "bytes":  84572,
+                                            "sha256":  "8211770a9e78ccacdd6714d8c5deeda0d2a29ec30b224e760a8fe84ddc573bd0"
+                                        },
+                                        {
+                                            "file":  "1801-09162025-page-03.png",
+                                            "bytes":  43138,
+                                            "sha256":  "39990cd1333ebbc5f3fd6c7e5c790f9bb841aa23ce79eb98081b889d30f59c55"
+                                        },
+                                        {
+                                            "file":  "1801-09162025-page-04.png",
+                                            "bytes":  24081,
+                                            "sha256":  "9134eed1d894f03974d5dd62bf8b22e1599fcfa49e069ddbc9480928e891bc13"
+                                        },
+                                        {
+                                            "file":  "1801-09162025-page-05.png",
+                                            "bytes":  23138,
+                                            "sha256":  "5f7bae9a7019dd3e0434ca5e4389e7ef229c18ab1e16374d34d8c59ec27781d7"
+                                        },
+                                        {
+                                            "file":  "1801-09162025-page-06.png",
+                                            "bytes":  19338,
+                                            "sha256":  "3df71c812f3808d666b6f3c7ae20d0d23e15284fb41b6c539fb95716914c12a6"
+                                        },
+                                        {
+                                            "file":  "1801-09162025-page-07.png",
+                                            "bytes":  20479,
+                                            "sha256":  "b662d3d596bf305c6d25f8991c69e2169e6d4f6e3e4bf7b221b649d36d983d50"
+                                        },
+                                        {
+                                            "file":  "1801-09162025-page-08.png",
+                                            "bytes":  22790,
+                                            "sha256":  "7f87af018e1d1418a289cbfc302254b02e6f78f14a2a2377f46447a1fbad86e3"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2000-062025",
+                        "slug":  "2000-dst-2018",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  308871,
+                        "pdf_sha256":  "6eedd7d8fd5404fdb60251ee80197ab9603416251949ccf7ef05490f9a7bf87f",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "2000-062025-page-01.png",
+                                            "bytes":  79321,
+                                            "sha256":  "51eaccbaa0a21b359623d09e34ab6d88db8354c93d44b06163eff2f201564f15"
+                                        },
+                                        {
+                                            "file":  "2000-062025-page-02.png",
+                                            "bytes":  41411,
+                                            "sha256":  "282a93d19268d2a133d2f9ab57909b29e33cf33b54dc6e61cfabf56b5dc475c8"
+                                        },
+                                        {
+                                            "file":  "2000-062025-page-03.png",
+                                            "bytes":  19110,
+                                            "sha256":  "18c121a668a7e6d93a1906577f3317d551b5acd03a2d1330f2aa0a172d37788b"
+                                        },
+                                        {
+                                            "file":  "2000-062025-page-04.png",
+                                            "bytes":  17937,
+                                            "sha256":  "3abeebb45d94e671c0190661d243e80a1fcb52c57e142d6490d111819eef5417"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2000OT-06152025",
+                        "slug":  "2000-ot-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  408346,
+                        "pdf_sha256":  "fa321480c6979b5aeb50a1d37c6bb9b9c863fc0271400ec762f5988b7d93b302",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2000OT-06152025-page-01.png",
+                                            "bytes":  80349,
+                                            "sha256":  "6d30db2dda5032d1061c6542183016b4c5ec25c8e7a7deadfea8e143c413782f"
+                                        },
+                                        {
+                                            "file":  "2000OT-06152025-page-02.png",
+                                            "bytes":  45198,
+                                            "sha256":  "e6ddad895efe4dd3d62a1421e574948f6da758590eece165a4b50de7f6f0c7e1"
+                                        },
+                                        {
+                                            "file":  "2000OT-06152025-page-03.png",
+                                            "bytes":  23191,
+                                            "sha256":  "4e4d879674597b9973374af16d64f35d120758a9334da2b9b7712bfd29c4e308"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2000OT-06162025",
+                        "slug":  "2000-ot-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  478355,
+                        "pdf_sha256":  "31455112bffe8ba7e6b597ae64f111f90fcbf88491e62febc43dcde57a2b6ae6",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2000OT-06162025-page-01.png",
+                                            "bytes":  79335,
+                                            "sha256":  "b2d09d43523d16d0bcf2078160b4723f510e7ed6b8e48ce70526f5db5a721a7f"
+                                        },
+                                        {
+                                            "file":  "2000OT-06162025-page-02.png",
+                                            "bytes":  39624,
+                                            "sha256":  "6a528c24563ff44e76e462522eba27db23c95959d3a12d87a1fafca06e7e5301"
+                                        },
+                                        {
+                                            "file":  "2000OT-06162025-page-03.png",
+                                            "bytes":  17113,
+                                            "sha256":  "e0e048aab625c7c00acf11d6297f18079199701d77e13ebf9a8040a22a81c7fe"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200A-03142025",
+                        "slug":  "2200a-2020",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  354576,
+                        "pdf_sha256":  "f3d16d86a746eea128afe1f11b46c0bbbb9b38c00db5159835e2b63ce0e33bcb",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200A-03142025-page-01.png",
+                                            "bytes":  83582,
+                                            "sha256":  "a0ad0a70d9d269d61744e8f20563b63fce0751d768bc1cdf98b6d3b2c4c75760"
+                                        },
+                                        {
+                                            "file":  "2200A-03142025-page-02.png",
+                                            "bytes":  70918,
+                                            "sha256":  "168769f18b6a776f5fa52a67d844a19acfcf8db04743946a1fba64b4f10ef21f"
+                                        },
+                                        {
+                                            "file":  "2200A-03142025-page-03.png",
+                                            "bytes":  33035,
+                                            "sha256":  "938f23147c1ea1c8c971a5bf3a88af2305bcd6eb50e8725405b2f0c414546e34"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200AN-06302025",
+                        "slug":  "2200an-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  456625,
+                        "pdf_sha256":  "94da1f303a7e05129ceb6690a75f469af04240cea5451df8d4a21a31c80f69c0",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200AN-06302025-page-01.png",
+                                            "bytes":  80433,
+                                            "sha256":  "703c094ce2632cdca613fdb895c4da21485499526aeb02ca82c29263d4d69815"
+                                        },
+                                        {
+                                            "file":  "2200AN-06302025-page-02.png",
+                                            "bytes":  58107,
+                                            "sha256":  "bb358e32078188208684f21700214e1a4d10199e7703a283f04ebc0f8b6ff373"
+                                        },
+                                        {
+                                            "file":  "2200AN-06302025-page-03.png",
+                                            "bytes":  16994,
+                                            "sha256":  "d6f215c1b09ad7dc7167da55b2dde5673c31481022bb8f2cd4a114f1a951d148"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200C-06302025",
+                        "slug":  "2200c-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  304166,
+                        "pdf_sha256":  "b18d6c0d06110df235da2760537b21454faea00d1f4d27b1bca9a5d3f2688951",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200C-06302025-page-01.png",
+                                            "bytes":  82430,
+                                            "sha256":  "aba9cdfe4d97a38160a132b7c73f5d7075cb0ce7ef4ade42745fb63c520815df"
+                                        },
+                                        {
+                                            "file":  "2200C-06302025-page-02.png",
+                                            "bytes":  28719,
+                                            "sha256":  "355adececdbb58f6d8335e404f7c085ea74774cebb078814a595e43cc978035e"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200M-03132025",
+                        "slug":  "2200m-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  484386,
+                        "pdf_sha256":  "3f03635a1cb2a8d3912aacfca1259e1d04d63612d77de9ab3b6f698a5dfccec7",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200M-03132025-page-01.png",
+                                            "bytes":  84201,
+                                            "sha256":  "6c0f7e02ebf67714e9f67dfc056d51a183790967d0fa88538d94a18cd540eb52"
+                                        },
+                                        {
+                                            "file":  "2200M-03132025-page-02.png",
+                                            "bytes":  48234,
+                                            "sha256":  "9e26926a0399448f907c8af8ee2ab62ba3307ef77aa7e625cfb194051f99c72c"
+                                        },
+                                        {
+                                            "file":  "2200M-03132025-page-03.png",
+                                            "bytes":  27800,
+                                            "sha256":  "4ec920eb10731fa65fc7e6626364cae785b04c2e793552432d5be577f061885d"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200M-03142025",
+                        "slug":  "2200m-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  479028,
+                        "pdf_sha256":  "65ff2d6eb4f04a183090d5459641a210bd43c7e204be4e5e2e1fd89b045a2eb8",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200M-03142025-page-01.png",
+                                            "bytes":  84098,
+                                            "sha256":  "d40a31cd8de855bc15d616f8e891a5de952cd9905f054a80375022ab0ad428a8"
+                                        },
+                                        {
+                                            "file":  "2200M-03142025-page-02.png",
+                                            "bytes":  48234,
+                                            "sha256":  "91a9a6c2fadaf64945defd733f591bca438c368d01e4c1ce3d71572f4ff8799a"
+                                        },
+                                        {
+                                            "file":  "2200M-03142025-page-03.png",
+                                            "bytes":  22909,
+                                            "sha256":  "d990679975fbe40df185933497acb7c2606f6f69e22ce79e34bdb83a126d55a2"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200P-03132025",
+                        "slug":  "2200p-2020",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  411060,
+                        "pdf_sha256":  "a51302aba0260b48de78537d2a3aaeb54d94e795f44f20ff1d71731cf72f7ebb",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200P-03132025-page-01.png",
+                                            "bytes":  84310,
+                                            "sha256":  "bce9a8e263e0dd20494ed89050903e92ae00ba7b06b5db66a719777aac80128a"
+                                        },
+                                        {
+                                            "file":  "2200P-03132025-page-02.png",
+                                            "bytes":  55092,
+                                            "sha256":  "29d75e257157d2967c45d606186b873559767efb005b62405f9045b8ac09aa1e"
+                                        },
+                                        {
+                                            "file":  "2200P-03132025-page-03.png",
+                                            "bytes":  22093,
+                                            "sha256":  "28483dfdea13a22068f2c4039ed80ed1aadb0312f0bccaa6a3cfea9eaee655af"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200P-03142025",
+                        "slug":  "2200p-2020",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  401323,
+                        "pdf_sha256":  "657732210c2fdd8cbd3602e62e6a2cea7653cff2ebb708d013c5228f663de1d3",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200P-03142025-page-01.png",
+                                            "bytes":  84302,
+                                            "sha256":  "07afff28f503562f06539c66f5df59c3a803433d64527b11f40c83603fe06f4b"
+                                        },
+                                        {
+                                            "file":  "2200P-03142025-page-02.png",
+                                            "bytes":  54062,
+                                            "sha256":  "0a7f1dfd72b65325be1e9ba00ab925833b50255a162bb3921ff0f9dbdc4ff9d5"
+                                        },
+                                        {
+                                            "file":  "2200P-03142025-page-03.png",
+                                            "bytes":  19112,
+                                            "sha256":  "c0233c4970fe4a49af6beea7434c00e253d48731eb67ceb059e7cf1c6db96633"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200S-06292025",
+                        "slug":  "2200s-2018",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  425536,
+                        "pdf_sha256":  "219c0f03aff38826fdaa64a21d138f3654523c1c0df7d87101d74618f0d10677",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200S-06292025-page-01.png",
+                                            "bytes":  81839,
+                                            "sha256":  "5306c9979f492cd156af3f8c156b26c181df8eb57cd5c2063bf6bc95114e7b04"
+                                        },
+                                        {
+                                            "file":  "2200S-06292025-page-02.png",
+                                            "bytes":  40851,
+                                            "sha256":  "1ccaccff594bf5f1ec3933ab4c1874e6be6351be1b86ae9a59af33fa86fed232"
+                                        },
+                                        {
+                                            "file":  "2200S-06292025-page-03.png",
+                                            "bytes":  16099,
+                                            "sha256":  "00fb10c191c60b972618b23cdfa218cb1be47fe1fb732e2ee87d3f0619bab2ce"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200S-06302025",
+                        "slug":  "2200s-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  356252,
+                        "pdf_sha256":  "287b99f0c0a02885708c75491c6fe924094d161b41f338f0131d6b929b3d3862",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200S-06302025-page-01.png",
+                                            "bytes":  81936,
+                                            "sha256":  "492878f0165719e88b42fce43bcac0e3f4cde11f98214130c798ec54404c3819"
+                                        },
+                                        {
+                                            "file":  "2200S-06302025-page-02.png",
+                                            "bytes":  39862,
+                                            "sha256":  "bebcc61dc66b3d05863a55953939247cc9fc4349e85268a2bffac191d12c174c"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2200T-03142025",
+                        "slug":  "2200t-2020",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  330132,
+                        "pdf_sha256":  "8fbcb3f609d84352bdfa5f6624b410233adb38e895b5dc891ac36258c16a595a",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2200T-03142025-page-01.png",
+                                            "bytes":  84737,
+                                            "sha256":  "18cad633ab3828c7e87f45725ff0a99210ae66f5ff38e744627572d6934fe6fd"
+                                        },
+                                        {
+                                            "file":  "2200T-03142025-page-02.png",
+                                            "bytes":  67713,
+                                            "sha256":  "2013defd2a53e81488cbf593610dc7dd7c6a9fdd6d38d771519bcab541edfcca"
+                                        },
+                                        {
+                                            "file":  "2200T-03142025-page-03.png",
+                                            "bytes":  40316,
+                                            "sha256":  "21df6c076e64ac08babb0601be7c4e13fb95cf44cadc0c451bd585c9d2755e7f"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2550M-062022",
+                        "slug":  "2550m-2007",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  318082,
+                        "pdf_sha256":  "6d64885a2b11fb17f67532262d6ff7ba71cdbc6f33f70ff0f758c1f6458ed06d",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "2550M-062022-page-01.png",
+                                            "bytes":  88707,
+                                            "sha256":  "ea96d0c9d581dcd615504a8afdc2fda61198acedb27f186bf3a24d09b73d5c90"
+                                        },
+                                        {
+                                            "file":  "2550M-062022-page-02.png",
+                                            "bytes":  52861,
+                                            "sha256":  "0cf2c3781d7b730d639b8626fdf09c7618ac032c36dbf54e8cdbaae178d3bd03"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2551Q-122025Q1",
+                        "slug":  "2551q-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  275559,
+                        "pdf_sha256":  "77099bc71cf8c6f1af5a563abc32e545e48fd578d28d69d963cb3e6c763c248c",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "2551Q-122025Q1-page-01.png",
+                                            "bytes":  76625,
+                                            "sha256":  "b96a582f020eea07351288af0b48dcb05271d35e44bc2c97418fc9e42f7513bc"
+                                        },
+                                        {
+                                            "file":  "2551Q-122025Q1-page-02.png",
+                                            "bytes":  22193,
+                                            "sha256":  "17508a61fb50bd5a9d2c424ff239cd2668bd11d51ea48aad629807f548913452"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2552-03142025",
+                        "slug":  "2552-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  385092,
+                        "pdf_sha256":  "334cadf36ca57e56ea7aaf36ce1667f38e9d5fdebd786fc062072fe54de1545a",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "2552-03142025-page-01.png",
+                                            "bytes":  79342,
+                                            "sha256":  "3cbb10ee118bfd5fc30f813d79d8b2c135f95297b0a1c0b47641ba5fdb5ec2f2"
+                                        },
+                                        {
+                                            "file":  "2552-03142025-page-02.png",
+                                            "bytes":  52831,
+                                            "sha256":  "dd64c4d758e5a0d909110fcc81903c8e4da6ce435cda41cccc232d20e22c6224"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2553-122025Q1",
+                        "slug":  "2553-1999",
+                        "pages":  1,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  228098,
+                        "pdf_sha256":  "a946174f53c001f2c92b4d66c1d8b73f3ff888bd83715a99e18f2fa83161c083",
+                        "raster_pages":  1,
+                        "rasters":  [
+                                        {
+                                            "file":  "2553-122025Q1-page-01.png",
+                                            "bytes":  64572,
+                                            "sha256":  "708212126f477d379152ac5d83b274bc27453e871656da7de2740dcfbb1863f3"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "0605-12312025090203",
+                        "slug":  "0605-1999",
+                        "pages":  1,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  159277,
+                        "pdf_sha256":  "ff0f63bd8403666605ac3a5747d433d5fd51c5e04d6ec8000ec33c8881e19eda",
+                        "raster_pages":  1,
+                        "rasters":  [
+                                        {
+                                            "file":  "0605-12312025090203-page-01.png",
+                                            "bytes":  58538,
+                                            "sha256":  "91a8505c2571649ebb1d7b97a6afedaf65ccff55d79a27ec22b11804ad823c8b"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701-122025",
+                        "slug":  "1701-2018",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  522294,
+                        "pdf_sha256":  "2e1f371db9031abd39862a21e8c44f30cd9b51debf1bdc09100bea0b3c9a7561",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701-122025-page-01.png",
+                                            "bytes":  87800,
+                                            "sha256":  "d1f7a1905818031eda677ac8e3e50040d2587b2e92cddf7bc7c91247080ffa4c"
+                                        },
+                                        {
+                                            "file":  "1701-122025-page-02.png",
+                                            "bytes":  84015,
+                                            "sha256":  "8f02b46384785df23ca1f10e2e57e8b140a46164a93a781b2ccebee1dcd57f8f"
+                                        },
+                                        {
+                                            "file":  "1701-122025-page-03.png",
+                                            "bytes":  62803,
+                                            "sha256":  "47d18b92d9dac6147a5253160a59315bb787544857ee6c980de93469ee4fde09"
+                                        },
+                                        {
+                                            "file":  "1701-122025-page-04.png",
+                                            "bytes":  66139,
+                                            "sha256":  "58582e44dc0ec3b7729339496b18b4f4bdd724bcb6f85169192565c0ce34c4b1"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701-122025-joint",
+                        "slug":  "1701-2018",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  527615,
+                        "pdf_sha256":  "db3b2f276bdace0de95ff44869a3266cfb9041e739506f4cc43e7f8e4279e0bf",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701-122025-joint-page-01.png",
+                                            "bytes":  87912,
+                                            "sha256":  "3a6824a6dd9781c1474e16607a914a99c43f5f642bdcdaa5c50689732507d2f2"
+                                        },
+                                        {
+                                            "file":  "1701-122025-joint-page-02.png",
+                                            "bytes":  85337,
+                                            "sha256":  "0e29dcee54b5ae45ffc35895c4cfb4fc9bab4beb039187e21757960345bcafac"
+                                        },
+                                        {
+                                            "file":  "1701-122025-joint-page-03.png",
+                                            "bytes":  64710,
+                                            "sha256":  "28172ebfa0d22904bc4ac81cce9e86853d98d3542f6a800e8a8b9601817f37f6"
+                                        },
+                                        {
+                                            "file":  "1701-122025-joint-page-04.png",
+                                            "bytes":  67865,
+                                            "sha256":  "95bde3504ae9c751ba3c288184a6cfac372d900efb5d9cb32a45e737184b6e70"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1701Q-2025Q2",
+                        "slug":  "1701q-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  381486,
+                        "pdf_sha256":  "b3f212976b5ca5edde96165623551982a6cc2ab86b345481e9b8a73a000b97be",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1701Q-2025Q2-page-01.png",
+                                            "bytes":  97594,
+                                            "sha256":  "b3c650cbfe731c28ee4281f819ec2573d887ab439d9d33d2510c88eee3480b62"
+                                        },
+                                        {
+                                            "file":  "1701Q-2025Q2-page-02.png",
+                                            "bytes":  65009,
+                                            "sha256":  "20aa089015fbb4f7ea0a789c89521788e8f785baa8e058a447242aadce7b2c07"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1702RT-122025",
+                        "slug":  "1702rt-2018c",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  361768,
+                        "pdf_sha256":  "1d92b07c819eb65870cef0f791de30cff19ffa1742767c99e629b2cb6d36a176",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1702RT-122025-page-01.png",
+                                            "bytes":  69072,
+                                            "sha256":  "6d8f1a3edeabd3c751c772a4d704cb3b5c22e77b597898ecec18b47cdbac41b2"
+                                        },
+                                        {
+                                            "file":  "1702RT-122025-page-02.png",
+                                            "bytes":  63491,
+                                            "sha256":  "96f5a1add4661f0c6119780499e5fedd74f9a8d871124a8d4962f3381fe7d4a8"
+                                        },
+                                        {
+                                            "file":  "1702RT-122025-page-03.png",
+                                            "bytes":  42233,
+                                            "sha256":  "f0eb46bbf70e1b54aafaa8fed3308c26d3584f096da8513b6000c33e4e739efc"
+                                        },
+                                        {
+                                            "file":  "1702RT-122025-page-04.png",
+                                            "bytes":  53782,
+                                            "sha256":  "0aec9a079b01945c8d530de74383dfae9368c90504c3ace947a0b27b97a1e68e"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1702RT-122025-small-loss",
+                        "slug":  "1702rt-2018c",
+                        "pages":  4,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  358106,
+                        "pdf_sha256":  "fe5814a23c4927d9ba4167cdda76ec5360d7827079dbb004f5cedeb3bc298d79",
+                        "raster_pages":  4,
+                        "rasters":  [
+                                        {
+                                            "file":  "1702RT-122025-small-loss-page-01.png",
+                                            "bytes":  68071,
+                                            "sha256":  "5137becec953a01dc4303bc10e2ffdce434a4d56c28af29f73a8a67b04327219"
+                                        },
+                                        {
+                                            "file":  "1702RT-122025-small-loss-page-02.png",
+                                            "bytes":  60217,
+                                            "sha256":  "8ca26383cd15a9bfdb452db7ce4d9b3b07562cfd21524f14dd3c843463914db6"
+                                        },
+                                        {
+                                            "file":  "1702RT-122025-small-loss-page-03.png",
+                                            "bytes":  40423,
+                                            "sha256":  "65477318ee19b5fbef1358991a66d932c739c7d87fa222834aeb1b331cf71f72"
+                                        },
+                                        {
+                                            "file":  "1702RT-122025-small-loss-page-04.png",
+                                            "bytes":  50920,
+                                            "sha256":  "2b96c5791cda33904ac33e633bac5fd7b2f3da0e4783158d724aee38e33b0600"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2550M-072022",
+                        "slug":  "2550m-2007",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  318166,
+                        "pdf_sha256":  "21faa1299266fd2e486e7434cd8c5460b90fba776392dd7dbc297dfed74043c4",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "2550M-072022-page-01.png",
+                                            "bytes":  87431,
+                                            "sha256":  "e447ca7fd9e8b739b4433965d98f56fe287c437c02b9a61a8c029324d9749640"
+                                        },
+                                        {
+                                            "file":  "2550M-072022-page-02.png",
+                                            "bytes":  53678,
+                                            "sha256":  "b10fbc6d51d5cc1c24f6da1c31448cb032fd941dcfe50433a3c4c80b635deaa9"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2550M-082022",
+                        "slug":  "2550m-2007",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  414135,
+                        "pdf_sha256":  "01da46cacb133937865d70167c58208eed78a62e467ed4e719fc1dcd54a36905",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2550M-082022-page-01.png",
+                                            "bytes":  87982,
+                                            "sha256":  "17700549f201ff65324a51dd41946ce0e1cf028b1e55d648a26d52f0cae47a0d"
+                                        },
+                                        {
+                                            "file":  "2550M-082022-page-02.png",
+                                            "bytes":  58225,
+                                            "sha256":  "ab37adbc9c3a1d6265b9adaf2a59d581d98304390bdd953fbe1ea3acb0b18e54"
+                                        },
+                                        {
+                                            "file":  "2550M-082022-page-03.png",
+                                            "bytes":  16317,
+                                            "sha256":  "e9e406a27eb8605d5f75883b7ef2b932cdae5ef4f6bd2fbf501769809d7ef5c6"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2550M-092022",
+                        "slug":  "2550m-2007",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  409533,
+                        "pdf_sha256":  "18d55d8961fffd9e3904e177f3de490b7ab1387a4ea0970d8a7ad85d16608d15",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2550M-092022-page-01.png",
+                                            "bytes":  86972,
+                                            "sha256":  "016bcfffdb01f11eeca8bd78c2ce9af9f20986f906923298cff3550885e1ce64"
+                                        },
+                                        {
+                                            "file":  "2550M-092022-page-02.png",
+                                            "bytes":  56438,
+                                            "sha256":  "5a73c2057a042f10b1e21f68bf1b7eb3327e7b74da1b85c62a1dd2d5f4d85675"
+                                        },
+                                        {
+                                            "file":  "2550M-092022-page-03.png",
+                                            "bytes":  16074,
+                                            "sha256":  "f65489532a54efc40d8bf3443bdbcf1422d922bf588a30c887e66da36428bc39"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2550Q-122025Q1",
+                        "slug":  "2550q-2024",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  375256,
+                        "pdf_sha256":  "2db3dc01393a9bba22bc6f416f5942105d1adb01947eb5bb01ccb2102323aa9a",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "2550Q-122025Q1-page-01.png",
+                                            "bytes":  72277,
+                                            "sha256":  "3030f9f74f8e18de3bc8a05fb4f9ddafe4fa4e4777f8ffc2bd5d5198ab1b9c0b"
+                                        },
+                                        {
+                                            "file":  "2550Q-122025Q1-page-02.png",
+                                            "bytes":  71369,
+                                            "sha256":  "718e1df707deb3d8eba25d22fa7bc659f7d3548673b09425345438e59ff84e28"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2550Q-122025Q1-schedules",
+                        "slug":  "2550q-2024",
+                        "pages":  3,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  467536,
+                        "pdf_sha256":  "6b09a0708057ca53d76252af721d655e219fc8bacb693448c5d75911cc92fecf",
+                        "raster_pages":  3,
+                        "rasters":  [
+                                        {
+                                            "file":  "2550Q-122025Q1-schedules-page-01.png",
+                                            "bytes":  72603,
+                                            "sha256":  "00bb93e9dc68532274b0cd778dccbf3cb5e0ec7642a07092fdf314b3f1ee0c32"
+                                        },
+                                        {
+                                            "file":  "2550Q-122025Q1-schedules-page-02.png",
+                                            "bytes":  77802,
+                                            "sha256":  "61bf6f050c4f678ea0c4b5df664be7ccbe5faf593b9b883102da614f9c5c611c"
+                                        },
+                                        {
+                                            "file":  "2550Q-122025Q1-schedules-page-03.png",
+                                            "bytes":  15887,
+                                            "sha256":  "a92219432f3cc7bc655f0f324288b8e8832148d340591a97defe6ceec55386a9"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2550Q-122025Q1-specify",
+                        "slug":  "2550q-2024",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  376052,
+                        "pdf_sha256":  "71e53faccad24c4c023a48a0248f8ba929c21ab1e8a91b9c940a303548ba44b8",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "2550Q-122025Q1-specify-page-01.png",
+                                            "bytes":  72797,
+                                            "sha256":  "7151b26adb255948629782dc91c4f37fbc717786449f272bd520c1082cc6e234"
+                                        },
+                                        {
+                                            "file":  "2550Q-122025Q1-specify-page-02.png",
+                                            "bytes":  72892,
+                                            "sha256":  "1feb5b5ae198868368b27cd24826c69c61a3e7b5c213b7f0aa463e154e6e253d"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "0619E-062025",
+                        "slug":  "0619e-2018",
+                        "pages":  1,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  237475,
+                        "pdf_sha256":  "b807b8e40639c8db901af3f3df526b82ad8d394e4ccc11dc124b8950be4e9196",
+                        "raster_pages":  1,
+                        "rasters":  [
+                                        {
+                                            "file":  "0619E-062025-page-01.png",
+                                            "bytes":  72127,
+                                            "sha256":  "926ee9b49f9f25d452065d2fd1b8c8a508b1635e9464898050957b40ca9f39dc"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "0619F-062025WF",
+                        "slug":  "0619f-2018",
+                        "pages":  1,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  244468,
+                        "pdf_sha256":  "b944f8d75ec1eb1338bbc898a1cc9e7e4a93b9c172e956bc58d5e33cb346eab6",
+                        "raster_pages":  1,
+                        "rasters":  [
+                                        {
+                                            "file":  "0619F-062025WF-page-01.png",
+                                            "bytes":  75465,
+                                            "sha256":  "b7c8a5ca8bd57840a5c5c1670ef7f7b6657960b351a3a4c48244516c91e2666c"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1600WP-06152025",
+                        "slug":  "1600wp-2010",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  333542,
+                        "pdf_sha256":  "ceecc30a12eb092d8f2181cd97514325caccebe2bb4d5543d031f99a9b024ffa",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "1600WP-06152025-page-01.png",
+                                            "bytes":  84511,
+                                            "sha256":  "020a728b13b2d723ecdefd9f62e1bdac721f0c800734399b54ea9c00b980806d"
+                                        },
+                                        {
+                                            "file":  "1600WP-06152025-page-02.png",
+                                            "bytes":  23283,
+                                            "sha256":  "d332e60664a363b2fabb8b3ab953ecf4a1eb386d617c69d1b463924251a8542e"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1600WP-07012025",
+                        "slug":  "1600wp-2010",
+                        "pages":  1,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  230929,
+                        "pdf_sha256":  "e9181349ed2f5dca6237499fad08f939a2f227d0bccabf67cf7861a64c8d7a22",
+                        "raster_pages":  1,
+                        "rasters":  [
+                                        {
+                                            "file":  "1600WP-07012025-page-01.png",
+                                            "bytes":  81141,
+                                            "sha256":  "6e577b5d5238f210f81b1f9ea650d30df301664a20afe9945759ec798926a5db"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "1600WP-08312025",
+                        "slug":  "1600wp-2010",
+                        "pages":  1,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  230851,
+                        "pdf_sha256":  "4dadeaa420e1430076ec9fbb6083dbb547d548a2b7075e1176f4e30a81efe143",
+                        "raster_pages":  1,
+                        "rasters":  [
+                                        {
+                                            "file":  "1600WP-08312025-page-01.png",
+                                            "bytes":  80791,
+                                            "sha256":  "a53f07f38ef92819160513a7e72569de5e4b71e7b6e915f06a42b23b4c2c7579"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2552-03122025",
+                        "slug":  "2552-2018",
+                        "pages":  2,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  387659,
+                        "pdf_sha256":  "091b8d6c37224bedb35e5b110e288c2756d2e97a82e8cdadde46b73a6894651f",
+                        "raster_pages":  2,
+                        "rasters":  [
+                                        {
+                                            "file":  "2552-03122025-page-01.png",
+                                            "bytes":  79022,
+                                            "sha256":  "e1ffc3173fcc8418b1b7a4f7c853269bb2a581e82960be84a0a896cf40ff2c8f"
+                                        },
+                                        {
+                                            "file":  "2552-03122025-page-02.png",
+                                            "bytes":  53162,
+                                            "sha256":  "f30d70076bd56bf87658f7f936e0a529c5707b7f751f59a2f382bda8a5553dd9"
+                                        }
+                                    ]
+                    },
+                    {
+                        "stem":  "2307-sample",
+                        "slug":  "2307-2018",
+                        "pages":  1,
+                        "width_pt":  594.96,
+                        "height_pt":  841.92,
+                        "pdf_bytes":  139318,
+                        "pdf_sha256":  "291fb45e4f2d692e6b5752325312f3a013da7d4908cac6cd0974c6b481966744",
+                        "raster_pages":  1,
+                        "rasters":  [
+                                        {
+                                            "file":  "2307-sample-page-01.png",
+                                            "bytes":  64112,
+                                            "sha256":  "f80762d5325c72452cf3ad045a8f43248903a29a291739b59fb43d554d86aa77"
+                                        }
+                                    ]
+                    }
+                ],
+    "failures":  [
+
+                 ]
+}
