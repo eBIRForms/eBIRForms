@@ -289,6 +289,11 @@ static LIVE_HANDLES: std::sync::Mutex<Vec<std::sync::Weak<std::sync::Mutex<Datab
     std::sync::Mutex::new(Vec::new());
 static SUBMISSION_WORKER_REFUSED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+/// Quit is terminal for the process's worker. It is written and read while holding
+/// SUBMISSION_WORKER, so a start either inserts before quit's take (and is taken) or sees the
+/// flag and refuses; there is no replacement-worker gap between the two.
+static SUBMISSION_WORKER_QUITTING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 static NEXT_ENGINE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// How long an engine's end waits for its worker to stop before it drops
@@ -548,6 +553,10 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
         let mut slot = SUBMISSION_WORKER
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if SUBMISSION_WORKER_QUITTING.load(std::sync::atomic::Ordering::SeqCst) {
+            tracing::info!("submission worker not started: the session is quitting");
+            return;
+        }
         if let Some(live) = slot.as_ref().filter(|worker| !worker.loop_ended()) {
             tracing::info!(
                 engine = live.engine,
@@ -577,6 +586,11 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
     let mut slot = SUBMISSION_WORKER
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if SUBMISSION_WORKER_QUITTING.load(std::sync::atomic::Ordering::SeqCst) {
+        tracing::info!("submission worker not started: the session is quitting");
+        runtime.shutdown_background();
+        return;
+    }
     if slot.is_some() {
         // Another engine started one while this one built its runtime.
         tracing::info!("submission worker not started: another engine started one meanwhile");
@@ -620,10 +634,7 @@ pub(crate) enum TakenWorker {
 /// `engine`'s (an engine's end), or with `None` whichever runs (a quit or an
 /// update's restart ends the process's sending, whoever started it). Another
 /// engine's worker stays. Does not log (see [`shutdown_at_engine_end`]).
-fn take_worker(engine: Option<u64>) -> TakenWorker {
-    let mut slot = SUBMISSION_WORKER
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+fn take_worker_locked(slot: &mut Option<SubmissionWorker>, engine: Option<u64>) -> TakenWorker {
     match (slot.as_ref(), engine) {
         (None, _) => TakenWorker::None,
         (Some(other), Some(engine)) if other.engine != engine => TakenWorker::Others(other.engine),
@@ -635,6 +646,13 @@ fn take_worker(engine: Option<u64>) -> TakenWorker {
             None => TakenWorker::None,
         },
     }
+}
+
+fn take_worker(engine: Option<u64>) -> TakenWorker {
+    let mut slot = SUBMISSION_WORKER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    take_worker_locked(&mut slot, engine)
 }
 
 /// Wait for a taken worker to stop and drop it (see [`SubmissionWorker::stop_and_drop`]).
@@ -694,7 +712,7 @@ pub fn shutdown_for_quit() {
         return;
     }
     LAUNCH_PENDING.with(|pending| pending.set(false));
-    finish_worker(take_worker(None), this_engine());
+    finish_worker(take_submission_worker_for_quit(), this_engine());
     release_taken(take_database_slot());
     // F9: the rooms-mode slot and the device guard go too — an update relaunch must not meet
     // this process's device guard or room lock.
@@ -959,6 +977,30 @@ fn launch_on(handle: std::sync::Arc<std::sync::Mutex<Database>>) {
 /// ordered after this worker's finish.
 pub(crate) fn take_submission_worker_for_close() -> TakenWorker {
     take_worker(None)
+}
+
+/// Take the worker for quit and refuse every later start. The flag and the take are one
+/// SUBMISSION_WORKER section: a concurrent start either inserts first and is the worker taken
+/// here, or reaches its insertion check after this section and refuses.
+pub(crate) fn take_submission_worker_for_quit() -> TakenWorker {
+    let mut slot = SUBMISSION_WORKER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    SUBMISSION_WORKER_QUITTING.store(true, std::sync::atomic::Ordering::SeqCst);
+    take_worker_locked(&mut slot, None)
+}
+
+#[cfg(test)]
+pub(crate) fn reset_submission_worker_quitting_for_test() {
+    SUBMISSION_WORKER_QUITTING.store(false, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[cfg(test)]
+pub(crate) fn submission_worker_installed_for_test() -> bool {
+    SUBMISSION_WORKER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some()
 }
 
 /// Finish a worker taken by [`take_submission_worker_for_close`] after SESSION is released.
@@ -12971,6 +13013,9 @@ mod tests {
     impl Drop for EngineEnd {
         fn drop(&mut self) {
             shutdown_for_quit();
+            // A test engine's end stands for the process end; the next test engine is a new
+            // process, so the terminal quit fence lifts there. Production never resets it.
+            reset_submission_worker_quitting_for_test();
         }
     }
 
@@ -13451,6 +13496,8 @@ mod tests {
                 );
                 assert!(owner_lock_released(), "month {month}: closed");
                 assert!(owner_lock_is_free(), "month {month}: the lock is free");
+                // The next launch on this reused thread stands for a fresh process.
+                reset_submission_worker_quitting_for_test();
             }
         });
         std::fs::write(scratch.join("child-done"), "ok").unwrap();
