@@ -68,14 +68,16 @@ versions that offer it. The app keeps them in memory only until they are sent; i
 
 **Profile details synced to your account.** A tax profile's registration details — taxpayer type, registered
 address, ZIP code, RDO code, phone, email, line of business and birth date — can travel with your account in a
-details object; the registered and trade names travel with the TIN rows the account syncs. When a profile on the
+details object. The registered name travels with the TIN rows the account syncs, and the server also places it
+inside the row's details object as a read-only value the app does not write; where a row has a trade name, the
+server places it inside the details object the same way. When a profile on the
 account is created or its details change, the app writes those details to the
 account server; when the app starts, when its window returns, or when you refresh, it reads them back and applies
 them to the account's profiles on that device. This makes the same details appear on your other devices signed in to
 the account.
 
 The synced details object is encrypted before it is stored in the account server's database (sealed with AES-256-GCM).
-The registered and trade names appear in the TIN review row described above. The ciphertext is tied to the
+The registered name also appears in the TIN review row described above. The ciphertext is tied to the
 account, TIN and branch, so it cannot be moved to another profile. The server refuses any detail outside the listed
 profile fields: PINs, recovery keys, authenticator secrets, device keys, mailbox passwords,
 Google tokens and other secrets are never sent in this sync. Signing out clears lent confirmation addresses and copy
@@ -106,11 +108,12 @@ in staff records, without the invitee's clear email address, after it ends.
 operating system's credential store and in a file beside the app's database; and the device's key and id, in the
 credential store, or in files beside the database where the system has none.
 
-**When the app contacts our server (`api.buwiz.com`):** when you sign in or out, each time the app starts (to renew
+**When the app contacts our server (`api.buwiz.com`):** when you sign in or out or reset a forgotten lock PIN,
+each time the app starts (to renew
 the sign-in), when it syncs account TINs, profile details and the account's confirmations, when you add papers to
-verify a TIN, send a TIN for review, start a phone hand-off or check how a review stands, when you ask to file a
-TIN, answer an ask, invite or share, or look at the account's shares, when you open a confirmation to read its
-email, and when you send a return. A send also renews
+verify a TIN or remove one, send a TIN for review or delete its row, start a phone hand-off or check how a
+review stands, when you ask to file a TIN, answer an ask, invite or share, or look at the account's shares, when
+you open a confirmation to read its email, and when you send a return. A send also renews
 the sign-in if it has expired, registers the device the first time (its name and public key), and downloads two public
 documents: our signed list of trusted keys and servers, and the sending service's public key. Preparing, checking
 and printing a return works without a connection to our server once you have signed in.
