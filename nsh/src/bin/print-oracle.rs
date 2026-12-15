@@ -50,6 +50,7 @@ fn main() {
                 0
             }
             Err(error) => {
+                let error = bir_core::logging::redact_secrets(&error);
                 eprintln!("print-oracle: {error}");
                 1
             }

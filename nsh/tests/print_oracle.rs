@@ -52,8 +52,10 @@ fn pinned_blank_v2_manifest() -> Value {
         .parent()
         .expect("repo root")
         .join("docs/proof/print-oracle/blank-v2-manifest.json");
-    let json = std::fs::read_to_string(&path)
-        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    let json = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+        let error = bir_core::logging::redact_secrets(&error.to_string());
+        panic!("cannot read {}: {error}", path.display())
+    });
     serde_json::from_str(&json).expect("committed blank v2 pins are JSON")
 }
 
