@@ -19,11 +19,21 @@
    ]
   },
   {
+   "id": "opening-settled",
+   "op": "wait_until",
+   "target": "Opening…",
+   "timeout_ms": 12000,
+   "exists": false,
+   "needs": [
+    "print-button"
+   ]
+  },
+  {
    "id": "open-print",
    "op": "click",
    "target": "fp-print",
    "needs": [
-    "print-button"
+    "opening-settled"
    ]
   },
   {
