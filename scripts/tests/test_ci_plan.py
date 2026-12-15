@@ -836,6 +836,26 @@ class WorkflowTests(unittest.TestCase):
         display = self.step(check, "Start virtual display")
         self.assertIn("matrix.tests && !cancelled()", display)
 
+    def test_poppler_is_pinned_and_only_installed_for_rendered_parity(self):
+        check = job(CI, "check")
+        self.assertNotIn("poppler", self.step(check, "Install Linux Dependencies").lower())
+
+        steps = re.findall(r"(?ms)^    - name: Install Poppler for rendered parity tests\n(.*?)(?=^    - |\Z)", check)
+        self.assertEqual(len(steps), 3)
+        for install in steps:
+            with self.subTest(install=install):
+                self.assertIn("matrix.tests && !cancelled()", install)
+                self.assertNotIn("(matrix.tests || success())", install)
+
+        linux = next(install for install in steps if "runner.os == 'Linux'" in install)
+        windows = next(install for install in steps if "runner.os == 'Windows'" in install)
+        macos = next(install for install in steps if "runner.os == 'macOS'" in install)
+        self.assertIn("poppler-utils=22.02.0-2ubuntu0.15", linux)
+        self.assertIn("--version 0.89.0", windows)
+        self.assertIn("version=26.12.0", macos)
+        self.assertIn("bottle_sha256=22deacd14681f3a323f86b53f20a8e09c150327610156e982b7b7b46ccc311bb", macos)
+        self.assertNotIn("brew install poppler", macos)
+
     def test_windows_script_tests_are_planned_for_script_inputs_and_count_in_the_gates(self):
         changes = job(CI, "changes")
         self.assertIn("      scripts_windows: ${{ steps.decide.outputs.scripts_windows }}\n", changes)
