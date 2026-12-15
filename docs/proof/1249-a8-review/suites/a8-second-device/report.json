@@ -1,10 +1,10 @@
 {
  "suite": "a8-second-device",
  "target": "windows",
- "started": "20261214-220620",
- "out": "%USERPROFILE%\\targetdirs\\a8-1249-inherit-job\\e2e\\a8-second-device",
+ "started": "20261215-002414",
+ "out": "%USERPROFILE%\\targetdirs\\a8-1249-round2-job\\e2e\\a8-second-device",
  "cli_version": "0.5.0",
- "app_commit": "c7a78280",
+ "app_commit": "c5ecb909",
  "platform": "desktop",
  "os": "windows",
  "features": [
@@ -27,34 +27,34 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-220620-34cf523f",
- "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-220620-34cf523f\\rooms\\4b8653e3bab23bdc9819dcfc6233c267\\bir_data.db",
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261215-002414-39b84edc",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261215-002414-39b84edc\\rooms\\999963549663ae685ef697286a7b4d5a\\bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock",
    "status": "pass",
-   "ms": 4884,
+   "ms": 5077,
    "note": null,
    "file": "agent-recipes\\e2e\\a1-sign-in-mock.wants"
   },
   {
    "name": "setup-finish",
    "status": "pass",
-   "ms": 1162,
+   "ms": 1175,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-setup-finish-desktop.json"
   },
   {
    "name": "open-profile",
    "status": "pass",
-   "ms": 1471,
+   "ms": 1614,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-open-profile.wants"
   },
   {
    "name": "details-came-back",
    "status": "pass",
-   "ms": 2779,
+   "ms": 2901,
    "note": null,
    "file": "agent-recipes\\e2e\\a8-second-device-read.json"
   }

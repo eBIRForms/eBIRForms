@@ -1,4 +1,3 @@
-   Compiling bir-core v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-inherit-job\worktree\crates\bir-core)
 warning: field `0` is never read
    --> crates\bir-core\src\db\mod.rs:744:29
     |
@@ -10,7 +9,6 @@ warning: field `0` is never read
     = help: consider removing this field
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
-   Compiling bir-print v1.0.1 (C:\Users\Administrator\targetdirs\a8-1249-inherit-job\worktree\crates\bir-print)
 warning: `bir-core` (lib) generated 1 warning
 warning: unused import: `ContextFingerprint`
    --> crates\bir-core\src\form_rules\shadow.rs:237:9
@@ -45,44 +43,45 @@ warning: variable does not need to be mutable
     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
 
 warning: `bir-core` (lib test) generated 5 warnings (1 duplicate) (run `cargo fix --lib -p bir-core --tests` to apply 4 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 22s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.87s
 warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-     Running unittests src\lib.rs (C:\Users\Administrator\targetdirs\a8-1249-inherit-job\target-check\debug\deps\bir_core-8fd641d82e252412.exe)
+     Running unittests src\lib.rs (C:\Users\Administrator\targetdirs\a8-1249-round2-job\target-check\debug\deps\bir_core-8fd641d82e252412.exe)
 
-running 31 tests
-test account_details_sync::tests::applying_account_values_adopts_inherited_keys_the_account_carries ... ok
-test account_details_sync::tests::server_type_applies_to_the_taxpayer ... ok
-test account_details_sync::tests::an_unconfirmed_type_never_removes_the_accounts_type ... ok
-test account_details_sync::tests::applying_a_dropped_value_writes_it_back_and_requeues ... ok
-test account_details_sync::tests::a_shared_or_owned_elsewhere_row_queues_nothing ... ok
-test account_details_sync::tests::a_label_edit_before_activation_is_not_sent_after_the_second_refresh ... ok
-test account_details_sync::tests::a_version_conflict_rebases_and_keeps_a_rename_only_write ... ok
+running 33 tests
 test account_details_sync::tests::explicit_inherit_clears_an_account_override_and_survives_refresh ... ok
-test account_details_sync::tests::typed_values_before_the_account_has_details_queue_a_write ... ok
-test account_details_sync::tests::second_sync_in_step_queues_no_write ... ok
-test account_details_sync::tests::a_refresh_preserves_a_verified_branchs_local_label ... ok
-test account_details_sync::tests::enqueue_after_save_coalesces_and_skips_when_in_step ... ok
-test account_details_sync::tests::a_tin_not_on_the_account_never_queues ... ok
-test account_details_sync::tests::applying_an_unknown_type_writes_nothing ... ok
-test account_details_sync::tests::a_rename_only_edit_queues_and_survives_the_next_sync ... ok
-test account_details_sync::tests::an_account_side_branch_rename_does_not_become_a_local_rename ... ok
-test account_details_sync::tests::server_line_of_business_lands_in_the_newest_year_only ... ok
-test account_details_sync::tests::a_taxpayer_type_save_does_not_turn_a_copied_name_into_a_branch_rename ... ok
-test account_details_sync::tests::device_b_adopts_device_a_server_value_for_an_inherited_key ... ok
-test account_details_sync::tests::a_row_without_details_changes_nothing ... ok
-test account_details_sync::tests::fresh_device_sync_queues_no_write ... ok
-test account_details_sync::tests::server_change_replaces_an_untouched_local_value ... ok
-test account_details_sync::tests::a_value_changed_back_before_the_write_queues_nothing ... ok
-test account_details_sync::tests::device_change_survives_the_sync_and_writes_up ... ok
-test account_details_sync::tests::a_refused_value_never_requeues ... ok
-test account_details_sync::tests::both_changed_keeps_the_account_value_with_a_notice ... ok
-test account_details_sync::tests::line_of_business_reads_the_newest_year_that_has_one ... ok
-test account_details_sync::tests::adopted_server_values_never_enter_the_outbox_on_the_second_sync ... ok
-test account_details_sync::tests::an_unseen_dropped_value_survives_a_second_merge ... ok
-test account_details_sync::tests::deliberate_blank_branch_override_round_trips_to_a_fresh_import ... ok
+test account_details_sync::tests::a_label_edit_before_activation_is_not_sent_after_the_second_refresh ... ok
+test account_details_sync::tests::applying_account_values_adopts_inherited_keys_the_account_carries ... ok
+test account_details_sync::tests::a_shared_or_owned_elsewhere_row_queues_nothing ... ok
 test account_details_sync::tests::a_label_present_before_activation_is_not_a_registered_name_edit ... ok
+test account_details_sync::tests::absent_account_key_turns_an_owned_value_back_into_inheritance ... ok
+test account_details_sync::tests::an_unseen_dropped_value_survives_a_second_merge ... ok
+test account_details_sync::tests::applying_a_dropped_value_writes_it_back_and_requeues ... ok
+test account_details_sync::tests::a_version_conflict_rebases_and_keeps_a_rename_only_write ... ok
+test account_details_sync::tests::a_value_changed_back_before_the_write_queues_nothing ... ok
+test account_details_sync::tests::a_tin_not_on_the_account_never_queues ... ok
+test account_details_sync::tests::adopted_server_values_never_enter_the_outbox_on_the_second_sync ... ok
+test account_details_sync::tests::an_account_side_branch_rename_does_not_become_a_local_rename ... ok
+test account_details_sync::tests::a_taxpayer_type_save_does_not_turn_a_copied_name_into_a_branch_rename ... ok
+test account_details_sync::tests::a_head_office_account_write_refreshes_inherited_branch_caches ... ok
+test account_details_sync::tests::an_unconfirmed_type_never_removes_the_accounts_type ... ok
+test account_details_sync::tests::a_rename_only_edit_queues_and_survives_the_next_sync ... ok
+test account_details_sync::tests::fresh_device_sync_queues_no_write ... ok
+test account_details_sync::tests::a_row_without_details_changes_nothing ... ok
+test account_details_sync::tests::server_type_applies_to_the_taxpayer ... ok
+test account_details_sync::tests::server_line_of_business_lands_in_the_newest_year_only ... ok
+test account_details_sync::tests::applying_an_unknown_type_writes_nothing ... ok
+test account_details_sync::tests::device_b_adopts_device_a_server_value_for_an_inherited_key ... ok
+test account_details_sync::tests::enqueue_after_save_coalesces_and_skips_when_in_step ... ok
+test account_details_sync::tests::a_refused_value_never_requeues ... ok
+test account_details_sync::tests::device_change_survives_the_sync_and_writes_up ... ok
+test account_details_sync::tests::a_refresh_preserves_a_verified_branchs_local_label ... ok
+test account_details_sync::tests::server_change_replaces_an_untouched_local_value ... ok
+test account_details_sync::tests::second_sync_in_step_queues_no_write ... ok
+test account_details_sync::tests::line_of_business_reads_the_newest_year_that_has_one ... ok
+test account_details_sync::tests::both_changed_keeps_the_account_value_with_a_notice ... ok
+test account_details_sync::tests::deliberate_blank_branch_override_round_trips_to_a_fresh_import ... ok
+test account_details_sync::tests::typed_values_before_the_account_has_details_queue_a_write ... ok
 
-test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 2558 filtered out; finished in 2.50s
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 2558 filtered out; finished in 2.54s
 
-rc=0

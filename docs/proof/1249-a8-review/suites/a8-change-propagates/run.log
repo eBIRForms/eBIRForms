@@ -1,19 +1,19 @@
-2026-12-14T21:21:06.982Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
-2026-12-14T21:27:55.043Z	mock-account	127.0.0.1:3008	listening	408060ms
-2026-12-14T21:27:55.045Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-212105-11eef2cb\bir_data.db	started	0ms
-2026-12-14T22:02:35.762Z	wait	window plane	ready	2080713ms
-2026-12-14T22:02:35.764Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-212105-11eef2cb\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
-2026-12-14T22:02:41.318Z	recipe	sign-in-mock	pass	5456ms
-2026-12-14T22:02:41.364Z	app.info	info	answered	46ms
-2026-12-14T22:02:42.722Z	recipe	setup-finish	pass	1072ms
-2026-12-14T22:02:44.425Z	recipe	open-profile	pass	1702ms
-2026-12-14T22:02:52.689Z	recipe	edit-address	pass	8263ms
-2026-12-14T22:02:55.212Z	recipe	saved-line	pass	2522ms
-2026-12-14T22:02:55.304Z	recipe	fresh-device	pass	92ms
-2026-12-14T22:02:58.658Z	recipe	sign-out	pass	3353ms
-2026-12-14T22:03:02.763Z	recipe	return-sign-in	pass	4104ms
-2026-12-14T22:03:04.251Z	recipe	open-profile-again	pass	1488ms
-2026-12-14T22:03:07.784Z	recipe	values-arrived	pass	3532ms
-2026-12-14T22:03:07.921Z	stop	app	stopped	136ms
-2026-12-14T22:03:08.014Z	stop	mock-account	stopped	93ms
-2026-12-14T22:03:08.022Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261214-212105-11eef2cb	mock device store and scratch database removed	0ms
+2026-12-15T00:01:16.180Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008 --seed-tin account-a@example.com 000-222-333-00000 AlphaServices	started	0ms
+2026-12-15T00:05:19.236Z	mock-account	127.0.0.1:3008	listening	243055ms
+2026-12-15T00:05:19.238Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-000114-4cf76707\bir_data.db	started	0ms
+2026-12-15T00:21:41.649Z	wait	window plane	ready	982402ms
+2026-12-15T00:21:41.652Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-000114-4cf76707\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-15T00:21:51.985Z	recipe	sign-in-mock	pass	9773ms
+2026-12-15T00:21:52.032Z	app.info	info	answered	46ms
+2026-12-15T00:21:53.931Z	recipe	setup-finish	pass	1744ms
+2026-12-15T00:21:55.857Z	recipe	open-profile	pass	1924ms
+2026-12-15T00:22:05.066Z	recipe	edit-address	pass	9207ms
+2026-12-15T00:22:07.459Z	recipe	saved-line	pass	2391ms
+2026-12-15T00:22:07.549Z	recipe	fresh-device	pass	88ms
+2026-12-15T00:22:11.144Z	recipe	sign-out	pass	3594ms
+2026-12-15T00:22:15.191Z	recipe	return-sign-in	pass	4046ms
+2026-12-15T00:22:16.783Z	recipe	open-profile-again	pass	1591ms
+2026-12-15T00:22:20.249Z	recipe	values-arrived	pass	3466ms
+2026-12-15T00:22:20.461Z	stop	app	stopped	211ms
+2026-12-15T00:22:20.594Z	stop	mock-account	stopped	132ms
+2026-12-15T00:22:20.603Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261215-000114-4cf76707	mock device store and scratch database removed	0ms

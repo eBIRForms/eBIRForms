@@ -1,11 +1,11 @@
-build: app c7a78280, nsh 901ad805 beside it, tool nsh 0.8.1+hexuria.1 (901ad80), cargo 1.99.0 (5f94df478 2026-08-27), folder %USERPROFILE%\targetdirs\a8-1249-inherit-job\target-nsh
-✓ built 3 Rust crates (4.6s, 3 warnings: -v shows them)
-✓ built App.tsx (1.9 MB js, 1.4 MB bytecode, 752ms)
-✓ built the development host for Windows (1.9s, 3 warnings: -v shows them)
+build: app c5ecb909, nsh 901ad805 beside it, tool nsh 0.8.1+hexuria.1 (901ad80), cargo 1.99.0 (5f94df478 2026-08-27), folder %USERPROFILE%\targetdirs\a8-1249-round2-job\target-nsh
+✓ built 3 Rust crates (5.7s, 3 warnings: -v shows them)
+✓ built App.tsx (1.9 MB js, 1.4 MB bytecode, 918ms)
+✓ built the development host for Windows (2.3s, 3 warnings: -v shows them)
 • Windows (DEVINBOX) connected, build 1
 Entering debug mode. Use h or ? for help. 
 
-At %USERPROFILE%\AppData\Local\Temp\just-KrO4av\nsh-run-agent.ps1:2052 char:5
+At %USERPROFILE%\AppData\Local\Temp\just-hTWX8C\nsh-run-agent.ps1:2052 char:5
 +     $code = $LASTEXITCODE
 +     ~~~~~~~~~~~~~~~~~~~~~
-[DBG]: PS %USERPROFILE%\targetdirs\a8-1249-inherit-job\worktree\nsh>> 
+[DBG]: PS %USERPROFILE%\targetdirs\a8-1249-round2-job\worktree\nsh>> 
