@@ -299,6 +299,13 @@ fn continuation_strip_carries_header_columns_rows_and_subtotal() {
     assert_eq!(strips.len(), 1);
     assert_eq!(strips[0].kind, FlowStripKind::Continuation);
     assert_eq!(strips[0].placement, FlowPlacement::Page);
+    let expected_transform = page_fit_transform(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, 612.0, 936.0)
+        .expect("plain continuation transform");
+    assert_eq!(strips[0].transform, expected_transform);
+    assert_eq!(
+        [expected_transform[4], expected_transform[5]],
+        [29.25, 9.75]
+    );
     let mut filled = FilledSheet::empty(&data);
     filled.papers[0].strips.extend(strips.clone());
     filled
