@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "Apple native print proof: structured PrintState previews for 1701Q-2025Q2, 1702RT-122025-more and 0619E-062025; every page is captured, the macOS print panel is asserted open and cancelled closed, and each Save as PDF output is asserted byte-for-byte against the final native PDF of filled_for(state). macOS only; iOS and Android are moved off the Macs.",
+ "description": "Apple native print proof: structured PrintState previews for 1701Q-2025Q2, 1702RT-122025-more and 0619E-062025; every page is captured, the macOS print panel is asserted open on its preview window and cancelled closed, and each Save as PDF output is asserted byte-for-byte against the final native PDF of filled_for(state). macOS only; iOS and Android are moved off the Macs.",
  "launch_env": {
   "BIR_PRINT_SAVE_PATH": "$out/native-print.pdf",
   "BIR_PRINT_PREVIEW_SIZE": "560x900"

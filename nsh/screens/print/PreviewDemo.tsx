@@ -154,8 +154,8 @@ function Demo() {
     message: null,
   });
   const actions: PrintActions = {
-    async print(key) {
-      calls.update((all) => [...all, `print ${key}`]);
+    async print(key, windowId) {
+      calls.update((all) => [...all, `print ${key} window ${windowId ?? "none"}`]);
       await wait(250);
       if (mode === "fail") throw new Error("No printer is available.");
     },

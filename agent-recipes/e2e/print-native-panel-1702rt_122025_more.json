@@ -8,7 +8,8 @@
    "op": "invoke",
    "name": "test.assert_print_panel",
    "args": {
-    "shown": true
+    "shown": true,
+    "window": "print:native-print-proof"
    }
   },
   {

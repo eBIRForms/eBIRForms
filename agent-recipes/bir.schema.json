@@ -811,7 +811,7 @@
     {
       "name": "test.assert_print_panel",
       "kind": "invoke",
-      "description": "Test-environment macOS proof fixture: assert whether the native system print sheet is up. Refused outside the test environment.",
+      "description": "Test-environment macOS proof fixture: assert whether the native system print sheet is up, optionally on the exact preview window. Refused outside the test environment.",
       "effects": [
         "read"
       ],
@@ -822,6 +822,9 @@
         "shown": {
           "type": "boolean",
           "required": true
+        },
+        "window": {
+          "type": "string"
         }
       },
       "keywords": [

@@ -2167,17 +2167,30 @@ const INVOKES: &[Invoke] = &[
             .get("shown")
             .and_then(Value::as_bool)
             .ok_or("test.assert_print_panel requires args.shown as a boolean")?;
-        let mut shown = crate::print_control::print_panel_shown();
+        let window = args
+            .get("window")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned);
+        let probe = || match window.as_deref() {
+            Some(window) => crate::print_control::print_panel_shown_on(window.to_owned()),
+            None => crate::print_control::print_panel_shown(),
+        };
+        let mut shown = probe();
         for _ in 0..50 {
             if shown == expected {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
-            shown = crate::print_control::print_panel_shown();
+            shown = probe();
         }
         if shown != expected {
+            let whereabouts = window
+                .as_deref()
+                .map(|window| format!(" on {window}"))
+                .unwrap_or_default();
             return Err(format!(
-                "the system print panel shown state is {shown}, expected {expected}"
+                "the system print panel shown state{whereabouts} is {shown}, expected {expected}"
             ));
         }
         Ok(DispatchResult::json(json!({"shown": shown})))
@@ -3102,7 +3115,7 @@ mod tests {
         ("sharing.test_state", &["tin", "state"]),
         ("sharing.test_ask", &["tin", "email"]),
         ("test.cancel_print_panel", &[]),
-        ("test.assert_print_panel", &["shown"]),
+        ("test.assert_print_panel", &["shown", "window"]),
         (
             "test.open_print_state",
             &[

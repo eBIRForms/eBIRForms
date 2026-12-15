@@ -25,11 +25,11 @@ test("desktop: the info popover says the page rule; Print and Save as PDF ask fo
   expect(app.enabled("id:print-save-pdf")).toBe(false);
   // The call is recorded as it starts; the button works again once the work ends.
   await app.waitUntil(() => app.enabled("id:print-print"));
-  expect(app.texts()).toContain("calls: print 2551Q");
+  expect(app.texts()).toContain("calls: print 2551Q window main");
 
   await app.press("id:print-save-pdf");
   await app.waitFor("text:Saved BIR Form 2551Q.pdf");
-  expect(app.texts()).toContain("calls: print 2551Q, save 2551Q");
+  expect(app.texts()).toContain("calls: print 2551Q window main, save 2551Q");
   expect(app.enabled("id:print-print")).toBe(true);
 });
 
@@ -62,7 +62,7 @@ test("desktop: a wait that never ends has a Cancel that always works and is logg
   expect(app.texts()).toContain("calls: save 2551Q, stopped Save as PDF");
   // The buttons work again after it.
   await app.press("id:print-print");
-  await app.waitFor("text:calls: save 2551Q, stopped Save as PDF, print 2551Q");
+  await app.waitFor("text:calls: save 2551Q, stopped Save as PDF, print 2551Q window main");
 });
 
 test("the least width of the window (560): both buttons are there and press", async () => {
@@ -71,7 +71,7 @@ test("the least width of the window (560): both buttons are there and press", as
   expect(app.shows("id:print-print")).toBe(true);
   expect(app.shows("id:print-save-pdf")).toBe(true);
   await app.press("id:print-print");
-  await app.waitFor("text:calls: print 2551Q");
+  await app.waitFor("text:calls: print 2551Q window main");
 });
 
 test("the zoom buttons step by 5%, and 100% and Fit width reset", async () => {

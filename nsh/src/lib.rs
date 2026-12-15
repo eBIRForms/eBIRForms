@@ -81,6 +81,7 @@ fn native(registry: &mut Registry) {
     agent::install_window_plane();
     bir_app_api::print_control::register_cancel_print_panel(print::cancel_print_panel);
     bir_app_api::print_control::register_print_panel_shown(print::print_panel_shown);
+    bir_app_api::print_control::register_print_panel_shown_on(print::print_panel_shown_on);
     bir_app_api::print_control::register_assert_print_pdf(print::assert_print_pdf);
     // Desktop hosts register before NSH starts. Android waits for injected System.data_dir and
     // uses in-process configuration rather than changing the environment (see `door::process`).

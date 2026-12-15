@@ -3603,6 +3603,40 @@ mod mac {
             .unwrap_or_else(|_| Err("The print panel did not open.".to_owned()))
     }
 
+    /// Whether the preview window `window_id` names currently carries an attached sheet. The marker in its
+    /// content tree identifies the window; there is no key-window fallback here either.
+    #[cfg(target_os = "macos")]
+    pub(super) fn print_panel_shown_on(window_id: String) -> bool {
+        let (tx, rx) = mpsc::channel();
+        DispatchQueue::main().exec_async(move || {
+            // SAFETY: AppKit's documented application/window/view/sheet API, on the main thread.
+            let shown = unsafe {
+                let mut shown = false;
+                if let Some(app_class) = AnyClass::get(c"NSApplication") {
+                    let app: Retained<AnyObject> = msg_send![app_class, sharedApplication];
+                    let wanted = NSString::from_str(&format!("print-window-identity:{window_id}"));
+                    let windows: Retained<AnyObject> = msg_send![&app, windows];
+                    let count: usize = msg_send![&windows, count];
+                    for index in 0..count {
+                        let window: Retained<AnyObject> = msg_send![&windows, objectAtIndex: index];
+                        let content: Option<Retained<AnyObject>> = msg_send![&window, contentView];
+                        let Some(content) = content else {
+                            continue;
+                        };
+                        if view_has_identifier(&content, &wanted) {
+                            let sheet: Option<Retained<AnyObject>> = msg_send![&window, attachedSheet];
+                            shown = sheet.is_some();
+                            break;
+                        }
+                    }
+                }
+                shown
+            };
+            let _ = tx.send(shown);
+        });
+        rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false)
+    }
+
     /// Whether any app window currently carries an attached sheet. The print panel is the only sheet this
     /// preview flow opens; the probe is registered only in the test environment's agent path.
     #[cfg(target_os = "macos")]
@@ -4044,6 +4078,19 @@ pub(crate) fn print_panel_shown() -> bool {
     }
     #[cfg(not(target_os = "macos"))]
     {
+        false
+    }
+}
+
+/// Whether the system's print sheet is up on the preview window `window` names. Other platforms answer false.
+pub(crate) fn print_panel_shown_on(window: String) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        mac::print_panel_shown_on(window)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window;
         false
     }
 }
