@@ -391,10 +391,12 @@ pub fn confirm_not_practice_for_send(owner: &OwnerKey) -> bool {
         .is_some_and(|stored| fresh_not_practice(&stored, owner, cloud_account::unix_now()))
 }
 
-/// Clear the stored sign-in through the one path: the file write. The caller holds [`lock`],
-/// outside SESSION; the cache's None is the machine's SESSION-section step (F8').
-pub fn clear_stored() {
-    cloud_account::clear_stored_account();
+/// Clear the stored sign-in through the one sign-out path: the file removal is retried briefly,
+/// overwritten with the signed-out sentinel when removal cannot complete, and reported when the
+/// sign-in still reads back. The caller holds [`lock`], outside SESSION; the cache's None is the
+/// machine's SESSION-section step (F8').
+pub fn clear_stored() -> Result<(), CloudError> {
+    cloud_account::forget_stored_account()
 }
 
 /// Clear the stored sign-in only if its owner is still `owner` (§4): a server-ended session of
@@ -408,8 +410,13 @@ pub fn clear_stored_if(owner: &OwnerKey) -> bool {
     if on_disk.as_ref() != Some(owner) {
         return false;
     }
-    clear_stored();
-    true
+    match clear_stored() {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::warn!("the stored sign-in could not be cleared for its ending owner: {error}");
+            false
+        }
+    }
 }
 
 /// Serializes every token refresh and every write of the saved sign-in in this process. Hold it across
@@ -708,9 +715,9 @@ impl bir_submit::TokenSource for AccountTokens {
                 ACCOUNT_BLOCKING_ENTRANCES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 device.run(|| {
                     database.run(|| {
-                        let mut http = cloud_account::BlockingHttp::new();
+                        let mut http = cloud_account::access_token_http();
                         access_token_with_credential_at_epoch(
-                            &mut http,
+                            http.as_mut(),
                             cloud_account::unix_now(),
                             force_refresh,
                             &for_owner,
@@ -824,7 +831,9 @@ impl AccountStore for SavedAccount {
     }
 
     fn clear(&self) {
-        clear_stored();
+        if let Err(error) = clear_stored() {
+            tracing::warn!("the stored sign-in could not be cleared: {error}");
+        }
     }
 }
 

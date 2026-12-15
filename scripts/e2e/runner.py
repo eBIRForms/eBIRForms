@@ -2374,6 +2374,26 @@ def capture_final_evidence(result, entry, folder, agent, context):
             return
 
 
+def record_capture_warnings(result, entry, capture_issues, context, folder, log):
+    """Record capture validation warnings on any terminal recipe row, pass or fail."""
+    if not capture_issues:
+        return
+    warnings = []
+    for issue in capture_issues:
+        capture = issue.get("path")
+        relative = capture
+        try:
+            if capture:
+                relative = Path(capture).resolve().relative_to(
+                    Path(context.get("out", folder.parent)).resolve()).as_posix()
+        except (OSError, ValueError, TypeError):
+            pass
+        problem = issue.get("problem") or "capture warning without details"
+        warnings.append({"step": issue.get("step"), "capture": relative, "warning": problem})
+        log.line("recipe", entry["name"], f"capture warning at {issue.get('step')}: {problem}", result["ms"])
+    result["capture_warnings"] = warnings
+
+
 def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, started, context, agent, log, folder,
                   step_hint=None, params=None):
     """Fill `result` from a recipe's terminal receipt, exactly as an unsplit run reports it."""
@@ -2381,34 +2401,21 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
     scrolled, unasked = scroll_check(receipt, entry, context)
     if scrolled:
         result["scrolled"] = scrolled
+    launched = context.get("launched") is not False
+    capture_env = (context.get("suite_launch_env") or context.get("env")) if launched else {}
+    capture_issues = proof_checks.capture_problems(
+        path, receipt, capture_env, context.get("target"), context.get("form_factor"), params=params,
+        use_launch_env=launched)
     if code == 0 and isinstance(receipt, dict) and receipt.get("ok"):
         if unasked:
             step, error = unasked
             result.update(status="fail", step=step, error=error, error_code="scrolled",
                           line=wants_line_of(path, step))
+            record_capture_warnings(result, entry, capture_issues, context, folder, log)
             capture_failure_evidence(result, folder, agent, log)
             log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
             return result
-        launched = context.get("launched") is not False
-        capture_env = (context.get("suite_launch_env") or context.get("env")) if launched else {}
-        capture_problems = proof_checks.capture_problems(
-            path, receipt, capture_env, context.get("target"), context.get("form_factor"), params=params,
-            use_launch_env=launched)
-        if capture_problems:
-            warnings = []
-            for issue in capture_problems:
-                capture = issue.get("path")
-                relative = capture
-                try:
-                    if capture:
-                        relative = Path(capture).resolve().relative_to(
-                            Path(context.get("out", folder.parent)).resolve()).as_posix()
-                except (OSError, ValueError, TypeError):
-                    pass
-                warnings.append({"step": issue.get("step"), "capture": relative, "warning": issue.get("problem")})
-                log.line("recipe", entry["name"], f"capture warning at {issue.get('step')}: {issue.get('problem')}",
-                         result["ms"])
-            result["capture_warnings"] = warnings
+        record_capture_warnings(result, entry, capture_issues, context, folder, log)
         result["status"] = "pass"
         capture_final_evidence(result, entry, folder, agent, context)
         log.line("recipe", entry["name"], "pass" + (f" ({note})" if note else ""), result["ms"])
@@ -2425,6 +2432,7 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
         result["known_gap"] = gap
     if entry.get("precondition"):
         result["note"] = "; ".join(filter(None, [note, f"precondition: {entry['precondition']}"]))
+    record_capture_warnings(result, entry, capture_issues, context, folder, log)
     capture_failure_evidence(result, folder, agent, log)
     log.line("recipe", entry["name"], f"{result['status']} at {step}: {error}", result["ms"])
     return result
@@ -2756,6 +2764,8 @@ def run_entry(index, entry, suite, context, agent, log, out):
     result = {"name": entry["name"], "status": None, "ms": 0, "note": None, "file": None}
     if entry.get("runner"):
         return run_runner_entry(entry, context, log)
+    folder = out / f"{index:02d}-{entry['name']}"
+    result["evidence_folder"] = folder.name
     file, note, status = plan_entry(entry, suite, context)
     result["note"] = note
     if status:
@@ -2768,7 +2778,6 @@ def run_entry(index, entry, suite, context, agent, log, out):
         rotate_ios_simulator(entry["rotate"], log)
     path = (suite["_dir"] / file).resolve()
     result["file"] = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
-    folder = out / f"{index:02d}-{entry['name']}"
     folder.mkdir(parents=True, exist_ok=True)
     params = recipe_params(suite, entry, context)
     names = {}
@@ -3543,7 +3552,9 @@ def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=Tru
             note_reason = f"it needs --accounts {wanted_text}"
         elif accounts != "mock" and suite_needs_mock_accounts(suite):
             note_reason = "it needs --accounts mock"
-    problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
+    validation_accounts = "mock" if note_reason and suite_needs_mock_accounts(suite) else accounts
+    problems = check_suite(suite, extra_params=mock_account_params(), accounts=validation_accounts,
+                           infer_entry_modes=True)
     if note_reason:
         print(f"note  the suite cannot run in --accounts {accounts}: {note_reason}")
         for problem in problems:

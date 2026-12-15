@@ -41,6 +41,12 @@
    }
   },
   {
+   "name": "verify-add-hint",
+   "desktop": "verify-add-hint-desktop.wants",
+   "phone": "verify-add-hint-phone.wants",
+   "required": true
+  },
+  {
    "name": "verify-start",
    "desktop": "verify-desktop-handoff.json",
    "phone": "verify-phone-empty.json",

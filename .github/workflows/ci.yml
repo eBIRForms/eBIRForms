@@ -96,6 +96,12 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Fetch base branch for allowlist comparison
+      shell: bash
+      run: |
+        base_ref="${GITHUB_BASE_REF:-main}"
+        git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+
     - name: Check out formgen scripts from buwiz-forms-html
       uses: actions/checkout@v4
       with:
@@ -109,6 +115,9 @@ jobs:
       uses: actions/setup-python@v5
       with:
         python-version: '3.13'
+
+    - name: Install Pillow for proof comparison tests
+      run: python -m pip install --disable-pip-version-check 'Pillow>=11.1'
 
     - name: Install Rust Toolchain
       uses: dtolnay/rust-toolchain@master
@@ -316,6 +325,18 @@ jobs:
         if grep -q 'direct-bir' <<<"$tree"; then
           echo "$tree" | grep -B2 -A2 'direct-bir'
           echo "::error::a shipped package enables bir-core's direct-bir feature"
+          exit 1
+        fi
+
+    # The agent ships, its fixture actions do not. A shipping feature set (`agent`, without the
+    # test-only feature) must never pull bir-core's `test-support` into the dependency tree.
+    - name: A shipping agent build has no test fixtures
+      shell: bash
+      run: |
+        tree=$(cargo tree --locked -p bir-app-api --features agent -e features,no-dev -i bir-core)
+        if grep -q 'test-support' <<<"$tree"; then
+          echo "$tree" | grep -B2 -A2 'test-support'
+          echo "::error::a shipping agent build enables bir-core's test-support feature"
           exit 1
         fi
 
@@ -557,6 +578,18 @@ jobs:
           exit 1
         fi
 
+    # The NSH feature map must not put the test fixtures in a shipping agent build
+    # (`test-support` itself is for the generated e2e host alone).
+    - name: The app does not enable test fixtures
+      working-directory: buwiz-forms
+      run: |
+        tree=$(cargo tree --manifest-path nsh/Cargo.toml --features agent,mas_build --target all -e features,no-dev -i bir-core)
+        if grep -q 'test-support' <<<"$tree"; then
+          echo "$tree" | grep -B2 -A2 'test-support'
+          echo "::error::the app enables bir-core's test-support feature"
+          exit 1
+        fi
+
   # Compile-proof the agent plug on the pull requests that move it. `nsh check` builds the app without `agent`,
   # so a pin bump in nsh/Cargo.toml and nsh/Cargo.lock otherwise merges without nsh-gpui-agent-linux ever being
   # compiled here. This is the compile half of nsh.yml's agent-feature step, direct by cargo so it needs no nsh CLI.
@@ -732,10 +765,19 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Fetch base branch for allowlist comparison
+      shell: bash
+      run: |
+        base_ref="${GITHUB_BASE_REF:-main}"
+        git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+
     - name: Install Python
       uses: actions/setup-python@v5
       with:
         python-version: '3.13'
+
+    - name: Install Pillow for proof comparison tests
+      run: python -m pip install --disable-pip-version-check 'Pillow>=11.1'
 
     - name: Test Python scripts
       run: python -m unittest discover -s scripts/tests -v
@@ -757,10 +799,19 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Fetch base branch for allowlist comparison
+      shell: bash
+      run: |
+        base_ref="${GITHUB_BASE_REF:-main}"
+        git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+
     - name: Install Python
       uses: actions/setup-python@v5
       with:
         python-version: '3.13'
+
+    - name: Install Pillow for proof comparison tests
+      run: python -m pip install --disable-pip-version-check 'Pillow>=11.1'
 
     - name: Install Rust Toolchain
       uses: dtolnay/rust-toolchain@master

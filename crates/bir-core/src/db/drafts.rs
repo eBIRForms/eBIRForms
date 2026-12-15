@@ -339,16 +339,48 @@ pub(crate) fn period_from_legacy_slot(
     }
 }
 
-/// A stored return's send time as text: its `submitted_at`, at the top level or under `lifecycle` (every real send
-/// writes it: 1601C, 2551Q and the queueable forms); empty counts as missing. No fallback to `updated_at`: a later
-/// write (an amendment link, a migration, an import) must not make an old send look recent.
-const SEND_TIME_TEXT_SQL: &str = "(CASE WHEN json_valid(data_json) THEN COALESCE(\
-    NULLIF(json_extract(data_json, '$.submitted_at'), ''), \
-    NULLIF(json_extract(data_json, '$.lifecycle.submitted_at'), '')) END)";
-/// [`SEND_TIME_TEXT_SQL`] as a Julian day (offsets included); NULL when missing or unreadable.
+/// A stored return's send time as a Julian day (offsets included); NULL when missing or unreadable.
 const SEND_TIME_SQL: &str = "julianday(CASE WHEN json_valid(data_json) THEN COALESCE(\
     NULLIF(json_extract(data_json, '$.submitted_at'), ''), \
     NULLIF(json_extract(data_json, '$.lifecycle.submitted_at'), '')) END)";
+
+fn json_text_field<'a>(value: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+    value
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .or_else(|| {
+            value
+                .get("lifecycle")
+                .and_then(|lifecycle| lifecycle.get(key))
+                .and_then(serde_json::Value::as_str)
+        })
+        .filter(|text| !text.is_empty())
+}
+
+fn stored_json_text(data_json: &str, key: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(data_json)
+        .ok()
+        .and_then(|value| json_text_field(&value, key).map(str::to_owned))
+}
+
+fn stored_submission_filename(data_json: &str) -> Option<String> {
+    stored_json_text(data_json, "submission_filename")
+}
+
+fn stored_send_time(data_json: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    let text = stored_json_text(data_json, "submitted_at")?;
+    chrono::DateTime::parse_from_rfc3339(&text)
+        .ok()
+        .map(|time| time.with_timezone(&chrono::Utc))
+}
+
+/// True exactly when the send's own filename carries that filename's TIN root
+/// at buwiz.com. Nothing about the profile's current address enters here.
+fn stored_submission_is_feed_path(data_json: &str) -> bool {
+    stored_submission_filename(data_json)
+        .as_deref()
+        .is_some_and(crate::confirmations::feed_path_submission_filename)
+}
 
 fn period_from_row(
     form_code: &str,
@@ -1464,7 +1496,10 @@ impl Database {
         existing.submission_filename = draft.submission_filename.clone();
         existing.submitted_dry_run = draft.submitted_dry_run;
         existing.submitted_via_relay = draft.submitted_via_relay;
+        existing.confirmation_owner_only = draft.confirmation_owner_only;
+        existing.confirmation_owner_unknown = draft.confirmation_owner_unknown;
         existing.relay_receipt = draft.relay_receipt.clone();
+        existing.relay_ticket_jti = draft.relay_ticket_jti.clone();
         existing.submission_attempts = 0;
         existing.next_retry_at = None;
         existing.last_error = None;
@@ -1771,27 +1806,49 @@ impl Database {
             ));
         }
 
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let Some((id, raw_json, db_status)) = tx
-            .query_row(
-                "SELECT id, data_json, status FROM form_drafts
-                 WHERE tin = ?1 AND form_code = '2551Q'
-                   AND taxable_year = ?2 AND quarter = ?3",
-                params![
-                    &draft.tin,
-                    i64::from(draft.taxable_year),
-                    i64::from(draft.quarter)
-                ],
-                |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                    ))
-                },
-            )
-            .optional()?
-        else {
+        // The account-feed matcher owns a wider transaction around receipt
+        // confirmation and feed marking. Ride it when present (SQLite refuses
+        // a nested BEGIN); alone, this save still owns its transaction.
+        let transaction = self
+            .conn
+            .is_autocommit()
+            .then(|| Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate))
+            .transpose()?;
+        let tx: &rusqlite::Connection = match &transaction {
+            Some(tx) => tx,
+            None => &self.conn,
+        };
+        let row_tuple = |row: &rusqlite::Row<'_>| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        };
+        let row = match draft.id {
+            Some(draft_id) => tx
+                .query_row(
+                    "SELECT id, data_json, status FROM form_drafts
+                     WHERE id = ?1 AND form_code = '2551Q'",
+                    params![draft_id],
+                    row_tuple,
+                )
+                .optional()?,
+            None => tx
+                .query_row(
+                    "SELECT id, data_json, status FROM form_drafts
+                     WHERE tin = ?1 AND form_code = '2551Q'
+                       AND taxable_year = ?2 AND quarter = ?3",
+                    params![
+                        &draft.tin,
+                        i64::from(draft.taxable_year),
+                        i64::from(draft.quarter)
+                    ],
+                    row_tuple,
+                )
+                .optional()?,
+        };
+        let Some((id, raw_json, db_status)) = row else {
             return Err(DbError::Other(
                 "Submitted 2551Q draft disappeared before confirmation".to_string(),
             ));
@@ -1952,7 +2009,9 @@ impl Database {
                 "2551Q submission changed before confirmation completed".to_string(),
             ));
         }
-        tx.commit()?;
+        if let Some(tx) = transaction {
+            tx.commit()?;
+        }
         let _ = self.request_google_calendar_sync();
         Ok(id)
     }
@@ -3143,27 +3202,49 @@ impl Database {
             ));
         }
 
-        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let Some((id, raw_json, db_status)) = tx
-            .query_row(
-                "SELECT id, data_json, status FROM form_drafts
-                 WHERE tin = ?1 AND form_code = '1601C'
-                   AND taxable_year = ?2 AND quarter = ?3",
-                params![
-                    &draft.tin,
-                    i64::from(draft.taxable_year),
-                    i64::from(draft.month)
-                ],
-                |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                    ))
-                },
-            )
-            .optional()?
-        else {
+        // The account-feed matcher owns a wider transaction around receipt
+        // confirmation and feed marking. Ride it when present (SQLite refuses
+        // a nested BEGIN); alone, this save still owns its transaction.
+        let transaction = self
+            .conn
+            .is_autocommit()
+            .then(|| Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate))
+            .transpose()?;
+        let tx: &rusqlite::Connection = match &transaction {
+            Some(tx) => tx,
+            None => &self.conn,
+        };
+        let row_tuple = |row: &rusqlite::Row<'_>| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        };
+        let row = match draft.id {
+            Some(draft_id) => tx
+                .query_row(
+                    "SELECT id, data_json, status FROM form_drafts
+                     WHERE id = ?1 AND form_code = '1601C'",
+                    params![draft_id],
+                    row_tuple,
+                )
+                .optional()?,
+            None => tx
+                .query_row(
+                    "SELECT id, data_json, status FROM form_drafts
+                     WHERE tin = ?1 AND form_code = '1601C'
+                       AND taxable_year = ?2 AND quarter = ?3",
+                    params![
+                        &draft.tin,
+                        i64::from(draft.taxable_year),
+                        i64::from(draft.month)
+                    ],
+                    row_tuple,
+                )
+                .optional()?,
+        };
+        let Some((id, raw_json, db_status)) = row else {
             return Err(DbError::Other(
                 "Submitted 1601C draft disappeared before confirmation".to_string(),
             ));
@@ -3317,7 +3398,9 @@ impl Database {
                 "1601C submission changed before confirmation completed".to_string(),
             ));
         }
-        tx.commit()?;
+        if let Some(tx) = transaction {
+            tx.commit()?;
+        }
         let _ = self.request_google_calendar_sync();
         Ok(id)
     }
@@ -3555,81 +3638,75 @@ impl Database {
     }
 
     /// Whether `tin` holds a return that waits for the BIR's confirmation email at `now`: Submitted (or the legacy
-    /// "Filed"), not a dry run (which reached nobody and is sent no email, [`crate::forms::dry_run`]), and sent within
-    /// the last [`crate::email::BIR_EMAIL_WINDOW_DAYS`] days, the inbox search's window. It goes by the return's own
-    /// state, whatever its taxable year: a December return sent in January, an annual return sent in April, a return
-    /// sent on 29 December whose email comes on 2 January all wait.
+    /// "Filed"), not a dry run, not feed-path, and sent within the last [`crate::email::BIR_EMAIL_WINDOW_DAYS`] days.
     pub fn has_return_awaiting_bir_email(
         &self,
         tin: &str,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, DbError> {
-        let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
-        self.has_unconfirmed_send(tin, &format!("{SEND_TIME_SQL} >= julianday(?2)"), since)
+        Ok(!self.returns_awaiting_bir_email(tin, now)?.is_empty())
     }
 
-    /// Whether `tin` holds an unconfirmed return (as above) sent more than [`crate::email::BIR_EMAIL_WINDOW_DAYS`]
-    /// days before `now`, or whose send time cannot be read: it is no longer checked automatically (an explicit check
-    /// still searches back for it, [`Self::oldest_unconfirmed_send_date`]). Never neither: a return with an empty or
-    /// unreadable `submitted_at`, such as an imported or rewritten one, counts here rather than going untracked.
+    /// Whether `tin` holds an unconfirmed email-path return sent more than
+    /// [`crate::email::BIR_EMAIL_WINDOW_DAYS`] days before `now`, or whose send time
+    /// cannot be read. Feed-path returns never count here: their confirmation does
+    /// not come through the mailbox.
     pub fn has_return_past_bir_email_window(
         &self,
         tin: &str,
         now: chrono::DateTime<chrono::Utc>,
     ) -> Result<bool, DbError> {
         let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
-        self.has_unconfirmed_send(
-            tin,
-            &format!("({SEND_TIME_SQL} IS NULL OR {SEND_TIME_SQL} < julianday(?2))"),
-            since,
-        )
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT data_json FROM form_drafts
+             WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}",
+            crate::forms::dry_run::STORED_DRY_RUN_SQL
+        ))?;
+        let rows = stmt.query_map(params![tin], |row| row.get::<_, String>(0))?;
+        for row in rows {
+            let data_json = row?;
+            if stored_submission_is_feed_path(&data_json) {
+                continue;
+            }
+            if stored_send_time(&data_json).is_none_or(|sent| sent < since) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
-    /// The day the oldest unconfirmed return of `tin` was sent, no earlier than `floor` (an unreadable send time counts
-    /// as `floor`); `None` when nothing is unconfirmed. An explicit inbox check searches back to it.
+    /// The day the oldest unconfirmed email-path return of `tin` was sent, no earlier than `floor`
+    /// (an unreadable send time counts as `floor`); `None` when nothing is unconfirmed. An explicit
+    /// inbox check searches back to it.
     pub fn oldest_unconfirmed_send_date(
         &self,
         tin: &str,
         floor: chrono::NaiveDate,
     ) -> Result<Option<chrono::NaiveDate>, DbError> {
-        let oldest: Option<String> = self.conn.query_row(
-            &format!(
-                "SELECT MIN(COALESCE(date({SEND_TIME_TEXT_SQL}), ?2)) FROM form_drafts
-                  WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}",
-                crate::forms::dry_run::STORED_DRY_RUN_SQL
-            ),
-            params![tin, floor.format("%Y-%m-%d").to_string()],
-            |row| row.get(0),
-        )?;
-        Ok(oldest
-            .and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok())
-            .map(|day| day.max(floor)))
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT data_json FROM form_drafts
+             WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}",
+            crate::forms::dry_run::STORED_DRY_RUN_SQL
+        ))?;
+        let rows = stmt.query_map(params![tin], |row| row.get::<_, String>(0))?;
+        let mut oldest: Option<chrono::NaiveDate> = None;
+        for row in rows {
+            let data_json = row?;
+            if stored_submission_is_feed_path(&data_json) {
+                continue;
+            }
+            let day = stored_send_time(&data_json)
+                .map(|sent| sent.date_naive())
+                .unwrap_or(floor)
+                .max(floor);
+            oldest = Some(oldest.map_or(day, |known| known.min(day)));
+        }
+        Ok(oldest)
     }
 
-    /// A Submitted (or "Filed"), not-dry-run return of `tin` whose send time meets `test` (SQL over ?2, `since`).
-    fn has_unconfirmed_send(
-        &self,
-        tin: &str,
-        test: &str,
-        since: chrono::DateTime<chrono::Utc>,
-    ) -> Result<bool, DbError> {
-        Ok(self.conn.query_row(
-            &format!(
-                "SELECT EXISTS(SELECT 1 FROM form_drafts
-                  WHERE tin = ?1
-                    AND status IN ('Submitted', 'Filed')
-                    AND NOT {}
-                    AND {test})",
-                crate::forms::dry_run::STORED_DRY_RUN_SQL
-            ),
-            params![tin, since.to_rfc3339()],
-            |row| row.get(0),
-        )?)
-    }
-
-    /// The returns of `tin`, whatever their taxable year, that wait for the BIR's confirmation email at `now`: the rows
-    /// [`Self::has_return_awaiting_bir_email`] counts (Submitted or the legacy "Filed", not a dry run, sent within the
-    /// inbox search's window). A return past the window is not listed, so no poll is queued for it.
+    /// The returns of `tin`, whatever their taxable year, that wait for the BIR's confirmation email at `now`:
+    /// Submitted or the legacy "Filed", not a dry run, not feed-path, and sent within the inbox search's window.
+    /// A return past the window is not listed, so no poll is queued for it.
     pub fn returns_awaiting_bir_email(
         &self,
         tin: &str,
@@ -3637,19 +3714,62 @@ impl Database {
     ) -> Result<Vec<FormDraftSummary>, DbError> {
         let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
         let mut stmt = self.conn.prepare(&format!(
-            "SELECT id, tin, form_code, taxable_year, quarter, period_key, status, updated_at
+            "SELECT id, tin, form_code, taxable_year, quarter, period_key, status, updated_at, data_json
              FROM form_drafts
              WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}
-               AND NOT (json_valid(data_json) AND
+               AND NOT (CASE WHEN json_valid(data_json) THEN
                     COALESCE(NULLIF(json_type(data_json, '$.submitted_via_relay'), 'null'),
-                             json_type(data_json, '$.lifecycle.submitted_via_relay'), 'false') = 'true')
+                             json_type(data_json, '$.lifecycle.submitted_via_relay'), 'false') = 'true'
+                    ELSE 0 END)
                AND {SEND_TIME_SQL} >= julianday(?2)",
             crate::forms::dry_run::STORED_DRY_RUN_SQL
         ))?;
-        let rows = stmt.query_map(params![tin, since.to_rfc3339()], draft_summary_from_row)?;
+        let rows = stmt.query_map(params![tin, since.to_rfc3339()], |row| {
+            Ok((draft_summary_from_row(row)?, row.get::<_, String>(8)?))
+        })?;
         let mut summaries = Vec::new();
         for row in rows {
-            summaries.push(row?);
+            let (summary, data_json) = row?;
+            if !stored_submission_is_feed_path(&data_json) {
+                summaries.push(summary);
+            }
+        }
+        Ok(summaries)
+    }
+
+    /// Every feed-path return in this room still inside the automatic check window.
+    /// The feed itself is account-wide, so this scan is not limited to one profile's TIN.
+    /// A feed-path send made through a file grant is not here: its confirmation
+    /// is routed to the TIN owner's account, never the grantee's feed.
+    pub fn returns_awaiting_account_confirmation(
+        &self,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<FormDraftSummary>, DbError> {
+        let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT id, tin, form_code, taxable_year, quarter, period_key, status, updated_at, data_json
+             FROM form_drafts
+             WHERE status IN ('Submitted', 'Filed') AND NOT {}
+               AND NOT (CASE WHEN json_valid(data_json) THEN
+                    COALESCE(NULLIF(json_type(data_json, '$.submitted_via_relay'), 'null'),
+                             json_type(data_json, '$.lifecycle.submitted_via_relay'), 'false') = 'true'
+                    ELSE 0 END)
+               AND NOT (CASE WHEN json_valid(data_json) THEN
+                    COALESCE(NULLIF(json_type(data_json, '$.confirmation_owner_only'), 'null'),
+                             json_type(data_json, '$.lifecycle.confirmation_owner_only'), 'false') = 'true'
+                    ELSE 0 END)
+               AND {SEND_TIME_SQL} >= julianday(?1)",
+            crate::forms::dry_run::STORED_DRY_RUN_SQL
+        ))?;
+        let rows = stmt.query_map(params![since.to_rfc3339()], |row| {
+            Ok((draft_summary_from_row(row)?, row.get::<_, String>(8)?))
+        })?;
+        let mut summaries = Vec::new();
+        for row in rows {
+            let (summary, data_json) = row?;
+            if stored_submission_is_feed_path(&data_json) {
+                summaries.push(summary);
+            }
         }
         Ok(summaries)
     }
@@ -3741,6 +3861,151 @@ impl Database {
             .flatten()
             .unwrap_or(0)
             != 0)
+    }
+
+    /// Whether the send of `draft_id` went feed-path through a file grant, as
+    /// the worker recorded it (`confirmation_owner_only`, top level or under
+    /// `lifecycle`); false for missing or malformed data or flags.
+    pub fn draft_confirmation_owner_only(&self, draft_id: i64) -> Result<bool, DbError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT CASE WHEN json_valid(data_json) THEN
+                    COALESCE(NULLIF(json_type(data_json, '$.confirmation_owner_only'), 'null'),
+                             json_type(data_json, '$.lifecycle.confirmation_owner_only'), 'false') = 'true'
+                 ELSE 0 END
+                 FROM form_drafts WHERE id = ?1",
+                params![draft_id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?
+            .flatten()
+            .unwrap_or(0)
+            != 0)
+    }
+
+    /// Whether the send of `draft_id` went feed-path with its share standing
+    /// unreadable at send time (`confirmation_owner_unknown`, top level or
+    /// under `lifecycle`); false for missing or malformed data or flags.
+    pub fn draft_confirmation_owner_unknown(&self, draft_id: i64) -> Result<bool, DbError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT CASE WHEN json_valid(data_json) THEN
+                    COALESCE(NULLIF(json_type(data_json, '$.confirmation_owner_unknown'), 'null'),
+                             json_type(data_json, '$.lifecycle.confirmation_owner_unknown'), 'false') = 'true'
+                 ELSE 0 END
+                 FROM form_drafts WHERE id = ?1",
+                params![draft_id],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .optional()?
+            .flatten()
+            .unwrap_or(0)
+            != 0)
+    }
+
+    /// Resolve every feed-path send whose share standing was unknown at send
+    /// time, using the first account TIN list read after it. A missing row can
+    /// resolve only a complete list; an incomplete list may simply have failed
+    /// to parse that row, so the send stays unknown for the next read.
+    pub fn resolve_unknown_confirmation_owner_flags(
+        &self,
+        tins: &bir_submit::AccountTins,
+    ) -> Result<usize, DbError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, data_json FROM form_drafts
+             WHERE status IN ('Submitted', 'Filed') AND json_valid(data_json)
+               AND (json_type(data_json, '$.confirmation_owner_unknown') = 'true'
+                 OR json_type(data_json, '$.lifecycle.confirmation_owner_unknown') = 'true')",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?;
+        let mut candidates = Vec::new();
+        for row in rows {
+            candidates.push(row?);
+        }
+
+        let tx = self.conn.unchecked_transaction()?;
+        let mut resolved = 0usize;
+        for (id, data_json) in candidates {
+            let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&data_json) else {
+                continue;
+            };
+            let flag = |container: &serde_json::Value, key: &str| {
+                container
+                    .get(key)
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false)
+            };
+            let nested_unknown = value
+                .get("lifecycle")
+                .is_some_and(|lifecycle| flag(lifecycle, "confirmation_owner_unknown"));
+            let top_unknown = flag(&value, "confirmation_owner_unknown");
+            if !nested_unknown && !top_unknown {
+                continue;
+            }
+            let filename = value
+                .get("submission_filename")
+                .and_then(serde_json::Value::as_str)
+                .or_else(|| {
+                    value
+                        .get("lifecycle")
+                        .and_then(|lifecycle| lifecycle.get("submission_filename"))
+                        .and_then(serde_json::Value::as_str)
+                });
+            let key = filename
+                .filter(|filename| crate::confirmations::feed_path_submission_filename(filename))
+                .and_then(bir_submit::client::FileName::parse)
+                .and_then(|name| bir_submit::wire::TinKey::parse(&name.tin));
+            let Some(key) = key else {
+                continue;
+            };
+            let owner_only = match tins.find(&key) {
+                Some(row) => row.standing_through_file_share(),
+                None if tins.complete => false,
+                None => continue,
+            };
+            let lifecycle_unknown = value
+                .get("lifecycle")
+                .is_some_and(|lifecycle| flag(lifecycle, "confirmation_owner_unknown"));
+            if let Some(object) = value.as_object_mut() {
+                if top_unknown || !lifecycle_unknown {
+                    object.insert(
+                        "confirmation_owner_only".into(),
+                        serde_json::Value::Bool(owner_only),
+                    );
+                    object.insert(
+                        "confirmation_owner_unknown".into(),
+                        serde_json::Value::Bool(false),
+                    );
+                }
+                if lifecycle_unknown
+                    && let Some(lifecycle) = object
+                        .get_mut("lifecycle")
+                        .and_then(serde_json::Value::as_object_mut)
+                {
+                    lifecycle.insert(
+                        "confirmation_owner_only".into(),
+                        serde_json::Value::Bool(owner_only),
+                    );
+                    lifecycle.insert(
+                        "confirmation_owner_unknown".into(),
+                        serde_json::Value::Bool(false),
+                    );
+                }
+            }
+            let updated =
+                serde_json::to_string(&value).map_err(|error| DbError::Other(error.to_string()))?;
+            tx.execute(
+                "UPDATE form_drafts SET data_json = ?2 WHERE id = ?1",
+                params![id, updated],
+            )?;
+            resolved += 1;
+        }
+        tx.commit()?;
+        Ok(resolved)
     }
 
     /// The trigger date the saved as-needed return `draft_id` holds and its
@@ -6390,6 +6655,7 @@ mod tests {
         );
 
         claimed.transition_to_submitted(expected_filename.clone(), false);
+        claimed.relay_ticket_jti = Some("finished-ticket".to_string());
         assert!(
             db.finish_claimed_2551q_submission(&claimed, "wrong-token")
                 .is_err()
@@ -6411,6 +6677,10 @@ mod tests {
         );
         assert!(submitted.submission_claim_token.is_none());
         assert!(submitted.submission_claimed_at.is_none());
+        assert_eq!(
+            submitted.relay_ticket_jti.as_deref(),
+            Some("finished-ticket")
+        );
     }
 
     #[test]
@@ -6815,6 +7085,52 @@ mod tests {
             Some("2026-04-25T12:30:00+08:00")
         );
         assert_eq!(persisted.submission_filename, submitted.submission_filename);
+    }
+
+    fn finished_2551q_feed_share_flags(owner_only: bool, owner_unknown: bool) -> (bool, bool) {
+        let db = test_db();
+        let profile = test_profile();
+        insert_test_profile(&db, &profile);
+        let queued = queued_graduated_draft(&profile);
+        db.save_queued_2551q_draft_and_election(&queued)
+            .expect("queued draft should persist before claiming");
+        let (mut claimed, token) = match db
+            .claim_queued_2551q_submission(
+                &queued.tin,
+                queued.taxable_year,
+                queued.quarter,
+                &queued.queued_submission_fingerprint,
+                &queued.next_retry_at,
+                queued.submission_attempts,
+            )
+            .unwrap()
+        {
+            Claim2551QSubmissionResult::Claimed { draft, token } => (draft, token),
+            _ => panic!("the exact queued generation should be claimed"),
+        };
+        claimed.transition_to_submitted(claimed.default_submission_filename(), false);
+        claimed.confirmation_owner_only = owner_only;
+        claimed.confirmation_owner_unknown = owner_unknown;
+        db.finish_claimed_2551q_submission(&claimed, &token)
+            .expect("the non-simulated completion should persist");
+        let saved = db
+            .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+            .unwrap()
+            .unwrap();
+        (
+            saved.confirmation_owner_only,
+            saved.confirmation_owner_unknown,
+        )
+    }
+
+    #[test]
+    fn a_finished_2551q_claim_keeps_a_file_grants_owner_only_confirmation_standing() {
+        assert_eq!(finished_2551q_feed_share_flags(true, false), (true, false));
+    }
+
+    #[test]
+    fn a_finished_2551q_claim_keeps_an_unknown_owner_standing() {
+        assert_eq!(finished_2551q_feed_share_flags(false, true), (false, true));
     }
 
     #[test]

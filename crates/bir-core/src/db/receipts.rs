@@ -54,17 +54,19 @@ pub(super) fn is_audited_2551q_receipt_form_type(form_type: &str) -> bool {
     matches!(form_type, "2551Qv2018" | "2551Q")
 }
 
-/// Where a receipt came from: a BIR email (the matcher), or Dev Mode's
-/// simulated confirmation of a send it knows only simulated.
+/// Where a receipt came from: a BIR email (the matcher), the account server's
+/// confirmation feed, or Dev Mode's simulated confirmation of a send it knows
+/// only simulated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReceiptSource {
     BirEmail,
+    AccountServer,
     DevSimulation,
 }
 
 impl ReceiptSource {
-    /// A BIR email never confirms a dry run (it reached nobody); Dev Mode's
-    /// simulation confirms one on purpose.
+    /// Neither the BIR's mail nor the account server's confirmation proves a
+    /// dry run (it reached nobody); Dev Mode's simulation confirms one on purpose.
     pub(crate) fn may_confirm(self, dry_run: bool) -> bool {
         !dry_run || self == Self::DevSimulation
     }
@@ -646,7 +648,10 @@ impl Database {
         receipt: &SubmissionReceipt,
         source: ReceiptSource,
     ) -> Result<bool, DbError> {
-        if source == ReceiptSource::DevSimulation {
+        if matches!(
+            source,
+            ReceiptSource::DevSimulation | ReceiptSource::AccountServer
+        ) {
             return Ok(true);
         }
         let Some(receipt_id) = receipt.id else {
@@ -662,6 +667,67 @@ impl Database {
             crate::profile::inbox_emails_match(profile.inbox_email(), &mailbox)
                 && self.mailbox_has_verified_access(&mailbox)?,
         )
+    }
+
+    /// Provenance recorded for one stored receipt: `bir_email` for every row
+    /// written before the account feed existed, `account_server` for a feed row.
+    pub fn submission_receipt_source(&self, id: i64) -> Result<Option<String>, DbError> {
+        self.conn
+            .query_row(
+                "SELECT receipt_source FROM submission_receipts WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
+    /// Store the receipt evidenced by one account-feed item. Its identity is
+    /// the feed item, never the mail body: the raw mail is fetched later and
+    /// can never change this row.
+    pub fn save_account_server_receipt(
+        &self,
+        server_url: &str,
+        account_key: &str,
+        confirmation_id: &str,
+        receipt: &BirReceiptConfirmation,
+        email_received_at: Option<&str>,
+    ) -> Result<(SubmissionReceipt, bool), DbError> {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        for part in [server_url, account_key, confirmation_id] {
+            hasher.update(part.len().to_be_bytes());
+            hasher.update(part.as_bytes());
+        }
+        let content_key = format!("account-server:{}", hex::encode(hasher.finalize()));
+        if let Some(existing) = self.get_submission_receipt_by_content_key(&content_key)? {
+            return Ok((existing, false));
+        }
+        let (tin, form_type, period) = split_bir_filename(&receipt.filename)
+            .unwrap_or_else(|| ("".to_string(), "".to_string(), "".to_string()));
+        let changes = self.conn.execute(
+            "INSERT INTO submission_receipts
+                (filename, tin, form_type, period, received_date, received_time, source_from,
+                 raw_text, raw_html, email_received_at, content_key, receipt_source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'account_server')",
+            params![
+                receipt.filename,
+                tin,
+                form_type,
+                period,
+                receipt.date_received.to_string(),
+                receipt.time_received.format("%H:%M:%S").to_string(),
+                receipt.source_from,
+                receipt.raw_text,
+                receipt.raw_html,
+                email_received_at,
+                content_key,
+            ],
+        )?;
+        let saved = self
+            .get_submission_receipt_by_content_key(&content_key)?
+            .ok_or_else(|| DbError::Other("account receipt missing after save".into()))?;
+        Ok((saved, changes > 0))
     }
 
     pub fn get_submission_receipt_by_id(
@@ -705,13 +771,14 @@ impl Database {
         &self,
         receipt: &SubmissionReceipt,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_2551q_from_receipt_as(receipt, ReceiptSource::BirEmail)
+        self.confirm_2551q_from_receipt_as(receipt, ReceiptSource::BirEmail, None)
     }
 
     fn confirm_2551q_from_receipt_as(
         &self,
         receipt: &SubmissionReceipt,
         source: ReceiptSource,
+        expected_draft_id: Option<i64>,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
         if !is_audited_2551q_receipt_form_type(&receipt.form_type) {
             return Ok(ReceiptConfirmationOutcome::Ignored);
@@ -721,10 +788,32 @@ impl Database {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         };
 
-        let mut draft = match self.get_2551q_draft(&receipt.tin, year, quarter)? {
+        let mut draft = match if let Some(expected) = expected_draft_id {
+            self.conn
+                .query_row(
+                    "SELECT data_json FROM form_drafts
+                     WHERE id = ?1 AND tin = ?2 AND form_code = '2551Q'
+                       AND taxable_year = ?3 AND quarter = ?4",
+                    params![expected, &receipt.tin, i64::from(year), i64::from(quarter)],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()?
+                .map(|raw| {
+                    let mut draft: crate::forms::form_2551q::Form2551QDraft =
+                        serde_json::from_str(&raw)?;
+                    draft.id = Some(expected);
+                    Ok::<_, DbError>(draft)
+                })
+                .transpose()?
+        } else {
+            self.get_2551q_draft(&receipt.tin, year, quarter)?
+        } {
             Some(draft) => draft,
             None => return Ok(ReceiptConfirmationOutcome::Ignored),
         };
+        if expected_draft_id.is_some_and(|expected| draft.id != Some(expected)) {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
         let receipt_id = receipt.id.ok_or_else(|| {
             DbError::Other(
                 "A receipt must be persisted before it can confirm a submission".to_string(),
@@ -794,13 +883,14 @@ impl Database {
         &self,
         receipt: &SubmissionReceipt,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_1601c_from_receipt_as(receipt, ReceiptSource::BirEmail)
+        self.confirm_1601c_from_receipt_as(receipt, ReceiptSource::BirEmail, None)
     }
 
     fn confirm_1601c_from_receipt_as(
         &self,
         receipt: &SubmissionReceipt,
         source: ReceiptSource,
+        expected_draft_id: Option<i64>,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
         if !is_audited_1601c_receipt_form_type(&receipt.form_type) {
             return Ok(ReceiptConfirmationOutcome::Ignored);
@@ -810,10 +900,32 @@ impl Database {
             return Ok(ReceiptConfirmationOutcome::Ignored);
         };
 
-        let mut draft = match self.get_1601c_draft(&receipt.tin, year, month)? {
+        let mut draft = match if let Some(expected) = expected_draft_id {
+            self.conn
+                .query_row(
+                    "SELECT data_json FROM form_drafts
+                     WHERE id = ?1 AND tin = ?2 AND form_code = '1601C'
+                       AND taxable_year = ?3 AND quarter = ?4",
+                    params![expected, &receipt.tin, i64::from(year), i64::from(month)],
+                    |row| row.get::<_, String>(0),
+                )
+                .optional()?
+                .map(|raw| {
+                    let mut draft: crate::forms::form_1601c::Form1601CDraft =
+                        serde_json::from_str(&raw)?;
+                    draft.id = Some(expected);
+                    Ok::<_, DbError>(draft)
+                })
+                .transpose()?
+        } else {
+            self.get_1601c_draft(&receipt.tin, year, month)?
+        } {
             Some(draft) => draft,
             None => return Ok(ReceiptConfirmationOutcome::Ignored),
         };
+        if expected_draft_id.is_some_and(|expected| draft.id != Some(expected)) {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
         let receipt_id = receipt.id.ok_or_else(|| {
             DbError::Other(
                 "A receipt must be persisted before it can confirm a submission".to_string(),
@@ -881,7 +993,7 @@ impl Database {
         &self,
         receipt: &SubmissionReceipt,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_submission_from_receipt_as(receipt, ReceiptSource::BirEmail)
+        self.confirm_submission_from_receipt_as(receipt, ReceiptSource::BirEmail, None)
     }
 
     /// Dev Mode's simulated BIR email ([`crate::dev_mode::simulate_bir_confirmation`],
@@ -891,13 +1003,29 @@ impl Database {
         &self,
         receipt: &SubmissionReceipt,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
-        self.confirm_submission_from_receipt_as(receipt, ReceiptSource::DevSimulation)
+        self.confirm_submission_from_receipt_as(receipt, ReceiptSource::DevSimulation, None)
+    }
+
+    /// Confirm the exact submitted draft the account-feed matcher chose. Any
+    /// other draft the receipt-shaped lookup selects is a refusal, never a
+    /// confirmation of an original or amendment with the same filename.
+    pub fn confirm_account_server_submission_from_receipt(
+        &self,
+        receipt: &SubmissionReceipt,
+        expected_draft_id: i64,
+    ) -> Result<ReceiptConfirmationOutcome, DbError> {
+        self.confirm_submission_from_receipt_as(
+            receipt,
+            ReceiptSource::AccountServer,
+            Some(expected_draft_id),
+        )
     }
 
     fn confirm_submission_from_receipt_as(
         &self,
         receipt: &SubmissionReceipt,
         source: ReceiptSource,
+        expected_draft_id: Option<i64>,
     ) -> Result<ReceiptConfirmationOutcome, DbError> {
         if source == ReceiptSource::BirEmail {
             let verdict = receipt.authentication.clone().unwrap_or_default();
@@ -908,13 +1036,13 @@ impl Database {
             }
         }
         if is_audited_1601c_receipt_form_type(&receipt.form_type) {
-            self.confirm_1601c_from_receipt_as(receipt, source)
+            self.confirm_1601c_from_receipt_as(receipt, source, expected_draft_id)
         } else if is_audited_2551q_receipt_form_type(&receipt.form_type) {
-            self.confirm_2551q_from_receipt_as(receipt, source)
+            self.confirm_2551q_from_receipt_as(receipt, source, expected_draft_id)
         } else if let Some(kind) =
             crate::forms::queueable::QueueableKind::from_form_type(&receipt.form_type)
         {
-            crate::with_queueable_kind!(kind, F => self.confirm_queueable_from_receipt_as::<F>(receipt, source))
+            crate::with_queueable_kind!(kind, F => self.confirm_queueable_from_receipt_as::<F>(receipt, source, expected_draft_id))
         } else {
             Ok(ReceiptConfirmationOutcome::Ignored)
         }
@@ -1640,6 +1768,40 @@ Time received by BIR: 3:13 PM
                 unchanged.authentication.as_ref().unwrap()
             ),
             crate::receipt_auth::Authenticity::Verified
+        );
+    }
+
+    #[test]
+    fn an_account_server_receipt_records_its_source_and_is_stored_once() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mail = bir_receipt(13, "");
+        let (stored, inserted) = db
+            .save_account_server_receipt("server", "account", "confirmation-1", &mail, None)
+            .unwrap();
+        assert!(inserted);
+        assert_eq!(
+            db.submission_receipt_source(stored.id.unwrap()).unwrap(),
+            Some("account_server".to_string())
+        );
+        let mut different_body = mail.clone();
+        different_body.raw_text = "must never replace the first row".to_string();
+        let (again, inserted_again) = db
+            .save_account_server_receipt(
+                "server",
+                "account",
+                "confirmation-1",
+                &different_body,
+                None,
+            )
+            .unwrap();
+        assert!(!inserted_again);
+        assert_eq!(again.id, stored.id);
+        assert_eq!(
+            db.get_submission_receipt_by_id(stored.id.unwrap())
+                .unwrap()
+                .unwrap()
+                .raw_text,
+            ""
         );
     }
 }
