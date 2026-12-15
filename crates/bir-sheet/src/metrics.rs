@@ -511,21 +511,6 @@ impl Face {
             .binary_search_by_key(&u32::from(c), |(cp, _)| *cp)
             .map_or(FALLBACK_EMS, |at| f64::from(table[at].1) / UNITS_PER_EM)
     }
-
-    fn covers(self, c: char) -> bool {
-        if c == '\t' {
-            return true;
-        }
-        self.advances()
-            .binary_search_by_key(&u32::from(c), |(cp, _)| *cp)
-            .is_ok()
-    }
-}
-
-/// Whether `text` needs a fallback font beyond the nominal embedded face.
-pub(crate) fn needs_font_fallback(face: &str, text: &str) -> bool {
-    let face = Face::of_name(face);
-    text.chars().any(|c| !face.covers(c))
 }
 
 pub(crate) fn is_word_space(c: char) -> bool {

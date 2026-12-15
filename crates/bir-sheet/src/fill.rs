@@ -1305,7 +1305,7 @@ impl<'a> FillPass<'a> {
                 line_height,
                 wrap: input.style.wrap,
                 clip,
-                font_fallback: crate::metrics::needs_font_fallback(&input.style.face, text),
+                font_fallback: false,
             },
         });
     }

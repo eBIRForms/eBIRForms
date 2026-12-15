@@ -305,16 +305,16 @@ fn arimo_and_tinos_are_embedded_as_subset_fonts() {
 }
 
 #[test]
-fn a_primary_uncovered_glyph_falls_back_to_an_embedded_symbols_font() {
+fn black_circle_falls_back_to_an_embedded_symbols_font() {
     let bytes = text_pdf_result_at(
         TextAnchor::Baseline,
         TextAlign::Left,
         700,
         false,
         120.0,
-        "0\u{039c}00",
+        "0\u{25cf}00",
     )
-    .expect("the vendored fallback covers U+039C");
+    .expect("the vendored fallback covers U+25CF");
     let document = Document::load_mem(&bytes).expect("fallback PDF parses");
     let font_files = document
         .objects

@@ -2473,11 +2473,9 @@ fn continuation_text(
     colour: &str,
     align: TextAlign,
 ) -> TextData {
-    let value = value.into();
-    let font_fallback = crate::metrics::needs_font_fallback("Arimo", &value);
     TextData {
         id: id.into(),
-        text: value,
+        text: value.into(),
         x,
         y,
         w,
@@ -2497,7 +2495,7 @@ fn continuation_text(
         line_height: print_line_height(size),
         wrap: true,
         clip: false,
-        font_fallback,
+        font_fallback: false,
     }
 }
 
