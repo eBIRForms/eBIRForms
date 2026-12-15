@@ -2540,6 +2540,7 @@ fn continuation_value(
             comb_slots: Vec::new(),
         },
         runs: vec![FilledTextRun {
+            backing: None,
             input_id: None,
             slot_index: None,
             text,
