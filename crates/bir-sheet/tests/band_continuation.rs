@@ -72,6 +72,63 @@ fn sample_2000ot_15_rows() -> BTreeMap<String, String> {
 }
 
 #[test]
+fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
+    let data = sheet("1801-2018");
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".into(), "00012345300000".into());
+    fields.insert("frm1801v2018:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    fields.insert("frm1801v2018:sched1Area_3".into(), "120000".into());
+    fields.insert("frm1801v2018:sched1Fmv_3".into(), "270000".into());
+    fields.insert("frm1801v2018:sched1Zonal_3".into(), "300000".into());
+    fields.insert("frm1801v2018:sched1Exc_3".into(), "300,000.38".into());
+    let report = detect_overflow(&data, &fields).unwrap();
+    assert!(
+        !report.schedules.is_empty(),
+        "the single overflow area row must be detected"
+    );
+    let output = build_band_continuation_strips(&data, &fields, &report).unwrap();
+    let cell = output
+        .strips
+        .iter()
+        .flat_map(|strip| &strip.cells)
+        .find(|cell| cell.cell.id.contains("p2c101"))
+        .expect("schedule 1 area cell");
+    let run = cell.runs.first().expect("area text run");
+    assert_eq!(run.text.text, "120000", "the value stays whole");
+    assert_eq!(run.text.align, TextAlign::Right);
+    assert!(
+        run.text.size < cell.cell.inputs[0].style.size,
+        "fixed-size {} would clip in the content box; shrunk to {}",
+        cell.cell.inputs[0].style.size,
+        run.text.size
+    );
+    let measured_width = arimo_width_pt(&run.text.text, run.text.size)
+        + run.text.letter_spacing * run.text.text.chars().count() as f64;
+    assert!(
+        measured_width <= run.text.w + 0.02,
+        "measured width {measured_width} exceeds the emitted clip width {}",
+        run.text.w
+    );
+    for (cell_fragment, expected) in [
+        ("p2c115", TextAlign::Right),
+        ("p2c116", TextAlign::Right),
+        ("p2c117", TextAlign::Left),
+    ] {
+        let cell = output
+            .strips
+            .iter()
+            .flat_map(|strip| &strip.cells)
+            .find(|cell| cell.cell.id.contains(cell_fragment))
+            .unwrap_or_else(|| panic!("missing {cell_fragment}"));
+        assert_eq!(
+            cell.runs.first().expect("numeric run").text.align,
+            expected,
+            "{cell_fragment}"
+        );
+    }
+}
+
+#[test]
 fn band_continuation_carries_2000ot_overflow_rows_on_the_official_grid() {
     let data = sheet("2000-ot-2018");
     let fields = sample_2000ot_15_rows();
@@ -140,6 +197,14 @@ fn band_continuation_1600wp_continues_sequence_numbers_7_to_10() {
             format!("frm1600WP:dtSched:taxWithheld{i}"),
             format!("{}.00", i * 100),
         );
+        fields.insert(
+            format!("frm1600WP:dtSched:drpAtcCode{i}"),
+            "WC010".to_string(),
+        );
+        fields.insert(
+            format!("frm1600WP:dtSched:txtRatePercent{i}"),
+            "1.50".to_string(),
+        );
     }
     let report = detect_overflow(&data, &fields).unwrap();
     let output = build_band_continuation_strips(&data, &fields, &report).unwrap();
@@ -199,6 +264,22 @@ fn band_continuation_1600wp_continues_sequence_numbers_7_to_10() {
             "sequence {n} missing"
         );
     }
+    let rate_run = output
+        .strips
+        .iter()
+        .flat_map(|strip| &strip.cells)
+        .flat_map(|cell| &cell.runs)
+        .find(|run| run.text.text == "1.5 %")
+        .expect("formatted continuation rate");
+    assert_eq!(rate_run.text.align, TextAlign::Center);
+    let atc_run = output
+        .strips
+        .iter()
+        .flat_map(|strip| &strip.cells)
+        .flat_map(|cell| &cell.runs)
+        .find(|run| run.text.text == "WC010")
+        .expect("continuation ATC short code");
+    assert_eq!(atc_run.text.align, TextAlign::Center);
 }
 
 #[test]
@@ -319,6 +400,52 @@ fn band_continuation_handles_1701a_popup_rows_on_cloned_bands() {
         .join("\n");
     assert!(text.contains("OTHER INC A 1"), "missing A row\n{text}");
     assert!(text.contains("OTHER INC B 3"), "missing B row\n{text}");
+}
+
+#[test]
+fn negative_money_uses_the_writer_rectangle_for_each_negative_style() {
+    let mut parentheses = BTreeMap::new();
+    parentheses.insert("frm1702RT:txtPg3Sc2I4.1C1".into(), "LOSS ITEM".into());
+    parentheses.insert("frm1702RT:txtPg3Sc2I4.1C2".into(), "LEGAL".into());
+    parentheses.insert("frm1702RT:txtPg3Sc2I4.1C3".into(), "-5000.01".into());
+    let data = sheet("1702rt-2018c");
+    let report = detect_overflow(&data, &parentheses).unwrap();
+    let output = build_band_continuation_strips(&data, &parentheses, &report).unwrap();
+    let text = output
+        .strips
+        .iter()
+        .map(strip_text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        text.contains("(5,000.01)"),
+        "parenthesised negative must leave the split boxes as one rectangle\n{text}"
+    );
+    assert!(!text.contains("-5000.01"), "{text}");
+
+    let long_amount = "-12345678901234.99".to_string();
+    let minus_fields = BTreeMap::from([
+        ("derived:tin".into(), "00012345300000".into()),
+        ("frm1707:txtSellerName".into(), "JUANA SANTOS".into()),
+        (
+            "frm1707:txtPg2Pt4S3_1Col1".into(),
+            "NEGATIVE OVER CAPACITY".into(),
+        ),
+        ("frm1707:txtPg2Pt4S3_1Col2".into(), long_amount),
+    ]);
+    let data = sheet("1707-2021");
+    let report = detect_overflow(&data, &minus_fields).unwrap();
+    let output = build_band_continuation_strips(&data, &minus_fields, &report).unwrap();
+    let text = output
+        .strips
+        .iter()
+        .map(strip_text)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        text.contains("-12,345,678,901,234.99"),
+        "over-capacity minus negative must use one union rectangle\n{text}"
+    );
 }
 
 #[test]
@@ -464,6 +591,7 @@ fn popup_detection_is_ported_for_the_other_registered_popup_forms() {
 #[test]
 fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
     let data = sheet("1707-2021");
+    let long_amount = format!("{}.99", "9".repeat(90));
     let fields = BTreeMap::from([
         ("derived:tin".into(), "00012345300000".into()),
         ("frm1707:txtSellerName".into(), "JUANA SANTOS".into()),
@@ -473,7 +601,7 @@ fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
         ),
         (
             "frm1707:txtPg2Pt4S3_1Col2".into(),
-            "999999999999999.99".into(),
+            long_amount.clone(),
         ),
     ]);
     let report = detect_overflow(&data, &fields).unwrap();
@@ -483,8 +611,33 @@ fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
     assert!(
         text.contains("EXTREMELY LONG DOCUMENTARY STAMP TAX AND BROKERAGE EXPENSE DESCRIPTION")
     );
-    assert!(text.contains("999999999999999"), "{text}");
-    assert!(text.contains("99"), "{text}");
+    let digits = "9".repeat(90);
+    let mut groups = Vec::new();
+    let mut rest = digits.as_str();
+    while rest.len() > 3 {
+        let split = rest.len() - 3;
+        groups.push(&rest[split..]);
+        rest = &rest[..split];
+    }
+    groups.push(rest);
+    groups.reverse();
+    let rect_amount = format!("{}.99", groups.join(","));
+    assert!(text.contains(&rect_amount), "{text}");
+    let amount_entries = output
+        .truncated_entries
+        .iter()
+        .filter(|entry| entry.writer_key == "frm1707:txtPg2Pt4S3_1Col2")
+        .collect::<Vec<_>>();
+    assert_eq!(amount_entries.len(), 1, "{:?}", output.truncated_entries);
+    let amount_entry = amount_entries[0];
+    assert_eq!(amount_entry.kind, TruncationKind::Shrunk);
+    assert_eq!(amount_entry.original_text, long_amount);
+    assert_eq!(amount_entry.rendered_text, long_amount);
+    assert!(
+        amount_entry.prints_on_additional_sheet(),
+        "whole shrunk amount must be listed: {:?}",
+        amount_entry.font_size_pt
+    );
     let description = output.strips[0]
         .cells
         .iter()
@@ -496,5 +649,161 @@ fn overwide_band_values_are_kept_whole_instead_of_losing_comb_edge_digits() {
     assert!(
         description.1.text.x + description.1.text.w <= description.0.cell.x + description.0.cell.w,
         "overwide run box escapes its cell"
+    );
+}
+
+#[test]
+fn band_capacity_uses_committed_content_bottom() {
+    let mut data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    let normal = build_band_continuation_strips(&data, &fields, &report)
+        .unwrap()
+        .strips
+        .len();
+    assert!(normal > 0);
+    for paper in &mut data.papers {
+        paper.content_bottom = 240.0;
+    }
+    let constrained = build_band_continuation_strips(&data, &fields, &report)
+        .unwrap()
+        .strips
+        .len();
+    assert!(
+        constrained > normal,
+        "lower content_bottom must reduce page capacity: normal {normal}, constrained {constrained}"
+    );
+}
+
+#[test]
+fn malformed_band_row_positions_return_an_error() {
+    let mut data = sheet("2000-ot-2018");
+    let fields = sample_2000ot_15_rows();
+    let report = detect_overflow(&data, &fields).unwrap();
+    let band = data
+        .papers
+        .iter_mut()
+        .flat_map(|paper| paper.pages.iter_mut())
+        .flat_map(|page| page.bands.iter_mut())
+        .next()
+        .expect("2000-OT band");
+    band.row_y.clear();
+    let error = build_band_continuation_strips(&data, &fields, &report)
+        .expect_err("short row_y must not be indexed");
+    assert!(error.contains("row_y"), "{error}");
+}
+
+#[test]
+fn malformed_band_row_positions_are_rejected_on_load() {
+    let data = sheet("2000-ot-2018");
+    let mut value = serde_json::to_value(&data).unwrap();
+    let band = value
+        .get_mut("papers")
+        .and_then(serde_json::Value::as_array_mut)
+        .and_then(|papers| papers.get_mut(1))
+        .and_then(|paper| paper.get_mut("pages"))
+        .and_then(serde_json::Value::as_array_mut)
+        .and_then(|pages| pages.first_mut())
+        .and_then(|page| page.get_mut("bands"))
+        .and_then(serde_json::Value::as_array_mut)
+        .and_then(|bands| bands.first_mut())
+        .expect("2000-OT band");
+    band["row_y"] = serde_json::json!([]);
+    let error = SheetData::from_json(&serde_json::to_string(&value).unwrap())
+        .expect_err("short row_y must be rejected while loading")
+        .to_string();
+    assert!(error.contains("row_y"), "{error}");
+}
+
+#[test]
+fn band_plain_text_uses_writer_fit_and_ellipsis_truncation() {
+    let data = sheet("1801-2018");
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".into(), "00012345300000".into());
+    fields.insert("frm1801v2018:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    fields.insert("frm1801v2018:sched1Area_3".into(), "120000".into());
+    fields.insert(
+        "frm1801v2018:sched1Loc_3".into(),
+        "EXTREMELY LONG LOCATION DESCRIPTION THAT CANNOT FIT THE OFFICIAL BAND CELL".into(),
+    );
+    let report = detect_overflow(&data, &fields).unwrap();
+    let output = build_band_continuation_strips(&data, &fields, &report).unwrap();
+    let cell = output
+        .strips
+        .iter()
+        .flat_map(|strip| &strip.cells)
+        .find(|cell| cell.cell.id.contains("p2c99"))
+        .expect("schedule 1 location cell");
+    let run = cell.runs.first().expect("location text run");
+    assert!(run.text.text.ends_with("..."), "{}", run.text.text);
+    assert!(run.text.x + run.text.w <= cell.cell.x + cell.cell.w + 0.02);
+    let entry = output
+        .truncated_entries
+        .iter()
+        .find(|entry| entry.writer_key == "frm1801v2018:sched1Loc_3")
+        .expect("band fit emits the truncated location at fit time");
+    assert_eq!(entry.kind, TruncationKind::Truncated);
+    assert_eq!(
+        entry.original_text,
+        "EXTREMELY LONG LOCATION DESCRIPTION THAT CANNOT FIT THE OFFICIAL BAND CELL"
+    );
+    assert_eq!(entry.rendered_text, run.text.text);
+    assert!(entry.prints_on_additional_sheet());
+    assert!(entry.label.contains("row 3"), "{}", entry.label);
+
+    let strips =
+        continuation_flow_strips_for_report(&data, &fields, &report, &[], 612.0, 936.0).unwrap();
+    let plain_text = strips
+        .iter()
+        .filter(|strip| strip.kind == FlowStripKind::Continuation)
+        .flat_map(|strip| strip.cells.iter())
+        .flat_map(|cell| cell.runs.iter())
+        .map(|run| run.text.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        plain_text
+            .contains("EXTREMELY LONG LOCATION DESCRIPTION THAT CANNOT FIT THE OFFICIAL BAND CELL"),
+        "the additional sheet carries the full location"
+    );
+}
+
+#[test]
+fn literal_ellipsis_in_a_wrapped_band_value_is_not_mistaken_for_truncation() {
+    let mut data = sheet("1801-2018");
+    for cell in data
+        .papers
+        .iter_mut()
+        .flat_map(|paper| paper.pages.iter_mut())
+        .flat_map(|page| page.cells.iter_mut())
+    {
+        if cell.id == "p2c99" {
+            cell.h = 30.0;
+        }
+    }
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".into(), "00012345300000".into());
+    fields.insert("frm1801v2018:txtTaxpayerName".into(), "JUANA SANTOS".into());
+    fields.insert("frm1801v2018:sched1Area_3".into(), "120000".into());
+    fields.insert(
+        "frm1801v2018:sched1Loc_3".into(),
+        "AAAAAAAAAAAAAAAAAAAAAAAAA ... BBBBBBBBBBBBBBBBBBBBBBBBB".into(),
+    );
+    let report = detect_overflow(&data, &fields).unwrap();
+    let output = build_band_continuation_strips(&data, &fields, &report).unwrap();
+    let entry = output
+        .truncated_entries
+        .iter()
+        .find(|entry| entry.writer_key == "frm1801v2018:sched1Loc_3")
+        .expect("wrapped band fit emits an entry");
+    assert_eq!(entry.kind, TruncationKind::Wrapped, "{entry:?}");
+    assert!(entry.rendered_text.contains('\n'), "{entry:?}");
+    assert_eq!(
+        entry.rendered_text.replace('\n', " "),
+        "AAAAAAAAAAAAAAAAAAAAAAAAA ... BBBBBBBBBBBBBBBBBBBBBBBBB"
+    );
+    assert!(
+        !entry.prints_on_additional_sheet(),
+        "an intact wrapped value must stay off the additional sheet"
     );
 }

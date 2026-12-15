@@ -689,3 +689,60 @@ fn every_representative_filled_value_is_extractable_text() {
         }
     }
 }
+
+#[test]
+fn group_clip_writes_a_real_pdf_clip_region() {
+    let rect = json!({
+        "type": "rect",
+        "x": 10.0,
+        "y": 20.0,
+        "w": 80.0,
+        "h": 30.0,
+        "fill": "#000000",
+        "stroke": "none",
+        "stroke_width": 0.0,
+        "matrix": IDENTITY_MATRIX,
+    });
+    let clip = json!({
+        "type": "clip",
+        "x": 0.0,
+        "y": 0.0,
+        "w": 40.0,
+        "h": 841.89,
+        "matrix": IDENTITY_MATRIX,
+    });
+    let pop = json!({"type": "pop_clip"});
+    let clipped_ops = vec![
+        serde_json::from_value(clip).expect("clip op"),
+        serde_json::from_value(rect.clone()).expect("rect op"),
+        serde_json::from_value(pop).expect("pop clip op"),
+    ];
+    let clipped = write_pdf(
+        &[PageOps {
+            size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+            ops: clipped_ops,
+        }],
+        &mut Fonts::default(),
+    )
+    .expect("clipped PDF");
+    let (_, clipped_content) = content_and_document(&clipped);
+    assert_eq!(
+        clipped_content.matches("W\nn").count(),
+        1,
+        "the group clip must be a PDF clip path: {clipped_content:?}"
+    );
+
+    let unclipped = write_pdf(
+        &[PageOps {
+            size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+            ops: vec![serde_json::from_value(rect).expect("rect op")],
+        }],
+        &mut Fonts::default(),
+    )
+    .expect("unclipped PDF");
+    let (_, unclipped_content) = content_and_document(&unclipped);
+    assert!(
+        !unclipped_content.contains("W\nn"),
+        "the rectangle itself does not otherwise clip"
+    );
+}
