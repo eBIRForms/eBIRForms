@@ -31,8 +31,8 @@ skrifa = "0.42"
 bir-core = { path = "../bir-core", default-features = false, features = ["test-support"] }
 bir-print = { path = "../bir-print", default-features = false }
 jsonschema = { version = "=0.26.1", default-features = false }
-lopdf = "0.34"
 bir-sheet-test-fixtures = { path = "../bir-sheet-test-fixtures" }
+lopdf = "0.34"
 pdf-extract = "=0.12.1"
 sha2.workspace = true
 

@@ -11,15 +11,18 @@ use std::fmt;
 use crate::bands::{BandRectData, BandTemplateData, BandTextRole};
 use crate::continuation::{OverflowReport, OverflowSchedule, parse_schedule_row_and_column_pub};
 use crate::fill::{
-    default_input_size, fit_plain_text_for_input, format_comb_amount_for_rect, html_font_size,
-    input_without_encoded_writer_value_padding, is_amount_comb_key, is_amount_comb_value,
-    is_amount_typed_cell, is_attachment_count_key, is_email_key, is_formatted_money_amount,
-    is_formatted_numeric_quantity, is_formatted_whole_peso_amount, is_quantity_typed_key,
-    is_rate_cell, peso_print, word_spacing_for_slug,
+    default_input_size, fit_plain_text_for_input, format_comb_amount_for_rect,
+    format_percentage_rate, format_plain_whole_peso_with_commas, format_rect_amount,
+    html_font_size, input_with_writer_value_padding, input_without_encoded_writer_value_padding,
+    is_amount_comb_key, is_amount_comb_value, is_amount_typed_cell, is_attachment_count_key,
+    is_email_key, is_formatted_money_amount, is_formatted_numeric_quantity,
+    is_formatted_whole_peso_amount, is_identifier_cell, is_percentage_rate_cell,
+    is_quantity_typed_key, is_rate_cell, is_short_code_cell, is_whole_peso_writer_key, peso_print,
+    signed_digits, split_writer_money, word_spacing_for_slug,
 };
 use crate::metrics::{Face, TextMeasure};
 use crate::model::*;
-use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform};
+use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform, writer_visible_clip_rect};
 
 const PAGE_BOTTOM_MARGIN_PT: f64 = 36.0;
 const SECTION_GAP_PT: f64 = 10.0;
@@ -472,6 +475,44 @@ fn form_pages(data: &SheetData) -> Vec<(usize, &FormPageData)> {
     pages
 }
 
+fn printed_caption_for_writer_key<'a>(data: &'a SheetData, writer_key: &str) -> Option<&'a str> {
+    let mut found = None;
+    let mut consider = |key: &str, printed: Option<&'a String>| {
+        if found.is_none() && key == writer_key {
+            found = printed
+                .filter(|printed| !printed.trim().is_empty())
+                .map(String::as_str);
+        }
+    };
+    for join in &data.writer_cells.joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    for join in &data.writer_cells.money_joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    for join in &data.writer_cells.peso_joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    for join in &data.writer_cells.date_joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    for join in &data.writer_cells.derived_joins {
+        consider(&join.writer_key, join.printed.as_ref());
+    }
+    found
+}
+
+fn paper_containing_form_page(data: &SheetData, page_index: usize) -> Option<&SheetPaperData> {
+    let mut seen = 0usize;
+    for paper in &data.papers {
+        if page_index < seen + paper.pages.len() {
+            return Some(paper);
+        }
+        seen += paper.pages.len();
+    }
+    None
+}
+
 fn cell_printed_caption<'a>(data: &'a SheetData, html_id: &str) -> Option<&'a str> {
     for join in &data.writer_cells.joins {
         if join.html_ids.iter().any(|id| id == html_id) {
@@ -827,33 +868,56 @@ fn copy_total_strip(
         dy,
     );
     if total.is_money {
-        let parts = money_parts(&value);
-        if let Some((peso_text, cents_text)) = parts {
-            strip
-                .cells
-                .push(filled_cell(data, cloned_total, &peso_text, true, events));
-            if let Some(cents_id) = &total.cents_html_id
-                && let Some(cents_cell) = page.cells.iter().find(|cell| cell.id == *cents_id)
-            {
-                strip.cells.push(filled_cell(
+        let cloned_cents = total.cents_html_id.as_deref().and_then(|cents_id| {
+            page.cells
+                .iter()
+                .find(|cell| cell.id == cents_id)
+                .map(|cents_cell| {
+                    clone_cell(cents_cell, format!("{}-total-{}", strip.id, cents_id), dy)
+                })
+        });
+        let cells = money_continuation_cells(
+            data,
+            &cloned_total,
+            cloned_cents.as_ref(),
+            Some(&total.html_id),
+        );
+        match money_join_print(
+            &value,
+            data.negative_style,
+            cells.peso_slot_count,
+            cells.cent_slot_count,
+        ) {
+            MoneyJoinPrint::Split {
+                peso: peso_text,
+                cents: cents_text,
+            } => {
+                strip
+                    .cells
+                    .push(filled_cell(data, cells.peso, &peso_text, true, events));
+                if let Some(cents_cell) = cells.cents {
+                    strip
+                        .cells
+                        .push(filled_cell(data, cents_cell, &cents_text, true, events));
+                }
+            }
+            MoneyJoinPrint::Rect(text) => {
+                strip.cells.push(filled_amount_rect_cell(
                     data,
-                    clone_cell(cents_cell, format!("{}-total-{}", strip.id, cents_id), dy),
-                    &cents_text,
-                    true,
+                    &cells.union_rect,
+                    &text,
                     events,
                 ));
             }
-        } else {
-            strip.cells.push(FilledCell {
-                cell: cloned_total,
-                runs: Vec::new(),
-            });
         }
     } else if total.is_peso {
-        let print = money_parts(&value).map(|(peso, _)| peso).unwrap_or(value);
-        strip
-            .cells
-            .push(filled_cell(data, cloned_total, &print, true, events));
+        strip.cells.push(fill_whole_peso_continuation_cell(
+            data,
+            cloned_total,
+            &value,
+            &total.writer_key,
+            events,
+        ));
     } else {
         strip
             .cells
@@ -1144,16 +1208,47 @@ fn filled_cell_with_format_key(
     } else if !value.is_empty()
         && let Some(input) = cell.inputs.first()
     {
-        let caption = cell_printed_caption(data, &cell.id);
-        let unpadded_input =
-            input_without_encoded_writer_value_padding(data, key, caption, input, &cell);
-        let fitting_input = unpadded_input.as_ref().unwrap_or(input);
-        let right_align_numeric = !is_rate_cell(key, caption)
+        let caption = cell_printed_caption(data, &cell.id)
+            .or_else(|| printed_caption_for_writer_key(data, key));
+        let is_rate = is_rate_cell(key, caption);
+        let formatted_rate = (is_rate && is_percentage_rate_cell(key, caption))
+            .then(|| format_percentage_rate(value, false))
+            .flatten();
+        let center_short_code = !is_rate
+            && is_short_code_cell(key, caption, formatted_rate.as_deref().unwrap_or(value));
+        let formatted_plain_whole_peso = (!is_rate
+            && !center_short_code
+            && is_whole_peso_writer_key(key)
+            && is_amount_typed_cell(key, caption)
+            && (is_formatted_whole_peso_amount(value) || is_formatted_money_amount(value)))
+        .then(|| format_plain_whole_peso_with_commas(value, data.negative_style))
+        .flatten();
+        let display = formatted_rate
+            .as_deref()
+            .or(formatted_plain_whole_peso.as_deref())
+            .unwrap_or(value);
+        let right_align_numeric = !is_rate
+            && !center_short_code
             && ((is_amount_typed_cell(key, caption)
                 && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
                 || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value)));
-        let draw_input = if right_align_numeric {
+        let figure = right_align_numeric
+            || (!is_rate
+                && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
+            || is_identifier_cell(key, caption);
+        let unpadded_input =
+            input_without_encoded_writer_value_padding(data, key, caption, input, &cell);
+        let fitting_input = if right_align_numeric {
             input
+        } else {
+            unpadded_input.as_ref().unwrap_or(input)
+        };
+        let padded_draw_input = right_align_numeric
+            .then(|| input_with_writer_value_padding(data, key, caption, input, &cell));
+        let draw_input = if right_align_numeric {
+            padded_draw_input
+                .as_ref()
+                .expect("right-aligned draw input")
         } else {
             fitting_input
         };
@@ -1161,12 +1256,25 @@ fn filled_cell_with_format_key(
         let y = cell.y + draw_input.inset[0];
         let w = (cell.w - draw_input.inset[3] - draw_input.inset[1]).max(0.0);
         let h = (cell.h - draw_input.inset[0] - draw_input.inset[2]).max(0.0);
-        let amount = is_amount_comb_value(value);
-        let fit =
-            fit_plain_text_for_input(data, cell.w, cell.h, fitting_input, value, !amount, amount);
-        let mut text = input_text_data(data, &cell, draw_input, value.to_string(), x, y, w, h);
+        let fit = fit_plain_text_for_input(
+            data,
+            cell.w,
+            cell.h,
+            fitting_input,
+            display,
+            !right_align_numeric,
+            figure,
+        );
+        let mut text = input_text_data(data, &cell, draw_input, display.to_string(), x, y, w, h);
+        text.align = if (is_rate || center_short_code) && !display.is_empty() {
+            TextAlign::Center
+        } else if right_align_numeric {
+            TextAlign::Right
+        } else {
+            draw_input.style.align
+        };
         if let Some(fit) = fit {
-            record_plain_fit(events, &cell.id, &cell.writer_key, value, &fit);
+            record_plain_fit(events, &cell.id, &cell.writer_key, display, &fit);
             text.text = fit.text;
             text.size = html_font_size(fit.font_size_pt);
             text.line_height = if fit.two_lines {
@@ -1285,43 +1393,196 @@ fn reconcile_money_fit_events(
     events.retain(|event| !cell_ids.contains(&event.cell_id) || event.cell_id == keep);
 }
 
-fn money_parts(value: &str) -> Option<(String, String)> {
-    let cleaned: String = value
-        .chars()
-        .filter(|ch| *ch != ',' && !ch.is_whitespace())
+enum MoneyJoinPrint {
+    Split { peso: String, cents: String },
+    Rect(String),
+}
+
+fn money_rect_print(value: &str, negative_style: NegativeStyle) -> String {
+    match split_writer_money(value) {
+        Some((negative, peso, cents)) => {
+            format_rect_amount(negative, &peso, Some(&cents), negative_style)
+        }
+        None => format_comb_amount_for_rect(value, negative_style),
+    }
+}
+
+fn money_join_print(
+    value: &str,
+    negative_style: NegativeStyle,
+    peso_slot_count: usize,
+    cent_slot_count: usize,
+) -> MoneyJoinPrint {
+    match split_writer_money(value) {
+        Some((negative, peso, cents)) => {
+            let zero = peso.chars().chain(cents.chars()).all(|ch| ch == '0');
+            if negative && !zero && negative_style == NegativeStyle::Parentheses {
+                MoneyJoinPrint::Rect(format_rect_amount(
+                    negative,
+                    &peso,
+                    Some(&cents),
+                    negative_style,
+                ))
+            } else {
+                let signed_peso = signed_digits(negative, &peso, &cents, negative_style);
+                if cent_slot_count == 2 && signed_peso.chars().count() <= peso_slot_count {
+                    MoneyJoinPrint::Split {
+                        peso: signed_peso,
+                        cents,
+                    }
+                } else {
+                    MoneyJoinPrint::Rect(format_rect_amount(
+                        negative,
+                        &peso,
+                        Some(&cents),
+                        negative_style,
+                    ))
+                }
+            }
+        }
+        None => MoneyJoinPrint::Rect(format_comb_amount_for_rect(value, negative_style)),
+    }
+}
+
+fn subset_comb_cell(template: &CellData, suffix: &str, slots: &[CombSlotData]) -> CellData {
+    let mut cell = template.clone();
+    cell.id = format!("{}{}", template.id, suffix);
+    cell.comb_slots = slots.to_vec();
+    if let Some(comb) = &mut cell.comb {
+        comb.capacity = slots.len() as u32;
+        comb.slots = slots.len() as u32;
+    }
+    if !slots.is_empty() {
+        let left = slots
+            .iter()
+            .map(|slot| slot.x)
+            .fold(f64::INFINITY, f64::min);
+        let top = slots
+            .iter()
+            .map(|slot| slot.y)
+            .fold(f64::INFINITY, f64::min);
+        let right = slots
+            .iter()
+            .map(|slot| slot.x + slot.w)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let bottom = slots
+            .iter()
+            .map(|slot| slot.y + slot.h)
+            .fold(f64::NEG_INFINITY, f64::max);
+        cell.x = left;
+        cell.y = top;
+        cell.w = right - left;
+        cell.h = bottom - top;
+        if let Some(hit_box) = &mut cell.hit_box {
+            hit_box.x = cell.x;
+            hit_box.y = cell.y;
+            hit_box.w = cell.w;
+            hit_box.h = cell.h;
+        }
+    }
+    cell
+}
+
+fn union_money_rect_cell(peso: &CellData, cents: Option<&CellData>) -> CellData {
+    let Some(cents) = cents else {
+        return peso.clone();
+    };
+    let mut cell = peso.clone();
+    let left = cell.x.min(cents.x);
+    let top = cell.y.min(cents.y);
+    let right = (cell.x + cell.w).max(cents.x + cents.w);
+    let bottom = (cell.y + cell.h).max(cents.y + cents.h);
+    cell.x = left;
+    cell.y = top;
+    cell.w = right - left;
+    cell.h = bottom - top;
+    if let Some(hit_box) = &mut cell.hit_box {
+        hit_box.x = cell.x;
+        hit_box.y = cell.y;
+        hit_box.w = cell.w;
+        hit_box.h = cell.h;
+    }
+    cell
+}
+
+fn money_cells_for_source_id<'a>(data: &'a SheetData, source_id: &str) -> Option<&'a MoneyCells> {
+    data.writer_cells
+        .money_joins
+        .iter()
+        .flat_map(|join| join.cells.iter())
+        .find(|cells| {
+            cells.peso_html_id == source_id
+                || cells.decimal_html_id.as_deref() == Some(source_id)
+                || cells.cent_html_id.as_deref() == Some(source_id)
+        })
+}
+
+struct MoneyContinuationCells {
+    peso: CellData,
+    cents: Option<CellData>,
+    union_rect: CellData,
+    peso_slot_count: usize,
+    cent_slot_count: usize,
+}
+
+fn money_continuation_cells(
+    data: &SheetData,
+    peso_cell: &CellData,
+    cents_cell: Option<&CellData>,
+    source_id_override: Option<&str>,
+) -> MoneyContinuationCells {
+    if let Some(cents_cell) = cents_cell {
+        return MoneyContinuationCells {
+            peso: peso_cell.clone(),
+            cents: Some(cents_cell.clone()),
+            union_rect: union_money_rect_cell(peso_cell, Some(cents_cell)),
+            peso_slot_count: peso_cell.comb_slots.len(),
+            cent_slot_count: cents_cell.comb_slots.len(),
+        };
+    }
+
+    let source_id = source_id_override
+        .or_else(|| continuation_source_cell_id(&peso_cell.id))
+        .unwrap_or(&peso_cell.id);
+    let point_slot =
+        money_cells_for_source_id(data, source_id).is_some_and(|cells| cells.point_slot);
+    let mut peso_slots: Vec<CombSlotData> = peso_cell
+        .comb_slots
+        .iter()
+        .filter(|slot| slot.input.is_some())
+        .cloned()
         .collect();
-    let (negative, cleaned) = if let Some(rest) = cleaned.strip_prefix('-') {
-        (true, rest)
-    } else if let Some(inner) = cleaned
-        .strip_prefix('(')
-        .and_then(|inner| inner.strip_suffix(')'))
-    {
-        (true, inner)
-    } else {
-        (false, cleaned.as_str())
-    };
-    if cleaned.is_empty() {
-        return None;
+    let mut cent_slots = None;
+    if peso_slots.len() >= 5 {
+        let cents = peso_slots.split_off(peso_slots.len() - 2);
+        let point_is_gap = match (peso_slots.last(), cents.first()) {
+            (Some(last), Some(first)) => first.index > last.index + 1,
+            _ => false,
+        };
+        if point_slot && !point_is_gap {
+            peso_slots.pop();
+        }
+        cent_slots = Some(cents);
     }
-    let (peso, cents) = match cleaned.split_once('.') {
-        Some((peso, cents)) => (peso, cents),
-        None => (cleaned, "00"),
-    };
-    if peso.is_empty()
-        || peso.chars().any(|ch| !ch.is_ascii_digit())
-        || cents.is_empty()
-        || cents.len() > 2
-        || cents.chars().any(|ch| !ch.is_ascii_digit())
-    {
-        return None;
-    }
-    let zero = peso.chars().chain(cents.chars()).all(|ch| ch == '0');
-    let peso = if negative && !zero {
-        format!("-{peso}")
+    if let Some(cent_slots) = cent_slots {
+        let peso = subset_comb_cell(peso_cell, "-peso", &peso_slots);
+        let cents = subset_comb_cell(peso_cell, "-cents", &cent_slots);
+        MoneyContinuationCells {
+            union_rect: peso_cell.clone(),
+            peso_slot_count: peso.comb_slots.len(),
+            cent_slot_count: cents.comb_slots.len(),
+            peso,
+            cents: Some(cents),
+        }
     } else {
-        peso.to_string()
-    };
-    Some((peso, format!("{cents:0<2}")))
+        MoneyContinuationCells {
+            peso: peso_cell.clone(),
+            cents: None,
+            union_rect: peso_cell.clone(),
+            peso_slot_count: peso_cell.comb_slots.len(),
+            cent_slot_count: 0,
+        }
+    }
 }
 
 fn ordinal_text_data(template: &TextData, row_number: usize, dy: f64) -> TextData {
@@ -1627,10 +1888,24 @@ fn emit_band_rows(
     schedule_index: usize,
     continuation_page_index: usize,
     events: &mut Vec<BandFitEvent>,
-) {
+) -> Result<(), String> {
     let band = matched.band;
-    let template_row = &band.rows[band.template_row as usize];
-    let template_y = band.row_y[band.template_row as usize];
+    let Some(template_row) = band.rows.get(band.template_row as usize) else {
+        return Err(format!(
+            "band {} template_row {} is outside {} rows",
+            band.id,
+            band.template_row,
+            band.rows.len()
+        ));
+    };
+    let Some(template_y) = band.row_y.get(band.template_row as usize).copied() else {
+        return Err(format!(
+            "band {} template row_y {} is outside {} positions",
+            band.id,
+            band.template_row,
+            band.row_y.len()
+        ));
+    };
     let pitch = band.row_pitch;
     let row_count = rows.len();
     let band_bottom_y = band_top_y + row_count as f64 * pitch;
@@ -1738,7 +2013,10 @@ fn emit_band_rows(
 
         for cell_ref in &template_row.cells {
             let Some(source_cell) = page.cells.iter().find(|cell| cell.id == cell_ref.id) else {
-                continue;
+                return Err(format!(
+                    "band row cell {} has no static cell data",
+                    cell_ref.id
+                ));
             };
             let synthetic_id = format!(
                 "cont_s{schedule_index}_p{continuation_page_index}_b{band_index}_r{row_index}_{}",
@@ -1878,30 +2156,38 @@ fn emit_band_rows(
             };
             let peso_id = peso_cell.id.clone();
             let cents_id = cents.as_ref().map(|cell| cell.id.clone());
-            let parts = money_parts(&value);
-            if let Some((peso_text, cents_text)) = parts {
-                strip
-                    .cells
-                    .push(filled_cell(data, peso_cell, &peso_text, true, events));
-                if let Some(cents_cell) = cents {
+            let cells = money_continuation_cells(data, &peso_cell, cents.as_ref(), None);
+            match money_join_print(
+                &value,
+                data.negative_style,
+                cells.peso_slot_count,
+                cells.cent_slot_count,
+            ) {
+                MoneyJoinPrint::Split {
+                    peso: peso_text,
+                    cents: cents_text,
+                } => {
                     strip
                         .cells
-                        .push(filled_cell(data, cents_cell, &cents_text, true, events));
+                        .push(filled_cell(data, cells.peso, &peso_text, true, events));
+                    if let Some(cents_cell) = cells.cents {
+                        strip
+                            .cells
+                            .push(filled_cell(data, cents_cell, &cents_text, true, events));
+                    }
                 }
-                let logical = format_comb_amount_for_rect(&value, data.negative_style);
-                let ids: Vec<String> = std::iter::once(peso_id).chain(cents_id).collect();
-                reconcile_money_fit_events(events, &ids, &logical);
-            } else {
-                strip
-                    .cells
-                    .push(filled_cell(data, peso_cell, &value, true, events));
-                if let Some(cents_cell) = cents {
-                    strip.cells.push(FilledCell {
-                        cell: cents_cell,
-                        runs: Vec::new(),
-                    });
+                MoneyJoinPrint::Rect(text) => {
+                    strip.cells.push(filled_amount_rect_cell(
+                        data,
+                        &cells.union_rect,
+                        &text,
+                        events,
+                    ));
                 }
             }
+            let ids: Vec<String> = std::iter::once(peso_id).chain(cents_id).collect();
+            let logical_text = money_rect_print(&value, data.negative_style);
+            reconcile_money_fit_events(events, &ids, &logical_text);
         }
         for (_, (month, day, year)) in date_parts_by_col {
             let Some((month_cell, value)) = month else {
@@ -1954,6 +2240,7 @@ fn emit_band_rows(
                 .unwrap_or(usize::MAX)
         });
     }
+    Ok(())
 }
 
 fn render_band_schedule_strips(
@@ -1979,8 +2266,12 @@ fn render_band_schedule_strips(
     let ranges = header_ranges(page, header_bottom_y, &plan.bands);
     let header_has_identity = copied_header_has_identity(page, header_bottom_y);
     let identity_height = if header_has_identity { 0.0 } else { 21.0 };
-    let usable_height =
-        page.height - PAGE_BOTTOM_MARGIN_PT - (header_bottom_y + 6.0 + identity_height);
+    let content_bottom_y = paper_containing_form_page(data, plan.page_index)
+        .and_then(|paper| {
+            crate::flow::strip_content_bottom_y(paper.content_bottom, page.width, page.height)
+        })
+        .unwrap_or(page.height - PAGE_BOTTOM_MARGIN_PT);
+    let usable_height = content_bottom_y - (header_bottom_y + 6.0 + identity_height);
     let fixed_headers_height: f64 = ranges
         .iter()
         .map(|(top, bottom)| (bottom - top).max(0.0) + SECTION_GAP_PT)
@@ -2011,13 +2302,15 @@ fn render_band_schedule_strips(
         let row_end = (row_offset + max_rows_per_page).min(sched.rows.len());
         let is_last_page = row_end == sched.rows.len();
         let rows = &sched.rows[row_offset..row_end];
+        let transform = strip_transform(page.width, page.height);
         let mut strip = FlowStrip {
             kind: FlowStripKind::Band,
             id: format!("page-continuation-s{schedule_index}-p{continuation_page_index}"),
             placement: FlowPlacement::Page,
             width: page.width,
             height: page.height,
-            transform: strip_transform(page.width, page.height),
+            transform,
+            clip: writer_visible_clip_rect(transform),
             rules: Vec::new(),
             captions: Vec::new(),
             cells: Vec::new(),
@@ -2096,7 +2389,7 @@ fn render_band_schedule_strips(
                 schedule_index,
                 continuation_page_index,
                 events,
-            );
+            )?;
             cursor_y = band_top_y + rows.len() as f64 * matched.band.row_pitch + SECTION_GAP_PT;
         }
         if is_last_page && let Some(total) = &total_join {
@@ -2156,7 +2449,7 @@ pub fn continuation_flow_strips_for_report(
         &all_truncated_entries,
         width,
         height,
-    ));
+    )?);
     Ok(strips)
 }
 

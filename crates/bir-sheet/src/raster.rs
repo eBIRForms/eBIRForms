@@ -387,6 +387,26 @@ fn draw_op(
             draw_image(context, base, scene_y0_px, op, &brush)
         }
         Op::Text(op) => draw_text(context, fonts, base, scene_y0_px, page_height_px, op),
+        Op::Clip(op) => {
+            let clip = Rect::new(op.x, op.y, op.x + op.w, op.y + op.h);
+            let transform = base * affine(&op.matrix);
+            let quantized = quantized_flattened_fill_path(
+                context,
+                transform,
+                &clip.to_path(0.0),
+                scene_y0_px,
+                page_height_px,
+            );
+            let draw_transform = *context.transform();
+            context.set_transform(Affine::IDENTITY);
+            context.push_clip_path(&quantized);
+            context.set_transform(draw_transform);
+            Ok(())
+        }
+        Op::PopClip => {
+            context.pop_clip();
+            Ok(())
+        }
     }
 }
 
@@ -1101,6 +1121,102 @@ mod tests {
             h: 1.0,
             matrix: IDENTITY_MATRIX,
         })
+    }
+
+    fn aligned_text_op() -> Op {
+        Op::Text(crate::TextOp {
+            face: "Arimo".to_owned(),
+            size: 12.0,
+            weight: 400,
+            italic: false,
+            x: 25.0,
+            box_x: 0.0,
+            box_y: 0.0,
+            anchor_y: 50.0,
+            anchor: crate::TextAnchor::Baseline,
+            pivot: [0.0, 0.0],
+            w: 25.0,
+            h: 50.0,
+            align: crate::TextAlign::Right,
+            matrix: IDENTITY_MATRIX,
+            spacing: crate::ops::TextSpacing {
+                letter: 0.0,
+                word: 0.0,
+            },
+            line_height: 12.0,
+            wrap: false,
+            clip: false,
+            font_fallback: false,
+            colour: "#000000".to_owned(),
+            text: "mmmm".to_owned(),
+        })
+    }
+
+    fn pixel(rgba: &[u8], width: usize, x: usize, y: usize) -> [u8; 4] {
+        let offset = (y * width + x) * 4;
+        rgba[offset..offset + 4].try_into().expect("RGBA pixel")
+    }
+
+    #[test]
+    fn group_clip_clips_after_text_alignment() {
+        let text = aligned_text_op();
+        let clipped_page = PageOps {
+            size_pt: [100.0, 80.0],
+            ops: vec![
+                Op::Clip(crate::ClipOp {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 20.0,
+                    h: 45.0,
+                    matrix: IDENTITY_MATRIX,
+                }),
+                text.clone(),
+                Op::PopClip,
+            ],
+        };
+        let unclipped_page = PageOps {
+            size_pt: [100.0, 80.0],
+            ops: vec![text],
+        };
+        let clipped = rasterize_page(&clipped_page, 72.0).expect("clipped raster");
+        let unclipped = rasterize_page(&unclipped_page, 72.0).expect("unclipped raster");
+        let width = clipped.width_px as usize;
+        assert_eq!(width, 100);
+        assert_eq!(clipped.height_px, 80);
+        let mut inside_ink = 0usize;
+        for y in 0..45usize {
+            for x in 0..20usize {
+                let clipped_pixel = pixel(&clipped.rgba, width, x, y);
+                assert_eq!(
+                    clipped_pixel,
+                    pixel(&unclipped.rgba, width, x, y),
+                    "clip changed aligned glyph geometry inside the clip at {x},{y}"
+                );
+                if clipped_pixel != [255, 255, 255, 255] {
+                    inside_ink += 1;
+                }
+            }
+            for x in 20..100usize {
+                assert_eq!(
+                    pixel(&clipped.rgba, width, x, y),
+                    [255, 255, 255, 255],
+                    "aligned glyph ink escaped the group clip at {x},{y}"
+                );
+            }
+        }
+        for y in 45..80usize {
+            for x in 0..100usize {
+                assert_eq!(
+                    pixel(&clipped.rgba, width, x, y),
+                    [255, 255, 255, 255],
+                    "over-tall glyph ink escaped the group clip at {x},{y}"
+                );
+            }
+        }
+        assert!(
+            inside_ink > 0,
+            "partly visible right-aligned text must keep its ink inside the clip"
+        );
     }
 
     #[test]

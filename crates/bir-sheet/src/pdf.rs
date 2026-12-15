@@ -460,6 +460,28 @@ pub(crate) fn validate_image_bytes(mime: &str, bytes: &[u8]) -> Result<(u32, u32
     Ok((width, height, decoded_bytes))
 }
 
+fn push_group_clip(surface: &mut krilla::surface::Surface, op: &crate::ClipOp) {
+    let matrix = &op.matrix;
+    let point = |x: f64, y: f64| {
+        Point::from_xy(
+            (matrix[0] * x + matrix[2] * y + matrix[4]) as f32,
+            (matrix[1] * x + matrix[3] * y + matrix[5]) as f32,
+        )
+    };
+    let mut builder = PathBuilder::new();
+    builder.move_to(point(op.x, op.y).x, point(op.x, op.y).y);
+    builder.line_to(point(op.x + op.w, op.y).x, point(op.x + op.w, op.y).y);
+    builder.line_to(
+        point(op.x + op.w, op.y + op.h).x,
+        point(op.x + op.w, op.y + op.h).y,
+    );
+    builder.line_to(point(op.x, op.y + op.h).x, point(op.x, op.y + op.h).y);
+    builder.close();
+    if let Some(clip) = builder.finish() {
+        surface.push_clip_path(&clip, &FillRule::NonZero);
+    }
+}
+
 fn push_box_clip(surface: &mut krilla::surface::Surface, x: f32, y: f32, w: f32, h: f32) {
     let mut builder = PathBuilder::new();
     builder.move_to(x, y);
@@ -884,6 +906,8 @@ fn draw_page(
             Op::Path(op) => draw_path_op(&mut surface, op)?,
             Op::Image(op) => draw_image_op(&mut surface, op)?,
             Op::Text(op) => draw_text_op(&mut surface, fonts, op)?,
+            Op::Clip(op) => push_group_clip(&mut surface, op),
+            Op::PopClip => surface.pop(),
         }
     }
     surface.finish();

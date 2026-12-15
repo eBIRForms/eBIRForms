@@ -18414,24 +18414,28 @@ mod tests {
                 continue;
             }
             let shown = sample(code);
-            let path = call(
+            let printed = call(
                 "screen_form_print_sample",
                 vec![code.into(), json(shown["draft"].clone()), json(json!({}))],
             )
             .unwrap_or_else(|error| panic!("{code} previews as a sample: {error}"));
-            let path = path["path"].as_str().expect("a preview path");
             assert!(
-                !std::path::Path::new(path).exists(),
-                "{code}: the filled preview is deleted once read: {path}"
+                printed["render_key"]
+                    .as_str()
+                    .expect("a structured print render key")
+                    .starts_with("print-state-v1:"),
+                "{code}: {printed:?}"
             );
-            assert_eq!(
-                std::path::Path::new(path).parent(),
-                Some(
-                    bir_core::platform::data_dir()
-                        .join(bir_core::rooms::PREVIEWS_DIR)
-                        .as_path()
-                ),
-                "{code}: the preview is in the app's previews folder: {path}"
+            assert!(
+                !printed["preview_key"]
+                    .as_str()
+                    .expect("a preview key")
+                    .is_empty(),
+                "{code}: {printed:?}"
+            );
+            assert!(
+                printed.get("path").is_none(),
+                "{code}: no HTML artifact path crosses the print transport: {printed:?}"
             );
             assert_eq!(
                 stored(),
