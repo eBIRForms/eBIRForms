@@ -1590,7 +1590,17 @@ fn drain_step_read(
                 continue;
             }
         };
-        let (payload_values, refusals) = ad::split_refusals(&values, &memory.base);
+        let (payload_values, mut refusals) = ad::split_refusals(&values, &memory.base);
+        // Refusals the account already gave this write ride inside the
+        // stored payload: the bad-field swap rewrote the payload to the
+        // fallback, so the split above validates clean while the typed value
+        // still waits on the device. Carry them so applying the answer skips
+        // exactly the fields the person has yet to correct.
+        for carried in ad::carried_refusals(&payload_json) {
+            if !refusals.iter().any(|(field, _)| field == &carried.0) {
+                refusals.push(carried);
+            }
+        }
         let mut payload = ad::values_to_json(&payload_values);
         let (base_name, row_state) =
             bir_core::account_details_sync::memory_companions(db.connection(), &tin)
@@ -1870,11 +1880,21 @@ async fn drain_details_outbox(
                     // payload just refused: the same write would come back
                     // the same way until the retries run out, every drain.
                     if values != step.payload_values {
-                        let _ = ad::outbox_upsert(
+                        // Carry the refusal — and every refusal this write
+                        // already swapped for — inside the stored payload.
+                        // The retry validates clean against the fallback, so
+                        // without the carry applying the answer would rewrite
+                        // the typed value the notice asks the person to correct.
+                        let mut carried = ad::carried_refusals(&step.queued_payload_json);
+                        if !carried.iter().any(|(known, _)| known == &field) {
+                            carried.push((field.clone(), reason.clone()));
+                        }
+                        let _ = ad::outbox_upsert_with_refusals(
                             room.connection(),
                             &step.tin,
                             &values,
                             step.base_version,
+                            &carried,
                         );
                     } else {
                         let _ = ad::outbox_attempt(room.connection(), &step.tin);
@@ -2012,11 +2032,13 @@ fn profile_details_state_value(db: &Database, tin: &str) -> Result<HostValue, Ho
 }
 
 fn profile_details_state(arguments: &HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let tin = arguments.string(0)?;
     with_database(|db| profile_details_state_value(db, tin))
 }
 
 fn profile_details_notice_seen(arguments: &HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let tin = arguments.string(0)?;
     with_database(|db| {
         bir_core::account_details::memory_notice_seen(db.connection(), tin)
@@ -2028,6 +2050,7 @@ fn profile_details_notice_seen(arguments: &HostArguments) -> HostResult {
 /// One tap re-applies the dropped local value of a merged field: the value
 /// becomes a fresh local change, queues its write and wins the next round.
 fn profile_details_merge_apply(arguments: &HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let tin = arguments.string(0)?;
     let field = arguments.string(1)?;
     let result = with_database(|db| {
@@ -7856,6 +7879,140 @@ mod tests {
                 assert!(
                     notice.contains("zip_code"),
                     "the notice names the refused field"
+                );
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// The server-side refusal probe: the account refused a typed phone the
+    /// client validation passes (rule drift — the phone here is valid on the
+    /// client by design, so only the carried refusal can protect it). The
+    /// bad-field swap rewrote the outbox to the last agreed fallback with the
+    /// refusal riding inside the stored payload; this seed is exactly that
+    /// post-refusal state. The retry's answer then carries the fallback, and
+    /// applying it must skip the carried field: the typed value and its
+    /// notice survive while the answer is still recorded as agreed.
+    #[test]
+    fn a_server_side_refusal_survives_the_retry_that_carries_the_fallback() {
+        let _turn = crate::session::test_turn();
+        use bir_core::account_details as ad;
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details(
+                "12345678800000",
+                &[("zip_code", "1100"), ("phone", "09171234567")],
+            );
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            let puts_before = mock.details_puts();
+            with_database(|db| {
+                let memory = ad::memory_read(db.connection(), "12345678800000")
+                    .unwrap()
+                    .expect("the first sync writes the agreed state");
+                assert_eq!(memory.base.phone.as_deref(), Some("09171234567"));
+                // The retry's payload: the last agreed fallback in every
+                // field, the refusal carried inside the stored payload.
+                let mut payload = memory.base.clone();
+                payload.phone = Some("09171234567".to_owned());
+                ad::outbox_upsert_with_refusals(
+                    db.connection(),
+                    "12345678800000",
+                    &payload,
+                    memory.version,
+                    &[(
+                        "phone".to_owned(),
+                        "The phone number must be a Philippine mobile or landline number."
+                            .to_owned(),
+                    )],
+                )
+                .unwrap();
+                // The typed value waits on the device, as the write path
+                // promised the person.
+                let raw: String = db
+                    .connection()
+                    .query_row(
+                        "SELECT data_json FROM profiles WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let mut facts: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                facts["phone"] = json!("09221234567");
+                db.connection()
+                    .execute(
+                        "UPDATE profiles SET data_json = ?1 WHERE tin = '12345678800000'",
+                        rusqlite::params![facts.to_string()],
+                    )
+                    .unwrap();
+                Ok(())
+            })
+            .unwrap();
+            kick_details_drain();
+            let mut puts = mock.details_puts();
+            for _ in 0..100 {
+                if puts > puts_before {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(puts > puts_before, "the carried write drains its fallback");
+            for _ in 0..100 {
+                let done =
+                    with_database(|db| Ok(ad::outbox_list(db.connection()).unwrap().is_empty()))
+                        .unwrap();
+                if done {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            with_database(|db| {
+                assert!(
+                    ad::outbox_list(db.connection()).unwrap().is_empty(),
+                    "the answered retry leaves the outbox"
+                );
+                let memory = ad::memory_read(db.connection(), "12345678800000")
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    memory.base.phone.as_deref(),
+                    Some("09171234567"),
+                    "the answer is recorded as the agreed state"
+                );
+                let raw: String = db
+                    .connection()
+                    .query_row(
+                        "SELECT data_json FROM profiles WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let facts: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(
+                    facts["phone"].as_str(),
+                    Some("09221234567"),
+                    "the typed value survives the retry's answer"
+                );
+                let notice: Option<String> = db
+                    .connection()
+                    .query_row(
+                        "SELECT notice_json FROM details_sync WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let notice = notice.expect("the carried refusal writes its notice");
+                assert!(
+                    notice.contains("phone"),
+                    "the notice names the carried field"
                 );
                 Ok(())
             })

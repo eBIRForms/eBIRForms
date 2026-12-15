@@ -706,7 +706,7 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
-    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    /** This answer changed the room's synced account profiles or details. The shell drops its cached taxpayer reads then. */
     sync_changed: boolean;
     /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
     sync_error: string | null;

@@ -215,6 +215,75 @@ pub fn merge_three_way(
 
 // ------------------------------------------------------------------ validation
 
+/// The account server's email shape (buwiz-com src/account/profile_details.rs
+/// `valid_email`), mirrored exactly so the client refuses up front what the
+/// server would refuse: 254 bytes at most, no whitespace or control
+/// characters, exactly one `@` with a non-empty local part, and a host with a
+/// dot between two non-empty parts.
+fn valid_email(email: &str) -> bool {
+    if email.len() > 254
+        || email
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+    {
+        return false;
+    }
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    if local.is_empty() || domain.contains('@') || domain.is_empty() {
+        return false;
+    }
+    let Some((before, after)) = domain.split_once('.') else {
+        return false;
+    };
+    !before.is_empty() && !after.is_empty()
+}
+
+/// The account server's phone shape (the same file's `valid_phone`), mirrored
+/// exactly: 32 characters at most of digits and `+-(). `, one leading `+` at
+/// most, then a Philippine mobile (09… or 639…), a Metro Manila landline
+/// (eight digits, optionally behind 02, 632 or +632) or a provincial
+/// landline (0 or 63, an area digit 3–8, one or two further area digits,
+/// then seven digits).
+fn valid_phone(phone: &str) -> bool {
+    let phone = phone.trim();
+    if phone.chars().count() > 32
+        || !phone
+            .chars()
+            .all(|ch| ch.is_ascii_digit() || matches!(ch, ' ' | '+' | '-' | '(' | ')' | '.'))
+    {
+        return false;
+    }
+    let compact: String = phone
+        .chars()
+        .filter(|ch| ch.is_ascii_digit() || *ch == '+')
+        .collect();
+    if compact.matches('+').count() > 1 || compact.contains('+') && !compact.starts_with('+') {
+        return false;
+    }
+    let digits: String = compact.chars().filter(|ch| ch.is_ascii_digit()).collect();
+    if digits.len() == 11 && digits.starts_with("09")
+        || digits.len() == 12 && digits.starts_with("639")
+    {
+        return true;
+    }
+    if digits.len() == 8
+        || digits.len() == 10 && digits.starts_with("02")
+        || digits.len() == 11 && digits.starts_with("632")
+    {
+        return true;
+    }
+    let provincial = |prefixed: &str, prefix: &str| {
+        let Some(rest) = prefixed.strip_prefix(prefix) else {
+            return false;
+        };
+        (rest.len() == 9 || rest.len() == 10)
+            && matches!(rest.as_bytes().first(), Some(b'3'..=b'8'))
+    };
+    provincial(&digits, "0") || provincial(&digits, "63")
+}
+
 /// Validate one value against section 9's rules, mirrored client-side so a
 /// refused value never holds back the others. `Ok(None)` means absent.
 /// The error is the sentence the profile shows.
@@ -246,42 +315,26 @@ pub fn validate_value(
             Ok(Some(text))
         }
         "rdo_code" => {
-            if crate::reference::get_rdo(&text).is_none() {
+            // The server uppercases before the list check, so a lowercase
+            // code that the list carries is valid there and here.
+            if crate::reference::get_rdo(&text.to_ascii_uppercase()).is_none() {
                 return Err("The RDO must be a code in the official list.".to_owned());
             }
             Ok(Some(text))
         }
         "phone" => {
-            if text.len() > 32 {
-                return Err("The phone number can be 32 characters at most.".to_owned());
+            if valid_phone(&text) {
+                Ok(Some(text))
+            } else {
+                Err("The phone number must be a Philippine mobile or landline number.".to_owned())
             }
-            let digits: String = text.chars().filter(|c| c.is_ascii_digit()).collect();
-            let mobile = digits.len() == 11 && digits.starts_with("09")
-                || digits.len() == 12 && digits.starts_with("639");
-            let landline = (9..=11).contains(&digits.len()) && digits.starts_with('0') && !mobile;
-            if !mobile && !landline {
-                return Err(
-                    "The phone number must be a Philippine mobile or landline number.".to_owned(),
-                );
-            }
-            Ok(Some(text))
         }
         "email" => {
-            if text.len() > 254 {
-                return Err("The email can be 254 bytes at most.".to_owned());
+            if valid_email(&text) {
+                Ok(Some(text))
+            } else {
+                Err("The email must be a name@host.domain address.".to_owned())
             }
-            let Some((name, host)) = text.split_once('@') else {
-                return Err("The email must be a name@host.domain address.".to_owned());
-            };
-            if name.is_empty()
-                || !host.contains('.')
-                || host.starts_with('.')
-                || host.ends_with('.')
-                || text.chars().any(char::is_whitespace)
-            {
-                return Err("The email must be a name@host.domain address.".to_owned());
-            }
-            Ok(Some(text))
         }
         "line_of_business" => {
             if text.len() > 200 {
@@ -465,6 +518,57 @@ pub fn outbox_upsert(
 
 pub fn outbox_drop(conn: &rusqlite::Connection, tin: &str) -> Result<(), DbError> {
     conn.execute("DELETE FROM details_outbox WHERE tin = ?1", [tin])?;
+    Ok(())
+}
+
+/// The key inside a stored outbox payload that carries the fields the account
+/// already refused for this write, each with its refusal sentence. The PUT
+/// body never holds it — `values_from_json` reads only the details fields —
+/// so it travels inside the device's own row until the answered write drops.
+pub const OUTBOX_CARRIED_REFUSALS_KEY: &str = "_refusals";
+
+/// The refusals a stored payload carries, oldest first.
+pub fn carried_refusals(payload_json: &str) -> Vec<(String, String)> {
+    serde_json::from_str::<Value>(payload_json)
+        .ok()
+        .and_then(|value| value.get(OUTBOX_CARRIED_REFUSALS_KEY).cloned())
+        .and_then(|value| value.as_object().cloned())
+        .map(|object| {
+            object
+                .into_iter()
+                .filter_map(|(field, reason)| reason.as_str().map(|r| (field, r.to_owned())))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// [`outbox_upsert`] carrying refusals the account already gave this write.
+/// A server refusal swaps the payload to the last agreed fallback, so the
+/// retry validates clean — without the carry nothing would remember the
+/// typed value was substituted, and applying the answer would erase it. A
+/// fresh local edit's plain upsert rewrites the row without the key, exactly
+/// as the new decision deserves.
+pub fn outbox_upsert_with_refusals(
+    conn: &rusqlite::Connection,
+    tin: &str,
+    payload: &DetailsValues,
+    base_version: u64,
+    refusals: &[(String, String)],
+) -> Result<(), DbError> {
+    let mut json = values_to_json(payload);
+    if !refusals.is_empty() {
+        let object: serde_json::Map<String, Value> = refusals
+            .iter()
+            .map(|(field, reason)| (field.clone(), Value::from(reason.clone())))
+            .collect();
+        json[OUTBOX_CARRIED_REFUSALS_KEY] = Value::Object(object);
+    }
+    conn.execute(
+        "INSERT INTO details_outbox (tin, payload_json, base_version, enqueued_at, attempts)
+         VALUES (?1, ?2, ?3, datetime('now'), 0)
+         ON CONFLICT(tin) DO UPDATE SET payload_json = ?2, base_version = ?3, enqueued_at = datetime('now'), attempts = 0",
+        params![tin, json.to_string(), base_version as i64],
+    )?;
     Ok(())
 }
 
@@ -765,6 +869,98 @@ mod tests {
         assert!(validate_value("birth_date", "2999-01-01", Some("individual")).is_err());
     }
 
+    /// Every phone rule is the account server's own rule (buwiz-com
+    /// src/account/profile_details.rs `valid_phone`), so the client refuses
+    /// up front what the server would refuse. `011234567` is the rule-drift
+    /// case: the older landline rule took it, the server never has.
+    #[test]
+    fn phone_validation_matches_the_server() {
+        for valid in [
+            // Mobile: 09…, 639… or +639….
+            "09171234567",
+            "639171234567",
+            "+639171234567",
+            "0917 123 4567",
+            // Metro Manila landline: eight digits, optionally behind 02, 632 or +632.
+            "81234567",
+            "0281234567",
+            "63281234567",
+            "+63281234567",
+            "(02) 8123-4567",
+            // Provincial landline: 0 or 63, an area digit 3–8, then the rest.
+            "0321234567",
+            "03421234567",
+            "63321234567",
+        ] {
+            assert!(
+                validate_value("phone", valid, None).is_ok(),
+                "{valid} should be valid"
+            );
+        }
+        for invalid in [
+            "011234567", // the drift case: nine digits behind 01 is nothing
+            "123",
+            "091712345678",   // twelve digits is not a mobile unless 639…
+            "02123456789",    // eleven digits behind 02 is not Metro Manila
+            "0191234567",     // provincial area digit must be 3–8
+            "+6391712345678", // too long for a mobile
+            "09+171234567",   // the + is not leading
+            "++639171234567", // two pluses
+            "0917-abc-defg",  // letters
+        ] {
+            assert!(
+                validate_value("phone", invalid, None).is_err(),
+                "{invalid} should be refused"
+            );
+        }
+    }
+
+    /// The server's email shape: exactly one `@`, a non-empty local part, a
+    /// host with a dot between non-empty parts, no whitespace or control
+    /// characters, 254 bytes at most.
+    #[test]
+    fn email_validation_matches_the_server() {
+        for valid in ["a@b.co", "name.last@host.domain.ph", "a+x@b.ph"] {
+            assert!(
+                validate_value("email", valid, None).is_ok(),
+                "{valid} should be valid"
+            );
+        }
+        for invalid in [
+            "not-an-email",
+            "@host.com",
+            "name@",
+            "name@host",
+            "name@.com",
+            "name@host.",
+            "a@b@c.com", // two at signs
+            "na me@host.com",
+            "na\tme@host.com",
+        ] {
+            assert!(
+                validate_value("email", invalid, None).is_err(),
+                "{invalid} should be refused"
+            );
+        }
+        assert!(validate_value("email", &format!("{}@h.ph", "n".repeat(240)), None).is_ok());
+        assert!(validate_value("email", &format!("{}@h.ph", "n".repeat(250)), None).is_err());
+    }
+
+    /// The server's ZIP rule, exactly four digits; its RDO rule uppercases
+    /// before the official list.
+    #[test]
+    fn zip_and_rdo_validation_match_the_server() {
+        assert!(validate_value("zip_code", "1600", None).is_ok());
+        for invalid in ["160", "16001", "abcd", "16 0"] {
+            assert!(
+                validate_value("zip_code", invalid, None).is_err(),
+                "{invalid} should be refused"
+            );
+        }
+        assert!(validate_value("rdo_code", "040", None).is_ok());
+        assert!(validate_value("rdo_code", "999", None).is_err());
+    }
+
     #[test]
     fn outbox_and_memory_roundtrip() {
         let db = Database::open_in_memory_for_tests().unwrap();
@@ -798,6 +994,45 @@ mod tests {
         assert_eq!(listed[0].1.zip_code.as_deref(), Some("1200"));
         outbox_drop(conn, "12345678900000").unwrap();
         assert!(outbox_list(conn).unwrap().is_empty());
+    }
+
+    /// A refusal the account gave a write rides inside the stored payload so
+    /// the retry — whose payload now validates clean — still knows which
+    /// typed values the answer must not overwrite. The carry never reaches
+    /// the account: the wire payload is rebuilt from the values alone.
+    #[test]
+    fn carried_refusals_roundtrip_inside_the_stored_payload() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let conn = &db.conn;
+        let payload = values(Some("1100"), Some("a@x.test"), None);
+        let refusals = vec![(
+            "phone".to_owned(),
+            "The phone number must be a Philippine mobile or landline number.".to_owned(),
+        )];
+        outbox_upsert_with_refusals(conn, "12345678900000", &payload, 3, &refusals).unwrap();
+        let listed = outbox_list(conn).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(
+            carried_refusals(&listed[0].3),
+            refusals,
+            "the stored payload carries the refusal"
+        );
+        assert_eq!(
+            listed[0].1.zip_code.as_deref(),
+            Some("1100"),
+            "the values parse exactly as a plain write's"
+        );
+        assert!(
+            !values_to_json(&listed[0].1)
+                .to_string()
+                .contains(OUTBOX_CARRIED_REFUSALS_KEY),
+            "the rebuilt wire payload never carries the key"
+        );
+        // No refusals means the key is absent, not empty.
+        outbox_upsert_with_refusals(conn, "12345678900000", &payload, 3, &[]).unwrap();
+        let listed = outbox_list(conn).unwrap();
+        assert!(carried_refusals(&listed[0].3).is_empty());
+        assert!(!listed[0].3.contains(OUTBOX_CARRIED_REFUSALS_KEY));
     }
 
     #[test]
