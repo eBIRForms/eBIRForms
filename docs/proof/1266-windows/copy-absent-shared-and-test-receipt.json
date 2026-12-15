@@ -4,44 +4,44 @@
  "session_reused": true,
  "screenshots": [
   {
-   "path": "%USERPROFILE%\\a7-1266-race-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
+   "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
    "ok": true
   },
   {
-   "path": "%USERPROFILE%\\a7-1266-race-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
+   "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
    "ok": true
   }
  ],
- "elapsed_ms": 7350,
+ "elapsed_ms": 7309,
  "recipe": "a7-copy-absent-windows.json",
  "steps": [
   {
    "id": "shared-home",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 513
+   "elapsed_ms": 496
   },
   {
    "id": "shared-tile-visible",
    "ok": true,
-   "elapsed_ms": 71
+   "elapsed_ms": 69
   },
   {
    "id": "shared-open",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 956
+   "elapsed_ms": 848
   },
   {
    "id": "shared-profile",
    "ok": true,
-   "elapsed_ms": 88
+   "elapsed_ms": 78
   },
   {
    "id": "shared-bottom",
    "ok": true,
    "delivery_status": "delivered_verified",
-   "elapsed_ms": 2145,
+   "elapsed_ms": 2138,
    "result": {
     "found": true,
     "node": "tp-sec-inbox",
@@ -52,9 +52,9 @@
   {
    "id": "shared-no-copy",
    "ok": true,
-   "elapsed_ms": 259,
+   "elapsed_ms": 297,
    "screenshot": {
-    "path": "%USERPROFILE%\\a7-1266-race-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
+    "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
     "ok": true
    }
   },
@@ -62,29 +62,29 @@
    "id": "test-home",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 744
+   "elapsed_ms": 806
   },
   {
    "id": "test-tile-visible",
    "ok": true,
-   "elapsed_ms": 79
+   "elapsed_ms": 71
   },
   {
    "id": "test-open",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 977
+   "elapsed_ms": 1032
   },
   {
    "id": "test-profile",
    "ok": true,
-   "elapsed_ms": 100
+   "elapsed_ms": 80
   },
   {
    "id": "test-bottom",
    "ok": true,
    "delivery_status": "delivered_verified",
-   "elapsed_ms": 1171,
+   "elapsed_ms": 1138,
    "result": {
     "found": true,
     "node": "tp-sec-inbox",
@@ -95,9 +95,9 @@
   {
    "id": "test-no-copy",
    "ok": true,
-   "elapsed_ms": 241,
+   "elapsed_ms": 250,
    "screenshot": {
-    "path": "%USERPROFILE%\\a7-1266-race-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
+    "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
     "ok": true
    }
   }

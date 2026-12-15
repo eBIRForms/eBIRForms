@@ -1,0 +1,65 @@
+cargo run --locked -p bir-core --features mock-account --bin mock_account -- --auto-approve --bind 127.0.0.1 --port 3008 --state %USERPROFILE%\a7-1266-timeout-job\mock-state-recorded --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --seed-tin owner-b@example.com 000-444-555-00000 SharedServices --tin-mail on --copy off --share owner-b@example.com 000444555 00000 file account-a@example.com
+warning: ignoring the configured target directory (--target-dir, CARGO_TARGET_DIR, build.target-dir); this cargo always uses `./target`
+warning: unused field `repository` in `workspace.package`
+  --> Cargo.toml:20:1
+   |
+20 | repository = "https://github.com/eBIRForms/eBIRForms"
+   | ^^^^^^^^^^
+   |
+   = note: `cargo::unused_workspace_package_fields` is set to `warn` by default
+help: consider removing the field `workspace.package.repository`
+warning: workspace (manifest) generated 1 warning
+warning: variable does not need to be mutable
+    --> crates\bir-core\src\mock_account.rs:3014:13
+     |
+3014 |         let mut profiles: Vec<Value> = listed
+     |             ----^^^^^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `bir-core` (lib) generated 1 warning (run `cargo fix --lib -p bir-core` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + partial debuginfo] target(s) in 0.93s
+warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+     Running `target\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --state %USERPROFILE%\a7-1266-timeout-job\mock-state-recorded --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --seed-tin owner-b@example.com 000-444-555-00000 SharedServices --tin-mail on --copy off --share owner-b@example.com 000444555 00000 file account-a@example.com`
+[mock-account] listening on http://127.0.0.1:3008 (auto-approve: true, email sign-in: on, code: •••••••• and up, one per request, code life: 300s, resend after: 300s)
+[mock-account] each email sign-in code is printed below as it is sent ("sign-in code for <email>: <code>")
+[mock-account] DEVELOPMENT ONLY: no passwords; all state disappears on exit
+[mock-account] POST /auth/email/start
+[mock-account] sign-in code for account-a@example.com: ••••••••
+[mock-account] POST /auth/email/verify
+[mock-account] GET /me
+[mock-account] GET /api/tax-profiles
+[mock-account] GET /api/bir-confirmations
+[mock-account] GET /api/tax-profiles
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles/72e11bb5-6844-4e9f-9080-7df5777c85cf
+[mock-account] GET /me
+[mock-account] POST /mock-settings
+[mock-account] copy now on
+[mock-account] GET /api/tax-profiles
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/access-requests
+[mock-account] GET /tins
+[mock-account] GET /favicon.ico
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles/72e11bb5-6844-4e9f-9080-7df5777c85cf
+[mock-account] GET /tins
+[mock-account] POST /mock-settings
+[mock-account] copy now waiting
+[mock-account] GET /api/tax-profiles
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles/72e11bb5-6844-4e9f-9080-7df5777c85cf
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles/profile-000444555-00000
+[mock-account] GET /api/access-requests
+[mock-account] GET /api/tax-profiles/19ad87b9-e98a-49b5-9e91-9c3eee296137
+
+error: process didn't exit successfully: `target\debug\mock_account.exe --auto-approve --bind 127.0.0.1 --port 3008 --state %USERPROFILE%\a7-1266-timeout-job\mock-state-recorded --seed-tin account-a@example.com 000-222-333-00000 AlphaServices --seed-tin owner-b@example.com 000-444-555-00000 SharedServices --tin-mail on --copy off --share owner-b@example.com 000444555 00000 file account-a@example.com` (exit code: 0xc000013a, STATUS_CONTROL_C_EXIT)

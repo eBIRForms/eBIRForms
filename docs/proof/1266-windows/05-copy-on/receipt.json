@@ -1,0 +1,74 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:7a5d059988fd9625",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\05-copy-on\\system-slice-1-shots\\005-on-words.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 4727,
+ "recipe": "a7-copy-on-windows.json",
+ "steps": [
+  {
+   "id": "return-home",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 487
+  },
+  {
+   "id": "own-tile-visible",
+   "ok": true,
+   "elapsed_ms": 77
+  },
+  {
+   "id": "return-profile",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 874
+  },
+  {
+   "id": "copy-button-visible",
+   "ok": true,
+   "delivery_status": "delivered_verified",
+   "elapsed_ms": 2205,
+   "result": {
+    "found": true,
+    "node": "tp-copy-my-tins",
+    "revision": null,
+    "steps": 2
+   }
+  },
+  {
+   "id": "on-words",
+   "ok": true,
+   "elapsed_ms": 237,
+   "screenshot": {
+    "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\05-copy-on\\system-slice-1-shots\\005-on-words.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "on-button",
+   "ok": true,
+   "elapsed_ms": 86
+  },
+  {
+   "id": "open-my-tins-again",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 755
+  },
+  {
+   "id": "browser-wait",
+   "ok": true,
+   "elapsed_ms": 2
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:7a5d059988fd9625"
+ ],
+ "split": true,
+ "ok": true
+}

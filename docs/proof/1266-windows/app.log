@@ -1,0 +1,11 @@
+build: app 275682e1, nsh 901ad805 beside it, tool nsh 0.8.1+hexuria.1 (901ad80), cargo 1.102.0 (6ac1245fa 2026-12-14) (huacnlee/cargo 0.103.0-3, https://huacnlee.github.io/cargo/), folder %USERPROFILE%\a7-1266-timeout-job\target-e2e
+✓ built 3 Rust crates (4.8s, 3 warnings: -v shows them)
+✓ built App.tsx (1.9 MB js, 1.4 MB bytecode, 745ms)
+✓ built the development host for Windows (2.2s, 3 warnings: -v shows them)
+• Windows (DEVINBOX) connected, build 1
+Entering debug mode. Use h or ? for help. 
+
+At %USERPROFILE%\AppData\Local\Temp\just-3lLVM5\nsh-run-agent.ps1:2052 char:5
++     $code = $LASTEXITCODE
++     ~~~~~~~~~~~~~~~~~~~~~
+[DBG]: PS %USERPROFILE%\repos\buwiz-forms\nsh>> 

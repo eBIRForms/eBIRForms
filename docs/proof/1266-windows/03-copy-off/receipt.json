@@ -1,0 +1,64 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a7-copy-off-desktop",
+  "fingerprint": "fnv1a64:908418f1c126309a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "open-profile",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 970
+    },
+    {
+      "id": "profile",
+      "ok": true,
+      "elapsed_ms": 85
+    },
+    {
+      "id": "copy-visible",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 2231,
+      "result": {
+        "found": true,
+        "node": "tp-copy-my-tins",
+        "revision": null,
+        "steps": 2
+      }
+    },
+    {
+      "id": "off-words",
+      "ok": true,
+      "elapsed_ms": 258,
+      "screenshot": {
+        "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\03-copy-off\\004-off-words.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "off-button",
+      "ok": true,
+      "elapsed_ms": 85
+    },
+    {
+      "id": "open-my-tins",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 708
+    },
+    {
+      "id": "browser-wait",
+      "ok": true,
+      "elapsed_ms": 2
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\03-copy-off\\004-off-words.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4341
+}

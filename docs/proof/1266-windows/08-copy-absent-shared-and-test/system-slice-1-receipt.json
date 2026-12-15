@@ -1,0 +1,106 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "a7-copy-absent-windows",
+  "fingerprint": "fnv1a64:7c93a5a786ebb2ef",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "shared-home",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 496
+    },
+    {
+      "id": "shared-tile-visible",
+      "ok": true,
+      "elapsed_ms": 69
+    },
+    {
+      "id": "shared-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 848
+    },
+    {
+      "id": "shared-profile",
+      "ok": true,
+      "elapsed_ms": 78
+    },
+    {
+      "id": "shared-bottom",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 2138,
+      "result": {
+        "found": true,
+        "node": "tp-sec-inbox",
+        "revision": null,
+        "steps": 2
+      }
+    },
+    {
+      "id": "shared-no-copy",
+      "ok": true,
+      "elapsed_ms": 297,
+      "screenshot": {
+        "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "test-home",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 806
+    },
+    {
+      "id": "test-tile-visible",
+      "ok": true,
+      "elapsed_ms": 71
+    },
+    {
+      "id": "test-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1032
+    },
+    {
+      "id": "test-profile",
+      "ok": true,
+      "elapsed_ms": 80
+    },
+    {
+      "id": "test-bottom",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 1138,
+      "result": {
+        "found": true,
+        "node": "tp-sec-inbox",
+        "revision": null,
+        "steps": 1
+      }
+    },
+    {
+      "id": "test-no-copy",
+      "ok": true,
+      "elapsed_ms": 250,
+      "screenshot": {
+        "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\006-shared-no-copy.png",
+      "ok": true
+    },
+    {
+      "path": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded\\08-copy-absent-shared-and-test\\system-slice-1-shots\\012-test-no-copy.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 7309
+}

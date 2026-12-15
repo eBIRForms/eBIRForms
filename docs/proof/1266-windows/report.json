@@ -1,10 +1,10 @@
 {
  "suite": "a7-copy-state",
  "target": "windows",
- "started": "20261214-230644",
- "out": "%USERPROFILE%\\a7-1266-race-job\\evidence-recorded",
+ "started": "20261215-001438",
+ "out": "%USERPROFILE%\\a7-1266-timeout-job\\evidence-recorded",
  "cli_version": "0.5.0",
- "app_commit": "4e8cf29f",
+ "app_commit": "275682e1",
  "platform": "desktop",
  "os": "windows",
  "features": [
@@ -27,79 +27,119 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-230644-292ef0a5",
- "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261214-230644-292ef0a5\\rooms\\9512755521a1f0e071c0ef9828155a4a\\bir_data.db",
+ "device_dir": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261215-001438-afd7af0f",
+ "database_path": "%USERPROFILE%\\BuwizNsh\\agents\\e2e-windows-20261215-001438-afd7af0f\\rooms\\f891b6fd7b2cfb92cb23bdcf4d055e45\\bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock",
    "status": "pass",
-   "ms": 5008,
+   "ms": 4850,
    "note": null,
-   "file": "agent-recipes\\e2e\\a1-sign-in-mock.wants"
+   "file": "agent-recipes\\e2e\\a1-sign-in-mock.wants",
+   "evidence_folder": "01-sign-in-mock"
   },
   {
    "name": "finish-setup",
    "status": "pass",
-   "ms": 760,
+   "ms": 687,
    "note": null,
-   "file": "agent-recipes\\e2e\\a7-finish-setup.wants"
+   "file": "agent-recipes\\e2e\\a7-finish-setup.wants",
+   "evidence_folder": "02-finish-setup"
   },
   {
    "name": "copy-off",
    "status": "pass",
-   "ms": 4281,
+   "ms": 4372,
    "note": null,
-   "file": "agent-recipes\\e2e\\a7-copy-off-desktop.json"
+   "file": "agent-recipes\\e2e\\a7-copy-off-desktop.json",
+   "evidence_folder": "03-copy-off"
   },
   {
    "name": "copy-setting-on",
    "status": "pass",
-   "ms": 33,
+   "ms": 28,
    "note": null,
    "file": null
   },
   {
    "name": "copy-on",
    "status": "pass",
-   "ms": 6183,
+   "ms": 6104,
    "note": null,
-   "file": "agent-recipes\\e2e\\a7-copy-on-windows.json"
+   "file": "agent-recipes\\e2e\\a7-copy-on-windows.json",
+   "evidence_folder": "05-copy-on"
   },
   {
    "name": "copy-setting-waiting",
    "status": "pass",
-   "ms": 12,
+   "ms": 15,
    "note": null,
    "file": null
   },
   {
    "name": "copy-waiting",
    "status": "pass",
-   "ms": 5237,
+   "ms": 5520,
    "note": null,
-   "file": "agent-recipes\\e2e\\a7-copy-waiting-windows.json"
+   "file": "agent-recipes\\e2e\\a7-copy-waiting-windows.json",
+   "evidence_folder": "07-copy-waiting"
   },
   {
    "name": "copy-absent-shared-and-test",
    "status": "pass",
-   "ms": 8738,
+   "ms": 8680,
    "note": null,
-   "file": "agent-recipes\\e2e\\a7-copy-absent-windows.json"
+   "file": "agent-recipes\\e2e\\a7-copy-absent-windows.json",
+   "evidence_folder": "08-copy-absent-shared-and-test"
   }
  ],
- "head": "4e8cf29f236e7a185f8619e7228da460c32748a4",
+ "head": "275682e1b183bde59d31344b5f640bee8f052d26",
  "host_executable": "nsh-app-nsh-app-ebirforms-d97e3e8f-windows-host.exe",
- "host_sha256": "608f81779a330847e7735dce39c71e78e2b5a42946ab76bed546197e32ccd7fc",
- "verification_tests": {
-  "windows_a7_copy_state": "8/8 pass",
-  "busy_lock_close_resignin_race": "1/1 pass",
-  "session_tests": "162/162 pass",
-  "account_profile_sync": "24/24 pass",
-  "2551q_email": "5/5 pass",
-  "queueing_1601c": "2/2 pass",
-  "tin_move": "1/1 pass",
-  "cargo_check_bir_app_api": "pass",
-  "e2e_check_a7_copy_state": "pass",
-  "cargo_fmt": "pass"
- }
+ "host_sha256": "64170fafe9aa445c7378b972bbcf65078da90f0ae615c1318cd27713bceb9011",
+ "verification_tests": [
+  {
+   "gate": "Windows a7-copy-state recipes",
+   "result": "8/8 pass"
+  },
+  {
+   "gate": "busy-lock close/re-sign-in race regression",
+   "result": "1/1 pass"
+  },
+  {
+   "gate": "unfinished-cleanup timeout/different-room regression",
+   "result": "1/1 pass"
+  },
+  {
+   "gate": "session::tests",
+   "result": "163/163 pass"
+  },
+  {
+   "gate": "account-profile sync tests",
+   "result": "24/24 pass"
+  },
+  {
+   "gate": "2551Q typed/lent email tests",
+   "result": "5/5 pass"
+  },
+  {
+   "gate": "1601C queue provenance tests",
+   "result": "2/2 pass"
+  },
+  {
+   "gate": "TIN-move queue regression",
+   "result": "1/1 pass"
+  },
+  {
+   "gate": "cargo check -p bir-app-api",
+   "result": "pass"
+  },
+  {
+   "gate": "just e2e check a7-copy-state",
+   "result": "pass"
+  },
+  {
+   "gate": "cargo fmt --all -- --check",
+   "result": "pass"
+  }
+ ]
 }
