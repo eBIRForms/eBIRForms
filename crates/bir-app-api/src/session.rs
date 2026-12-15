@@ -9497,6 +9497,35 @@ mod tests {
         );
     }
 
+    /// The door's quit and update path is `bir_module::shutdown_for_quit`. It can close storage
+    /// after a claim has installed Open but before that claim starts the worker; the same fence
+    /// refuses that late replacement worker.
+    #[test]
+    fn a_worker_start_racing_the_door_shutdown_is_refused() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        let (handle, path) = scratch_handle(&scratch, "a-room.db");
+        let gate = hooks::pause("commit.before_worker");
+        let commit_owner = owner_a.clone();
+        let committer = std::thread::spawn(move || {
+            commit(epoch, room_target(&commit_owner), Some((handle, path)));
+        });
+        gate.reached();
+        crate::bir_module::shutdown_for_quit();
+        gate.release();
+        committer.join().expect("the racing commit panicked");
+        assert!(
+            !crate::bir_module::submission_worker_installed_for_test(),
+            "a replacement worker started after the door shutdown began"
+        );
+    }
+
     /// F5: an arrival BEFORE the pause was set never satisfies reached() — only one past it,
     /// at this gate's generation, counts. The probe reports through a channel: a "returned"
     /// message arriving BEFORE the new arrival is made means reached() counted the stale one.

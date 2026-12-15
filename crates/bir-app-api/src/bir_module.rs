@@ -712,7 +712,7 @@ pub fn shutdown_for_quit() {
         return;
     }
     LAUNCH_PENDING.with(|pending| pending.set(false));
-    finish_worker(take_worker(None), this_engine());
+    finish_worker(take_submission_worker_for_quit(), this_engine());
     release_taken(take_database_slot());
     // F9: the rooms-mode slot and the device guard go too — an update relaunch must not meet
     // this process's device guard or room lock.
@@ -13013,6 +13013,9 @@ mod tests {
     impl Drop for EngineEnd {
         fn drop(&mut self) {
             shutdown_for_quit();
+            // A test engine's end stands for the process end; the next test engine is a new
+            // process, so the terminal quit fence lifts there. Production never resets it.
+            reset_submission_worker_quitting_for_test();
         }
     }
 
@@ -13493,6 +13496,8 @@ mod tests {
                 );
                 assert!(owner_lock_released(), "month {month}: closed");
                 assert!(owner_lock_is_free(), "month {month}: the lock is free");
+                // The next launch on this reused thread stands for a fresh process.
+                reset_submission_worker_quitting_for_test();
             }
         });
         std::fs::write(scratch.join("child-done"), "ok").unwrap();
