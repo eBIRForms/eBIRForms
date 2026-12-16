@@ -8290,7 +8290,7 @@ fn print_document_for_draft_inner(
 type PrintMapResult = Result<
     (
         BTreeMap<String, String>,
-        Option<bir_print::frozen_html::ReceiptPage>,
+        Option<bir_sheet::ReceiptPage>,
         bool,
     ),
     HostError,
@@ -8298,7 +8298,7 @@ type PrintMapResult = Result<
 
 struct PrintMapOutput {
     fields: BTreeMap<String, String>,
-    receipt: Option<bir_print::frozen_html::ReceiptPage>,
+    receipt: Option<bir_sheet::ReceiptPage>,
     test_send: bool,
     #[cfg(feature = "print-oracle")]
     zero_default_keys: BTreeSet<String>,

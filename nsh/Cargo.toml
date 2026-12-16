@@ -134,7 +134,7 @@ required-features = ["print-oracle"]
 [features]
 default = []
 # WKWebView print-oracle capture tooling. This is evidence tooling only; release builds leave it and its fixtures out.
-print-oracle = ["bir-app-api/print-oracle"]
+print-oracle = ["bir-app-api/print-oracle", "bir-print/print-oracle"]
 mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # Agent remote control, as the old app (`bir --features agent`): the shared gpui-agent session over a loopback listener,
 # and the plug's window control plane on every native platform. Compiled in only here; the listener still needs GPUI_AGENT=1 (see src/agent.rs).
@@ -197,7 +197,9 @@ nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows" }
 
 [dev-dependencies]
 # Tests keep out of the real data folder and keychain (bir-core's test-build rule).
+bir-app-api = { path = "../crates/bir-app-api", default-features = false, features = ["print-oracle"] }
 bir-core = { path = "../crates/bir-core", default-features = false, features = ["test-support"] }
+bir-print = { path = "../crates/bir-print", default-features = false, features = ["print-oracle"] }
 futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["png"] }
 temp-env = "0.3"

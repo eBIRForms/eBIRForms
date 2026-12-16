@@ -6,27 +6,23 @@
 //!
 //! 1. **The document.** The app hands this module a structured `PrintState`: the form slug, exact print writer
 //!    map, revision, envelope hash, and receipt/test-send facts. No filled HTML, script, sheet file, or raw writer
-//!    map crosses the preview transport. Windows reconstructs the legacy HTML only downstream for its current
-//!    web-engine output path.
-//! 2. **The live update.** Windows receives a page patch script as before. macOS, Linux and Android receive only a
-//!    new revision: the canvas asks for freshly laid-out `PageOps`, so no values travel in an executable patch.
-//! 3. **The PDF.** macOS, iOS, Linux and Android write it with bir-sheet's native painter (`PrintState ->
+//!    map crosses the preview transport.
+//! 2. **The live update.** Every platform receives only a new revision: the canvas asks for freshly laid-out
+//!    `PageOps`, so no values travel in an executable patch.
+//! 3. **The PDF.** macOS, iOS, Linux, Android and Windows write it with bir-sheet's native painter (`PrintState ->
 //!    filled_for -> layout -> write_pdf`) and validate/stamp it through bir-print's `finalize_native_pdf`. No
-//!    WKWebView, HTML value parsing or browser capture is in those paths. Windows keeps its WebView2 PDF path until
-//!    its lane lands.
+//!    WebView, HTML value parsing or browser capture is in shipped builds; the hidden WKWebView capture compiles
+//!    only under the `print-oracle` dev feature on macOS.
 //! 4. **Print.** macOS hands the native PDF to PDFKit centered on A4. iOS hands the same final native PDF bytes to
 //!    the system print sheet. Linux sends the native PDF directly to printers that accept PDF and otherwise paints
 //!    bir-sheet's raster pages in GTK draw-page. Android hands the native PDF bytes to `PrintDocumentAdapter`.
-//!    Windows keeps today's system print path.
+//!    Windows prints directly via Win32 GDI (`print/windows.rs`, banded 600-dpi rasters from `bir-sheet`).
 //!
-//! **What the window shows.** macOS, Linux, Android and Windows draw the committed sheet's `PageOps` on native
-//! canvases; the press-to-field guide uses the same committed sheet cells.
+//! **What the window shows.** Every desktop and mobile platform draws the committed sheet's `PageOps` on native
+//! canvases (`SheetCanvas`); the press-to-field guide uses the same committed sheet cells.
 //!
-//! **The page rule** comes from the committed sheet's paper. For the 44 frozen forms that is A4,
+//! **The page rule** comes from the committed sheet's paper. For the 44 forms that is A4,
 //! 595.28 x 841.89 pt, zero margins; `PageOps::size_pt` is what the PDF, raster and print setup use.
-//!
-//! Linux: the same committed-sheet layout makes the native PDF. GTK's Unix print dialog sends that file directly to
-//! printers that accept PDF; other printers paint lane C's raster pages in draw-page. Other systems answer honestly.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -43,8 +39,7 @@ use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 use base64::Engine;
-use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
-use bir_print::html_output::PdfExpectation;
+use bir_print::pdf_output::PdfExpectation;
 #[cfg(any(test, feature = "print-oracle"))]
 use bir_print::html_output::{merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels};
 use bir_sheet::PrintState;
@@ -52,6 +47,9 @@ use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
 #[cfg(any(test, feature = "print-oracle"))]
 use sha2::Digest;
+
+const PAPER_WIDTH_PT: f32 = bir_sheet::PAPER_WIDTH_PT as f32;
+const PAPER_HEIGHT_PT: f32 = bir_sheet::PAPER_HEIGHT_PT as f32;
 
 #[cfg(all(windows, target_env = "msvc"))]
 mod windows;
@@ -162,7 +160,7 @@ pub(crate) struct PageInfo {
 }
 
 /// The size an `@page { size: Wpt Hpt }` rule gives, the first one in `css`.
-#[allow(dead_code)]
+#[cfg(test)]
 fn page_size_in(css: &str) -> Option<(f32, f32)> {
     let rest = &css[css.find("@page")?..];
     let rest = &rest[rest.find("size:")? + 5..];
@@ -193,7 +191,7 @@ fn size_name(width: f32, height: f32) -> &'static str {
 /// sheet's own `@page` is the first rule of the page, the paper is the rule `print_sheet::prepare_html` added
 /// (`<style id="preview-paper">`), whose `.sheet>.page` rule holds the scale — `transform:scale` on
 /// WebKit hosts, `zoom` on Chromium ones. A document with no such style prints on A4 at scale 1.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn page_info(html: &str) -> PageInfo {
     let marker = html.find("id=\"preview-paper\"");
     let (head, paper_css) = match marker {
@@ -299,7 +297,7 @@ fn sweep_stale(parent: &Path, alive: impl Fn(u32) -> bool) {
 }
 
 /// `path` as a file URL (everything but unreserved characters and `/` is percent-encoded).
-#[allow(dead_code)]
+#[cfg(test)]
 fn url_for(path: &Path) -> String {
     file_url(&path.to_string_lossy(), cfg!(windows))
 }
@@ -309,7 +307,7 @@ fn url_for(path: &Path) -> String {
 /// (encoding both gave `file://C%3A%5CUsers...`, which names no file); a verbatim path (`\\?\C:\...`, what
 /// `canonicalize` gives) loses its prefix, and a share (`\\server\share\...`) puts its server in the URL's host.
 /// Elsewhere a backslash is a character of a name and is encoded with the rest.
-#[allow(dead_code)]
+#[cfg(test)]
 fn file_url(path: &str, windows: bool) -> String {
     let mut url = String::from("file://");
     let plain: String;

@@ -69,8 +69,8 @@ sudo zypper --no-gpg-checks install --allow-unsigned-rpm ./eBIRForms-Linux-x64-<
 sudo pacman -U ./eBIRForms-Linux-x64-<version>.pkg.tar.zst
 ```
 
-The `.deb` and `.rpm` install `/usr/bin/ebirforms`, the app's `nsh/` bundle and
-`print-overrides/` under `/usr/share/ebirforms/`, a desktop entry, and five
+The `.deb` and `.rpm` install `/usr/bin/ebirforms`, the app's `nsh/` bundle
+under `/usr/share/ebirforms/`, a desktop entry, and five
 hicolor icon sizes. The package metadata declares runtime libraries; RPM
 dependencies are detected from the binary's linked shared libraries.
 
@@ -78,9 +78,9 @@ dependencies are detected from the binary's linked shared libraries.
 
 Use `--tarball` with the installer or download the `.tar.gz` release asset. To
 install manually, extract it and run `./install-desktop-entry.sh`; launch with
-`./bir`. The tarball contains `bir`, `nsh/`, `print-overrides/`, `assets/`,
+`./bir`. The tarball contains `bir`, `nsh/`, `assets/`,
 and the desktop-entry installer at its top level; the app resolves `nsh/`
-and `print-overrides/` beside the binary.
+beside the binary.
 
 ### Runtime requirements
 
@@ -111,7 +111,7 @@ sudo apt-get install -y \
   libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
   libwayland-client0 libasound2-dev libudev-dev libvulkan-dev \
   libfontconfig1-dev libfreetype-dev libssl-dev libpolkit-gobject-1-dev \
-  libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev \
+  libgtk-3-dev libxdo-dev \
   mesa-vulkan-drivers libappindicator3-dev librsvg2-dev patchelf xvfb \
   fonts-noto-core fonts-noto-color-emoji
 ```

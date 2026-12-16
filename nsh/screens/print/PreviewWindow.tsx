@@ -1,7 +1,7 @@
 // The print preview window's content (track D3): a toolbar over the filled sheet. Opened by host.tsx in a second window
-// (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (the page is the Rust side's static
-// HTML, shown inline: a `file:` page is never granted to a web view where capabilities are enforced). Nothing here prints: Print and Save as PDF
-// ask the Rust side (native.ts), which makes one PDF from the same document for both.
+// (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (drawn on native SheetCanvas from
+// bir-sheet's committed PageOps). Nothing here prints: Print and Save as PDF ask the Rust side (native.ts), which
+// renders from the same PrintState for both.
 import { cleanup, effect, keymap, platform, Scroll, signal, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";

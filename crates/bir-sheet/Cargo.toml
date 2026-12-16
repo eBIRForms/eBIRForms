@@ -29,7 +29,7 @@ skrifa = "0.42"
 
 [dev-dependencies]
 bir-core = { path = "../bir-core", default-features = false, features = ["test-support"] }
-bir-print = { path = "../bir-print", default-features = false }
+bir-print = { path = "../bir-print", default-features = false, features = ["print-oracle"] }
 jsonschema = { version = "=0.26.1", default-features = false }
 bir-sheet-test-fixtures = { path = "../bir-sheet-test-fixtures" }
 lopdf = "0.34"

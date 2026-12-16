@@ -5,7 +5,7 @@
 //! final bytes to their system print or share surface; they do not stamp,
 //! rasterize, or render HTML again.
 
-use bir_print::html_output::PdfExpectation;
+use bir_print::pdf_output::PdfExpectation;
 use bir_sheet::PrintState;
 
 /// A final native PDF and the committed page geometry it validates against.

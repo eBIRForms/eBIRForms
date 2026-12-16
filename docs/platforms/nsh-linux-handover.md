@@ -91,15 +91,14 @@ sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 gstreamer1.0-plugins-base gstream
 ```
 
 System packages install `/usr/bin/ebirforms` as a symlink to
-`/usr/lib/ebirforms/eBIRForms`, with `nsh/` and `print-overrides/` beside it.
+`/usr/lib/ebirforms/eBIRForms`, with `nsh/` beside it.
 The empty `/usr/lib/ebirforms/ebirforms-no-self-update` marker disables in-app
 updates; use your package manager instead. Desktop entries are
 `/usr/share/applications/dev.goldcoders.bir.desktop` and icons are under
 `/usr/share/icons/hicolor/<size>x<size>/apps/dev.goldcoders.bir.png`.
 The tarball and updater archive have **no marker**. Keep the runner with its entire
-`nsh/` folder. No legacy `app/` or full legacy `assets/` tree is needed: forms/HTML
-are compiled into Rust, TSX-imported assets are in NSH's bundle; print CSS overrides
-are still read from disk and are included beside the executable.
+`nsh/` folder. No legacy `app/` or full legacy `assets/` tree is needed: form sheets
+are rendered natively by `bir-sheet`, and TSX-imported assets are in NSH's bundle.
 
 `eBIRForms-0.2.0-linux-x86_64.tar.gz` (or `linux-aarch64`) is the NSH updater
 archive, not a second system package. Its version is from `nsh/nsh.json`, and its

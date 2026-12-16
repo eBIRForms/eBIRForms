@@ -9,10 +9,52 @@ repository = "https://github.com/eBIRForms/eBIRForms"
 [features]
 # No default: the shipped NSH app and bir-cli use plain SQLite.
 sqlcipher = ["bir-core/sqlcipher"]
+# Evidence-only frozen-HTML rendering and WebKit PDF normalization. Shipped binaries leave this off.
+print-oracle = []
 
 [[bin]]
 name = "verify_certification_pdf"
 path = "src/bin/verify_certification_pdf.rs"
+
+[[test]]
+name = "frozen_inventory_digests"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "frozen_sheet_faults"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "joined_cells_unstamped"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "official_samples_print_parity"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "print_2307_columns"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "print_missing_values"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "print_tin_branch"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "self_contained_print"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "uniform_amount_sections"
+required-features = ["print-oracle"]
+
+[[test]]
+name = "value_cells_on_drawn_boxes"
+required-features = ["print-oracle"]
 
 [dependencies]
 bir-core = { path = "../bir-core", version = "1.0.1", default-features = false }

@@ -151,7 +151,7 @@ mod proof {
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect::<String>();
-            let expectation = bir_print::html_output::PdfExpectation {
+            let expectation = bir_print::pdf_output::PdfExpectation {
                 form_code: "2307".to_owned(),
                 revision: "2018".to_owned(),
                 envelope_hash,

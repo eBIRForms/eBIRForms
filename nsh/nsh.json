@@ -27,8 +27,7 @@
         "BIR_SHELL_START",
         "NODE_ENV"
       ]
-    },
-    "webview": {}
+    }
   },
   "macos": {
     "infoPlist": {

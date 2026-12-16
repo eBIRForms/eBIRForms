@@ -421,11 +421,6 @@ review-serve:
 windows-native-print-gate out="target/windows-native-print-gate" filled_inputs="proof-media-1281/media/1281/filled-v2":
     {{PYTHON}} scripts/windows_gate/run_windows_gate.py {{quote(out)}} {{quote(filled_inputs)}}
 
-# Confirm committed freeze HTML and write the non-promotional identity
-# copied into packaged assets/. Preview sheets are also embedded at compile time.
-build-frozen-html-identity:
-    {{PYTHON}} scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision "$(git rev-parse HEAD)" --out assets/form-renderer-build-identity.json
-
 # Run the Linux print-fidelity gate against the pinned Apple blank and filled-v2
 # oracle checkout. `oracle_root` may be either the proof-media checkout or its
 # media/1281 directory. This recipe is Linux-only; the Windows fidelity gate
@@ -656,7 +651,7 @@ clean:
 # .dmg, update archives and checksums under target/release-artifacts. Signed
 # ad hoc unless SIGNING_IDENTITY names a Developer ID (and notarized when the
 # NOTARY_* variables are set); see scripts/package_macos_release.sh.
-_package-mac args="": build-frozen-html-identity
+_package-mac args="":
     #!/usr/bin/env bash
     set -euo pipefail
     for arg in {{args}}; do
@@ -751,7 +746,7 @@ testflight-upload allow_agent="":
         -apiKey "$APP_STORE_KEY_ID" -apiIssuer "$APP_STORE_ISSUER_ID" -v informational)
     echo "✅ Uploaded. Processing takes ~10–30 min; then add the build to a TestFlight group in App Store Connect."
 
-_package-mac-appstore args="": build-frozen-html-identity
+_package-mac-appstore args="":
     #!/usr/bin/env bash
     set -euo pipefail
     root="$(pwd)"
@@ -1083,7 +1078,7 @@ _play-jdk:
 # "Apple Distribution: …" identity; the profile is the iOS App Store profile for dev.goldcoders.bir (docs/platforms/ios.md).
 # Upload the .ipa with `just ios-appstore-upload`.
 [macos]
-ios-appstore: build-frozen-html-identity
+ios-appstore:
     #!/usr/bin/env bash
     set -euo pipefail
     # The store build uses nsh's own cargo: an inherited CARGO (a wrapper that adds the `agent` feature) is dropped.

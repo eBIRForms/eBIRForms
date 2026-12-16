@@ -31,8 +31,8 @@ class HtmlReleaseGatePolicyTests(unittest.TestCase):
         self.assertNotIn("npm run test:forms:visual", self.ci)
         self.assertIn("freeze_html.py --verify", self.ci)
         self.assertIn(FREEZE_CHECK, self.ci)
-        self.assertIn("freeze_html.py --verify", self.release)
-        self.assertIn(FREEZE_CHECK, self.release)
+        self.assertNotIn("freeze_html.py --verify", self.release)
+        self.assertNotIn(FREEZE_CHECK, self.release)
         self.assertNotIn("npm run build:forms", self.release)
         self.assertNotIn("npm run test:forms:visual", self.release)
 
