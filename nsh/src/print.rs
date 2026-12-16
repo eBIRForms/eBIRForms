@@ -1992,7 +1992,7 @@ mod linux_print_policy {
         }
     }
 
-    #[derive(Debug, Clone, Copy)]
+    #[derive(Clone, Copy)]
     pub(super) struct WindowCandidate<'a> {
         pub widget_name: &'a str,
         pub title: Option<&'a str>,
