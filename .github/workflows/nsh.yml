@@ -377,7 +377,7 @@ jobs:
           sudo bash buwiz-forms/scripts/ci/apt_update.sh
           sudo -E apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
             build-essential pkg-config perl python3 \
-            clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev \
+            clang libclang-dev libgtk-4-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             libdbus-1-dev libssl-dev \
