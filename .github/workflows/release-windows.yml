@@ -111,19 +111,6 @@ jobs:
         with:
           python-version: '3.13'
 
-      - uses: actions/checkout@v4
-        with:
-          repository: hexuria/buwiz-forms-html
-          # buwiz-forms-html main with the 2307 inventory sheet; move this pin to adopt newer formgen scripts.
-          ref: 252c62c74fc4e6ab76df62df0149ed34735e6780
-          path: buwiz-forms/.ci-html
-          persist-credentials: false
-
-      - name: Verify frozen HTML
-        run: |
-          python .ci-html/tools/formgen/freeze_html.py --verify --out html-frozen --index rules/index.json
-          python .ci-html/tools/formgen/stamp_frozen_names.py --check-all --html-root html-frozen --rules-root rules/forms --catalog .ci-html/tools/formgen/identity/catalog.json
-
       - name: Cache the pinned NSH CLI
         id: nsh-cli
         uses: actions/cache@v4

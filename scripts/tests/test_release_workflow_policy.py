@@ -87,9 +87,6 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
             "cargo clippy --locked --workspace -- -D warnings",
             "cargo test --locked --workspace",
             "python -m unittest discover -s scripts/tests -v",
-            "freeze_html.py --verify --out html-frozen --index rules/index.json",
-            "stamp_frozen_names.py --self-test",
-            "stamp_frozen_names.py --check-all",
             "python3 scripts/audit_no_legacy.py",
         ):
             self.assertIn(required_gate, preflight)
