@@ -2354,15 +2354,12 @@ fn render_band_schedule_strips(
             });
             let has_attach_note = header_texts
                 .iter()
-                .any(|text| text.text.to_ascii_lowercase().contains("attach additional"));
+                .any(|text| is_additional_sheet_note(&text.text));
             let sched_lower = sched.heading.to_ascii_lowercase();
             let mut marked_continued = already_continued;
             for text in header_texts {
                 let mut copied = shift_text(text, dy_header);
-                if !marked_continued
-                    && has_attach_note
-                    && text.text.to_ascii_lowercase().contains("attach additional")
-                {
+                if !marked_continued && has_attach_note && is_additional_sheet_note(&text.text) {
                     copied.text = "(continued)".to_string();
                     marked_continued = true;
                 } else if !marked_continued
@@ -2452,6 +2449,14 @@ pub fn continuation_flow_strips_for_report(
         height,
     )?);
     Ok(strips)
+}
+
+/// The header's note asking for more sheets ("attach additional sheet/s",
+/// "use additional sheet/s, if necessary"). On a continuation sheet it reads
+/// "(continued)" in the note's own place, so the heading keeps its width.
+fn is_additional_sheet_note(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("attach additional") || lower.contains("use additional")
 }
 
 fn printed_label_for_writer_key(data: &SheetData, writer_key: &str) -> Option<String> {
@@ -2593,4 +2598,67 @@ pub fn build_band_continuation_strips(
         fallback_schedules,
         truncated_entries,
     })
+}
+
+#[cfg(test)]
+mod continued_heading_tests {
+    use crate::metrics::Face;
+    use crate::{TextAlign, TextData};
+
+    /// The extent of a caption along its line from the regular-weight
+    /// advances: no wider than the printed text, so an overlap found here
+    /// is one the print shows.
+    fn extent(text: &TextData) -> (f64, f64) {
+        let width = Face::of_name(&text.face).ems(text.text.trim_end()) * text.size;
+        let start = match text.align {
+            TextAlign::Center => text.x + (text.w - width) / 2.0,
+            TextAlign::Right => text.x + text.w - width,
+            _ => text.x,
+        };
+        (start, start + width)
+    }
+
+    #[test]
+    fn a_continued_heading_never_runs_into_a_caption_on_its_line() {
+        let mut headings = 0usize;
+        let mut hits = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for strip in filled.papers.iter().flat_map(|paper| &paper.strips) {
+                for heading in strip
+                    .captions
+                    .iter()
+                    .filter(|caption| caption.text.contains("(continued)"))
+                {
+                    headings += 1;
+                    let (start, end) = extent(heading);
+                    let hit = strip.captions.iter().find(|other| {
+                        if std::ptr::eq(*other, heading)
+                            || other.text.trim().is_empty()
+                            || (other.y - heading.y).abs() >= 2.0
+                        {
+                            return false;
+                        }
+                        let (other_start, other_end) = extent(other);
+                        other_start < end - 0.5 && other_end > start + 0.5
+                    });
+                    if let Some(other) = hit {
+                        hits.push(format!(
+                            "{} {}: {:?} at {:.1},{:.1} w{:.1} {:?} runs into {:?} at {:.1},{:.1} w{:.1} {:?}",
+                            sample.sample, strip.id, heading.text, heading.x, heading.y, heading.w, heading.align,
+                            other.text, other.x, other.y, other.w, other.align
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(headings > 0, "the samples continue some headings");
+        assert!(
+            hits.is_empty(),
+            "{} continued headings collide:\n{}",
+            hits.len(),
+            hits.join("\n")
+        );
+    }
 }
