@@ -212,7 +212,6 @@ export interface PrintPreview {
     render_key: string;
     preview_key: string;
 }
-export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): PrintPreview;
 export interface BackgroundJob {
     kind: "job" | "submission";
     id: number | null;

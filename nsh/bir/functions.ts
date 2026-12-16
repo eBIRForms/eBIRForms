@@ -1066,7 +1066,6 @@ export const NOT_WRAPPED: readonly string[] = [
   "confirm_income_registration",
   "delete_profile",
   "delete_setting",
-  "form_print_html",
   "get_taxpayer",
   "list_deadlines",
   "list_drafts",

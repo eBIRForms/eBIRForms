@@ -10,6 +10,7 @@ use std::cell::RefCell;
 
 use bir_core::db::{self, Database};
 use bir_core::forms::FORM_REGISTRY;
+#[cfg(test)]
 use bir_core::forms::dry_run::is_dry_run;
 use bir_core::forms::queueable::QueueableForm as _;
 use gpui_shell::{HostError, HostModule, HostObject, HostResult, HostValue};
@@ -3989,6 +3990,7 @@ pub(crate) fn receipt_page(
     Some(receipt_page_from_row(&receipt, mailbox))
 }
 
+#[cfg(test)]
 fn receipt_belongs_to_printed_send(
     receipt: &bir_core::db::SubmissionReceipt,
     authorized_at: Option<&str>,
@@ -4021,6 +4023,7 @@ fn receipt_belongs_to_printed_send(
 /// person open it while the return stays Submitted. The filename is not enough on an
 /// amendment: the original and amendment share it, so the fallback also applies the
 /// same generation check that keeps the original's mail from confirming the amendment.
+#[cfg(test)]
 fn receipt_page_for_send(
     db: &Database,
     receipt_id: Option<i64>,
@@ -4042,8 +4045,8 @@ fn receipt_page_for_send(
 }
 
 /// The stored draft's print field map (writer key -> value) and, for a
-/// confirmed return, its receipt page: what `form_print_html` fills the
-/// frozen sheet with.
+/// Test-only helper: resolves the period-keyed draft fields and receipt page for audit parity tests.
+#[cfg(test)]
 type PrintFieldsResult = Result<
     (
         std::collections::BTreeMap<String, String>,
@@ -4054,6 +4057,7 @@ type PrintFieldsResult = Result<
     HostError,
 >;
 
+#[cfg(test)]
 pub(crate) fn print_fields(
     db: &Database,
     tin: &str,
@@ -4189,32 +4193,6 @@ pub fn html_document_for_print_state(state: &bir_sheet::PrintState) -> Result<St
     )
 }
 
-/// Fill the form's print sheet input and hand it to the preview host. This is
-/// the legacy shell print entry; `open_in_system_browser` below remains only for
-/// that shell's non-window fallback.
-fn form_print_html(arguments: &gpui_shell::HostArguments) -> HostResult {
-    let tin = arguments.string(0)?.to_owned();
-    let form_code = arguments.string(1)?.to_owned();
-    let year = arguments.integer(2)? as u16;
-    let quarter = optional_quarter(arguments, 3)?;
-    let slug = print_slug_for(&form_code)
-        .ok_or_else(|| HostError::new(format!("Form {form_code} has no print sheet")))?;
-    with_database(|db| {
-        let (fields, receipt, test_send, draft_id) =
-            print_fields(db, &tin, &form_code, year, quarter)?;
-        let preview_key = print_preview_key(&form_code, draft_id);
-        open_print_preview(
-            slug,
-            &form_code,
-            year,
-            &preview_key,
-            &fields,
-            receipt.as_ref(),
-            test_send,
-        )
-    })
-}
-
 /// The static print-preview document for `slug`'s filled sheet. A test send is never confirmed and never carries a
 /// receipt; the sheet itself says nothing reached the BIR.
 #[cfg(any(test, feature = "print-oracle"))]
@@ -4346,39 +4324,6 @@ pub(crate) fn open_print_preview(
         .field("render_key", render_key)
         .field("preview_key", preview_key)
         .into())
-}
-
-/// Launch the platform's default HTML viewer on `path` — detached, so the
-/// host call returns immediately like the painted preview window does.
-#[allow(dead_code)]
-fn open_in_system_browser(path: &std::path::Path) -> Result<(), HostError> {
-    #[cfg(target_os = "windows")]
-    let mut command = {
-        let mut cmd = std::process::Command::new("cmd");
-        cmd.args([
-            "/c",
-            "start",
-            "",
-            path.as_os_str().to_string_lossy().as_ref(),
-        ]);
-        cmd
-    };
-    #[cfg(target_os = "macos")]
-    let mut command = {
-        let mut cmd = std::process::Command::new("open");
-        cmd.arg(path);
-        cmd
-    };
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let mut command = {
-        let mut cmd = std::process::Command::new("xdg-open");
-        cmd.arg(path);
-        cmd
-    };
-    command
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| HostError::new(error.to_string()))
 }
 
 /// Close the live connection — used before a database-replace import so the
@@ -6012,7 +5957,6 @@ pub fn module() -> HostModule {
         .function("undo_last_import", undo_last_import)
         .function("import_safety_copy_status", import_safety_copy_status)
         .async_function("export_profile", export_profile)
-        .function("form_print_html", form_print_html)
         .function("list_background_jobs", |_| list_background_jobs())
         .function("delete_background_job", delete_background_job)
         .function("archive_background_job", archive_background_job)
@@ -6269,7 +6213,6 @@ export interface PrintPreview {
     render_key: string;
     preview_key: string;
 }
-export function form_print_html(tin: string, form_code: string, year: number, quarter: number | null): PrintPreview;
 export interface BackgroundJob {
     kind: "job" | "submission";
     id: number | null;
