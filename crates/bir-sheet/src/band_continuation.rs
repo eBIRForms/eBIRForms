@@ -1950,20 +1950,16 @@ fn emit_band_rows(
         for rect in &template_row.rules {
             strip.rules.push(band_rect_rule(rect, dy));
         }
+        // A continued row prints its row number; the template row's other
+        // marks (decimal dots, % signs, slashes) are not repeated.
         for text in &template_row.texts {
-            if text.role == Some(BandTextRole::Enumerated) {
-                if let Some(caption) = page.captions.iter().find(|caption| caption.id == text.id) {
-                    strip
-                        .captions
-                        .push(ordinal_text_data(caption, row.row_number, dy));
-                }
-            } else if let Some(caption) = page.captions.iter().find(|caption| caption.id == text.id)
-            {
-                let mut copied = shift_text(caption, dy);
-                if !copied.id.is_empty() {
-                    copied.id = format!("{}-r{}", copied.id, row.row_number);
-                }
-                strip.captions.push(copied);
+            if text.role != Some(BandTextRole::Enumerated) {
+                continue;
+            }
+            if let Some(caption) = page.captions.iter().find(|caption| caption.id == text.id) {
+                strip
+                    .captions
+                    .push(ordinal_text_data(caption, row.row_number, dy));
             }
         }
 
