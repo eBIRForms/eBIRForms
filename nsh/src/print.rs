@@ -2778,11 +2778,12 @@ mod windows_print {
 /// are looked up at run time.
 #[cfg(target_os = "ios")]
 mod ios_print {
-    use std::cell::OnceCell;
+    use std::cell::{Cell, OnceCell};
     use std::path::PathBuf;
+    use std::time::Instant;
 
     use block2::RcBlock;
-    use dispatch2::DispatchQueue;
+    use dispatch2::{DispatchQueue, DispatchTime};
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
     use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -2841,6 +2842,16 @@ mod ios_print {
     thread_local! {
         /// UIKit holds the delegate weakly; the one (stateless) delegate lives here on the main thread.
         static PAPER: OnceCell<Retained<PaperDelegate>> = const { OnceCell::new() };
+        /// When a sheet last came down: the next one waits out [`native_sheet::SETTLE`] from then.
+        static LAST_TAKE_DOWN: Cell<Option<Instant>> = const { Cell::new(None) };
+    }
+
+    /// What became of one presentation.
+    enum Presented {
+        /// UIKit put the sheet up (or it was answered meanwhile and was taken straight down).
+        Up,
+        /// UIKit refused to present it.
+        Refused,
     }
 
     /// Presents the print sheet for the PDF at `path` on the main thread; answers once it closes: true when the job
@@ -2852,15 +2863,48 @@ mod ios_print {
         request: super::PreviewRequest,
     ) -> Result<bool, String> {
         let (ticket, answer) = super::native_sheet().begin(&request.id);
-        DispatchQueue::main().exec_async(move || {
-            // SAFETY: runs on the main thread.
-            if let Err(error) = unsafe { show(ticket, &path, &title, &request) } {
-                super::native_sheet().finish(Some(ticket), Err(error));
-            }
-        });
+        DispatchQueue::main().exec_async(move || schedule(ticket, path, title, request, false));
         answer
             .recv()
             .map_err(|_| "The print sheet closed without a result.".to_owned())?
+    }
+
+    /// Presents the sheet of `ticket` once UIKit has settled from the last sheet that came down, if nothing answered
+    /// it meanwhile. A refused presentation is tried once more after the settle time. Main thread only.
+    fn schedule(
+        ticket: u64,
+        path: PathBuf,
+        title: String,
+        request: super::PreviewRequest,
+        retried: bool,
+    ) {
+        if !super::native_sheet().is_current(ticket) {
+            return;
+        }
+        let wait = LAST_TAKE_DOWN.with(|last| native_sheet::settle_delay(last.get(), Instant::now()));
+        if let Some(wait) = wait {
+            let when = DispatchTime::try_from(wait).unwrap_or(DispatchTime::NOW);
+            let later = move || schedule(ticket, path, title, request, retried);
+            if DispatchQueue::main().after(when, later).is_ok() {
+                return;
+            }
+            super::native_sheet().finish(Some(ticket), Err("The print sheet could not open.".to_owned()));
+            return;
+        }
+        // SAFETY: runs on the main thread (every caller is a main-queue block).
+        match unsafe { show(ticket, &path, &title, &request) } {
+            Ok(Presented::Up) => {}
+            Ok(Presented::Refused) if !retried => {
+                LAST_TAKE_DOWN.with(|last| last.set(Some(Instant::now())));
+                schedule(ticket, path, title, request, true);
+            }
+            Ok(Presented::Refused) => {
+                super::native_sheet().finish(Some(ticket), Err("The print sheet could not open.".to_owned()));
+            }
+            Err(error) => {
+                super::native_sheet().finish(Some(ticket), Err(error));
+            }
+        }
     }
 
     /// The shared print controller.
@@ -2883,6 +2927,10 @@ mod ios_print {
         // SAFETY: UIKit's documented API, on the main thread (the caller's contract); dismissing a controller that
         // shows nothing does nothing.
         unsafe {
+            let item: Option<Retained<AnyObject>> = msg_send![controller, printingItem];
+            if item.is_some() {
+                LAST_TAKE_DOWN.with(|last| last.set(Some(Instant::now())));
+            }
             let _: () = msg_send![controller, dismissAnimated: false];
             let _: () = msg_send![controller, setPrintingItem: none];
         }
@@ -2898,7 +2946,7 @@ mod ios_print {
         path: &std::path::Path,
         title: &str,
         request: &super::PreviewRequest,
-    ) -> Result<(), String> {
+    ) -> Result<Presented, String> {
         let mtm = MainThreadMarker::new().ok_or("The print sheet must open on the main thread.")?;
         request.check()?;
         let class =
@@ -2948,6 +2996,7 @@ mod ios_print {
                     if super::native_sheet().finish(Some(ticket), answer) {
                         let none: Option<&AnyObject> = None;
                         let _: () = msg_send![&closed, setPrintingItem: none];
+                        LAST_TAKE_DOWN.with(|last| last.set(Some(Instant::now())));
                     }
                 },
             );
@@ -2986,7 +3035,7 @@ mod ios_print {
             };
             if !shown.as_bool() {
                 take_down(&controller);
-                return Err("The print sheet could not open.".to_owned());
+                return Ok(Presented::Refused);
             }
             let owned = super::native_sheet().shown(ticket);
             if !owned {
@@ -2994,7 +3043,7 @@ mod ios_print {
                 take_down(&controller);
             }
         }
-        Ok(())
+        Ok(Presented::Up)
     }
 
     /// Takes down the sheet, if one is up, and answers its waiter at once (false): a lock or sign-out never waits

@@ -4,6 +4,7 @@
 //! UIKit calls are `ios_print`'s.
 
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 /// What a sheet answers its waiter: `Ok(true)` printed (or shared), `Ok(false)` cancelled or taken down,
 /// `Err` a sentence from the system.
@@ -74,6 +75,12 @@ impl NativeSheet {
         true
     }
 
+    /// Whether the sheet of `ticket` still waits for its answer: false once a lock, a newer sheet or UIKit answered it,
+    /// and then it must not come up at all.
+    pub(super) fn is_current(&self, ticket: u64) -> bool {
+        self.open.as_ref().is_some_and(|open| open.ticket == ticket)
+    }
+
     /// Whether a sheet is on screen: `request_id`'s, or with `None`, any.
     pub(super) fn is_shown(&self, request_id: Option<&str>) -> bool {
         self.open
@@ -109,6 +116,16 @@ pub(super) fn presentation_for(idiom: isize) -> Presentation {
     } else {
         Presentation::Sheet
     }
+}
+
+/// How long UIKit needs after a sheet is taken down before it presents the next one: a sheet presented sooner is
+/// refused or closed at once while the old one is still being torn down.
+pub(super) const SETTLE: Duration = Duration::from_millis(600);
+
+/// How long a sheet waits before it is presented, given when a sheet last came down (`None`: none has).
+pub(super) fn settle_delay(last_take_down: Option<Instant>, now: Instant) -> Option<Duration> {
+    let since = now.saturating_duration_since(last_take_down?);
+    SETTLE.checked_sub(since).filter(|left| !left.is_zero())
 }
 
 /// The paper the sheet asks the printer for, in points: the committed sheet's A4, so a printer that defaults to
@@ -220,5 +237,30 @@ mod tests {
         let mm = |pt: f64| pt * 25.4 / 72.0;
         assert!((mm(width) - 210.0).abs() < 0.01, "{width} pt");
         assert!((mm(height) - 297.0).abs() < 0.01, "{height} pt");
+    }
+
+    #[test]
+    fn only_the_newest_unanswered_sheet_is_current() {
+        let mut sheet = NativeSheet::new();
+        let (first, _a) = sheet.begin("request-a");
+        assert!(sheet.is_current(first));
+        let (second, _b) = sheet.begin("request-b");
+        assert!(!sheet.is_current(first));
+        assert!(sheet.is_current(second));
+        sheet.finish(None, Ok(false));
+        assert!(!sheet.is_current(second));
+    }
+
+    #[test]
+    fn a_sheet_waits_out_the_rest_of_the_settle_time_after_one_came_down() {
+        let now = Instant::now();
+        assert_eq!(settle_delay(None, now), None);
+        assert_eq!(settle_delay(Some(now), now), Some(SETTLE));
+        assert_eq!(
+            settle_delay(Some(now), now + Duration::from_millis(200)),
+            Some(SETTLE - Duration::from_millis(200))
+        );
+        assert_eq!(settle_delay(Some(now), now + SETTLE), None);
+        assert_eq!(settle_delay(Some(now), now + SETTLE * 2), None);
     }
 }
