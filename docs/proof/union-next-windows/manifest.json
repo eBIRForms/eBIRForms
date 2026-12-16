@@ -1,0 +1,131 @@
+{
+  "source_branch": "html-removal/union-next",
+  "source_sha": "a01678104059cef5e5a00932e10f24c9b579c34b",
+  "machine": "spin-win-3",
+  "installer": "eBIRForms-Windows-x64-1.0.1-Setup.exe",
+  "printers": [
+    "Microsoft Print to PDF",
+    "Microsoft XPS Document Writer"
+  ],
+  "safety_env": [
+    "BUWIZ_NO_KEYCHAIN=1",
+    "EBIR_TEST_ENV=1",
+    "BIR_AUTH_BYPASS=1",
+    "BIR_SFTP_DRY_RUN=1"
+  ],
+  "forms": [
+    {
+      "form": "2550M",
+      "period": "June 2026",
+      "pdf": "2550m-native.pdf",
+      "pages": 2,
+      "mediabox_pt": [
+        [
+          0.0,
+          0.0,
+          595.28,
+          841.89
+        ],
+        [
+          0.0,
+          0.0,
+          595.28,
+          841.89
+        ]
+      ],
+      "print_dialog_cancel": "Print cancelled."
+    },
+    {
+      "form": "1701Q",
+      "period": "Q2 2026",
+      "pdf": "1701q-native.pdf",
+      "pages": 2,
+      "mediabox_pt": [
+        [
+          0.0,
+          0.0,
+          595.28,
+          841.89
+        ],
+        [
+          0.0,
+          0.0,
+          595.28,
+          841.89
+        ]
+      ],
+      "print_dialog_cancel": "Print cancelled."
+    }
+  ],
+  "recording": {
+    "name": "windows-native-print.mp4",
+    "duration_s": 45.0
+  },
+  "files": [
+    {
+      "name": "01-2550m-filled.png",
+      "bytes": 296856,
+      "sha256": "7abe9506c19825444b3bfeac6f1f27c347259e476fd11a872f824a7ed188f828"
+    },
+    {
+      "name": "02-2550m-preview.png",
+      "bytes": 533065,
+      "sha256": "917c944567f899cb3d269fe5533331b5d7c347e1673034a1e568a6fa0f05aa3e"
+    },
+    {
+      "name": "03-2550m-print-dialog.png",
+      "bytes": 504817,
+      "sha256": "0ae30b31e07e43694a1378e53364f8ab070789cf299742be5617f11bb75c1294"
+    },
+    {
+      "name": "04-2550m-after-cancel.png",
+      "bytes": 535320,
+      "sha256": "052fa66f326991a3dbeaeaa20890340c5e20fc9e3471babd39668954a3e165e6"
+    },
+    {
+      "name": "05-2550m-saved-pdf.png",
+      "bytes": 536545,
+      "sha256": "5f3dcbd638b71feb69c256045f5c9a442aadf7e48f30c461248d51869e500093"
+    },
+    {
+      "name": "06-1701q-filled.png",
+      "bytes": 326398,
+      "sha256": "4c0090ffc47372bb4523e5abe80f076e925f8af8ced9ed0aa7490efb0e69bba8"
+    },
+    {
+      "name": "07-1701q-preview.png",
+      "bytes": 624643,
+      "sha256": "746e8a02cd318d0670761c18f9f7d0a822b43435c871dba8de6f06869a284e69"
+    },
+    {
+      "name": "08-1701q-print-dialog.png",
+      "bytes": 578314,
+      "sha256": "627c7fa525f49f33adaee8b39b2e6215550208b94191043050ba5efce9653085"
+    },
+    {
+      "name": "09-1701q-after-cancel.png",
+      "bytes": 626419,
+      "sha256": "2a1e54c743ca584020ea3cf4beb252463ec2075fae810c20d13496d77d7f306e"
+    },
+    {
+      "name": "10-1701q-saved-pdf.png",
+      "bytes": 627839,
+      "sha256": "bad7fdaa6841092a65be1841b5a73f6d5d1e28a8e0ce4dfa60f8143cc7359e0f"
+    },
+    {
+      "name": "1701q-native.pdf",
+      "bytes": 114736,
+      "sha256": "ec3110d5a5e3942bec93239c32c898de76db49c5423d649e14bab358c63089c6"
+    },
+    {
+      "name": "2550m-native.pdf",
+      "bytes": 123780,
+      "sha256": "cfebd4ddd62758954a70571fcfd3719d9c7d0acdf45b115402cf9afca81d3d10"
+    },
+    {
+      "name": "windows-native-print.mp4",
+      "bytes": 1147337,
+      "sha256": "d6b92ab99d319e6ceadfac0d135411f691020a338f000242f5d60e04306e7dfd"
+    }
+  ]
+}
