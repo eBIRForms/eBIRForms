@@ -76,8 +76,10 @@ public final class NativePdfPrintDocumentAdapter extends PrintDocumentAdapter {
             return;
         }
         byte[] buffer = new byte[CHUNK];
-        try (FileInputStream input = new FileInputStream(pdf);
-                FileOutputStream output = new FileOutputStream(destination.getFileDescriptor())) {
+        try (FileInputStream input = new FileInputStream(pdf)) {
+            // The destination descriptor belongs to the print framework, which closes it: the stream over it is flushed,
+            // never closed.
+            FileOutputStream output = new FileOutputStream(destination.getFileDescriptor());
             int count;
             while ((count = input.read(buffer)) != -1) {
                 if (cancellationSignal != null && cancellationSignal.isCanceled()) {

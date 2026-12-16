@@ -168,10 +168,14 @@ pub(crate) fn cancel_shown() -> bool {
     let Some(preview) = kept.as_ref() else {
         return false;
     };
+    // The agent's thread, attached for this call; the local frame frees every reference the calls make.
     let cancelled = vm()
         .and_then(|vm| java(vm.attach_current_thread()))
         .and_then(|mut env| {
-            let result = preview.dismiss_created_job(&mut env);
+            let result = java(env.with_local_frame(32, |env| {
+                Ok::<_, jni::errors::Error>(preview.dismiss_created_job(env))
+            }))
+            .and_then(|result| result);
             if result.is_err() {
                 let _ = env.exception_clear();
             }
