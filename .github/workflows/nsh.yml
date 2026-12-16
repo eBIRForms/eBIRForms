@@ -482,8 +482,8 @@ jobs:
           export AR_aarch64_linux_android="$bin/llvm-ar"
           export RANLIB_aarch64_linux_android="$bin/llvm-ranlib"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android24-clang"
-          # bindgen (QuickJS) parses C headers for the Android target: give it the NDK sysroot, not the host's.
-          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--sysroot=$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          # bindgen (QuickJS) parses C headers for the Android target: give it the NDK sysroot and versioned triple, not the host's.
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--target=aarch64-linux-android24 --sysroot=$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
           cargo check --locked --manifest-path nsh/Cargo.toml --target aarch64-linux-android
 
       # The agent build, which nothing else here compiles. First the window's control plane (hexuria/nsh-gpui-agent)
