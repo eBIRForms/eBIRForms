@@ -103,7 +103,7 @@ fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
     );
     assert_eq!(
         [expected_transform[4], expected_transform[5]],
-        [29.25, 9.75]
+        [28.875, 10.125]
     );
     let cell = output
         .strips

@@ -417,8 +417,8 @@ fn page_rule_scale_and_placement_match_the_writer_css() {
     assert_eq!(fit_scale(400.0, 500.0).expect("small scale"), 1.0);
 
     for (height, scale, left) in [
-        (792.0, 0.94, 9.75),
-        (936.0, 0.8781, 29.25),
+        (792.0, 0.94, 10.125),
+        (936.0, 0.8781, 28.875),
         (1008.0, 0.8154, 48.0),
     ] {
         let transform = page_fit_transform(595.28, 841.89, 612.0, height).expect("page transform");
@@ -427,7 +427,7 @@ fn page_rule_scale_and_placement_match_the_writer_css() {
         assert_eq!(transform[2], 0.0);
         assert_eq!(transform[3], scale, "{height} scale");
         assert_eq!(transform[4], left, "{height} left");
-        assert_eq!(transform[5], 9.75);
+        assert_eq!(transform[5], 10.125);
     }
 }
 
@@ -451,8 +451,9 @@ fn writer_reference_page_fit(native_width: f64, native_height: f64) -> [f64; 6] 
     };
     let scale = css4(raw_scale);
     let left = css4(raw_left);
-    let snapped_left = (left / 0.75).round() * 0.75;
-    [scale, 0.0, 0.0, scale, snapped_left, 9.75]
+    // WebKit on a 2x Mac lays the page's origin on 0.375 pt device pixels.
+    let snapped_left = (left / 0.375).round() * 0.375;
+    [scale, 0.0, 0.0, scale, snapped_left, 10.125]
 }
 
 #[test]
@@ -482,22 +483,22 @@ fn page_fit_transform_matches_the_writer_f32_arithmetic_over_a_size_sweep() {
 }
 
 #[test]
-fn page_fit_offsets_land_on_the_css_pixel_grid() {
+fn page_fit_offsets_land_on_the_device_pixel_grid() {
     for (paper, page) in [
         ((595.28, 841.89), (612.0, 936.0)),
         ((595.28, 841.89), (595.28, 841.89)),
     ] {
         let transform = page_fit_transform(paper.0, paper.1, page.0, page.1).expect("page fit");
         for offset in [transform[4], transform[5]] {
-            let units = offset / 0.75;
+            let units = offset / 0.375;
             assert!(
                 (units - units.round()).abs() < 1e-9,
-                "offset {offset} is not on the 0.75 pt grid"
+                "offset {offset} is not on the 0.375 pt grid"
             );
         }
     }
     let folio = page_fit_transform(595.28, 841.89, 612.0, 936.0).expect("folio fit");
-    assert_eq!([folio[4], folio[5]], [29.25, 9.75]);
+    assert_eq!([folio[4], folio[5]], [28.875, 10.125]);
 }
 
 #[test]

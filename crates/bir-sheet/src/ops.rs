@@ -26,10 +26,14 @@ fn positive_finite(value: f64) -> bool {
     value.is_finite() && value > 0.0
 }
 
-/// Snap a layout offset to the CSS pixel grid used by the print engines
-/// (0.75 pt at the HTML path's 96 px/in conversion).
-pub(crate) fn snap_css_px(value: f64) -> f64 {
-    (value / 0.75).round() * 0.75
+/// The device pixel the print lays a page's origin on: WebKit on a 2x Mac
+/// display, two device pixels per 0.75 pt CSS pixel.
+const DEVICE_PX_PT: f64 = 0.375;
+
+/// Snap a page offset (the sheet's top padding, the centring margin) to the
+/// device pixel grid the print lays it on.
+pub(crate) fn snap_device_px(value: f64) -> f64 {
+    (value / DEVICE_PX_PT).round() * DEVICE_PX_PT
 }
 
 /// The folio fit for one output paper: never enlarge, and keep the safety
@@ -169,8 +173,8 @@ pub fn page_fit_transform(
     // print_html.rs centres with the unrounded f32 scale, then serialises the
     // margin itself to the same four CSS decimals as the scale.
     let raw_left = ((paper_width32 - native_width32 * raw_scale) / 2.0).max(0.0);
-    let left = snap_css_px(round_css_rule4(f64::from(raw_left)));
-    Ok([scale, 0.0, 0.0, scale, left, snap_css_px(SAFETY_PT)])
+    let left = snap_device_px(round_css_rule4(f64::from(raw_left)));
+    Ok([scale, 0.0, 0.0, scale, left, snap_device_px(SAFETY_PT)])
 }
 
 fn round_css_rule4(value: f64) -> f64 {
