@@ -4326,6 +4326,9 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
             #[cfg(all(windows, target_env = "msvc"))]
             let picked = {
                 let owner = dialog_owner(&key).await.unwrap_or(0);
+                if !request.is_live() {
+                    return Ok(None);
+                }
                 blocking(move || windows_print::save_path_owned(dialog, owner))
                     .await
                     .map_err(|error| error.to_string())?
