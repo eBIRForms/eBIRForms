@@ -152,11 +152,14 @@ test("macOS draws the committed PageOps canvas, asking for the data at each revi
   expect(app.texts()).toContain("page loads: 1");
 });
 
-test("Windows keeps the legacy HTML-oracle canvas instead of asking for committed PageOps", async () => {
+test("Windows draws the committed PageOps canvas, asking for the data at each revision", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "windows" });
   await app.waitFor("id:print-sheet-1");
-  expect(app.texts()).toContain("asked: doc");
-  expect(app.texts()).not.toContain("asked: ops");
+  expect(app.texts()).toContain("asked: ops");
+  expect(app.texts()).not.toContain("asked: doc");
+  await app.press("id:pd-revise");
+  await app.waitFor("text:asked: ops, ops");
+  expect(app.texts()).toContain("page loads: 1");
 });
 
 test("a PageOps failure says why; there is no web-view or raster fallback", async () => {

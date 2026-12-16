@@ -4815,6 +4815,7 @@ dependencies = [
  "futures",
  "gpui-agent 0.5.0",
  "gtk4",
+ "image",
  "jni 0.21.1",
  "libc",
  "log",
@@ -4830,6 +4831,7 @@ dependencies = [
  "nsh-gpui-agent-windows",
  "nsh-platform-android",
  "nsh-platform-apple",
+ "nsh-platform-windows",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
@@ -4851,10 +4853,10 @@ dependencies = [
  "tracing-log",
  "tracing-subscriber",
  "uuid",
- "webview2-com",
  "windows 0.62.2",
  "windows-future",
  "windows-sys 0.61.2",
+ "zip 2.6.1",
 ]
 
 [[package]]

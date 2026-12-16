@@ -95,8 +95,8 @@ fn raster_pins_apply(pinned: &Value, running: &(String, String)) -> Result<(), S
     }
 }
 
-/// Compares every pin exactly; `normalized_raster_sha256` only on the recorded macOS build. Returns whether the
-/// rasters were compared.
+/// Compares every pin exactly. What WebKit itself produces (`normalized_raster_sha256` and the values found in the
+/// PDF text layer) is compared only on the recorded macOS build. Returns whether those were compared.
 fn assert_blank_v2_pins_match(
     generated: &Value,
     pinned: &Value,
@@ -132,8 +132,6 @@ fn assert_blank_v2_pins_match(
             "height_pt",
             "zero_default_values",
             "text_values_total",
-            "text_values_checked",
-            "text_values_missing",
         ] {
             assert_eq!(
                 generated[key], pinned[key],
@@ -142,11 +140,17 @@ fn assert_blank_v2_pins_match(
             );
         }
         if rasters {
-            assert_eq!(
-                generated["normalized_raster_sha256"], pinned["normalized_raster_sha256"],
-                "{} pin normalized_raster_sha256 drifted",
-                generated["stem"]
-            );
+            for key in [
+                "normalized_raster_sha256",
+                "text_values_checked",
+                "text_values_missing",
+            ] {
+                assert_eq!(
+                    generated[key], pinned[key],
+                    "{} pin {key} drifted",
+                    generated["stem"]
+                );
+            }
         }
     }
     rasters

@@ -46,17 +46,18 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // boxes, clicking scrolls the form page to it with a fading highlight.
   const formGuide = signal(false);
   const interactive = () => platform.desktop && formGuide();
-  // macOS, Linux and Android draw the committed sheet from PageOps. Windows keeps today's
-  // parser-oracle canvas, CPU-painted pictures, or web view until its own committed-canvas
-  // run passes. While a canvas answer is pending nothing is mounted, so no fallback renderer
+  // macOS, Linux, Android and Windows draw the committed sheet from PageOps.
+  // While a canvas answer is pending nothing is mounted, so no fallback renderer
   // starts only to be replaced.
   // The window handle is captured while this component renders: after an await it cannot be asked again.
   const win = currentWindow();
   const windowId = win.id;
   const actions = props.actions ?? REAL_ACTIONS;
-  // The committed-sheet canvas is proved only on Linux and Android in this lane. macOS and Windows keep
-  // today's preview path until their own committed-canvas runs pass.
-  const committedCanvas = platform.os === "macos" || platform.os === "linux" || platform.os === "android";
+  const committedCanvas =
+    platform.os === "macos" ||
+    platform.os === "linux" ||
+    platform.os === "android" ||
+    platform.os === "windows";
   const draw = committedCanvas ? undefined : actions.sheets;
   const drawOps = committedCanvas ? actions.sheetOps : undefined;
   const drawDoc = committedCanvas ? undefined : actions.sheetDoc;

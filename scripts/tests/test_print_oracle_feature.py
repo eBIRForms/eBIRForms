@@ -9,8 +9,7 @@ class PrintOracleFeatureTests(unittest.TestCase):
     def test_oracle_is_non_default_and_release_builds_exclude_it(self):
         nsh_cargo = (ROOT / "nsh" / "Cargo.toml").read_text()
         api_cargo = (ROOT / "crates" / "bir-app-api" / "Cargo.toml").read_text()
-        self.assertIn('print-oracle = ["bir-app-api/print-oracle", "dep:sha2"]', nsh_cargo)
-        self.assertIn('sha2 = { version = "0.10", optional = true }', nsh_cargo)
+        self.assertIn('print-oracle = ["bir-app-api/print-oracle"]', nsh_cargo)
         self.assertIn('required-features = ["print-oracle"]', nsh_cargo)
         self.assertIn('print-oracle = ["bir-core/print-oracle"]', api_cargo)
         core_cargo = (ROOT / "crates" / "bir-core" / "Cargo.toml").read_text()
