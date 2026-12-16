@@ -18,13 +18,9 @@ class InstallerSourcePolicyTests(unittest.TestCase):
         self.root.mkdir()
         (self.root / "assets").mkdir()
         (self.root / "app").mkdir()
-        (self.root / "print-overrides").mkdir()
         (self.root / "bir.exe").write_bytes(b"exe")
         (self.root / "assets" / "icon.ico").write_bytes(b"icon")
         (self.root / "app" / "main.js").write_text("// entry", encoding="utf-8")
-        (self.root / "print-overrides" / "stub.css").write_text(
-            "/* override */", encoding="utf-8"
-        )
 
     def add_script(self, files: str) -> Path:
         return self.write_script(f"[Files]\n{files}\n")
