@@ -2,15 +2,14 @@
 // (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (the page is the Rust side's static
 // HTML, shown inline: a `file:` page is never granted to a web view where capabilities are enforced). Nothing here prints: Print and Save as PDF
 // ask the Rust side (native.ts), which makes one PDF from the same document for both.
-import { cleanup, colorScheme, effect, keymap, platform, Scroll, signal, token, View, WebView, type WebViewRef } from "nsh";
+import { cleanup, effect, keymap, platform, Scroll, signal, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
-import { printFlush, type PrintActions, REAL_ACTIONS, type SheetDocument, type SheetOpsDocument } from "./native";
-import { HtmlSheetCanvas } from "./HtmlSheetCanvas";
+import { printFlush, type PrintActions, REAL_ACTIONS, type SheetOpsDocument } from "./native";
 import { SHEET_PT, SheetCanvas } from "./SheetCanvas";
 import { previews } from "./store";
-import { baseName, chromeScript, fitZoom, pageSummary } from "./titles";
+import { baseName, pageSummary } from "./titles";
 
 /** The desk around the sheets, in points. */
 const DESK_PAD = 16;
@@ -25,12 +24,8 @@ interface Note {
   text: string;
 }
 
-/** What shows the sheet: the canvases (a form drawn natively) or the web view's page. */
-type SheetView = "canvas" | "web";
-
 /** The window of the preview of `previewKey` (the key of a return's preview). `actions` are the buttons' work: a test passes its own. */
 export function PreviewWindow(props: { previewKey: string; actions?: PrintActions }) {
-  let web!: WebViewRef;
   const info = () => previews.get(props.previewKey);
   const loaded = signal(false);
   const loadedRevision = signal(0);
@@ -53,40 +48,12 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   const win = currentWindow();
   const windowId = win.id;
   const actions = props.actions ?? REAL_ACTIONS;
-  const committedCanvas =
-    platform.os === "macos" ||
-    platform.os === "linux" ||
-    platform.os === "android" ||
-    platform.os === "windows";
-  const drawOps = committedCanvas ? actions.sheetOps : undefined;
-  const drawDoc = committedCanvas ? undefined : actions.sheetDoc;
-  /** What shows a document the canvases do not draw. */
-  const kept: SheetView = "web";
-  const view = signal<SheetView | null>(drawOps || drawDoc ? null : kept);
-  const native = () => view() === "canvas";
+  const drawOps = actions.sheetOps;
   const opsDoc = signal<SheetOpsDocument | null>(null);
-  const htmlDoc = signal<SheetDocument | null>(null);
-  /** The page of a web view that starts after the canvases: the document as it was then ("": the page the preview opened with). */
-  const page = signal("");
-  /** The preview's document as it is now ("" when it cannot be read: the preview is closing). */
-  const readPage = () => {
-    try {
-      return actions.sheetPage?.(props.previewKey) ?? "";
-    } catch {
-      return "";
-    }
-  };
-  const readScript = () => {
-    try {
-      return actions.sheetScript?.(props.previewKey) ?? "";
-    } catch {
-      return "";
-    }
-  };
   let askedDoc = 0;
   let docRevision = -1;
 
-  // Linux and Android's committed-sheet document: asked when the window opens and again at every revision.
+  // Committed-sheet document: asked when the window opens and again at every revision.
   effect(() => {
     const revision = info()?.revision;
     if (!drawOps || revision === undefined || revision === docRevision) return;
@@ -99,7 +66,6 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         if (mine !== askedDoc) return;
         const first = opsDoc() === null;
         opsDoc.set(parsed);
-        view.set("canvas");
         loadedRevision.set(revision);
         if (first) {
           previews.noteLoad(props.previewKey);
@@ -113,40 +79,6 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       });
   });
 
-  // macOS and Windows' legacy parser-oracle document: asked when the window opens and, while its
-  // canvas shows the sheet, again at every revision. A document it cannot draw whole returns no
-  // sheets, and the preview keeps the platform's previous renderer from there on.
-  effect(() => {
-    const revision = info()?.revision;
-    const now = view();
-    if (!drawDoc || (now !== null && now !== "canvas") || revision === undefined || revision === docRevision) return;
-    docRevision = revision;
-    const mine = ++askedDoc;
-    void drawDoc(props.previewKey)
-      .then((parsed) => {
-        if (mine !== askedDoc) return;
-        if (parsed.sheets.length === 0) {
-          if (view() === "canvas") {
-            if (kept === "web") page.set(readPage());
-            loaded.set(false);
-            htmlDoc.set(null);
-          }
-          view.set(kept);
-          return;
-        }
-        htmlDoc.set(parsed);
-        if (view() !== null) return;
-        view.set("canvas");
-        previews.noteLoad(props.previewKey);
-        loaded.set(true);
-      })
-      .catch((error) => {
-        if (mine !== askedDoc) return;
-        if (view() === null) view.set(kept);
-        else note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
-      });
-  });
-
   /** The width Fit width gives a sheet, in window points: the window's width less the desk, never over twice the sheet. */
   const fitWidth = (sheetW: number) => Math.max(120, Math.min(width() - 2 * DESK_PAD, sheetW * 2));
   /** The zoom percent the first sheet shows at now, for the step buttons' start: the explicit one, or Fit width's. */
@@ -154,14 +86,8 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const pct = zoomPct();
     if (pct !== null) return pct;
     if (width() <= 0) return 100;
-    if (view() === "web") {
-      // The web view's page fits its sheets itself (titles.ts chromeScript): the same sum here, from the paper's width.
-      const paper = (info()?.paperWidth ?? 0) * SHEET_PT;
-      return paper > 0 ? Math.round(fitZoom(width(), paper) * 100) : 100;
-    }
     const firstOps = opsDoc()?.pages[0];
-    const firstHtml = htmlDoc()?.sheets[0];
-    const sheetW = firstOps ? firstOps.width * SHEET_PT : firstHtml ? firstHtml.width * SHEET_PT : undefined;
+    const sheetW = firstOps ? firstOps.width * SHEET_PT : undefined;
     if (!sheetW) return 100;
     return Math.round((fitWidth(sheetW) / sheetW) * 100);
   };
@@ -183,33 +109,6 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   };
   /** A parsed sheet's shown size: its points are sheet points, the canvas's are window points. */
   const shownSheet = (sheet: { width: number; height: number }) => shown({ width: sheet.width * SHEET_PT, height: sheet.height * SHEET_PT });
-
-  // The Rust side keeps a script for every change of the document: the page is never reloaded, so it keeps its scroll.
-  // The newest script is also run when the page finishes loading (a change may have come while it loaded).
-  effect(() => {
-    info()?.revision;
-    if (view() === "web" && loaded()) {
-      const script = readScript();
-      if (script) web.injectJavaScript(script);
-    }
-  });
-
-  // A web fallback starts from the document held in Rust; print events carry no HTML.
-  effect(() => {
-    if (view() === "web" && page() === "") {
-      const current = readPage();
-      if (current) page.set(current);
-    }
-  });
-
-  // The desk and the size of the sheets: again when the theme, the choice or the window's width changes.
-  effect(() => {
-    const pct = zoomPct();
-    const desk = token("selected");
-    const dark = colorScheme() === "dark";
-    width();
-    if (view() === "web" && loaded()) web.injectJavaScript(chromeScript(pct === null ? "fit" : pct / 100, desk, dark));
-  });
 
   /** Whether half or more of a page is inside the scroll viewport. The semantic markers let the e2e proof
    * distinguish the page on screen from the later pages that are always mounted in the scroll content. */
@@ -397,7 +296,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
             </If>
           )}
         </Each>
-        <If when={native() && opsDoc() !== null}>
+        <If when={opsDoc() !== null}>
           <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }} onScroll={(e) => scrollY.set(e.offset.y)}>
             <Each of={(opsDoc()?.pages ?? []).map((page, at) => ({ ...page, page: at + 1 }))} key={(page) => page.page}>
               {(page) => (
@@ -412,37 +311,6 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
               )}
             </Each>
           </Scroll>
-        </If>
-        <If when={native() && htmlDoc() !== null}>
-          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
-            <Each of={(htmlDoc()?.sheets ?? []).map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
-              {(sheet) => (
-                <HtmlSheetCanvas
-                  testID={`print-sheet-${sheet().page}`}
-                  sheet={sheet}
-                  width={shownSheet(sheet()).width}
-                  height={shownSheet(sheet()).height}
-                  previewKey={props.previewKey}
-                  interactive={interactive}
-                />
-              )}
-            </Each>
-          </Scroll>
-        </If>
-        <If when={view() === "web"}>
-        <WebView
-          ref={web}
-          testID="print-sheet"
-          html={page()}
-          scrollable
-          style={{ flex: 1 }}
-          onLoadStart={() => loaded.set(false)}
-          onLoad={() => {
-            previews.noteLoad(props.previewKey);
-            loaded.set(true);
-          }}
-          onError={(e) => note.set({ tone: "danger", text: `The sheet did not load: ${e.message}` })}
-        />
         </If>
       </View>
     </View>
