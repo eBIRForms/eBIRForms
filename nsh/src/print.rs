@@ -2117,7 +2117,7 @@ mod linux_print_policy {
             let stride = width
                 .checked_mul(4)
                 .ok_or_else(|| "The raster print page stride overflowed.".to_owned())?;
-            for px in rgba.chunks_exact_mut(4) {
+            for px in rgba.as_chunks_mut::<4>().0 {
                 let (r, g, b, a) = (px[0], px[1], px[2], px[3]);
                 if cfg!(target_endian = "little") {
                     px[0] = b;
