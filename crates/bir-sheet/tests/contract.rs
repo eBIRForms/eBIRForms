@@ -393,9 +393,8 @@ fn tiny_sheet_lays_out_to_known_ops() {
     assert_eq!(value.box_x, 41.0);
     assert_eq!(value.box_y, 51.0);
     assert!(value.clip);
-    // The value's baseline sits on a whole CSS pixel of the form page
-    // (78 px = 58.5 pt), as the print engine places it, not at the exact centre.
-    assert!((value.anchor_y + 7.5 * (1854.0 - 434.0) / 4096.0 - 58.5).abs() < 1e-9);
+    // A value that may wrap onto more lines keeps the exact centre of its box.
+    assert_eq!(value.anchor_y, 56.0);
     assert_eq!(value.anchor, TextAnchor::Middle);
     assert_eq!(value.pivot, [90.0, 56.0]);
     assert!(value.wrap);

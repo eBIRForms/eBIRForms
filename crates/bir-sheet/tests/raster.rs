@@ -176,10 +176,10 @@ fn branch_digit_backing_covers_preprinted_zero_in_raster() {
     let mut backing_location = None;
     for (page_index, page) in pages.iter().enumerate() {
         for op_index in 0..page.ops.len().saturating_sub(1) {
-            // The comb lines the backing borders repaint between it and the digit.
+            // The comb line ink beside the backing repaints between it and the digit.
             let next_text = page.ops[op_index + 1..]
                 .iter()
-                .find(|op| !matches!(op, Op::Rect(line) if line.fill == "#000000" && line.w.min(line.h) <= 2.0));
+                .find(|op| !matches!(op, Op::Rect(line) if line.w.min(line.h) <= 2.0));
             if let (Op::Rect(rect), Some(Op::Text(text))) = (&page.ops[op_index], next_text)
                 && rect.fill == "#fff"
                 && rect.w < 20.0
