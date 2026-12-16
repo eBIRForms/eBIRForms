@@ -19,9 +19,8 @@
 //!    bir-sheet's raster pages in GTK draw-page. Android hands the native PDF bytes to `PrintDocumentAdapter`.
 //!    Windows keeps today's system print path.
 //!
-//! **What the window shows.** Linux and Android draw the committed sheet's `PageOps` on native canvases; the
-//! press-to-field guide uses the same committed sheet cells. macOS and Windows keep today's preview path until their
-//! own canvas runs pass.
+//! **What the window shows.** macOS, Linux, Android and Windows draw the committed sheet's `PageOps` on native
+//! canvases; the press-to-field guide uses the same committed sheet cells.
 //!
 //! **The page rule** comes from the committed sheet's paper. For the 44 frozen forms that is A4,
 //! 595.28 x 841.89 pt, zero margins; `PageOps::size_pt` is what the PDF, raster and print setup use.
@@ -968,7 +967,7 @@ fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
 }
 
 /// The liveness token of `key`'s preview, checked after blocking work as `pdf_with` does.
-#[cfg(any(target_os = "android", target_os = "linux", all(windows, target_env = "msvc")))]
+#[cfg(any(target_os = "android", target_os = "linux"))]
 fn preview_request(key: &str) -> Option<PreviewRequest> {
     STATE.with(|state| {
         state
@@ -1830,7 +1829,7 @@ fn probe_pdf(path: &Path) -> Result<PdfProbe, String> {
 }
 
 /// `probe_pdf` for the print oracle helper.
-#[cfg(feature = "print-oracle")]
+#[cfg(all(target_os = "macos", feature = "print-oracle"))]
 pub(crate) fn probe_pdf_for_oracle(path: &Path) -> Result<PdfProbe, String> {
     probe_pdf(path)
 }
@@ -2054,7 +2053,7 @@ fn native_pdf(state: &bir_sheet::PrintState, form: &str) -> Result<Vec<u8>, Stri
 }
 
 /// The WKWebView PDF of `html`, for the print oracle helper that services the main queue itself.
-#[cfg(all(any(target_os = "macos", target_os = "ios"), feature = "print-oracle"))]
+#[cfg(all(target_os = "macos", feature = "print-oracle"))]
 pub(crate) fn wkwebview_oracle_pdf(html: &str) -> Result<Vec<u8>, String> {
     mac::make_pdf(html)
 }

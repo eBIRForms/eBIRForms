@@ -54,7 +54,7 @@ Status legend:
 
 | Item | Location (`file:line`) | Callers | Native replacement | Status |
 | --- | --- | --- | --- | --- |
-| Android embedded `print-overrides/*.css` table | `crates/bir-app-api/build.rs:1-46`, `crates/bir-app-api/src/print_sheet.rs:65-95,222-240` | Only Android (`cfg(target_os = "android")`) and unit test `embedded_table_matches_print_overrides_directory` | Android uses native `bir-sheet` PDF/`PageOps` and never reads `print-overrides` | **delete now** |
+| Android embedded `print-overrides/*.css` table | `crates/bir-app-api/build.rs:1-46`, `crates/bir-app-api/src/print_sheet.rs:65-95,222-240` | Only Android (`cfg(target_os = "android")`) and unit test `every_print_override_is_compiled_in_unchanged` | Android uses native `bir-sheet` PDF/`PageOps` and never reads `print-overrides` | **delete now** |
 | `print_sheet.rs` (`overrides_dir`, `override_css`, `prepare_html_for`) & `packaged.rs` | `crates/bir-app-api/src/print_sheet.rs:1-240`, `crates/bir-app-api/src/packaged.rs:1-156` | `bir_module::preview_document_parts` (`:4091`), `print-oracle` (`dev_overrides_dir`), Windows packaged app | macOS/iOS/Linux/Android do not call `prepare_html_for`; Windows & `print-oracle` still do | **oracle-only** + **waits for union-windows** |
 | `justfile` macOS `print-overrides` copy | `justfile:828-829` (`package-nsh-mas`) | macOS App Store bundle build | macOS uses native PDF/`PageOps` | **delete now** |
 | `justfile` iOS `print-overrides` copy | `justfile:1151-1154` (`package-nsh-ios`) | iOS App Store bundle build | iOS uses native PDF (`ios_print`) | **delete now** |

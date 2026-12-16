@@ -23,8 +23,11 @@ const SAMPLE_DIR: &str = concat!(
 const EXPECTED_FORM_COUNT: usize = 44;
 // Print's paper is exact A4: PDFKit's print operation uses the same constants as the native sheet.
 // The WK capture rectangle is fractional CSS geometry, not a floored whole-pixel clip.
+#[cfg(any(target_os = "macos", test))]
 const ORACLE_WIDTH_PT: f64 = bir_app_api::print_sheet::PAPER_WIDTH_PT as f64;
+#[cfg(any(target_os = "macos", test))]
 const ORACLE_HEIGHT_PT: f64 = bir_app_api::print_sheet::PAPER_HEIGHT_PT as f64;
+#[cfg(target_os = "macos")]
 const PAGE_TOLERANCE_PT: f64 = 0.05;
 // Bitmaps need integer dimensions. The pin rasterizes exact-A4 pages into the smallest whole
 // CSS-pixel grid that covers the page, so container metadata and producer timestamps cannot affect it.
@@ -195,15 +198,15 @@ pub fn blank_samples() -> Result<Vec<OracleSample>, String> {
 }
 
 /// Capture `html` through the same hidden WKWebView production printing uses.
-#[cfg(any(target_os = "macos", target_os = "ios"))]
+#[cfg(target_os = "macos")]
 pub fn capture_pdf(html: &str) -> Result<Vec<u8>, String> {
     crate::print::wkwebview_oracle_pdf(html)
 }
 
-/// Capture is Apple-only; other platforms have no WKWebView oracle.
-#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+/// Capture is macOS-only; other platforms have no WKWebView oracle.
+#[cfg(not(target_os = "macos"))]
 pub fn capture_pdf(_html: &str) -> Result<Vec<u8>, String> {
-    Err("The WKWebView print oracle runs on macOS or iOS only.".to_owned())
+    Err("The WKWebView print oracle runs on macOS only.".to_owned())
 }
 
 /// Rasterize every PDF page onto the fixed CSS-pixel print grid and hash the RGBA bytes. The PDF
@@ -466,6 +469,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn sheet_count(html: &str) -> usize {
     html.split('<')
         .skip(1)
@@ -482,6 +486,7 @@ fn sheet_count(html: &str) -> usize {
         .count()
 }
 
+#[cfg(target_os = "macos")]
 fn page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64, usize)>, String> {
     let document = lopdf::Document::load_mem(pdf).map_err(|error| format!("Not a PDF: {error}"))?;
     document
@@ -512,6 +517,7 @@ fn page_sizes(pdf: &[u8]) -> Result<Vec<(f64, f64, usize)>, String> {
 /// Split exact carried values from PDFKit extraction misses. A value that appears only with different
 /// casing is a real print mismatch, not an extraction gap: it must fail even though extraction itself
 /// cannot reliably carry every comb glyph in order.
+#[cfg(any(target_os = "macos", test))]
 fn split_carried_values(
     values: &[String],
     compact_text: &str,
@@ -535,6 +541,7 @@ fn split_carried_values(
     Ok((checked, missing))
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn visible_values(html: &str) -> Vec<String> {
     let mut values = BTreeSet::new();
     let mut slots: BTreeMap<String, BTreeMap<usize, String>> = BTreeMap::new();
@@ -565,6 +572,7 @@ fn visible_values(html: &str) -> Vec<String> {
     values.into_iter().collect()
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn attribute(tag: &str, name: &str) -> Option<String> {
     let needle = format!("{name}=\"");
     let start = tag.find(&needle)? + needle.len();
@@ -572,11 +580,13 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
     Some(tag[start..end].to_owned())
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn compact(text: &str) -> String {
     // Extraction differs in whitespace, never in case: the oracle compares the exact printed value.
     text.chars().filter(|ch| !ch.is_whitespace()).collect()
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn decode_entities(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -602,6 +612,7 @@ fn decode_entities(text: &str) -> String {
     out
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn decode_entity(entity: &str) -> Option<char> {
     match entity {
         "amp" => return Some('&'),
