@@ -85,10 +85,9 @@ anyrender_vello_cpu = { version = "0.18", features = ["multithreading"] }
 peniko = "0.6"
 base64 = "0.22"
 png = "0.17"
-# Print preview on Windows (src/print.rs): a hidden WebView2 of the app's own makes the PDF (PrintToPdf) and prints
-# (Print) after the system's print dialog (PrintDlgEx). The versions nsh's Windows backend uses.
-webview2-com = "0.39"
-windows = { version = "0.62", features = ["Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_System_WinRT", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+# Native print dialog, banded GDI/XPS printing, and Windows.Data.Pdf proof rendering on Windows (src/print/windows.rs).
+windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Security_Credentials_UI", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_System_WinRT", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows", default-features = false }
 # Windows Hello for "Use this computer's login" (src/os_login/windows.rs): the IAsyncOperation the interop call
 # returns lives in windows-future, which windows 0.62 uses but does not re-export.
 windows-future = "0.3"
@@ -205,7 +204,9 @@ nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows" }
 # Tests keep out of the real data folder and keychain (bir-core's test-build rule).
 bir-core = { path = "../crates/bir-core", default-features = false, features = ["test-support"] }
 futures = "0.3"
+image = { version = "0.25", default-features = false, features = ["png"] }
 temp-env = "0.3"
 tempfile = "3"
 tokio = { version = "1", features = ["rt"] }
 tracing-subscriber = "0.3"
+zip = { version = "2.6", default-features = false, features = ["deflate-flate2"] }
