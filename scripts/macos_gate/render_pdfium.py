@@ -26,6 +26,10 @@ DPI = 600.0
 A4_WIDTH_PT = 595.28
 A4_HEIGHT_PT = 841.89
 A4_TOLERANCE_PT = 1.5
+# Tight bounds around the macos-15 Generic Printer baseline measured on GitHub
+# Actions run 49914156242 (x = +0.125 pt, top_gap = -11.250 pt across all 3 shards).
+MAX_PROBE_X_PT = 2.0
+MAX_PROBE_TOP_GAP_PT = 15.0
 
 
 def downsample4(rgb):
@@ -38,26 +42,44 @@ def downsample4(rgb):
     )
 
 
-def extract_machine_placement(manifest, tolerance_pt=0.05):
+def extract_machine_placement(
+    manifest,
+    tolerance_pt=0.05,
+    max_x_pt=MAX_PROBE_X_PT,
+    max_top_gap_pt=MAX_PROBE_TOP_GAP_PT,
+):
     """Read the single machine-wide PDFKit (x_pt, top_gap_pt) placement from manifest pages.
 
-    Fails closed if pages disagree beyond ``tolerance_pt`` (e.g. inconsistent shards).
-    Returns ``(0.0, 0.0)`` when no placement metadata is present.
+    Fails closed if:
+      - ``pages`` is empty or any page omits ``pdfkit_x_pt`` / ``pdfkit_top_gap_pt``,
+      - any value is non-finite or exceeds ``(max_x_pt, max_top_gap_pt)``, or
+      - total min-to-max spread across all pages exceeds ``tolerance_pt`` on either axis.
     """
-    coords = [
-        (float(p["pdfkit_x_pt"]), float(p["pdfkit_top_gap_pt"]))
-        for p in manifest.get("pages", [])
-        if "pdfkit_x_pt" in p and "pdfkit_top_gap_pt" in p
-    ]
-    if not coords:
-        return (0.0, 0.0)
-    x0, y0 = coords[0]
-    for x, y in coords[1:]:
-        if abs(x - x0) > tolerance_pt or abs(y - y0) > tolerance_pt:
+    pages = manifest.get("pages")
+    if not pages:
+        raise RuntimeError("manifest has no pages; cannot determine machine PDFKit placement")
+    xs = []
+    ys = []
+    for index, page in enumerate(pages):
+        if "pdfkit_x_pt" not in page or "pdfkit_top_gap_pt" not in page:
             raise RuntimeError(
-                f"inconsistent machine PDFKit placement across shards: ({x0:.3f}, {y0:.3f}) vs ({x:.3f}, {y:.3f}) pt"
+                f"manifest page {index} ({page.get('stem', '?')}) is missing pdfkit_x_pt/pdfkit_top_gap_pt"
             )
-    return (x0, y0)
+        x = float(page["pdfkit_x_pt"])
+        y = float(page["pdfkit_top_gap_pt"])
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise RuntimeError(f"manifest page {index} has non-finite PDFKit placement ({x}, {y})")
+        if abs(x) > max_x_pt or abs(y) > max_top_gap_pt:
+            raise RuntimeError(
+                f"machine PDFKit placement ({x:.3f}, {y:.3f}) pt exceeds documented Generic Printer bounds (|x| <= {max_x_pt:.2f}, |top_gap| <= {max_top_gap_pt:.2f} pt)"
+            )
+        xs.append(x)
+        ys.append(y)
+    if (max(xs) - min(xs)) > tolerance_pt or (max(ys) - min(ys)) > tolerance_pt:
+        raise RuntimeError(
+            f"inconsistent machine PDFKit placement across shards: x in [{min(xs):.3f}, {max(xs):.3f}], top_gap in [{min(ys):.3f}, {max(ys):.3f}] pt (spread > {tolerance_pt:.2f} pt)"
+        )
+    return (xs[0], ys[0])
 
 
 def align_pdfkit_bitmap(rgb, x_pt, top_gap_pt, target_w, target_h, dpi=DPI):

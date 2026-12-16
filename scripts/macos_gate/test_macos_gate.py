@@ -51,8 +51,15 @@ class MacosGateTests(unittest.TestCase):
         self.assertTrue(np.all(small[0, 1] == 0))
         self.assertTrue(np.all(small[1, 1] == 80))
 
-    def test_extract_machine_placement_and_fail_closed_on_shard_mismatch(self):
-        self.assertEqual(render_pdfium.extract_machine_placement({"pages": []}), (0.0, 0.0))
+    def test_extract_machine_placement_and_fail_closed_on_missing_spread_or_bounds(self):
+        with self.assertRaises(RuntimeError):
+            render_pdfium.extract_machine_placement({"pages": []})
+
+        with self.assertRaises(RuntimeError):
+            render_pdfium.extract_machine_placement(
+                {"pages": [{"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -11.25}, {"stem": "2551q"}]}
+            )
+
         ok = {
             "pages": [
                 {"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -11.25},
@@ -61,14 +68,25 @@ class MacosGateTests(unittest.TestCase):
         }
         self.assertEqual(render_pdfium.extract_machine_placement(ok), (0.125, -11.25))
 
-        bad = {
+        # Min-to-max spread of 0.08 pt (> 0.05 pt) must fail even when each is within 0.04 pt of coords[0].
+        spread_bad = {
             "pages": [
                 {"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -11.25},
-                {"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -10.50},
+                {"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -11.29},
+                {"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -11.21},
             ]
         }
         with self.assertRaises(RuntimeError):
-            render_pdfium.extract_machine_placement(bad)
+            render_pdfium.extract_machine_placement(spread_bad)
+
+        # Out-of-bounds probe offset (e.g. 50 pt regression) must fail closed.
+        bounds_bad = {
+            "pages": [
+                {"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -50.0},
+            ]
+        }
+        with self.assertRaises(RuntimeError):
+            render_pdfium.extract_machine_placement(bounds_bad)
 
     def test_align_pdfkit_bitmap_undoes_macos_generic_printer_offset_and_quartz_width(self):
         # Simulate macos-15 Generic Printer output: x_pt=+0.125 (+1 px at 600 dpi),

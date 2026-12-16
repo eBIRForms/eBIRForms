@@ -21,6 +21,12 @@ const A4_WIDTH_PT: f64 = 595.28;
 const A4_HEIGHT_PT: f64 = 841.89;
 const MEDIA_BOX_TOLERANCE_PT: f64 = 1.0;
 const PLACEMENT_TOLERANCE_PT: f64 = 0.10;
+// Tight bounds around the macos-15 Generic Printer baseline measured on GitHub
+// Actions run 49914156242 (x = +0.125 pt, top_gap = -11.250 pt across all 3 shards).
+// Rejects any real placement regression (e.g. broken WK_ORACLE_MEDIA_BOX_*_PT or
+// wrong origin) so the probe cannot mask it by shifting the raster back.
+const MAX_PROBE_X_PT: f64 = 2.0;
+const MAX_PROBE_TOP_GAP_PT: f64 = 15.0;
 
 #[derive(Serialize)]
 struct PageReport {
@@ -156,10 +162,21 @@ fn printed_sheet_corner(
     Ok(rect.map(|r| (r[0], output_height - (r[1] + r[3]))))
 }
 
-fn measure_machine_placement_with<F>(
-    out: &Path,
-    print_pdfkit: &mut F,
-) -> Result<(f64, f64), String>
+fn validate_machine_placement(x_pt: f64, top_gap_pt: f64) -> Result<(), String> {
+    if !x_pt.is_finite() || !top_gap_pt.is_finite() {
+        return Err(format!(
+            "A4 probe PDFKit placement ({x_pt}, {top_gap_pt}) pt is not finite"
+        ));
+    }
+    if x_pt.abs() > MAX_PROBE_X_PT || top_gap_pt.abs() > MAX_PROBE_TOP_GAP_PT {
+        return Err(format!(
+            "A4 probe PDFKit placement ({x_pt:.3}, {top_gap_pt:.3}) pt exceeds documented Generic Printer bounds (|x| <= {MAX_PROBE_X_PT:.2} pt, |top_gap| <= {MAX_PROBE_TOP_GAP_PT:.2} pt)"
+        ));
+    }
+    Ok(())
+}
+
+fn measure_machine_placement_with<F>(out: &Path, print_pdfkit: &mut F) -> Result<(f64, f64), String>
 where
     F: FnMut(&Path, &Path) -> Result<(), String>,
 {
@@ -172,6 +189,8 @@ where
         print_pdfkit(&probe_in, &probe_out)?;
         let bytes =
             fs::read(&probe_out).map_err(|error| format!("read A4 probe PDFKit PDF: {error}"))?;
+        verify_pdfkit_geometry(&bytes, &[(A4_WIDTH_PT, A4_HEIGHT_PT)], None)
+            .map_err(|error| format!("A4 probe PDFKit geometry invalid: {error}"))?;
         let doc = Document::load_mem(&bytes)
             .map_err(|error| format!("parse A4 probe PDFKit PDF: {error}"))?;
         let page_id = *doc
@@ -179,8 +198,12 @@ where
             .values()
             .next()
             .ok_or("A4 probe PDFKit PDF has no pages")?;
-        printed_sheet_corner(&doc, page_id, A4_WIDTH_PT, A4_HEIGHT_PT)?
-            .ok_or_else(|| "A4 probe PDFKit PDF is missing its full-page sheet rectangle".to_owned())
+        let (x_pt, top_gap_pt) = printed_sheet_corner(&doc, page_id, A4_WIDTH_PT, A4_HEIGHT_PT)?
+            .ok_or_else(|| {
+                "A4 probe PDFKit PDF is missing its full-page sheet rectangle".to_owned()
+            })?;
+        validate_machine_placement(x_pt, top_gap_pt)?;
+        Ok((x_pt, top_gap_pt))
     })();
     let _ = fs::remove_file(&probe_in);
     let _ = fs::remove_file(&probe_out);
@@ -219,22 +242,25 @@ fn verify_pdfkit_geometry(
             ));
         }
         if let Some((exp_x, exp_top_gap)) = expected_placement_pt {
-            if let Some((actual_x, actual_top_gap)) =
-                printed_sheet_corner(&doc, page_id, *expected_w, *expected_h)?
+            let (actual_x, actual_top_gap) =
+                printed_sheet_corner(&doc, page_id, *expected_w, *expected_h)?.ok_or_else(|| {
+                    format!(
+                        "PDFKit page {page_num} is missing its unscaled {expected_w:.2}x{expected_h:.2} pt sheet rectangle"
+                    )
+                })?;
+            if (actual_x - exp_x).abs() > PLACEMENT_TOLERANCE_PT
+                || (actual_top_gap - exp_top_gap).abs() > PLACEMENT_TOLERANCE_PT
             {
-                if (actual_x - exp_x).abs() > PLACEMENT_TOLERANCE_PT
-                    || (actual_top_gap - exp_top_gap).abs() > PLACEMENT_TOLERANCE_PT
-                {
-                    return Err(format!(
-                        "PDFKit page {page_num} placement ({actual_x:.3}, {actual_top_gap:.3}) pt drifted from machine baseline ({exp_x:.3}, {exp_top_gap:.3}) pt by more than {PLACEMENT_TOLERANCE_PT:.2} pt"
-                    ));
-                }
+                return Err(format!(
+                    "PDFKit page {page_num} placement ({actual_x:.3}, {actual_top_gap:.3}) pt drifted from machine baseline ({exp_x:.3}, {exp_top_gap:.3}) pt by more than {PLACEMENT_TOLERANCE_PT:.2} pt"
+                ));
             }
         }
     }
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn process_sample_with<F>(
     stem: &str,
     slug: &str,
@@ -277,14 +303,13 @@ where
         sample.pdf_repeat_sha256 = Some(sha256_hex(&repeat));
         let pdf_name = format!("{stem}.pdf");
         let native_path = out.join("native-pdfs").join(&pdf_name);
-        fs::write(&native_path, &pdf)
-            .map_err(|error| format!("write native PDF: {error}"))?;
+        fs::write(&native_path, &pdf).map_err(|error| format!("write native PDF: {error}"))?;
         sample.pdf_file = Some(pdf_name.clone());
 
         let pdfkit_path = out.join("pdfkit-pdfs").join(&pdf_name);
         print_pdfkit(&native_path, &pdfkit_path)?;
-        let pdfkit_bytes = fs::read(&pdfkit_path)
-            .map_err(|error| format!("read PDFKit PDF: {error}"))?;
+        let pdfkit_bytes =
+            fs::read(&pdfkit_path).map_err(|error| format!("read PDFKit PDF: {error}"))?;
         let expected_sizes: Vec<(f64, f64)> = pages
             .iter()
             .map(|page| (page.size_pt[0], page.size_pt[1]))
@@ -481,7 +506,8 @@ fn main() {
         NORMALIZE,
         sha256_hex as fn(&[u8]) -> String,
         measure_machine_placement_with::<fn(&Path, &Path) -> Result<(), String>>,
-        verify_pdfkit_geometry as fn(&[u8], &[(f64, f64)], Option<(f64, f64)>) -> Result<(), String>,
+        verify_pdfkit_geometry
+            as fn(&[u8], &[(f64, f64)], Option<(f64, f64)>) -> Result<(), String>,
         fields_from_input as fn(&Path) -> Result<InputFields, Box<dyn Error>>,
         parse_only_filter as fn(Option<&str>) -> Option<BTreeSet<String>>,
         process_sample_with::<fn(&Path, &Path) -> Result<(), String>>,
@@ -496,7 +522,9 @@ mod tests {
     use super::*;
     use lopdf::Dictionary;
 
-    fn make_pdf_with_boxes_and_rects(boxes: &[(f64, f64, Option<(f64, f64, f64, f64)>)]) -> Vec<u8> {
+    type BoxSpec = (f64, f64, Option<(f64, f64, f64, f64)>);
+
+    fn make_pdf_with_boxes_and_rects(boxes: &[BoxSpec]) -> Vec<u8> {
         let mut doc = Document::with_version("1.5");
         let pages_id = doc.new_object_id();
         let mut kids = Vec::new();
@@ -580,16 +608,46 @@ mod tests {
         assert!((x - 0.125).abs() < 0.01, "x={x}");
         assert!((top_gap - -11.25).abs() < 0.01, "top_gap={top_gap}");
 
-        verify_pdfkit_geometry(&shifted, &[(A4_WIDTH_PT, A4_HEIGHT_PT)], Some((0.125, -11.25)))
-            .expect("matching placement passes");
+        verify_pdfkit_geometry(
+            &shifted,
+            &[(A4_WIDTH_PT, A4_HEIGHT_PT)],
+            Some((0.125, -11.25)),
+        )
+        .expect("matching placement passes");
 
-        let err = verify_pdfkit_geometry(&shifted, &[(A4_WIDTH_PT, A4_HEIGHT_PT)], Some((0.125, -10.5)))
-            .expect_err("0.75 pt placement drift must fail");
+        let err = verify_pdfkit_geometry(
+            &shifted,
+            &[(A4_WIDTH_PT, A4_HEIGHT_PT)],
+            Some((0.125, -10.5)),
+        )
+        .expect_err("0.75 pt placement drift must fail");
         assert!(err.contains("drifted"), "{err}");
+
+        let scaled = make_pdf_with_boxes_and_rects(&[(
+            595.0,
+            842.0,
+            Some((0.125, 11.36, A4_WIDTH_PT * 0.95, A4_HEIGHT_PT * 0.95)),
+        )]);
+        let err = verify_pdfkit_geometry(
+            &scaled,
+            &[(A4_WIDTH_PT, A4_HEIGHT_PT)],
+            Some((0.125, -11.25)),
+        )
+        .expect_err("scaled sheet rect must fail closed");
+        assert!(err.contains("missing its unscaled"), "{err}");
+
+        let no_rect = make_pdf_with_boxes(&[(595.0, 842.0)]);
+        let err = verify_pdfkit_geometry(
+            &no_rect,
+            &[(A4_WIDTH_PT, A4_HEIGHT_PT)],
+            Some((0.125, -11.25)),
+        )
+        .expect_err("missing sheet rect must fail closed");
+        assert!(err.contains("missing its unscaled"), "{err}");
     }
 
     #[test]
-    fn measure_machine_placement_with_reads_probe_offset() {
+    fn measure_machine_placement_with_reads_probe_offset_and_fails_closed_on_bounds_or_geometry() {
         let dir = tempfile::tempdir().expect("tempdir");
         let mut fake_printer = |_src: &Path, dst: &Path| -> Result<(), String> {
             let bytes = make_pdf_with_boxes_and_rects(&[(
@@ -603,6 +661,53 @@ mod tests {
             measure_machine_placement_with(dir.path(), &mut fake_printer).expect("measure probe");
         assert!((x - 0.125).abs() < 0.01, "x={x}");
         assert!((top_gap - -11.25).abs() < 0.01, "top_gap={top_gap}");
+
+        let mut two_page_printer = |_src: &Path, dst: &Path| -> Result<(), String> {
+            let bytes = make_pdf_with_boxes_and_rects(&[
+                (
+                    595.0,
+                    842.0,
+                    Some((0.125, 11.36, A4_WIDTH_PT, A4_HEIGHT_PT)),
+                ),
+                (
+                    595.0,
+                    842.0,
+                    Some((0.125, 11.36, A4_WIDTH_PT, A4_HEIGHT_PT)),
+                ),
+            ]);
+            fs::write(dst, bytes).map_err(|e| e.to_string())
+        };
+        let err = measure_machine_placement_with(dir.path(), &mut two_page_printer)
+            .expect_err("2-page probe must fail closed");
+        assert!(err.contains("page count"), "{err}");
+
+        let mut letter_printer = |_src: &Path, dst: &Path| -> Result<(), String> {
+            let bytes = make_pdf_with_boxes_and_rects(&[(
+                612.0,
+                792.0,
+                Some((0.125, 0.0, A4_WIDTH_PT, A4_HEIGHT_PT)),
+            )]);
+            fs::write(dst, bytes).map_err(|e| e.to_string())
+        };
+        let err = measure_machine_placement_with(dir.path(), &mut letter_printer)
+            .expect_err("Letter MediaBox probe must fail closed");
+        assert!(err.contains("MediaBox"), "{err}");
+
+        let mut regressed_printer = |_src: &Path, dst: &Path| -> Result<(), String> {
+            // Simulate a 50 pt vertical regression: y0 = 842 - 841.89 - (-50) = 50.11 pt.
+            let bytes = make_pdf_with_boxes_and_rects(&[(
+                595.0,
+                842.0,
+                Some((0.125, 50.11, A4_WIDTH_PT, A4_HEIGHT_PT)),
+            )]);
+            fs::write(dst, bytes).map_err(|e| e.to_string())
+        };
+        let err = measure_machine_placement_with(dir.path(), &mut regressed_printer)
+            .expect_err("out-of-bounds probe offset must fail closed");
+        assert!(
+            err.contains("exceeds documented Generic Printer bounds"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -623,8 +728,17 @@ mod tests {
 
         let slug = embedded_slugs()[0];
         let mut ok_printer = |src: &Path, dst: &Path| -> Result<(), String> {
-            fs::copy(src, dst).map_err(|e| e.to_string())?;
-            Ok(())
+            let native_bytes = fs::read(src).map_err(|e| e.to_string())?;
+            let native_doc = Document::load_mem(&native_bytes).map_err(|e| e.to_string())?;
+            let boxes: Vec<_> = native_doc
+                .get_pages()
+                .values()
+                .map(|&page_id| {
+                    let (w, h) = media_box_size_pt(&native_doc, page_id).expect("native media box");
+                    (w, h, Some((0.0, 0.0, w, h)))
+                })
+                .collect();
+            fs::write(dst, make_pdf_with_boxes_and_rects(&boxes)).map_err(|e| e.to_string())
         };
         let (sample, pages) = process_sample_with(
             slug,
@@ -639,7 +753,10 @@ mod tests {
         .expect("process sample");
         assert!(sample.error.is_none(), "{:?}", sample.error);
         assert!(sample.pdf_bytes_equal);
-        assert_eq!(sample.pdfkit_file.as_deref(), Some(format!("{slug}.pdf").as_str()));
+        assert_eq!(
+            sample.pdfkit_file.as_deref(),
+            Some(format!("{slug}.pdf").as_str())
+        );
         assert!(!pages.is_empty());
         assert_eq!(pages.len(), sample.pages);
 
