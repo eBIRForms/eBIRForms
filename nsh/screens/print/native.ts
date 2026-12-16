@@ -25,6 +25,8 @@ export interface PrintActions {
   sheetOps?(key: string): Promise<SheetOpsDocument>;
   /** The person pressed Cancel on a wait for `what` ("Print", "Save as PDF"): the app's log gets a line. */
   stoppedWaiting?(what: string): void;
+  /** Whether the system print panel is currently attached to `windowId`. */
+  panelShown?(windowId: string | null): boolean;
 }
 
 /** The real actions. */
@@ -33,6 +35,7 @@ export const REAL_ACTIONS: PrintActions = {
   savePdf: (key) => Print.savePdf(key, testing.savePath ?? null),
   stoppedWaiting: (what) => Print.stoppedWaiting(what),
   sheetOps: (key) => Print.sheetOps(key),
+  panelShown: (windowId) => Print.panelShown(windowId),
 };
 
 /**

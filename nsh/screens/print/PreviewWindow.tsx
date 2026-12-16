@@ -150,9 +150,30 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       // when nothing is staged.
       printFlush.run?.();
       if (kind === "print") {
-        const printed = await actions.print(key, windowId);
-        if (mine === ticket && printed === false) note.set({ tone: "fg2", text: "Print cancelled." });
-        else if (mine === ticket) printPanelUp.set(true);
+        let poll: ReturnType<typeof setInterval> | null = null;
+        if (actions.panelShown) {
+          poll = setInterval(() => {
+            if (mine !== ticket) {
+              if (poll !== null) clearInterval(poll);
+              poll = null;
+              return;
+            }
+            if (actions.panelShown?.(windowId)) {
+              printPanelUp.set(true);
+            }
+          }, 100);
+        }
+        try {
+          const printed = await actions.print(key, windowId);
+          if (mine === ticket && printed === false) {
+            printPanelUp.set(false);
+            note.set({ tone: "fg2", text: "Print cancelled." });
+          } else if (mine === ticket) {
+            printPanelUp.set(actions.panelShown ? actions.panelShown(windowId) : true);
+          }
+        } finally {
+          if (poll !== null) clearInterval(poll);
+        }
       } else {
         const path = await actions.savePdf(key);
         if (mine === ticket && path) note.set({ tone: "fg2", text: `Saved ${baseName(path)}` });

@@ -4470,6 +4470,14 @@ impl Print {
         native_shown(&request_id)
     }
 
+    /// Whether the system print panel is currently shown on `window` (or any window when `None`).
+    pub fn panel_shown(window: Option<String>) -> bool {
+        match window.filter(|value| !value.trim().is_empty()) {
+            Some(window) => print_panel_shown_on(window),
+            None => print_panel_shown(),
+        }
+    }
+
     /// Ends only this request; a late callback must not close its replacement.
     pub fn closed_request(key: String, request_id: String, cx: nsh_core::prelude::CallCx<'_>) {
         if Self::current(key.clone(), request_id) {
