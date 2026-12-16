@@ -1333,6 +1333,56 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(plain, home / "BuwizNsh" / "agents" / "e2e-macos-20261128-010203.db")
         self.assertIsNone(plain_folder)
 
+    def test_device_root_flag_and_e2e_agents_dir_override_mock_bypass_and_default_out(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            home = base / "home"
+            env_root = base / "env-agents"
+            flag_root = base / "flag-agents"
+
+            # Neither set -> today's ~/BuwizNsh defaults.
+            self.assertEqual(
+                E2E.default_out_dir("macos", "20261217-010203", env={}, home=home),
+                home.resolve() / "BuwizNsh" / "evidence" / "e2e" / "macos-20261217-010203",
+            )
+
+            # E2E_AGENTS_DIR overrides mock device folder, bypass db, and default --out.
+            env = {E2E.E2E_AGENTS_DIR_ENV: str(env_root)}
+            mock_db, mock_dir = E2E.default_database(
+                "macos", "20261217-010203", accounts="mock", home=home, unique="u", env=env
+            )
+            self.assertEqual(mock_dir, env_root.resolve() / "e2e-macos-20261217-010203-u")
+            self.assertEqual(mock_db, mock_dir / "bir_data.db")
+            bypass_db, bypass_dir = E2E.default_database(
+                "macos", "20261217-010203", accounts="bypass", home=home, env=env
+            )
+            self.assertEqual(bypass_db, env_root.resolve() / "e2e-macos-20261217-010203.db")
+            self.assertIsNone(bypass_dir)
+            self.assertEqual(
+                E2E.default_out_dir("macos", "20261217-010203", env=env, home=home),
+                env_root.resolve() / "evidence" / "e2e" / "macos-20261217-010203",
+            )
+
+            # --device-root wins over E2E_AGENTS_DIR for all three.
+            parsed = E2E.parse_args(["macos", "print-mac-guards", "--accounts", "mock", "--device-root", str(flag_root)])
+            self.assertEqual(parsed.device_root, str(flag_root))
+            mock_db2, mock_dir2 = E2E.default_database(
+                "macos", "20261217-010203", accounts="mock", home=home, unique="u",
+                device_root=parsed.device_root, env=env,
+            )
+            self.assertEqual(mock_dir2, flag_root.resolve() / "e2e-macos-20261217-010203-u")
+            self.assertEqual(mock_db2, mock_dir2 / "bir_data.db")
+            bypass_db2, bypass_dir2 = E2E.default_database(
+                "macos", "20261217-010203", accounts="bypass", home=home,
+                device_root=parsed.device_root, env=env,
+            )
+            self.assertEqual(bypass_db2, flag_root.resolve() / "e2e-macos-20261217-010203.db")
+            self.assertIsNone(bypass_dir2)
+            self.assertEqual(
+                E2E.default_out_dir("macos", "20261217-010203", device_root=parsed.device_root, env=env, home=home),
+                flag_root.resolve() / "evidence" / "e2e" / "macos-20261217-010203",
+            )
+
     def test_accounts_mock_refuses_every_non_loopback_account_url(self):
         for name in E2E.ACCOUNT_VARS:
             for url in ("https://api.buwiz.com", "http://localhost:80@evil.example"):
