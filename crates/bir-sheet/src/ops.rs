@@ -420,6 +420,50 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
     })
 }
 
+/// CSS pixels per point.
+const PX_PER_PT: f64 = 4.0 / 3.0;
+/// Where the print engine's rounding of a value baseline falls, in CSS pixels
+/// (measured on 27,000 printed values).
+const VALUE_BASELINE_ROUNDING_PX: f64 = 0.16;
+
+/// A value run placed the way the print engine places a flex-centred field
+/// value: on whole CSS pixels of its form page. The line box is a whole number
+/// of pixels high and centred in the field box, the baseline sits a whole
+/// number of pixels into the line box (rounded font ascent and descent), and
+/// the result is rounded to a whole pixel in a phase set by where the sheet
+/// starts in the printed document (`sheet_index` sheets of `paper_height`
+/// points before it). Runs that are not middle-anchored, are transformed, or
+/// have no line height keep their exact placement.
+fn value_on_pixel_grid(text: &TextData, sheet_index: usize, paper_height: f64) -> TextData {
+    let line_px = (text.line_height * PX_PER_PT).floor();
+    if text.anchor != TextAnchor::Middle
+        || text.transform != crate::model::IDENTITY_MATRIX
+        || line_px <= 0.0
+        || text.size <= 0.0
+    {
+        return text.clone();
+    }
+    let (ascent, descent, units) = match text.face.as_str() {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    };
+    let size_px = text.size * PX_PER_PT;
+    let ascent_px = (ascent / units * size_px).round();
+    let descent_px = (descent / units * size_px).round();
+    let top_px = text.y * PX_PER_PT;
+    let box_px = text.h * PX_PER_PT;
+    let baseline_px = top_px
+        + (box_px - line_px) / 2.0
+        + ((line_px - (ascent_px + descent_px)) / 2.0).floor()
+        + ascent_px;
+    let phase = (sheet_index as f64 * paper_height * PX_PER_PT).fract();
+    let snapped_px = (baseline_px - phase - VALUE_BASELINE_ROUNDING_PX).ceil();
+    // Painters put a middle anchor's baseline (ascent - descent) / 2 below it.
+    let mut placed = text.clone();
+    placed.anchor_y = snapped_px / PX_PER_PT - text.size * (ascent - descent) / (2.0 * units);
+    placed
+}
+
 fn clip_op(clip: ClipRect, strip_matrix: [f64; 6]) -> Op {
     Op::Clip(ClipOp {
         x: clip.x,
@@ -662,7 +706,10 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                                 .map(|rule| rule_op(&rule, page_matrix)),
                         );
                     }
-                    ops.push(text_op(&run.text, page_matrix));
+                    ops.push(text_op(
+                        &value_on_pixel_grid(&run.text, pages.len(), paper.height),
+                        page_matrix,
+                    ));
                 }
             }
             pages.push(PageOps {
@@ -899,5 +946,93 @@ mod paint_order_tests {
         );
         let repainted: Vec<_> = lines_after_backing(&backing, &rules[first_line..]).collect();
         assert_eq!(boxes(&repainted), vec![(10.0, 0.0, 0.5, 20.0, "#000000")]);
+    }
+}
+
+#[cfg(test)]
+mod value_grid_tests {
+    use super::*;
+
+    fn value(face: &str, y: f64, h: f64, size: f64, line_height: f64) -> TextData {
+        TextData {
+            id: String::new(),
+            source_index: None,
+            text: "1".to_owned(),
+            x: 10.0,
+            y,
+            w: 12.0,
+            h,
+            face: face.to_owned(),
+            size,
+            weight: 400,
+            italic: false,
+            colour: "#000000".to_owned(),
+            align: TextAlign::Center,
+            anchor: TextAnchor::Middle,
+            anchor_y: y + h / 2.0,
+            pivot: [6.0, h / 2.0],
+            transform: crate::model::IDENTITY_MATRIX,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            line_height,
+            wrap: false,
+            clip: true,
+            font_fallback: false,
+        }
+    }
+
+    /// The baseline a painter draws a middle-anchored run at, in CSS pixels.
+    fn baseline_px(text: &TextData) -> f64 {
+        let (ascent, descent) = if text.face == "Tinos" {
+            (1825.0, 443.0)
+        } else {
+            (1854.0, 434.0)
+        };
+        (text.anchor_y + text.size * (ascent - descent) / 4096.0) * PX_PER_PT
+    }
+
+    const A4_HEIGHT_PT: f64 = 841.89;
+
+    #[test]
+    fn values_sit_on_the_baselines_the_print_engine_printed() {
+        // Field boxes from the printed documents, with the baseline the print
+        // engine put each value on (CSS pixels from the form page top).
+        for (face, sheet, y, h, size, line_height, printed) in [
+            ("Tinos", 0, 150.26, 17.46, 10.488, 17.46, 217.0),
+            ("Arimo", 0, 111.74, 19.44, 8.04, 19.44, 166.0),
+            ("Arimo", 0, 171.26, 15.9, 8.064, 15.9, 243.0),
+            ("Arimo", 1, 194.78, 13.8, 8.04, 13.8, 273.0),
+            ("Tinos", 1, 93.14, 15.36, 8.55, 15.36, 138.0),
+            ("Arimo", 2, 110.54, 18.12, 9.0, 18.12, 164.0),
+            ("Arimo", 3, 142.22, 9.96, 8.91, 9.96, 200.0),
+        ] {
+            let placed =
+                value_on_pixel_grid(&value(face, y, h, size, line_height), sheet, A4_HEIGHT_PT);
+            assert!(
+                (baseline_px(&placed) - printed).abs() < 1e-6,
+                "{face} {size}pt in a {h}pt box at {y}pt on sheet {sheet}: baseline {} px, printed {printed} px",
+                baseline_px(&placed)
+            );
+        }
+    }
+
+    #[test]
+    fn the_same_box_rounds_by_where_its_sheet_starts_in_the_document() {
+        let text = value("Arimo", 92.66, 16.56, 8.55, 16.56);
+        let printed: Vec<f64> = (4..=6)
+            .map(|sheet| baseline_px(&value_on_pixel_grid(&text, sheet, A4_HEIGHT_PT)))
+            .collect();
+        assert_eq!(printed, vec![139.0, 138.0, 139.0]);
+    }
+
+    #[test]
+    fn baseline_anchored_or_transformed_runs_keep_their_place() {
+        let mut caption = value("Arimo", 92.66, 16.56, 8.55, 16.56);
+        caption.anchor = TextAnchor::Baseline;
+        caption.anchor_y = 101.3;
+        assert_eq!(value_on_pixel_grid(&caption, 0, A4_HEIGHT_PT), caption);
+        let mut turned = value("Arimo", 92.66, 16.56, 8.55, 16.56);
+        turned.transform = [0.0, 1.0, -1.0, 0.0, 0.0, 0.0];
+        assert_eq!(value_on_pixel_grid(&turned, 0, A4_HEIGHT_PT), turned);
     }
 }
