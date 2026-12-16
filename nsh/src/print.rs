@@ -559,8 +559,7 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 
 /// Writes the print PDF of a preview into its marked private folder, named by form
 /// plus a random id rather than any window or sheet title.
-// Windows and Linux print the sheet themselves (`windows_print::print_document`, `linux_print::print_document`), so
-// only the tests write a PDF there.
+// Windows and Linux print the sheet natively, so only the tests write a PDF there.
 fn handoff_pdf_path(dir: &Path, form: &str) -> PathBuf {
     // Reuse the random private preview folder's own stem for its one PDF. Repeated Print presses
     // then replace that file instead of leaving one random PDF copy each until the window closes.
@@ -1092,7 +1091,7 @@ fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
 }
 
 /// The liveness token of `key`'s preview, checked after blocking work as `pdf_with` does.
-#[cfg(any(target_os = "android", target_os = "linux"))]
+#[cfg(any(target_os = "android", target_os = "linux", all(windows, target_env = "msvc")))]
 fn preview_request(key: &str) -> Option<PreviewRequest> {
     STATE.with(|state| {
         state
@@ -2005,7 +2004,7 @@ fn native_windows_pdf(input: &PrintState) -> Result<Vec<u8>, String> {
     let ops = committed_page_ops(input)?;
     let bytes = bir_sheet::pdf::write_pdf(&ops, &mut bir_sheet::pdf::Fonts::default())
         .map_err(|error| format!("The native PDF could not be written: {error}"))?;
-    engine_print::check_a4(&bytes, ops.len() as u32)?;
+    check_a4(&bytes, ops.len() as u32)?;
     Ok(bytes)
 }
 
@@ -2419,16 +2418,7 @@ pub(crate) fn wkwebview_oracle_pdf(html: &str) -> Result<Vec<u8>, String> {
     mac::make_pdf(html)
 }
 
-#[cfg(not(any(
-    target_os = "macos",
-    target_os = "ios",
-    all(windows, target_env = "msvc"),
-    target_os = "linux",
-    target_os = "android"
-)))]
-fn platform_pdf(_form: &str, _html: &str, _root: PathBuf) -> Result<Vec<u8>, String> {
-    Err("Print and Save as PDF are available on macOS, Windows and Linux only for now.".to_owned())
-}
+
 
 /// The system print panel for the PDF at `path`: up when this returns.
 #[cfg(target_os = "macos")]
@@ -2468,106 +2458,43 @@ fn platform_print(
     Err("Print and Save as PDF are available on macOS, Windows and Linux only for now.".to_owned())
 }
 
-/// What Windows and Linux share: their web engine (WebView2, WebKitGTK) prints the sheet HTML itself, by one page rule,
-/// from a job folder of its own, and the PDF it makes is checked to be one A4 page per sheet.
-#[cfg(all(windows, target_env = "msvc"))]
-mod engine_print {
-    use std::path::PathBuf;
-
-    use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
-
-    /// The document with the print style and the form-only document title last
-    /// in its head. Browser-based print pipelines use that title as the spooler
-    /// job name, so it is the form number only.
-    pub(super) fn for_print(form: &str, html: &str) -> String {
-        let html = without_html_titles(html);
-        let injection = format!("<title>{}</title>", super::print_job_name(form));
-        let html = bir_print::print_html::inject_print_css(&html);
-        match html.rfind("</head>") {
-            Some(at) => format!("{}{injection}{}", &html[..at], &html[at..]),
-            None => format!("{injection}{html}"),
-        }
+/// The PDF has one A4 page per sheet: what the printer gets and what the file holds are the same pages.
+#[cfg(all(windows, target_env = "msvc", test))]
+fn check_a4(bytes: &[u8], sheets: u32) -> Result<(), String> {
+    let document =
+        lopdf::Document::load_mem(bytes).map_err(|error| format!("Not a PDF: {error}"))?;
+    let pages = document.get_pages();
+    if pages.len() as u32 != sheets {
+        return Err(format!(
+            "A page did not come out as A4: {} pages for {sheets} sheets.",
+            pages.len()
+        ));
     }
-
-    /// Remove any document title already in the sheet. Browsers use the first
-    /// title as the spooler job name; the form-only title added for printing
-    /// must not lose to a taxpayer-bearing one.
-    fn without_html_titles(html: &str) -> String {
-        let lower = html.to_ascii_lowercase();
-        let mut out = String::with_capacity(html.len());
-        let mut at = 0;
-        while let Some(relative) = lower[at..].find("<title") {
-            let start = at + relative;
-            let Some(open_end) = lower[start..].find('>').map(|end| start + end + 1) else {
-                break;
-            };
-            let Some(close) = lower[open_end..].find("</title>").map(|end| open_end + end) else {
-                break;
-            };
-            out.push_str(&html[at..start]);
-            at = close + "</title>".len();
-        }
-        out.push_str(&html[at..]);
-        out
-    }
-
-    /// A folder of this job's own in the private print workspace chosen on
-    /// the engine thread, with the document written under a form-plus-random-id name.
-    pub(super) fn job_folder_in(
-        root: &std::path::Path,
-        form: &str,
-        html: &str,
-    ) -> Result<(PathBuf, PathBuf), String> {
-        let stem = super::artifact_stem(form);
-        let folder = root.join(format!("job-{stem}"));
-        super::private_dir(&folder)
-            .map_err(|error| format!("Could not make the print folder: {error}"))?;
-        bir_core::platform::mark_print_job_folder(&folder)
-            .map_err(|error| format!("Could not mark the print folder: {error}"))?;
-        let sheet = folder.join(super::sheet_file_name(&stem));
-        let printed = for_print(form, html);
-        super::write_private(&sheet, printed.as_bytes())
-            .map_err(|error| format!("Could not write the sheet: {error}"))?;
-        Ok((folder, sheet))
-    }
-
-    /// The PDF has one A4 page per sheet: what the printer gets and what the file holds are the same pages.
-    pub(super) fn check_a4(bytes: &[u8], sheets: u32) -> Result<(), String> {
-        let document =
-            lopdf::Document::load_mem(bytes).map_err(|error| format!("Not a PDF: {error}"))?;
-        let pages = document.get_pages();
-        if pages.len() as u32 != sheets {
+    for id in pages.values() {
+        let size = document
+            .get_dictionary(*id)
+            .ok()
+            .and_then(|page| page.get(b"MediaBox").ok())
+            .and_then(|media| media.as_array().ok())
+            .map(|media| {
+                let at = |i: usize| {
+                    media
+                        .get(i)
+                        .and_then(|n| n.as_float().ok())
+                        .map_or(0.0, f64::from)
+                };
+                (at(2) - at(0), at(3) - at(1))
+            })
+            .unwrap_or((0.0, 0.0));
+        let (width, height) = (f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT));
+        if (size.0 - width).abs() > 1.5 || (size.1 - height).abs() > 1.5 {
             return Err(format!(
-                "A page did not come out as A4: {} pages for {sheets} sheets.",
-                pages.len()
+                "A page did not come out as A4: {:.1} x {:.1} pt.",
+                size.0, size.1
             ));
         }
-        for id in pages.values() {
-            let size = document
-                .get_dictionary(*id)
-                .ok()
-                .and_then(|page| page.get(b"MediaBox").ok())
-                .and_then(|media| media.as_array().ok())
-                .map(|media| {
-                    let at = |i: usize| {
-                        media
-                            .get(i)
-                            .and_then(|n| n.as_float().ok())
-                            .map_or(0.0, f64::from)
-                    };
-                    (at(2) - at(0), at(3) - at(1))
-                })
-                .unwrap_or((0.0, 0.0));
-            let (width, height) = (f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT));
-            if (size.0 - width).abs() > 1.5 || (size.1 - height).abs() > 1.5 {
-                return Err(format!(
-                    "A page did not come out as A4: {:.1} x {:.1} pt.",
-                    size.0, size.1
-                ));
-            }
-        }
-        Ok(())
     }
+    Ok(())
 }
 
 /// The Linux half: GTK printing on GTK's main thread. Print shows GTK's Unix print dialog over the preview window.
@@ -3119,11 +3046,7 @@ pub fn linux_print_pdf_to_printer_for_test(
     linux_print::print_pdf_direct(path, form, Some(printer_name.to_owned()), None)
 }
 
-/// The Windows half: WebView2 and the system print dialog, on a thread of its own. WebView2 wants a single-threaded COM
-/// apartment with a message loop, which any thread can be, so each job runs on a fresh one with a hidden window that
-/// hosts a hidden web view (its own profile folder inside the job's private print folder, so nsh's web views and the
-/// shared temporary folder are never touched), waits for it, and ends. Callers are worker threads, never the main
-/// thread and never the engine's.
+/// Windows Win32 helpers for print preview dialogs: preview HWND lookup, COM save-as dialog, and process liveness.
 #[cfg(all(windows, target_env = "msvc"))]
 mod windows_print {
     use std::ffi::{OsString, c_void};
@@ -3146,8 +3069,6 @@ mod windows_print {
     };
     use windows::core::{HRESULT, HSTRING, PCWSTR};
 
-    #[cfg(test)]
-    pub(super) use super::engine_print::check_a4;
 
     /// One top-level window as the preview-owner search sees it.
     #[derive(Clone, Debug, PartialEq, Eq)]
@@ -4179,14 +4100,8 @@ async fn pdf_bytes_of(
         all(windows, target_env = "msvc")
     )))]
     {
-        let print_root = print_work_dir();
-        pdf_with(key, |input, form| async move {
-            let html = legacy_html_for(&input)?;
-            blocking(move || platform_pdf(&form, &html, print_root))
-                .await
-                .map_err(|error| error.to_string())?
-        })
-        .await
+        let _ = key;
+        Err("Print and Save as PDF are available on macOS, Windows and Linux only for now.".to_owned())
     }
 }
 
@@ -5047,13 +4962,13 @@ mod print_state_tests {
     fn windows_refuses_a_pdf_that_is_not_one_a4_page_per_sheet() {
         let not_a4 = captured_page("x");
         assert!(
-            windows_print::check_a4(&not_a4, 1).is_err(),
+            check_a4(&not_a4, 1).is_err(),
             "a CSS-pixel page is not A4"
         );
         let two = assemble_pdf(&[captured_page("a"), captured_page("b")], CAPTURE_HTML)
             .expect("two A4 pages");
-        assert_eq!(windows_print::check_a4(&two, 2), Ok(()));
-        let why = windows_print::check_a4(&two, 3).expect_err("three sheets, two pages");
+        assert_eq!(check_a4(&two, 2), Ok(()));
+        let why = check_a4(&two, 3).expect_err("three sheets, two pages");
         assert!(why.contains("2 pages for 3 sheets"), "{why}");
     }
 
@@ -5461,58 +5376,6 @@ mod print_state_tests {
             assert!(expected.exists());
             state.close_all();
         });
-    }
-
-    #[cfg(all(windows, target_env = "msvc"))]
-    #[test]
-    fn print_job_files_live_under_previews_and_use_the_form_and_a_random_id() {
-        assert_eq!(
-            print_work_dir()
-                .parent()
-                .and_then(|path| path.file_name())
-                .unwrap(),
-            "previews"
-        );
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().join("previews").join("print");
-        let titled = html_sheet_doc(&["Juana Santos"]).replace(
-            "<head>",
-            "<head><title>BIR Form 2551Q — Juana Santos 00012345300000</title>",
-        );
-        let (folder, sheet) = engine_print::job_folder_in(&root, "2551Q", &titled).unwrap();
-        let folder_name = folder.file_name().unwrap().to_string_lossy();
-        assert!(folder_name.starts_with("job-2551Q-"), "{folder_name}");
-        let sheet_name = sheet.file_name().unwrap().to_string_lossy();
-        assert!(sheet_name.starts_with("2551Q-"), "{sheet_name}");
-        assert!(sheet_name.ends_with("-sheet.html"), "{sheet_name}");
-        assert!(!sheet_name.contains("Juana"), "{sheet_name}");
-        let owner = std::fs::read_to_string(folder.join(".ebirforms-print-job")).unwrap();
-        assert_eq!(owner, format!("ebirforms-print-job-v1\n{folder_name}\n"));
-        let printed = std::fs::read_to_string(&sheet).unwrap();
-        assert!(
-            printed.contains("<title>2551Q</title>"),
-            "browser print job names use the form only"
-        );
-        assert!(
-            printed.contains(bir_print::print_html::PRINT_CSS),
-            "the print document uses the shared browser-print stylesheet"
-        );
-        assert!(
-            printed.find(bir_print::print_html::PRINT_CSS).unwrap()
-                < printed.find("<title>2551Q</title>").unwrap(),
-            "the print stylesheet stays ahead of the form-only job title"
-        );
-        assert!(
-            !printed.contains("<title>BIR Form 2551Q"),
-            "a taxpayer-bearing sheet title does not reach the print document"
-        );
-        assert_eq!(printed.matches("<title>").count(), 1);
-        #[cfg(unix)]
-        {
-            assert_eq!(mode_of(&folder), 0o700, "the print-job folder is private");
-            assert_eq!(mode_of(&sheet), 0o600, "the print-job sheet is private");
-        }
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
