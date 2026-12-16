@@ -3527,8 +3527,8 @@ mod ios_print {
                     );
                     let answer = native_sheet::completion_answer(completed.as_bool(), error);
                     // A late completion of a sheet already answered must not touch the sheet now up.
-                    came_down();
                     if super::native_sheet().finish(Some(ticket), answer) {
+                        came_down();
                         let none: Option<&AnyObject> = None;
                         let _: () = msg_send![&closed, setPrintingItem: none];
                     }
