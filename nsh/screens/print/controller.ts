@@ -21,8 +21,6 @@ export interface WindowLike {
 export interface HostDeps {
   /** This device can open a second window (a desktop). */
   available: boolean;
-  /** System preview instead of a second window (Android); the document is a snapshot. */
-  androidPreview?(key: string, title: string, requestId: string): Promise<void>;
   windows: {
     get(id: string): WindowLike | null;
     /** Opens the window of `id` showing the preview of `key`; throws when it cannot. */
@@ -31,13 +29,13 @@ export interface HostDeps {
     onFirstOpen?(): void;
   };
   /**
-   * This device previews in the system's own print sheet (iOS) instead of a window: shows it for `key` (the Rust side makes the PDF
-   * first) and settles once the sheet is dismissed or finished. Absent where previews are windows.
+   * This device previews in the system's own print UI (iOS's print sheet, Android's print preview) instead of a window: shows it for
+   * `key` (the Rust side makes the PDF first) and settles once it is dismissed or finished. Absent where previews are windows.
    */
   nativePreview?(key: string, requestId: string): Promise<void>;
   /** Takes down the system's print sheet if it is up (with `nativePreview`). */
   dismissNative?(): void;
-  /** Whether the Rust side has this exact request's system print sheet up (iOS). */
+  /** Whether the Rust side has this exact request's system print sheet up (iOS, Android). */
   nativeShown?(requestId: string): boolean;
   /** The system print sheet is really up, or has ended: host.tsx mirrors this for the e2e tree. */
   nativePreviewShown?(shown: boolean): void;
@@ -74,7 +72,6 @@ interface NativeOwner {
 export function createPreviewHost(deps: HostDeps) {
   /** The preview of each form code, as the Rust side holds it. */
   const owners = new Map<string, Owner>();
-  const androidPreviews = new Map<string, NativeOwner>();
   /** The forms whose system print sheet is being prepared or is up (a phone). A lock takes them away. */
   const natives = new Map<string, NativeOwner>();
   let generation = 0;
@@ -97,7 +94,7 @@ export function createPreviewHost(deps: HostDeps) {
   }
 
   /**
-   * A phone that previews in the system's print sheet: once the sheet ends, the Rust side forgets the preview. A lock
+   * A phone that previews in the system's print UI: once the sheet ends, the Rust side forgets the preview. A lock
    * while the PDF is made ends it: the Rust side forgets it (so it refuses to show the sheet), and a sheet that came up anyway is taken down.
    */
   function openNative(event: PrintEvent, show: (key: string, requestId: string) => Promise<void>): void {
@@ -162,33 +159,6 @@ export function createPreviewHost(deps: HostDeps) {
 
   function open(event: PrintEvent): void {
     if (!deps.available && deps.nativePreview) return openNative(event, deps.nativePreview);
-    if (deps.androidPreview) {
-      if (!deps.chromeVisible()) {
-        deps.print.closed(event.key, event.requestId);
-        return;
-      }
-      // Android passes this string to the system's print UI. Like the desktop
-      // window title it is the form and period only: never the return identity,
-      // which contains the TIN.
-      const title = previewTitle(event.title, deps.period());
-      const pending = { generation, requestId: event.requestId, identity: formIdentity(deps.route()) };
-      androidPreviews.set(event.key, pending);
-      deps.nativePreviewShown?.(false);
-      deps.androidPreview(event.key, title, pending.requestId).then(
-        () => {
-          if (pending.generation === generation && androidPreviews.get(event.key) === pending && deps.chromeVisible()) {
-            deps.nativePreviewShown?.(true);
-          }
-        },
-        (error) => {
-          if (pending.generation === generation && androidPreviews.get(event.key) === pending) deps.nativePreviewShown?.(false);
-          if (pending.generation === generation && androidPreviews.get(event.key) === pending && deps.chromeVisible()) {
-            deps.toast(`Print preview could not open: ${deps.errorText(error)}`, "triangle-alert");
-          }
-        },
-      );
-      return;
-    }
     if (!deps.available) {
       deps.toast(UNAVAILABLE, "printer");
       deps.print.closed(event.key, event.requestId);
@@ -250,8 +220,6 @@ export function createPreviewHost(deps: HostDeps) {
     closeAll(): void {
       generation++;
       deps.nativePreviewShown?.(false);
-      for (const [key, owner] of androidPreviews) deps.print.closed(key, owner.requestId);
-      androidPreviews.clear();
       for (const key of [...owners.keys()]) end(key);
       endNative();
       deps.print.reset?.();
@@ -269,12 +237,6 @@ export function createPreviewHost(deps: HostDeps) {
       if (takeDownNative) {
         deps.nativePreviewShown?.(false);
         deps.dismissNative?.();
-      }
-      for (const [key, owner] of [...androidPreviews]) {
-        if (owner.identity === null || owner.identity === here) continue;
-        androidPreviews.delete(key);
-        deps.print.closed(key, owner.requestId);
-        deps.nativePreviewShown?.(false);
       }
     },
     /** For a test: the window id each form code's preview has. */

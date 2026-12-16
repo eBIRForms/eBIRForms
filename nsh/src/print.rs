@@ -86,14 +86,17 @@ fn clear_native_shown(request_id: &str) {
         .remove(request_id);
 }
 
-/// Whether this request's system print sheet is up. Other platforms never answer true.
+/// Whether this request's system print sheet (iOS) or system print preview (Android) is up. Other platforms never
+/// answer true.
 fn native_shown(request_id: &str) -> bool {
     #[cfg(target_os = "ios")]
     return NATIVE_SHOWN
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .contains(request_id);
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "android")]
+    return crate::print_android::shown(request_id);
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     {
         let _ = request_id;
         false
@@ -535,7 +538,7 @@ fn assert_native_print_handoff(key: String) -> Result<(usize, String), String> {
 }
 
 /// Whether a native system print sheet is tracked as up. The callback shape is
-/// platform-neutral; only iOS ever answers true today.
+/// platform-neutral; iOS (the print sheet) and Android (the system print preview) answer true.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 fn native_print_panel_shown() -> bool {
     #[cfg(target_os = "ios")]
@@ -543,7 +546,9 @@ fn native_print_panel_shown() -> bool {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .is_empty();
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "android")]
+    return crate::print_android::any_shown();
+    #[cfg(not(any(target_os = "ios", target_os = "android")))]
     return false;
 }
 
@@ -556,7 +561,10 @@ fn cancel_native_print_panel() -> bool {
     }
     #[cfg(target_os = "ios")]
     ios_print::dismiss();
-    true
+    #[cfg(target_os = "android")]
+    return crate::print_android::cancel_shown();
+    #[cfg(not(target_os = "android"))]
+    return true;
 }
 
 /// Registers the native print handoff assertion with the UI-free agent crate (the panel hooks are registered in
@@ -3604,8 +3612,9 @@ impl Print {
         })
     }
 
-    /// Whether this exact native-preview request's system print sheet is up (iOS; false elsewhere). The sheet itself
-    /// is UIKit's, outside the app's semantic tree, so this is how the host knows the preview really opened.
+    /// Whether this exact native-preview request's system print sheet is up (iOS, and Android's system print preview;
+    /// false elsewhere). The sheet itself is the system's, outside the app's semantic tree, so this is how the host knows
+    /// the preview really opened.
     pub fn native_shown(request_id: String) -> bool {
         native_shown(&request_id)
     }
@@ -3643,9 +3652,11 @@ impl Print {
         cfg!(target_os = "android")
     }
 
-    /// Opens Android's system print preview for the retained sheet snapshot.
-    pub async fn open_native(key: String, title: String, request_id: String) -> Result<(), String> {
-        if !Self::current(key.clone(), request_id) {
+    /// Opens Android's system print preview for the retained sheet snapshot, and settles once the print framework has
+    /// finished with it (printed, cancelled or failed) or the preview was closed or replaced. While it is up,
+    /// [`Print::native_shown`] answers true for `request_id`.
+    pub async fn open_native(key: String, request_id: String) -> Result<(), String> {
+        if !Self::current(key.clone(), request_id.clone()) {
             return Err("The preview is closed or was replaced.".to_owned());
         }
         #[cfg(target_os = "android")]
@@ -3658,9 +3669,7 @@ impl Print {
                 blocking(move || native_pdf_for(&input, &pdf_form))
                     .await
                     .map_err(|error| error.to_string())??;
-            // PrintManager.print's job name is this string. It must be the
-            // form number only; no window or sheet title is a print name.
-            let _ = title;
+            // PrintManager.print's job name is the form number only; no window or sheet title is a print name.
             crate::print_android::preview(
                 pdf,
                 width,
@@ -3669,12 +3678,13 @@ impl Print {
                 print_job_name(&form),
                 generation,
                 request,
+                request_id,
             )
             .await
         }
         #[cfg(not(target_os = "android"))]
         {
-            let _ = (key, title);
+            let _ = (key, request_id);
             Err("Native system preview is available on Android only.".to_owned())
         }
     }

@@ -1,66 +1,99 @@
 //! Android system print preview of a static, private sheet snapshot.
 //!
 //! The activity comes from NSH's presenting-surface hook, not hidden Android APIs.
-//! The Activity, adapter and PrintJob are retained until the preview is closed,
-//! because PrintDocumentAdapter owns the PDF bytes while the spooler is up.
-//! UI work runs in async native tasks; revocation happens in the synchronous call.
+//! The PDF is written to a private cache file that the Java adapter streams to the spooler; the adapter deletes it
+//! when the print framework finishes with it (printed, cancelled or failed), and so does closing the preview.
+//! The Activity, adapter and PrintJob are retained until then. UI work runs in async native tasks; revocation
+//! happens in the synchronous call.
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
 use jni::objects::{GlobalRef, JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
-use nsh_core::prelude::run_on_main_thread;
+use nsh_core::prelude::{blocking, run_on_main_thread};
+
+use crate::print_android_policy::{Media, media_for, should_dismiss};
 
 type Result<T> = std::result::Result<T, String>;
 
 static VM: OnceLock<Result<JavaVM>> = OnceLock::new();
 static GENERATION: AtomicU64 = AtomicU64::new(0);
 static PREVIEW: Mutex<Option<Preview>> = Mutex::new(None);
+/// The request whose system print preview is up, for the host's `Print.nativeShown`.
+static SHOWN: Mutex<Option<String>> = Mutex::new(None);
+
+/// How often a shown preview asks its adapter whether the print framework has finished with it.
+const FINISH_POLL: Duration = Duration::from_millis(250);
+/// The folder under the app's cache directory that holds the PDF of the preview that is up.
+const CACHE_FOLDER: &str = "ebirforms-print";
 
 struct Preview {
+    request_id: String,
     activity: GlobalRef,
-    job: Option<GlobalRef>,
-    // Retained while the job is: the adapter owns the PDF bytes Android's print framework asks for.
-    _adapter: Option<GlobalRef>,
+    job: GlobalRef,
+    adapter: GlobalRef,
+    file: PathBuf,
 }
 
 impl Preview {
-    fn dispose(self, env: &mut JNIEnv<'_>, revoked: bool) {
-        if let Some(job) = &self.job
-            && let Err(error) = self.dismiss_created_job(env, job, revoked)
-        {
-            let _ = env.exception_clear();
-            tracing::warn!(%error, "Android print: could not dismiss preview");
+    /// Ends this preview: an unsubmitted job is cancelled and the app's Activity is brought back over the spooler.
+    /// The PDF file is deleted once nothing can read it any more (the job was cancelled, or the framework finished).
+    fn dispose(self, env: &mut JNIEnv<'_>) {
+        let finished = self.finished(env).unwrap_or(false);
+        let dismissed = match self.dismiss_created_job(env) {
+            Ok(dismissed) => dismissed,
+            Err(error) => {
+                let _ = env.exception_clear();
+                tracing::warn!(%error, "Android print: could not dismiss preview");
+                false
+            }
+        };
+        if finished || dismissed {
+            remove_file(&self.file);
         }
     }
 
-    fn dismiss_created_job(
-        &self,
-        env: &mut JNIEnv<'_>,
-        job: &GlobalRef,
-        revoked: bool,
-    ) -> Result<()> {
-        let state = if revoked {
-            let info = java(env.call_method(
-                job.as_obj(),
-                "getInfo",
-                "()Landroid/print/PrintJobInfo;",
-                &[],
-            ))?
-            .l()
-            .map_err(|error| error.to_string())?;
+    fn finished(&self, env: &mut JNIEnv<'_>) -> Result<bool> {
+        java(env.call_method(self.adapter.as_obj(), "isFinished", "()Z", &[]))?
+            .z()
+            .map_err(|error| error.to_string())
+    }
+
+    fn dismiss_created_job(&self, env: &mut JNIEnv<'_>) -> Result<bool> {
+        let info = java(env.call_method(
+            self.job.as_obj(),
+            "getInfo",
+            "()Landroid/print/PrintJobInfo;",
+            &[],
+        ))?
+        .l()
+        .map_err(|error| error.to_string())?;
+        let state = if info.is_null() {
+            None
+        } else {
             Some(
                 java(env.call_method(info, "getState", "()I", &[]))?
                     .i()
                     .map_err(|error| error.to_string())?,
             )
-        } else {
-            None
         };
-        if !crate::print_android_policy::should_dismiss(revoked, state) {
-            return Ok(());
+        if !should_dismiss(state) {
+            return Ok(false);
         }
+        // Cancelling ends the job even when Android refuses the Activity launch below (the app is in the background,
+        // for example behind a screen lock).
+        java(env.call_method(self.job.as_obj(), "cancel", "()V", &[]))?;
+        if let Err(error) = self.bring_activity_forward(env) {
+            let _ = env.exception_clear();
+            tracing::warn!(%error, "Android print: the app could not come back over the cancelled preview");
+        }
+        Ok(true)
+    }
+
+    fn bring_activity_forward(&self, env: &mut JNIEnv<'_>) -> Result<()> {
         let class = java(env.call_method(
             self.activity.as_obj(),
             "getClass",
@@ -92,6 +125,78 @@ impl Preview {
         ))?;
         Ok(())
     }
+}
+
+fn remove_file(path: &Path) {
+    if let Err(error) = std::fs::remove_file(path)
+        && error.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(%error, "Android print: could not delete the preview's PDF");
+    }
+}
+
+fn set_shown(request_id: Option<&str>) {
+    *SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = request_id.map(str::to_owned);
+}
+
+fn clear_shown(request_id: &str) {
+    let mut shown = SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if shown.as_deref() == Some(request_id) {
+        *shown = None;
+    }
+}
+
+/// Whether any system print preview is up.
+pub(crate) fn any_shown() -> bool {
+    SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some()
+}
+
+/// Cancels the system print preview that is up, as the person cancelling it would (the test environment's
+/// `test.cancel_print_panel`): the job is cancelled and the app comes back. The preview is released once the print
+/// framework finishes with the adapter. Answers whether a preview was cancelled.
+pub(crate) fn cancel_shown() -> bool {
+    let kept = PREVIEW
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(preview) = kept.as_ref() else {
+        return false;
+    };
+    // The agent's thread, attached for this call; the local frame frees every reference the calls make.
+    let cancelled = vm()
+        .and_then(|vm| java(vm.attach_current_thread()))
+        .and_then(|mut env| {
+            let result = java(env.with_local_frame(32, |env| {
+                Ok::<_, jni::errors::Error>(preview.dismiss_created_job(env))
+            }))
+            .and_then(|result| result);
+            if result.is_err() {
+                let _ = env.exception_clear();
+            }
+            result
+        });
+    match cancelled {
+        Ok(cancelled) => cancelled,
+        Err(error) => {
+            tracing::warn!(%error, "Android print: could not cancel the preview");
+            false
+        }
+    }
+}
+
+/// Whether this request's system print preview is up: shown, and the print framework has not finished with it.
+pub(crate) fn shown(request_id: &str) -> bool {
+    SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_deref()
+        == Some(request_id)
 }
 
 pub(crate) fn java<T>(value: jni::errors::Result<T>) -> Result<T> {
@@ -192,6 +297,7 @@ pub(crate) fn generation() -> u64 {
 /// Revokes synchronously, before the returned Java cleanup task is started.
 pub(crate) fn close() -> impl Future<Output = ()> {
     invalidate();
+    set_shown(None);
     let old = {
         let mut kept = PREVIEW
             .lock()
@@ -203,7 +309,7 @@ pub(crate) fn close() -> impl Future<Output = ()> {
             return;
         };
         if let Err(error) = ui(move |env| {
-            old.dispose(env, true);
+            old.dispose(env);
             Ok(())
         })
         .await
@@ -234,8 +340,85 @@ fn adapter_class<'a>(env: &mut JNIEnv<'a>, activity: &JObject<'a>) -> Result<JCl
     Ok(JClass::from(class))
 }
 
-/// Opens Android's A4 system print preview for a natively rendered PDF. The adapter is a Java
-/// `PrintDocumentAdapter` subclass packaged in the app; it writes exactly these bytes to the spooler.
+/// The app's private cache folder for print PDFs (`Context.getCacheDir()/ebirforms-print`).
+fn cache_folder(env: &mut JNIEnv<'_>, activity: &JObject<'_>) -> Result<PathBuf> {
+    let dir = java(env.call_method(activity, "getCacheDir", "()Ljava/io/File;", &[]))?
+        .l()
+        .map_err(|error| error.to_string())?;
+    let path = java(env.call_method(dir, "getAbsolutePath", "()Ljava/lang/String;", &[]))?
+        .l()
+        .map_err(|error| error.to_string())?;
+    let path: String = java(env.get_string(&path.into()))?.into();
+    Ok(PathBuf::from(path).join(CACHE_FOLDER))
+}
+
+/// Writes the PDF for `generation` and deletes every other file in the folder except `keep` (the PDF of a preview that
+/// is still up): earlier runs' leftovers never outlive the next print.
+fn write_pdf(
+    folder: &Path,
+    generation: u64,
+    pdf: &[u8],
+    keep: Option<&Path>,
+) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(folder)?;
+    for entry in std::fs::read_dir(folder)?.flatten() {
+        let path = entry.path();
+        if Some(path.as_path()) != keep {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+    let file = folder.join(format!("print-{}-{generation}.pdf", std::process::id()));
+    std::fs::write(&file, pdf)?;
+    Ok(file)
+}
+
+fn media_size<'a>(env: &mut JNIEnv<'a>, width_pt: f64, height_pt: f64) -> Result<JObject<'a>> {
+    let a4 = |env: &mut JNIEnv<'a>| -> Result<JObject<'a>> {
+        java(env.get_static_field(
+            "android/print/PrintAttributes$MediaSize",
+            "ISO_A4",
+            "Landroid/print/PrintAttributes$MediaSize;",
+        ))?
+        .l()
+        .map_err(|error| error.to_string())
+    };
+    match media_for(width_pt, height_pt) {
+        Media::A4Portrait => a4(env),
+        Media::A4Landscape => {
+            let portrait = a4(env)?;
+            java(env.call_method(
+                portrait,
+                "asLandscape",
+                "()Landroid/print/PrintAttributes$MediaSize;",
+                &[],
+            ))?
+            .l()
+            .map_err(|error| error.to_string())
+        }
+        Media::Custom {
+            width_mils,
+            height_mils,
+        } => {
+            let media_id = JObject::from(java(env.new_string("ebirforms_sheet"))?);
+            let media_label = JObject::from(java(env.new_string("Committed sheet"))?);
+            java(env.new_object(
+                "android/print/PrintAttributes$MediaSize",
+                "(Ljava/lang/String;Ljava/lang/String;II)V",
+                &[
+                    JValue::Object(&media_id),
+                    JValue::Object(&media_label),
+                    JValue::Int(width_mils),
+                    JValue::Int(height_mils),
+                ],
+            ))
+        }
+    }
+}
+
+/// Opens Android's system print preview for a natively rendered PDF and resolves once the print framework has finished
+/// with it (the person printed or cancelled, or the job failed), or once the preview was closed or replaced. The adapter
+/// is a Java `PrintDocumentAdapter` subclass packaged in the app; it streams exactly these bytes to the spooler.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn preview(
     pdf: Vec<u8>,
     width_pt: f64,
@@ -244,27 +427,46 @@ pub(crate) async fn preview(
     title: String,
     generation: u64,
     request: crate::print::PreviewRequest,
+    request_id: String,
 ) -> Result<()> {
-    ui(move |env| {
+    let folder = ui(|env| {
+        let activity = nsh::presenting_activity(env)
+            .map_err(|error| error.to_string())?
+            .ok_or("Android print: the surface presenting this preview is gone.")?;
+        cache_folder(env, activity.as_obj())
+    })
+    .await?;
+    let keep = PREVIEW
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .map(|kept| kept.file.clone());
+    let file = blocking(move || write_pdf(&folder, generation, &pdf, keep.as_deref()))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| format!("Android print: could not write the PDF: {error}"))?;
+    let path = file.clone();
+    let shown_request = request_id.clone();
+    let presented = ui(move |env| {
         // A job already starting must be retained before close() can take it.
         let mut kept = PREVIEW.lock().map_err(|_| "Android print state is poisoned.")?;
         if GENERATION.load(Ordering::SeqCst) != generation || !request.is_live() {
             return Err("Android print preview was superseded or closed.".into());
         }
         if let Some(old) = kept.take() {
-            old.dispose(env, false);
+            old.dispose(env);
         }
         let activity = nsh::presenting_activity(env)
             .map_err(|error| error.to_string())?
             .ok_or("Android print: the surface presenting this preview is gone.")?;
         let class = adapter_class(env, activity.as_obj())?;
-        let bytes = JObject::from(java(env.byte_array_from_slice(&pdf))?);
+        let pdf_path = JObject::from(java(env.new_string(path.to_string_lossy()))?);
         let document = JObject::from(java(env.new_string(format!("{title}.pdf")))?);
         let adapter = java(env.new_object(
             class,
-            "([BLjava/lang/String;I)V",
+            "(Ljava/lang/String;Ljava/lang/String;I)V",
             &[
-                JValue::Object(&bytes),
+                JValue::Object(&pdf_path),
                 JValue::Object(&document),
                 JValue::Int(page_count as i32),
             ],
@@ -280,31 +482,7 @@ pub(crate) async fn preview(
         .l()
         .map_err(|error| error.to_string())?;
         let builder = java(env.new_object("android/print/PrintAttributes$Builder", "()V", &[]))?;
-        let a4 = (width_pt - 595.28).abs() < 0.5 && (height_pt - 841.89).abs() < 0.5;
-        let media = if a4 {
-            java(env.get_static_field(
-                "android/print/PrintAttributes$MediaSize",
-                "ISO_A4",
-                "Landroid/print/PrintAttributes$MediaSize;",
-            ))?
-            .l()
-            .map_err(|error| error.to_string())?
-        } else {
-            let media_id = JObject::from(java(env.new_string("ebirforms_sheet"))?);
-            let media_label = JObject::from(java(env.new_string("Committed sheet"))?);
-            let width_mils = (width_pt * 1000.0 / 72.0).round() as i32;
-            let height_mils = (height_pt * 1000.0 / 72.0).round() as i32;
-            java(env.new_object(
-                "android/print/PrintAttributes$MediaSize",
-                "(Ljava/lang/String;Ljava/lang/String;II)V",
-                &[
-                    JValue::Object(&media_id),
-                    JValue::Object(&media_label),
-                    JValue::Int(width_mils),
-                    JValue::Int(height_mils),
-                ],
-            ))?
-        };
+        let media = media_size(env, width_pt, height_pt)?;
         java(env.call_method(
             &builder,
             "setMediaSize",
@@ -346,11 +524,56 @@ pub(crate) async fn preview(
             return Err("Android print manager returned no print job.".into());
         }
         *kept = Some(Preview {
+            request_id: shown_request.clone(),
             activity,
-            job: Some(java(env.new_global_ref(job))?),
-            _adapter: Some(adapter_global),
+            job: java(env.new_global_ref(job))?,
+            adapter: adapter_global,
+            file: path,
         });
+        set_shown(Some(&shown_request));
         Ok(())
     })
-    .await
+    .await;
+    if let Err(error) = presented {
+        remove_file(&file);
+        return Err(error);
+    }
+    watch_until_finished(&request_id).await;
+    clear_shown(&request_id);
+    Ok(())
+}
+
+/// Waits until the print framework has finished with this request's adapter, then releases the preview (its adapter,
+/// job and PDF). Returns at once when the preview was closed or replaced: whoever did that released it.
+async fn watch_until_finished(request_id: &str) {
+    loop {
+        if blocking(|| std::thread::sleep(FINISH_POLL)).await.is_err() {
+            return;
+        }
+        let ours = request_id.to_owned();
+        let done = ui(move |env| {
+            let mut kept = PREVIEW
+                .lock()
+                .map_err(|_| "Android print state is poisoned.")?;
+            let Some(preview) = kept.as_ref().filter(|preview| preview.request_id == ours) else {
+                return Ok(true);
+            };
+            if !preview.finished(env)? {
+                return Ok(false);
+            }
+            if let Some(preview) = kept.take() {
+                preview.dispose(env);
+            }
+            Ok(true)
+        })
+        .await;
+        match done {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(%error, "Android print: could not tell whether the preview finished");
+                return;
+            }
+        }
+    }
 }

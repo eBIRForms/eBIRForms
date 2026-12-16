@@ -8,19 +8,37 @@ import android.print.PrintAttributes;
 import android.print.PrintDocumentAdapter;
 import android.print.PrintDocumentInfo;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 
-/** A print adapter that hands Android's print framework the PDF eBIRForms already rendered natively. */
+/**
+ * A print adapter that hands Android's print framework the PDF eBIRForms already rendered natively.
+ *
+ * <p>The PDF lives in a private cache file, streamed to the spooler on each write and deleted when the print framework
+ * finishes with the adapter. The document never changes after it is made, so only the first layout reports a change.
+ * Every write sends the whole document and reports {@link PageRange#ALL_PAGES}: the spooler keeps the pages the person
+ * chose from it.
+ */
 public final class NativePdfPrintDocumentAdapter extends PrintDocumentAdapter {
-    private final byte[] pdfBytes;
+    private static final int CHUNK = 64 * 1024;
+
+    private final File pdf;
     private final String documentName;
     private final int pageCount;
+    private boolean laidOut;
+    private volatile boolean finished;
 
-    public NativePdfPrintDocumentAdapter(byte[] pdfBytes, String documentName, int pageCount) {
-        this.pdfBytes = pdfBytes;
+    public NativePdfPrintDocumentAdapter(String pdfPath, String documentName, int pageCount) {
+        this.pdf = new File(pdfPath);
         this.documentName = documentName;
         this.pageCount = pageCount;
+    }
+
+    /** Whether the print framework has finished with this adapter: the person printed, cancelled, or the job failed. */
+    public boolean isFinished() {
+        return finished;
     }
 
     @Override
@@ -34,7 +52,7 @@ public final class NativePdfPrintDocumentAdapter extends PrintDocumentAdapter {
             callback.onLayoutCancelled();
             return;
         }
-        if (pdfBytes == null || pdfBytes.length == 0) {
+        if (pageCount <= 0 || !pdf.isFile() || pdf.length() == 0) {
             callback.onLayoutFailed("The PDF is empty.");
             return;
         }
@@ -42,7 +60,9 @@ public final class NativePdfPrintDocumentAdapter extends PrintDocumentAdapter {
                 .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
                 .setPageCount(pageCount)
                 .build();
-        callback.onLayoutFinished(info, true);
+        boolean changed = !laidOut;
+        laidOut = true;
+        callback.onLayoutFinished(info, changed);
     }
 
     @Override
@@ -55,39 +75,34 @@ public final class NativePdfPrintDocumentAdapter extends PrintDocumentAdapter {
             callback.onWriteCancelled();
             return;
         }
-        boolean coversEveryPage = false;
-        if (pages != null) {
-            for (PageRange range : pages) {
-                if (range != null && range.getStart() <= 0 && range.getEnd() >= pageCount - 1) {
-                    coversEveryPage = true;
-                    break;
-                }
-            }
-        }
-        if (!coversEveryPage) {
-            callback.onWriteFailed("A page range needs the PDF re-rendered for those pages.");
-            return;
-        }
-        try {
+        byte[] buffer = new byte[CHUNK];
+        try (FileInputStream input = new FileInputStream(pdf)) {
+            // The destination descriptor belongs to the print framework, which closes it: the stream over it is flushed,
+            // never closed.
             FileOutputStream output = new FileOutputStream(destination.getFileDescriptor());
-            int offset = 0;
-            while (offset < pdfBytes.length) {
+            int count;
+            while ((count = input.read(buffer)) != -1) {
                 if (cancellationSignal != null && cancellationSignal.isCanceled()) {
                     callback.onWriteCancelled();
                     return;
                 }
-                int count = Math.min(64 * 1024, pdfBytes.length - offset);
-                output.write(pdfBytes, offset, count);
-                offset += count;
+                output.write(buffer, 0, count);
             }
             output.flush();
-            if (cancellationSignal != null && cancellationSignal.isCanceled()) {
-                callback.onWriteCancelled();
-                return;
-            }
-            callback.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
         } catch (IOException error) {
             callback.onWriteFailed(error.getMessage());
+            return;
         }
+        if (cancellationSignal != null && cancellationSignal.isCanceled()) {
+            callback.onWriteCancelled();
+            return;
+        }
+        callback.onWriteFinished(new PageRange[] {PageRange.ALL_PAGES});
+    }
+
+    @Override
+    public void onFinish() {
+        finished = true;
+        pdf.delete();
     }
 }

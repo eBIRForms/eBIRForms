@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "Android native print proof: a real form opens the system print preview through the packaged PrintDocumentAdapter. The adapter's byte-for-byte PDF write is proved separately on the emulator.",
+ "description": "Android native print proof: a real form opens the system print preview through the packaged PrintDocumentAdapter; cancelling it releases the preview, opening again works, a second request replaces the preview that is up, and leaving the return dismisses it. The adapter's byte-for-byte PDF write for every page range and its cache-file cleanup are proved separately on the emulator (nsh/android/test).",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",

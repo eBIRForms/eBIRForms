@@ -799,7 +799,7 @@
     {
       "name": "test.cancel_print_panel",
       "kind": "invoke",
-      "description": "Test-environment macOS proof fixture: cancel the native system print sheet, which is outside the app's semantic tree. Refused outside the test environment.",
+      "description": "Test-environment proof fixture: cancel the native system print sheet (macOS, iOS) or Android's system print preview, which are outside the app's semantic tree. Refused outside the test environment.",
       "effects": [
         "write"
       ],
@@ -811,7 +811,7 @@
     {
       "name": "test.assert_print_panel",
       "kind": "invoke",
-      "description": "Test-environment macOS proof fixture: assert whether the native system print sheet is up, optionally on the exact preview window. Refused outside the test environment.",
+      "description": "Test-environment proof fixture: assert whether the native system print sheet (macOS, iOS) or Android's system print preview is up, optionally on the exact preview window (macOS). Refused outside the test environment.",
       "effects": [
         "read"
       ],
