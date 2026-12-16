@@ -59,7 +59,56 @@ fn pinned_blank_v2_manifest() -> Value {
     serde_json::from_str(&json).expect("committed blank v2 pins are JSON")
 }
 
-fn assert_blank_v2_pins_match(generated: &Value, pinned: &Value) {
+/// The macOS that renders this run, as `sw_vers` names it: (product version, build).
+fn running_macos() -> (String, String) {
+    let field = |flag: &str| {
+        let output = Command::new("sw_vers")
+            .arg(flag)
+            .output()
+            .expect("sw_vers runs");
+        assert!(output.status.success(), "sw_vers {flag} failed");
+        String::from_utf8(output.stdout)
+            .expect("sw_vers prints UTF-8")
+            .trim()
+            .to_owned()
+    };
+    (field("-productVersion"), field("-buildVersion"))
+}
+
+/// Whether the raster pins apply to this run. They were rendered by one macOS WebKit build (`raster_macos`), and only
+/// that build reproduces them; `Err` holds the line that says why they are not compared here.
+fn raster_pins_apply(pinned: &Value, running: &(String, String)) -> Result<(), String> {
+    let recorded = &pinned["raster_macos"];
+    let version = recorded["product_version"]
+        .as_str()
+        .expect("the pins record raster_macos.product_version");
+    let build = recorded["build"]
+        .as_str()
+        .expect("the pins record raster_macos.build");
+    if version == running.0 && build == running.1 {
+        Ok(())
+    } else {
+        Err(format!(
+            "raster pins recorded on macOS {version} ({build}), this is macOS {} ({}): raster not compared",
+            running.0, running.1
+        ))
+    }
+}
+
+/// Compares every pin exactly; `normalized_raster_sha256` only on the recorded macOS build. Returns whether the
+/// rasters were compared.
+fn assert_blank_v2_pins_match(
+    generated: &Value,
+    pinned: &Value,
+    running: &(String, String),
+) -> bool {
+    let rasters = match raster_pins_apply(pinned, running) {
+        Ok(()) => true,
+        Err(line) => {
+            println!("{line}");
+            false
+        }
+    };
     assert_eq!(generated["oracle"], "wkwebview-blank-v2");
     assert_eq!(generated["oracle"], pinned["oracle"]);
     assert_eq!(generated["samples"], pinned["samples"]);
@@ -76,7 +125,6 @@ fn assert_blank_v2_pins_match(generated: &Value, pinned: &Value) {
             "form_code",
             "slug",
             "html_sha256",
-            "normalized_raster_sha256",
             "raster_width_px",
             "raster_height_px",
             "pages",
@@ -93,7 +141,85 @@ fn assert_blank_v2_pins_match(generated: &Value, pinned: &Value) {
                 generated["stem"]
             );
         }
+        if rasters {
+            assert_eq!(
+                generated["normalized_raster_sha256"], pinned["normalized_raster_sha256"],
+                "{} pin normalized_raster_sha256 drifted",
+                generated["stem"]
+            );
+        }
     }
+    rasters
+}
+
+/// 44 blank pins with one raster and one HTML hash, recorded on macOS 26.5.2 (25F84).
+fn pin_fixture(raster: &str, html: &str) -> Value {
+    let artifacts: Vec<Value> = (0..44)
+        .map(|index| {
+            serde_json::json!({
+                "stem": format!("form-{index}"),
+                "form_code": "0605",
+                "slug": format!("form-{index}"),
+                "html_sha256": html,
+                "normalized_raster_sha256": raster,
+                "raster_width_px": 794,
+                "raster_height_px": 1123,
+                "pages": 1,
+                "width_pt": 595.28,
+                "height_pt": 841.89,
+                "zero_default_values": 7,
+                "text_values_total": 15,
+                "text_values_checked": 15,
+                "text_values_missing": [],
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "oracle": "wkwebview-blank-v2",
+        "raster_macos": { "product_version": "26.5.2", "build": "25F84" },
+        "samples": 44,
+        "forms": 44,
+        "artifacts": artifacts,
+    })
+}
+
+#[test]
+fn raster_pins_are_compared_only_on_the_recorded_macos_build() {
+    let pinned = pin_fixture("raster-a", "html-a");
+    let recorded = ("26.5.2".to_owned(), "25F84".to_owned());
+    let other = ("26.6".to_owned(), "25G5".to_owned());
+
+    // The recorded build compares the rasters: equal ones pass, a different one fails.
+    assert!(assert_blank_v2_pins_match(
+        &pin_fixture("raster-a", "html-a"),
+        &pinned,
+        &recorded
+    ));
+    let drifted = pin_fixture("raster-b", "html-a");
+    assert!(
+        std::panic::catch_unwind(|| assert_blank_v2_pins_match(&drifted, &pinned, &recorded))
+            .is_err(),
+        "a different raster on the recorded build fails"
+    );
+
+    // Another build leaves only the raster out, and says so.
+    assert!(!assert_blank_v2_pins_match(&drifted, &pinned, &other));
+    assert_eq!(
+        raster_pins_apply(&pinned, &other),
+        Err(
+            "raster pins recorded on macOS 26.5.2 (25F84), this is macOS 26.6 (25G5): raster not compared"
+                .to_owned()
+        )
+    );
+    // A build that matches on the version alone is still another build.
+    assert!(raster_pins_apply(&pinned, &("26.5.2".to_owned(), "25F85".to_owned())).is_err());
+    // Every other pin is still compared there.
+    let html_drifted = pin_fixture("raster-b", "html-b");
+    assert!(
+        std::panic::catch_unwind(|| assert_blank_v2_pins_match(&html_drifted, &pinned, &other))
+            .is_err(),
+        "a different page HTML fails on any build"
+    );
 }
 
 #[test]
@@ -173,7 +299,7 @@ fn wkwebview_blank_v2_oracle_matches_committed_pins() {
     assert_eq!(generated["samples"], 44);
     assert_eq!(generated["forms"], 44);
     assert_eq!(generated["artifacts"].as_array().map(Vec::len), Some(44));
-    assert_blank_v2_pins_match(&generated, &pinned_blank_v2_manifest());
+    assert_blank_v2_pins_match(&generated, &pinned_blank_v2_manifest(), &running_macos());
 }
 
 fn oracle_evidence_dir() -> std::path::PathBuf {
