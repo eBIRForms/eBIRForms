@@ -1092,7 +1092,11 @@ fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
 }
 
 /// The liveness token of `key`'s preview, checked after blocking work as `pdf_with` does.
-#[cfg(any(target_os = "android", target_os = "linux"))]
+#[cfg(any(
+    target_os = "android",
+    target_os = "linux",
+    all(windows, target_env = "msvc")
+))]
 fn preview_request(key: &str) -> Option<PreviewRequest> {
     STATE.with(|state| {
         state
