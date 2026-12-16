@@ -1,121 +1,21 @@
-//! Shared state and fail-closed validation for HTML print and PDF output.
-//!
-//! Platform WebViews create the PDF bytes, but every platform hands the result
-//! through this module before a user-selected destination can be replaced.
+//! Shared state and fail-closed validation for HTML print and WebKit PDF oracle output.
 
-use lopdf::{dictionary, Dictionary, Document, Object, ObjectId, Stream};
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+#[cfg(test)]
+use crate::pdf_output::ENVELOPE_HASH_INFO_KEY;
+use crate::pdf_output::{
+    apply_pdf_evidence, ensure_reserved_evidence_absent, inherited_page_box, inherited_page_value,
+    parse_page_box, render_binding_hash, validate_page_geometry, validate_pdf_structure,
+    validate_zero_rotation, GEOMETRY_TOLERANCE_POINTS,
+};
+pub use crate::pdf_output::{
+    validate_pdf_bytes, validate_pdf_file, HtmlOutputError, PdfExpectation, PdfValidationReport,
+};
+use lopdf::{dictionary, Document, Object, Stream};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const GEOMETRY_TOLERANCE_POINTS: f64 = 0.25;
 const WKPDF_CSS_PIXELS_PER_POINT: f64 = 96.0 / 72.0;
-const FORM_CODE_INFO_KEY: &[u8] = b"BirFormCode";
-const REVISION_INFO_KEY: &[u8] = b"BirFormRevision";
-const ENVELOPE_HASH_INFO_KEY: &[u8] = b"BirEnvelopeSha256";
-const RENDER_BINDING_HASH_INFO_KEY: &[u8] = b"BirRenderBindingSha256";
-const RENDER_BINDING_HASH_DOMAIN: &[u8] = b"ebirforms-envelope-render-binding-v1\0";
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PdfExpectation {
-    pub form_code: String,
-    pub revision: String,
-    pub envelope_hash: String,
-    pub expected_page_count: usize,
-    pub width_points: f64,
-    pub height_points: f64,
-}
-
-impl PdfExpectation {
-    pub fn validate(&self) -> Result<(), HtmlOutputError> {
-        if self.form_code.trim().is_empty() {
-            return Err(HtmlOutputError::InvalidExpectation(
-                "form code must not be empty".to_string(),
-            ));
-        }
-        if self.revision.trim().is_empty() {
-            return Err(HtmlOutputError::InvalidExpectation(
-                "revision must not be empty".to_string(),
-            ));
-        }
-        if self.envelope_hash.len() != 64
-            || !self
-                .envelope_hash
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit())
-        {
-            return Err(HtmlOutputError::InvalidExpectation(
-                "envelope hash must be a 64-character SHA-256 hex digest".to_string(),
-            ));
-        }
-        if self.expected_page_count == 0 {
-            return Err(HtmlOutputError::InvalidExpectation(
-                "expected page count must be greater than zero".to_string(),
-            ));
-        }
-        if !self.width_points.is_finite()
-            || !self.height_points.is_finite()
-            || self.width_points <= 0.0
-            || self.height_points <= 0.0
-        {
-            return Err(HtmlOutputError::InvalidExpectation(
-                "paper geometry must be finite and positive".to_string(),
-            ));
-        }
-        Ok(())
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct PdfValidationReport {
-    pub page_count: usize,
-    pub width_points: f64,
-    pub height_points: f64,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum HtmlOutputError {
-    #[error("invalid PDF expectation: {0}")]
-    InvalidExpectation(String),
-    #[error("invalid PDF bytes: {0}")]
-    InvalidPdf(String),
-    #[error("PDF page count mismatch: expected {expected}, found {actual}")]
-    PageCount { expected: usize, actual: usize },
-    #[error("PDF page {page} has invalid {box_name}: {reason}")]
-    InvalidPageBox {
-        page: u32,
-        box_name: &'static str,
-        reason: String,
-    },
-    #[error(
-        "PDF page {page} {box_name} mismatch: expected [0, 0, {expected_width}, {expected_height}], found {actual:?}"
-    )]
-    PageGeometry {
-        page: u32,
-        box_name: &'static str,
-        expected_width: f64,
-        expected_height: f64,
-        actual: [f64; 4],
-    },
-    #[error("PDF page {page} has unexpected rotation {rotation}")]
-    UnexpectedRotation { page: u32, rotation: f64 },
-    #[error("PDF page {page} has no drawing content")]
-    EmptyPage { page: u32 },
-    #[error("PDF evidence {field} mismatch: expected {expected:?}, found {actual:?}")]
-    EvidenceMismatch {
-        field: &'static str,
-        expected: String,
-        actual: Option<String>,
-    },
-    #[error("platform PDF unexpectedly contains reserved eBIRForms evidence field {field}")]
-    PreexistingEvidence { field: &'static str },
-    #[error("PDF output path is invalid: {0}")]
-    InvalidPath(String),
-    #[error("I/O error: {0}")]
-    Io(#[from] std::io::Error),
-}
 
 /// Create a unique, hidden sibling file for a platform PDF backend.
 ///
@@ -174,26 +74,6 @@ fn stamp_pdf_evidence(path: &Path, expectation: &PdfExpectation) -> Result<(), H
         .save(path)
         .map_err(|error| HtmlOutputError::Io(std::io::Error::other(error.to_string())))?;
     Ok(())
-}
-
-pub fn validate_pdf_file(
-    path: &Path,
-    expectation: &PdfExpectation,
-) -> Result<PdfValidationReport, HtmlOutputError> {
-    expectation.validate()?;
-    let document =
-        Document::load(path).map_err(|error| HtmlOutputError::InvalidPdf(error.to_string()))?;
-    validate_pdf_document(&document, expectation)
-}
-
-pub fn validate_pdf_bytes(
-    bytes: &[u8],
-    expectation: &PdfExpectation,
-) -> Result<PdfValidationReport, HtmlOutputError> {
-    expectation.validate()?;
-    let document = Document::load_mem(bytes)
-        .map_err(|error| HtmlOutputError::InvalidPdf(error.to_string()))?;
-    validate_pdf_document(&document, expectation)
 }
 
 /// Normalize one raw macOS `WKWebView.createPDF` page from CSS pixels to PDF points.
@@ -460,158 +340,6 @@ pub fn finalize_pdf_export(
     result
 }
 
-fn validate_pdf_document(
-    document: &Document,
-    expectation: &PdfExpectation,
-) -> Result<PdfValidationReport, HtmlOutputError> {
-    let report = validate_pdf_structure(document, expectation)?;
-    validate_pdf_evidence(document, expectation)?;
-    Ok(report)
-}
-
-pub(crate) fn validate_pdf_structure(
-    document: &Document,
-    expectation: &PdfExpectation,
-) -> Result<PdfValidationReport, HtmlOutputError> {
-    let pages = document.get_pages();
-    if pages.len() != expectation.expected_page_count {
-        return Err(HtmlOutputError::PageCount {
-            expected: expectation.expected_page_count,
-            actual: pages.len(),
-        });
-    }
-
-    for (page_number, page_id) in pages {
-        let media_box = inherited_page_box(document, page_id, b"MediaBox", page_number)?;
-        validate_page_geometry(
-            page_number,
-            "MediaBox",
-            media_box,
-            expectation.width_points,
-            expectation.height_points,
-        )?;
-
-        let crop_box = match inherited_page_value(document, page_id, b"CropBox") {
-            Some(value) => parse_page_box(document, value, page_number, "CropBox")?,
-            None => media_box,
-        };
-        validate_page_geometry(
-            page_number,
-            "CropBox",
-            crop_box,
-            expectation.width_points,
-            expectation.height_points,
-        )?;
-
-        validate_zero_rotation(document, page_id, page_number)?;
-
-        let content = document
-            .get_page_content(page_id)
-            .map_err(|error| HtmlOutputError::InvalidPdf(error.to_string()))?;
-        if content.iter().all(u8::is_ascii_whitespace) {
-            return Err(HtmlOutputError::EmptyPage { page: page_number });
-        }
-    }
-
-    Ok(PdfValidationReport {
-        page_count: expectation.expected_page_count,
-        width_points: expectation.width_points,
-        height_points: expectation.height_points,
-    })
-}
-
-fn validate_pdf_evidence(
-    document: &Document,
-    expectation: &PdfExpectation,
-) -> Result<(), HtmlOutputError> {
-    let info = document_info_dictionary(document);
-    for (key, field, expected) in [
-        (
-            FORM_CODE_INFO_KEY,
-            "form code",
-            expectation.form_code.as_str(),
-        ),
-        (REVISION_INFO_KEY, "revision", expectation.revision.as_str()),
-        (
-            ENVELOPE_HASH_INFO_KEY,
-            "envelope hash",
-            expectation.envelope_hash.as_str(),
-        ),
-    ] {
-        let actual = info
-            .as_ref()
-            .and_then(|dictionary| dictionary.get(key).ok())
-            .and_then(|value| resolved_object(document, value))
-            .and_then(|value| value.as_string().ok())
-            .map(|value| value.into_owned());
-        if actual.as_deref() != Some(expected) {
-            return Err(HtmlOutputError::EvidenceMismatch {
-                field,
-                expected: expected.to_string(),
-                actual,
-            });
-        }
-    }
-    let expected_render_binding_hash = render_binding_hash(document, expectation)?;
-    let actual_render_binding_hash = info
-        .as_ref()
-        .and_then(|dictionary| dictionary.get(RENDER_BINDING_HASH_INFO_KEY).ok())
-        .and_then(|value| resolved_object(document, value))
-        .and_then(|value| value.as_string().ok())
-        .map(|value| value.into_owned());
-    if actual_render_binding_hash.as_deref() != Some(expected_render_binding_hash.as_str()) {
-        return Err(HtmlOutputError::EvidenceMismatch {
-            field: "render binding hash",
-            expected: expected_render_binding_hash,
-            actual: actual_render_binding_hash,
-        });
-    }
-    Ok(())
-}
-
-pub(crate) fn apply_pdf_evidence(
-    document: &mut Document,
-    expectation: &PdfExpectation,
-    render_binding_hash: &str,
-) {
-    let mut info = document_info_dictionary(document).unwrap_or_default();
-    info.set(
-        FORM_CODE_INFO_KEY,
-        Object::string_literal(expectation.form_code.as_bytes()),
-    );
-    info.set(
-        REVISION_INFO_KEY,
-        Object::string_literal(expectation.revision.as_bytes()),
-    );
-    info.set(
-        ENVELOPE_HASH_INFO_KEY,
-        Object::string_literal(expectation.envelope_hash.as_bytes()),
-    );
-    info.set(
-        RENDER_BINDING_HASH_INFO_KEY,
-        Object::string_literal(render_binding_hash.as_bytes()),
-    );
-    let info_id = document.add_object(info);
-    document.trailer.set("Info", info_id);
-}
-
-pub(crate) fn ensure_reserved_evidence_absent(document: &Document) -> Result<(), HtmlOutputError> {
-    let Some(info) = document_info_dictionary(document) else {
-        return Ok(());
-    };
-    for (key, field) in [
-        (FORM_CODE_INFO_KEY, "form code"),
-        (REVISION_INFO_KEY, "revision"),
-        (ENVELOPE_HASH_INFO_KEY, "envelope hash"),
-        (RENDER_BINDING_HASH_INFO_KEY, "render binding hash"),
-    ] {
-        if info.has(key) {
-            return Err(HtmlOutputError::PreexistingEvidence { field });
-        }
-    }
-    Ok(())
-}
-
 fn reject_unsupported_wkpdf_state(document: &Document) -> Result<(), HtmlOutputError> {
     let catalog = document
         .catalog()
@@ -692,127 +420,6 @@ fn contains_external_stream(root: &Object) -> bool {
         }
     }
     false
-}
-
-pub(crate) fn render_binding_hash(
-    document: &Document,
-    expectation: &PdfExpectation,
-) -> Result<String, HtmlOutputError> {
-    let pages = document.get_pages();
-    let mut hasher = Sha256::new();
-    hasher.update(RENDER_BINDING_HASH_DOMAIN);
-    hash_bytes(&mut hasher, expectation.form_code.as_bytes());
-    hash_bytes(&mut hasher, expectation.revision.as_bytes());
-    hash_bytes(&mut hasher, expectation.envelope_hash.as_bytes());
-    hasher.update((expectation.expected_page_count as u64).to_be_bytes());
-    hasher.update(expectation.width_points.to_bits().to_be_bytes());
-    hasher.update(expectation.height_points.to_bits().to_be_bytes());
-    hash_length(&mut hasher, pages.len());
-
-    let mut visited = BTreeSet::new();
-    for (page_number, page_id) in pages {
-        hasher.update(b"page\0");
-        hasher.update(page_number.to_be_bytes());
-        let page = document
-            .get_dictionary(page_id)
-            .map_err(|error| HtmlOutputError::InvalidPdf(error.to_string()))?;
-        hash_dictionary(document, page, &mut hasher, &mut visited, &[b"Parent"])?;
-    }
-    Ok(format!("{:x}", hasher.finalize()))
-}
-
-fn hash_object(
-    document: &Document,
-    object: &Object,
-    hasher: &mut Sha256,
-    visited: &mut BTreeSet<ObjectId>,
-) -> Result<(), HtmlOutputError> {
-    match object {
-        Object::Null => hasher.update(b"null\0"),
-        Object::Boolean(value) => {
-            hasher.update(b"bool\0");
-            hasher.update([u8::from(*value)]);
-        }
-        Object::Integer(value) => {
-            hasher.update(b"integer\0");
-            hasher.update(value.to_be_bytes());
-        }
-        Object::Real(value) => {
-            hasher.update(b"real\0");
-            hasher.update(value.to_bits().to_be_bytes());
-        }
-        Object::Name(value) => {
-            hasher.update(b"name\0");
-            hash_bytes(hasher, value);
-        }
-        Object::String(value, format) => {
-            hasher.update(b"string\0");
-            hasher.update([match format {
-                lopdf::StringFormat::Literal => 0,
-                lopdf::StringFormat::Hexadecimal => 1,
-            }]);
-            hash_bytes(hasher, value);
-        }
-        Object::Array(values) => {
-            hasher.update(b"array\0");
-            hash_length(hasher, values.len());
-            for value in values {
-                hash_object(document, value, hasher, visited)?;
-            }
-        }
-        Object::Dictionary(dictionary) => {
-            hasher.update(b"dictionary\0");
-            hash_dictionary(document, dictionary, hasher, visited, &[])?;
-        }
-        Object::Stream(stream) => {
-            hasher.update(b"stream\0");
-            hash_dictionary(document, &stream.dict, hasher, visited, &[])?;
-            hash_bytes(hasher, &stream.content);
-        }
-        Object::Reference(object_id) => {
-            hasher.update(b"reference\0");
-            hasher.update(object_id.0.to_be_bytes());
-            hasher.update(object_id.1.to_be_bytes());
-            if visited.insert(*object_id) {
-                let resolved = document
-                    .get_object(*object_id)
-                    .map_err(|error| HtmlOutputError::InvalidPdf(error.to_string()))?;
-                hash_object(document, resolved, hasher, visited)?;
-            } else {
-                hasher.update(b"visited\0");
-            }
-        }
-    }
-    Ok(())
-}
-
-fn hash_dictionary(
-    document: &Document,
-    dictionary: &Dictionary,
-    hasher: &mut Sha256,
-    visited: &mut BTreeSet<ObjectId>,
-    ignored_keys: &[&[u8]],
-) -> Result<(), HtmlOutputError> {
-    let mut entries = dictionary
-        .iter()
-        .filter(|(key, _)| !ignored_keys.contains(&key.as_slice()))
-        .collect::<Vec<_>>();
-    entries.sort_unstable_by_key(|(left, _)| *left);
-    hash_length(hasher, entries.len());
-    for (key, value) in entries {
-        hash_bytes(hasher, key);
-        hash_object(document, value, hasher, visited)?;
-    }
-    Ok(())
-}
-
-fn hash_bytes(hasher: &mut Sha256, bytes: &[u8]) {
-    hash_length(hasher, bytes.len());
-    hasher.update(bytes);
-}
-
-fn hash_length(hasher: &mut Sha256, length: usize) {
-    hasher.update((length as u64).to_be_bytes());
 }
 
 fn validate_export_paths(temp_path: &Path, destination: &Path) -> Result<(), HtmlOutputError> {
@@ -931,90 +538,6 @@ fn reject_same_file(
     ))
 }
 
-fn document_info_dictionary(document: &Document) -> Option<Dictionary> {
-    let info = document.trailer.get(b"Info").ok()?;
-    resolved_object(document, info)?.as_dict().ok().cloned()
-}
-
-fn inherited_page_box(
-    document: &Document,
-    page_id: ObjectId,
-    key: &[u8],
-    page_number: u32,
-) -> Result<[f64; 4], HtmlOutputError> {
-    let value = inherited_page_value(document, page_id, key).ok_or_else(|| {
-        HtmlOutputError::InvalidPageBox {
-            page: page_number,
-            box_name: "MediaBox",
-            reason: "missing inherited page box".to_string(),
-        }
-    })?;
-    parse_page_box(document, value, page_number, "MediaBox")
-}
-
-fn inherited_page_value<'a>(
-    document: &'a Document,
-    mut object_id: ObjectId,
-    key: &[u8],
-) -> Option<&'a Object> {
-    for _ in 0..64 {
-        let dictionary = document.get_dictionary(object_id).ok()?;
-        if let Ok(value) = dictionary.get(key) {
-            return Some(value);
-        }
-        object_id = dictionary.get(b"Parent").ok()?.as_reference().ok()?;
-    }
-    None
-}
-
-fn parse_page_box(
-    document: &Document,
-    value: &Object,
-    page_number: u32,
-    box_name: &'static str,
-) -> Result<[f64; 4], HtmlOutputError> {
-    let value =
-        resolved_object(document, value).ok_or_else(|| HtmlOutputError::InvalidPageBox {
-            page: page_number,
-            box_name,
-            reason: "indirect page box could not be resolved".to_string(),
-        })?;
-    let values = value
-        .as_array()
-        .map_err(|_| HtmlOutputError::InvalidPageBox {
-            page: page_number,
-            box_name,
-            reason: "page box must be an array".to_string(),
-        })?;
-    if values.len() != 4 {
-        return Err(HtmlOutputError::InvalidPageBox {
-            page: page_number,
-            box_name,
-            reason: format!(
-                "page box must have four coordinates, found {}",
-                values.len()
-            ),
-        });
-    }
-    let mut parsed = [0.0; 4];
-    for (index, coordinate) in values.iter().enumerate() {
-        parsed[index] =
-            object_number(document, coordinate).ok_or_else(|| HtmlOutputError::InvalidPageBox {
-                page: page_number,
-                box_name,
-                reason: format!("coordinate {index} is not a finite number"),
-            })?;
-    }
-    if parsed[2] <= parsed[0] || parsed[3] <= parsed[1] {
-        return Err(HtmlOutputError::InvalidPageBox {
-            page: page_number,
-            box_name,
-            reason: "upper-right coordinates must exceed lower-left coordinates".to_string(),
-        });
-    }
-    Ok(parsed)
-}
-
 fn validate_wkpdf_capture_geometry(
     page: u32,
     actual: [f64; 4],
@@ -1065,79 +588,12 @@ fn pdf_matrix_number(value: f64) -> String {
     }
 }
 
-fn validate_page_geometry(
-    page: u32,
-    box_name: &'static str,
-    actual: [f64; 4],
-    expected_width: f64,
-    expected_height: f64,
-) -> Result<(), HtmlOutputError> {
-    let expected = [0.0, 0.0, expected_width, expected_height];
-    if actual
-        .iter()
-        .zip(expected)
-        .any(|(actual, expected)| (actual - expected).abs() > GEOMETRY_TOLERANCE_POINTS)
-    {
-        return Err(HtmlOutputError::PageGeometry {
-            page,
-            box_name,
-            expected_width,
-            expected_height,
-            actual,
-        });
-    }
-    Ok(())
-}
-
-fn validate_zero_rotation(
-    document: &Document,
-    page_id: ObjectId,
-    page_number: u32,
-) -> Result<(), HtmlOutputError> {
-    let Some(rotation) = inherited_page_value(document, page_id, b"Rotate") else {
-        return Ok(());
-    };
-    let rotation =
-        object_number(document, rotation).ok_or_else(|| HtmlOutputError::InvalidPageBox {
-            page: page_number,
-            box_name: "Rotate",
-            reason: "rotation must be a finite number".to_string(),
-        })?;
-    if rotation.abs() > f64::EPSILON {
-        return Err(HtmlOutputError::UnexpectedRotation {
-            page: page_number,
-            rotation,
-        });
-    }
-    Ok(())
-}
-
 fn pdf_number(value: f64) -> Object {
     if value.fract().abs() <= f64::EPSILON && value <= i64::MAX as f64 {
         Object::Integer(value as i64)
     } else {
         Object::Real(value as f32)
     }
-}
-
-fn object_number(document: &Document, value: &Object) -> Option<f64> {
-    let value = resolved_object(document, value)?;
-    let number = match value {
-        Object::Integer(value) => *value as f64,
-        Object::Real(value) => f64::from(*value),
-        _ => return None,
-    };
-    number.is_finite().then_some(number)
-}
-
-fn resolved_object<'a>(document: &'a Document, mut value: &'a Object) -> Option<&'a Object> {
-    for _ in 0..64 {
-        match value {
-            Object::Reference(object_id) => value = document.get_object(*object_id).ok()?,
-            _ => return Some(value),
-        }
-    }
-    None
 }
 
 #[cfg(not(windows))]
