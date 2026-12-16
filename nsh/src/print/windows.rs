@@ -1183,7 +1183,7 @@ mod tests {
         let input =
             bir_sheet::PrintState::new(slug, 1, std::collections::BTreeMap::new(), None, false)
                 .unwrap_or_else(|error| panic!("{form}: {error}"));
-        let ops = super::super::committed_page_ops(&input)
+        let ops = super::super::native_pages_for(&input)
             .unwrap_or_else(|error| panic!("{form}: {error}"));
         (input, ops)
     }

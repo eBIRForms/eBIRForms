@@ -491,6 +491,28 @@ impl Drop for PrintJobDir {
     }
 }
 
+/// Compares the PDF file at `path` byte-for-byte against the current preview's final native PDF.
+fn assert_pdf_bytes_match(
+    input: &PrintState,
+    form: &str,
+    path: &Path,
+    read_label: &str,
+    mismatch_label: &str,
+    hash_label: &str,
+) -> Result<(usize, String), String> {
+    let (expected, _, _, _) = native_pdf_for(input, form)?;
+    let actual = std::fs::read(path)
+        .map_err(|error| format!("Could not read the {read_label}: {error}"))?;
+    let actual_hash = sha256_hex(&actual);
+    if actual != expected {
+        let expected_hash = sha256_hex(&expected);
+        return Err(format!(
+            "The {mismatch_label} bytes differ from the final native PDF: {hash_label} sha256 {actual_hash}, expected {expected_hash}"
+        ));
+    }
+    Ok((actual.len(), actual_hash))
+}
+
 /// Asserts the private handoff PDF of `key` is exactly the final native output
 /// recomputed from its immutable `PrintState`. This is the iOS print/share
 /// contract: UIKit receives these bytes, not a WebKit rendering or a raster.
@@ -501,18 +523,15 @@ fn assert_native_print_handoff(key: String) -> Result<(usize, String), String> {
     }
     let (input, _title, dir, form) =
         snapshot(&key).ok_or("The print preview is no longer available.")?;
-    let (expected, _, _, _) = native_pdf_for(&input, &form)?;
     let path = handoff_pdf_path(&dir, &form);
-    let actual = std::fs::read(&path)
-        .map_err(|error| format!("Could not read the native print handoff PDF: {error}"))?;
-    let actual_hash = sha256_hex(&actual);
-    if actual != expected {
-        let expected_hash = sha256_hex(&expected);
-        return Err(format!(
-            "The native print handoff bytes differ from the final native PDF: handoff sha256 {actual_hash}, expected {expected_hash}"
-        ));
-    }
-    Ok((actual.len(), actual_hash))
+    assert_pdf_bytes_match(
+        &input,
+        &form,
+        &path,
+        "native print handoff PDF",
+        "native print handoff",
+        "handoff",
+    )
 }
 
 /// Whether a native system print sheet is tracked as up. The callback shape is
@@ -945,18 +964,6 @@ fn snapshot_with_request(
 /// The structured input, title and print folder of `key`'s preview.
 fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
     snapshot_with_request(key).map(|(input, title, dir, form, _)| (input, title, dir, form))
-}
-
-/// The liveness token of `key`'s preview, checked after blocking work as `pdf_with` does.
-#[cfg(any(target_os = "android", target_os = "linux"))]
-fn preview_request(key: &str) -> Option<PreviewRequest> {
-    STATE.with(|state| {
-        state
-            .borrow()
-            .previews
-            .get(key)
-            .map(|open| open.request.clone())
-    })
 }
 
 // ------------------------------------------------------------------------------------------------ the PDF
@@ -1459,12 +1466,6 @@ fn native_pages_for(input: &PrintState) -> Result<Vec<bir_sheet::PageOps>, Strin
     let filled = filled_sheet_for(input)?;
     bir_sheet::layout(&filled)
         .map_err(|error| format!("The committed sheet did not lay out: {error}"))
-}
-
-/// The committed-sheet page operations used by Windows native printing and its proof tests.
-#[cfg(all(windows, target_env = "msvc"))]
-fn committed_page_ops(input: &PrintState) -> Result<Vec<bir_sheet::PageOps>, String> {
-    native_pages_for(input)
 }
 
 #[cfg(all(test, windows, target_env = "msvc"))]
@@ -3512,19 +3513,8 @@ async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
     key: &str,
     render: impl FnOnce(PrintState, String) -> F,
 ) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest, String), String> {
-    let (input, title, dir, request, form) = STATE
-        .with(|state| {
-            let state = state.borrow();
-            let open = state.previews.get(key)?;
-            Some((
-                open.state.clone(),
-                open.title.clone(),
-                open.dir.clone(),
-                open.request.clone(),
-                open.form.clone(),
-            ))
-        })
-        .ok_or("The preview is closed.")?;
+    let (input, title, dir, form, request) =
+        snapshot_with_request(key).ok_or("The preview is closed.")?;
     let pdf = render(input, form.clone()).await?;
     request.check()?;
     Ok((pdf, title, dir, request, form))
@@ -3676,10 +3666,8 @@ impl Print {
         #[cfg(target_os = "android")]
         {
             let generation = crate::print_android::generation();
-            let (input, _, _, form) =
-                snapshot(&key).ok_or("The print preview is no longer available.")?;
-            let request =
-                preview_request(&key).ok_or("The print preview is no longer available.")?;
+            let (input, _, _, form, request) =
+                snapshot_with_request(&key).ok_or("The print preview is no longer available.")?;
             let pdf_form = form.clone();
             let (pdf, width, height, page_count) =
                 blocking(move || native_pdf_for(&input, &pdf_form))
@@ -3838,27 +3826,15 @@ pub(crate) fn cancel_print_panel() -> bool {
 /// Asserts that the saved PDF at `path` is exactly the current preview's final native PDF bytes.
 /// Returns its byte length and SHA-256; a mismatch is the agent step's failure.
 pub(crate) fn assert_print_pdf(key: String, path: String) -> Result<(usize, String), String> {
-    #[cfg(target_os = "macos")]
-    {
-        let (input, _, _, form) = snapshot(&key).ok_or("The print preview is no longer available.")?;
-        let (expected, _, _, _) = native_pdf_for(&input, &form)?;
-        let actual = std::fs::read(&path)
-            .map_err(|error| format!("Could not read the saved PDF: {error}"))?;
-        use sha2::{Digest, Sha256};
-        let expected_hash = format!("{:x}", Sha256::digest(&expected));
-        let actual_hash = format!("{:x}", Sha256::digest(&actual));
-        if actual != expected {
-            return Err(format!(
-                "The saved PDF bytes differ from the final native PDF: saved sha256 {actual_hash}, expected {expected_hash}"
-            ));
-        }
-        Ok((actual.len(), actual_hash))
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (key, path);
-        Err("The native print PDF assertion is available on macOS only.".to_owned())
-    }
+    let (input, _, _, form) = snapshot(&key).ok_or("The print preview is no longer available.")?;
+    assert_pdf_bytes_match(
+        &input,
+        &form,
+        Path::new(&path),
+        "saved PDF",
+        "saved PDF",
+        "saved",
+    )
 }
 
 /// Whether the system's print sheet is up. The panel itself is AppKit's, outside the app's semantic tree.
@@ -3987,7 +3963,7 @@ fn native_windows_print(
     if !request.is_live() {
         return Ok(PrintEnd::Cancelled);
     }
-    let ops = committed_page_ops(input)?;
+    let ops = native_pages_for(input)?;
     let pages = u32::try_from(ops.len()).map_err(|_| "The sheet has too many pages.".to_owned())?;
     // SAFETY: this worker thread becomes a single-threaded COM apartment for the common dialog, balanced below.
     if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_err() {
@@ -4072,8 +4048,8 @@ async fn print_now(key: String, window: Option<String>) -> Result<bool, String> 
     }
     #[cfg(target_os = "linux")]
     {
-        let (input, _, _, sheet_form) = snapshot(&key).ok_or("The preview is closed.")?;
-        let request = preview_request(&key).ok_or("The preview is closed.")?;
+        let (input, _, _, sheet_form, request) =
+            snapshot_with_request(&key).ok_or("The preview is closed.")?;
         let job_dir = print_work_dir().join(artifact_stem(&sheet_form));
         let _cleanup = PrintJobDir(job_dir.clone());
         let form = sheet_form.clone();
