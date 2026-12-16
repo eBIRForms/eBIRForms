@@ -236,7 +236,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
             <AppButton testID="print-stop-waiting" label="Cancel" variant="ghost" size="sm" onPress={stopWaiting} />
           </If>
         </View>
-        <If when={platform.desktop && native()}>
+        <If when={platform.desktop && opsDoc() !== null}>
           <Text variant="meta" tone="fg2">Form guide</Text>
           <Switch testID="print-form-guide" label="Form guide" checked={formGuide()} onChange={(on) => formGuide.set(on)} />
         </If>
