@@ -1,0 +1,69 @@
+{
+ "v": 1,
+ "name": "a8-merge-seen",
+ "steps": [
+  {
+   "id": "scroll-to-sync",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-account-merge-zip_code",
+   "dy": -400
+  },
+  {
+   "id": "merge-wait",
+   "op": "wait_until",
+   "target": "tp-account-merge-zip_code",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "merge-desktop",
+   "op": "assert",
+   "target": "tp-account-merge-zip_code",
+   "visible": true,
+   "screenshot": true
+  },
+  {
+   "id": "narrow",
+   "op": "viewport",
+   "width": 420,
+   "height": 700
+  },
+  {
+   "id": "merge-390",
+   "op": "assert",
+   "target": "tp-account-merge-zip_code",
+   "visible": true,
+   "screenshot": true
+  },
+  {
+   "id": "use-mine",
+   "op": "click",
+   "target": "tp-account-merge-use-mine-zip_code"
+  },
+  {
+   "id": "saved-wait",
+   "op": "wait_until",
+   "target": "tp-account-sync-saved",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "saved-390",
+   "op": "assert",
+   "target": "tp-account-sync-saved",
+   "visible": true,
+   "screenshot": true
+  },
+  {
+   "id": "merge-gone",
+   "op": "assert",
+   "target": "tp-account-merge-zip_code",
+   "exists": false
+  },
+  {
+   "id": "wide-again",
+   "op": "viewport",
+   "width": 1150,
+   "height": 750
+  }
+ ]
+}

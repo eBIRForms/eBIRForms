@@ -298,14 +298,35 @@ pub struct BranchUpdate {
     pub fields: BTreeMap<BranchField, FieldSetting>,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 /// `profiles.branch_json`. NULL (legacy rows) is the default: every fact is
 /// the branch's own and the name is the default for its code.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct BranchSettings {
+    /// The branch's local display label. Creating or importing a branch also
+    /// fills this, so its presence alone does not mean the person asked to
+    /// rename the account row; `name_edit_pending` carries that provenance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Whether the visible label is a branch edit the account has not yet
+    /// agreed. It is set when a branch edit changes the label. An edit made
+    /// before this device has an account-agreed name baseline is cleared when
+    /// that baseline first arrives; a later edit is cleared once the
+    /// account-agreed name is that label. Only while pending may it become a
+    /// registered-name write, and only while the row is unverified.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub name_edit_pending: bool,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub inherited: BTreeSet<BranchField>,
+    /// The inherited fields the person explicitly chose. Legacy rows have no
+    /// such record, so their inherited fields are treated as inferred: they
+    /// follow later account values passively. An explicit Inherit choice is a
+    /// local decision that clears the account's override.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub explicit_inherited: BTreeSet<BranchField>,
     /// Tax years the user added to this branch, kept even while a year has
     /// no forms (a `per_year_forms` set only exists once a form is listed).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -459,5 +480,25 @@ mod tests {
         for bad in ["", "01", "000000", "00a01"] {
             assert!(normalize_branch_code(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn legacy_inherited_settings_read_as_inferred_while_explicit_choice_roundtrips() {
+        let legacy: BranchSettings = serde_json::from_str(r#"{"inherited":["email"]}"#).unwrap();
+        assert!(legacy.inherited.contains(&BranchField::Email));
+        assert!(legacy.explicit_inherited.is_empty());
+        let wire = serde_json::to_string(&legacy).unwrap();
+        assert!(
+            !wire.contains("explicit_inherited"),
+            "the legacy-compatible shape stays compact: {wire}"
+        );
+
+        let mut explicit = legacy.clone();
+        explicit.explicit_inherited.insert(BranchField::Email);
+        let wire = serde_json::to_string(&explicit).unwrap();
+        assert!(wire.contains("explicit_inherited"));
+        let back: BranchSettings = serde_json::from_str(&wire).unwrap();
+        assert!(back.inherited.contains(&BranchField::Email));
+        assert!(back.explicit_inherited.contains(&BranchField::Email));
     }
 }

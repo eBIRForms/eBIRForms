@@ -49,7 +49,8 @@ pub use sharing::{
     AccountAccessRequest, AccountInvite, AccountInvites, ShareAnswer, ShareError, ShareRequest,
 };
 pub use tins::{
-    AccountTin, AccountTins, AddTinError, Next, TinKind, TinStatus, TinsError, TinsRead,
+    AccountTin, AccountTins, AddTinError, DetailsAnswer, DetailsError, Next, TinKind, TinStatus,
+    TinsError, TinsRead,
 };
 pub use verification::{
     AccountTaxProfile, PaperError, TaxProfileDocument, TaxProfileHandoff, TaxProfilePaper,
