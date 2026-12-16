@@ -371,10 +371,6 @@ fn artifact_stem(form: &str) -> String {
     format!("{}-{}", sanitize(form), random_id())
 }
 
-fn sheet_file_name(stem: &str) -> String {
-    format!("{stem}-sheet.html")
-}
-
 /// The live print workspace inside the app's private previews folder. The
 /// launch sweep empties the parent; a closing preview removes its own artifact
 /// folder.
@@ -388,10 +384,8 @@ fn print_job_name(form: &str) -> String {
     sanitize(form)
 }
 
-fn artifact_paths(root: &Path, stem: &str) -> (PathBuf, PathBuf) {
-    let dir = root.join(format!("job-{stem}"));
-    let sheet = dir.join(sheet_file_name(stem));
-    (dir, sheet)
+fn artifact_dir(root: &Path, stem: &str) -> PathBuf {
+    root.join(format!("job-{stem}"))
 }
 
 /// A file name for the sheet: `BIR Form 1701Q - Juana Santos` for "BIR Form 1701Q - Juana Santos" with an em dash.
@@ -457,17 +451,6 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         options.mode(0o600);
     }
     options.open(path)?.write_all(bytes)
-}
-
-/// Writes `text` to `path` so that a reader sees the old file or the new one, never half of it. The folder and the file are
-/// this user's only (a filled return is in them).
-#[allow(dead_code)]
-fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    private_dir(dir)?;
-    let temp = path.with_extension("tmp");
-    write_private(&temp, text.as_bytes())?;
-    std::fs::rename(&temp, path)
 }
 
 /// Writes the print PDF of a preview into its marked private folder, named by form
@@ -677,7 +660,7 @@ impl State {
             }
         }
         let info = page_info_for_state(&input)?;
-        let (dir, _) = artifact_paths(&self.root, &artifact_stem(form));
+        let dir = artifact_dir(&self.root, &artifact_stem(form));
         self.sequence += 1;
         let request = PreviewRequest {
             id: format!("{}-{}", self.generation, self.sequence),
@@ -1614,11 +1597,9 @@ fn native_raster_pages_for(pages: &[bir_sheet::PageOps]) -> Result<Vec<SheetImag
         .collect()
 }
 
-// The forms with parser-oracle coverage: assembled at build time by `nsh/build.rs` from
-// `nsh/canvas-forms/` in sorted order (one file per form, no shared edited line). Linux and
-// Android draw the committed sheet for every committed form; macOS and Windows keep this
-// parser-oracle canvas gate until their committed-canvas runs pass.
-#[cfg(any(windows, test))]
+// Assembled at build time by `nsh/build.rs` from `nsh/canvas-forms/` in sorted order for the
+// committed-canvas coverage tests.
+#[cfg(test)]
 include!(concat!(env!("OUT_DIR"), "/canvas_forms.rs"));
 
 /// What a PDF holds (a probe for tests, and for the toolbar's "Saved" note).
@@ -1639,10 +1620,11 @@ pub struct PdfProbe {
     pub text: String,
 }
 
-/// How much of a PDF's text a probe keeps. A form's field values can come after every label of its page in the text
-/// (WebView2 writes them last), and the 2551Q's labels alone pass 3000 characters.
+/// How much of a PDF's text a probe keeps (the 2551Q's labels alone pass 3000 characters).
+#[cfg(any(test, debug_assertions, feature = "print-oracle"))]
 const PROBE_TEXT_CHARS: usize = 20_000;
 
+#[cfg(any(test, debug_assertions, feature = "print-oracle"))]
 fn probe_pdf(path: &Path) -> Result<PdfProbe, String> {
     let bytes = std::fs::metadata(path)
         .map_err(|error| format!("Cannot read {}: {error}", path.display()))?
@@ -1699,8 +1681,11 @@ pub(crate) fn pdf_text_for_oracle(path: &Path) -> String {
 }
 
 /// The text of a PDF's pages read through each font's `ToUnicode` map: the strings its pages show, in order, a line per
-/// text object. (WebView2's PDFs draw text in Type3 fonts whose maps lopdf's own text reader does not parse.)
-#[cfg(not(target_os = "macos"))]
+/// text object.
+#[cfg(all(
+    not(target_os = "macos"),
+    any(test, debug_assertions, feature = "print-oracle")
+))]
 fn pdf_text(document: &lopdf::Document) -> String {
     let mut text = String::new();
     for page in document.get_pages().values() {
@@ -1740,14 +1725,20 @@ fn pdf_text(document: &lopdf::Document) -> String {
 }
 
 /// A font's codes (`width` bytes each) and the text each stands for.
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(
+    not(target_os = "macos"),
+    any(test, debug_assertions, feature = "print-oracle")
+))]
 #[derive(Default)]
 struct UnicodeMap {
     width: usize,
     codes: HashMap<u32, String>,
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(
+    not(target_os = "macos"),
+    any(test, debug_assertions, feature = "print-oracle")
+))]
 fn show(text: &mut String, font: Option<&UnicodeMap>, operand: &lopdf::Object) {
     let Some(font) = font.filter(|font| font.width > 0) else {
         return;
@@ -1770,7 +1761,10 @@ fn show(text: &mut String, font: Option<&UnicodeMap>, operand: &lopdf::Object) {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(
+    not(target_os = "macos"),
+    any(test, debug_assertions, feature = "print-oracle")
+))]
 fn unicode_map(document: &lopdf::Document, font: &lopdf::Dictionary) -> UnicodeMap {
     font.get_deref(b"ToUnicode", document)
         .ok()
@@ -1786,7 +1780,10 @@ fn unicode_map(document: &lopdf::Document, font: &lopdf::Dictionary) -> UnicodeM
 }
 
 /// A `ToUnicode` CMap's `bfchar` and `bfrange` entries (a range's destination counts up from its first, or is a list).
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(
+    not(target_os = "macos"),
+    any(test, debug_assertions, feature = "print-oracle")
+))]
 fn parse_unicode_map(cmap: &str) -> UnicodeMap {
     fn hex(token: &str) -> Option<Vec<u8>> {
         let digits = token.strip_prefix('<')?.strip_suffix('>')?;
@@ -3428,7 +3425,7 @@ mod mac {
     }
 
     /// The text of the PDF at `path` as PDFKit reads it; empty when it cannot.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(test, debug_assertions, feature = "print-oracle"))]
     pub(super) fn pdf_text(path: &Path) -> String {
         // SAFETY: PDFKit's documented API; reading a document's text is not main-thread work.
         unsafe {
@@ -5392,10 +5389,9 @@ mod print_state_tests {
         assert_eq!(events[0].render_key, render_key);
         assert_eq!(events[0].revision, 1);
         assert!(events[0].pages > 0);
-        let artifact = artifact_paths(&root, &artifact_stem("2551Q")).1;
         assert!(
-            !artifact.exists(),
-            "the preview request itself wrote a sheet artifact"
+            !root.exists(),
+            "the preview request itself wrote a print artifact folder"
         );
         let shown = format!("{:?}", events[0]);
         assert!(!shown.contains("123-456-789"), "{shown}");
@@ -5901,7 +5897,7 @@ mod print_state_tests {
     fn print_artifacts_are_marked_for_the_crash_sweep() {
         let folder = tempfile::tempdir().expect("temp folder");
         let stem = artifact_stem("2551Q");
-        let (dir, _sheet) = artifact_paths(folder.path(), &stem);
+        let dir = artifact_dir(folder.path(), &stem);
         let name = dir.file_name().and_then(|name| name.to_str()).expect("name");
         assert!(name.starts_with("job-"), "{name}");
         write_pdf(&dir, "2551Q", b"pdf").expect("write artifact");
