@@ -51,6 +51,41 @@ class MacosGateTests(unittest.TestCase):
         self.assertTrue(np.all(small[0, 1] == 0))
         self.assertTrue(np.all(small[1, 1] == 80))
 
+    def test_extract_machine_placement_and_fail_closed_on_shard_mismatch(self):
+        self.assertEqual(render_pdfium.extract_machine_placement({"pages": []}), (0.0, 0.0))
+        ok = {
+            "pages": [
+                {"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -11.25},
+                {"pdfkit_x_pt": 0.130, "pdfkit_top_gap_pt": -11.24},
+            ]
+        }
+        self.assertEqual(render_pdfium.extract_machine_placement(ok), (0.125, -11.25))
+
+        bad = {
+            "pages": [
+                {"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -11.25},
+                {"pdfkit_x_pt": 0.125, "pdfkit_top_gap_pt": -10.50},
+            ]
+        }
+        with self.assertRaises(RuntimeError):
+            render_pdfium.extract_machine_placement(bad)
+
+    def test_align_pdfkit_bitmap_undoes_macos_generic_printer_offset_and_quartz_width(self):
+        # Simulate macos-15 Generic Printer output: x_pt=+0.125 (+1 px at 600 dpi),
+        # top_gap_pt=-11.25 (-94 px at 600 dpi), and 2 px narrower Quartz width.
+        native = np.full((400, 200, 3), 255, dtype=np.uint8)
+        native[200:220, 80:120, :] = 0
+
+        pdfkit = np.full((400, 198, 3), 255, dtype=np.uint8)
+        # Shifted right by +1 px and UP by -94 px relative to native
+        pdfkit[106:126, 81:121, :] = 0
+
+        aligned = render_pdfium.align_pdfkit_bitmap(
+            pdfkit, x_pt=0.125, top_gap_pt=-11.25, target_w=200, target_h=400, dpi=600.0
+        )
+        self.assertEqual(aligned.shape, native.shape)
+        self.assertTrue(np.array_equal(aligned, native))
+
     def test_resolve_pdfium_library_prefers_pdfium_lib_then_dll(self):
         self.assertEqual(
             render_pdfium.resolve_pdfium_library(

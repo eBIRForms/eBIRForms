@@ -38,6 +38,58 @@ def downsample4(rgb):
     )
 
 
+def extract_machine_placement(manifest, tolerance_pt=0.05):
+    """Read the single machine-wide PDFKit (x_pt, top_gap_pt) placement from manifest pages.
+
+    Fails closed if pages disagree beyond ``tolerance_pt`` (e.g. inconsistent shards).
+    Returns ``(0.0, 0.0)`` when no placement metadata is present.
+    """
+    coords = [
+        (float(p["pdfkit_x_pt"]), float(p["pdfkit_top_gap_pt"]))
+        for p in manifest.get("pages", [])
+        if "pdfkit_x_pt" in p and "pdfkit_top_gap_pt" in p
+    ]
+    if not coords:
+        return (0.0, 0.0)
+    x0, y0 = coords[0]
+    for x, y in coords[1:]:
+        if abs(x - x0) > tolerance_pt or abs(y - y0) > tolerance_pt:
+            raise RuntimeError(
+                f"inconsistent machine PDFKit placement across shards: ({x0:.3f}, {y0:.3f}) vs ({x:.3f}, {y:.3f}) pt"
+            )
+    return (x0, y0)
+
+
+def align_pdfkit_bitmap(rgb, x_pt, top_gap_pt, target_w, target_h, dpi=DPI):
+    """Undo the single machine-wide PDFKit ``imageablePageBounds`` translation at 600 dpi.
+
+    In PDFKit output, a sheet placed at ``(x_pt, top_gap_pt)`` appears shifted right by
+    ``x_pt`` and down by ``top_gap_pt`` (negative ``top_gap_pt`` means shifted up, as on
+    macOS Generic Printer where ``top_gap_pt == -11.25 pt``). Shifting by
+    ``(-round(x_pt * dpi / 72), -round(top_gap_pt * dpi / 72))`` onto a white canvas sized
+    to the native A4 600-dpi dimensions aligns the printed sheet back to the native frame
+    and removes Quartz's integer-point width rounding (595 vs 595.28 pt).
+    """
+    src_h, src_w, _ = rgb.shape
+    shift_x = -int(round(x_pt * dpi / 72.0))
+    shift_y = -int(round(top_gap_pt * dpi / 72.0))
+    canvas = np.full((target_h, target_w, 3), 255, dtype=np.uint8)
+
+    src_x0 = max(0, -shift_x)
+    dst_x0 = max(0, shift_x)
+    copy_w = min(src_w - src_x0, target_w - dst_x0)
+
+    src_y0 = max(0, -shift_y)
+    dst_y0 = max(0, shift_y)
+    copy_h = min(src_h - src_y0, target_h - dst_y0)
+
+    if copy_w > 0 and copy_h > 0:
+        canvas[dst_y0 : dst_y0 + copy_h, dst_x0 : dst_x0 + copy_w, :] = rgb[
+            src_y0 : src_y0 + copy_h, src_x0 : src_x0 + copy_w, :
+        ]
+    return canvas
+
+
 def check_page_a4_pt(width_pt, height_pt, tolerance_pt=A4_TOLERANCE_PT):
     """Return True if (width_pt, height_pt) is portrait or landscape A4 within tolerance."""
     portrait = (
@@ -107,7 +159,15 @@ def load_pdfium(lib_path):
     return pdfium
 
 
-def render_pdf(pdfium, pdf_path, outdir, stem, side):
+def render_pdf(
+    pdfium,
+    pdf_path,
+    outdir,
+    stem,
+    side,
+    machine_placement_pt=(0.0, 0.0),
+    native_sizes600=None,
+):
     pdf_path = Path(pdf_path)
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
@@ -147,6 +207,20 @@ def render_pdf(pdfium, pdf_path, outdir, stem, side):
             ms = (time.perf_counter() - start) * 1000.0
             arr = np.frombuffer(buf, dtype=np.uint8).reshape(h, w, 4)
             rgb = np.ascontiguousarray(arr[:, :, :3][:, :, ::-1])
+            if side == "pdfkit":
+                target_w, target_h = (
+                    native_sizes600.get((stem, index + 1), (w, h))
+                    if native_sizes600 is not None
+                    else (w, h)
+                )
+                rgb = align_pdfkit_bitmap(
+                    rgb,
+                    machine_placement_pt[0],
+                    machine_placement_pt[1],
+                    target_w,
+                    target_h,
+                    dpi=DPI,
+                )
             small = downsample4(rgb)
             name = f"{stem}-page-{index + 1:02d}.png"
             Image.fromarray(small).save(outdir / name)
@@ -180,6 +254,11 @@ def main():
         return 2
     base = Path(sys.argv[1])
     manifest = json.loads((base / "windows-gate-manifest.json").read_text(encoding="utf-8"))
+    machine_placement_pt = extract_machine_placement(manifest)
+    print(
+        f"machine PDFKit placement: x={machine_placement_pt[0]:.3f} pt, top_gap={machine_placement_pt[1]:.3f} pt",
+        flush=True,
+    )
     native_outdir = base / "pdfium150"
     pdfkit_outdir = base / "raster150"
     native_outdir.mkdir(exist_ok=True)
@@ -189,6 +268,7 @@ def main():
     pdfium.FPDF_InitLibrary()
     all_rows = []
     errors = []
+    native_sizes600 = {}
     try:
         for sample in manifest["samples"]:
             stem = sample["stem"]
@@ -201,6 +281,11 @@ def main():
                         stem,
                         "native",
                     )
+                    for row in rows:
+                        native_sizes600[(stem, row["page"])] = (
+                            row["width600"],
+                            row["height600"],
+                        )
                     all_rows.extend(rows)
                 except Exception as exc:
                     errors.append({"stem": stem, "side": "native", "error": str(exc)})
@@ -213,6 +298,8 @@ def main():
                         pdfkit_outdir,
                         stem,
                         "pdfkit",
+                        machine_placement_pt=machine_placement_pt,
+                        native_sizes600=native_sizes600,
                     )
                     all_rows.extend(rows)
                 except Exception as exc:
@@ -231,6 +318,8 @@ def main():
             {
                 "dpi": 600,
                 "normalized_dpi": 150,
+                "machine_x_pt": machine_placement_pt[0],
+                "machine_top_gap_pt": machine_placement_pt[1],
                 "pages": all_rows,
                 "errors": errors,
             },
