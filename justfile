@@ -1132,8 +1132,11 @@ ios-appstore: build-frozen-html-identity
     IPA="$root/{{RELEASE_DIR}}/{{ARTIFACT_NAME}}-iOS-{{VERSION}}.ipa"
     rm -rf "$OUT" "$IPA"
     mkdir -p "$OUT"
+    # The camera sentence is the app's own iOS verification text, never the kit default; macOS carries no camera entry.
+    {{PYTHON}} "$root/scripts/ios_verification_permissions.py" "$root"
     (cd nsh && nsh package --target ios --build "$BUILD" --app-version "{{VERSION}}" \
         --sign "$CERT" --profile "$root/$PROFILE" -o "$OUT")
+    {{PYTHON}} "$root/scripts/ios_verification_permissions.py" --app "$APP" "$root"
     # The store build does not update itself (the updater never starts on a phone; its source goes too), it reads the
     # per-form print CSS beside its executable (bir-app-api packaged.rs), and it carries Apple's privacy manifest.
     rm -f "$OUT"/.nsh-updater.json "$OUT"/*.ipa "$APP/nsh/assets/nsh-updater.json"

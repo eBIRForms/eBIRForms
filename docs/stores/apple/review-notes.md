@@ -1,17 +1,18 @@
-# Apple reviewer notes for 1.0.0
+# Apple reviewer notes for 1.0.2
 
-Paste-ready review notes. They intentionally contain no real email code, password, PIN or taxpayer identity. Every sentence here is re-audited against the app at the release cut, before the notes are pasted into the store listing.
+Use `review-notes-plain.txt` for the paste-ready App Review text. It contains the same notes without Markdown.
 
-## Notes for App Review
+## Paste-ready source
 
-Sign in with the review account email address and the six-digit sign-in code supplied in App Store Connect's sign-in information fields. For security, the code is only in those App Store Connect fields and is not repeated here.
+Review account
+Use the review account email address and six-digit sign-in code supplied in App Store Connect's sign-in information fields. For security, they are only in those fields and are not repeated here.
 
-On the first screen, choose **Continue with email**, enter the review account email address, then enter the six-digit code from the sign-in information. The screens are **Enter your email** and **Check your email**.
+This practice account is only for App Review. Please do not use it outside review.
 
-After sign-in, set any four-digit device PIN twice on **Set a PIN for this device** and press **Done**. This PIN is only for the app on the review device. Later opens show **Unlock Buwiz Forms**; enter the same PIN there. **Forgot PIN?** and **Not you? Sign out** are also on that page. Choose **Forgot PIN?** on the lock page. The device may first ask you to confirm you are its owner (Touch ID, Face ID or the device passcode); you can confirm or cancel. The app then does one of two things: it opens **Set a PIN for this device** directly, or it shows **We sent a 6-digit reset code to** and the review account's masked address: enter that code on the same page and **Set a PIN for this device** opens. Set a new PIN; the app opens with it.
+Buwiz Forms is a tax-preparation and filing app for Philippine BIR returns. The first screen is "Prepare, file and print your BIR returns." Choose "Continue with email", enter the review email on "Enter your email", then enter the six-digit code on "Check your email". If the setup screen asks who will use Buwiz Forms, choose "Just me or my business". If "Set a PIN for this device" appears, enter any 4-digit PIN twice and choose "Done". If "Unlock Buwiz Forms" appears later, enter that PIN. Use invented taxpayer values only.
 
-For first-run setup, choose **Just me or my business** and create a taxpayer with invented review values. Do not use a real TIN or real taxpayer identity. You can open a form, type invented values (the form saves them automatically), use **Check** and **Print preview**.
+After sign-in, create a taxpayer with invented review values for setup. The review account also carries Buwiz's reserved test TIN rows, marked "Test TIN"; use one of those rows for filing practice (not the invented setup taxpayer, which stays unverified). Open a form, type invented values (the form saves them automatically), use Check and Print preview, and press Queue. Queue starts the filing path, but this practice account is refused before the return is sealed or sent anywhere; nothing reaches the BIR. After that refusal the app makes the return a draft again and shows "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR." Cancel queue can also make a queued return a draft before that refusal. This is expected for the review account.
 
-**Queue is the app's real filing action.** The review account is a practice account. Queue starts the same filing worker as a real account and asks Buwiz for permission to file. Buwiz refuses permission for the review account before the return is sealed or handed to the sending service, so nothing reaches the BIR. The app shows the server's answer as the refusal: **This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR.** That refusal is correct for the review account: it proves Queue reaches the real filing path while protecting the review account from filing anything real. Please do not treat it as a crash or as a broken button.
+In a new or unverified tax profile on Mac, "Verify this TIN" offers "Use my phone" and "Choose files". On iPhone and iPad, tapping a paper tile opens the camera when one is available; if no camera is available, the system file/photo picker opens. On the practice account, Buwiz refuses every verification write — adding papers, sending the TIN for review, or starting the phone hand-off. The app shows "This is a practice account: Buwiz never reviews its papers." No real ID, selfie or papers are needed, and nothing is reviewed. This refusal is expected for the review account.
 
-The first screen's tagline is **Prepare, file and print your BIR returns.** The app does not ask the reviewer to use production taxpayer data, and no real filing is expected during review.
+The practice account carries no real taxpayer and files nothing.

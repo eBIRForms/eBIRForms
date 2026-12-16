@@ -1,12 +1,12 @@
-# Google Play listing text for 1.0.0
+# Google Play listing text for 1.0.2
 
-Paste-ready text. Do not paste audit notes or line references into Play Console.
+Paste-ready text. Do not paste audit notes or line references into Play Console. The owner's Google Play scope is title and icon only: the descriptions stay original, and 1.0.2 news goes only in `whats-new.md`.
 
 ## App name
 
 Buwiz Forms
 
-## Short description
+## Short description (80 characters max)
 
 Prepare, check, print and file Philippine BIR tax returns.
 
