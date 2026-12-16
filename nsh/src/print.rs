@@ -2713,7 +2713,7 @@ mod linux_print {
     /// Shows GTK's Save as PDF dialog parented over the preview window, with a `gio::Cancellable`
     /// registered against `request` so lock, sign-out, taxpayer switch, or route leave dismisses it.
     pub(super) fn save_path(
-        dialog_spec: nsh_core::prelude::SaveDialog,
+        dialog_spec: super::SaveDialog,
         window_id: Option<String>,
         preview_title: String,
         request: super::PreviewRequest,
