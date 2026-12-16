@@ -1,0 +1,1343 @@
+{
+ "v": 1,
+ "description": "Every committed sheet opens its print preview as bir-sheet PageOps on the native canvas. Data-plane setup opens each scratch form; every print-preview step drives the real window and captures it.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-0605",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "0605"
+   }
+  },
+  {
+   "name": "proof-0605",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "0605"
+   }
+  },
+  {
+   "name": "close-0605",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-0619e",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "0619E"
+   }
+  },
+  {
+   "name": "proof-0619e",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "0619E"
+   }
+  },
+  {
+   "name": "close-0619e",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-0619f",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "0619F"
+   }
+  },
+  {
+   "name": "proof-0619f",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "0619F"
+   }
+  },
+  {
+   "name": "close-0619f",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1600pt",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1600PT"
+   }
+  },
+  {
+   "name": "proof-1600pt",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1600PT"
+   }
+  },
+  {
+   "name": "close-1600pt",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1600vt",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1600VT"
+   }
+  },
+  {
+   "name": "proof-1600vt",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1600VT"
+   }
+  },
+  {
+   "name": "close-1600vt",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1600wp",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos General Merchandise Trading and Integrated Logistics Services Corporation Philippines Incorporated Metro Manila Branch",
+    "rdo": "039",
+    "address": "Unit 1408 Fourteenth Floor East Tower Exchange Building Commonwealth Avenue Diliman Quezon City Metro Manila Philippines",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1600WP"
+   }
+  },
+  {
+   "name": "proof-1600wp",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1600WP"
+   }
+  },
+  {
+   "name": "close-1600wp",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1601c",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1601C"
+   }
+  },
+  {
+   "name": "proof-1601c",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1601C"
+   }
+  },
+  {
+   "name": "close-1601c",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1601eq",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1601EQ"
+   }
+  },
+  {
+   "name": "proof-1601eq",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1601EQ"
+   }
+  },
+  {
+   "name": "close-1601eq",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1601fq",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1601FQ"
+   }
+  },
+  {
+   "name": "proof-1601fq",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1601FQ"
+   }
+  },
+  {
+   "name": "close-1601fq",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1602q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1602Q"
+   }
+  },
+  {
+   "name": "proof-1602q",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1602Q"
+   }
+  },
+  {
+   "name": "close-1602q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1603q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1603Q"
+   }
+  },
+  {
+   "name": "proof-1603q",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1603Q"
+   }
+  },
+  {
+   "name": "close-1603q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1604c",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1604C"
+   }
+  },
+  {
+   "name": "proof-1604c",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1604C"
+   }
+  },
+  {
+   "name": "close-1604c",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1604e",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1604E"
+   }
+  },
+  {
+   "name": "proof-1604e",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1604E"
+   }
+  },
+  {
+   "name": "close-1604e",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1604f",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1604F"
+   }
+  },
+  {
+   "name": "proof-1604f",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1604F"
+   }
+  },
+  {
+   "name": "close-1604f",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1606",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1606"
+   }
+  },
+  {
+   "name": "proof-1606",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1606"
+   }
+  },
+  {
+   "name": "close-1606",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1700",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2025,
+    "period": 0,
+    "code": "1700"
+   }
+  },
+  {
+   "name": "proof-1700",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1700"
+   }
+  },
+  {
+   "name": "close-1700",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1701",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 12,
+    "code": "1701"
+   }
+  },
+  {
+   "name": "proof-1701",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1701"
+   }
+  },
+  {
+   "name": "close-1701",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1701a",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1701A"
+   }
+  },
+  {
+   "name": "proof-1701a",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1701A"
+   }
+  },
+  {
+   "name": "close-1701a",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1701ms",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos General Merchandise Trading Corporation",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1701MS"
+   }
+  },
+  {
+   "name": "proof-1701ms",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1701MS"
+   }
+  },
+  {
+   "name": "close-1701ms",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1701q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1701Q"
+   }
+  },
+  {
+   "name": "proof-1701q",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1701Q"
+   }
+  },
+  {
+   "name": "close-1701q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1702ex",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1702EX"
+   }
+  },
+  {
+   "name": "proof-1702ex",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1702EX"
+   }
+  },
+  {
+   "name": "close-1702ex",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1702mx",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 12,
+    "code": "1702MX"
+   }
+  },
+  {
+   "name": "proof-1702mx",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1702MX"
+   }
+  },
+  {
+   "name": "close-1702mx",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1702q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1702Q"
+   }
+  },
+  {
+   "name": "proof-1702q",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1702Q"
+   }
+  },
+  {
+   "name": "close-1702q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1702rt",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 12,
+    "code": "1702RT"
+   }
+  },
+  {
+   "name": "proof-1702rt",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1702RT"
+   }
+  },
+  {
+   "name": "close-1702rt",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1706",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1706"
+   }
+  },
+  {
+   "name": "proof-1706",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1706"
+   }
+  },
+  {
+   "name": "close-1706",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1707",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1707"
+   }
+  },
+  {
+   "name": "proof-1707",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1707"
+   }
+  },
+  {
+   "name": "close-1707",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1707a",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1707A"
+   }
+  },
+  {
+   "name": "proof-1707a",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1707A"
+   }
+  },
+  {
+   "name": "close-1707a",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1800",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1800"
+   }
+  },
+  {
+   "name": "proof-1800",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1800"
+   }
+  },
+  {
+   "name": "close-1800",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-1801",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "1801"
+   }
+  },
+  {
+   "name": "proof-1801",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "1801"
+   }
+  },
+  {
+   "name": "close-1801",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2000",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2000"
+   }
+  },
+  {
+   "name": "proof-2000",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2000"
+   }
+  },
+  {
+   "name": "close-2000",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2000ot",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2000OT"
+   }
+  },
+  {
+   "name": "proof-2000ot",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2000OT"
+   }
+  },
+  {
+   "name": "close-2000ot",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2200a",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2200A"
+   }
+  },
+  {
+   "name": "proof-2200a",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2200A"
+   }
+  },
+  {
+   "name": "close-2200a",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2200an",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2200AN"
+   }
+  },
+  {
+   "name": "proof-2200an",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2200AN"
+   }
+  },
+  {
+   "name": "close-2200an",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2200c",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2200C"
+   }
+  },
+  {
+   "name": "proof-2200c",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2200C"
+   }
+  },
+  {
+   "name": "close-2200c",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2200m",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2200M"
+   }
+  },
+  {
+   "name": "proof-2200m",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2200M"
+   }
+  },
+  {
+   "name": "close-2200m",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2200p",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2200P"
+   }
+  },
+  {
+   "name": "proof-2200p",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2200P"
+   }
+  },
+  {
+   "name": "close-2200p",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2200s",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2200S"
+   }
+  },
+  {
+   "name": "proof-2200s",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2200S"
+   }
+  },
+  {
+   "name": "close-2200s",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2200t",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2200T"
+   }
+  },
+  {
+   "name": "proof-2200t",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2200T"
+   }
+  },
+  {
+   "name": "close-2200t",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2307",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2307"
+   }
+  },
+  {
+   "name": "proof-2307",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2307"
+   }
+  },
+  {
+   "name": "close-2307",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2550m",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2550M"
+   }
+  },
+  {
+   "name": "proof-2550m",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2550M"
+   }
+  },
+  {
+   "name": "close-2550m",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2550q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2550Q"
+   }
+  },
+  {
+   "name": "proof-2550q",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2550Q"
+   }
+  },
+  {
+   "name": "close-2550q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2551q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2551Q"
+   }
+  },
+  {
+   "name": "proof-2551q",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2551Q"
+   }
+  },
+  {
+   "name": "close-2551q",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2552",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2552"
+   }
+  },
+  {
+   "name": "proof-2552",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2552"
+   }
+  },
+  {
+   "name": "close-2552",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "setup-2553",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true,
+   "set": {
+    "tin": "00012345300000",
+    "name": "Juana Santos",
+    "rdo": "039",
+    "address": "Quezon City",
+    "zip": "1100",
+    "year": 2026,
+    "period": 1,
+    "code": "2553"
+   }
+  },
+  {
+   "name": "proof-2553",
+   "file": "canvas-data-proof.json",
+   "required": true,
+   "set": {
+    "code": "2553"
+   }
+  },
+  {
+   "name": "close-2553",
+   "file": "../ui/close-form.json",
+   "plane": "data",
+   "required": true
+  }
+ ]
+}

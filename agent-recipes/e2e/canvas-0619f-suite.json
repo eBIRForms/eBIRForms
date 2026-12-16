@@ -37,7 +37,8 @@
   },
   {
    "name": "guide-0619f",
-   "file": "canvas-0619f-guide.json",
+   "linux": "canvas-0619f-guide.json",
+   "android": "canvas-0619f-guide.json",
    "required": true
   }
  ]

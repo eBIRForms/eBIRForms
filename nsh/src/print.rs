@@ -1,21 +1,30 @@
-//! Print preview and platform print glue.
+//! Print preview, the desktop glue (track D3).
 //!
-//! The app hands this module a structured [`PrintState`]: the form slug, the exact
-//! print writer map, and the receipt/test-send facts. No filled HTML, script, or
-//! sheet file crosses the preview transport. `PrintEvent` carries the privacy-safe
-//! render key and revision; the window asks `Print.sheetOps` for committed
-//! `PageOps` and draws them itself.
+//! NSH has no print API, so this file is ours. What the host functions ask (`print_preview_request`,
+//! `print_preview_has_live`, `print_preview_live_update`: see `hooks.rs`, which only delegates here) and what the
+//! preview window (TSX, `screens/print/`) needs are answered in four parts:
 //!
-//! Live sync sends a new `PrintState` revision through the same boundary. Output
-//! is transitional until the platform lanes land: `filled_for` is the structured
-//! input, while `legacy_html_for` reconstructs the old HTML document only inside
-//! the web-engine PDF/print implementations that lanes D/E and the Mac are
-//! replacing. The HTML parser/raster adapters below remain compiled only for
-//! those in-flight lanes.
+//! 1. **The document.** The app hands this module a structured `PrintState`: the form slug, exact print writer
+//!    map, revision, envelope hash, and receipt/test-send facts. No filled HTML, script, sheet file, or raw writer
+//!    map crosses the preview transport. macOS and Windows reconstruct the legacy HTML only downstream for their
+//!    current oracle preview and web-engine output paths.
+//! 2. **The live update.** macOS and Windows receive a page patch script as before. Linux and Android receive only
+//!    a new revision: the canvas asks for freshly laid-out `PageOps`, so no values travel in an executable patch.
+//! 3. **The PDF.** Linux and Android write it with bir-sheet's native painter and validate/stamp it through
+//!    bir-print. macOS and Windows keep their WKWebView/WebView2 PDF paths until their committed-canvas lanes pass.
+//! 4. **Print.** Linux sends the native PDF directly to printers that accept PDF and otherwise paints bir-sheet's
+//!    raster pages in GTK draw-page. Android hands the native PDF bytes to `PrintDocumentAdapter`. macOS and Windows
+//!    keep today's system print paths.
 //!
-//! The printed-page rule is unchanged: paper is A4, 595.28 x 841.89 pt, zero
-//! margins. A sheet whose committed size is another (the frozen BIR forms are
-//! Folio, 612 x 936 pt) is scaled down to fit, never up.
+//! **What the window shows.** Linux and Android draw the committed sheet's `PageOps` on native canvases; the
+//! press-to-field guide uses the same committed sheet cells. macOS and Windows keep today's preview path until their
+//! own canvas runs pass.
+//!
+//! **The page rule** comes from the committed sheet's paper. For the 44 frozen forms that is A4,
+//! 595.28 x 841.89 pt, zero margins; `PageOps::size_pt` is what the PDF, raster and print setup use.
+//!
+//! Linux: the same committed-sheet layout makes the native PDF. GTK's Unix print dialog sends that file directly to
+//! printers that accept PDF; other printers paint lane C's raster pages in draw-page. Other systems answer honestly.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -30,6 +39,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::Instant;
 
+#[cfg(target_os = "linux")]
+use base64::Engine;
 use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 use bir_print::html_output::{
     PdfExpectation, merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels,
@@ -37,6 +48,7 @@ use bir_print::html_output::{
 use bir_sheet::PrintState;
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
+use sha2::Digest;
 
 /// The sentence of a device that cannot open a second window.
 pub const UNAVAILABLE: &str = "Print preview is not available on this device.";
@@ -109,7 +121,7 @@ pub struct PrintEvent {
     /// The paper it prints on ("A4").
     pub paper: String,
     /// The paper's width in points (595.28 for A4): every sheet of the page is that wide, so the
-    /// window works out from it the zoom that Fit width gives the sheet canvas.
+    /// window works out from it the zoom that Fit width gives a web view's page.
     pub paper_width: f64,
     /// The size the form page itself is laid out in ("Folio"), before it is scaled onto the paper.
     pub sheet: String,
@@ -137,6 +149,7 @@ pub(crate) struct PageInfo {
 }
 
 /// The size an `@page { size: Wpt Hpt }` rule gives, the first one in `css`.
+#[allow(dead_code)]
 fn page_size_in(css: &str) -> Option<(f32, f32)> {
     let rest = &css[css.find("@page")?..];
     let rest = &rest[rest.find("size:")? + 5..];
@@ -167,6 +180,7 @@ fn size_name(width: f32, height: f32) -> &'static str {
 /// sheet's own `@page` is the first rule of the page, the paper is the rule `print_sheet::prepare_html` added
 /// (`<style id="preview-paper">`), whose `.sheet>.page` rule holds the scale — `transform:scale` on
 /// WebKit hosts, `zoom` on Chromium ones. A document with no such style prints on A4 at scale 1.
+#[allow(dead_code)]
 pub(crate) fn page_info(html: &str) -> PageInfo {
     let marker = html.find("id=\"preview-paper\"");
     let (head, paper_css) = match marker {
@@ -223,6 +237,92 @@ fn page_info_for_state(state: &PrintState) -> Result<PageInfo, String> {
     })
 }
 
+// ------------------------------------------------------------------------------------------------ the document
+
+/// A document taken apart for live updates.
+#[derive(Debug, Clone, PartialEq)]
+struct Doc {
+    /// What is between `<body>` and `</body>`.
+    body: String,
+    /// The text of every field box (`span.fs`), in order.
+    texts: Vec<String>,
+    /// The body with those texts taken out: two documents of one shape differ only in their texts.
+    shape: String,
+}
+
+fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
+    let needle = format!(" {name}=\"");
+    let at = tag.find(&needle)? + needle.len();
+    let end = tag[at..].find('"')?;
+    Some(&tag[at..at + end])
+}
+
+fn empty_doc() -> Doc {
+    Doc {
+        body: String::new(),
+        texts: Vec::new(),
+        shape: String::new(),
+    }
+}
+
+fn parse_doc(html: &str) -> Doc {
+    let start = html
+        .find("<body")
+        .and_then(|at| html[at..].find('>').map(|end| at + end + 1))
+        .unwrap_or(0);
+    let end = html.rfind("</body>").unwrap_or(html.len()).max(start);
+    let body = &html[start..end];
+    let (mut texts, mut shape, mut at) = (Vec::new(), String::with_capacity(body.len()), 0);
+    while let Some(found) = body[at..].find("<span ") {
+        let open = at + found;
+        let Some(close) = body[open..].find('>') else {
+            break;
+        };
+        let tag = &body[open..open + close + 1];
+        let content = open + close + 1;
+        shape.push_str(&body[at..content]);
+        at = content;
+        if attr(tag, "class").is_some_and(|class| class.split_whitespace().any(|c| c == "fs")) {
+            let Some(span_end) = body[content..].find("</span>") else {
+                break;
+            };
+            texts.push(body[content..content + span_end].to_owned());
+            at = content + span_end;
+        }
+    }
+    shape.push_str(&body[at..]);
+    Doc {
+        body: body.to_owned(),
+        texts,
+        shape,
+    }
+}
+
+/// Whether `html` is a document with printed pages (a failed fill is empty).
+#[allow(dead_code)]
+fn has_sheets(html: &str) -> bool {
+    html.contains("<div class=\"sheet")
+}
+
+/// The script that sets every field box of the open page to `texts` (the page must have as many), then marks the revision.
+fn patch_script(texts: &[String], revision: u64) -> String {
+    let texts = serde_json::to_string(texts).unwrap_or_else(|_| "[]".to_owned());
+    format!(
+        "(function(t,r){{var n=document.querySelectorAll(\"span.fs\");if(n.length!==t.length)return \"shape\";\
+for(var i=0;i<t.length;i++){{if(n[i].innerHTML!==t[i])n[i].innerHTML=t[i];}}\
+document.documentElement.setAttribute(\"data-rev\",String(r));return \"patch\";}})({texts},{revision});"
+    )
+}
+
+/// The script that replaces the open page's body (a sheet of another shape: a receipt page grew or shrank).
+fn body_script(body: &str, revision: u64) -> String {
+    let body = serde_json::to_string(body).unwrap_or_else(|_| "\"\"".to_owned());
+    format!(
+        "(function(h,r){{document.body.innerHTML=h;document.documentElement.setAttribute(\"data-rev\",String(r));\
+return \"body\";}})({body},{revision});"
+    )
+}
+
 /// Whether a process with this id is running.
 #[cfg(unix)]
 fn process_alive(pid: u32) -> bool {
@@ -270,6 +370,7 @@ fn sweep_stale(parent: &Path, alive: impl Fn(u32) -> bool) {
 }
 
 /// `path` as a file URL (everything but unreserved characters and `/` is percent-encoded).
+#[allow(dead_code)]
 fn url_for(path: &Path) -> String {
     file_url(&path.to_string_lossy(), cfg!(windows))
 }
@@ -279,6 +380,7 @@ fn url_for(path: &Path) -> String {
 /// (encoding both gave `file://C%3A%5CUsers...`, which names no file); a verbatim path (`\\?\C:\...`, what
 /// `canonicalize` gives) loses its prefix, and a share (`\\server\share\...`) puts its server in the URL's host.
 /// Elsewhere a backslash is a character of a name and is encoded with the rest.
+#[allow(dead_code)]
 fn file_url(path: &str, windows: bool) -> String {
     let mut url = String::from("file://");
     let plain: String;
@@ -430,6 +532,17 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     options.open(path)?.write_all(bytes)
 }
 
+/// Writes `text` to `path` so that a reader sees the old file or the new one, never half of it. The folder and the file are
+/// this user's only (a filled return is in them).
+#[allow(dead_code)]
+fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    private_dir(dir)?;
+    let temp = path.with_extension("tmp");
+    write_private(&temp, text.as_bytes())?;
+    std::fs::rename(&temp, path)
+}
+
 /// Writes the print PDF of a preview into its private folder, named by form
 /// plus a random id rather than any window or sheet title.
 // Windows and Linux print the sheet themselves (`windows_print::print_document`, `linux_print::print_document`), so
@@ -452,6 +565,18 @@ fn write_pdf(dir: &Path, form: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Deletes a temporary print folder on every exit path. The folder can hold a
+/// filled return's PDF, so it must not survive a failed print handoff.
+#[cfg(any(target_os = "linux", test))]
+struct PrintJobDir(PathBuf);
+
+#[cfg(any(target_os = "linux", test))]
+impl Drop for PrintJobDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 // ------------------------------------------------------------------------------------------------ the previews
 
 /// One open preview.
@@ -465,6 +590,10 @@ struct Preview {
     state: PrintState,
     /// Its committed-sheet page shape.
     info: PageInfo,
+    /// The legacy HTML document's shape/texts, only on systems still using that preview path.
+    legacy_doc: Doc,
+    /// The script the web fallback applies for the latest update; empty on Linux/Android and for the first document.
+    legacy_script: String,
 }
 
 #[derive(Clone, Debug)]
@@ -533,6 +662,33 @@ fn event(
     }
 }
 
+/// Whether this system still renders its window through the legacy HTML preview. Linux and
+/// Android are the committed PageOps canvas only; macOS and Windows keep the oracle path
+/// until their own committed-canvas lanes pass.
+fn uses_legacy_html_preview() -> bool {
+    !cfg!(any(target_os = "linux", target_os = "android"))
+}
+
+/// The legacy document's shape/texts for live patching, computed only where that fallback exists.
+fn legacy_doc_for(input: &PrintState) -> Result<Doc, String> {
+    if uses_legacy_html_preview() {
+        legacy_html_for(input).map(|html| parse_doc(&html))
+    } else {
+        Ok(empty_doc())
+    }
+}
+
+/// The live-update script between two legacy documents. Empty where there is no web fallback.
+fn legacy_update_script(before: &Doc, after: &Doc, revision: u64) -> String {
+    if !uses_legacy_html_preview() {
+        String::new()
+    } else if before.shape == after.shape && before.texts.len() == after.texts.len() {
+        patch_script(&after.texts, revision)
+    } else {
+        body_script(&after.body, revision)
+    }
+}
+
 impl State {
     fn new(root: PathBuf) -> Self {
         State {
@@ -566,6 +722,8 @@ impl State {
             }
         }
         let info = page_info_for_state(&input)?;
+        let legacy_doc = legacy_doc_for(&input)?;
+        let (dir, _) = artifact_paths(&self.root, &artifact_stem(key));
         self.sequence += 1;
         let request = PreviewRequest {
             id: format!("{}-{}", self.generation, self.sequence),
@@ -587,17 +745,21 @@ impl State {
                     key.to_owned(),
                     Preview {
                         request: request.clone(),
-                        dir: artifact_paths(&self.root, &artifact_stem(key)).0,
+                        dir,
                         title,
                         form: form.to_owned(),
                         state: input,
                         info,
+                        legacy_doc,
+                        legacy_script: String::new(),
                     },
                 );
             }
             Some(open) => {
                 open.request.revoke();
                 open.request = request.clone();
+                let revision = input.revision();
+                let legacy_script = legacy_update_script(&open.legacy_doc, &legacy_doc, revision);
                 events.push(event(
                     PrintEventKind::Open,
                     key,
@@ -611,13 +773,15 @@ impl State {
                     key,
                     &title,
                     render_key,
-                    input.revision(),
+                    revision,
                     Some(&info),
                 ));
                 open.title = title;
                 open.form = form.to_owned();
                 open.state = input;
                 open.info = info;
+                open.legacy_doc = legacy_doc;
+                open.legacy_script = legacy_script;
             }
         }
         for event in &mut events {
@@ -644,17 +808,28 @@ impl State {
                 return Vec::new();
             }
         };
+        let legacy_doc = match legacy_doc_for(&input) {
+            Ok(doc) => doc,
+            Err(error) => {
+                tracing::warn!(%error, "print preview: the legacy document could not be made");
+                return Vec::new();
+            }
+        };
+        let revision = input.revision();
+        let legacy_script = legacy_update_script(&open.legacy_doc, &legacy_doc, revision);
         let mut update = event(
             PrintEventKind::Update,
             key,
             &open.title,
             input.render_key(),
-            input.revision(),
+            revision,
             Some(&info),
         );
         update.request_id = open.request.id.clone();
         open.state = input;
         open.info = info;
+        open.legacy_doc = legacy_doc;
+        open.legacy_script = legacy_script;
         vec![update]
     }
 
@@ -808,9 +983,9 @@ pub(crate) fn has_live(key: &str) -> bool {
     })
 }
 
-/// `print_preview_live_update`: lay out the newer input, then bring the window up to it. A host function is a synchronous
+/// `print_preview_live_update`: make the newer document, then bring the window up to it. A host function is a synchronous
 /// call of the engine, with no task to hand work to, so the fill runs here: about 35 ms for a 2551Q (808 boxes, 490 KB)
-/// in a debug build, less in a release one. The canvas window receives the new revision and redraws its operations.
+/// in a debug build, less in a release one. The page itself is patched by script, not reloaded.
 pub(crate) fn live_update(key: &str, input: PrintState, started: Instant) {
     let Some(backend) = backend() else {
         return;
@@ -842,11 +1017,34 @@ fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
     })
 }
 
+/// The liveness token of `key`'s preview, checked after blocking work as `pdf_with` does.
+fn preview_request(key: &str) -> Option<PreviewRequest> {
+    STATE.with(|state| {
+        state
+            .borrow()
+            .previews
+            .get(key)
+            .map(|open| open.request.clone())
+    })
+}
+
 fn legacy_html_for(input: &PrintState) -> Result<String, String> {
     bir_app_api::bir_module::html_document_for_print_state(input)
 }
 
+/// The legacy HTML of one open preview, only where the macOS/Windows oracle fallback still uses it.
+fn legacy_html_for_key(key: &str) -> Result<(String, String), String> {
+    if !uses_legacy_html_preview() {
+        return Err("This system uses the committed sheet preview.".to_owned());
+    }
+    let (input, _, _, form) = snapshot(key).ok_or("The preview is closed.")?;
+    legacy_html_for(&input).map(|html| (html, form))
+}
+
 // ------------------------------------------------------------------------------------------------ the PDF
+
+// The five items below are what the macOS PDF maker (`mac`) and the tests use; elsewhere nothing makes a PDF yet
+// (`platform_pdf`), so they are allowed to stand unused there instead of warning.
 
 /// CSS pixels per PDF point: WebKit captures one point per CSS pixel, the sheets are laid out at 96 per inch.
 #[cfg_attr(
@@ -888,21 +1086,54 @@ fn for_capture(html: &str) -> String {
     }
 }
 
+/// The form revision the frozen print document declares, plus the hash of the exact print
+/// document envelope (markup and values) whose render the PDF evidence binds.
+fn print_document_metadata(html: &str) -> Result<(String, String), String> {
+    let revision = crate::sheetdoc::document_attr(html, "data-revision")
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "The printed document does not declare its form revision.".to_owned())?;
+    let digest = sha2::Sha256::digest(html.as_bytes());
+    let envelope_hash = digest
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
+    Ok((revision, envelope_hash))
+}
+
+/// The PDF structure expectation for one printed document, with its real evidence identity.
+#[allow(dead_code)]
+fn print_pdf_expectation(
+    html: &str,
+    form_code: &str,
+    page_count: usize,
+    width_points: f64,
+    height_points: f64,
+) -> Result<PdfExpectation, String> {
+    let (revision, envelope_hash) = print_document_metadata(html)?;
+    Ok(PdfExpectation {
+        form_code: form_code.to_owned(),
+        revision,
+        envelope_hash,
+        expected_page_count: page_count,
+        width_points,
+        height_points,
+    })
+}
+
 /// Turns one single-page capture per sheet (WebKit's CSS-pixel pages) into one A4 PDF with a page each.
 #[cfg_attr(
     not(any(test, target_os = "macos", target_os = "ios")),
     allow(dead_code)
 )]
-pub(crate) fn assemble_pdf(pages: &[Vec<u8>]) -> Result<Vec<u8>, String> {
+pub(crate) fn assemble_pdf(pages: &[Vec<u8>], html: &str) -> Result<Vec<u8>, String> {
     let (width, height) = capture_size();
-    let expectation = PdfExpectation {
-        form_code: "preview".to_owned(),
-        revision: "preview".to_owned(),
-        envelope_hash: "0".repeat(64),
-        expected_page_count: pages.len(),
-        width_points: width / CSS_PER_PT,
-        height_points: height / CSS_PER_PT,
-    };
+    let expectation = print_pdf_expectation(
+        html,
+        "preview",
+        pages.len(),
+        width / CSS_PER_PT,
+        height / CSS_PER_PT,
+    )?;
     let normalized = pages
         .iter()
         .map(|page| normalize_wkpdf_page_from_css_pixels(page, &expectation))
@@ -911,7 +1142,8 @@ pub(crate) fn assemble_pdf(pages: &[Vec<u8>]) -> Result<Vec<u8>, String> {
     merge_single_page_pdfs(&normalized).map_err(|error| error.to_string())
 }
 
-/// One sheet of a preview as a picture (where the app draws the sheets itself: [`Print::draws_sheets`]).
+/// One sheet as a PNG data URL: Windows's CPU preview picture, and the input
+/// GTK's draw-page fallback paints on Linux.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetImage {
     /// The picture: a PNG in a `data:` URI.
@@ -922,12 +1154,9 @@ pub struct SheetImage {
     pub height: f64,
 }
 
-// ------------------------------------------------------------------------------------------------ the native sheet (the HTML->NSH spike)
-
 /// A preview's document parsed for native drawing: what `SheetPage` (TSX)
 /// paints with a canvas instead of a web view. Produced by `sheetdoc::parse`
 /// from the same static HTML the page loads.
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetDocument {
     /// One per `.sheet` (one printed page of paper). Empty for a document the canvases do not
@@ -939,7 +1168,6 @@ pub struct SheetDocument {
 }
 
 /// One `.sheet`: the paper box and the form pages fitted onto it.
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetPaper {
     /// `data-preview-label` ("Page 1 of 2"), drawn as the sheet's corner tag on screen.
@@ -954,7 +1182,6 @@ pub struct SheetPaper {
 }
 
 /// One `.page` (the form, e.g. 612x936 Folio) fitted onto its sheet.
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetFormPage {
     /// Form-page point -> sheet point affine `[a,b,c,d,e,f]`; apply with `ctx.transform`.
@@ -970,25 +1197,7 @@ pub struct SheetFormPage {
     pub cells: Vec<SheetCell>,
 }
 
-/// One fillable cell's hit box and the writer key whose value fills it.
-#[derive(Debug, Clone, PartialEq, JsObject)]
-pub struct SheetCell {
-    /// The cell id (`p1c7`); a Rule 6 continuation band carries its origin
-    /// cell's id, so both light up together.
-    pub id: String,
-    /// The writer key whose value fills the cell (`frm2551Qv2018:txtTIN1`),
-    /// empty when the cell is not a known writer box.
-    pub writer_key: String,
-    /// Hit box top-left in form-page points.
-    pub x: f64,
-    pub y: f64,
-    /// Hit box size in form-page points.
-    pub w: f64,
-    pub h: f64,
-}
-
 /// One `<rect>`, `<path>`, or `<image>` of the `.rl` svg layer.
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetRule {
     /// `true` for `<image>` (draw `href`), `false` for `<rect>` or `<path>`.
@@ -1014,7 +1223,6 @@ pub struct SheetRule {
 }
 
 /// A positioned text run, resolved to points by `sheetdoc`.
-#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetText {
     /// The element id (`p1t0`, `p1c4-s2`), for tests.
@@ -1053,7 +1261,6 @@ pub struct SheetText {
     pub wrap: bool,
 }
 
-#[allow(dead_code)]
 fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     SheetText {
         id: t.id,
@@ -1076,6 +1283,110 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
         line_height: t.line_height,
         wrap: t.wrap,
     }
+}
+
+/// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
+/// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
+/// the parsed pages carry their cells' writer keys for the desktop field links. Any other form's
+/// document names the form and holds no sheets: its HTML is not read, so the canvases cost and
+/// change nothing in a preview they do not draw.
+///
+/// Nor do the canvases draw a document they cannot draw whole. They draw what the parser reads:
+/// captions, fields and rules. A document with other words in a sheet (a confirmed return's receipt
+/// page, a plain continuation table, the "Test send: not filed" strip), with a caption or a value the
+/// parser has no place for, or with a flow sheet, whose height only an HTML layout gives, holds no
+/// sheets either: the window shows it as it did before the canvases, with nothing left out.
+fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
+    let kept = || SheetDocument {
+        sheets: Vec::new(),
+        form: form.to_owned(),
+    };
+    if !CANVAS_FORMS.contains(&form) {
+        return kept();
+    }
+    let writers = bir_app_api::print_slug_for(form)
+        .map(bir_print::frozen_html::cell_writer_map)
+        .unwrap_or_default();
+    let parsed = crate::sheetdoc::parse_with_writers(html, &writers);
+    if parsed.unread.is_some() || parsed.sheets.iter().any(|sheet| sheet.flow) {
+        return kept();
+    }
+    let mut doc = sheet_document_of(parsed);
+    doc.form = form.to_owned();
+    doc
+}
+
+/// The parsed sheets as the canvases take them (the HTML->NSH spike).
+fn sheet_document_of(doc: crate::sheetdoc::SheetDoc) -> SheetDocument {
+    SheetDocument {
+        form: String::new(),
+        sheets: doc
+            .sheets
+            .into_iter()
+            .map(|s| SheetPaper {
+                label: s.label,
+                flow: s.flow,
+                width: s.width,
+                height: s.height,
+                pages: s
+                    .pages
+                    .into_iter()
+                    .map(|p| SheetFormPage {
+                        transform: p.transform.to_vec(),
+                        rules: p
+                            .rules
+                            .into_iter()
+                            .map(|r| SheetRule {
+                                image: r.image,
+                                x: r.x,
+                                y: r.y,
+                                w: r.w,
+                                h: r.h,
+                                fill: r.fill,
+                                href: r.href,
+                                path: r.path,
+                                stroke: r.stroke,
+                                stroke_width: r.stroke_width,
+                                fill_rule: r.fill_rule,
+                                matrix: r.matrix.to_vec(),
+                            })
+                            .collect(),
+                        texts: p.texts.into_iter().map(sheet_text).collect(),
+                        fields: p.fields.into_iter().map(sheet_text).collect(),
+                        cells: p
+                            .cells
+                            .into_iter()
+                            .map(|c| SheetCell {
+                                id: c.id,
+                                writer_key: c.writer_key,
+                                x: c.x,
+                                y: c.y,
+                                w: c.w,
+                                h: c.h,
+                            })
+                            .collect(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
+/// One fillable cell's hit box and the writer key whose value fills it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetCell {
+    /// The cell id (`p1c7`); a Rule 6 continuation band carries its origin
+    /// cell's id, so both light up together.
+    pub id: String,
+    /// The writer key whose value fills the cell (`frm2551Qv2018:txtTIN1`),
+    /// empty when the cell is not a known writer box.
+    pub writer_key: String,
+    /// Hit box top-left in form-page points.
+    pub x: f64,
+    pub y: f64,
+    /// Hit box size in form-page points.
+    pub w: f64,
+    pub h: f64,
 }
 
 /// The committed sheet as the preview canvas takes it: pages of bir-sheet `PageOps`, plus the
@@ -1221,21 +1532,23 @@ impl Default for SheetOp {
     }
 }
 
-fn align_number(align: bir_sheet::TextAlign) -> u32 {
+fn align_number(align: bir_sheet::TextAlign) -> Result<u32, String> {
     match align {
-        bir_sheet::TextAlign::Left => 0,
-        bir_sheet::TextAlign::Center => 1,
-        bir_sheet::TextAlign::Right => 2,
-        bir_sheet::TextAlign::Justify => 3,
-        _ => 0,
+        bir_sheet::TextAlign::Left => Ok(0),
+        bir_sheet::TextAlign::Center => Ok(1),
+        bir_sheet::TextAlign::Right => Ok(2),
+        bir_sheet::TextAlign::Justify => Ok(3),
+        _ => {
+            Err("The committed sheet used a text alignment this preview does not know.".to_owned())
+        }
     }
 }
 
-fn anchor_number(anchor: bir_sheet::TextAnchor) -> u32 {
+fn anchor_number(anchor: bir_sheet::TextAnchor) -> Result<u32, String> {
     match anchor {
-        bir_sheet::TextAnchor::Baseline => 0,
-        bir_sheet::TextAnchor::Middle => 1,
-        _ => 0,
+        bir_sheet::TextAnchor::Baseline => Ok(0),
+        bir_sheet::TextAnchor::Middle => Ok(1),
+        _ => Err("The committed sheet used a text anchor this preview does not know.".to_owned()),
     }
 }
 
@@ -1283,8 +1596,8 @@ fn flat_op(op: &bir_sheet::Op) -> Result<SheetOp, String> {
             flat.box_x = op.box_x;
             flat.box_y = op.box_y;
             flat.anchor_y = op.anchor_y;
-            flat.anchor = anchor_number(op.anchor);
-            flat.align = align_number(op.align);
+            flat.anchor = anchor_number(op.anchor)?;
+            flat.align = align_number(op.align)?;
             flat.letter_spacing = op.spacing.letter;
             flat.word_spacing = op.spacing.word;
             flat.line_height = op.line_height;
@@ -1294,10 +1607,16 @@ fn flat_op(op: &bir_sheet::Op) -> Result<SheetOp, String> {
             flat.text = op.text.clone();
             flat.matrix = op.matrix.to_vec();
         }
-        _ => return Err("PageOps added a kind this canvas bridge does not know".to_owned()),
+        _ => {
+            return Err(
+                "The committed sheet used a drawing operation this preview does not know."
+                    .to_owned(),
+            );
+        }
     }
     Ok(flat)
 }
+
 fn affine_box(matrix: [f64; 6], x: f64, y: f64, w: f64, h: f64) -> (f64, f64, f64, f64) {
     let point = |px, py| {
         (
@@ -1343,6 +1662,168 @@ fn hit_cells(cells: &[bir_sheet::FilledCell], transform: [f64; 6]) -> Vec<SheetC
         .collect()
 }
 
+/// The bounding box of a simple SVG path's coordinate pairs. This intentionally mirrors
+/// the frozen HTML oracle's separator stripping: those dot paths carry absolute coordinates
+/// and no transform, so a conservative pair scan is enough and malformed paths are kept.
+fn svg_path_bbox(d: &str) -> Option<(f64, f64, f64, f64)> {
+    let mut nums = Vec::new();
+    let mut cur = String::new();
+    for ch in d.chars() {
+        if ch.is_ascii_digit() || ch == '.' || (ch == '-' && cur.is_empty()) {
+            cur.push(ch);
+        } else {
+            if !cur.is_empty() {
+                if let Ok(v) = cur.parse::<f64>() {
+                    nums.push(v);
+                }
+                cur.clear();
+            }
+            if ch == '-' {
+                cur.push(ch);
+            }
+        }
+    }
+    if !cur.is_empty() {
+        if let Ok(v) = cur.parse::<f64>() {
+            nums.push(v);
+        }
+    }
+    if nums.len() < 4 {
+        return None;
+    }
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for pair in nums.as_chunks::<2>().0 {
+        min_x = min_x.min(pair[0]);
+        max_x = max_x.max(pair[0]);
+        min_y = min_y.min(pair[1]);
+        max_y = max_y.max(pair[1]);
+    }
+    Some((min_x, max_x, min_y, max_y))
+}
+
+/// Removes the separator art inside generated overflow rectangles, mirroring the frozen
+/// HTML oracle. Narrow vertical rules owned by the rectangle are removed; rules spanning
+/// neighbouring rows are split at the rectangle's vertical edges. Wide horizontal grid and
+/// outer-border rules stay intact. Small dot paths and preprinted dot captions in the same
+/// interior are separator art too.
+fn strip_overflow_rect_rules(filled_page: &mut bir_sheet::FilledPage, boxes: &[[f64; 4]]) {
+    if boxes.is_empty() {
+        return;
+    }
+    let mut rules = Vec::with_capacity(filled_page.rules.len());
+    for rule in std::mem::take(&mut filled_page.rules) {
+        match rule {
+            bir_sheet::RuleData::Rect(rect) => {
+                let mut segments = vec![(rect.y, rect.y + rect.h)];
+                let mut modified = false;
+                for &[bl, bt, br, bb] in boxes {
+                    let box_w = br - bl;
+                    if rect.x > bl + 1.2 && rect.x + rect.w < br - 1.2 && rect.w < box_w * 0.5 {
+                        let mut next = Vec::new();
+                        for (sy0, sy1) in segments {
+                            if sy1 <= bt - 1.5 || sy0 >= bb + 2.5 {
+                                next.push((sy0, sy1));
+                            } else if sy0 >= bt - 1.5 && sy1 <= bb + 2.5 {
+                                modified = true;
+                            } else {
+                                modified = true;
+                                if sy0 < bt {
+                                    next.push((sy0, bt));
+                                }
+                                if sy1 > bb {
+                                    next.push((bb, sy1));
+                                }
+                            }
+                        }
+                        segments = next;
+                    }
+                }
+                if modified {
+                    for (sy0, sy1) in segments {
+                        let h = sy1 - sy0;
+                        if h >= 0.2 {
+                            let mut segment = rect.clone();
+                            segment.y = sy0;
+                            segment.h = h;
+                            rules.push(bir_sheet::RuleData::Rect(segment));
+                        }
+                    }
+                } else {
+                    rules.push(bir_sheet::RuleData::Rect(rect));
+                }
+            }
+            bir_sheet::RuleData::Path(path) => {
+                let dot = svg_path_bbox(&path.d).is_some_and(|(x0, x1, y0, y1)| {
+                    if x1 - x0 > 5.0 || y1 - y0 > 5.0 {
+                        return false;
+                    }
+                    let cx = (x0 + x1) * 0.5;
+                    let cy = (y0 + y1) * 0.5;
+                    boxes.iter().any(|&[bl, bt, br, bb]| {
+                        cx > bl + 1.2 && cx < br - 1.2 && cy >= bt - 1.0 && cy <= bb + 2.0
+                    })
+                });
+                if !dot {
+                    rules.push(bir_sheet::RuleData::Path(path));
+                }
+            }
+            other => rules.push(other),
+        }
+    }
+    filled_page.rules = rules;
+    filled_page.captions.retain(|caption| {
+        let dot = matches!(
+            caption.text.trim(),
+            "." | "\u{25cf}" | "\u{2022}" | "\u{00b7}"
+        );
+        !(dot
+            && boxes.iter().any(|&[bl, bt, br, bb]| {
+                caption.x > bl + 1.0
+                    && caption.x < br - 1.0
+                    && caption.y >= bt - 2.0
+                    && caption.y < bb - 1.5
+            }))
+    });
+}
+
+/// Covering rectangles generated by the committed fill where an overflowing amount converted a
+/// comb cell to one fitted line. `bir_sheet::fill` insets the text box by 1pt horizontally and
+/// 0.75pt vertically; the strip predicate needs the original covering box.
+fn generated_cover_boxes(page: &bir_sheet::FilledPage) -> Vec<[f64; 4]> {
+    page.cells
+        .iter()
+        .flat_map(|cell| cell.runs.iter())
+        .filter(|run| run.input_id.is_none() && run.slot_index.is_none())
+        .map(|run| {
+            let text = &run.text;
+            [
+                text.x - 1.0,
+                text.y - 0.75,
+                text.x + text.w + 1.0,
+                text.y + text.h + 0.75,
+            ]
+        })
+        .collect()
+}
+
+/// The committed sheet of one structured print input. `filled_for` owns the form data,
+/// fill, receipt strip and test-send strip; this adds only the same overflow separator
+/// suppression the frozen HTML oracle applied to the generated covering rectangles.
+fn filled_sheet_for(input: &PrintState) -> Result<bir_sheet::FilledSheet, String> {
+    let mut filled = bir_sheet::filled_for(input)
+        .map_err(|error| format!("The committed sheet did not fill: {error}"))?;
+    for paper in &mut filled.papers {
+        for page in &mut paper.pages {
+            let boxes = generated_cover_boxes(page);
+            strip_overflow_rect_rules(page, &boxes);
+        }
+    }
+    Ok(filled)
+}
+
 struct PageMeta {
     label: String,
     cells: Vec<SheetCell>,
@@ -1367,13 +1848,18 @@ fn page_metas(filled: &bir_sheet::FilledSheet) -> Result<Vec<PageMeta>, String> 
                     cells,
                 }),
                 bir_sheet::FlowPlacement::Overlay { page_index } => {
-                    if let Some(meta) = metas.get_mut(base + page_index) {
-                        meta.cells.extend(cells);
-                    }
+                    let Some(meta) = metas.get_mut(base + page_index) else {
+                        return Err(
+                            "A flow strip overlays a page the committed sheet does not have."
+                                .to_owned(),
+                        );
+                    };
+                    meta.cells.extend(cells);
                 }
                 _ => {
                     return Err(
-                        "sheet flow added a placement this preview does not know".to_owned()
+                        "The committed sheet used a flow placement this preview does not know."
+                            .to_owned(),
                     );
                 }
             }
@@ -1382,11 +1868,10 @@ fn page_metas(filled: &bir_sheet::FilledSheet) -> Result<Vec<PageMeta>, String> 
     Ok(metas)
 }
 
-/// The preview document from committed sheet data: `PrintState -> FilledSheet ->
-/// layout() -> PageOps`, flattened only at the JS boundary.
+/// The preview document from committed sheet data: `SheetData -> FilledSheet -> layout() ->
+/// PageOps`, flattened only at the JS boundary.
 fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocument, String> {
-    let filled = bir_sheet::filled_for(input)
-        .map_err(|error| format!("The committed sheet did not fill: {error}"))?;
+    let filled = filled_sheet_for(input)?;
     let pages = bir_sheet::layout(&filled)
         .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
     let metas = page_metas(&filled)?;
@@ -1397,120 +1882,142 @@ fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocu
             metas.len()
         ));
     }
-    let mut output = Vec::with_capacity(pages.len());
+    let mut out = Vec::new();
     for (page, meta) in pages.iter().zip(metas) {
-        output.push(SheetOpsPage {
+        out.push(SheetOpsPage {
             label: meta.label,
             width: page.size_pt[0],
             height: page.size_pt[1],
-            ops: page
-                .ops
-                .iter()
-                .map(flat_op)
-                .collect::<Result<Vec<_>, _>>()?,
+            ops: page.ops.iter().map(flat_op).collect::<Result<_, _>>()?,
             cells: meta.cells,
         });
     }
     Ok(SheetOpsDocument {
-        pages: output,
+        pages: out,
         form: form.to_owned(),
     })
 }
 
-// The forms the preview window's canvases draw: assembled at build time by `nsh/build.rs` from
-// `nsh/canvas-forms/` in sorted order (one file per form, no shared edited line). The window draws
-// on canvases exactly the documents that come with sheets, and `sheet_document_for` is the one
-// gate: the form, then the document.
-include!(concat!(env!("OUT_DIR"), "/canvas_forms.rs"));
+/// The laid-out pages of the same committed-sheet fill the canvas draws.
+fn native_pages_for(input: &PrintState) -> Result<Vec<bir_sheet::PageOps>, String> {
+    let filled = filled_sheet_for(input)?;
+    bir_sheet::layout(&filled)
+        .map_err(|error| format!("The committed sheet did not lay out: {error}"))
+}
 
-/// The static document of `form` for the canvas preview (the HTML->NSH spike). Parsed only where
-/// the canvases draw the form: `form` (a form code) resolves the print slug's cell writer map, so
-/// the parsed pages carry their cells' writer keys for the desktop field links. Any other form's
-/// document names the form and holds no sheets: its HTML is not read, so the canvases cost and
-/// change nothing in a preview they do not draw.
-///
-/// Nor do the canvases draw a document they cannot draw whole. They draw what the parser reads:
-/// captions, fields and rules. A document with other words in a sheet (a confirmed return's receipt
-/// page, a plain continuation table, the "Test send: not filed" strip), with a caption or a value the
-/// parser has no place for, or with a flow sheet, whose height only an HTML layout gives, holds no
-/// sheets either: the window shows it as it did before the canvases, with nothing left out.
-#[allow(dead_code)]
-fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
-    let kept = || SheetDocument {
-        sheets: Vec::new(),
-        form: form.to_owned(),
+/// The form revision encoded as the print slug's last component (`2551q-2018` -> `2018`).
+/// `PrintState::revision` is transport ordering, not the form revision evidence key.
+fn form_revision_for_slug(slug: &str) -> Result<&str, String> {
+    slug.rsplit_once('-')
+        .map(|(_, revision)| revision)
+        .filter(|revision| {
+            !revision.is_empty()
+                && revision.bytes().all(|byte| byte.is_ascii_alphanumeric())
+                && revision.bytes().any(|byte| byte.is_ascii_digit())
+        })
+        .ok_or_else(|| format!("The print slug {slug} does not carry a form revision."))
+}
+
+/// The native PDF bytes of already laid-out committed-sheet pages.
+fn native_pdf_pages_for(
+    input: &PrintState,
+    form: &str,
+    pages: &[bir_sheet::PageOps],
+) -> Result<(Vec<u8>, f64, f64, usize), String> {
+    let mut fonts = bir_sheet::pdf::Fonts::default();
+    let bytes = bir_sheet::pdf::write_pdf(pages, &mut fonts)
+        .map_err(|error| format!("The native PDF could not be written: {error}"))?;
+    let first = pages
+        .first()
+        .ok_or_else(|| "The committed sheet produced no pages.".to_owned())?;
+    let width = first.size_pt[0];
+    let height = first.size_pt[1];
+    if pages.iter().any(|page| {
+        (page.size_pt[0] - width).abs() > 0.01 || (page.size_pt[1] - height).abs() > 0.01
+    }) {
+        return Err("The committed sheet produced pages of more than one paper size.".to_owned());
+    }
+    let expectation = PdfExpectation {
+        form_code: form.to_owned(),
+        revision: form_revision_for_slug(input.slug())?.to_owned(),
+        envelope_hash: input.envelope_hash().to_owned(),
+        expected_page_count: pages.len(),
+        width_points: width,
+        height_points: height,
     };
-    if !CANVAS_FORMS.contains(&form) {
-        return kept();
-    }
-    let writers = bir_app_api::print_slug_for(form)
-        .map(bir_print::frozen_html::cell_writer_map)
-        .unwrap_or_default();
-    let parsed = crate::sheetdoc::parse_with_writers(html, &writers);
-    if parsed.unread.is_some() || parsed.sheets.iter().any(|sheet| sheet.flow) {
-        return kept();
-    }
-    let mut doc = sheet_document_of(parsed);
-    doc.form = form.to_owned();
-    doc
+    let (stamped, _) = bir_print::pdf_output::finalize_native_pdf(&bytes, &expectation)
+        .map_err(|error| format!("The native PDF did not validate: {error}"))?;
+    Ok((stamped, width, height, pages.len()))
 }
 
-/// The parsed sheets as the canvases take them (the HTML->NSH spike).
-#[allow(dead_code)]
-fn sheet_document_of(doc: crate::sheetdoc::SheetDoc) -> SheetDocument {
-    SheetDocument {
-        form: String::new(),
-        sheets: doc
-            .sheets
-            .into_iter()
-            .map(|s| SheetPaper {
-                label: s.label,
-                flow: s.flow,
-                width: s.width,
-                height: s.height,
-                pages: s
-                    .pages
-                    .into_iter()
-                    .map(|p| SheetFormPage {
-                        transform: p.transform.to_vec(),
-                        rules: p
-                            .rules
-                            .into_iter()
-                            .map(|r| SheetRule {
-                                image: r.image,
-                                x: r.x,
-                                y: r.y,
-                                w: r.w,
-                                h: r.h,
-                                fill: r.fill,
-                                href: r.href,
-                                path: r.path,
-                                stroke: r.stroke,
-                                stroke_width: r.stroke_width,
-                                fill_rule: r.fill_rule,
-                                matrix: r.matrix.to_vec(),
-                            })
-                            .collect(),
-                        texts: p.texts.into_iter().map(sheet_text).collect(),
-                        fields: p.fields.into_iter().map(sheet_text).collect(),
-                        cells: p
-                            .cells
-                            .into_iter()
-                            .map(|c| SheetCell {
-                                id: c.id,
-                                writer_key: c.writer_key,
-                                x: c.x,
-                                y: c.y,
-                                w: c.w,
-                                h: c.h,
-                            })
-                            .collect(),
-                    })
-                    .collect(),
-            })
-            .collect(),
-    }
+/// The native PDF bytes of the same committed-sheet fill the canvas draws.
+fn native_pdf_for(input: &PrintState, form: &str) -> Result<(Vec<u8>, f64, f64, usize), String> {
+    let pages = native_pages_for(input)?;
+    native_pdf_pages_for(input, form, &pages)
 }
+
+/// Encode one lane-C RGBA raster page as the PNG data URL GTK's draw-page fallback consumes.
+/// vello_cpu returns premultiplied alpha; PNG carries straight alpha, so colour channels are
+/// unpremultiplied here before encoding.
+#[cfg(target_os = "linux")]
+fn raster_png_image(image: bir_sheet::raster::RasterImage) -> Result<SheetImage, String> {
+    let mut rgba = image.rgba;
+    for pixel in rgba.chunks_exact_mut(4) {
+        let alpha = u32::from(pixel[3]);
+        if alpha == 0 {
+            pixel[0] = 0;
+            pixel[1] = 0;
+            pixel[2] = 0;
+        } else if alpha != 255 {
+            for channel in 0..3 {
+                pixel[channel] =
+                    ((u32::from(pixel[channel]) * 255 + alpha / 2) / alpha).min(255) as u8;
+            }
+        }
+    }
+    let mut png = Vec::with_capacity(rgba.len() / 8);
+    {
+        let mut encoder = png::Encoder::new(&mut png, image.width_px, image.height_px);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|error| format!("The native raster page could not be encoded: {error}"))?;
+        writer
+            .write_image_data(&rgba)
+            .map_err(|error| format!("The native raster page could not be encoded: {error}"))?;
+    }
+    let mut src = String::with_capacity(png.len() * 4 / 3 + 32);
+    src.push_str("data:image/png;base64,");
+    base64::engine::general_purpose::STANDARD.encode_string(&png, &mut src);
+    Ok(SheetImage {
+        src,
+        width: f64::from(image.width_px) * 96.0 / image.dpi_x,
+        height: f64::from(image.height_px) * 96.0 / image.dpi_y,
+    })
+}
+
+/// The raster pages of the same committed-sheet fill the canvas and native PDF use.
+/// This is lane C's raster painter, used by Linux printers that cannot accept the PDF.
+#[cfg(target_os = "linux")]
+fn native_raster_pages_for(pages: &[bir_sheet::PageOps]) -> Result<Vec<SheetImage>, String> {
+    const RASTER_PRINT_DPI: f64 = 192.0;
+    pages
+        .iter()
+        .map(|page| {
+            bir_sheet::raster::rasterize_page(page, RASTER_PRINT_DPI)
+                .map_err(|error| format!("The native raster page could not be painted: {error}"))
+                .and_then(raster_png_image)
+        })
+        .collect()
+}
+
+// The forms with parser-oracle coverage: assembled at build time by `nsh/build.rs` from
+// `nsh/canvas-forms/` in sorted order (one file per form, no shared edited line). Linux and
+// Android draw the committed sheet for every committed form; macOS and Windows keep this
+// parser-oracle canvas gate until their committed-canvas runs pass.
+include!(concat!(env!("OUT_DIR"), "/canvas_forms.rs"));
 
 /// What a PDF holds (a probe for tests, and for the toolbar's "Saved" note).
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -1755,16 +2262,12 @@ fn platform_pdf(form: &str, html: &str, root: PathBuf) -> Result<Vec<u8>, String
     windows_print::make_pdf(form, html, root)
 }
 
-#[cfg(target_os = "linux")]
-fn platform_pdf(form: &str, html: &str, root: PathBuf) -> Result<Vec<u8>, String> {
-    linux_print::make_pdf(form, html, root)
-}
-
 #[cfg(not(any(
     target_os = "macos",
     target_os = "ios",
     all(windows, target_env = "msvc"),
-    target_os = "linux"
+    target_os = "linux",
+    target_os = "android"
 )))]
 fn platform_pdf(_form: &str, _html: &str, _root: PathBuf) -> Result<Vec<u8>, String> {
     Err("Print and Save as PDF are available on macOS, Windows and Linux only for now.".to_owned())
@@ -1795,7 +2298,7 @@ fn platform_print(_path: &Path, _form: &str, _request: PreviewRequest) -> Result
 
 /// What Windows and Linux share: their web engine (WebView2, WebKitGTK) prints the sheet HTML itself, by one page rule,
 /// from a job folder of its own, and the PDF it makes is checked to be one A4 page per sheet.
-#[cfg(any(all(windows, target_env = "msvc"), target_os = "linux"))]
+#[cfg(all(windows, target_env = "msvc"))]
 mod engine_print {
     use std::path::PathBuf;
 
@@ -1895,32 +2398,23 @@ mod engine_print {
     }
 }
 
-/// The Linux half: WebKitGTK's print operation, on GTK's main thread, where WebKit and GTK live. Each job loads the
-/// sheet into a hidden web view of its own (never shown, so nsh's web views are never touched) and prints it by the
-/// page rule: A4, no margins, scale 1. Save as PDF prints to GTK's own "Print to File" printer (built into GTK 4, as
-/// is CUPS), which writes a vector PDF that is then checked as Windows' is; Print shows GTK's print dialog (the
-/// printers CUPS knows, copies, pages, sides) over the preview window and prints there. Callers are worker threads
-/// (`blocking`), never the main thread, which would wait on itself. A run without GTK (headless tests) answers with a
-/// sentence instead of waiting.
+/// The Linux half: GTK printing on GTK's main thread. Print shows GTK's Unix print dialog over the preview window.
+/// A printer that accepts PDF receives the committed sheet's native PDF file directly; one that does not receives
+/// lane C's raster pages through GtkPrintOperation draw-page. The direct seams used by the proof binary choose the
+/// same two paths without a dialog. Callers are worker threads (`blocking`), never the main thread, which would wait
+/// on itself. A run without GTK (headless tests) answers with a sentence instead of waiting.
 #[cfg(target_os = "linux")]
 mod linux_print {
     use std::cell::RefCell;
     use std::path::PathBuf;
     use std::rc::Rc;
-    use std::sync::{Mutex, mpsc};
+    use std::sync::{Arc, Mutex, mpsc};
     use std::time::Duration;
 
     use gtk4::{self as gtk, glib, prelude::*};
-    use webkit6::prelude::*;
-
-    use super::engine_print::{check_a4, job_folder_in};
-    use super::{page_info, url_for};
 
     /// One print job at a time.
     static ONE: Mutex<()> = Mutex::new(());
-
-    /// How long making a PDF may take before it gives up (loading the sheet and printing it is a second or two).
-    const PDF_TIME: Duration = Duration::from_secs(120);
 
     type Answer<T> = mpsc::Sender<Result<T, String>>;
 
@@ -1958,9 +2452,22 @@ mod linux_print {
     }
 
     /// A4 portrait with no margins: the paper of the page rule.
-    fn page_setup() -> gtk::PageSetup {
+    fn page_setup(width_pt: f64, height_pt: f64) -> gtk::PageSetup {
         let setup = gtk::PageSetup::new();
-        setup.set_paper_size(&gtk::PaperSize::new(Some(gtk::PAPER_NAME_A4)));
+        let a4 = (width_pt - f64::from(super::PAPER_WIDTH_PT)).abs() < 0.5
+            && (height_pt - f64::from(super::PAPER_HEIGHT_PT)).abs() < 0.5;
+        let paper = if a4 {
+            gtk::PaperSize::new(Some(gtk::PAPER_NAME_A4))
+        } else {
+            gtk::PaperSize::new_custom(
+                "ebirforms-sheet",
+                "Committed sheet",
+                width_pt,
+                height_pt,
+                gtk::Unit::Points,
+            )
+        };
+        setup.set_paper_size(&paper);
         setup.set_orientation(gtk::PageOrientation::Portrait);
         setup.set_top_margin(0.0, gtk::Unit::Points);
         setup.set_bottom_margin(0.0, gtk::Unit::Points);
@@ -1969,171 +2476,475 @@ mod linux_print {
         setup
     }
 
-    /// Loads `url` into a hidden web view and calls `ready` with it once the page is in (or why it is not).
-    fn load(url: &str, ready: impl FnOnce(Result<webkit6::WebView, String>) + 'static) {
-        let view = webkit6::WebView::new();
-        // WebKit loads only into a view in a window: a window of its own, realized and never shown.
-        let window = gtk::Window::new();
-        window.set_child(Some(&view));
-        window.set_default_size(800, 1100);
-        WidgetExt::realize(&window);
-        let ready = Rc::new(RefCell::new(Some(ready)));
-        let failed = ready.clone();
-        view.connect_load_failed(move |_, _, _, error| {
-            if let Some(ready) = failed.borrow_mut().take() {
-                ready(Err(format!("The sheet did not load: {error}")));
-            }
-            true
-        });
-        view.connect_load_changed(move |view, event| {
-            if event == webkit6::LoadEvent::Finished
-                && let Some(ready) = ready.borrow_mut().take()
-            {
-                ready(Ok(view.clone()));
-            }
-        });
-        view.load_uri(url);
+    /// The front window a print dialog belongs over: the active one, or the visible preview.
+    fn front_window() -> Option<gtk::Window> {
+        let windows = gtk::Window::list_toplevels();
+        windows
+            .iter()
+            .filter_map(|w| w.clone().downcast::<gtk::Window>().ok())
+            .find(|w| w.is_active())
+            .or_else(|| {
+                windows
+                    .iter()
+                    .filter_map(|w| w.clone().downcast::<gtk::Window>().ok())
+                    .find(|w| w.is_visible())
+            })
     }
 
-    /// Prints `view` with `settings` by the page rule: straight away (`parent` none), or after GTK's print dialog over
-    /// `parent`. Answers true once the job is done, false when the person cancelled the dialog.
-    fn print_view(
-        view: webkit6::WebView,
-        settings: gtk::PrintSettings,
-        parent: Option<gtk::Window>,
-        answer: impl Fn(Result<bool, String>) + Clone + 'static,
-    ) {
-        let operation = webkit6::PrintOperation::new(&view);
-        operation.set_print_settings(&settings);
-        operation.set_page_setup(&page_setup());
-        // The view and the operation live until the job ends.
-        let kept = Rc::new(RefCell::new(Some((view, operation.clone()))));
-        let failed = answer.clone();
-        let released = kept.clone();
-        operation.connect_failed(move |_, error| {
-            failed(Err(format!("The document could not be printed: {error}")));
-            released.borrow_mut().take();
-        });
-        let done = answer.clone();
-        operation.connect_finished(move |_| {
-            done(Ok(true));
-            kept.borrow_mut().take();
-        });
-        match parent {
-            None => operation.print(),
-            Some(parent) => {
-                if operation.run_dialog(Some(&parent)) == webkit6::PrintOperationResponse::Cancel {
-                    answer(Ok(false));
-                }
-            }
+    /// The PNG bytes of one preview picture (`SheetImage` is a data URI).
+    fn png_bytes(src: &str) -> Result<Vec<u8>, String> {
+        use base64::Engine as _;
+        let data = src
+            .strip_prefix("data:image/png;base64,")
+            .ok_or("The raster print page is not a PNG data URI.")?;
+        base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map_err(|error| format!("The raster print page is not valid base64: {error}"))
+    }
+
+    /// One straight-alpha RGBA pixel as cairo's native-endian premultiplied ARGB32 bytes.
+    fn cairo_pixel(r: u8, g: u8, b: u8, a: u8) -> [u8; 4] {
+        let multiply = |channel: u8| ((u16::from(channel) * u16::from(a) + 127) / 255) as u8;
+        let (r, g, b) = (multiply(r), multiply(g), multiply(b));
+        if cfg!(target_endian = "little") {
+            [b, g, r, a]
+        } else {
+            [a, r, g, b]
         }
     }
 
-    /// GTK's "Print to File" printer (its name is translated, so it is found by what it is: the virtual printer that
-    /// takes PDF). `found` gets it, or None once every printer was listed without it.
-    fn file_printer(found: impl FnOnce(Option<gtk::Printer>) + 'static) {
-        let found = Rc::new(RefCell::new(Some(found)));
-        let last = found.clone();
-        // GTK calls this on the main thread, but its binding asks for a thread-safe function: the guard says so,
-        // and would panic if it were ever touched elsewhere.
-        let guarded = glib::thread_guard::ThreadGuard::new(found);
+    /// A PNG as a cairo image surface. cairo's own PNG stream reader is behind a feature gtk4-rs does not enable;
+    /// the PNGs here are small enough for one decode and conversion each.
+    fn cairo_surface_from_png(png: &[u8]) -> Result<gtk::cairo::ImageSurface, String> {
+        let mut decoder = png::Decoder::new(png);
+        decoder.set_transformations(
+            png::Transformations::EXPAND
+                | png::Transformations::STRIP_16
+                | png::Transformations::ALPHA,
+        );
+        let mut reader = decoder
+            .read_info()
+            .map_err(|error| format!("The raster print page could not be decoded: {error}"))?;
+        let size = reader.output_buffer_size();
+        let mut decoded = vec![0; size];
+        let frame = reader
+            .next_frame(&mut decoded)
+            .map_err(|error| format!("The raster print page could not be decoded: {error}"))?;
+        let decoded = &decoded[..frame.buffer_size()];
+        let width = frame.width as usize;
+        let height = frame.height as usize;
+        let mut pixels = Vec::with_capacity(width * height * 4);
+        let mut push =
+            |r: u8, g: u8, b: u8, a: u8| pixels.extend_from_slice(&cairo_pixel(r, g, b, a));
+        match frame.color_type {
+            png::ColorType::Rgba => {
+                for px in decoded.chunks_exact(4) {
+                    push(px[0], px[1], px[2], px[3]);
+                }
+            }
+            png::ColorType::Rgb => {
+                for px in decoded.chunks_exact(3) {
+                    push(px[0], px[1], px[2], 255);
+                }
+            }
+            png::ColorType::GrayscaleAlpha => {
+                for px in decoded.chunks_exact(2) {
+                    push(px[0], px[0], px[0], px[1]);
+                }
+            }
+            png::ColorType::Grayscale => {
+                for &px in decoded {
+                    push(px, px, px, 255);
+                }
+            }
+            png::ColorType::Indexed => {
+                return Err("The raster print page stayed indexed after expansion.".to_owned());
+            }
+        }
+        if pixels.len() != width * height * 4 {
+            return Err("The raster print page decoded to the wrong size.".to_owned());
+        }
+        let stride = i32::try_from(width * 4).map_err(|_| "The raster print page is too wide.")?;
+        gtk::cairo::ImageSurface::create_for_data(
+            pixels,
+            gtk::cairo::Format::ARgb32,
+            frame.width as i32,
+            frame.height as i32,
+            stride,
+        )
+        .map_err(|error| {
+            format!("The raster print page could not be made into a cairo surface: {error}")
+        })
+    }
+
+    /// The preview pictures as cairo surfaces, in page order.
+    fn raster_surfaces(
+        images: &[super::SheetImage],
+    ) -> Result<Vec<gtk::cairo::ImageSurface>, String> {
+        images
+            .iter()
+            .map(|image| cairo_surface_from_png(&png_bytes(&image.src)?))
+            .collect()
+    }
+
+    /// Prints the raster pages without another printer choice. `settings` and `setup` are the ones the person just
+    /// accepted in the Unix print dialog, so this is the same print choice, not a second dialog.
+    fn print_raster_pages(
+        images: Vec<super::SheetImage>,
+        settings: gtk::PrintSettings,
+        setup: gtk::PageSetup,
+        parent: Option<gtk::Window>,
+        title: String,
+    ) -> Result<(), String> {
+        let surfaces = raster_surfaces(&images)?;
+        if surfaces.is_empty() {
+            return Err("The raster print pages are empty.".to_owned());
+        }
+        let operation = gtk::PrintOperation::new();
+        operation.set_job_name(&title);
+        operation.set_n_pages(surfaces.len() as i32);
+        operation.set_print_settings(Some(&settings));
+        operation.set_default_page_setup(Some(&setup));
+        operation.set_use_full_page(true);
+        operation.set_unit(gtk::Unit::Points);
+        let surfaces = Rc::new(surfaces);
+        let paint_error = Rc::new(RefCell::new(None::<String>));
+        let capture_error = paint_error.clone();
+        operation.connect_draw_page(move |_, context, page| {
+            let Some(surface) = surfaces.get(usize::try_from(page).unwrap_or(usize::MAX)) else {
+                *capture_error.borrow_mut() =
+                    Some("GTK asked for a raster page that does not exist.".to_owned());
+                return;
+            };
+            let cairo = context.cairo_context();
+            let width = f64::from(surface.width());
+            let height = f64::from(surface.height());
+            if width <= 0.0 || height <= 0.0 {
+                *capture_error.borrow_mut() = Some("A raster print page has no pixels.".to_owned());
+                return;
+            }
+            let scale = (context.width() / width).min(context.height() / height);
+            if !scale.is_finite() || scale <= 0.0 {
+                *capture_error.borrow_mut() =
+                    Some("GTK gave the raster page no room to print.".to_owned());
+                return;
+            }
+            let left = ((context.width() - width * scale) / 2.0).max(0.0);
+            let top = ((context.height() - height * scale) / 2.0).max(0.0);
+            if cairo.save().is_err() {
+                *capture_error.borrow_mut() =
+                    Some("The raster print page state could not be saved.".to_owned());
+                return;
+            }
+            cairo.translate(left, top);
+            cairo.scale(scale, scale);
+            let result = cairo
+                .set_source_surface(surface, 0.0, 0.0)
+                .map_err(|error| format!("The raster print page could not be selected: {error}"))
+                .and_then(|_| {
+                    cairo.paint().map_err(|error| {
+                        format!("The raster print page could not be painted: {error}")
+                    })
+                });
+            if let Err(error) = result {
+                let mut slot = capture_error.borrow_mut();
+                if slot.is_none() {
+                    *slot = Some(error);
+                }
+            }
+            let _ = cairo.restore();
+        });
+        operation
+            .run(gtk::PrintOperationAction::Print, parent.as_ref())
+            .map_err(|error| format!("The raster pages could not be printed: {error}"))?;
+        if let Some(error) = paint_error.borrow_mut().take() {
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    /// Every printer after a waited enumeration. CUPS printers appear asynchronously; `wait` lets GTK finish that
+    /// round before the caller chooses. This runs on GTK's main thread, as `enumerate_printers` requires.
+    fn printers() -> Vec<gtk::Printer> {
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let copy = seen.clone();
+        // GTK calls this on the main thread; the guard makes the binding's thread-safe
+        // closure bound explicit and would panic if it were ever touched elsewhere.
+        let guarded = glib::thread_guard::ThreadGuard::new(copy);
         gtk::enumerate_printers(
             move |printer| {
-                if printer.is_virtual() && printer.accepts_pdf() {
-                    if let Some(found) = guarded.get_ref().borrow_mut().take() {
-                        found(Some(printer.clone()));
-                    }
-                    return true;
-                }
+                guarded.get_ref().borrow_mut().push(printer.clone());
                 false
             },
-            false,
+            true,
         );
-        // The file printer is GTK's own and listed at once; the CUPS ones may take a while and are not waited for.
-        glib::timeout_add_local_once(Duration::from_secs(10), move || {
-            if let Some(found) = last.borrow_mut().take() {
-                found(None);
+        let out = seen.borrow().clone();
+        out
+    }
+
+    /// The printers GTK sees, as proof-readable lines (`name`, whether virtual, whether PDF is accepted).
+    pub(super) fn printer_lines() -> Result<Vec<String>, String> {
+        on_main(Some(Duration::from_secs(10)), move |tx| {
+            let lines = printers()
+                .iter()
+                .map(|printer| {
+                    format!(
+                        "{}\tvirtual={}\taccepts_pdf={}",
+                        printer.name(),
+                        printer.is_virtual(),
+                        printer.accepts_pdf()
+                    )
+                })
+                .collect();
+            let _ = tx.send(Ok(lines));
+        })
+    }
+
+    /// The direct printer path of `print_pdf`, without the dialog, for the machine's print-spooler proof:
+    /// the same GtkPrintJob + source-file path the dialog uses when the printer accepts PDF.
+    pub(super) fn print_pdf_direct(
+        path: PathBuf,
+        form: &str,
+        printer_name: Option<String>,
+        output_uri: Option<String>,
+    ) -> Result<(), String> {
+        let title = super::print_job_name(form);
+        on_main(Some(Duration::from_secs(30)), move |tx| {
+            let answer = once(tx);
+            let all = printers();
+            let printer = if let Some(name) = printer_name.as_deref() {
+                all.iter().find(|printer| printer.name() == name).cloned()
+            } else {
+                all.iter()
+                    .find(|printer| printer.is_virtual() && printer.accepts_pdf())
+                    .cloned()
+            };
+            let Some(printer) = printer else {
+                return answer(Err(match printer_name {
+                    Some(name) => format!("GTK does not list the printer {name}."),
+                    None => "GTK's Print to File printer is not there.".to_owned(),
+                }));
+            };
+            if !printer.accepts_pdf() {
+                return answer(Err(format!(
+                    "The printer {} does not accept PDF.",
+                    printer.name()
+                )));
             }
-        });
-    }
-
-    /// The PDF of `html`: WebKitGTK prints the document to GTK's "Print to File" printer, A4 with no margins, one page
-    /// per sheet, checked to be that (as Windows' is).
-    pub(super) fn make_pdf(form: &str, html: &str, root: PathBuf) -> Result<Vec<u8>, String> {
-        let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let expected = page_info(html).pages.max(1);
-        let (folder, sheet) = job_folder_in(&root, form, html)?;
-        let out = folder.join(format!("{}.pdf", super::artifact_stem(form)));
-        let (url, out_url) = (url_for(&sheet), url_for(&out));
-        let made = on_main(Some(PDF_TIME), move |tx| {
-            let answer = once(tx);
-            load(&url, move |view| {
-                let view = match view {
-                    Ok(view) => view,
-                    Err(error) => return answer(Err(error)),
-                };
-                file_printer(move |printer| {
-                    let Some(printer) = printer else {
-                        return answer(Err(
-                            "GTK's Print to File printer is not there to make the PDF.".to_owned(),
-                        ));
-                    };
-                    let settings = gtk::PrintSettings::new();
-                    settings.set_printer(&printer.name());
-                    settings.set(gtk::PRINT_SETTINGS_OUTPUT_URI, Some(&out_url));
-                    settings.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
-                    settings.set_scale(100.0);
-                    print_view(view, settings, None, answer);
-                });
+            let settings = gtk::PrintSettings::new();
+            settings.set_scale(100.0);
+            settings.set_printer(&printer.name());
+            settings.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
+            if let Some(uri) = output_uri.as_deref() {
+                settings.set(gtk::PRINT_SETTINGS_OUTPUT_URI, Some(uri));
+            }
+            let job = gtk::PrintJob::new(
+                &title,
+                &printer,
+                &settings,
+                &page_setup(
+                    f64::from(super::PAPER_WIDTH_PT),
+                    f64::from(super::PAPER_HEIGHT_PT),
+                ),
+            );
+            if let Err(error) = job.set_source_file(&path) {
+                return answer(Err(format!(
+                    "The PDF could not be given to the printer: {error}"
+                )));
+            }
+            let keep = Rc::new(RefCell::new(Some(job.clone())));
+            let release = keep.clone();
+            job.send(move |_, result| {
+                release.borrow_mut().take();
+                answer(
+                    result
+                        .map(|_| true)
+                        .map_err(|error| format!("The PDF could not be printed: {error}")),
+                );
             });
-        });
-        let bytes = made.and_then(|_| {
-            std::fs::read(&out).map_err(|error| format!("Could not read the PDF: {error}"))
-        });
-        let _ = std::fs::remove_dir_all(&folder);
-        let bytes = bytes?;
-        check_a4(&bytes, expected)?;
-        Ok(bytes)
+        })
+        .map(|_| ())
     }
 
-    /// Prints `html`: GTK's print dialog over the front window (the preview, which asked), then WebKitGTK prints the
-    /// document there by the same page rule as the PDF. Resolves once the job is with the printer, or when the person
-    /// cancels the dialog; rejects with a sentence.
-    pub(super) fn print_document(form: &str, html: &str, root: PathBuf) -> Result<(), String> {
-        let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let (folder, sheet) = job_folder_in(&root, form, html)?;
-        let url = url_for(&sheet);
-        let printed = on_main(None, move |tx| {
+    /// The direct raster path of `print_pdf`, without the dialog, for the machine's fallback proof:
+    /// the same GtkPrintOperation draw-page painting a printer that does not accept PDF gets after
+    /// the dialog, forced here so the fallback itself is proved.
+    pub(super) fn print_raster_direct(
+        images: Vec<super::SheetImage>,
+        form: &str,
+        printer_name: &str,
+    ) -> Result<(), String> {
+        let title = super::print_job_name(form);
+        let printer_name = printer_name.to_owned();
+        on_main(Some(Duration::from_secs(30)), move |tx| {
             let answer = once(tx);
-            load(&url, move |view| {
-                let view = match view {
-                    Ok(view) => view,
-                    Err(error) => return answer(Err(error)),
+            let all = printers();
+            let Some(printer) = all
+                .iter()
+                .find(|printer| printer.name() == printer_name)
+                .cloned()
+            else {
+                return answer(Err(format!(
+                    "GTK does not list the printer {printer_name}."
+                )));
+            };
+            let settings = gtk::PrintSettings::new();
+            settings.set_scale(100.0);
+            settings.set_printer(&printer.name());
+            answer(
+                print_raster_pages(
+                    images,
+                    settings,
+                    page_setup(
+                        f64::from(super::PAPER_WIDTH_PT),
+                        f64::from(super::PAPER_HEIGHT_PT),
+                    ),
+                    None,
+                    title,
+                )
+                .map(|_| true),
+            );
+        })
+        .map(|_| ())
+    }
+
+    /// Prints the PDF at `path` through GTK's Unix print dialog. A printer that accepts PDF (including GTK's Print to
+    /// File and a CUPS PDF queue) gets the file itself through GtkPrintJob, so vector text survives unchanged. Other
+    /// printers get the raster pages in the same print choice, painted by draw-page. Those pages come from lane C's
+    /// native raster painter, rendered only after the person chooses a printer that cannot take the PDF.
+    type RasterFactory = Box<dyn FnOnce() -> Result<Vec<super::SheetImage>, String> + Send>;
+
+    #[allow(deprecated)] // gtk4-rs gives PrintUnixDialog no non-deprecated response signal replacement.
+    pub(super) fn print_pdf(
+        path: PathBuf,
+        width_pt: f64,
+        height_pt: f64,
+        form: &str,
+        raster: RasterFactory,
+    ) -> Result<bool, String> {
+        let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let title = super::print_job_name(form);
+        let raster = Arc::new(Mutex::new(Some(raster)));
+        on_main(None, move |tx| {
+            let answer = once(tx);
+            let Some(parent) = front_window() else {
+                return answer(Err(
+                    "There is no window to show the print dialog over.".to_owned()
+                ));
+            };
+            let dialog = gtk::PrintUnixDialog::new(Some(&title), Some(&parent));
+            let initial = gtk::PrintSettings::new();
+            initial.set_scale(100.0);
+            dialog.set_settings(Some(&initial));
+            let sheet_setup = page_setup(width_pt, height_pt);
+            dialog.set_page_setup(&sheet_setup);
+            let answer_once = answer.clone();
+            dialog.connect_response(move |dialog, response| {
+                if response != gtk::ResponseType::Ok {
+                    dialog.close();
+                    return answer_once(Ok(false));
+                }
+                let Some(printer) = dialog.selected_printer() else {
+                    dialog.close();
+                    return answer_once(Err("GTK's print dialog chose no printer.".to_owned()));
                 };
-                let windows = gtk::Window::list_toplevels();
-                let parent = windows
-                    .iter()
-                    .filter_map(|w| w.clone().downcast::<gtk::Window>().ok())
-                    .find(|w| w.is_active())
-                    .or_else(|| {
-                        windows
-                            .iter()
-                            .filter_map(|w| w.clone().downcast::<gtk::Window>().ok())
-                            .find(|w| w.is_visible())
+                let settings = dialog.settings();
+                let setup = dialog.page_setup();
+                let pdf_setup = sheet_setup.clone();
+                let accepts_pdf = printer.accepts_pdf();
+                let parent = parent.clone();
+                let title = title.clone();
+                let path = path.clone();
+                let raster = raster.clone();
+                dialog.close();
+                if accepts_pdf {
+                    let job = gtk::PrintJob::new(&title, &printer, &settings, &pdf_setup);
+                    if let Err(error) = job.set_source_file(&path) {
+                        return answer_once(Err(format!(
+                            "The PDF could not be given to the printer: {error}"
+                        )));
+                    }
+                    // GTK's callback does not keep the Rust object alive for us; keep one until it answers.
+                    let keep = Rc::new(RefCell::new(Some(job.clone())));
+                    let release = keep.clone();
+                    let answer_job = answer_once.clone();
+                    job.send(move |_, result| {
+                        release.borrow_mut().take();
+                        answer_job(
+                            result
+                                .map(|_| true)
+                                .map_err(|error| format!("The PDF could not be printed: {error}")),
+                        );
                     });
-                let Some(parent) = parent else {
-                    return answer(Err(
-                        "There is no window to show the print dialog over.".to_owned()
-                    ));
-                };
-                let settings = gtk::PrintSettings::new();
-                settings.set_scale(100.0);
-                print_view(view, settings, Some(parent), answer);
+                } else {
+                    let raster = raster
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .take()
+                        .ok_or_else(|| "The raster print pages were already used.".to_owned())
+                        .and_then(|make| make())
+                        .and_then(|images| {
+                            if images.is_empty() {
+                                Err("The raster print pages are empty.".to_owned())
+                            } else {
+                                Ok(images)
+                            }
+                        });
+                    let result = raster.and_then(|images| {
+                        print_raster_pages(images, settings, setup, Some(parent), title)
+                    });
+                    answer_once(result.map(|_| true));
+                }
             });
-        });
-        let _ = std::fs::remove_dir_all(&folder);
-        printed.map(|_| ())
+            dialog.present();
+        })
     }
+}
+
+/// Linux print-proof seam used by this crate's proof binary; not part of the TSX API.
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub fn linux_printers_for_test() -> Result<Vec<String>, String> {
+    linux_print::printer_lines()
+}
+
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub fn raster_sheet_image_for_test(
+    image: bir_sheet::raster::RasterImage,
+) -> Result<SheetImage, String> {
+    raster_png_image(image)
+}
+
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub fn linux_print_raster_to_printer_for_test(
+    images: Vec<SheetImage>,
+    form: &str,
+    printer_name: &str,
+) -> Result<(), String> {
+    linux_print::print_raster_direct(images, form, printer_name)
+}
+
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub fn linux_print_pdf_to_file_for_test(
+    path: PathBuf,
+    form: &str,
+    output_uri: &str,
+) -> Result<(), String> {
+    linux_print::print_pdf_direct(path, form, None, Some(output_uri.to_owned()))
+}
+
+/// Linux CUPS-printer proof seam used by this crate's proof binary; not part of the TSX API.
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub fn linux_print_pdf_to_printer_for_test(
+    path: PathBuf,
+    form: &str,
+    printer_name: &str,
+) -> Result<(), String> {
+    linux_print::print_pdf_direct(path, form, Some(printer_name.to_owned()), None)
 }
 
 /// The Windows half: WebView2 and the system print dialog, on a thread of its own. WebView2 wants a single-threaded COM
@@ -2562,7 +3373,7 @@ mod windows_print {
     /// Prints `html`: the system print dialog (printer, copies, pages, sides, colour), then WebView2 prints the
     /// document there by the same page rule as the PDF. Resolves once the job is with the printer, or when the
     /// person cancels the dialog; rejects with a sentence.
-    pub(super) fn print_document(form: &str, html: &str, root: PathBuf) -> Result<(), String> {
+    pub(super) fn print_document(form: &str, html: &str, root: PathBuf) -> Result<bool, String> {
         let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let pages = page_info(html).pages.max(1);
         let (folder, sheet) = job_folder_in(&root, form, html)?;
@@ -2578,7 +3389,7 @@ mod windows_print {
                 HWND(owner as *mut c_void)
             };
             let Some(choice) = choose_printer(owner, pages)? else {
-                return Ok(());
+                return Ok(false);
             };
             page.load(&url_for(&sheet))?;
             let settings = page.settings()?;
@@ -2594,7 +3405,7 @@ mod windows_print {
             // SAFETY: live objects of this thread; the handler is kept until it is called (the wait below).
             unsafe { web.Print(&settings, &handler) }.map_err(text)?;
             match wait_with_pump(rx).map_err(text)?.map_err(text)? {
-                status if status == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED => Ok(()),
+                status if status == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED => Ok(true),
                 status if status == COREWEBVIEW2_PRINT_STATUS_PRINTER_UNAVAILABLE => {
                     Err(format!("The printer {} is not available.", choice.printer))
                 }
@@ -2955,10 +3766,13 @@ mod windows_print {
 
     /// Runs `job` with a hidden web view on a thread of its own (a single-threaded apartment, as WebView2 needs) and
     /// waits for it.
-    fn on_print_thread(
+    fn on_print_thread<T>(
         profile: PathBuf,
-        job: impl FnOnce(&Page) -> Result<(), String> + Send + 'static,
-    ) -> Result<(), String> {
+        job: impl FnOnce(&Page) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String>
+    where
+        T: Send + 'static,
+    {
         std::thread::Builder::new()
             .name("print".into())
             .spawn(move || {
@@ -3165,7 +3979,7 @@ mod mac {
         let pages = capture(for_capture(html));
         DispatchQueue::main()
             .exec_sync(|| WEB.with(|web| web.borrow_mut().take()).map_or((), drop));
-        assemble_pdf(&pages?)
+        assemble_pdf(&pages?, html)
     }
 
     /// Loads `html` in a hidden web view and captures each sheet.
@@ -3440,9 +4254,9 @@ fn with_pdf_extension(path: PathBuf) -> PathBuf {
 /// are applied as they come, in order).
 async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
     key: &str,
-    render: impl FnOnce(String) -> F,
+    render: impl FnOnce(PrintState, String) -> F,
 ) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    let (input, title, dir, request) = STATE
+    let (input, title, dir, request, form) = STATE
         .with(|state| {
             let state = state.borrow();
             let open = state.previews.get(key)?;
@@ -3451,22 +4265,32 @@ async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
                 open.title.clone(),
                 open.dir.clone(),
                 open.request.clone(),
+                open.form.clone(),
             ))
         })
         .ok_or("The preview is closed.")?;
-    let html = legacy_html_for(&input)?;
-    let pdf = render(html).await?;
+    let pdf = render(input, form).await?;
     request.check()?;
     Ok((pdf, title, dir, request))
 }
 
 async fn pdf_of(key: &str) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest), String> {
-    let form = key.to_owned();
-    let print_root = print_work_dir();
-    pdf_with(key, |html| async move {
-        blocking(move || platform_pdf(&form, &html, print_root))
-            .await
-            .map_err(|error| error.to_string())?
+    pdf_with(key, |input, form| async move {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            blocking(move || native_pdf_for(&input, &form))
+                .await
+                .map_err(|error| error.to_string())?
+                .map(|(bytes, _, _, _)| bytes)
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
+        {
+            let print_root = print_work_dir();
+            let html = legacy_html_for(&input)?;
+            blocking(move || platform_pdf(&form, &html, print_root))
+                .await
+                .map_err(|error| error.to_string())?
+        }
     })
     .await
 }
@@ -3541,7 +4365,7 @@ impl Print {
         if !Self::current(key.clone(), request_id) {
             return Err("The preview is closed or was replaced.".to_owned());
         }
-        Self::print(key).await
+        Self::print(key).await.map(|_| ())
     }
 
     /// Whether this device previews in the system's print sheet (iOS) instead of a preview window: the host calls
@@ -3563,28 +4387,24 @@ impl Print {
         #[cfg(target_os = "android")]
         {
             let generation = crate::print_android::generation();
-            let (input, _, dir, _) =
+            let (input, _, _, form) =
                 snapshot(&key).ok_or("The print preview is no longer available.")?;
-            let request = STATE.with(|state| state.borrow().previews[&key].request.clone());
-            // Android's system preview still consumes the legacy HTML artifact until
-            // lane E lands its native replacement. This is output materialization in
-            // the private print folder, not the app-to-host preview transport.
-            let html = legacy_html_for(&input)?;
-            let stem = dir
-                .file_name()
-                .and_then(|name| name.to_str())
-                .ok_or("The print preview artifact folder is not valid UTF-8.")?;
-            let sheet = dir.join(sheet_file_name(stem));
-            private_dir(&dir)
-                .map_err(|error| format!("Could not prepare the print preview: {error}"))?;
-            write_private(&sheet, html.as_bytes())
-                .map_err(|error| format!("Could not write the print preview: {error}"))?;
+            let request =
+                preview_request(&key).ok_or("The print preview is no longer available.")?;
+            let pdf_form = form.clone();
+            let (pdf, width, height, page_count) =
+                blocking(move || native_pdf_for(&input, &pdf_form))
+                    .await
+                    .map_err(|error| error.to_string())??;
             // PrintManager.print's job name is this string. It must be the
             // form number only; no window or sheet title is a print name.
             let _ = title;
             crate::print_android::preview(
-                url_for(&sheet),
-                print_job_name(&key),
+                pdf,
+                width,
+                height,
+                page_count,
+                print_job_name(&form),
                 generation,
                 request,
             )
@@ -3604,33 +4424,45 @@ impl Print {
         ios_print::dismiss();
     }
 
-    /// Whether this system draws the preview's sheets itself, as pictures (Windows and Linux: on the CPU, see
-    /// `sheets.rs`), in place of a web view showing the sheet's page (macOS).
+    /// Whether this system draws the preview's sheets itself, as pictures (Windows: on the CPU, see
+    /// `sheets.rs`), in place of a web view showing the sheet's page (macOS). Linux and Android use
+    /// the committed-sheet canvas instead.
     pub fn draws_sheets() -> bool {
-        cfg!(any(windows, target_os = "linux"))
+        cfg!(windows)
+    }
+
+    /// The sheets of `key`'s document parsed for the legacy HTML-oracle canvas. macOS and Windows
+    /// use it until their committed-canvas runs pass; Linux and Android use `sheet_ops` instead.
+    /// A form outside the parser-oracle gate comes back with no sheets, as does a document the
+    /// legacy canvas cannot draw whole.
+    pub async fn sheet_doc(key: String) -> Result<SheetDocument, String> {
+        let (html, form) = legacy_html_for_key(&key)?;
+        blocking(move || sheet_document_for(&form, &html))
+            .await
+            .map_err(|error| {
+                tracing::warn!("the preview's document for the canvases failed: {error}");
+                error.to_string()
+            })
     }
 
     /// The sheets of `key`'s document as pictures, one per printed page, where [`Print::draws_sheets`] says so. Asked
     /// again after every change of the document: only the sheets that changed are drawn again.
     pub async fn sheets(key: String) -> Result<Vec<SheetImage>, String> {
-        let (input, _, _, _) = snapshot(&key).ok_or("The preview is closed.")?;
-        let html = legacy_html_for(&input)?;
-        #[cfg(any(windows, target_os = "linux"))]
+        let (html, _) = legacy_html_for_key(&key)?;
+        #[cfg(windows)]
         {
             blocking(move || crate::sheets::images(&key, &html))
                 .await
                 .map_err(|error| error.to_string())?
         }
-        #[cfg(not(any(windows, target_os = "linux")))]
+        #[cfg(not(windows))]
         {
             let _ = html;
-            Err("This system shows the sheet in a web view.".to_owned())
+            Err("This system does not draw the sheet preview as pictures.".to_owned())
         }
     }
 
-    /// The committed sheet of `key`'s current structured print input as canvas
-    /// drawing operations and form-guide hit boxes. This is the only preview
-    /// transport; there is no HTML page or raster fallback here.
+    /// The sheets of `key` as committed-sheet `PageOps`: the single data geometry path Linux and Android draw.
     pub async fn sheet_ops(key: String) -> Result<SheetOpsDocument, String> {
         let (input, _, _, form) = snapshot(&key).ok_or("The preview is closed.")?;
         blocking(move || sheet_ops_document_for(&input, &form))
@@ -3638,12 +4470,33 @@ impl Print {
             .map_err(|error| error.to_string())?
     }
 
+    /// The document of `key` as it is now, for the legacy web/canvas fallback on macOS and Windows.
+    /// Linux and Android never materialize print HTML here.
+    pub fn sheet_page(key: String) -> Result<String, String> {
+        legacy_html_for_key(&key).map(|(html, _)| html)
+    }
+
+    /// The live-update script the legacy web fallback applies for the current revision. It is empty
+    /// for the first document and on systems that draw the committed canvas.
+    pub fn sheet_script(key: String) -> Result<String, String> {
+        STATE
+            .with(|state| {
+                state
+                    .borrow()
+                    .previews
+                    .get(&key)
+                    .map(|open| open.legacy_script.clone())
+            })
+            .ok_or_else(|| "The preview is closed.".to_owned())
+    }
+
     /// Prints the preview of `key`. macOS: makes the PDF of its document, then shows the system print panel (A4, no
     /// scaling) as a sheet of the front window, and resolves once the panel is up. Windows: shows the system print
     /// dialog, then prints the document by the PDF's page rule, and resolves once the job is with the printer (or the
     /// dialog was cancelled). iOS: makes the same PDF, then shows the system print sheet with its page previews, and
-    /// resolves once the sheet is dismissed or finished. Rejects with a sentence.
-    pub async fn print(key: String) -> Result<(), String> {
+    /// resolves once the sheet is dismissed or finished. The answer is `false` when the system says the person
+    /// cancelled, `true` when the job or panel finished; systems without a cancel result answer `true`. Rejects with a sentence.
+    pub async fn print(key: String) -> Result<bool, String> {
         logged("Print", print_now(key).await)
     }
 
@@ -3663,15 +4516,73 @@ impl Print {
         tracing::warn!("{what}: the person stopped waiting for it to finish");
     }
 
+    /// One page of the PDF at `path` rasterized by Poppler as base64 PNG, for rendered
+    /// parity checks in the test environment. Release builds do not expose arbitrary
+    /// file reads to the UI, and even debug builds refuse this outside `EBIR_TEST_ENV`.
+    #[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+    pub async fn raster_pdf_for_test(path: String, page: u32, dpi: f64) -> Result<String, String> {
+        if !crate::door::test_environment() {
+            return Err("PDF raster probes are available only in the test environment.".to_owned());
+        }
+        blocking(move || {
+            let pdf_path = PathBuf::from(&path);
+            if !pdf_path.is_file() {
+                return Err("The PDF to rasterize does not exist.".to_owned());
+            }
+            if page == 0 || page > 1000 {
+                return Err("The PDF page is outside the probe's range.".to_owned());
+            }
+            if !dpi.is_finite() || !(24.0..=300.0).contains(&dpi) {
+                return Err("The PDF raster resolution is outside the probe's range.".to_owned());
+            }
+            let stamp = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0);
+            let dir = print_work_dir().join(format!("raster-probe-{}-{stamp}", std::process::id()));
+            private_dir(&dir).map_err(|error| error.to_string())?;
+            let _cleanup = PrintJobDir(dir.clone());
+            let prefix = dir.join("page");
+            let page_text = page.to_string();
+            let dpi_text = format!("{dpi}");
+            let output = std::process::Command::new("pdftoppm")
+                .arg("-f")
+                .arg(&page_text)
+                .arg("-l")
+                .arg(&page_text)
+                .arg("-singlefile")
+                .arg("-r")
+                .arg(&dpi_text)
+                .arg("-png")
+                .arg(&pdf_path)
+                .arg(&prefix)
+                .output()
+                .map_err(|error| format!("Poppler could not start: {error}"))?;
+            if !output.status.success() {
+                return Err(format!(
+                    "Poppler could not rasterize the PDF: {}",
+                    String::from_utf8_lossy(&output.stderr).trim()
+                ));
+            }
+            let png = std::fs::read(dir.join("page.png"))
+                .map_err(|error| format!("Poppler wrote no raster: {error}"))?;
+            use base64::Engine as _;
+            Ok(base64::engine::general_purpose::STANDARD.encode(png))
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+
     /// What the PDF at `path` holds: pages, size, bytes of drawing, and (macOS) the text the system reads in it.
-    /// A probe for tests and checks.
+    /// A probe for tests and checks; release builds do not expose arbitrary file reads to the UI.
+    #[cfg(any(test, debug_assertions))]
     pub fn inspect_pdf(path: String) -> Result<PdfProbe, String> {
         probe_pdf(Path::new(&path))
     }
 }
 
 /// [`Print::print`]'s work.
-async fn print_now(key: String) -> Result<(), String> {
+async fn print_now(key: String) -> Result<bool, String> {
     #[cfg(all(windows, target_env = "msvc"))]
     {
         let form = key.clone();
@@ -3684,11 +4595,27 @@ async fn print_now(key: String) -> Result<(), String> {
     }
     #[cfg(target_os = "linux")]
     {
-        let form = key.clone();
-        let print_root = print_work_dir();
-        let (input, _, _, _) = snapshot(&key).ok_or("The preview is closed.")?;
-        let html = legacy_html_for(&input)?;
-        blocking(move || linux_print::print_document(&form, &html, print_root))
+        let (input, _, _, sheet_form) = snapshot(&key).ok_or("The preview is closed.")?;
+        let request = preview_request(&key).ok_or("The preview is closed.")?;
+        let job_dir = print_work_dir().join(artifact_stem(&sheet_form));
+        let _cleanup = PrintJobDir(job_dir.clone());
+        let form = sheet_form.clone();
+        let pages_input = input.clone();
+        let pages = blocking(move || native_pages_for(&pages_input))
+            .await
+            .map_err(|error| error.to_string())??;
+        let pdf_input = input.clone();
+        let pdf_form = sheet_form.clone();
+        let pdf_pages = pages.clone();
+        let (pdf, width, height, _page_count) =
+            blocking(move || native_pdf_pages_for(&pdf_input, &pdf_form, &pdf_pages))
+                .await
+                .map_err(|error| error.to_string())??;
+        let path = write_pdf(&job_dir, &sheet_form, &pdf)
+            .map_err(|error| format!("Could not write the PDF: {error}"))?;
+        request.check()?;
+        let raster = Box::new(move || native_raster_pages_for(&pages));
+        blocking(move || linux_print::print_pdf(path, width, height, &form, raster))
             .await
             .map_err(|error| error.to_string())?
     }
@@ -3701,6 +4628,7 @@ async fn print_now(key: String) -> Result<(), String> {
         blocking(move || platform_print(&path, &form, request))
             .await
             .map_err(|error| error.to_string())?
+            .map(|()| true)
     }
 }
 
@@ -3750,7 +4678,7 @@ fn logged<T>(what: &str, result: Result<T, String>) -> Result<T, String> {
 
 fn forget(key: &str) {
     STATE.with(|state| state.borrow_mut().close(key));
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(windows)]
     crate::sheets::forget(key);
 }
 
@@ -3759,13 +4687,13 @@ fn forget(key: &str) {
 pub(crate) fn remove_all() {
     #[cfg(target_os = "android")]
     crate::print_android::invalidate();
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(windows)]
     crate::sheets::forget_all();
     let _ = STATE.try_with(|state| state.borrow_mut().close_all());
 }
 
 #[cfg(test)]
-mod tests {
+mod print_state_tests {
     use std::collections::BTreeMap;
 
     use super::*;
@@ -3897,7 +4825,8 @@ mod tests {
             windows_print::check_a4(&not_a4, 1).is_err(),
             "a CSS-pixel page is not A4"
         );
-        let two = assemble_pdf(&[captured_page("a"), captured_page("b")]).expect("two A4 pages");
+        let two = assemble_pdf(&[captured_page("a"), captured_page("b")], CAPTURE_HTML)
+            .expect("two A4 pages");
         assert_eq!(windows_print::check_a4(&two, 2), Ok(()));
         let why = windows_print::check_a4(&two, 3).expect_err("three sheets, two pages");
         assert!(why.contains("2 pages for 3 sheets"), "{why}");
@@ -3932,9 +4861,9 @@ mod tests {
         assert_eq!(read(&[0x33, 0x34, 0x35, 0x03, 0x60, 0x61]), "PQR AB");
     }
 
-    /// Windows and Linux: the sheets of a real document come out as one picture each, drawn on the CPU, and an edit
-    /// draws only the sheet it changed again.
-    #[cfg(any(windows, target_os = "linux"))]
+    /// Windows: the sheets of a real document come out as one picture each, drawn on the CPU, and an edit
+    /// draws only the sheet it changed again. Linux draws the committed-sheet canvas instead.
+    #[cfg(windows)]
     #[test]
     fn the_sheets_are_drawn_as_pictures_and_an_edit_redraws_only_its_sheet() {
         let html = html_sheet_doc(&["Juana Santos", "000-123-453-00000"]);
@@ -4272,7 +5201,7 @@ mod tests {
         });
     }
 
-    #[cfg(any(all(windows, target_env = "msvc"), target_os = "linux"))]
+    #[cfg(all(windows, target_env = "msvc"))]
     #[test]
     fn print_job_files_live_under_previews_and_use_the_form_and_a_random_id() {
         assert_eq!(
@@ -4410,8 +5339,8 @@ mod tests {
             });
             futures::executor::block_on(async {
                 let (send, receive) = futures::channel::oneshot::channel();
-                let mut pending = Box::pin(pdf_with("2551Q", |html| async move {
-                    assert!(!html.is_empty());
+                let mut pending = Box::pin(pdf_with("2551Q", |input, _form| async move {
+                    assert_eq!(input.slug(), "2551q-2018");
                     receive.await.unwrap();
                     Ok(vec![1, 2, 3])
                 }));
@@ -4443,8 +5372,9 @@ mod tests {
                     !old.is_live(),
                     "a queued main-thread presentation also refuses the old request"
                 );
-                let (pdf, title, _, current) =
-                    pdf_with("2551Q", |_| async { Ok(vec![4]) }).await.unwrap();
+                let (pdf, title, _, current) = pdf_with("2551Q", |_, _| async { Ok(vec![4]) })
+                    .await
+                    .unwrap();
                 assert_eq!(pdf, vec![4]);
                 assert_eq!(title, "New taxpayer");
                 assert!(current.is_live());
@@ -4463,7 +5393,7 @@ mod tests {
         STATE.with(|state| *state.borrow_mut() = State::new(folder.path().to_path_buf()));
         futures::executor::block_on(async {
             assert!(
-                pdf_with("2551Q", |_| async {
+                pdf_with("2551Q", |_, _| async {
                     panic!("a missing preview must not be rendered")
                 })
                 .await
@@ -4476,7 +5406,7 @@ mod tests {
                     .unwrap();
             });
             assert_eq!(
-                pdf_with("2551Q", |_| async { Err("PDF failed".into()) })
+                pdf_with("2551Q", |_, _| async { Err("PDF failed".into()) })
                     .await
                     .unwrap_err(),
                 "PDF failed"
@@ -4733,6 +5663,9 @@ mod tests {
         assert!(for_capture("<p>x</p>").starts_with("<style id=\"pdf-capture\">"));
     }
 
+    /// A minimal print document identity for capture-merge tests.
+    const CAPTURE_HTML: &str = "<html data-revision=\"2018\"></html>";
+
     /// What WebKit's createPDF gives for one sheet: a single page of 793 x 1122 CSS pixels.
     fn captured_page(content: &str) -> Vec<u8> {
         use lopdf::{Document, Object, Stream, dictionary};
@@ -4769,7 +5702,7 @@ mod tests {
             .iter()
             .map(|text| captured_page(&format!("BT /F1 18 Tf 72 700 Td ({text}) Tj ET")))
             .collect();
-        let pdf = assemble_pdf(&pages).expect("assembled");
+        let pdf = assemble_pdf(&pages, CAPTURE_HTML).expect("assembled");
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("sheet.pdf");
         std::fs::write(&path, &pdf).unwrap();
@@ -4796,8 +5729,11 @@ mod tests {
         use objc2::rc::Retained;
         use objc2::runtime::{AnyObject, Bool};
         use objc2_foundation::NSSize;
-        let pdf = assemble_pdf(&[captured_page("BT /F1 18 Tf 72 700 Td (Page) Tj ET")])
-            .expect("assembled");
+        let pdf = assemble_pdf(
+            &[captured_page("BT /F1 18 Tf 72 700 Td (Page) Tj ET")],
+            CAPTURE_HTML,
+        )
+        .expect("assembled");
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("sheet.pdf");
         std::fs::write(&path, pdf).unwrap();
@@ -4822,8 +5758,8 @@ mod tests {
 
     #[test]
     fn a_capture_that_is_not_one_a4_sheet_is_refused() {
-        assert!(assemble_pdf(&[]).is_err());
-        assert!(assemble_pdf(&[b"not a pdf".to_vec()]).is_err());
+        assert!(assemble_pdf(&[], CAPTURE_HTML).is_err());
+        assert!(assemble_pdf(&[b"not a pdf".to_vec()], CAPTURE_HTML).is_err());
     }
 
     #[test]
@@ -4928,9 +5864,10 @@ mod tests {
         assert_eq!(events[0].render_key, render_key);
         assert_eq!(events[0].revision, 1);
         assert!(events[0].pages > 0);
+        let artifact = artifact_paths(&root, &artifact_stem("2551Q")).1;
         assert!(
-            !root.exists(),
-            "the preview request itself wrote an artifact"
+            !artifact.exists(),
+            "the preview request itself wrote a sheet artifact"
         );
         let shown = format!("{:?}", events[0]);
         assert!(!shown.contains("123-456-789"), "{shown}");
@@ -4961,6 +5898,60 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, PrintEventKind::Update);
         assert_eq!(events[0].revision, 3);
+    }
+
+    #[test]
+    fn every_interactive_hit_box_has_a_writer_key_on_all_44_sheets() {
+        for slug in bir_sheet::embedded_slugs() {
+            let input =
+                PrintState::new(slug, 1, BTreeMap::new(), None, false).expect("print state");
+            let filled = filled_sheet_for(&input).expect("filled sheet");
+            let mut expected = Vec::new();
+            for paper in &filled.papers {
+                for page in &paper.pages {
+                    expected.extend(
+                        page.cells
+                            .iter()
+                            .filter(|cell| cell.cell.fillable() && !cell.cell.writer_key.is_empty())
+                            .map(|cell| (cell.cell.id.clone(), cell.cell.writer_key.clone())),
+                    );
+                }
+                for strip in &paper.strips {
+                    expected.extend(
+                        strip
+                            .cells
+                            .iter()
+                            .filter(|cell| cell.cell.fillable() && !cell.cell.writer_key.is_empty())
+                            .map(|cell| (cell.cell.id.clone(), cell.cell.writer_key.clone())),
+                    );
+                }
+            }
+            expected.sort();
+
+            let document = sheet_ops_document_for(&input, slug).expect("canvas operations");
+            let mut actual = document
+                .pages
+                .iter()
+                .flat_map(|page| &page.cells)
+                .map(|cell| (cell.id.clone(), cell.writer_key.clone()))
+                .collect::<Vec<_>>();
+            actual.sort();
+
+            assert!(
+                actual.iter().all(|(_, writer_key)| !writer_key.is_empty()),
+                "{slug}: an interactive hit box has an empty writer key"
+            );
+            assert_eq!(actual, expected, "{slug}: interactive hit boxes");
+            if slug == "1702rt-2018c" {
+                assert!(
+                    actual.iter().any(|(id, writer_key)| {
+                        id == "p1c12" && writer_key == "frm1702RT:rdoPg1I3AmmendYes"
+                    }),
+                    "1702RT amended-yes carries its writer key"
+                );
+            }
+        }
+        assert_eq!(bir_sheet::embedded_slugs().len(), 44);
     }
 
     #[test]
@@ -5123,6 +6114,47 @@ mod tests {
         assert!(document.pages[0].width > 0.0);
         assert!(document.pages[0].height > 0.0);
         assert!(!document.pages[0].ops.is_empty());
+    }
+
+    fn resolved_pdf_object<'a>(
+        document: &'a lopdf::Document,
+        object: &'a lopdf::Object,
+    ) -> Option<&'a lopdf::Object> {
+        match object {
+            lopdf::Object::Reference(id) => document.get_object(*id).ok(),
+            object => Some(object),
+        }
+    }
+
+    fn pdf_info_string(document: &lopdf::Document, key: &[u8]) -> Option<String> {
+        let info = document.trailer.get(b"Info").ok()?;
+        let info = resolved_pdf_object(document, info)?.as_dict().ok()?;
+        let value = info.get(key).ok()?;
+        Some(
+            resolved_pdf_object(document, value)?
+                .as_string()
+                .ok()?
+                .into_owned(),
+        )
+    }
+
+    #[test]
+    fn native_pdf_marks_the_form_revision_and_input_envelope() {
+        assert_eq!(
+            form_revision_for_slug("1702rt-2018c").expect("revision"),
+            "2018c"
+        );
+        let input = print_state(7, &[]);
+        let (pdf, _, _, _) = native_pdf_for(&input, "2551Q").expect("native PDF");
+        let document = lopdf::Document::load_mem(&pdf).expect("native PDF parses");
+        assert_eq!(
+            pdf_info_string(&document, b"BirFormRevision").as_deref(),
+            Some("2018")
+        );
+        assert_eq!(
+            pdf_info_string(&document, b"BirEnvelopeSha256").as_deref(),
+            Some(input.envelope_hash())
+        );
     }
 
     #[test]

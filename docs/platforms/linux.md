@@ -19,7 +19,7 @@ there, but nobody has run it on that platform.
 | Global show/hide hotkey | partial | Super+Shift+E suggestion. Hiding uses `xdotool`, which is X11 only. Wayland: unverified. |
 | Single-instance guard | ✓ | Loopback ping only (`instance.port`). The platform hook is an empty stub. |
 | Window size and position memory | ✓ | Restoring the position under Wayland: unverified. |
-| Print preview | partial | In-app window: one picture per sheet drawn on the CPU by Blitz + `vello_cpu` (`nsh/src/print.rs`, `nsh/src/sheets.rs`). The PDF/print path uses WebKitGTK's print operation (GTK's "Print to File"). |
+| Print preview | partial | In-app window: each sheet is drawn from committed sheet data as native canvas operations (`nsh/screens/print/SheetCanvas.tsx`). Print and Save as PDF use the native PDF; printing uses GTK's Unix print dialog/job path, with a raster draw-page fallback for printers that do not accept PDF. |
 | Export profile (Settings → Transfer) and Save as PDF (print preview) | partial | Needs `xdg-desktop-portal` or `zenity`. Otherwise files go to `~/Documents/eBIRForms/exports`. |
 | PIN or authenticator app lock | ✓ |  |
 | In-app notifications drawer and toasts | ✓ | Notifications panel (Ctrl+Shift+N) and in-app toasts. |
@@ -176,11 +176,13 @@ sudo apt-get install -y \
 
 ## Print and export
 
-- Print preview opens in the app's own window: each sheet is laid out by
-  Blitz (stylo, taffy, parley) and painted by `vello_cpu` into a picture
-  (`nsh/src/print.rs`, `nsh/src/sheets.rs`); no browser is involved.
-- The PDF and the printout go through WebKitGTK's print operation (GTK's
-  "Print to File" printer and the GTK print dialog, `nsh/src/print.rs`).
+- Print preview opens in the app's own window: each sheet is drawn from
+  committed sheet data as native canvas operations (`nsh/screens/print/`). No
+  browser or web view is involved.
+- Save as PDF writes the native PDF. Print opens GTK's Unix print dialog: a
+  printer that accepts PDF (including "Print to File") receives that PDF as the
+  job's source file; otherwise GTK's draw-page operation paints the page
+  rasters (`nsh/src/print.rs`).
 - Export dialogs use `rfd`. A dialog exists when the
   `org.freedesktop.portal.Desktop` name is on the session bus or `zenity` is on
   `PATH`. Otherwise the export goes to `~/Documents/eBIRForms/exports/<name>`

@@ -3,11 +3,12 @@
 // form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
 import { expect, test } from "nsh/test";
-import { canvasFamily, computeHit, layoutFieldLines, layoutWordSpacedRuns } from "./SheetCanvas";
+import { canvasFamily, computeHit, drawPage, layoutFieldLines, spacedTextWidth, wrapLineByWidth } from "./SheetCanvas";
+import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
 
-// The cells' form-page positions (already laid out into paper points by the Rust side).
+// The cells' form-page positions (the page's affine is identity, the sheet is its own size).
 function sheet(): SheetOpsPage {
   const cell = (id: string, writerKey: string, x: number, y: number, w: number, h: number) => ({ id, writerKey, x, y, w, h });
   return {
@@ -158,25 +159,21 @@ test("a canvas is given the sheet's own faces, and on Windows the installed face
   expect(canvasFamily("Consolas", "windows")).toBe("Consolas");
 });
 
-test("layoutWordSpacedRuns skips sub-pixel PDF word-spacing noise and avoids ceil drift when splitting", () => {
-  const ceilMeasure = (s: string) => Math.ceil(s.length * 4.3);
-  // Sub-pixel word-spacing (e.g. 0.0177pt on " Total Tax Credits/Payments ", 0.1005pt on long lines) stays a single run.
-  expect(layoutWordSpacedRuns(" Total Tax Credits/Payments ", 0.0177, 0, ceilMeasure)).toBe(null);
-  expect(layoutWordSpacedRuns(" Seller's Name ", 0.0167, 0, ceilMeasure)).toBe(null);
-  expect(layoutWordSpacedRuns("a b c d e f g h i j k l", 0.1005, 0, ceilMeasure)).toBe(null);
-  // Real word-spacing (e.g. 7.7298pt on "0 0") splits with prefix measurement so ceil rounding never accumulates.
-  const runs = layoutWordSpacedRuns("0 0", 7.7298, 0.0575, (s) => s.length * 4);
-  expect(runs).not.toBe(null);
-  expect(runs!.length).toBe(2);
-  expect(runs![0]).toEqual({ word: "0", xOffset: 0 });
-  expect(runs![1].word).toBe("0");
-  expect(Math.abs(runs![1].xOffset - (8 + 2 * 0.0575 + 7.7298))).toBeLessThan(1e-6);
+test("spacedTextWidth follows the PDF painter's per-glyph advance plus spacing contract", () => {
+  const measure = (_s: string) => 4;
+  // Three one-glyph chars: 3 advances; letter spacing follows only the first two;
+  // word spacing follows the one whitespace glyph. No scaling or per-word approximation enters it.
+  const width = spacedTextWidth("0 0", 0.0575, 7.7298, measure);
+  expect(Math.abs(width - (12 + 2 * 0.0575 + 7.7298))).toBeLessThan(1e-6);
+  // Widths are measured one character at a time, so a multi-byte character is one glyph position.
+  expect(spacedTextWidth("A😀", 0.5, 2, measure)).toBe(8.5);
 });
+
 
 test("layoutFieldLines keeps a single-line field unchanged at midY", () => {
   const measure = (s: string) => s.length * 5;
   const lines = layoutFieldLines("JUANA SANTOS", 100, 19, 109.5, 200, 9.36, false, measure);
-  expect(lines).toEqual([{ text: "JUANA SANTOS", y: 109.5 }]);
+  expect(lines).toEqual([{ text: "JUANA SANTOS", y: 109.5, paragraphEnd: true }]);
 });
 
 test("layoutFieldLines splits explicit line breaks with CSS line-height centered on midY", () => {
@@ -208,14 +205,39 @@ test("layoutFieldLines drops lines completely outside the clipped box when a val
   expect(wrapped.map((l) => l.text)).toEqual(["BRAVO", "CHARLIE", "DELTA"]);
   // And under white-space: pre (wrap=false), an overflowing single line stays one line (clipped horizontally by the box).
   const pre = layoutFieldLines("VERY LONG UNBROKEN LINE THAT EXCEEDS BOX WIDTH", 100, 19, 109.5, 40, 10, false, measure);
-  expect(pre).toEqual([{ text: "VERY LONG UNBROKEN LINE THAT EXCEEDS BOX WIDTH", y: 109.5 }]);
+  expect(pre).toEqual([{ text: "VERY LONG UNBROKEN LINE THAT EXCEEDS BOX WIDTH", y: 109.5, paragraphEnd: true }]);
+});
+
+test("line layout carries explicit paragraph ends for the PDF justification rule", () => {
+  const measure = (s: string) => s.length * 5;
+  const lines = layoutFieldLines("one two three\nfour five", 0, 200, 100, 40, 10, true, measure);
+  expect(lines.map((line) => line.text)).toEqual(["one two", "three", "four", "five"]);
+  expect(lines.map((line) => line.paragraphEnd)).toEqual([false, true, false, true]);
+});
+
+test("wrap measurement includes spacing exactly like the PDF painter", () => {
+  // Every glyph measures 10; spacing makes "AA BB" 64 wide (5 advances + 4 letter spaces + 1 word space),
+  // so a 60-wide box cannot take the second word even though the unspaced letters are 50 wide.
+  const spaced = (part: string) => spacedTextWidth(part, 1, 10, () => 10);
+  expect(spaced("AA B")).toBe(53);
+  expect(wrapLineByWidth("AA BB", 60, spaced)).toEqual(["AA", "BB"]);
+  expect(wrapLineByWidth("AA BB", 64, spaced)).toEqual(["AA BB"]);
+});
+
+test("a zero clip height does not vertically drop a middle-anchored overflow line", () => {
+  const measure = (s: string) => s.length * 5;
+  const lines = layoutFieldLines("one two three four five six", 100, 0, 109.5, 40, 10, true, measure);
+  expect(lines.length).toBeGreaterThan(1);
+  expect(lines.length).toBe(4);
 });
 
 test("layoutFieldLines binary-searches wrap breaks so a 200-char line uses under 40 measure calls", () => {
-  // Type-level check pinning SheetOp's generated camelCase fields from Rust's text operation (line_height, wrap).
-  const textProps: Pick<SheetOp, "lineHeight" | "wrap"> = { lineHeight: 9.36, wrap: true };
-  expect(textProps.lineHeight).toBe(9.36);
-  expect(textProps.wrap).toBe(true);
+  // Type-level check pinning SheetOp's generated camelCase fields from Rust's SheetOp (box_x, box_y, anchor_y, letter_spacing).
+  const textProps: Pick<SheetOp, "boxX" | "boxY" | "anchorY" | "letterSpacing"> = { boxX: 20, boxY: 100, anchorY: 109.5, letterSpacing: 0 };
+  expect(textProps.boxX).toBe(20);
+  expect(textProps.boxY).toBe(100);
+  expect(textProps.anchorY).toBe(109.5);
+  expect(textProps.letterSpacing).toBe(0);
 
   // 200-character line of 9-char words + spaces (20 words = 199 chars + "X" = 200 chars).
   const line = `${Array.from({ length: 20 }, (_, i) => `WORD${String(i).padStart(5, "0")}`).join(" ")}X`;
@@ -230,4 +252,87 @@ test("layoutFieldLines binary-searches wrap breaks so a 200-char line uses under
   for (const l of lines) expect(l.text.length * 5).toBeLessThanOrEqual(300);
   expect(lines.map((l) => l.text).join(" ")).toBe(line);
   expect(calls).toBeLessThan(40);
+});
+
+test("the canvas painter places glyphs and clips exactly on the PDF painter's box contract", () => {
+  type Call = [string, ...unknown[]];
+  const calls: Call[] = [];
+  const widths: Record<string, number> = { A: 7, B: 7, C: 7, " ": 3 };
+  const cx = {
+    save: () => calls.push(["save"]),
+    restore: () => calls.push(["restore"]),
+    scale: (x: number, y: number) => calls.push(["scale", x, y]),
+    transform: (...matrix: number[]) => calls.push(["transform", ...matrix]),
+    beginPath: () => calls.push(["beginPath"]),
+    rect: (x: number, y: number, w: number, h: number) => calls.push(["rect", x, y, w, h]),
+    clip: () => calls.push(["clip"]),
+    fillRect: (x: number, y: number, w: number, h: number) => calls.push(["fillRect", x, y, w, h]),
+    fillText: (text: string, x: number, y: number) => calls.push(["fillText", text, x, y]),
+    measureText: (text: string) => ({
+      width: Array.from(text).reduce((sum, ch) => sum + (widths[ch] ?? 1), 0),
+      fontBoundingBoxAscent: 8,
+      fontBoundingBoxDescent: 2,
+    }),
+    font: "",
+    fillStyle: "",
+    textAlign: "",
+    textBaseline: "",
+  };
+  const textOp: SheetOp = {
+    kind: "text",
+    x: 200,
+    y: 20,
+    w: 100,
+    h: 30,
+    fill: "",
+    stroke: "",
+    strokeWidth: 0,
+    fillRule: "",
+    href: "",
+    path: "",
+    matrix: [1, 0, 0, 1, 5, 6],
+    face: "TestFace",
+    size: 10,
+    weight: 400,
+    italic: false,
+    boxX: 10,
+    boxY: 20,
+    anchorY: 50,
+    anchor: 0,
+    align: 0,
+    letterSpacing: 0.5,
+    wordSpacing: 2,
+    lineHeight: 12,
+    wrap: false,
+    clip: true,
+    colour: "#000000",
+    text: "AB C",
+  };
+  drawPage(cx as never, {
+    label: "Page 1 of 1",
+    width: 600,
+    height: 800,
+    ops: [textOp],
+    cells: [],
+  }, { width: 600, height: 800 }, "#ffffff");
+
+  const hasCall = (want: Call) => calls.some((call) => JSON.stringify(call) === JSON.stringify(want));
+  expect(hasCall(["transform", 1, 0, 0, 1, 5, 6])).toBe(true);
+  // The clip rectangle is the carried [box_x, box_y, w, h], not the alignment anchor x/y.
+  expect(hasCall(["rect", 10, 20, 100, 30])).toBe(true);
+  const glyphs = calls.filter((call) => call[0] === "fillText");
+  expect(glyphs).toEqual([
+    ["fillText", "A", 200, 50],
+    ["fillText", "B", 207.5, 50],
+    ["fillText", " ", 215, 50],
+    ["fillText", "C", 220.5, 50],
+  ]);
+});
+
+test("sheet font metrics expose the fractional advances the PDF painter uses", () => {
+  // Arimo lowercase i at wght 400 is 455/2048em; platform measureText rounds that to a whole unit.
+  expect(Math.abs((sheetGlyphAdvance("Arimo", 400, false, "i", 10) ?? 0) - 4550 / 2048) < 1e-8).toBe(true);
+  expect(Math.abs((sheetGlyphAdvance("Arimo", 700, false, "i", 10) ?? 0) - 5690 / 2048) < 1e-8).toBe(true);
+  expect(Math.abs((sheetGlyphAdvance("Tinos", 400, false, "i", 10) ?? 0) - 5690 / 2048) < 1e-8).toBe(true);
+  expect(sheetGlyphAdvance("Arimo", 400, false, "\u2603", 10)).toBe(undefined);
 });

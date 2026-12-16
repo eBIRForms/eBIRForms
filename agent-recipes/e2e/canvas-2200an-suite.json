@@ -32,7 +32,8 @@
   },
   {
    "name": "guide-2200an",
-   "file": "canvas-2200an-guide.json",
+   "linux": "canvas-2200an-guide.json",
+   "android": "canvas-2200an-guide.json",
    "required": true
   }
  ]

@@ -74,7 +74,6 @@
    "id": "shot-guide-amend",
    "op": "screenshot",
    "path": "guide-amend.png",
-   "screenshot": true,
    "needs": [
     "lit-amend"
    ]
@@ -104,7 +103,6 @@
    "id": "shot-guide-short",
    "op": "screenshot",
    "path": "guide-short.png",
-   "screenshot": true,
    "needs": [
     "lit-short"
    ]
@@ -134,7 +132,6 @@
    "id": "shot-guide-osd",
    "op": "screenshot",
    "path": "guide-osd.png",
-   "screenshot": true,
    "needs": [
     "lit-osd"
    ]
@@ -164,7 +161,6 @@
    "id": "shot-guide-cal",
    "op": "screenshot",
    "path": "guide-cal.png",
-   "screenshot": true,
    "needs": [
     "lit-cal"
    ]
@@ -194,7 +190,6 @@
    "id": "shot-guide-item14",
    "op": "screenshot",
    "path": "guide-p1-item14.png",
-   "screenshot": true,
    "needs": [
     "lit-p1-item14"
    ]

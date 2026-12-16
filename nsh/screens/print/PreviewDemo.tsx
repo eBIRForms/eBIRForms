@@ -1,7 +1,7 @@
 // A test fixture, not a screen: the preview window's content (PreviewWindow) in the main window, over a made-up
 // preview of the demo form, with buttons that only record what they were asked (the real ones make a PDF and open
 // a panel). `open(entry, { host: { params } })`: `mode` "ok" (default), "fail" (every button fails), "cancel"
-// (Save as PDF is cancelled), "hang" (Save as PDF never answers), "no-doc" (the PageOps call fails) or
+// (Save as PDF is cancelled), "cancel-print" (the system print panel is cancelled), "hang" (Save as PDF never answers), "no-doc" (the PageOps call fails) or
 // "fail-revision" (the first PageOps call answers and a revision fails). The recorded
 // calls are the text under the window (testID pd-log); under it, the window's PageOps questions (pd-asked), the
 // counted loads (pd-loads), and `Test: a newer document`, which brings the preview's next revision as an edit does.
@@ -9,7 +9,7 @@ import { cleanup, host, mount, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import "../../theme/fonts";
 import "../../theme/sheet-fonts";
-import type { PrintActions, SheetOpsDocument } from "./native";
+import type { PrintActions, SheetDocument, SheetOpsDocument } from "./native";
 import { PreviewWindow } from "./PreviewWindow";
 import { registerFormBridge } from "./focusBridge";
 import { previews } from "./store";
@@ -123,6 +123,50 @@ const SHEET_DOC: SheetOpsDocument = {
   ],
 };
 
+/** The same one-page sheet in the legacy parser-oracle shape macOS and Windows still use. */
+const LEGACY_DOC: SheetDocument = {
+  form: "2551Q",
+  sheets: [
+    {
+      label: "Page 1 of 1",
+      flow: false,
+      width: 595.28,
+      height: 841.89,
+      pages: [
+        {
+          transform: [1, 0, 0, 1, 0, 0],
+          rules: [],
+          texts: [],
+          fields: [
+            {
+              id: "p1c50",
+              text: "JUANA S. SANTOS",
+              x: 40,
+              y: 100,
+              w: 200,
+              h: 12,
+              family: "Arimo",
+              size: 8,
+              weight: 400,
+              italic: false,
+              color: "#000000",
+              align: 0,
+              midY: 106,
+              origin: [100, 6],
+              transform: [1, 0, 0, 1, 0, 0],
+              letterSpacing: 0,
+              wordSpacing: 0,
+              lineHeight: 0,
+              wrap: false,
+            },
+          ],
+          cells: [{ id: "p1c50", writerKey: "demoField", x: 0, y: 0, w: 612, h: 936 }],
+        },
+      ],
+    },
+  ],
+};
+
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 function Demo() {
@@ -144,7 +188,7 @@ function Demo() {
     key: "2551Q",
     requestId: "preview-demo-1",
     title: "BIR Form 2551Q · Q1 2026",
-    renderKey: "print-state-v1:demo",
+    renderKey: "print-state-v1:demo-1",
     revision: 1,
     pages: 4,
     paper: "A4",
@@ -158,6 +202,7 @@ function Demo() {
       calls.update((all) => [...all, `print ${key}`]);
       await wait(250);
       if (mode === "fail") throw new Error("No printer is available.");
+      return mode !== "cancel-print";
     },
     async savePdf(key) {
       calls.update((all) => [...all, `save ${key}`]);
@@ -175,6 +220,16 @@ function Demo() {
       if (mode === "no-doc" || (mode === "fail-revision" && before > 0)) throw new Error("The preview is closed.");
       return SHEET_DOC;
     },
+    async sheetDoc() {
+      asked.update((all) => [...all, "doc"]);
+      return LEGACY_DOC;
+    },
+    sheetPage() {
+      return "<html><body><div class=\"sheet\">Demo sheet</div></body></html>";
+    },
+    sheetScript() {
+      return "";
+    },
   };
   /** The preview's next revision, as an edit of the form brings it. */
   const revise = () => {
@@ -185,7 +240,7 @@ function Demo() {
       key: now.key,
       requestId: "preview-demo-1",
       title: now.title,
-      renderKey: `${now.renderKey}-r${now.revision + 1}`,
+      renderKey: `print-state-v1:demo-${now.revision + 1}`,
       revision: now.revision + 1,
       pages: now.pages,
       paper: now.paper,

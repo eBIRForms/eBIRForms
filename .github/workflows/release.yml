@@ -117,6 +117,9 @@ jobs:
       - name: Test Python scripts
         run: python -m unittest discover -s scripts/tests -v
 
+      - name: Install Poppler for rendered parity tests
+        uses: ./.github/actions/poppler
+
       - name: Verify Rust workspace
         env:
           EBIR_TEST_ENV: "1"

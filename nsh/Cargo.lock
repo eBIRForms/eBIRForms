@@ -950,9 +950,9 @@ dependencies = [
 
 [[package]]
 name = "borsh"
-version = "1.8.1"
+version = "1.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "553c5d846a6ba5150c65e3b1b8ec073bcf1abc20f9b7220de384a4443ea4e20a"
+checksum = "8a1f4a482976d8fcdf7c3077aace5d52caadd1a736cd79dbceeb339a934c6706"
 dependencies = [
  "bytes",
  "cfg_aliases",
@@ -4818,6 +4818,7 @@ dependencies = [
  "libc",
  "log",
  "lopdf",
+ "ndk-context",
  "nsh-core",
  "nsh-extra",
  "nsh-global-menu",
@@ -4826,6 +4827,7 @@ dependencies = [
  "nsh-gpui-agent-linux",
  "nsh-gpui-agent-macos",
  "nsh-gpui-agent-windows",
+ "nsh-platform-android",
  "nsh-platform-apple",
  "objc2 0.6.5",
  "objc2-core-foundation",
@@ -4839,14 +4841,15 @@ dependencies = [
  "robius-authentication",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "temp-env",
  "tempfile",
+ "tokio",
  "tracing",
  "tracing-core",
  "tracing-log",
  "tracing-subscriber",
  "uuid",
- "webkit6",
  "webview2-com",
  "windows 0.62.2",
  "windows-future",
@@ -6002,9 +6005,9 @@ dependencies = [
 
 [[package]]
 name = "parlance"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73072a9470554c8e794778acece2312661218aaabb635600957d952cf01c716e"
+checksum = "d4dcf6494b3c3efb17296ea83ed6b0040d857785b2806e66d61ef3f73f5e03ef"
 dependencies = [
  "bytemuck",
 ]
@@ -10817,9 +10820,9 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "yeslogic-fontconfig-sys"
-version = "6.0.1"
+version = "6.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d8b8abf912b9a29ff112e1671c97c33636903d13a69712037190e6805af4f76"
+checksum = "b2232035104db97d8ded0e24a20d6ba61a0f904e5830d437f411d9a499336224"
 dependencies = [
  "dlib",
  "once_cell",

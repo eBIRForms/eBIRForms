@@ -655,6 +655,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "skrifa 0.42.1",
+ "tempfile",
  "thiserror",
  "vello_common",
  "vello_cpu",

@@ -32,7 +32,8 @@
   },
   {
    "name": "guide-1600wp",
-   "file": "canvas-1600wp-guide.json",
+   "linux": "canvas-1600wp-guide.json",
+   "android": "canvas-1600wp-guide.json",
    "required": true
   }
  ]

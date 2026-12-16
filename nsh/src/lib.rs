@@ -37,11 +37,21 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
-// Compiled for the in-flight platform lanes even when this branch does not call the HTML parser yet.
+// macOS and Windows use this legacy sheet parser while their committed-canvas lanes are pending.
 #[allow(dead_code)]
 mod sheetdoc;
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(windows)]
 mod sheets;
+
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub use print::{
+    linux_print_pdf_to_file_for_test, linux_print_pdf_to_printer_for_test, linux_printers_for_test,
+    linux_print_raster_to_printer_for_test, raster_sheet_image_for_test,
+};
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub use print::SheetImage;
 
 use nsh_core::JsonValue;
 use nsh_core::prelude::*;

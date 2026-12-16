@@ -1,25 +1,10 @@
-//! The frozen print sheet as native drawing ops (the HTML->NSH spike).
+//! The frozen print sheet's HTML oracle as structured pages and fields.
 //!
-//! The print preview's document is static HTML: one `.sheet` per printed page,
-//! `.page` boxes in points, an inline SVG `.rl` of rule rects and images,
-//! absolutely positioned `.t` caption runs and `.c` cells whose `.fi.fs`
-//! spans carry the filled values. This module parses that markup into a
-//! [`SheetDoc`] the `SheetPage` component draws with the canvas — no web view,
-//! no HTML layout engine. The HTML stays the intermediate format (the PDF and
-//! the printout still come from the platform's web engine); only the preview's
-//! pixels move to NSH.
-//!
-//! The parser reads only what the pipeline writes: `bir-print`'s frozen sheets,
-//! `print_sheet::prepare_html_for`'s paper CSS (the page's fit in both forms
-//! it writes, `transform` and `zoom`: see `PageFit`) and per-form overrides,
-//! and `static_html::staticize`'s span conversion. Coordinates stay in points
-//! end to end; the TSX side scales the whole sheet onto the window.
-//!
-//! Known gaps against a browser: `letter-spacing` and `word-spacing` are not
-//! applied (canvas has no such property; the per-form `scaleX` overrides were
-//! tuned on WebKit, so condensed captions may drift a few tenths of a point),
-//! and `transform-origin` percentages on `.t` runs (which have no measurable
-//! width here) fall back to 0.
+//! The committed sheet data is generated from this markup, and the interim Linux/Android fill
+//! still reads values from it until the form draft's print-field map replaces that seam. This
+//! parser reads only what the pipeline writes: `bir-print`'s frozen sheets,
+//! `print_sheet::prepare_html_for`'s paper CSS and per-form overrides, and
+//! `static_html::staticize`'s span conversion. Coordinates stay in points end to end.
 
 use std::collections::BTreeMap;
 
@@ -32,13 +17,14 @@ pub struct SheetDoc {
     /// The first words inside a sheet that the canvases would leave out: running HTML this
     /// parser does not lay out (a receipt's email, a continuation table, the "Test send: not
     /// filed" strip), or a caption or a field value it has no place for (a value outside any
-    /// cell or slot, a caption outside every page). A document that has such words is not drawn
-    /// on canvases (`print::sheet_document_for`). Never logged: the words can be a taxpayer's.
+    /// cell or slot, a caption outside every page). A document that has such words is refused by the committed-sheet
+    /// output path. Never logged: the words can be a taxpayer's.
     pub unread: Option<String>,
 }
 
 /// One `.sheet`: the paper box and the form `.page`s drawn on it.
 #[derive(Debug)]
+#[allow(dead_code)] // Interim oracle parse: the committed canvas uses only fields/unread; these boxes/rules stay tested until the HTML fill seam leaves.
 pub struct Sheet {
     /// The `.sheet`'s `data-preview-label` ("Page 1 of 2").
     pub label: String,
@@ -65,6 +51,9 @@ pub struct FormPage {
     pub texts: Vec<Text>,
     /// `.fi.fs` field values, in document order (they paint over the captions).
     pub fields: Vec<Text>,
+    /// Generated overflow rectangles of blank column mates whose empty values produce
+    /// no field run. Written rectangles stay on their field; the committed sheet strips both.
+    pub overflow_rects: Vec<[f64; 4]>,
     /// The fillable cells (`.c.f` boxes) with their writer keys, in form-page
     /// points, for the preview's hover/click hit testing.
     pub cells: Vec<CellBox>,
@@ -72,6 +61,7 @@ pub struct FormPage {
 
 /// One fillable cell's hit box and the writer key whose value fills it.
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // Interim oracle parse: the committed canvas uses only fields/unread; these boxes/rules stay tested until the HTML fill seam leaves.
 pub struct CellBox {
     pub id: String,
     pub writer_key: String,
@@ -83,6 +73,7 @@ pub struct CellBox {
 
 /// One `<rect>`, `<path>`, or `<image>` of the `.rl` svg layer.
 #[derive(Debug)]
+#[allow(dead_code)] // Interim oracle parse: the committed canvas uses only fields/unread; these boxes/rules stay tested until the HTML fill seam leaves.
 pub struct Rule {
     /// `true` for `<image>` (draw `href`), `false` for `<rect>` or `<path>`.
     pub image: bool,
@@ -152,6 +143,10 @@ pub struct Text {
     /// Whether CSS `white-space` wraps by box width (`normal`, `pre-wrap`,
     /// `pre-line`, `break-spaces`); false for `pre` / `nowrap`.
     pub wrap: bool,
+    /// A generated overflow rectangle's owning input box `[left, top, right, bottom]`
+    /// in form-page points. The rectangle is the knockout the HTML writer used when
+    /// it removed the comb's preprinted separators behind one long value.
+    pub overflow_rect_box: Option<[f64; 4]>,
 }
 
 // ------------------------------------------------------------------------------------------------ small parsers
@@ -160,7 +155,9 @@ pub struct Text {
 fn pt(value: &str) -> f64 {
     let value = value.trim();
     let end = value
-        .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E'))
+        .find(|c: char| {
+            !(c.is_ascii_digit() || c == '.' || c == '-' || c == '+' || c == 'e' || c == 'E')
+        })
         .unwrap_or(value.len());
     value[..end].parse().unwrap_or(0.0)
 }
@@ -203,7 +200,8 @@ fn attrs(tag: &str) -> Vec<(String, String)> {
     let bytes = tag.as_bytes();
     let mut out = Vec::new();
     let mut i = 1; // past '<'
-    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
+    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/'
+    {
         i += 1;
     }
     while i < bytes.len() {
@@ -214,7 +212,11 @@ fn attrs(tag: &str) -> Vec<(String, String)> {
             break;
         }
         let name_start = i;
-        while i < bytes.len() && bytes[i] != b'=' && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+        while i < bytes.len()
+            && bytes[i] != b'='
+            && !bytes[i].is_ascii_whitespace()
+            && bytes[i] != b'>'
+        {
             i += 1;
         }
         let name = tag[name_start..i].to_owned();
@@ -250,7 +252,18 @@ fn attrs(tag: &str) -> Vec<(String, String)> {
 }
 
 fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    attrs.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    attrs
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, v)| v.as_str())
+}
+
+/// One attribute of the document's root `<html>` element, entities decoded.
+/// The frozen sheet carries the form revision and source hash there.
+pub(crate) fn document_attr(html: &str, name: &str) -> Option<String> {
+    let start = html.find("<html")?;
+    let end = html[start..].find('>')? + start;
+    attr(&attrs(&html[start..=end]), name).map(str::to_owned)
 }
 
 /// `prop:value;prop2:value2` -> map (last wins).
@@ -290,7 +303,11 @@ fn decode_entities(text: &str) -> String {
                 .strip_prefix("#x")
                 .or_else(|| entity.strip_prefix("#X"))
                 .and_then(|hex| u32::from_str_radix(hex, 16).ok())
-                .or_else(|| entity.strip_prefix('#').and_then(|dec| dec.parse::<u32>().ok()))
+                .or_else(|| {
+                    entity
+                        .strip_prefix('#')
+                        .and_then(|dec| dec.parse::<u32>().ok())
+                })
                 .and_then(char::from_u32),
         };
         match decoded {
@@ -337,7 +354,9 @@ fn parse_transform(value: &str) -> Affine {
             .next()
             .unwrap_or("")
             .to_ascii_lowercase();
-        let Some(close) = rest[open..].find(')') else { break };
+        let Some(close) = rest[open..].find(')') else {
+            break;
+        };
         let args = &rest[open + 1..open + close];
         let nums: Vec<f64> = args
             .split(|c: char| c == ',' || c.is_ascii_whitespace())
@@ -347,9 +366,30 @@ fn parse_transform(value: &str) -> Affine {
             })
             .collect();
         let f = match name.as_str() {
-            "translate" | "translate3d" => [1.0, 0.0, 0.0, 1.0, nums.first().copied().unwrap_or(0.0), nums.get(1).copied().unwrap_or(0.0)],
-            "translatex" => [1.0, 0.0, 0.0, 1.0, nums.first().copied().unwrap_or(0.0), 0.0],
-            "translatey" => [1.0, 0.0, 0.0, 1.0, 0.0, nums.first().copied().unwrap_or(0.0)],
+            "translate" | "translate3d" => [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                nums.first().copied().unwrap_or(0.0),
+                nums.get(1).copied().unwrap_or(0.0),
+            ],
+            "translatex" => [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                nums.first().copied().unwrap_or(0.0),
+                0.0,
+            ],
+            "translatey" => [
+                1.0,
+                0.0,
+                0.0,
+                1.0,
+                0.0,
+                nums.first().copied().unwrap_or(0.0),
+            ],
             "scale" | "scale3d" => {
                 let sx = nums.first().copied().unwrap_or(1.0);
                 let sy = nums.get(1).copied().unwrap_or(sx);
@@ -405,6 +445,22 @@ fn parse_box(value: &str) -> [f64; 4] {
     }
 }
 
+/// `left,top,right,bottom` in form-page points, as generated by the HTML print
+/// fill for one overflow rectangle. Four finite numbers only; malformed input
+/// is ignored rather than knocking out sheet art at the wrong place.
+fn parse_rect_box(value: &str) -> Option<[f64; 4]> {
+    let parts: Vec<&str> = value.split(',').collect();
+    if parts.len() != 4 {
+        return None;
+    }
+    let nums: Vec<f64> = parts
+        .iter()
+        .map(|part| part.trim().parse::<f64>().ok())
+        .collect::<Option<Vec<_>>>()?;
+    (nums.iter().all(|n| n.is_finite()) && nums[2] > nums[0] && nums[3] > nums[1])
+        .then(|| [nums[0], nums[1], nums[2], nums[3]])
+}
+
 /// Collapse two adjoining vertical margins as CSS does for block siblings.
 fn collapse_margin(a: f64, b: f64) -> f64 {
     if a >= 0.0 && b >= 0.0 {
@@ -421,7 +477,12 @@ fn collapse_margin(a: f64, b: f64) -> f64 {
 fn resolve_family(list: &str) -> String {
     for part in list.split(',') {
         let name = part.trim().trim_matches('"').trim_matches('\'');
-        if name.is_empty() || matches!(name, "sans-serif" | "serif" | "monospace" | "Arial" | "Helvetica") {
+        if name.is_empty()
+            || matches!(
+                name,
+                "sans-serif" | "serif" | "monospace" | "Arial" | "Helvetica"
+            )
+        {
             continue;
         }
         if let Some(rest) = name.strip_prefix("eBIRForms ") {
@@ -466,9 +527,13 @@ fn sheet_css(html: &str) -> SheetCss {
     let mut css = SheetCss::default();
     let mut rest = html;
     while let Some(at) = rest.find("<style") {
-        let Some(end_open) = rest[at..].find('>') else { break };
+        let Some(end_open) = rest[at..].find('>') else {
+            break;
+        };
         let body_start = at + end_open + 1;
-        let Some(end) = rest[body_start..].find("</style>") else { break };
+        let Some(end) = rest[body_start..].find("</style>") else {
+            break;
+        };
         let text = &rest[body_start..body_start + end];
         rest = &rest[body_start + end + 8..];
         // Blank out comments and @-rule blocks so neither leaks into selectors.
@@ -513,7 +578,9 @@ fn sheet_css(html: &str) -> SheetCss {
         let mut pos = 0;
         while let Some(open) = clean[pos..].find('{') {
             let selector = clean[pos..pos + open].trim().to_owned();
-            let Some(close) = clean[pos + open..].find('}') else { break };
+            let Some(close) = clean[pos + open..].find('}') else {
+                break;
+            };
             let body = &clean[pos + open + 1..pos + open + close];
             pos += open + close + 1;
             let decls = decls(body);
@@ -523,7 +590,10 @@ fn sheet_css(html: &str) -> SheetCss {
                 .and_then(|n| n.parse::<u32>().ok())
             {
                 let get = |k: &str| decls.get(k).map(|v| pt(v)).unwrap_or(0.0);
-                css.font_classes.insert(n, (get("font-size"), get("line-height"), get("letter-spacing")));
+                css.font_classes.insert(
+                    n,
+                    (get("font-size"), get("line-height"), get("letter-spacing")),
+                );
             } else if selector == ".fi" {
                 for (k, v) in decls {
                     css.field_base.insert(k, v);
@@ -578,8 +648,14 @@ impl PageFit {
             return PageFit::Zoom(zoom);
         }
         PageFit::Transform {
-            transform: rule.get("transform").map(|v| parse_transform(v)).unwrap_or(IDENTITY),
-            origin: rule.get("transform-origin").cloned().unwrap_or_else(|| "0 0".to_owned()),
+            transform: rule
+                .get("transform")
+                .map(|v| parse_transform(v))
+                .unwrap_or(IDENTITY),
+            origin: rule
+                .get("transform-origin")
+                .cloned()
+                .unwrap_or_else(|| "0 0".to_owned()),
             margin: rule.get("margin").map(|v| parse_box(v)).unwrap_or([0.0; 4]),
         }
     }
@@ -604,7 +680,9 @@ impl PageFit {
     fn transform(&self, page_w: f64, page_h: f64) -> (Affine, [f64; 2]) {
         match self {
             // The page's own size resolves `transform-origin` percentages.
-            PageFit::Transform { transform, origin, .. } => (*transform, parse_origin(origin, page_w, page_h)),
+            PageFit::Transform {
+                transform, origin, ..
+            } => (*transform, parse_origin(origin, page_w, page_h)),
             PageFit::Zoom(zoom) => ([*zoom, 0.0, 0.0, *zoom, 0.0, 0.0], [0.0, 0.0]),
         }
     }
@@ -638,6 +716,8 @@ struct Frame {
     style: BTreeMap<String, String>,
     /// `data-overflow-of` was present (fields get the alternate inset).
     overflow: bool,
+    /// A generated overflow rectangle's owning input box `[left, top, right, bottom]`.
+    overflow_rect_box: Option<[f64; 4]>,
     /// Positioned box in points: cells are page-relative, slots cell-relative.
     bx: f64,
     by: f64,
@@ -676,6 +756,7 @@ impl Frame {
             classes: Vec::new(),
             style: BTreeMap::new(),
             overflow: false,
+            overflow_rect_box: None,
             bx: 0.0,
             by: 0.0,
             bw: 0.0,
@@ -696,17 +777,37 @@ impl Frame {
 
 /// Elements that never have a close tag (defensive; the sheets have none).
 fn is_void(name: &str) -> bool {
-    matches!(name, "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta" | "param" | "source" | "track" | "wbr")
+    matches!(
+        name,
+        "area"
+            | "base"
+            | "br"
+            | "col"
+            | "embed"
+            | "hr"
+            | "img"
+            | "input"
+            | "link"
+            | "meta"
+            | "param"
+            | "source"
+            | "track"
+            | "wbr"
+    )
 }
 
 /// The innermost open caption or field (text goes to it even through inline tags).
 fn capture_of(stack: &[Frame]) -> Option<usize> {
-    stack.iter().rposition(|f| matches!(f.kind, Kind::Caption | Kind::Field))
+    stack
+        .iter()
+        .rposition(|f| matches!(f.kind, Kind::Caption | Kind::Field))
 }
 
 /// The nearest cell or slot: the containing block a `.t`/`.fi.fs` resolves in.
 fn anchor_of(stack: &[Frame]) -> Option<usize> {
-    stack.iter().rposition(|f| matches!(f.kind, Kind::Cell | Kind::Slot))
+    stack
+        .iter()
+        .rposition(|f| matches!(f.kind, Kind::Cell | Kind::Slot))
 }
 
 /// A positioned frame's box in form-page points (a slot adds its cell's).
@@ -722,11 +823,21 @@ fn box_of(stack: &[Frame], at: usize) -> (f64, f64, f64, f64) {
 }
 
 fn current_sheet(stack: &[Frame]) -> usize {
-    stack.iter().rev().find(|f| f.kind == Kind::Sheet).map(|f| f.sheet).unwrap_or(0)
+    stack
+        .iter()
+        .rev()
+        .find(|f| f.kind == Kind::Sheet)
+        .map(|f| f.sheet)
+        .unwrap_or(0)
 }
 
 fn current_page(stack: &[Frame]) -> usize {
-    stack.iter().rev().find(|f| f.kind == Kind::Page).map(|f| f.page).unwrap_or(0)
+    stack
+        .iter()
+        .rev()
+        .find(|f| f.kind == Kind::Page)
+        .map(|f| f.page)
+        .unwrap_or(0)
 }
 
 fn page_mut<'a>(doc: &'a mut SheetDoc, sheet: usize, page: usize) -> Option<&'a mut FormPage> {
@@ -740,7 +851,11 @@ fn in_sheet(stack: &[Frame]) -> bool {
 
 /// The page a caption or a field paints on: the open `.page` of the open `.sheet` it sits in.
 /// None anywhere else, where a frame's sheet and page are only the document's first.
-fn painting_page<'a>(doc: &'a mut SheetDoc, frame: &Frame, stack: &[Frame]) -> Option<&'a mut FormPage> {
+fn painting_page<'a>(
+    doc: &'a mut SheetDoc,
+    frame: &Frame,
+    stack: &[Frame],
+) -> Option<&'a mut FormPage> {
     if !in_sheet(stack) || !stack.iter().any(|f| f.kind == Kind::Page) {
         return None;
     }
@@ -791,14 +906,26 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
     let mut stack: Vec<Frame> = Vec::new();
 
     // The paper box and the `.sheet>.page` fit, from the injected CSS.
-    let sheet_w = css.sheet.get("width").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(595.28);
-    let sheet_h = css.sheet.get("height").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(840.89);
+    let sheet_w = css
+        .sheet
+        .get("width")
+        .map(|v| pt(v))
+        .filter(|v| *v > 0.0)
+        .unwrap_or(595.28);
+    let sheet_h = css
+        .sheet
+        .get("height")
+        .map(|v| pt(v))
+        .filter(|v| *v > 0.0)
+        .unwrap_or(840.89);
     let pad_top = css.sheet.get("padding-top").map(|v| pt(v)).unwrap_or(0.0);
     let fit = PageFit::from_rule(&css.page_fit);
 
     let mut at = 0usize;
     while at < body.len() {
-        let Some(found) = body[at..].find('<') else { break };
+        let Some(found) = body[at..].find('<') else {
+            break;
+        };
         let open = at + found;
         // Text before the tag belongs to the innermost caption/field. Words in a sheet that
         // none holds are running HTML: the document says it has them (`SheetDoc::unread`).
@@ -817,19 +944,24 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
             }
             continue;
         }
-        let Some(gt) = body[open..].find('>') else { break };
+        let Some(gt) = body[open..].find('>') else {
+            break;
+        };
         let tag_end = open + gt;
         let tag = &body[open..=tag_end];
         at = tag_end + 1;
         let closing = tag.starts_with("</");
         let list = if closing { Vec::new() } else { attrs(tag) };
-        let name_end = tag[1..].find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
+        let name_end = tag[1..]
+            .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
             .map(|i| i + 1)
             .unwrap_or(tag.len());
         let name = tag[1..name_end].to_ascii_lowercase();
 
         if closing {
-            let Some(frame) = stack.pop() else { continue };
+            let Some(frame) = stack.pop() else {
+                continue;
+            };
             match frame.kind {
                 Kind::Caption => emit_caption(&mut doc, &css, frame, &stack),
                 Kind::Field => emit_field(&mut doc, &css, frame, &stack),
@@ -848,19 +980,31 @@ pub fn parse_with_writers(html: &str, writers: &BTreeMap<String, String>) -> She
                 }
             }
             "svg" => {
-                stack.push(Frame::blank(Kind::Svg, current_sheet(&stack), current_page(&stack)));
+                stack.push(Frame::blank(
+                    Kind::Svg,
+                    current_sheet(&stack),
+                    current_page(&stack),
+                ));
             }
             "rect" | "path" | "image" => {
                 emit_rule(&mut doc, &stack, name == "image", &list);
                 if !tag.ends_with("/>") {
-                    stack.push(Frame::blank(Kind::Other, current_sheet(&stack), current_page(&stack)));
+                    stack.push(Frame::blank(
+                        Kind::Other,
+                        current_sheet(&stack),
+                        current_page(&stack),
+                    ));
                 }
             }
             "div" => open_div(&mut doc, &mut stack, &list, sheet_w, sheet_h, pad_top, &fit),
             "span" => open_span(&mut stack, &list),
             _ => {
                 if !is_void(&name) && !tag.ends_with("/>") {
-                    stack.push(Frame::blank(Kind::Other, current_sheet(&stack), current_page(&stack)));
+                    stack.push(Frame::blank(
+                        Kind::Other,
+                        current_sheet(&stack),
+                        current_page(&stack),
+                    ));
                 }
             }
         }
@@ -885,7 +1029,11 @@ fn open_div(
     pad_top: f64,
     fit: &PageFit,
 ) {
-    let classes: Vec<String> = attr(list, "class").unwrap_or("").split_whitespace().map(str::to_owned).collect();
+    let classes: Vec<String> = attr(list, "class")
+        .unwrap_or("")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
     let has = |name: &str| classes.iter().any(|c| c == name);
     let is_sheet = has("sheet");
     let is_flow = has("sheet-flow");
@@ -918,8 +1066,18 @@ fn open_div(
         stack.push(f);
     } else if is_page {
         f.kind = Kind::Page;
-        f.bw = f.style.get("width").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(612.0);
-        f.bh = f.style.get("height").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(936.0);
+        f.bw = f
+            .style
+            .get("width")
+            .map(|v| pt(v))
+            .filter(|v| *v > 0.0)
+            .unwrap_or(612.0);
+        f.bh = f
+            .style
+            .get("height")
+            .map(|v| pt(v))
+            .filter(|v| *v > 0.0)
+            .unwrap_or(936.0);
         f.margin = fit.margin(f.bw, f.bh, sheet_w);
         // Block flow inside the sheet: the border box starts below the
         // collapsed margin under the previous page.
@@ -931,7 +1089,14 @@ fn open_div(
             sheet_frame.prev_bottom_margin = f.margin[2];
             let sheet_idx = sheet_frame.sheet;
             if let Some(sheet) = doc.sheets.get_mut(sheet_idx) {
-                sheet.pages.push(FormPage { transform: IDENTITY, rules: Vec::new(), texts: Vec::new(), fields: Vec::new(), cells: Vec::new() });
+                sheet.pages.push(FormPage {
+                    transform: IDENTITY,
+                    rules: Vec::new(),
+                    texts: Vec::new(),
+                    fields: Vec::new(),
+                    overflow_rects: Vec::new(),
+                    cells: Vec::new(),
+                });
                 f.page = sheet.pages.len() - 1;
             }
         } else {
@@ -948,7 +1113,11 @@ fn open_div(
         f.is_fillable = f.classes.iter().any(|c| c == "f");
         f.cell_kind = attr(list, "data-cell-kind").unwrap_or("").to_owned();
         f.rule6_of = attr(list, "data-rule6-of").unwrap_or("").to_owned();
-        if let Some(form) = doc.sheets.get_mut(sheet).and_then(|s| s.pages.get_mut(page)) {
+        if let Some(form) = doc
+            .sheets
+            .get_mut(sheet)
+            .and_then(|s| s.pages.get_mut(page))
+        {
             push_cell_chrome(&mut form.rules, &f.style, f.bx, f.by, f.bw, f.bh);
         }
         stack.push(f);
@@ -959,7 +1128,10 @@ fn open_div(
         f.bw = style_pt(&f, "width");
         f.bh = style_pt(&f, "height");
         if let Some(cell) = stack.iter().rev().find(|g| g.kind == Kind::Cell)
-            && let Some(form) = doc.sheets.get_mut(sheet).and_then(|s| s.pages.get_mut(page))
+            && let Some(form) = doc
+                .sheets
+                .get_mut(sheet)
+                .and_then(|s| s.pages.get_mut(page))
         {
             push_slot_chrome(
                 &mut form.rules,
@@ -1108,11 +1280,21 @@ fn push_slot_chrome(
 /// also feeds the cell's hit-box metadata (stamped writer key, the label
 /// cell's input inset, the Rule 6 band's text-area union).
 fn open_span(stack: &mut Vec<Frame>, list: &[(String, String)]) {
-    let classes: Vec<String> = attr(list, "class").unwrap_or("").split_whitespace().map(str::to_owned).collect();
+    let classes: Vec<String> = attr(list, "class")
+        .unwrap_or("")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
     let is_field = classes.iter().any(|c| c == "fi") && classes.iter().any(|c| c == "fs");
     let (sheet, page) = (current_sheet(stack), current_page(stack));
     if is_field {
-        let id = attr(list, "id").unwrap_or("").to_owned();
+        // Overflow rectangles generated by the print fill have no id of their
+        // own; their `data-overflow-of` cell is the input they print for.
+        let overflow_of = attr(list, "data-overflow-of").unwrap_or("");
+        let id = attr(list, "id")
+            .filter(|id| !id.is_empty())
+            .unwrap_or(overflow_of)
+            .to_owned();
         let style = decls(attr(list, "style").unwrap_or(""));
         if let Some(cell_at) = stack.iter().rposition(|f| f.kind == Kind::Cell) {
             let in_slot = stack[cell_at + 1..].iter().any(|f| f.kind == Kind::Slot);
@@ -1156,6 +1338,7 @@ fn open_span(stack: &mut Vec<Frame>, list: &[(String, String)]) {
             classes,
             style,
             overflow: attr(list, "data-overflow-of").is_some(),
+            overflow_rect_box: attr(list, "data-rect-box").and_then(parse_rect_box),
             ..Frame::blank(Kind::Field, sheet, page)
         });
     } else {
@@ -1167,8 +1350,16 @@ fn open_span(stack: &mut Vec<Frame>, list: &[(String, String)]) {
 /// open `.sheet`. Outside any page it is not drawn on page 1 and reports the document unread so
 /// the preview keeps the HTML path.
 fn emit_rule(doc: &mut SheetDoc, stack: &[Frame], image: bool, list: &[(String, String)]) {
-    let sheet = stack.iter().rev().find(|f| f.kind == Kind::Sheet).map(|f| f.sheet);
-    let page = stack.iter().rev().find(|f| f.kind == Kind::Page).map(|f| f.page);
+    let sheet = stack
+        .iter()
+        .rev()
+        .find(|f| f.kind == Kind::Sheet)
+        .map(|f| f.sheet);
+    let page = stack
+        .iter()
+        .rev()
+        .find(|f| f.kind == Kind::Page)
+        .map(|f| f.page);
     let Some(form) = sheet.zip(page).and_then(|(s, p)| page_mut(doc, s, p)) else {
         leave_unread(doc, "rule outside page");
         return;
@@ -1185,7 +1376,10 @@ fn emit_rule(doc: &mut SheetDoc, stack: &[Frame], image: bool, list: &[(String, 
         w: num("width"),
         h: num("height"),
         fill: attr(list, "fill").unwrap_or("").to_owned(),
-        href: attr(list, "href").or_else(|| attr(list, "xlink:href")).unwrap_or("").to_owned(),
+        href: attr(list, "href")
+            .or_else(|| attr(list, "xlink:href"))
+            .unwrap_or("")
+            .to_owned(),
         path: attr(list, "d").unwrap_or("").to_owned(),
         stroke: attr(list, "stroke").unwrap_or("").to_owned(),
         stroke_width: num("stroke-width"),
@@ -1213,10 +1407,15 @@ fn close_page(doc: &mut SheetDoc, frame: Frame, fit: &PageFit) {
     // Where the page's paint ends on the sheet: its box through the fit. A page the fit scales
     // down ends above its layout box (the paper CSS pulls the next box up by the same amount),
     // and a flow sheet wraps what is painted.
-    let bottom = [(0.0, 0.0), (frame.bw, 0.0), (0.0, frame.bh), (frame.bw, frame.bh)]
-        .iter()
-        .map(|(x, y)| transform[1] * x + transform[3] * y + transform[5])
-        .fold(f64::MIN, f64::max);
+    let bottom = [
+        (0.0, 0.0),
+        (frame.bw, 0.0),
+        (0.0, frame.bh),
+        (frame.bw, frame.bh),
+    ]
+    .iter()
+    .map(|(x, y)| transform[1] * x + transform[3] * y + transform[5])
+    .fold(f64::MIN, f64::max);
     if let Some(sheet) = doc.sheets.get_mut(frame.sheet) {
         if let Some(form) = sheet.pages.get_mut(frame.page) {
             form.transform = transform;
@@ -1283,16 +1482,36 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         return;
     }
     let style = &frame.style;
-    let size = style.get("font-size").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(10.0);
-    let line_height = style.get("line-height").map(|v| pt(v)).filter(|v| *v > 0.0).unwrap_or(size * 1.2);
+    let size = style
+        .get("font-size")
+        .map(|v| pt(v))
+        .filter(|v| *v > 0.0)
+        .unwrap_or(10.0);
+    let line_height = style
+        .get("line-height")
+        .map(|v| pt(v))
+        .filter(|v| *v > 0.0)
+        .unwrap_or(size * 1.2);
     let family = resolve_family(style.get("font-family").map(String::as_str).unwrap_or(""));
     let weight = font_weight(style.get("font-weight").map(String::as_str));
-    let italic = style.get("font-style").is_some_and(|v| v.as_str() == "italic" || v.as_str() == "oblique");
-    let color = style.get("color").cloned().unwrap_or_else(|| "#000000".to_owned());
+    let italic = style
+        .get("font-style")
+        .is_some_and(|v| v.as_str() == "italic" || v.as_str() == "oblique");
+    let color = style
+        .get("color")
+        .cloned()
+        .unwrap_or_else(|| "#000000".to_owned());
     // A `#id` print-override transform replaces the inline one; the origin
     // stays the inline `transform-origin` (usually `0 Npt`).
-    let inline = style.get("transform").map(|v| parse_transform(v)).unwrap_or(IDENTITY);
-    let transform = css.overrides.get(&frame.id).map(|v| parse_transform(v)).unwrap_or(inline);
+    let inline = style
+        .get("transform")
+        .map(|v| parse_transform(v))
+        .unwrap_or(IDENTITY);
+    let transform = css
+        .overrides
+        .get(&frame.id)
+        .map(|v| parse_transform(v))
+        .unwrap_or(inline);
     let origin = style
         .get("transform-origin")
         .map(|v| parse_origin(v, 0.0, line_height))
@@ -1300,15 +1519,19 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     // The run sits at its own left/top, plus any positioned ancestor's offset
     // (a `.t` inside a cell would be cell-relative; the sheets keep them in
     // `.layer-text`, so this is normally the page origin).
-    let (ax, ay) = anchor_of(stack).map(|i| {
-        let (bx, by, _, _) = box_of(stack, i);
-        (bx, by)
-    }).unwrap_or((0.0, 0.0));
+    let (ax, ay) = anchor_of(stack)
+        .map(|i| {
+            let (bx, by, _, _) = box_of(stack, i);
+            (bx, by)
+        })
+        .unwrap_or((0.0, 0.0));
     let x = ax + style.get("left").map(|v| pt(v)).unwrap_or(0.0);
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
     let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let word_spacing = style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
-    let Some(form) = painting_page(doc, &frame, stack) else { return unplaced(doc, stack, &text) };
+    let Some(form) = painting_page(doc, &frame, stack) else {
+        return unplaced(doc, stack, &text);
+    };
     form.texts.push(Text {
         id: frame.id,
         text,
@@ -1329,6 +1552,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         word_spacing,
         line_height,
         wrap: false,
+        overflow_rect_box: None,
     });
 }
 
@@ -1336,12 +1560,19 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
 fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame]) {
     let text = frame.text.trim_end_matches('\n').to_owned();
     if text.is_empty() {
+        if let Some(rect) = frame.overflow_rect_box
+            && let Some(form) = painting_page(doc, &frame, stack)
+        {
+            form.overflow_rects.push(rect);
+        }
         return;
     }
     // The box: the enclosing slot, or the enclosing cell shrunk by `inset`
     // (a slot's own `inset:0` fills it; `data-overflow-of` uses the sheet's
     // alternate inset). A value outside any cell or slot has no box to sit in.
-    let Some(anchor) = anchor_of(stack) else { return unplaced(doc, stack, &text) };
+    let Some(anchor) = anchor_of(stack) else {
+        return unplaced(doc, stack, &text);
+    };
     let (mut bx, mut by, mut bw, mut bh) = box_of(stack, anchor);
     let has_explicit_w = frame.style.get("width").is_some_and(|v| !v.contains('%'));
     let has_explicit_h = frame.style.get("height").is_some_and(|v| !v.contains('%'));
@@ -1351,14 +1582,23 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         }
     }
     if has_explicit_h {
-        if let Some(h) = frame.style.get("height").map(|v| pt(v)).filter(|v| *v > 0.0) {
+        if let Some(h) = frame
+            .style
+            .get("height")
+            .map(|v| pt(v))
+            .filter(|v| *v > 0.0)
+        {
             bh = h;
         }
     }
     let inset = if frame.overflow && !has_explicit_w {
         css.overflow_inset.unwrap_or([0.75, 1.0, 0.75, 1.0])
     } else {
-        frame.style.get("inset").map(|v| parse_box(v)).unwrap_or([0.0; 4])
+        frame
+            .style
+            .get("inset")
+            .map(|v| parse_box(v))
+            .unwrap_or([0.0; 4])
     };
     let top = frame.style.get("top").map(|v| pt(v)).unwrap_or(inset[0]);
     let right = frame.style.get("right").map(|v| pt(v)).unwrap_or(inset[1]);
@@ -1376,7 +1616,11 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     let pad = |name: &str| frame.style.get(name).map(|v| pt(v)).unwrap_or(0.0);
     let pad_all = pad("padding");
     let (pad_l, pad_r, pad_t, pad_b) = (
-        if frame.style.contains_key("padding-left") { pad("padding-left") } else { pad_all },
+        if frame.style.contains_key("padding-left") {
+            pad("padding-left")
+        } else {
+            pad_all
+        },
         if frame.style.contains_key("padding-right") {
             if frame.overflow && frame.style.get("text-align").is_some_and(|v| v == "right") {
                 0.0
@@ -1386,10 +1630,23 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         } else {
             pad_all
         },
-        if frame.style.contains_key("padding-top") { pad("padding-top") } else { pad_all },
-        if frame.style.contains_key("padding-bottom") { pad("padding-bottom") } else { pad_all },
+        if frame.style.contains_key("padding-top") {
+            pad("padding-top")
+        } else {
+            pad_all
+        },
+        if frame.style.contains_key("padding-bottom") {
+            pad("padding-bottom")
+        } else {
+            pad_all
+        },
     );
-    let (cx, cy, cw, ch) = (bx + pad_l, by + pad_t, (bw - pad_l - pad_r).max(0.0), (bh - pad_t - pad_b).max(0.0));
+    let (cx, cy, cw, ch) = (
+        bx + pad_l,
+        by + pad_t,
+        (bw - pad_l - pad_r).max(0.0),
+        (bh - pad_t - pad_b).max(0.0),
+    );
 
     // Type: `.fi` base, `.fhN` class, inline style on top.
     let fh = frame
@@ -1404,7 +1661,12 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .map(|v| pt(v))
         .filter(|v| *v > 0.0)
         .or_else(|| fh.map(|f| f.0).filter(|v| *v > 0.0))
-        .or_else(|| css.field_base.get("font-size").map(|v| pt(v)).filter(|v| *v > 0.0))
+        .or_else(|| {
+            css.field_base
+                .get("font-size")
+                .map(|v| pt(v))
+                .filter(|v| *v > 0.0)
+        })
         .unwrap_or(8.0);
     let family = frame
         .style
@@ -1413,7 +1675,11 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .or_else(|| css.field_base.get("font-family").map(|v| resolve_family(v)))
         .unwrap_or_else(|| "Arimo".to_owned());
     let weight = font_weight(
-        frame.style.get("font-weight").map(String::as_str).or(css.field_base.get("font-weight").map(String::as_str)),
+        frame
+            .style
+            .get("font-weight")
+            .map(String::as_str)
+            .or(css.field_base.get("font-weight").map(String::as_str)),
     );
     let italic = frame
         .style
@@ -1444,7 +1710,11 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .map(|v| pt(v))
         .or_else(|| fh.map(|f| f.2))
         .unwrap_or(0.0);
-    let word_spacing = frame.style.get("word-spacing").map(|v| pt(v)).unwrap_or(0.0);
+    let word_spacing = frame
+        .style
+        .get("word-spacing")
+        .map(|v| pt(v))
+        .unwrap_or(0.0);
     let line_height = frame
         .style
         .get("line-height")
@@ -1462,14 +1732,24 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     // `align-items:center` puts the text's line box centre on the content
     // box's centre.
     let mid_y = cy + ch / 2.0;
-    let inline = frame.style.get("transform").map(|v| parse_transform(v)).unwrap_or(IDENTITY);
-    let transform = css.overrides.get(&frame.id).map(|v| parse_transform(v)).unwrap_or(inline);
+    let inline = frame
+        .style
+        .get("transform")
+        .map(|v| parse_transform(v))
+        .unwrap_or(IDENTITY);
+    let transform = css
+        .overrides
+        .get(&frame.id)
+        .map(|v| parse_transform(v))
+        .unwrap_or(inline);
     let origin = frame
         .style
         .get("transform-origin")
         .map(|v| parse_origin(v, cw, ch))
         .unwrap_or([cw / 2.0, ch / 2.0]);
-    let Some(form) = painting_page(doc, &frame, stack) else { return unplaced(doc, stack, &text) };
+    let Some(form) = painting_page(doc, &frame, stack) else {
+        return unplaced(doc, stack, &text);
+    };
     form.fields.push(Text {
         id: frame.id,
         text,
@@ -1490,6 +1770,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         word_spacing,
         line_height,
         wrap,
+        overflow_rect_box: frame.overflow_rect_box,
     });
 }
 
@@ -1509,9 +1790,9 @@ mod tests {
         for slug in ["1604c-2018", "0605-1999", "2551q-2018"] {
             let html = bir_print::frozen_html::filled_document_with_receipt(slug, &fields, None)
                 .expect("filled document");
-            let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-                slug, &html, true,
-            ));
+            let html = bir_app_api::static_html::staticize(
+                &bir_app_api::print_sheet::prepare_html_for(slug, &html, true),
+            );
             let path = std::env::temp_dir().join(format!("sheet-{slug}.html"));
             std::fs::write(&path, &html).expect("write dump");
             eprintln!("wrote {} ({} bytes)", path.display(), html.len());
@@ -1558,7 +1839,10 @@ mod tests {
         let cap = &page.texts[0];
         assert_eq!(cap.text, "  HELLO & GOODBYE  ");
         assert_eq!(cap.id, "p1t0");
-        assert!((cap.transform[0] - 0.96782).abs() < 1e-6, "override scaleX wins");
+        assert!(
+            (cap.transform[0] - 0.96782).abs() < 1e-6,
+            "override scaleX wins"
+        );
         assert!((cap.transform[5] - 0.78).abs() < 1e-6);
         // The slot field: box = cell (135.02,115.34) + slot (36.72,0.48).
         assert_eq!(page.fields.len(), 2);
@@ -1589,15 +1873,23 @@ mod tests {
 </style></head>
 <body><div class="sheet"><div class="page page-1" style="width:612pt;height:936pt"></div><div class="page page-2" style="width:612pt;height:936pt"></div></div></body></html>"##
             );
-            parse(&html).sheets[0].pages.iter().map(|page| page.transform).collect()
+            parse(&html).sheets[0]
+                .pages
+                .iter()
+                .map(|page| page.transform)
+                .collect()
         };
-        let by_transform = fits("transform:scale(0.5);transform-origin:0 0;margin:0 0 -468pt 144.64pt");
+        let by_transform =
+            fits("transform:scale(0.5);transform-origin:0 0;margin:0 0 -468pt 144.64pt");
         let by_zoom = fits("zoom:0.5;margin:0 auto");
         assert_eq!(by_zoom.len(), 2);
         assert_eq!(by_transform.len(), 2);
         for (zoom, transform) in by_zoom.iter().zip(&by_transform) {
             for (z, t) in zoom.iter().zip(transform) {
-                assert!((z - t).abs() < 1e-9, "zoom {by_zoom:?} against transform {by_transform:?}");
+                assert!(
+                    (z - t).abs() < 1e-9,
+                    "zoom {by_zoom:?} against transform {by_transform:?}"
+                );
             }
         }
         // Half size, centred on the 595.28pt paper under its 10pt top padding;
@@ -1631,13 +1923,25 @@ mod tests {
     fn a_page_transform_with_a_translate_moves_the_page_by_it() {
         let at = |rule: &str| one_page("sheet", rule, 936.0).sheets[0].pages[0].transform;
         let plain = at("transform:scale(0.5);transform-origin:0 0;margin:0 0 -468pt 144.64pt");
-        let moved = at("transform:translate(7pt,3pt) scale(0.5);transform-origin:0 0;margin:0 0 -468pt 144.64pt");
-        assert!((moved[0] - 0.5).abs() < 1e-9 && (moved[3] - 0.5).abs() < 1e-9, "{moved:?}");
-        assert!((moved[4] - (plain[4] + 7.0)).abs() < 1e-9, "{moved:?} against {plain:?}");
-        assert!((moved[5] - (plain[5] + 3.0)).abs() < 1e-9, "{moved:?} against {plain:?}");
+        let moved = at(
+            "transform:translate(7pt,3pt) scale(0.5);transform-origin:0 0;margin:0 0 -468pt 144.64pt",
+        );
+        assert!(
+            (moved[0] - 0.5).abs() < 1e-9 && (moved[3] - 0.5).abs() < 1e-9,
+            "{moved:?}"
+        );
+        assert!(
+            (moved[4] - (plain[4] + 7.0)).abs() < 1e-9,
+            "{moved:?} against {plain:?}"
+        );
+        assert!(
+            (moved[5] - (plain[5] + 3.0)).abs() < 1e-9,
+            "{moved:?} against {plain:?}"
+        );
         // About the page's centre: visual = pos + O + L*(p - O) + t. The page is at (0, 10), O is
         // (306, 468) and L*O (153, 234), so its corner lands at (0 + 306 + 7 - 153, 10 + 468 + 3 - 234).
-        let centred = at("transform:translate(7pt,3pt) scale(0.5);transform-origin:306pt 468pt;margin:0");
+        let centred =
+            at("transform:translate(7pt,3pt) scale(0.5);transform-origin:306pt 468pt;margin:0");
         assert!((centred[4] - 160.0).abs() < 1e-9, "{centred:?}");
         assert!((centred[5] - 247.0).abs() < 1e-9, "{centred:?}");
     }
@@ -1655,14 +1959,30 @@ mod tests {
             let sheet = &doc.sheets[0];
             assert!(sheet.flow);
             // 10 + 936 x 0.8781 = 831.9016, under the paper's 840.89.
-            assert!((sheet.content_bottom - 831.9016).abs() < 1e-6, "{rule}: {}", sheet.content_bottom);
-            assert!((sheet.height - 840.89).abs() < 1e-9, "{rule}: {}", sheet.height);
+            assert!(
+                (sheet.content_bottom - 831.9016).abs() < 1e-6,
+                "{rule}: {}",
+                sheet.content_bottom
+            );
+            assert!(
+                (sheet.height - 840.89).abs() < 1e-9,
+                "{rule}: {}",
+                sheet.height
+            );
             // A longer page grows the sheet to where its paint ends: 10 + 1200 x 0.8781.
             let long = one_page("sheet sheet-flow", rule, 1200.0);
-            assert!((long.sheets[0].height - 1063.72).abs() < 1e-6, "{rule}: {}", long.sheets[0].height);
+            assert!(
+                (long.sheets[0].height - 1063.72).abs() < 1e-6,
+                "{rule}: {}",
+                long.sheets[0].height
+            );
             // A fixed sheet never grows.
             let fixed = one_page("sheet", rule, 1200.0);
-            assert!((fixed.sheets[0].height - 840.89).abs() < 1e-9, "{rule}: {}", fixed.sheets[0].height);
+            assert!(
+                (fixed.sheets[0].height - 840.89).abs() < 1e-9,
+                "{rule}: {}",
+                fixed.sheets[0].height
+            );
         }
     }
 
@@ -1696,7 +2016,10 @@ mod tests {
         let receipt = parse(&document(
             r##"<div class="sheet"><div class="page page-1" style="width:612pt;height:936pt"></div></div><div class="sheet sheet-flow"><div class="page page-receipt" style="width:612pt;min-height:936pt;height:auto"><div class="receipt-html"><p>Your return was received by the Bureau of Internal Revenue on the date shown.</p><p>Second</p></div></div></div>"##,
         ));
-        assert_eq!(receipt.unread.as_deref(), Some("Your return was received by the Bureau of Internal Revenue o"));
+        assert_eq!(
+            receipt.unread.as_deref(),
+            Some("Your return was received by the Bureau of Internal Revenue o")
+        );
         assert!(receipt.sheets[1].flow);
     }
 
@@ -1727,7 +2050,10 @@ mod tests {
         assert!(loose.sheets[0].pages[0].fields.is_empty());
         assert_eq!(loose.unread.as_deref(), Some("VALUE"));
         // Only the first 60 characters are kept, as for running HTML.
-        let long = parse(&on_page(&format!(r##"<span class="fi fs" id="loose">{}</span>"##, "9".repeat(80))));
+        let long = parse(&on_page(&format!(
+            r##"<span class="fi fs" id="loose">{}</span>"##,
+            "9".repeat(80)
+        )));
         assert_eq!(long.unread.as_deref(), Some("9".repeat(60).as_str()));
         // A caption on a sheet but outside every page: no page paints it, and none takes it over.
         let caption = parse(&document(
@@ -1756,11 +2082,14 @@ mod tests {
     fn a_real_2551q_is_read_whole_until_it_carries_a_receipt_or_the_test_send_strip() {
         let fields = std::collections::BTreeMap::new();
         let sheets = |html: &str| {
-            parse(&bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-                "2551q-2018", html, true,
-            )))
+            parse(&bir_app_api::static_html::staticize(
+                &bir_app_api::print_sheet::prepare_html_for("2551q-2018", html, true),
+            ))
         };
-        let plain = sheets(&bir_print::frozen_html::filled_document("2551q-2018", &fields).expect("filled document"));
+        let plain = sheets(
+            &bir_print::frozen_html::filled_document("2551q-2018", &fields)
+                .expect("filled document"),
+        );
         assert_eq!(plain.unread, None);
         assert!(plain.sheets.len() >= 2 && plain.sheets.iter().all(|sheet| !sheet.flow));
 
@@ -1770,16 +2099,27 @@ mod tests {
             ..Default::default()
         };
         let confirmed = sheets(
-            &bir_print::frozen_html::filled_document_with_receipt("2551q-2018", &fields, Some(&receipt))
-                .expect("filled document"),
+            &bir_print::frozen_html::filled_document_with_receipt(
+                "2551q-2018",
+                &fields,
+                Some(&receipt),
+            )
+            .expect("filled document"),
         );
         assert!(confirmed.unread.is_some());
-        assert!(confirmed.sheets.last().is_some_and(|sheet| sheet.flow), "the receipt page is a flow sheet");
+        assert!(
+            confirmed.sheets.last().is_some_and(|sheet| sheet.flow),
+            "the receipt page is a flow sheet"
+        );
 
         let test_send = sheets(
-            &bir_print::frozen_html::filled_document_test_send("2551q-2018", &fields).expect("test-send print"),
+            &bir_print::frozen_html::filled_document_test_send("2551q-2018", &fields)
+                .expect("test-send print"),
         );
-        assert_eq!(test_send.unread.as_deref(), Some("Test send: not filed. Nothing reached the BIR."));
+        assert_eq!(
+            test_send.unread.as_deref(),
+            Some("Test send: not filed. Nothing reached the BIR.")
+        );
     }
 
     /// The real 1604C sheet parses to one page with its full census.
@@ -1794,11 +2134,12 @@ mod tests {
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
-        let html = bir_print::frozen_html::filled_document_with_receipt("1604c-2018", &fields, None)
-            .expect("filled document");
-        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
-            "1604c-2018", &html, true,
-        ));
+        let html =
+            bir_print::frozen_html::filled_document_with_receipt("1604c-2018", &fields, None)
+                .expect("filled document");
+        let html = bir_app_api::static_html::staticize(
+            &bir_app_api::print_sheet::prepare_html_for("1604c-2018", &html, true),
+        );
         let doc = parse(&html);
         assert_eq!(doc.sheets.len(), 1);
         let sheet = &doc.sheets[0];
@@ -1812,14 +2153,30 @@ mod tests {
         assert!(filled.contains(&"J"), "comb slot of JUANA...");
         assert!(filled.contains(&"1"), "the p1c8 text field");
         let cap = page.texts.iter().find(|t| t.id == "p1t0").expect("p1t0");
-        assert!(cap.text.contains("REPUBLIC OF THE PHILIPPINES"), "{}", cap.text);
-        assert!((cap.transform[0] - 0.97357).abs() < 1e-4, "override scaleX: {}", cap.transform[0]);
+        assert!(
+            cap.text.contains("REPUBLIC OF THE PHILIPPINES"),
+            "{}",
+            cap.text
+        );
+        assert!(
+            (cap.transform[0] - 0.97357).abs() < 1e-4,
+            "override scaleX: {}",
+            cap.transform[0]
+        );
         // Sheet is A4, page is Folio scaled on, centred under the top padding:
         // the same place whichever form of the fit this host's paper CSS writes.
         assert!((sheet.width - 595.28).abs() < 0.01);
         assert!((page.transform[0] - 0.8781).abs() < 1e-3);
-        assert!((page.transform[4] - 28.945).abs() < 0.01, "left: {}", page.transform[4]);
-        assert!((page.transform[5] - 10.0).abs() < 0.01, "top: {}", page.transform[5]);
+        assert!(
+            (page.transform[4] - 28.945).abs() < 0.01,
+            "left: {}",
+            page.transform[4]
+        );
+        assert!(
+            (page.transform[5] - 10.0).abs() < 0.01,
+            "top: {}",
+            page.transform[5]
+        );
     }
 
     #[test]
@@ -1864,7 +2221,10 @@ mod tests {
 </svg>
 </body></html>"##;
         let doc = parse(html);
-        assert!(doc.unread.is_some(), "a rule outside any page must mark the document unread");
+        assert!(
+            doc.unread.is_some(),
+            "a rule outside any page must mark the document unread"
+        );
         assert!(
             doc.sheets[0].pages[0].rules.is_empty(),
             "a rule outside any page must not be drawn on page 1"
@@ -1902,8 +2262,15 @@ mod tests {
         assert!((peso.w - 106.0).abs() < 0.01, "peso.w={}", peso.w);
         assert!((cents.x - 359.0).abs() < 0.01, "cents.x={}", cents.x);
         assert!((cents.w - 24.0).abs() < 0.01, "cents.w={}", cents.w);
-        assert!(peso.x + peso.w < cents.x, "peso and cents boxes must not overlap");
-        assert!((peso.h - 12.5).abs() < 0.01, "peso.h={} (14 - 0.75 - 0.75)", peso.h);
+        assert!(
+            peso.x + peso.w < cents.x,
+            "peso and cents boxes must not overlap"
+        );
+        assert!(
+            (peso.h - 12.5).abs() < 0.01,
+            "peso.h={} (14 - 0.75 - 0.75)",
+            peso.h
+        );
     }
 
     #[test]
@@ -1928,7 +2295,12 @@ mod tests {
         let rules = &doc.sheets[0].pages[0].rules;
         // p1c23: 1 white fill + 4 border edges + 1 slot comb tick = 6 rules
         // p1c24: 1 gray fill + 4 border edges = 5 rules -> total 11 rules
-        assert_eq!(rules.len(), 11, "expected 11 cell/slot chrome rules, got {}", rules.len());
+        assert_eq!(
+            rules.len(),
+            11,
+            "expected 11 cell/slot chrome rules, got {}",
+            rules.len()
+        );
         assert_eq!(rules[0].fill, "#fff");
         assert!((rules[0].x - 30.0).abs() < 0.01);
         assert!((rules[0].w - 33.9).abs() < 0.01);
@@ -1960,8 +2332,16 @@ mod tests {
         assert_eq!(doc.unread, None);
         let texts = &doc.sheets[0].pages[0].texts;
         assert_eq!(texts.len(), 2);
-        assert!((texts[0].word_spacing - 7.7298).abs() < 1e-4, "got {}", texts[0].word_spacing);
-        assert!((texts[0].letter_spacing - 0.0575).abs() < 1e-4, "got {}", texts[0].letter_spacing);
+        assert!(
+            (texts[0].word_spacing - 7.7298).abs() < 1e-4,
+            "got {}",
+            texts[0].word_spacing
+        );
+        assert!(
+            (texts[0].letter_spacing - 0.0575).abs() < 1e-4,
+            "got {}",
+            texts[0].letter_spacing
+        );
         assert_eq!(texts[1].word_spacing, 0.0);
     }
 
@@ -1979,10 +2359,18 @@ mod tests {
         let fields = &doc.sheets[0].pages[0].fields;
         assert_eq!(fields.len(), 2);
         assert_eq!(fields[0].text, "SPECIAL ECONOMIC ZONE\nENTERPRISE");
-        assert!((fields[0].line_height - 9.0 * 1.04).abs() < 1e-4, "got {}", fields[0].line_height);
+        assert!(
+            (fields[0].line_height - 9.0 * 1.04).abs() < 1e-4,
+            "got {}",
+            fields[0].line_height
+        );
         assert!(!fields[0].wrap);
         assert_eq!(fields[1].text, "WRAPPED VALUE");
-        assert!((fields[1].line_height - 11.0).abs() < 1e-4, "got {}", fields[1].line_height);
+        assert!(
+            (fields[1].line_height - 11.0).abs() < 1e-4,
+            "got {}",
+            fields[1].line_height
+        );
         assert!(fields[1].wrap);
     }
 
@@ -2025,7 +2413,12 @@ mod tests {
         assert_eq!(pb.fields[1].id, "p1c2-i");
         assert_eq!(pb.fields[1].text, "SAME CELL");
         assert_eq!(
-            (pb.fields[1].x, pb.fields[1].y, pb.fields[1].w, pb.fields[1].h),
+            (
+                pb.fields[1].x,
+                pb.fields[1].y,
+                pb.fields[1].w,
+                pb.fields[1].h
+            ),
             (10.0, 80.0, 80.0, 12.0),
             "field after <rect></rect> inside the same cell must inherit that cell's box on page 0"
         );

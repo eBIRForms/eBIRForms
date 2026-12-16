@@ -1,0 +1,39 @@
+{
+ "v": 1,
+ "name": "e2e-android-native-print-proof",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "form-page",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "print-button",
+   "op": "wait_until",
+   "target": "fp-print",
+   "timeout_ms": 10000,
+   "needs": [
+    "form-page"
+   ]
+  },
+  {
+   "id": "open-print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "print-button"
+   ]
+  },
+  {
+   "id": "native-preview",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "needs": [
+    "open-print"
+   ]
+  }
+ ]
+}

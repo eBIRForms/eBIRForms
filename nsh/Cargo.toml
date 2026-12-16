@@ -32,8 +32,10 @@ tracing-core = "0.1"
 open = "5.3.4"
 # Print preview (src/print.rs): the PDF is made from the same sheet as the printer gets; bir-print merges the pages.
 bir-print = { path = "../crates/bir-print", default-features = false }
+# Committed sheet geometry and the one PageOps path the preview, PDF and print paths share.
 bir-sheet = { path = "../crates/bir-sheet" }
 lopdf = "0.34"
+sha2 = "0.10"
 uuid = { version = "1.29.2", features = ["v4"] }
 # Agent remote control (feature `agent`, off by default): the gpui-agent protocol at the one version bir-app-api and bir-mcp use.
 gpui-agent = { version = "=0.5.0", optional = true }
@@ -48,6 +50,9 @@ libc = "0.2"
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21"
+ndk-context = "0.1.1"
+# The presenting activity for the system print preview (src/print_android.rs), NSH's supported surface hook.
+nsh-platform-android = { path = "../../nsh/crates/nsh-platform-android" }
 # The window's own control plane on Android is the plug's nsh-gpui-agent-android crate, linked for the
 # constructor it self-installs with; same rev as the other platform crates.
 nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
@@ -55,9 +60,22 @@ nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", re
 # The database guard on Windows: the account's profile folder from its token (GetUserProfileDirectoryW), never
 # USERPROFILE, and a file or folder known by volume and file index (GetFileInformationByHandle). The version the lock
 # already holds.
-# The print preview's sheets as pictures (src/sheets.rs): Blitz lays the static sheet HTML out and vello_cpu paints it
-# on the CPU, so the preview needs no web view and no GPU. The versions the retired app used.
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+# Print and Save as PDF on Linux (src/print.rs): GTK's Unix print dialog/jobs on GTK's main thread,
+# the GTK nsh's Linux backend links (the version of nsh's workspace, so one copy is built).
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk4 = { version = "0.11", features = ["v4_14"] }
+base64 = "0.22"
+png = "0.17"
+# The window's own control plane on Linux is the plug's, in nsh-gpui-agent-linux: the same surface hook as the
+# macOS crate, a development listener gated on GPUI_AGENT=1 (there is no in-process server feature on this crate).
+# Every platform dep must name the same rev or the plug's shared crates (nsh-gpui-agent, nsh-agent-actions)
+# resolve twice.
+nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Shell"] }
+# The print preview's sheets as pictures on Windows (src/sheets.rs): Blitz lays the static sheet HTML out
+# and vello_cpu paints it on the CPU, so the preview needs no web view and no GPU.
 blitz-dom = "=0.3.0-beta.3"
 blitz-html = "=0.3.0-beta.3"
 blitz-paint = "=0.3.0-beta.3"
@@ -67,20 +85,6 @@ anyrender_vello_cpu = { version = "0.18", features = ["multithreading"] }
 peniko = "0.6"
 base64 = "0.22"
 png = "0.17"
-
-# Print and Save as PDF on Linux (src/print.rs): WebKitGTK's print operation on GTK's main thread, the GTK and WebKit
-# nsh's Linux backend links (the versions of nsh's workspace, so one copy of each is built).
-[target.'cfg(target_os = "linux")'.dependencies]
-gtk4 = { version = "0.11", features = ["v4_14"] }
-webkit6 = "0.6"
-# The window's own control plane on Linux is the plug's, in nsh-gpui-agent-linux: the same surface hook as the
-# macOS crate, a development listener gated on GPUI_AGENT=1 (there is no in-process server feature on this crate).
-# Every platform dep must name the same rev or the plug's shared crates (nsh-gpui-agent, nsh-agent-actions)
-# resolve twice.
-nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Shell"] }
 # Print preview on Windows (src/print.rs): a hidden WebView2 of the app's own makes the PDF (PrintToPdf) and prints
 # (Print) after the system's print dialog (PrintDlgEx). The versions nsh's Windows backend uses.
 webview2-com = "0.39"
@@ -202,4 +206,5 @@ bir-core = { path = "../crates/bir-core", default-features = false, features = [
 futures = "0.3"
 temp-env = "0.3"
 tempfile = "3"
+tokio = { version = "1", features = ["rt"] }
 tracing-subscriber = "0.3"

@@ -3,6 +3,7 @@
 import { Canvas, effect, Path2D, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
+import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import type { SheetCell, SheetOp, SheetOpsPage } from "./native";
 
 /** Sheet points (1/72in) to canvas units (1/96in, 1pt = 4/3 units on screen at 100%). */
@@ -22,41 +23,40 @@ export function canvasFamily(family: string, os: string): string {
   return family;
 }
 
+const TEXT_ALIGN_CENTER = 1;
+const TEXT_ALIGN_RIGHT = 2;
+const TEXT_ALIGN_JUSTIFY = 3;
+
 const AFFINE = (m: number[]) => [m[0] ?? 0, m[1] ?? 0, m[2] ?? 0, m[3] ?? 0, m[4] ?? 0, m[5] ?? 0] as const;
 
 /**
- * Positions each non-empty word of a caption run with CSS `word-spacing`.
- * Returns `null` when `|wordSpacing| < 0.5pt` (sub-pixel PDF rounding noise,
- * where splitting into separate `fillText` calls would only add integer
- * `measureText` rounding jitter). When splitting is needed, each word's
- * baseline offset is measured from the full prefix `text.slice(0, wordStart)`
- * rather than summing per-word and per-space widths, so rounding never
- * accumulates across words.
+ * The width of one single-line run exactly as the PDF painter's `spaced_width` computes it:
+ * the advance of each character's glyph, letter spacing after every character but the last,
+ * and word spacing after each whitespace character. The measure callback is the canvas's own
+ * one-glyph measurement; there is no glyph scaling and no word-by-word approximation.
  */
-export function layoutWordSpacedRuns(
+export function spacedTextWidth(
   text: string,
-  wordSpacing: number,
   letterSpacing: number,
+  wordSpacing: number,
   measureWidth: (s: string) => number,
-): Array<{ word: string; xOffset: number }> | null {
-  if (!wordSpacing || Math.abs(wordSpacing) < 0.5 || !text.includes(" ")) return null;
-  const words = text.split(" ");
-  const out: Array<{ word: string; xOffset: number }> = [];
-  let charOffset = 0;
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i];
-    if (word.length > 0) {
-      const prefixWidth = charOffset > 0 ? measureWidth(text.slice(0, charOffset)) + charOffset * letterSpacing : 0;
-      out.push({ word, xOffset: prefixWidth + i * wordSpacing });
-    }
-    charOffset += word.length + 1;
+): number {
+  const chars = Array.from(text);
+  let width = 0;
+  for (let index = 0; index < chars.length; index++) {
+    const ch = chars[index];
+    width += measureWidth(ch);
+    if (/\s/u.test(ch)) width += wordSpacing;
+    if (index + 1 < chars.length) width += letterSpacing;
   }
-  return out;
+  return width;
 }
 
 export interface FieldLine {
   text: string;
   y: number;
+  /** True on the last visual line of an explicit paragraph: justification stops there. */
+  paragraphEnd: boolean;
 }
 
 /**
@@ -64,7 +64,7 @@ export interface FieldLine {
  * Breaks on spaces (CSS normal/pre-wrap word boundaries), falling back to
  * character breaks only when a single unbroken token exceeds `maxWidth`.
  */
-function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: string) => number): string[] {
+export function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: string) => number): string[] {
   if (!line || maxWidth <= 0 || measureWidth(line) <= maxWidth) return [line];
   const out: string[] = [];
   let rest = line;
@@ -73,13 +73,14 @@ function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: strin
       out.push(rest);
       break;
     }
-    // Binary-search the largest prefix length that fits in maxWidth, then step back to the last space.
+    // Binary-search the largest Unicode-scalar prefix that fits, then step back to whitespace.
+    const chars = Array.from(rest);
     let lo = 1;
-    let hi = rest.length - 1;
+    let hi = chars.length - 1;
     let lastFit = 1;
     while (lo <= hi) {
       const mid = (lo + hi) >>> 1;
-      if (measureWidth(rest.slice(0, mid)) <= maxWidth) {
+      if (measureWidth(chars.slice(0, mid).join("")) <= maxWidth) {
         lastFit = mid;
         lo = mid + 1;
       } else {
@@ -88,17 +89,17 @@ function wrapLineByWidth(line: string, maxWidth: number, measureWidth: (s: strin
     }
     let lastSpace = -1;
     for (let i = lastFit - 1; i >= 0; i--) {
-      if (rest[i] === " " || rest[i] === "\t") {
+      if (chars[i] === " " || chars[i] === "\t") {
         lastSpace = i;
         break;
       }
     }
     if (lastSpace > 0) {
-      out.push(rest.slice(0, lastSpace).replace(/[ \t]+$/, ""));
-      rest = rest.slice(lastSpace + 1).replace(/^[ \t]+/, "");
+      out.push(chars.slice(0, lastSpace).join("").replace(/[ \t]+$/, ""));
+      rest = chars.slice(lastSpace + 1).join("").replace(/^[ \t]+/, "");
     } else {
-      out.push(rest.slice(0, lastFit));
-      rest = rest.slice(lastFit);
+      out.push(chars.slice(0, lastFit).join(""));
+      rest = chars.slice(lastFit).join("");
     }
   }
   return out.length > 0 ? out : [""];
@@ -128,9 +129,15 @@ export function layoutFieldLines(
   measureWidth: (s: string) => number,
 ): FieldLine[] {
   const paragraphs = text.replace(/\r\n?/g, "\n").split("\n");
-  const lines = wrap && maxWidth > 0 ? paragraphs.flatMap((p) => wrapLineByWidth(p, maxWidth, measureWidth)) : paragraphs;
+  const lines: { text: string; paragraphEnd: boolean }[] = [];
+  for (const paragraph of paragraphs) {
+    const visual = wrap && maxWidth > 0 ? wrapLineByWidth(paragraph, maxWidth, measureWidth) : [paragraph];
+    for (let index = 0; index < visual.length; index++) {
+      lines.push({ text: visual[index], paragraphEnd: index + 1 === visual.length });
+    }
+  }
   if (lines.length === 1) {
-    return [{ text: lines[0], y: midY }];
+    return [{ text: lines[0].text, y: midY, paragraphEnd: lines[0].paragraphEnd }];
   }
   const lh = lineHeight > 0 ? lineHeight : boxH / lines.length;
   const half = (lines.length - 1) / 2;
@@ -138,10 +145,11 @@ export function layoutFieldLines(
   for (let i = 0; i < lines.length; i++) {
     const y = midY + (i - half) * lh;
     if (boxH > 0 && (y + lh / 2 <= boxY || y - lh / 2 >= boxY + boxH)) continue;
-    out.push({ text: lines[i], y });
+    out.push({ text: lines[i].text, y, paragraphEnd: lines[i].paragraphEnd });
   }
   return out;
 }
+
 
 
 function drawRuleOp(cx: CanvasRenderingContext2D, op: SheetOp) {
@@ -157,7 +165,7 @@ function drawRuleOp(cx: CanvasRenderingContext2D, op: SheetOp) {
     }
     if (op.stroke && op.stroke !== "none") {
       cx.strokeStyle = op.stroke;
-      cx.lineWidth = op.strokeWidth || 1;
+      cx.lineWidth = op.strokeWidth === 0 ? 0.01 : op.strokeWidth ?? 1;
       cx.stroke(path);
     }
     return;
@@ -168,35 +176,34 @@ function drawRuleOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   }
   if (op.stroke && op.stroke !== "none") {
     cx.strokeStyle = op.stroke;
-    cx.lineWidth = op.strokeWidth || 1;
+    cx.lineWidth = op.strokeWidth === 0 ? 0.01 : op.strokeWidth ?? 1;
     cx.strokeRect(op.x, op.y, op.w, op.h);
   }
 }
 
-function drawSpacedText(cx: CanvasRenderingContext2D, text: string, x: number, y: number, letterSpacing: number, wordSpacing: number) {
-  const runs = layoutWordSpacedRuns(text, wordSpacing, letterSpacing, (s) => cx.measureText(s).width);
-  const drawOne = (part: string, at: number) => {
-    if (letterSpacing !== 0 && part.length > 1) {
-      const naturalWidth = cx.measureText(part).width;
-      if (naturalWidth > 0) {
-        const targetWidth = Math.max(0, naturalWidth + (part.length - 1) * letterSpacing);
-        cx.save();
-        cx.translate(at, 0);
-        cx.scale(targetWidth / naturalWidth, 1.0);
-        cx.translate(-at, 0);
-        cx.fillText(part, at, y);
-        cx.restore();
-        return;
-      }
-    }
-    cx.fillText(part, at, y);
-  };
-  if (runs === null) {
-    drawOne(text, x);
-    return;
+function drawSpacedText(
+  cx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  letterSpacing: number,
+  wordSpacing: number,
+  align: number,
+  measureWidth: (s: string) => number,
+) {
+  const width = spacedTextWidth(text, letterSpacing, wordSpacing, measureWidth);
+  let cursor = align === TEXT_ALIGN_CENTER ? x - width / 2 : align === TEXT_ALIGN_RIGHT ? x - width : x;
+  cx.textAlign = "left";
+  const chars = Array.from(text);
+  for (let index = 0; index < chars.length; index++) {
+    const ch = chars[index];
+    cx.fillText(ch, cursor, y);
+    cursor += measureWidth(ch);
+    if (/\s/u.test(ch)) cursor += wordSpacing;
+    if (index + 1 < chars.length) cursor += letterSpacing;
   }
-  for (const run of runs) drawOne(run.word, x + run.xOffset);
 }
+
 
 /** Explicit and width-wrapped lines of a baseline-anchored run, starting at `anchorY`. */
 function layoutBaselineLines(
@@ -208,16 +215,34 @@ function layoutBaselineLines(
   measureWidth: (s: string) => number,
 ): FieldLine[] {
   const paragraphs = text.replace(/\r\n?/g, "\n").split("\n");
-  const lines = wrap && maxWidth > 0 ? paragraphs.flatMap((p) => wrapLineByWidth(p, maxWidth, measureWidth)) : paragraphs;
+  const lines: { text: string; paragraphEnd: boolean }[] = [];
+  for (const paragraph of paragraphs) {
+    const visual = wrap && maxWidth > 0 ? wrapLineByWidth(paragraph, maxWidth, measureWidth) : [paragraph];
+    for (let index = 0; index < visual.length; index++) {
+      lines.push({ text: visual[index], paragraphEnd: index + 1 === visual.length });
+    }
+  }
   const lh = lineHeight > 0 ? lineHeight : 0;
-  return lines.map((line, index) => ({ text: line, y: anchorY + index * lh }));
+  return lines.map((line, index) => ({ text: line.text, y: anchorY + index * lh, paragraphEnd: line.paragraphEnd }));
 }
+
+function drawJustifiedLine(cx: CanvasRenderingContext2D, line: FieldLine, op: SheetOp, letterSpacing: number, y: number, measureWidth: (s: string) => number) {
+  let wordSpacing = op.wordSpacing || 0;
+  if (op.align === TEXT_ALIGN_JUSTIFY && op.w > 0 && !line.paragraphEnd) {
+    const spaces = Array.from(line.text).filter((ch) => /\s/u.test(ch)).length;
+    if (spaces > 0) {
+      const natural = spacedTextWidth(line.text, letterSpacing, wordSpacing, measureWidth);
+      wordSpacing += Math.max(0, (op.w - natural) / spaces);
+    }
+  }
+  drawSpacedText(cx, line.text, op.x, y, letterSpacing, wordSpacing, op.align, measureWidth);
+}
+
 
 function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   // Use "px" so CanvasFont does not multiply by 4/3: the canvas's scale already scales sheet points to display units.
   cx.font = `${op.italic ? "italic " : ""}${op.weight} ${op.size}px "${canvasFamily(op.face, platform.os)}"`;
   cx.fillStyle = op.colour;
-  cx.textAlign = op.align === 1 ? "center" : op.align === 2 ? "right" : "left";
   // `x` is the horizontal alignment anchor; `boxX`/`boxY` are the clip box's own untransformed origin.
   if (op.clip && op.w > 0 && op.h > 0) {
     cx.beginPath();
@@ -225,32 +250,29 @@ function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
     cx.clip();
   }
   const lineHeight = op.lineHeight || op.size * 1.2;
+  const letterSpacing = op.letterSpacing || 0;
+  const wordSpacing = op.wordSpacing || 0;
+  const glyphWidth = (one: string) => sheetGlyphAdvance(op.face ?? "", op.weight || 400, op.italic === true, one, op.size) ?? cx.measureText(one).width;
+  const measure = (part: string) => spacedTextWidth(part, letterSpacing, wordSpacing, glyphWidth);
   if (op.anchor === 1) {
-    // A middle-anchored field line: canvas's own middle baseline is the contract's anchor.
-    cx.textBaseline = "middle";
+    // A middle anchor is the font's own middle, as in the PDF painter, not the canvas em-box middle.
+    const metrics = cx.measureText("Mg");
+    const middleOffset = metrics.fontBoundingBoxAscent || metrics.fontBoundingBoxDescent
+      ? (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2
+      : 0;
+    cx.textBaseline = middleOffset ? "alphabetic" : "middle";
     // Vertical dropping is clipping too: an unclipped run keeps every overflow line.
-    const lines = layoutFieldLines(op.text, op.boxY, op.clip ? op.h : 0, op.anchorY, op.w, lineHeight, op.wrap, (s) => cx.measureText(s).width);
+    const lines = layoutFieldLines(op.text, op.boxY, op.clip ? op.h : 0, op.anchorY, op.w, lineHeight, op.wrap, measure);
     for (const line of lines) {
-      if (line.text) drawSpacedText(cx, line.text, op.x, line.y, op.letterSpacing || 0, 0);
+      if (line.text) drawJustifiedLine(cx, line, op, letterSpacing, line.y + middleOffset, glyphWidth);
     }
     return;
   }
   // Alphabetic baseline: captions and any explicitly baseline-anchored box text.
   cx.textBaseline = "alphabetic";
-  const lines = layoutBaselineLines(op.text, op.anchorY, op.wrap ? op.w : 0, lineHeight, op.wrap, (s) => cx.measureText(s).width);
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
-    if (!line.text) continue;
-    let wordSpacing = op.wordSpacing || 0;
-    if (op.align === 3 && op.w > 0 && index + 1 < lines.length) {
-      const spaces = line.text.split(" ").length - 1;
-      if (spaces > 0) {
-        const letter = op.letterSpacing || 0;
-        const natural = cx.measureText(line.text).width + Math.max(0, line.text.length - 1) * letter + spaces * wordSpacing;
-        wordSpacing += Math.max(0, (op.w - natural) / spaces);
-      }
-    }
-    drawSpacedText(cx, line.text, op.x, line.y, op.letterSpacing || 0, wordSpacing);
+  const lines = layoutBaselineLines(op.text, op.anchorY, op.wrap ? op.w : 0, lineHeight, op.wrap, measure);
+  for (const line of lines) {
+    if (line.text) drawJustifiedLine(cx, line, op, letterSpacing, line.y, glyphWidth);
   }
 }
 
@@ -263,14 +285,14 @@ function drawOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   cx.restore();
 }
 
-function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size: { width: number; height: number }, paper: string) {
+export function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size: { width: number; height: number }, paper: string) {
   cx.save();
   // Scale from paper points (1/72in) to canvas display units (window points).
   const scale = size.width / page.width;
   cx.scale(scale, scale);
   cx.fillStyle = paper;
   cx.fillRect(0, 0, page.width, page.height);
-  for (const op of page.ops) drawOp(cx, op);
+  for (const op of page.ops) drawOp(cx, op as SheetOp);
   cx.restore();
 }
 

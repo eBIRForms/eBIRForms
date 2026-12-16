@@ -37,7 +37,8 @@
   },
   {
    "name": "guide-1600vt",
-   "file": "canvas-1600vt-guide.json",
+   "linux": "canvas-1600vt-guide.json",
+   "android": "canvas-1600vt-guide.json",
    "required": true
   }
  ]

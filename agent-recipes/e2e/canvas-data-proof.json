@@ -1,0 +1,93 @@
+{
+ "v": 1,
+ "name": "e2e-canvas-data-proof",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "form-page",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 12000
+  },
+  {
+   "id": "print-button",
+   "op": "wait_until",
+   "target": "fp-print",
+   "timeout_ms": 10000,
+   "needs": [
+    "form-page"
+   ]
+  },
+  {
+   "id": "form-loaded",
+   "op": "wait_until",
+   "target": "fp-pill",
+   "timeout_ms": 12000,
+   "needs": [
+    "print-button"
+   ]
+  },
+  {
+   "id": "open-print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "form-loaded"
+   ]
+  },
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": [
+    "window"
+   ]
+  },
+  {
+   "id": "page",
+   "op": "wait_until",
+   "target": "print-sheet-1",
+   "timeout_ms": 30000,
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "zoom-fit",
+   "op": "click",
+   "target": "print-zoom-fit",
+   "needs": [
+    "page"
+   ]
+  },
+  {
+   "id": "fit-selected",
+   "op": "wait_until",
+   "target": "print-zoom-fit",
+   "timeout_ms": 10000,
+   "state": "selected",
+   "needs": [
+    "zoom-fit"
+   ]
+  },
+  {
+   "id": "shot-fit",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "fit-selected"
+   ]
+  }
+ ]
+}

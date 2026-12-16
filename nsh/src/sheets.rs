@@ -43,7 +43,10 @@ impl NetProvider for LocalProvider {
         let url = request.url;
         let bytes = match url.scheme() {
             "data" => decode_data_url(url.as_str()),
-            "file" => url.to_file_path().ok().and_then(|path| std::fs::read(path).ok()),
+            "file" => url
+                .to_file_path()
+                .ok()
+                .and_then(|path| std::fs::read(path).ok()),
             _ => None,
         };
         if let Some(bytes) = bytes {
@@ -55,7 +58,9 @@ impl NetProvider for LocalProvider {
 fn decode_data_url(url: &str) -> Option<Vec<u8>> {
     let (meta, data) = url.strip_prefix("data:")?.split_once(',')?;
     if meta.ends_with(";base64") {
-        base64::engine::general_purpose::STANDARD.decode(data.trim()).ok()
+        base64::engine::general_purpose::STANDARD
+            .decode(data.trim())
+            .ok()
     } else {
         Some(percent_decode(data))
     }
@@ -68,7 +73,9 @@ fn percent_decode(text: &str) -> Vec<u8> {
     while i < bytes.len() {
         if bytes[i] == b'%'
             && i + 2 < bytes.len()
-            && let Some(byte) = text.get(i + 1..i + 3).and_then(|hex| u8::from_str_radix(hex, 16).ok())
+            && let Some(byte) = text
+                .get(i + 1..i + 3)
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
         {
             out.push(byte);
             i += 3;
@@ -92,7 +99,12 @@ fn build(static_html: &str) -> HtmlDocument {
         &html,
         DocumentConfig {
             net_provider: Some(Arc::new(LocalProvider) as _),
-            viewport: Some(Viewport::new((width * SCALE) as u32, (height * SCALE) as u32, SCALE, ColorScheme::Light)),
+            viewport: Some(Viewport::new(
+                (width * SCALE) as u32,
+                (height * SCALE) as u32,
+                SCALE,
+                ColorScheme::Light,
+            )),
             ..Default::default()
         },
     );
@@ -114,11 +126,18 @@ struct Painted {
 
 /// Paints the sheets `only` marks (all of them without it); `None` stands where one was left alone.
 fn paint(document: &mut HtmlDocument, only: Option<&[bool]>) -> Vec<Option<Painted>> {
-    let sheets = document.as_ref().query_selector_all(".sheet").map(|ids| ids.to_vec()).unwrap_or_default();
+    let sheets = document
+        .as_ref()
+        .query_selector_all(".sheet")
+        .map(|ids| ids.to_vec())
+        .unwrap_or_default();
     let base = document.as_mut();
     // Bounding boxes depend on the scroll: measure from the top.
     base.set_viewport_scroll(blitz_dom::Point { x: 0.0, y: 0.0 });
-    let boxes: Vec<_> = sheets.iter().filter_map(|id| base.get_client_bounding_rect(*id)).collect();
+    let boxes: Vec<_> = sheets
+        .iter()
+        .filter_map(|id| base.get_client_bounding_rect(*id))
+        .collect();
     let mut painted = Vec::with_capacity(boxes.len());
     for (i, sheet) in boxes.into_iter().enumerate() {
         if only.is_some_and(|mask| !mask.get(i).copied().unwrap_or(true)) {
@@ -130,7 +149,10 @@ fn paint(document: &mut HtmlDocument, only: Option<&[bool]>) -> Vec<Option<Paint
         let height = (css_height * f64::from(SCALE)).round() as u32;
         base.set_viewport(Viewport::new(width, height, SCALE, ColorScheme::Light));
         base.resolve(0.0);
-        base.set_viewport_scroll(blitz_dom::Point { x: sheet.x.max(0.0), y: sheet.y });
+        base.set_viewport_scroll(blitz_dom::Point {
+            x: sheet.x.max(0.0),
+            y: sheet.y,
+        });
         let rgba = render_to_buffer::<VelloCpuImageRenderer, _>(
             |scene| {
                 scene.fill(
@@ -145,7 +167,13 @@ fn paint(document: &mut HtmlDocument, only: Option<&[bool]>) -> Vec<Option<Paint
             width,
             height,
         );
-        painted.push(Some(Painted { width, height, rgba, css_width: css_width as f32, css_height: css_height as f32 }));
+        painted.push(Some(Painted {
+            width,
+            height,
+            rgba,
+            css_width: css_width as f32,
+            css_height: css_height as f32,
+        }));
         base.set_viewport_scroll(blitz_dom::Point { x: 0.0, y: 0.0 });
     }
     painted
@@ -160,21 +188,34 @@ fn picture(sheet: &Painted) -> Result<SheetImage, String> {
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fast);
-        let mut writer = encoder.write_header().map_err(|error| format!("The sheet could not be drawn: {error}"))?;
-        writer.write_image_data(&sheet.rgba).map_err(|error| format!("The sheet could not be drawn: {error}"))?;
+        let mut writer = encoder
+            .write_header()
+            .map_err(|error| format!("The sheet could not be drawn: {error}"))?;
+        writer
+            .write_image_data(&sheet.rgba)
+            .map_err(|error| format!("The sheet could not be drawn: {error}"))?;
     }
     let mut src = String::with_capacity(png.len() * 4 / 3 + 32);
     src.push_str("data:image/png;base64,");
     base64::engine::general_purpose::STANDARD.encode_string(&png, &mut src);
-    Ok(SheetImage { src, width: f64::from(sheet.css_width), height: f64::from(sheet.css_height) })
+    Ok(SheetImage {
+        src,
+        width: f64::from(sheet.css_width),
+        height: f64::from(sheet.css_height),
+    })
 }
 
 /// The document's head, then one piece per `.sheet`: what tells which sheets an edit changed.
 fn segments(static_html: &str) -> Vec<String> {
-    let mut cuts: Vec<usize> = static_html.match_indices("<div class=\"sheet").map(|(at, _)| at).collect();
+    let mut cuts: Vec<usize> = static_html
+        .match_indices("<div class=\"sheet")
+        .map(|(at, _)| at)
+        .collect();
     cuts.insert(0, 0);
     cuts.push(static_html.len());
-    cuts.windows(2).map(|pair| static_html[pair[0]..pair[1]].to_owned()).collect()
+    cuts.windows(2)
+        .map(|pair| static_html[pair[0]..pair[1]].to_owned())
+        .collect()
 }
 
 /// Which sheets differ: all of them when the head or the number of sheets changed.
@@ -199,7 +240,9 @@ static DRAWN: LazyLock<Mutex<HashMap<String, Drawn>>> = LazyLock::new(Default::d
 /// The sheets of `html`, the document of the preview of `key`, as pictures: only the sheets that changed since the
 /// last call are painted again. Called off the engine's thread (it takes tens to hundreds of milliseconds).
 pub(crate) fn images(key: &str, html: &str) -> Result<Vec<SheetImage>, String> {
-    let mut drawn = DRAWN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut drawn = DRAWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let entry = drawn.entry(key.to_owned()).or_default();
     let now = segments(html);
     let mask = dirty_mask(&entry.segments, &now);
@@ -211,7 +254,11 @@ pub(crate) fn images(key: &str, html: &str) -> Result<Vec<SheetImage>, String> {
         for (i, sheet) in painted.iter().enumerate() {
             images.push(match sheet {
                 Some(sheet) => picture(sheet)?,
-                None => entry.images.get(i).cloned().ok_or("The sheets could not be drawn.")?,
+                None => entry
+                    .images
+                    .get(i)
+                    .cloned()
+                    .ok_or("The sheets could not be drawn.")?,
             });
         }
         entry.images = images;
@@ -222,12 +269,18 @@ pub(crate) fn images(key: &str, html: &str) -> Result<Vec<SheetImage>, String> {
 
 /// The preview of `key` closed: its pictures go.
 pub(crate) fn forget(key: &str) {
-    DRAWN.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(key);
+    DRAWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(key);
 }
 
 /// Every preview closed (the app quits).
 pub(crate) fn forget_all() {
-    DRAWN.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
+    DRAWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
 }
 
 #[cfg(test)]
@@ -236,22 +289,33 @@ mod tests {
 
     #[test]
     fn an_edit_marks_only_its_sheet() {
-        let old = segments("<head>h</head><div class=\"sheet\">a</div><div class=\"sheet\">b</div>");
-        let new = segments("<head>h</head><div class=\"sheet\">a</div><div class=\"sheet\">B</div>");
+        let old =
+            segments("<head>h</head><div class=\"sheet\">a</div><div class=\"sheet\">b</div>");
+        let new =
+            segments("<head>h</head><div class=\"sheet\">a</div><div class=\"sheet\">B</div>");
         assert_eq!(dirty_mask(&old, &new), [false, true]);
         assert_eq!(dirty_mask(&old, &old), [false, false]);
         // A changed head, or another number of sheets, is every sheet.
-        let head = segments("<head>H</head><div class=\"sheet\">a</div><div class=\"sheet\">b</div>");
+        let head =
+            segments("<head>H</head><div class=\"sheet\">a</div><div class=\"sheet\">b</div>");
         assert_eq!(dirty_mask(&old, &head), [true, true]);
-        let more = segments("<head>h</head><div class=\"sheet\">a</div><div class=\"sheet\">b</div><div class=\"sheet\">c</div>");
+        let more = segments(
+            "<head>h</head><div class=\"sheet\">a</div><div class=\"sheet\">b</div><div class=\"sheet\">c</div>",
+        );
         assert_eq!(dirty_mask(&old, &more), [true, true, true]);
         assert_eq!(dirty_mask(&[], &old), [true, true]);
     }
 
     #[test]
     fn data_urls_decode() {
-        assert_eq!(decode_data_url("data:font/ttf;base64,aGk="), Some(b"hi".to_vec()));
-        assert_eq!(decode_data_url("data:text/plain,a%20b"), Some(b"a b".to_vec()));
+        assert_eq!(
+            decode_data_url("data:font/ttf;base64,aGk="),
+            Some(b"hi".to_vec())
+        );
+        assert_eq!(
+            decode_data_url("data:text/plain,a%20b"),
+            Some(b"a b".to_vec())
+        );
         assert_eq!(decode_data_url("file:///x"), None);
     }
 }

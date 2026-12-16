@@ -32,7 +32,8 @@
   },
   {
    "name": "guide-2553",
-   "file": "canvas-2553-guide.json",
+   "linux": "canvas-2553-guide.json",
+   "android": "canvas-2553-guide.json",
    "required": true
   }
  ]

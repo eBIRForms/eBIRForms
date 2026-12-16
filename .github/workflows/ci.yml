@@ -275,6 +275,10 @@ jobs:
           Write-Warning "Could not find *crypto*.lib inside $openssl_dir"
         }
 
+    - name: Install Poppler for rendered parity tests
+      if: ${{ matrix.tests && !cancelled() }}
+      uses: ./.github/actions/poppler
+
     - name: Save OpenSSL
       if: runner.os == 'Windows' && steps.openssl.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
