@@ -67,6 +67,13 @@ def clean_env(**updates):
     return env
 
 
+class TinEvidenceTests(unittest.TestCase):
+    def test_details_steps_log_only_a_tin_suffix_never_the_number(self):
+        self.assertEqual(E2E.tin_log_label("000-222-333-00000"), "TIN ending 0000")
+        self.assertEqual(E2E.tin_log_label("12"), "an unprinted TIN")
+        self.assertNotIn("000-222-333-00000", E2E.tin_log_label("000-222-333-00000"))
+
+
 class WindowsPortabilityTests(unittest.TestCase):
     """The run()-shaped tests must keep the home and shell variables Windows needs."""
 

@@ -647,6 +647,27 @@ export function check_inbox_now(tin: string): Promise<InboxCheckResult>;
 /** Standing OK for an assistant to file one form for this branch. The Queue button does not use it. */
 export interface SendGrant { tin: string; form: string; granted_at: string; }
 export function list_send_grants(tin: string): SendGrant[];
+/** One details field the account sync marked: a merge the account won (the device's dropped value can be put back), or a value the account refuses. */
+export interface DetailsNoticeEntry {
+    kind: string;
+    dropped: string | null;
+    kept: string | null;
+    reason: string | null;
+}
+/** How one profile's details stand with the Buwiz account. */
+export interface ProfileDetailsState {
+    /** The account lists this TIN: its details save to the account and read back. */
+    on_account: boolean;
+    /** A write is queued, waiting for the drain (offline, backing off or in flight). */
+    pending_write: boolean;
+    /** Merge and refusal notices keyed by field, each until seen. */
+    notice: Record<string, DetailsNoticeEntry>;
+}
+export function profile_details_state(tin: string): ProfileDetailsState;
+/** The person opened the profile: the notice has been seen. */
+export function profile_details_notice_seen(tin: string): ProfileDetailsState;
+/** One tap puts the device's dropped value back for a merged field and queues its write. */
+export function profile_details_merge_apply(tin: string, field: string): ProfileDetailsState;
 export function grant_send(tin: string, form: string): SendGrant;
 export function revoke_send(tin: string, form: string): void;
 /** Where a TIN stands on the Buwiz account: "activated" is lifecycle-ready, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. `can_send` says whether Queue may go now. */
@@ -693,7 +714,7 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
-    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    /** This answer changed the room's synced account profiles or details. The shell drops its cached taxpayer reads then. */
     sync_changed: boolean;
     /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
     sync_error: string | null;

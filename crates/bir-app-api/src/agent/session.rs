@@ -353,6 +353,58 @@ impl Session {
         }
     }
 
+    /// Test support for the cross-device proof recipes: wipe every local
+    /// taxpayer record, its year facts, the details memory and outbox, and
+    /// the sync and deletion markers, so the sign-in that follows reads the
+    /// account exactly as a fresh device would. Only in a test environment,
+    /// in the guarded test-support build, and never anything outside the open room.
+    #[cfg(any(test, feature = "test-support"))]
+    fn device_fresh(&mut self) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err("device.fresh is a test-environment fixture only".to_string());
+        }
+        let db = self.lock_db()?;
+        let conn = db.connection();
+        // taxpayers holds the type and the birth date the profiles table
+        // never does; leaving it would keep both alive across the wipe. Its
+        // PIN hash and authenticator secret are not the taxpayer's record but
+        // the device's own lock, keyed where the shell always kept it: those
+        // two columns survive, or the install could never unlock again. Every
+        // other byte keyed by the root goes with the profiles it names.
+        let _ = conn.execute("DROP TABLE IF EXISTS device_lock_keep", []);
+        conn.execute(
+            "CREATE TEMP TABLE device_lock_keep AS
+             SELECT tin_root, pin_hash, totp_secret FROM taxpayers
+             WHERE pin_hash IS NOT NULL OR totp_secret IS NOT NULL",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        for table in [
+            "details_outbox",
+            "details_sync",
+            "year_facts",
+            "profiles",
+            "taxpayers",
+        ] {
+            conn.execute(&format!("DELETE FROM {table}"), [])
+                .map_err(|error| error.to_string())?;
+        }
+        conn.execute(
+            "INSERT INTO taxpayers (tin_root, pin_hash, totp_secret)
+             SELECT tin_root, pin_hash, totp_secret FROM device_lock_keep",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        conn.execute("DROP TABLE device_lock_keep", [])
+            .map_err(|error| error.to_string())?;
+        conn.execute(
+            "DELETE FROM settings WHERE key LIKE 'deleted_taxpayer_branch:%' OR key LIKE 'account_sync_%' OR key LIKE 'account_profile_sync%'",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(DispatchResult::json(json!({"status": "ok"})))
+    }
+
     fn profile_save(&mut self, args: &Value) -> Result<DispatchResult, String> {
         let (full, root) = tin_parts(
             args.get("tin")
@@ -2158,6 +2210,8 @@ const INVOKES: &[Invoke] = &[
     invoke("profile.list", |session, _| session.profile_list()),
     invoke("profile.set", |session, args| session.profile_set(args)),
     invoke("profile.save", |session, args| session.profile_save(args)),
+    #[cfg(any(test, feature = "test-support"))]
+    invoke("device.fresh", |session, _| session.device_fresh()),
     invoke("profile.forms_set", |session, args| {
         session.profile_forms_set(args)
     }),
@@ -3179,6 +3233,7 @@ mod tests {
         ("profile.list", &[]),
         ("profile.set", &["tin", "q", "view"]),
         ("profile.save", PROFILE_SAVE_ARGS),
+        ("device.fresh", &[]),
         ("profile.forms_set", FORMS_SET_ARGS),
         ("profile.forms_set.set", FORMS_SET_ARGS),
         ("dues.list", &["filter", "scope"]),
@@ -3351,6 +3406,10 @@ mod tests {
             "profile.forms_set",
             "writes only with args.confirm, after a person confirmed",
         ),
+        (
+            "device.fresh",
+            "destructive cross-device fixture; only the guarded e2e runner's bir-test.schema.json offers it",
+        ),
     ];
 
     /// Arguments a handler reads that the schema file does not offer to a
@@ -3468,6 +3527,41 @@ mod tests {
                 "ARGS_NOT_IN_THE_RECIPE_SCHEMA names `{name}`.`{arg}`, which the handler does not read"
             );
         }
+    }
+
+    /// The general schema never offers the destructive fixture. The guarded
+    /// e2e runner validates against a test schema that is exactly that schema
+    /// plus `device.fresh`, so the difference is deliberate and cannot drift.
+    #[test]
+    fn the_test_recipe_schema_is_the_general_schema_plus_device_fresh() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let load = |name: &str| {
+            let path =
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../agent-recipes/").to_owned() + name;
+            serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let base = load("bir.schema.json");
+        let mut test = load("bir-test.schema.json");
+        let base_rows = base["schemas"].as_array().unwrap();
+        assert!(
+            !base_rows.iter().any(|row| row["name"] == "device.fresh"),
+            "the general recipe schema must not offer the destructive device.fresh fixture"
+        );
+        let rows = test["schemas"].as_array_mut().unwrap();
+        let position = rows
+            .iter()
+            .position(|row| row["name"] == "device.fresh")
+            .expect("the guarded e2e schema offers device.fresh");
+        let fixture = rows.remove(position);
+        assert_eq!(fixture["kind"], "invoke");
+        assert_eq!(fixture["required"], json!([]));
+        assert_eq!(fixture["args"], json!({}));
+        assert_eq!(
+            base, test,
+            "the guarded e2e schema must be the general schema plus only device.fresh"
+        );
     }
 
     fn save_scratch(session: &mut Session) -> Value {

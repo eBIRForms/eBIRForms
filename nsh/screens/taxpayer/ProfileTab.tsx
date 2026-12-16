@@ -8,7 +8,8 @@ import type { BranchFieldName } from "../../bir";
 import { shownDate } from "../../lib/dates";
 import { joinNames, readerChips, type FactName } from "../../lib/facts";
 import { formatTin } from "../../lib/format";
-import { app, go, store } from "../../shell";
+import { app, go, store, toast } from "../../shell";
+import { errorText } from "../../lib/errors";
 import { revealAndFocus } from "../../ui/focus";
 import {
   AppButton, Card, Chip, Code, DateField, DateTouchField, DigitCells, Disclosure, DisclosureGroup, Dropdown, Field, FieldCell, FieldGrid,
@@ -57,7 +58,7 @@ function ReadCell(props: { label: string; value: string | null | undefined; full
   return (
     <FieldCell full={props.full}>
       <View testID={props.testID}>
-        <Field label={props.label} value={props.value} inherited={props.inherited} />
+        <Field label={props.label} value={props.value} inherited={props.inherited} valueTestID={props.testID ? `${props.testID}-value` : undefined} />
         <If when={props.flag}>
           <View class="mt-1 flex-row">
             <Chip label={props.flag as string} tone="warning" icon="triangle-alert" />
@@ -88,6 +89,107 @@ const startNoun = () => (app.taxpayer()?.taxpayer_type === "Individual" ? "A bus
 
 // ---------------------------------------------------------------- read mode
 
+// ------------------------------------------------------ account sync line
+
+const DETAILS_FIELD_LABELS: Record<string, string> = {
+  taxpayer_type: "Taxpayer type",
+  registered_address: "Registered address",
+  zip_code: "ZIP code",
+  rdo_code: "RDO",
+  phone: "Phone",
+  email: "Email",
+  line_of_business: "Line of business",
+  birth_date: "Birth date",
+};
+
+/**
+ * How this profile's details stand with the Buwiz account, in plain sentences: saved, waiting, only on this device,
+ * then every merge the account won with a one-tap way to put the device's value back, and every value the account
+ * refuses with what to correct. A notice stays until the person acts on it or dismisses it:
+ * a merge's "Use what you typed" must still be there when the finger arrives.
+ */
+function AccountSyncLine() {
+  const tin = () => app.branch()?.tin ?? null;
+  // Actions read the branch at click time: the branch switcher reuses this
+  // line, so a captured mount-time TIN would write another branch's notice.
+  const state = () => {
+    const t = tin();
+    return t ? store.detailsState(t) : null;
+  };
+  const notice = () => state()?.notice ?? {};
+  const entries = () => Object.entries(notice());
+  const merges = () => entries().filter(([, entry]) => entry.kind === "merge");
+  const refusals = () => entries().filter(([, entry]) => entry.kind === "refused");
+  const markSeen = () => {
+    const key = tin();
+    if (!key) return;
+    try {
+      store.writeFor(/^details:/, "profile_details_notice_seen", key);
+    } catch {
+      // The write failing leaves the notice for the next visit, which is the safe side.
+    }
+  };
+  const putBack = (field: string) => {
+    const key = tin() ?? "";
+    try {
+      // The host clears this field's notice only; other dropped or refused
+      // values stay visible until the person answers or dismisses them.
+      store.writeFor(/^details:/, "profile_details_merge_apply", key, field);
+    } catch (error) {
+      toast(errorText(error));
+    }
+  };
+  const label = (field: string) => DETAILS_FIELD_LABELS[field] ?? field;
+  return (
+    <If when={state()}>
+      <View testID="tp-account-sync" class="mt-1 w-full gap-1">
+        <If when={state() && !state()!.on_account}>
+          <Text testID="tp-account-sync-device-only" variant="meta" tone="fg2">
+            This profile is only on this device. Add it to your Buwiz account to keep its details everywhere.
+          </Text>
+        </If>
+        <If when={state() && state()!.on_account && !entries().length}>
+          <Text testID={state()!.pending_write ? "tp-account-sync-waiting" : "tp-account-sync-saved"} variant="meta" tone="fg2">
+            {state()!.pending_write ? "Waiting to save to your Buwiz account." : "Saved to your Buwiz account."}
+          </Text>
+        </If>
+        <Each of={merges()}>
+          {(pair) => {
+            const [field, entry] = pair();
+            return (
+              <View class="w-full flex-row flex-wrap items-center gap-2">
+                <Text testID={`tp-account-merge-${field}`} variant="meta" tone="fg2" class="min-w-0 flex-1">
+                  {entry.kept
+                    ? `Your account kept ${label(field)} as ${entry.kept}.${entry.dropped ? ` You typed ${entry.dropped}.` : ""}`
+                    : `Your account cleared ${label(field)}.${entry.dropped ? ` You typed ${entry.dropped}.` : ""}`}
+                </Text>
+                <If when={entry.dropped}>
+                  <AppButton size="sm" testID={`tp-account-merge-use-mine-${field}`} label="Use what you typed" onPress={() => putBack(field)} />
+                </If>
+              </View>
+            );
+          }}
+        </Each>
+        <Each of={refusals()}>
+          {(pair) => {
+            const [field, entry] = pair();
+            return (
+              <Text testID={`tp-account-refused-${field}`} variant="meta" tone="warning" class="w-full">
+                {`Not saved to your account. ${entry.reason ?? ""}`}
+              </Text>
+            );
+          }}
+        </Each>
+        <If when={entries().length}>
+          <View class="w-full flex-row">
+            <AppButton size="sm" testID="tp-account-notice-dismiss" label="Dismiss" onPress={markSeen} />
+          </View>
+        </If>
+      </View>
+    </If>
+  );
+}
+
 function TaxpayerRead(props: { s: PageState }) {
   const flag = useFlag(props.s);
   const t = () => app.taxpayer();
@@ -101,6 +203,7 @@ function TaxpayerRead(props: { s: PageState }) {
           <ReadCell label="Birth date" value={t()?.birth_date ? shownDate(t()?.birth_date) : null} flag={flag("birth_date")} />
         </If>
       </FieldGrid>
+      <AccountSyncLine />
     </View>
   );
 }
@@ -114,9 +217,9 @@ function ActivityRead(props: { s: PageState }) {
       <FieldGrid>
         <ReadCell label="Branch code" value={b()?.code} />
         <ReadCell label="Branch name" value={b()?.name} />
-        <ReadCell label="RDO" value={b()?.facts.rdo_code} inherited={inherits("rdo_code")} />
+        <ReadCell label="RDO" value={b()?.facts.rdo_code} inherited={inherits("rdo_code")} testID="tp-read-rdo_code" />
         <If when={view()}>
-          <ReadCell full label="Line of business" value={view()?.facts.line_of_business} flag={flag("line_of_business")} />
+          <ReadCell full label="Line of business" value={view()?.facts.line_of_business} flag={flag("line_of_business")} testID="tp-read-line_of_business" />
           <ReadCell
             label={startLabel()}
             value={view()?.facts.business_start_date ? shownDate(view()?.facts.business_start_date) : null}
@@ -138,7 +241,7 @@ function AddressRead() {
     <View class="w-full">
       <FieldGrid>
         <Each of={ADDRESS_FIELDS} key={(f) => f[0]}>
-          {(f) => <ReadCell full={f()[2]} label={f()[1]} value={b()?.facts[f()[0]]} inherited={inherits(f()[0])} />}
+          {(f) => <ReadCell full={f()[2]} label={f()[1]} value={b()?.facts[f()[0]]} inherited={inherits(f()[0])} testID={`tp-read-${f()[0]}`} />}
         </Each>
         <If when={b()?.confirmation_email}>
           <FieldCell full>

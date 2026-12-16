@@ -80,7 +80,10 @@ else:
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = ROOT / "agent-recipes"
 SUITES = RECIPES / "e2e"
-SCHEMA = RECIPES / "bir.schema.json"
+# The guarded e2e runner uses the test-support schema: it is the only schema
+# that offers destructive fixtures such as device.fresh. The general recipe
+# schema (bir.schema.json) does not.
+SCHEMA = RECIPES / "bir-test.schema.json"
 TARGETS = ("macos", "linux", "windows", "ios", "android")
 SKIPPED_ALLOW_SEND = "skipped (needs --allow-send)"
 SUCCESS_STATUSES = ("pass", "skipped", SKIPPED_ALLOW_SEND)
@@ -185,9 +188,10 @@ RUNNER_STEP_END_MOCK_SESSION = "end-mock-session"
 RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION = "await-mock-relay-submission"
 RUNNER_STEP_ASSERT_PIN_RESET_MAILS = "assert-mock-pin-reset-mails"
 RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT = "assert-mock-relay-count"
+RUNNER_STEP_SET_MOCK_DETAILS = "set-mock-details"
 RUNNER_STEP_MOCK_TIN_MAIL = "mock-tin-mail"
 RUNNER_STEP_MOCK_COPY = "mock-copy"
-RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, RUNNER_STEP_MOCK_TIN_MAIL, RUNNER_STEP_MOCK_COPY}
+RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_PIN_RESET_MAILS, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, RUNNER_STEP_SET_MOCK_DETAILS, RUNNER_STEP_MOCK_TIN_MAIL, RUNNER_STEP_MOCK_COPY}
 MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
@@ -1514,7 +1518,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             problems.append('suite "plant" may name only "legacy-fixture", "legacy-fixture-locked", "solo-fixture", "room-fixture", "locked-fixture", "locked-recovery-fixture" or "released-v020-lock"')
     runner_allowances = suite.get("runner_steps", [])
     if not isinstance(runner_allowances, list) or any(item not in RUNNER_STEPS for item in runner_allowances):
-        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count, mock-tin-mail, mock-copy)')
+        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-pin-reset-mails, assert-mock-relay-count, set-mock-details, mock-tin-mail, mock-copy)')
         runner_allowances = []
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
@@ -1553,6 +1557,12 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             return len(digits) not in (9, 12, 14) or any(ch.isspace() for ch in row[2])
         if not isinstance(seeds, list) or any(bad_seed(row) for row in seeds):
             problems.append('suite "mock_seed_tins" is a list of [email, 9/12/14-digit TIN, registered name without whitespace]')
+    seed_details = suite.get("mock_seed_details")
+    if seed_details is not None:
+        def bad_detail_seed(row):
+            return not isinstance(row, list) or len(row) != 2 or not isinstance(row[0], str) or not isinstance(row[1], dict)
+        if not isinstance(seed_details, list) or any(bad_detail_seed(row) for row in seed_details):
+            problems.append('suite "mock_seed_details" is a list of [tin, fields object]')
     launch = suite.get("launch_env")
     if launch is not None:
         if not isinstance(launch, dict):
@@ -3009,6 +3019,69 @@ def mock_copy_now(entry, context, log):
     return None
 
 
+def post_mock_details(tin, fields):
+    """POST one fields object to the mock account's test-only details seam; the failure text or None."""
+    body = json.dumps({"fields": fields}).encode("utf-8")
+    request = urllib.request.Request(
+        f"{MOCK_ACCOUNT_URL}/api/tax-profiles/{tin}/test-details", data=body, method="POST",
+        headers={"content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            status = response.status
+    except urllib.error.HTTPError as error:
+        status = error.code
+    except (OSError, urllib.error.URLError) as error:
+        return f"the mock account test-details route did not answer: {error}"
+    if status != 200:
+        return f"the mock account test-details route answered HTTP {status}"
+    return None
+
+
+def tin_log_label(tin):
+    """One non-identifying TIN label for evidence logs: never the full taxpayer number."""
+    digits = "".join(ch for ch in tin if ch.isdigit())
+    return f"TIN ending {digits[-4:]}" if len(digits) >= 4 else "an unprinted TIN"
+
+
+def seed_mock_details_now(seed, log):
+    """Seed one suite `mock_seed_details` row — [tin, fields] — as the details another device wrote before sign-in."""
+    if not isinstance(seed, list) or len(seed) != 2 or not isinstance(seed[0], str) or not isinstance(seed[1], dict):
+        return 'every row is [tin, fields]'
+    error = post_mock_details(seed[0], seed[1])
+    if error:
+        return error
+    log.line("runner", "mock-seed-details", f"details of {tin_log_label(seed[0])} seeded server-side", 0)
+    return None
+
+
+def set_mock_details_now(entry, context, log):
+    """Move the mock account's details of one TIN as another device's write would, never logging the credential.
+
+    The version moves up one server-side, so a device whose base is the older version meets a 409 or a
+    server-side change exactly as if a second device had written. Test-only seam of the mock account server."""
+    path = context.get("env", {}).get(ACCOUNT_FILE_VAR)
+    if not path:
+        return "no pinned mock account file"
+    try:
+        stored = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return f"the pinned mock account file could not be read: {error}"
+    access = stored.get("access_token") if isinstance(stored, dict) else None
+    if not isinstance(access, str) or not access:
+        return "the pinned mock account file has no access token"
+    tin = entry.get("tin")
+    fields = entry.get("fields")
+    if not isinstance(tin, str) or not tin.strip():
+        return 'set-mock-details needs a "tin"'
+    if not isinstance(fields, dict) or not fields:
+        return 'set-mock-details needs a "fields" object'
+    error = post_mock_details(tin, fields)
+    if error:
+        return error
+    log.line("runner", RUNNER_STEP_SET_MOCK_DETAILS, f"details of {tin_log_label(tin)} moved server-side", 0)
+    return None
+
+
 def run_runner_entry(entry, context, log):
     """Run one runner-owned suite step."""
     started = time.monotonic()
@@ -3021,6 +3094,8 @@ def run_runner_entry(entry, context, log):
         error = assert_mock_pin_reset_mails_now(context, log)
     elif entry.get("runner") == RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT:
         error = assert_mock_relay_count_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_SET_MOCK_DETAILS:
+        error = set_mock_details_now(entry, context, log)
     elif entry.get("runner") == RUNNER_STEP_MOCK_TIN_MAIL:
         error = mock_tin_mail_now(entry, context, log)
     elif entry.get("runner") == RUNNER_STEP_MOCK_COPY:
@@ -4313,7 +4388,11 @@ def run(args):
                                            tin_mail=suite.get("mock_tin_mail"),
                                            copy_state=suite.get("mock_copy"),
                                            seed_shares=suite.get("mock_seed_shares"),
-                                           approve_added_tins=suite.get("mock_approve_added_tins"))
+                                           approve_added_tins=suite.get("mock_approve_added_tins") is True)
+            for seed in suite.get("mock_seed_details") or []:
+                error = seed_mock_details_now(seed, log)
+                if error:
+                    raise SuiteError(f"mock_seed_details: {error}")
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if suite.get("runner_mock_relay"):

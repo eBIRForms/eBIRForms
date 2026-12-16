@@ -329,6 +329,27 @@ export function check_inbox_now(tin: string): Promise<InboxCheckResult>;
 /** Standing OK for an assistant to file one form for this branch. The Queue button does not use it. */
 export interface SendGrant { tin: string; form: string; granted_at: string; }
 export function list_send_grants(tin: string): SendGrant[];
+/** One details field the account sync marked: a merge the account won (the device's dropped value can be put back), or a value the account refuses. */
+export interface DetailsNoticeEntry {
+    kind: string;
+    dropped: string | null;
+    kept: string | null;
+    reason: string | null;
+}
+/** How one profile's details stand with the Buwiz account. */
+export interface ProfileDetailsState {
+    /** The account lists this TIN: its details save to the account and read back. */
+    on_account: boolean;
+    /** A write is queued, waiting for the drain (offline, backing off or in flight). */
+    pending_write: boolean;
+    /** Merge and refusal notices keyed by field, each until seen. */
+    notice: Record<string, DetailsNoticeEntry>;
+}
+export function profile_details_state(tin: string): ProfileDetailsState;
+/** The person opened the profile: the notice has been seen. */
+export function profile_details_notice_seen(tin: string): ProfileDetailsState;
+/** One tap puts the device's dropped value back for a merged field and queues its write. */
+export function profile_details_merge_apply(tin: string, field: string): ProfileDetailsState;
 export function grant_send(tin: string, form: string): SendGrant;
 export function revoke_send(tin: string, form: string): void;
 /** Where a TIN stands on the Buwiz account: "activated" is lifecycle-ready, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. `can_send` says whether Queue may go now. */
@@ -375,7 +396,7 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
-    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    /** This answer changed the room's synced account profiles or details. The shell drops its cached taxpayer reads then. */
     sync_changed: boolean;
     /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
     sync_error: string | null;
@@ -578,6 +599,9 @@ pub fn register(module: HostModule) -> HostModule {
         .async_function("poll_verification_handoff", poll_verification_handoff)
         .async_function("test_handoff_upload", test_handoff_upload)
         .function("verification_qr_svg", verification_qr_svg)
+        .function("profile_details_state", profile_details_state)
+        .function("profile_details_notice_seen", profile_details_notice_seen)
+        .function("profile_details_merge_apply", profile_details_merge_apply)
 }
 
 // ---------- reference lists ----------
@@ -950,10 +974,18 @@ fn create_taxpayer(arguments: &HostArguments) -> HostResult {
             email: fact("email")?,
         },
     };
-    with_database(|db| {
+    let result = with_database(|db| {
         let created = db.create_taxpayer(new).map_err(host_error)?;
-        Ok(taxpayer_record(&created))
-    })
+        let queued =
+            bir_core::account_details_sync::enqueue_root_after_save(db, &created.taxpayer.tin_root)
+                .unwrap_or(0)
+                > 0;
+        Ok((taxpayer_record(&created), queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn update_taxpayer(arguments: &HostArguments) -> HostResult {
@@ -975,10 +1007,20 @@ fn update_taxpayer(arguments: &HostArguments) -> HostResult {
         taxpayer_type: taxpayer_type(&input, "taxpayer_type")?,
         birth_date,
     };
-    with_database(|db| {
+    let result = with_database(|db| {
         let updated = db.update_taxpayer(tin_root, update).map_err(host_error)?;
-        Ok(taxpayer_record(&load_taxpayer(db, &updated.tin_root)?))
-    })
+        let queued = bir_core::account_details_sync::enqueue_root_after_save(db, &updated.tin_root)
+            .unwrap_or(0)
+            > 0;
+        Ok((
+            taxpayer_record(&load_taxpayer(db, &updated.tin_root)?),
+            queued,
+        ))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn move_taxpayer_tin(arguments: &HostArguments) -> HostResult {
@@ -1011,11 +1053,17 @@ fn create_branch(arguments: &HostArguments) -> HostResult {
         name: optional_string(&input, "name")?.unwrap_or_default(),
         fields: field_settings(&input)?,
     };
-    with_database(|db| {
+    let result = with_database(|db| {
         crate::client_session::ensure_profile_creation_allowed(db)?;
         let branch = db.create_branch(tin_root, new).map_err(host_error)?;
-        Ok(branch_record(&branch))
-    })
+        let queued =
+            bir_core::account_details_sync::enqueue_after_save(db, &branch.tin).unwrap_or(false);
+        Ok((branch_record(&branch), queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn update_branch(arguments: &HostArguments) -> HostResult {
@@ -1025,10 +1073,16 @@ fn update_branch(arguments: &HostArguments) -> HostResult {
         name: optional_string(&input, "name")?,
         fields: field_settings(&input)?,
     };
-    with_database(|db| {
+    let result = with_database(|db| {
         let branch = db.update_branch(tin, update).map_err(host_error)?;
-        Ok(branch_record(&branch))
-    })
+        let queued =
+            bir_core::account_details_sync::enqueue_after_save(db, &branch.tin).unwrap_or(false);
+        Ok((branch_record(&branch), queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn move_branch_code(arguments: &HostArguments) -> HostResult {
@@ -1401,11 +1455,18 @@ fn set_year_facts(arguments: &HostArguments) -> HostResult {
     let year = year_argument(arguments, 1)?;
     let patch = bir_core::tax_profile::YearFactsPatch::from_json(&object_argument(arguments, 2)?)
         .map_err(host_error)?;
-    with_database(|db| {
+    let touches_line_of_business = patch.line_of_business.is_some();
+    let result = with_database(|db| {
         db.set_year_facts(tin, year, &patch).map_err(host_error)?;
         let view = db.year_facts_view(tin, year).map_err(host_error)?;
-        crate::bir_module::serialize(&view)
-    })
+        let queued = touches_line_of_business
+            && bir_core::account_details_sync::enqueue_after_save(db, tin).unwrap_or(false);
+        crate::bir_module::serialize(&view).map(|value| (value, queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 fn tax_types_for_year(arguments: &HostArguments) -> HostResult {
@@ -1435,6 +1496,667 @@ fn annual_return_conflicts(arguments: &HostArguments) -> HostResult {
     crate::bir_module::serialize(
         &bir_core::integration::validation::conflicting_annual_itr_code_groups(&codes),
     )
+}
+
+// ---------- account details writes (#1247) ----------
+
+/// One outbox row read for the drain: the payload exactly as the PUT carries
+/// it, the values without the name for the base write, and what the memory
+/// needs afterwards.
+struct DrainStep {
+    tin: String,
+    row_id: String,
+    base_version: u64,
+    payload: Value,
+    payload_values: bir_core::account_details::DetailsValues,
+    refusals: Vec<(String, String)>,
+    registered_name: Option<String>,
+    row_state: Option<String>,
+    /// The name the payload itself carries, when a rename rides with the
+    /// write: after the answer the base must remember this name, or the same
+    /// rename would ride with every later write.
+    sent_registered_name: Option<String>,
+    /// The outbox row exactly as read: the conditional drop after an answer
+    /// deletes the row only while it still holds these.
+    queued_payload_json: String,
+    queued_at: String,
+}
+
+/// Read the oldest pending write and build its payload. Rows whose profile
+/// or account row is gone drop out here. A rename rides with the write only
+/// while the row is unverified, and only when it differs from what the
+/// account already has; `trade_name` is never sent.
+/// How long a row waits before its next try: two seconds doubling per
+/// failed attempt, capped at an hour. The clock is the row's own queue time,
+/// so a fresh edit is a fresh try while a row that keeps failing backs off
+/// instead of hammering every drain.
+fn backoff_wait(attempts: i64) -> i64 {
+    let shift = attempts.clamp(0, 9) as u32;
+    2i64.saturating_mul(1i64.checked_shl(shift).unwrap_or(512))
+        .min(3600)
+}
+
+fn row_backoff_ready(
+    db: &Database,
+    tin: &str,
+    enqueued_at: &str,
+    now: chrono::NaiveDateTime,
+) -> bool {
+    let attempts: i64 = db
+        .connection()
+        .query_row(
+            "SELECT attempts FROM details_outbox WHERE tin = ?1",
+            [tin],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    if attempts == 0 {
+        return true;
+    }
+    let Ok(queued) = chrono::NaiveDateTime::parse_from_str(enqueued_at, "%Y-%m-%d %H:%M:%S") else {
+        return true;
+    };
+    now >= queued + chrono::Duration::seconds(backoff_wait(attempts))
+}
+
+fn drain_step_read(
+    db: &Database,
+    suppress_names: &std::collections::BTreeSet<String>,
+) -> Result<Option<DrainStep>, HostError> {
+    use bir_core::account_details as ad;
+    let rows =
+        ad::outbox_list(db.connection()).map_err(|error| HostError::new(error.to_string()))?;
+    let now = chrono::Utc::now().naive_utc();
+    for (tin, values, base_version, payload_json, enqueued_at) in rows {
+        if !row_backoff_ready(db, &tin, &enqueued_at, now) {
+            continue;
+        }
+        let memory = ad::memory_read(db.connection(), &tin)
+            .map_err(|error| HostError::new(error.to_string()))?;
+        let Some(memory) = memory else {
+            ad::outbox_drop(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            continue;
+        };
+        let Some(row_id) = memory.row_id.clone().filter(|id| !id.is_empty()) else {
+            ad::outbox_drop(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            continue;
+        };
+        match db.connection().query_row(
+            "SELECT json_extract(data_json, '$.full_name') FROM profiles WHERE tin = ?1",
+            [&tin],
+            |row| row.get::<_, Option<String>>(0),
+        ) {
+            Ok(_) => {}
+            Err(rusqlite::Error::QueryReturnedNoRows) => {
+                // The profile itself is gone (deleted on this device): its write
+                // is gone with it; the TIN and its details stay on the account.
+                ad::outbox_drop(db.connection(), &tin)
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                continue;
+            }
+            Err(error) => {
+                // One unreadable profile is that row's problem, never the
+                // drain's: leave its outbox row queued and continue with the
+                // rows behind it.
+                tracing::warn!(error = %error, "Details drain skipped an unreadable profile row");
+                continue;
+            }
+        };
+        let local_name = match bir_core::account_details_sync::local_account_name(
+            db.connection(),
+            &tin,
+        ) {
+            Ok(name) => name.unwrap_or_default(),
+            Err(error) => {
+                tracing::warn!(error = %error, "Details drain skipped an unreadable branch name");
+                continue;
+            }
+        };
+        let (payload_values, mut refusals) = ad::split_refusals(&values, &memory.base);
+        // Refusals the account already gave this write ride inside the
+        // stored payload: the bad-field swap rewrote the payload to the
+        // fallback, so the split above validates clean while the typed value
+        // still waits on the device. Carry them so applying the answer skips
+        // exactly the fields the person has yet to correct.
+        for carried in ad::carried_refusals(&payload_json) {
+            if !refusals.iter().any(|(field, _)| field == &carried.0) {
+                refusals.push(carried);
+            }
+        }
+        let mut payload = ad::values_to_json(&payload_values);
+        let (base_name, row_state) =
+            bir_core::account_details_sync::memory_companions(db.connection(), &tin)
+                .map_err(|error| HostError::new(error.to_string()))?;
+        let local_name = local_name.trim().to_owned();
+        let may_rename = row_state.as_deref() == Some("unverified")
+            && !suppress_names.contains(&tin)
+            && !local_name.is_empty()
+            && base_name.as_deref() != Some(local_name.as_str());
+        let sent_registered_name = may_rename.then(|| local_name.clone());
+        if may_rename {
+            payload["registered_name"] = Value::from(local_name);
+        }
+        return Ok(Some(DrainStep {
+            tin,
+            row_id,
+            base_version,
+            payload,
+            payload_values,
+            refusals,
+            registered_name: base_name,
+            row_state,
+            sent_registered_name,
+            queued_payload_json: payload_json,
+            queued_at: enqueued_at,
+        }));
+    }
+    Ok(None)
+}
+
+/// The writeback after a PUT answers: the memory learns what the account now
+/// holds — the server's returned object, never the sent payload, so a value
+/// the server dropped or normalized is agreed as the server keeps it and is
+/// not written again forever — a refusal is marked, and the row drops only
+/// while it is still the row that was sent. An edit saved while the PUT was
+/// in flight re-queued the row with a new payload and queue time, so the
+/// conditional drop keeps it and the drain's loop sends it next.
+fn drain_answer_written(
+    conn: &rusqlite::Connection,
+    step: &DrainStep,
+    answer: &bir_core::bir_submit::tins::DetailsAnswer,
+) -> Result<(), bir_core::db::DbError> {
+    use bir_core::account_details as ad;
+    let answered = ad::values_from_json(&answer.details);
+    bir_core::account_details_sync::write_memory_full(
+        conn,
+        &step.tin,
+        &step.row_id,
+        answer.version,
+        &answered,
+        step.sent_registered_name
+            .as_deref()
+            .or(step.registered_name.as_deref()),
+        step.row_state.as_deref(),
+    )?;
+    if !step.refusals.is_empty() {
+        bir_core::account_details_sync::add_refusal_notice(conn, &step.tin, &step.refusals)?;
+    }
+    // Where the server kept less than what went up (today's server drops an
+    // empty string), the device accepts the server's object rather than
+    // re-queueing the dropped value forever — but only while no edit saved
+    // during the flight is still queued: that edit is a newer decision the
+    // next PUT carries.
+    let in_flight_edit: bool = conn
+        .query_row(
+            "SELECT COUNT(1) FROM details_outbox WHERE tin = ?1 AND (payload_json != ?2 OR enqueued_at != ?3)",
+            rusqlite::params![step.tin, step.queued_payload_json, step.queued_at],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|count| count > 0)
+        .unwrap_or(false);
+    if !in_flight_edit {
+        // A refused field's answer repeats the last agreed fallback the
+        // payload carried — applying it over the typed value would erase
+        // exactly what the refusal notice asks the person to correct. Skip
+        // those fields; the answer is still recorded as agreed above.
+        let refused: Vec<&str> = step
+            .refusals
+            .iter()
+            .map(|(field, _)| field.as_str())
+            .collect();
+        bir_core::account_details_sync::apply_details_values_skipping(
+            conn, &step.tin, &answered, &refused,
+        )?;
+    }
+    ad::outbox_drop_if_unchanged(conn, &step.tin, &step.queued_payload_json, &step.queued_at)?;
+    // A row that survived the drop carries an edit saved while this write
+    // was in flight. Its payload is newer than what went up, but the version
+    // it builds on is the one just answered: without the rebase the next PUT
+    // would offer the stale base version and conflict for certain.
+    ad::outbox_rebase(conn, &step.tin, answer.version)?;
+    Ok(())
+}
+
+/// What the root last agreed with the account for the type and the birth
+/// date: the head-office memory first, else the lowest branch's — the same
+/// order merge_rows_for_root reads the server's rows in. A branch row's own
+/// memory never speaks for the taxpayer's type.
+fn root_memory_type_birth(
+    conn: &rusqlite::Connection,
+    tin: &str,
+) -> Option<(Option<String>, Option<String>)> {
+    let root = tin.get(..9).unwrap_or(tin);
+    let rows: Vec<(String, String)> = conn
+        .prepare(
+            "SELECT tin, base_json FROM details_sync WHERE substr(tin, 1, 9) = ?1 ORDER BY tin",
+        )
+        .ok()?
+        .query_map([root], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .ok()?
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let mut ordered = rows;
+    ordered.sort_by(|a, b| {
+        let a_head =
+            a.0.get(9..)
+                .is_some_and(bir_core::tax_profile::is_head_office_code);
+        let b_head =
+            b.0.get(9..)
+                .is_some_and(bir_core::tax_profile::is_head_office_code);
+        b_head.cmp(&a_head).then_with(|| a.0.cmp(&b.0))
+    });
+    for (_, base_json) in ordered {
+        let Ok(value) = serde_json::from_str::<Value>(&base_json) else {
+            continue;
+        };
+        let base = bir_core::account_details::values_from_json(&value);
+        if base.taxpayer_type.is_some() || base.birth_date.is_some() {
+            return Some((base.taxpayer_type, base.birth_date));
+        }
+    }
+    None
+}
+
+/// The drain: one versioned PUT per queued profile, oldest first, never on
+/// the save path. A conflict merges against the server's current object and
+/// the converged write goes again; a value the server refuses is swapped for
+/// the last agreed one and marked on the profile; the rate limit and the
+/// network stop the drain for the next trigger to retry.
+async fn drain_details_outbox(
+    submitter: std::sync::Arc<Submitter>,
+    room: std::sync::Arc<std::sync::Mutex<Database>>,
+    epoch: u64,
+    owner: Option<(String, String)>,
+) {
+    use bir_core::account_details as ad;
+    use bir_core::bir_submit::DetailsError;
+    let ignore_epoch = ignore_session_epoch_for_fixed_token_test();
+    let mut suppress_names: std::collections::BTreeSet<String> = Default::default();
+    let mut conflict_retries = 0u32;
+    let mut bad_field_retries = 0u32;
+    for _ in 0..40 {
+        if !ignore_epoch && crate::session::snapshot().epoch != epoch {
+            return;
+        }
+        let not_before = DETAILS_DRAIN_NOT_BEFORE.load(std::sync::atomic::Ordering::SeqCst);
+        if not_before > 0 && chrono::Utc::now().timestamp() < not_before {
+            return;
+        }
+        let step = {
+            let room = match bir_core::lock_timing::lock(&room) {
+                Ok(room) => room,
+                Err(_) => return,
+            };
+            match drain_step_read(&room, &suppress_names) {
+                Ok(Some(step)) => step,
+                _ => {
+                    return;
+                }
+            }
+        };
+        if !ignore_epoch {
+            let now = crate::session::snapshot();
+            let now_owner = now
+                .owner
+                .as_ref()
+                .map(|owner| (owner.origin.clone(), owner.user_id.clone()));
+            if now.epoch != epoch || now_owner != owner {
+                return;
+            }
+        }
+        let result = submitter
+            .details_put(&step.row_id, step.base_version, &step.payload)
+            .await;
+        let room = match bir_core::lock_timing::lock(&room) {
+            Ok(room) => room,
+            Err(_) => return,
+        };
+        match result {
+            Ok(answer) => {
+                conflict_retries = 0;
+                bad_field_retries = 0;
+                let _ = drain_answer_written(room.connection(), &step, &answer);
+            }
+            Err(DetailsError::VersionConflict(version, current)) => {
+                conflict_retries += 1;
+                if conflict_retries > 2 {
+                    return;
+                }
+                let server = ad::values_from_json(&current);
+                // The type and the birth date are the taxpayer's, written to
+                // every row: measure both against what the root last agreed
+                // (the head-office memory first, else the lowest branch), as
+                // merge_rows_for_root does. The server's current values stay
+                // authoritative for fields this device did not change: substituting
+                // the root memory here would send the old type or birth back over
+                // another device's newer write.
+                let root_agreed = root_memory_type_birth(room.connection(), &step.tin);
+                match bir_core::account_details_sync::merge_one_row_with_type_base(
+                    room.connection(),
+                    &step.tin,
+                    &step.row_id,
+                    version,
+                    &server,
+                    step.registered_name.as_deref(),
+                    step.row_state.as_deref(),
+                    root_agreed,
+                ) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        let _ = ad::outbox_drop_if_unchanged(
+                            room.connection(),
+                            &step.tin,
+                            &step.queued_payload_json,
+                            &step.queued_at,
+                        );
+                    }
+                    Err(_) => return,
+                }
+            }
+            Err(DetailsError::BadField(field, reason)) => {
+                // Rule drift: the client validator passed what the server
+                // refuses. Carry the account's last agreed value when one
+                // exists — never clear it merely because this build cannot
+                // validate it — otherwise drop only that field, mark it, and
+                // write again.
+                bad_field_retries += 1;
+                if bad_field_retries > 2 {
+                    return;
+                }
+                if field == "registered_name" {
+                    // The name is outside the swapped eight: refusing it must
+                    // not loop the same payload forever. The rename leaves
+                    // the write for the rest of this drain, the refusal is
+                    // recorded beside the values, and the row keeps what the
+                    // account can take.
+                    suppress_names.insert(step.tin.clone());
+                    let _ = bir_core::account_details_sync::add_refusal_notice(
+                        room.connection(),
+                        &step.tin,
+                        &[(field, "the name stays as the account has it".to_owned())],
+                    );
+                    continue;
+                }
+                let memory = ad::memory_read(room.connection(), &step.tin).ok().flatten();
+                if let Some(memory) = memory {
+                    // The lock was dropped while the PUT flew: an edit saved in
+                    // that window re-queued the write, and rewriting the row
+                    // from the stale step would erase it. Read the row as it
+                    // stands now, start from those newer values, and merge the
+                    // refusal only into a field the edit did not change.
+                    let current_row = room
+                        .connection()
+                        .query_row(
+                            "SELECT payload_json, enqueued_at, base_version FROM details_outbox WHERE tin = ?1",
+                            rusqlite::params![step.tin],
+                            |row| {
+                                Ok((
+                                    row.get::<_, String>(0)?,
+                                    row.get::<_, String>(1)?,
+                                    row.get::<_, i64>(2)?,
+                                ))
+                            },
+                        )
+                        .ok();
+                    let Some((current_json, current_at, current_base)) = current_row else {
+                        // The row is gone; recreating it would resurrect a
+                        // write its owner already let go. The notice is still
+                        // written below.
+                        let _ = bir_core::account_details_sync::add_refusal_notice(
+                            room.connection(),
+                            &step.tin,
+                            &[(field, reason)],
+                        );
+                        continue;
+                    };
+                    let row_unchanged =
+                        current_json == step.queued_payload_json && current_at == step.queued_at;
+                    let current_values = if row_unchanged {
+                        step.payload_values.clone()
+                    } else {
+                        serde_json::from_str::<Value>(&current_json)
+                            .map(|json| ad::values_from_json(&json))
+                            .unwrap_or_default()
+                    };
+                    let mut values = current_values.clone();
+                    let mut field_substituted = false;
+                    macro_rules! swap {
+                        ($f:ident) => {
+                            if field == stringify!($f) && values.$f == step.payload_values.$f {
+                                values.$f =
+                                    ad::refusal_fallback(stringify!($f), &values, &memory.base);
+                                field_substituted = true;
+                            }
+                        };
+                    }
+                    swap!(taxpayer_type);
+                    swap!(registered_address);
+                    swap!(zip_code);
+                    swap!(rdo_code);
+                    swap!(phone);
+                    swap!(email);
+                    swap!(line_of_business);
+                    swap!(birth_date);
+                    // A refusal that swaps nothing must never re-queue the
+                    // payload just refused: the same write would come back
+                    // the same way until the retries run out, every drain.
+                    if values != current_values {
+                        // Carry the refusal — and every refusal this write
+                        // already swapped for — inside the stored payload.
+                        // The retry validates clean against the fallback, so
+                        // without the carry applying the answer would rewrite
+                        // the typed value the notice asks the person to correct.
+                        // An edit that landed during the flight wrote its row
+                        // without carries: the payload there holds the typed
+                        // values themselves, so only this refusal is carried.
+                        let mut carried = if row_unchanged {
+                            ad::carried_refusals(&step.queued_payload_json)
+                        } else {
+                            Vec::new()
+                        };
+                        if field_substituted && !carried.iter().any(|(known, _)| known == &field) {
+                            carried.push((field.clone(), reason.clone()));
+                        }
+                        let _ = ad::outbox_upsert_with_refusals(
+                            room.connection(),
+                            &step.tin,
+                            &values,
+                            current_base as u64,
+                            &carried,
+                        );
+                    } else if row_unchanged {
+                        let _ = ad::outbox_attempt(room.connection(), &step.tin);
+                    }
+                    let _ = bir_core::account_details_sync::add_refusal_notice(
+                        room.connection(),
+                        &step.tin,
+                        &[(field, reason)],
+                    );
+                }
+            }
+            Err(DetailsError::NameLocked) => {
+                suppress_names.insert(step.tin.clone());
+            }
+            Err(DetailsError::NotFound) => {
+                let _ = ad::outbox_drop(room.connection(), &step.tin);
+                let _ = ad::memory_drop(room.connection(), &step.tin);
+            }
+            Err(DetailsError::RateLimited(retry_after)) => {
+                // The server's own clock: no write until its Retry-After has
+                // passed, however often saves and syncs kick the drain. A
+                // missing header holds the drain off for a minute.
+                let wait = retry_after.unwrap_or(60).max(1);
+                DETAILS_DRAIN_NOT_BEFORE.store(
+                    chrono::Utc::now().timestamp() + wait,
+                    std::sync::atomic::Ordering::SeqCst,
+                );
+                return;
+            }
+            Err(_) => {
+                let _ = ad::outbox_attempt(room.connection(), &step.tin);
+                return;
+            }
+        }
+    }
+}
+
+/// One drain at a time, whatever the trigger count: two drains would race
+/// the same outbox row into two PUTs of one version, the loser certain to
+/// conflict. The flag is process-wide because the room is.
+static DETAILS_DRAIN_ACTIVE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// The instant a 429's Retry-After ends, process-wide: a drain that started
+/// before it ends starts no write. Seconds since the epoch, zero for none.
+static DETAILS_DRAIN_NOT_BEFORE: std::sync::atomic::AtomicI64 =
+    std::sync::atomic::AtomicI64::new(0);
+
+/// Kick the drain after a save queued a write. Best-effort beside the save
+/// itself: a failure here never fails the edit, and the next sync retries.
+fn kick_details_drain() {
+    if DETAILS_DRAIN_ACTIVE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let Ok((snap, room)) = account_room_snapshot() else {
+        DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
+        return;
+    };
+    let Ok(submitter) = account_submitter() else {
+        DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
+        return;
+    };
+    let epoch = snap.epoch;
+    let owner_key = snap
+        .owner
+        .as_ref()
+        .map(|owner| (owner.origin.clone(), owner.user_id.clone()));
+    // The send's owner and epoch scope the drain's token work exactly as they
+    // scope an account_tins read (on_account_thread): without SEND_CONTEXT the
+    // credential layer answers SignedOut on this fresh thread.
+    let context = snap.owner.map(|owner| {
+        bir_core::account_session::SendContext::new(
+            bir_core::account_session::OwnerKey {
+                origin: owner.origin,
+                user_id: owner.user_id,
+            },
+            epoch,
+        )
+    });
+    if crate::cloud_account::spawn_account("buwiz-details-drain", move || {
+        struct ResetOnExit;
+        impl Drop for ResetOnExit {
+            fn drop(&mut self) {
+                DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+        let _reset_on_exit = ResetOnExit;
+        (|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|error| HostError::new(error.to_string()))?;
+            let drain = drain_details_outbox(submitter, room, epoch, owner_key);
+            if let Some(context) = context {
+                runtime.block_on(bir_core::account_session::SEND_CONTEXT.scope(context, drain));
+            } else {
+                runtime.block_on(drain);
+            }
+            Ok(HostValue::Null)
+        })()
+    })
+    .is_err()
+    {
+        DETAILS_DRAIN_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
+        tracing::warn!("Account details drain could not start; the next sync retries");
+    }
+}
+
+/// The details-sync state of one profile, as the screen draws it.
+fn profile_details_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
+    use bir_core::account_details as ad;
+    let memory =
+        ad::memory_read(db.connection(), tin).map_err(|error| HostError::new(error.to_string()))?;
+    let on_account = memory
+        .as_ref()
+        .and_then(|memory| memory.row_id.as_deref())
+        .is_some_and(|row_id| !row_id.is_empty());
+    let pending: i64 = db
+        .connection()
+        .query_row(
+            "SELECT COUNT(*) FROM details_outbox WHERE tin = ?1",
+            [tin],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    let notice = memory
+        .and_then(|memory| memory.notice)
+        .filter(|notice| notice.as_object().is_some_and(|object| !object.is_empty()))
+        .unwrap_or(Value::Object(serde_json::Map::new()));
+    Ok(HostObject::new()
+        .field("on_account", on_account)
+        .field("pending_write", pending > 0)
+        .field("notice", crate::bir_module::json(notice))
+        .into())
+}
+
+fn profile_details_state(arguments: &HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
+    let tin = arguments.string(0)?;
+    with_database(|db| profile_details_state_value(db, tin))
+}
+
+fn profile_details_notice_seen(arguments: &HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
+    let tin = arguments.string(0)?;
+    with_database(|db| {
+        bir_core::account_details::memory_notice_seen(db.connection(), tin)
+            .map_err(|error| HostError::new(error.to_string()))?;
+        profile_details_state_value(db, tin)
+    })
+}
+
+/// One tap re-applies the dropped local value of a merged field: the value
+/// becomes a fresh local change, queues its write and wins the next round.
+fn profile_details_merge_apply(arguments: &HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
+    let tin = arguments.string(0)?;
+    let field = arguments.string(1)?;
+    let result = with_database(|db| {
+        let notice = bir_core::account_details::memory_read(db.connection(), tin)
+            .map_err(|error| HostError::new(error.to_string()))?
+            .and_then(|memory| memory.notice);
+        let dropped = notice
+            .as_ref()
+            .and_then(|notice| notice.get(field).cloned())
+            .and_then(|entry| entry.get("dropped").cloned())
+            .filter(|dropped| !dropped.is_null());
+        let Some(dropped) = dropped else {
+            return Err(HostError::new("There is no merged value to put back."));
+        };
+        let text = dropped.as_str().unwrap_or_default().to_owned();
+        if !bir_core::account_details_sync::apply_dropped_value(db.connection(), tin, field, &text)
+            .map_err(|error| HostError::new(error.to_string()))?
+        {
+            return Err(HostError::new("The merged value could not be put back."));
+        }
+        // The field leaves the notice; the rest stay until seen.
+        if let Some(mut notice) = notice.and_then(|notice| notice.as_object().cloned()) {
+            notice.remove(field);
+            let value = Value::Object(notice);
+            bir_core::account_details::memory_notice_write(db.connection(), tin, Some(&value))
+                .map_err(|error| HostError::new(error.to_string()))?;
+        }
+        let queued = bir_core::account_details_sync::enqueue_after_save(db, tin).unwrap_or(false);
+        Ok((profile_details_state_value(db, tin)?, queued))
+    })?;
+    if result.1 {
+        kick_details_drain();
+    }
+    Ok(result.0)
 }
 
 // ---------- confirmation inbox ----------
@@ -2682,6 +3404,7 @@ fn account_tins(
             let list = read.map_err(|error| HostError::new(error.to_string()))?;
             let mut sync_changed = false;
             let mut sync_error: Option<String> = None;
+            let mut drain_due = false;
             if !list.stale {
                 match bir_core::lock_timing::lock(&sync_room) {
                     Ok(room) => {
@@ -2719,6 +3442,7 @@ fn account_tins(
                                         + report.branches_renamed
                                         + report.branches_type_confirmed
                                         + report.branches_server_facts_changed
+                                        + report.details_changed
                                         > 0;
                                     if last_sync_failed {
                                         match room
@@ -2745,12 +3469,21 @@ fn account_tins(
                         if last_sync_failed {
                             sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
                         }
+                        if sync_error.is_none() {
+                            drain_due = true;
+                        }
                     }
                     Err(_) => {
                         tracing::warn!("Account tax-profile sync skipped: database lock poisoned");
                         sync_error = Some(ACCOUNT_PROFILE_SYNC_ERROR.to_owned());
                     }
                 }
+            }
+            // The drain is kicked with the room lock released: the drain's own
+            // first step takes that lock, and a kick inside the scope would
+            // start the thread against a lock the caller still holds.
+            if drain_due {
+                kick_details_drain();
             }
             Ok(crate::bir_module::json(tin_status_list(
                 &list,
@@ -6643,14 +7376,21 @@ mod tests {
     /// the app's account site, and a client for it installed on this thread
     /// for the account verbs.
     fn against_the_account(body: impl FnOnce(&bir_core::mock_account::MockAccount)) {
-        use bir_core::mock_account::{MockAccount, MockOptions};
+        against_the_account_with(bir_core::mock_account::MockOptions::default(), body);
+    }
+
+    fn against_the_account_with(
+        options: bir_core::mock_account::MockOptions,
+        body: impl FnOnce(&bir_core::mock_account::MockAccount),
+    ) {
+        use bir_core::mock_account::MockAccount;
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let mock = runtime
             .block_on(MockAccount::start_with(
                 "127.0.0.1:0".parse().unwrap(),
-                MockOptions {
+                bir_core::mock_account::MockOptions {
                     account_origin: Some(bir_core::bir_submit::tins::account_site()),
-                    ..MockOptions::default()
+                    ..options
                 },
             ))
             .unwrap();
@@ -6929,6 +7669,39 @@ mod tests {
         });
     }
 
+    /// A details merge that changes the room is a display change even when no
+    /// profile was created, renamed or retyped: the chips must reload.
+    #[test]
+    fn a_details_merge_change_marks_account_tins_sync_changed() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "000-222-333-00000",
+                TinState::Approved,
+            );
+            mock.seed_details("00022233300000", &[("zip_code", "1100")]);
+            let first = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(
+                first["sync_changed"], true,
+                "the first sync creates the row"
+            );
+            let unchanged = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(
+                unchanged["sync_changed"], false,
+                "control: no details changed"
+            );
+            mock.seed_details("00022233300000", &[("zip_code", "1600")]);
+            let changed = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(
+                changed["sync_changed"], true,
+                "the details merge alone must mark the answer changed"
+            );
+        });
+    }
+
     /// The list memory answers a chip's cached read; only the server read that
     /// made the list applies account-profile sync. Otherwise every chip's read
     /// would rewrite server-owned facts over a local edit made since the pull.
@@ -7068,6 +7841,1133 @@ mod tests {
             })
             .unwrap();
         });
+    }
+
+    /// A details edit round-trips end to end: the save enqueues, the drain's
+    /// PUT reaches the account, the outbox empties and the profile reads as
+    /// saved. The drain runs its token work inside the send's context exactly
+    /// as an account_tins read does; without it the credential layer answers
+    /// SignedOut on the drain's own thread.
+    #[test]
+    fn details_edit_drains_to_the_account() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details("12345678800000", &[("zip_code", "1100")]);
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"zip_code": "1111"}}),
+                ],
+            );
+            with_database(|db| {
+                assert_eq!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .len(),
+                    1,
+                    "the edit queues one write"
+                );
+                Ok(())
+            })
+            .unwrap();
+            let mut puts = mock.details_puts();
+            for _ in 0..100 {
+                if puts > 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert_eq!(puts, 1, "the drain writes the edit to the account");
+            with_database(|db| {
+                assert!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty(),
+                    "the answered write leaves the outbox"
+                );
+                let memory =
+                    bir_core::account_details::memory_read(db.connection(), "12345678800000")
+                        .unwrap()
+                        .unwrap();
+                assert_eq!(memory.version, 2, "the base moves to the written version");
+                assert_eq!(memory.base.zip_code.as_deref(), Some("1111"));
+                let state = profile_details_state_value(db, "12345678800000").unwrap();
+                let state = crate::bir_module::to_json(&state);
+                assert_eq!(state["pending_write"], false);
+                assert_eq!(state["on_account"], true);
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// The blank-write probe against today's strip-empty server (before
+    /// buwiz-com#127): the server drops the empty string, the client accepts
+    /// the answer it got, and neither the drain nor the next sync queues the
+    /// blank again. The branch ends inherited, exactly what an account with
+    /// no answer for the key means.
+    #[test]
+    fn a_blank_branch_write_does_not_requeue_against_a_strip_empty_server() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::{MockOptions, TinState};
+        setup();
+        add_branch("00001");
+        against_the_account_with(
+            MockOptions {
+                strip_empty_branch_facts: true,
+                ..MockOptions::default()
+            },
+            |mock| {
+                mock.add_tin(
+                    "filer@example.test",
+                    "123-456-788-00000",
+                    TinState::Approved,
+                );
+                mock.add_tin(
+                    "filer@example.test",
+                    "123-456-788-00001",
+                    TinState::Approved,
+                );
+                let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+                assert_eq!(list["sync_changed"], true);
+                let branch = "12345678800001";
+                ok(
+                    update_branch,
+                    vec![json!(branch), json!({"fields": {"email": ""}})],
+                );
+                let mut puts = mock.details_puts();
+                for _ in 0..100 {
+                    if puts > 0 {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    puts = mock.details_puts();
+                }
+                assert!(puts > 0, "the blank write drains");
+                let settled = puts;
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                with_database(|db| {
+                    assert!(
+                        bir_core::account_details::outbox_list(db.connection())
+                            .unwrap()
+                            .is_empty(),
+                        "the answered write leaves the outbox"
+                    );
+                    let memory = bir_core::account_details::memory_read(db.connection(), branch)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(
+                        memory.base.email, None,
+                        "the agreed state is what the server kept, not the sent blank"
+                    );
+                    let resolved = db.get_branch(branch).unwrap().unwrap();
+                    assert!(
+                        resolved.facts[&bir_core::tax_profile::BranchField::Email].inherited,
+                        "the dropped blank is accepted as absence: the branch inherits again"
+                    );
+                    assert_eq!(
+                        resolved.facts[&bir_core::tax_profile::BranchField::Email].value,
+                        "office@example.com"
+                    );
+                    Ok(())
+                })
+                .unwrap();
+                let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(800));
+                assert_eq!(
+                    mock.details_puts(),
+                    settled,
+                    "no sync re-queues the blank the strip-empty server dropped"
+                );
+            },
+        );
+    }
+
+    /// The same blank write against the buwiz-com#127 server: the branch
+    /// row's empty string is kept, the agreed state is the blank, and a fresh
+    /// read still shows the branch's own blank answer — no inheritance, no
+    /// re-queue either.
+    #[test]
+    fn a_blank_branch_write_round_trips_against_a_keep_empty_server() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        add_branch("00001");
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00001",
+                TinState::Approved,
+            );
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            let branch = "12345678800001";
+            ok(
+                update_branch,
+                vec![json!(branch), json!({"fields": {"email": ""}})],
+            );
+            let mut puts = mock.details_puts();
+            for _ in 0..100 {
+                if puts > 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(puts > 0, "the blank write drains");
+            let settled = puts;
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            with_database(|db| {
+                assert!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty()
+                );
+                let memory = bir_core::account_details::memory_read(db.connection(), branch)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    memory.base.email.as_deref(),
+                    Some(""),
+                    "the kept blank is the agreed state"
+                );
+                let resolved = db.get_branch(branch).unwrap().unwrap();
+                assert!(
+                    !resolved.facts[&bir_core::tax_profile::BranchField::Email].inherited,
+                    "the blank stays the branch's own answer"
+                );
+                assert_eq!(
+                    resolved.facts[&bir_core::tax_profile::BranchField::Email].value,
+                    ""
+                );
+                Ok(())
+            })
+            .unwrap();
+            let _ = call_verb("account_tins", vec![json!(0)]).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            assert_eq!(
+                mock.details_puts(),
+                settled,
+                "a kept blank never re-queues either"
+            );
+        });
+    }
+
+    /// The refused-value probe: the agreed ZIP is 1100 and the person types
+    /// the invalid `abcd`. The write carries the last agreed fallback, the
+    /// server's answer is 1100, and applying that answer must not erase the
+    /// typed value — the refusal notice asks the person to correct exactly
+    /// it. The answer is still the agreed state.
+    #[test]
+    fn a_refused_typed_value_survives_the_answer_that_carried_its_fallback() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details("12345678800000", &[("zip_code", "1100")]);
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"zip_code": "abcd"}}),
+                ],
+            );
+            let mut puts = mock.details_puts();
+            for _ in 0..100 {
+                if puts > 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(puts > 0, "the refused write drains with its fallback");
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            with_database(|db| {
+                assert!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty(),
+                    "the answered write leaves the outbox"
+                );
+                let memory =
+                    bir_core::account_details::memory_read(db.connection(), "12345678800000")
+                        .unwrap()
+                        .unwrap();
+                assert_eq!(
+                    memory.base.zip_code.as_deref(),
+                    Some("1100"),
+                    "the answer is recorded as the agreed state"
+                );
+                let raw: String = db
+                    .connection()
+                    .query_row(
+                        "SELECT data_json FROM profiles WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let facts: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(
+                    facts["zip_code"].as_str(),
+                    Some("abcd"),
+                    "the typed value survives the answer that carried its fallback"
+                );
+                let notice: Option<String> = db
+                    .connection()
+                    .query_row(
+                        "SELECT notice_json FROM details_sync WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let notice = notice.expect("the refusal notice is written");
+                assert!(
+                    notice.contains("zip_code"),
+                    "the notice names the refused field"
+                );
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// The server-side refusal probe: the account refused a typed phone the
+    /// client validation passes (rule drift — the phone here is valid on the
+    /// client by design, so only the carried refusal can protect it). The
+    /// bad-field swap rewrote the outbox to the last agreed fallback with the
+    /// refusal riding inside the stored payload; this seed is exactly that
+    /// post-refusal state. The retry's answer then carries the fallback, and
+    /// applying it must skip the carried field: the typed value and its
+    /// notice survive while the answer is still recorded as agreed.
+    #[test]
+    fn a_server_side_refusal_survives_the_retry_that_carries_the_fallback() {
+        let _turn = crate::session::test_turn();
+        use bir_core::account_details as ad;
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details(
+                "12345678800000",
+                &[("zip_code", "1100"), ("phone", "09171234567")],
+            );
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            let puts_before = mock.details_puts();
+            with_database(|db| {
+                let memory = ad::memory_read(db.connection(), "12345678800000")
+                    .unwrap()
+                    .expect("the first sync writes the agreed state");
+                assert_eq!(memory.base.phone.as_deref(), Some("09171234567"));
+                // The retry's payload: the last agreed fallback in every
+                // field, the refusal carried inside the stored payload.
+                let mut payload = memory.base.clone();
+                payload.phone = Some("09171234567".to_owned());
+                ad::outbox_upsert_with_refusals(
+                    db.connection(),
+                    "12345678800000",
+                    &payload,
+                    memory.version,
+                    &[(
+                        "phone".to_owned(),
+                        "The phone number must be a Philippine mobile or landline number."
+                            .to_owned(),
+                    )],
+                )
+                .unwrap();
+                // The typed value waits on the device, as the write path
+                // promised the person.
+                let raw: String = db
+                    .connection()
+                    .query_row(
+                        "SELECT data_json FROM profiles WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let mut facts: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                facts["phone"] = json!("09221234567");
+                db.connection()
+                    .execute(
+                        "UPDATE profiles SET data_json = ?1 WHERE tin = '12345678800000'",
+                        rusqlite::params![facts.to_string()],
+                    )
+                    .unwrap();
+                Ok(())
+            })
+            .unwrap();
+            kick_details_drain();
+            let mut puts = mock.details_puts();
+            for _ in 0..100 {
+                if puts > puts_before {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(puts > puts_before, "the carried write drains its fallback");
+            for _ in 0..100 {
+                let done =
+                    with_database(|db| Ok(ad::outbox_list(db.connection()).unwrap().is_empty()))
+                        .unwrap();
+                if done {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            with_database(|db| {
+                assert!(
+                    ad::outbox_list(db.connection()).unwrap().is_empty(),
+                    "the answered retry leaves the outbox"
+                );
+                let memory = ad::memory_read(db.connection(), "12345678800000")
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    memory.base.phone.as_deref(),
+                    Some("09171234567"),
+                    "the answer is recorded as the agreed state"
+                );
+                let raw: String = db
+                    .connection()
+                    .query_row(
+                        "SELECT data_json FROM profiles WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let facts: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(
+                    facts["phone"].as_str(),
+                    Some("09221234567"),
+                    "the typed value survives the retry's answer"
+                );
+                let notice: Option<String> = db
+                    .connection()
+                    .query_row(
+                        "SELECT notice_json FROM details_sync WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let notice = notice.expect("the carried refusal writes its notice");
+                assert!(
+                    notice.contains("phone"),
+                    "the notice names the carried field"
+                );
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// The in-flight race probe: the agreed ZIP is 1100 and the person types
+    /// 1101; the write flies, and the server — scripted strict, the rule-drift
+    /// case — refuses the ZIP after a pause that holds the flight open. While
+    /// the answer is still out the person edits the email: that edit is a newer
+    /// decision than anything the step read. The refusal must merge into only
+    /// the ZIP it names — the email edit survives the rewrite and is sent next.
+    #[test]
+    fn a_newer_edit_survives_the_bad_field_answer_of_the_write_it_interrupted() {
+        let _turn = crate::session::test_turn();
+        use bir_core::account_details as ad;
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details(
+                "12345678800000",
+                &[("zip_code", "1100"), ("email", "old@example.com")],
+            );
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            mock.refuse_next_details_put("12345678800000", "zip_code", 1500);
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"zip_code": "1101"}}),
+                ],
+            );
+            // Wait for the write to be in flight — the mock is holding its
+            // refusal answer open, and the lock-free counter is the only
+            // signal that does not wait on the state lock the answer holds —
+            // then make the newer edit.
+            let mut in_flight = mock.scripted_refusals_started();
+            for _ in 0..100 {
+                if in_flight > 0 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                in_flight = mock.scripted_refusals_started();
+            }
+            assert!(in_flight > 0, "the first write is in flight");
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"email": "new@example.com"}}),
+                ],
+            );
+            // The refusal arrives, the rewrite runs, the retry drains. Wait
+            // for the outbox to empty.
+            for _ in 0..200 {
+                let done =
+                    with_database(|db| Ok(ad::outbox_list(db.connection()).unwrap().is_empty()))
+                        .unwrap();
+                if done {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            with_database(|db| {
+                assert!(
+                    ad::outbox_list(db.connection()).unwrap().is_empty(),
+                    "the writes drain"
+                );
+                Ok(())
+            })
+            .unwrap();
+            // The server end state proves the rewrite kept the newer edit:
+            // the email the person typed during the flight is what the
+            // account now holds. The ZIP the server refused is the fallback
+            // it last agreed, and the typed ZIP waits on the device with its
+            // notice.
+            let server = mock.read_details("12345678800000");
+            assert_eq!(
+                server["email"].as_str(),
+                Some("new@example.com"),
+                "the in-flight edit is sent next, not erased by the rewrite"
+            );
+            assert_eq!(
+                server["zip_code"].as_str(),
+                Some("1100"),
+                "the refused field carries its fallback until corrected"
+            );
+            with_database(|db| {
+                let raw: String = db
+                    .connection()
+                    .query_row(
+                        "SELECT data_json FROM profiles WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let facts: serde_json::Value = serde_json::from_str(&raw).unwrap();
+                assert_eq!(
+                    facts["zip_code"].as_str(),
+                    Some("1101"),
+                    "the typed ZIP survives locally"
+                );
+                assert_eq!(
+                    facts["email"].as_str(),
+                    Some("new@example.com"),
+                    "the newer edit was never rewritten away locally either"
+                );
+                let notice: Option<String> = db
+                    .connection()
+                    .query_row(
+                        "SELECT notice_json FROM details_sync WHERE tin = '12345678800000'",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let notice = notice.expect("the refusal notice is written");
+                assert!(notice.contains("zip_code"), "the notice names the ZIP");
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// Putting back one merged field removes that field's notice only; every
+    /// other dropped or refused value remains visible for its own answer.
+    #[test]
+    fn putting_back_one_merged_value_keeps_the_other_notices() {
+        use bir_core::account_details as ad;
+        setup();
+        let base = ad::DetailsValues {
+            taxpayer_type: Some("corporation".to_owned()),
+            registered_address: Some("1 Example Street, Pasig".to_owned()),
+            zip_code: Some("1600".to_owned()),
+            rdo_code: Some("040".to_owned()),
+            phone: Some("0280000000".to_owned()),
+            email: Some("office@example.com".to_owned()),
+            ..Default::default()
+        };
+        with_database(|db| {
+            bir_core::account_details_sync::write_memory_full(
+                db.connection(),
+                HEAD,
+                "row-1",
+                1,
+                &base,
+                Some("Example Trading Corp"),
+                Some("unverified"),
+            )
+            .map_err(|error| HostError::new(error.to_string()))?;
+            ad::memory_notice_write(
+                db.connection(),
+                HEAD,
+                Some(&json!({
+                    "zip_code": {"kind": "merge", "dropped": "1700", "kept": "1600"},
+                    "email": {"kind": "merge", "dropped": "branch@example.com", "kept": "office@example.com"}
+                })),
+            )
+            .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+
+        ok(
+            profile_details_merge_apply,
+            vec![json!(HEAD), json!("zip_code")],
+        );
+        with_database(|db| {
+            let notice = ad::memory_read(db.connection(), HEAD)
+                .unwrap()
+                .and_then(|memory| memory.notice)
+                .expect("the other notice stays");
+            assert!(notice.get("zip_code").is_none(), "{notice}");
+            assert!(notice.get("email").is_some(), "{notice}");
+            let zip: Option<String> = db
+                .connection()
+                .query_row(
+                    "SELECT json_extract(data_json, '$.zip_code') FROM profiles WHERE tin = ?1",
+                    [HEAD],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(zip.as_deref(), Some("1700"));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// A conflict retry must not send this device's untouched type back over
+    /// another device's newer type. The server's current value stays for every
+    /// field this device did not change; only the device's own ZIP edit retries.
+    #[test]
+    fn a_conflict_retry_keeps_the_server_type_when_this_device_did_not_edit_it() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00000",
+                TinState::Approved,
+            );
+            mock.seed_details(
+                "12345678800000",
+                &[("taxpayer_type", "individual"), ("zip_code", "1100")],
+            );
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+            // Another device changes only the type after this device's last
+            // sync but before its PUT arrives. Seeding before the local edit
+            // makes the first PUT's stale base version conflict deterministically.
+            mock.seed_details("12345678800000", &[("taxpayer_type", "corporation")]);
+            ok(
+                update_branch,
+                vec![
+                    json!("12345678800000"),
+                    json!({"fields": {"zip_code": "1111"}}),
+                ],
+            );
+            let mut puts = mock.details_puts();
+            for _ in 0..120 {
+                if puts >= 2 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(
+                puts >= 2,
+                "the conflicted write must retry after the merge (puts {puts})"
+            );
+            let mut drained = false;
+            for _ in 0..100 {
+                with_database(|db| {
+                    drained = bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty();
+                    Ok(())
+                })
+                .unwrap();
+                if drained {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            assert!(drained, "the retried write reaches the account");
+            with_database(|db| {
+                assert!(
+                    bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty(),
+                    "the retried write reaches the account"
+                );
+                let memory =
+                    bir_core::account_details::memory_read(db.connection(), "12345678800000")
+                        .unwrap()
+                        .unwrap();
+                assert_eq!(
+                    memory.base.taxpayer_type.as_deref(),
+                    Some("corporation"),
+                    "the server's newer type is not reverted"
+                );
+                assert_eq!(memory.base.zip_code.as_deref(), Some("1111"));
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// D2 moves the ZIP to version 2 while D1's rename-only write is still at
+    /// version 1. The conflict merge must keep and rebase the rename instead
+    /// of deleting its row because the details half converged.
+    #[test]
+    fn a_conflicted_rename_only_write_is_rebased_and_retried() {
+        let _turn = crate::session::test_turn();
+        use bir_core::mock_account::TinState;
+        setup();
+        let branch = "12345678800001";
+        ok(
+            create_branch,
+            vec![
+                json!(ROOT),
+                json!({"branch_code": "00001", "name": "SYNTHETIC TAXPAYER", "fields": {"zip_code": "1700"}}),
+            ],
+        );
+        against_the_account(|mock| {
+            mock.add_tin(
+                "filer@example.test",
+                "123-456-788-00001",
+                TinState::Unverified,
+            );
+            mock.seed_details("12345678800001", &[("zip_code", "1700")]);
+            let list = call_verb("account_tins", vec![json!(0)]).unwrap();
+            assert_eq!(list["sync_changed"], true);
+
+            // Another device saves ZIP v2 before this device's v1 rename reaches
+            // the account, making the first PUT conflict deterministically.
+            mock.seed_details("12345678800001", &[("zip_code", "2222")]);
+            ok(
+                update_branch,
+                vec![json!(branch), json!({"name": "User Renamed Branch"})],
+            );
+            let mut puts = mock.details_puts();
+            for _ in 0..120 {
+                if puts >= 2 {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                puts = mock.details_puts();
+            }
+            assert!(
+                puts >= 2,
+                "the conflicted rename must be rebased and retried (puts {puts})"
+            );
+            let mut drained = false;
+            for _ in 0..100 {
+                with_database(|db| {
+                    drained = bir_core::account_details::outbox_list(db.connection())
+                        .unwrap()
+                        .is_empty();
+                    Ok(())
+                })
+                .unwrap();
+                if drained {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            assert!(drained, "the rebased rename reaches the account");
+            let rows = mock.tins_of("filer@example.test");
+            let row = rows
+                .iter()
+                .find(|(_, tin, _, _)| tin == "123-456-788-00001")
+                .expect("the branch row is on the account");
+            assert_eq!(row.2, "User Renamed Branch");
+            with_database(|db| {
+                let memory = bir_core::account_details::memory_read(db.connection(), branch)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    memory.base.zip_code.as_deref(),
+                    Some("2222"),
+                    "the retry keeps the other device's newer ZIP"
+                );
+                Ok(())
+            })
+            .unwrap();
+        });
+    }
+
+    /// The type and the birth date are the taxpayer's: the drain's conflict
+    /// merge measures them against the root's agreed memory (head office
+    /// first), never the branch row's own stale details, or a branch could
+    /// flip the root's type back.
+    #[test]
+    fn the_conflict_merge_takes_the_type_from_the_root_not_the_branch() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        // The root agreed corporation on the head office; the branch's memory
+        // is the stale individual both devices started from.
+        let head = ad::DetailsValues {
+            taxpayer_type: Some("corporation".to_owned()),
+            birth_date: None,
+            ..Default::default()
+        };
+        ad::memory_write(conn, "12345678800000", Some("row-head"), 3, &head).unwrap();
+        let branch = ad::DetailsValues {
+            taxpayer_type: Some("individual".to_owned()),
+            birth_date: Some("1990-01-02".to_owned()),
+            ..Default::default()
+        };
+        ad::memory_write(conn, "12345678800001", Some("row-branch"), 2, &branch).unwrap();
+        let (agreed_type, agreed_birth) =
+            root_memory_type_birth(conn, "12345678800001").expect("the root remembers a type");
+        assert_eq!(agreed_type.as_deref(), Some("corporation"));
+        assert_eq!(agreed_birth, None, "a corporation carries no birth date");
+    }
+
+    /// Corrupt local state with a short details key is skipped, never a panic
+    /// in the drain's type/birth lookup.
+    #[test]
+    fn a_short_details_key_does_not_panic_the_type_lookup() {
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        db.connection()
+            .execute(
+                "INSERT INTO details_sync (tin, base_json) VALUES ('short', '{}')",
+                [],
+            )
+            .unwrap();
+        assert_eq!(root_memory_type_birth(db.connection(), "short"), None);
+        assert_eq!(root_memory_type_birth(db.connection(), "éééééx"), None);
+    }
+
+    /// The backoff: a row that never failed is ready at once; after a failed
+    /// attempt it waits out the doubling delay counted from its queue time.
+    #[test]
+    fn a_failed_row_backs_off_and_a_fresh_edit_retries_at_once() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params!["12345678800000", r#"{"full_name": "AlphaServices"}"#],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        ad::memory_write(conn, "12345678800000", Some("row-1"), 1, &values).unwrap();
+        ad::outbox_upsert(conn, "12345678800000", &values, 1).unwrap();
+        let suppress = std::collections::BTreeSet::new();
+        assert!(
+            drain_step_read(&db, &suppress).unwrap().is_some(),
+            "a row that never failed reads at once"
+        );
+
+        // One failure: the row waits out its backoff instead of reading again.
+        ad::outbox_attempt(conn, "12345678800000").unwrap();
+        assert!(
+            drain_step_read(&db, &suppress).unwrap().is_none(),
+            "a failed row backs off"
+        );
+
+        // A fresh edit re-queues with a new queue time, but the attempts stay,
+        // so the wait is still measured; once it passes the row reads again.
+        conn.execute(
+            "UPDATE details_outbox SET enqueued_at = datetime('now', '-10 seconds')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            drain_step_read(&db, &suppress).unwrap().is_some(),
+            "the row reads again once its backoff has passed"
+        );
+    }
+
+    /// A missing `full_name` is simply no rename candidate. It is not a missing
+    /// profile, and the queued details write stays queued for its own PUT.
+    #[test]
+    fn a_null_profile_name_still_drains_instead_of_dropping_the_edit() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let tin = "12345678800000";
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params![tin, r#"{}"#],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        ad::memory_write(conn, tin, Some("row-1"), 1, &values).unwrap();
+        ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+
+        let step = drain_step_read(&db, &std::collections::BTreeSet::new())
+            .unwrap()
+            .expect("a NULL full_name does not look like a deleted profile");
+        assert_eq!(step.sent_registered_name, None);
+        assert_eq!(step.payload_values.zip_code.as_deref(), Some("1111"));
+        assert_eq!(ad::outbox_list(conn).unwrap().len(), 1);
+    }
+
+    /// A taxpayer-level save copies its name into every branch's `full_name`
+    /// for legacy readers. Neither that copy nor a branch settings label by
+    /// itself is a branch rename, so a type-only taxpayer save cannot overwrite
+    /// the account row's branch name.
+    #[test]
+    fn a_copied_taxpayer_name_is_not_sent_as_a_branch_rename() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let tin = "12345678800001";
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json, branch_json) VALUES (?1, ?2, ?3)",
+            rusqlite::params![
+                tin,
+                r#"{"full_name":"Acme","zip_code":"1111"}"#,
+                r#"{"name":"Acme North Store"}"#
+            ],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        bir_core::account_details_sync::write_memory_full(
+            conn,
+            tin,
+            "row-1",
+            1,
+            &values,
+            Some("Acme North Store"),
+            Some("unverified"),
+        )
+        .unwrap();
+        ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+
+        let step = drain_step_read(&db, &std::collections::BTreeSet::new())
+            .unwrap()
+            .expect("the queued branch details write drains");
+        assert_eq!(step.sent_registered_name, None);
+        assert!(
+            !step
+                .payload
+                .as_object()
+                .unwrap()
+                .contains_key("registered_name")
+        );
+    }
+
+    /// A branch settings label with pending edit provenance is still the
+    /// rename source when it differs from the account's agreed name.
+    #[test]
+    fn an_explicit_branch_rename_is_sent_with_the_details_write() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let tin = "12345678800001";
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json, branch_json) VALUES (?1, ?2, ?3)",
+            rusqlite::params![
+                tin,
+                r#"{"full_name":"Acme","zip_code":"1111"}"#,
+                r#"{"name":"User Renamed Branch","name_edit_pending":true}"#
+            ],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        bir_core::account_details_sync::write_memory_full(
+            conn,
+            tin,
+            "row-1",
+            1,
+            &values,
+            Some("Acme North Store"),
+            Some("unverified"),
+        )
+        .unwrap();
+        ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+
+        let step = drain_step_read(&db, &std::collections::BTreeSet::new())
+            .unwrap()
+            .expect("the queued branch rename drains");
+        assert_eq!(
+            step.sent_registered_name.as_deref(),
+            Some("User Renamed Branch")
+        );
+        assert_eq!(
+            step.payload.get("registered_name").and_then(Value::as_str),
+            Some("User Renamed Branch")
+        );
+    }
+
+    /// A SQLite error is not proof that the profile is gone. The bad row is
+    /// left in place for a later drain and the rows behind it still drain.
+    #[test]
+    fn a_profile_read_error_skips_that_row_and_keeps_draining() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let bad = "12345678800000";
+        let good = "12345678900000";
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params![bad, "not json"],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params![good, r#"{"full_name":"Good"}"#],
+        )
+        .unwrap();
+        let values = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        for (tin, row_id) in [(bad, "row-bad"), (good, "row-good")] {
+            ad::memory_write(conn, tin, Some(row_id), 1, &values).unwrap();
+            ad::outbox_upsert(conn, tin, &values, 1).unwrap();
+        }
+        conn.execute(
+            "UPDATE details_outbox SET enqueued_at = '2024-01-01 00:00:00' WHERE tin = ?1",
+            [bad],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE details_outbox SET enqueued_at = '2024-01-01 00:00:01' WHERE tin = ?1",
+            [good],
+        )
+        .unwrap();
+
+        let step = drain_step_read(&db, &std::collections::BTreeSet::new())
+            .unwrap()
+            .expect("the readable row behind the bad one drains");
+        assert_eq!(step.tin, good);
+        assert_eq!(
+            ad::outbox_list(conn).unwrap().len(),
+            2,
+            "the error must not silently delete the bad row's queued write"
+        );
+    }
+
+    /// An edit saved while its write is in flight re-queues the row, so the
+    /// answer's drop must not take the new payload with it: the row survives
+    /// with the newer values and is the next write the drain sends.
+    #[test]
+    fn an_edit_saved_during_an_in_flight_put_is_sent_next() {
+        use bir_core::account_details as ad;
+        let db = bir_core::db::Database::open_ephemeral().unwrap();
+        let conn = db.connection();
+        let tin = "12345678800000";
+        let answered_put = |version: u64, zip: &str| bir_core::bir_submit::tins::DetailsAnswer {
+            version,
+            updated_at: None,
+            details: json!({"zip_code": zip}),
+        };
+        let base = ad::DetailsValues {
+            zip_code: Some("1100".to_owned()),
+            ..Default::default()
+        };
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES (?1, ?2)",
+            rusqlite::params![tin, r#"{"full_name": "AlphaServices"}"#],
+        )
+        .unwrap();
+        ad::memory_write(conn, tin, Some("row-1"), 1, &base).unwrap();
+        let sent = ad::DetailsValues {
+            zip_code: Some("1111".to_owned()),
+            ..Default::default()
+        };
+        ad::outbox_upsert(conn, tin, &sent, 1).unwrap();
+        let suppress = std::collections::BTreeSet::new();
+        let step = drain_step_read(&db, &suppress)
+            .unwrap()
+            .expect("the queued row reads");
+        assert_eq!(step.payload_values.zip_code.as_deref(), Some("1111"));
+
+        // The save lands while the PUT is in flight: the row now carries 1112.
+        let newer = ad::DetailsValues {
+            zip_code: Some("1112".to_owned()),
+            ..Default::default()
+        };
+        ad::outbox_upsert(conn, tin, &newer, 1).unwrap();
+        drain_answer_written(conn, &step, &answered_put(2, "1111")).unwrap();
+        let rows = ad::outbox_list(conn).unwrap();
+        assert_eq!(
+            rows.len(),
+            1,
+            "the in-flight edit's row survives the answer"
+        );
+        assert_eq!(rows[0].1.zip_code.as_deref(), Some("1112"));
+        assert_eq!(
+            rows[0].2, 2,
+            "a kept row builds on the version just answered, or its next PUT conflicts for certain"
+        );
+
+        // The loop reads it next, and its answer drops the row for good.
+        let step = drain_step_read(&db, &suppress)
+            .unwrap()
+            .expect("the newer row reads");
+        assert_eq!(step.payload_values.zip_code.as_deref(), Some("1112"));
+        drain_answer_written(conn, &step, &answered_put(3, "1112")).unwrap();
+        assert!(ad::outbox_list(conn).unwrap().is_empty());
+
+        // Control: an untouched row drops with the first answer.
+        ad::outbox_upsert(conn, tin, &sent, 3).unwrap();
+        let step = drain_step_read(&db, &suppress)
+            .unwrap()
+            .expect("the requeued row reads");
+        drain_answer_written(conn, &step, &answered_put(4, "1111")).unwrap();
+        assert!(
+            ad::outbox_list(conn).unwrap().is_empty(),
+            "an unchanged row drops with its answer"
+        );
     }
 
     /// The epoch is checked again after the room lock is held, immediately

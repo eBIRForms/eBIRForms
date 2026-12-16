@@ -1,0 +1,5 @@
+# A8: one seeded profile waits on the first-run choice; clicking it finishes setup with nothing typed.
+click setup-solo
+wait_until frame --timeout-ms 20000
+wait_until home-tp-000222333 --timeout-ms 20000
+assert home-tp-000222333 --visible --screenshot

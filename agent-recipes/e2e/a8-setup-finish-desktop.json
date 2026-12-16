@@ -1,0 +1,36 @@
+{
+ "v": 1,
+ "name": "a8-setup-finish",
+ "steps": [
+  {
+   "id": "pin",
+   "op": "viewport",
+   "width": 1150,
+   "height": 750
+  },
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "setup-solo"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "frame",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "home-tp-000222333",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "s4",
+   "op": "assert",
+   "target": "home-tp-000222333",
+   "visible": true,
+   "screenshot": true
+  }
+ ]
+}
