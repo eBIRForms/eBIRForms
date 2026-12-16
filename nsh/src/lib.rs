@@ -52,6 +52,9 @@ pub use print::{
 #[cfg(all(target_os = "linux", any(test, debug_assertions)))]
 #[doc(hidden)]
 pub use print::SheetImage;
+#[cfg(all(target_os = "macos", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub use print::macos_print_pdf_to_file_for_test;
 
 use nsh_core::JsonValue;
 use nsh_core::prelude::*;

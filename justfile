@@ -423,6 +423,14 @@ review-serve:
 windows-native-print-gate out="target/windows-native-print-gate" filled_inputs="crates/bir-app-api/tests/v2-print-input":
     {{PYTHON}} scripts/windows_gate/run_windows_gate.py {{quote(out)}} {{quote(filled_inputs)}}
 
+# Run the macOS native print gate: production bir-sheet PDF -> PDFKit NSPrintSaveJob
+# versus the input native PDF, both rendered via pinned pdfium at 600 dpi -> 150 dpi.
+# `filled_inputs` is the directory holding the filled-v2 `*.print-input.json` samples;
+# PDFIUM_LIB must name libpdfium.dylib.
+[macos]
+macos-native-print-gate out="target/macos-native-print-gate" filled_inputs="crates/bir-app-api/tests/v2-print-input":
+    {{PYTHON}} scripts/macos_gate/run_macos_gate.py {{quote(out)}} {{quote(filled_inputs)}}
+
 # Run the Linux print-fidelity gate against the pinned Apple blank and filled-v2
 # oracle checkout. `oracle_root` may be either the proof-media checkout or its
 # media/1281 directory. This recipe is Linux-only; the Windows fidelity gate

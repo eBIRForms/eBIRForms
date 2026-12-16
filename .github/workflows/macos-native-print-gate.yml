@@ -1,0 +1,133 @@
+name: macOS native print gate
+
+# Gated proof lane for the HTML-removal printing migration on macOS. It runs the
+# pinned 124-sample corpus (44 blank sheets + 80 filled-v2 inputs) through the
+# production macOS print path (bir-sheet native PDF -> PDFKit NSPrintSaveJob
+# with the production media-box shift), renders both native and PDFKit PDFs
+# through pinned pdfium at 600 dpi -> 150 dpi, and compares them with
+# scripts/windows_gate/compare_gate.py.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_TERM_COLOR: always
+  RUSTUP_TOOLCHAIN: "1.99.0"
+  BUWIZ_NO_KEYCHAIN: "1"
+  EBIR_TEST_ENV: "1"
+  BIR_AUTH_BYPASS: "1"
+  BIR_SFTP_DRY_RUN: "1"
+
+jobs:
+  native-print-gate:
+    name: macOS PDFKit native print gate
+    runs-on: macos-15
+    timeout-minutes: 60
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci:macos-print')
+    steps:
+      - name: Check out buwiz-forms
+        uses: actions/checkout@v4
+        with:
+          path: buwiz-forms
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
+      - name: Check out NSH (the pinned commit, beside buwiz-forms)
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
+          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
+          path: nsh
+          persist-credentials: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.0
+
+      - name: Install huacnlee/cargo
+        uses: ./buwiz-forms/.github/actions/cargo
+        with:
+          cache: buwiz-macos-native-print-gate
+          lockfiles: buwiz-forms/nsh/Cargo.lock
+          save: "false"
+
+      - name: Install just
+        shell: bash
+        working-directory: buwiz-forms
+        run: |
+          set -euo pipefail
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool just "$(prebuilt_pin JUST_VERSION)"
+
+      - name: Install Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Python image dependencies
+        shell: bash
+        working-directory: buwiz-forms
+        run: python -m pip install --user --require-hashes -r scripts/macos_gate/requirements.txt
+
+      - name: Test gate fail-closed behavior
+        shell: bash
+        working-directory: buwiz-forms
+        run: |
+          set -euo pipefail
+          python scripts/windows_gate/test_compare_gate.py
+          python scripts/windows_gate/test_gate_inputs.py
+          python scripts/macos_gate/test_macos_gate.py
+          cargo test --locked --manifest-path nsh/Cargo.toml --bin macos-print-gate
+
+      - name: Install pdfium (macOS arm64)
+        shell: bash
+        working-directory: buwiz-forms
+        run: |
+          set -euo pipefail
+          mkdir -p target/pdfium
+          archive="target/pdfium-mac-arm64.tgz"
+          curl -fsSL -o "$archive" "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F8206/pdfium-mac-arm64.tgz"
+          expected="ff8b91a67548f723170700a4b6ca68d4facf40c12996b503f33b7a8b440fbc45"
+          actual="$(shasum -a 256 "$archive" | awk '{print $1}')"
+          if [ "$actual" != "$expected" ]; then
+            echo "pdfium archive SHA-256 mismatch: got $actual" >&2
+            exit 1
+          fi
+          tar -xzf "$archive" -C target/pdfium
+          lib="$(cd target/pdfium/lib && pwd)/libpdfium.dylib"
+          echo "PDFIUM_LIB=$lib" >> "$GITHUB_ENV"
+
+      - name: Run the macOS native print gate
+        shell: bash
+        working-directory: buwiz-forms
+        run: just macos-native-print-gate target/macos-native-print-gate crates/bir-app-api/tests/v2-print-input
+
+      - name: Upload the gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-native-print-gate
+          path: |
+            buwiz-forms/target/macos-native-print-gate/macos-gate-report.json
+            buwiz-forms/target/macos-native-print-gate/macos-gate-report.md
+            buwiz-forms/target/macos-native-print-gate/macos-gate-shard*.log
+          if-no-files-found: warn
+          retention-days: 14
