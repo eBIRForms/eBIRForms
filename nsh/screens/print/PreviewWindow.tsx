@@ -2,11 +2,11 @@
 // (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (the page is the Rust side's static
 // HTML, shown inline: a `file:` page is never granted to a web view where capabilities are enforced). Nothing here prints: Print and Save as PDF
 // ask the Rust side (native.ts), which makes one PDF from the same document for both.
-import { cleanup, colorScheme, effect, Image, keymap, platform, Scroll, signal, token, View, WebView, type WebViewRef } from "nsh";
+import { cleanup, colorScheme, effect, keymap, platform, Scroll, signal, token, View, WebView, type WebViewRef } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
-import { printFlush, type PrintActions, REAL_ACTIONS, type SheetDocument, type SheetImage, type SheetOpsDocument } from "./native";
+import { printFlush, type PrintActions, REAL_ACTIONS, type SheetDocument, type SheetOpsDocument } from "./native";
 import { HtmlSheetCanvas } from "./HtmlSheetCanvas";
 import { SHEET_PT, SheetCanvas } from "./SheetCanvas";
 import { previews } from "./store";
@@ -25,8 +25,8 @@ interface Note {
   text: string;
 }
 
-/** What shows the sheet: the canvases (a form drawn natively), the pictures the Rust side draws, or the web view's page. */
-type SheetView = "canvas" | "pictures" | "web";
+/** What shows the sheet: the canvases (a form drawn natively) or the web view's page. */
+type SheetView = "canvas" | "web";
 
 /** The window of the preview of `previewKey` (the key of a return's preview). `actions` are the buttons' work: a test passes its own. */
 export function PreviewWindow(props: { previewKey: string; actions?: PrintActions }) {
@@ -58,14 +58,12 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     platform.os === "linux" ||
     platform.os === "android" ||
     platform.os === "windows";
-  const draw = committedCanvas ? undefined : actions.sheets;
   const drawOps = committedCanvas ? actions.sheetOps : undefined;
   const drawDoc = committedCanvas ? undefined : actions.sheetDoc;
   /** What shows a document the canvases do not draw. */
-  const kept: SheetView = draw ? "pictures" : "web";
+  const kept: SheetView = "web";
   const view = signal<SheetView | null>(drawOps || drawDoc ? null : kept);
   const native = () => view() === "canvas";
-  const sheets = signal<SheetImage[]>([]);
   const opsDoc = signal<SheetOpsDocument | null>(null);
   const htmlDoc = signal<SheetDocument | null>(null);
   /** The page of a web view that starts after the canvases: the document as it was then ("": the page the preview opened with). */
@@ -85,9 +83,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       return "";
     }
   };
-  let asked = 0;
   let askedDoc = 0;
-  let drawnRevision = -1;
   let docRevision = -1;
 
   // Linux and Android's committed-sheet document: asked when the window opens and again at every revision.
@@ -151,29 +147,6 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       });
   });
 
-  // The pictures of the newest document, where they show the sheet: asked again at every revision (the Rust side draws
-  // only the sheets that changed). An answer that a newer question overtook is dropped.
-  effect(() => {
-    const revision = info()?.revision;
-    // Once per revision: the store changes for other reasons too (the load count below).
-    if (!draw || view() !== "pictures" || revision === undefined || revision === drawnRevision) return;
-    drawnRevision = revision;
-    const mine = ++asked;
-    void draw(props.previewKey)
-      .then((drawn) => {
-        if (mine !== asked) return;
-        const first = sheets().length === 0;
-        sheets.set(drawn);
-        if (first) {
-          previews.noteLoad(props.previewKey);
-          loaded.set(true);
-        }
-      })
-      .catch((error) => {
-        if (mine === asked) note.set({ tone: "danger", text: `The sheet did not load: ${errorText(error)}` });
-      });
-  });
-
   /** The width Fit width gives a sheet, in window points: the window's width less the desk, never over twice the sheet. */
   const fitWidth = (sheetW: number) => Math.max(120, Math.min(width() - 2 * DESK_PAD, sheetW * 2));
   /** The zoom percent the first sheet shows at now, for the step buttons' start: the explicit one, or Fit width's. */
@@ -188,8 +161,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     }
     const firstOps = opsDoc()?.pages[0];
     const firstHtml = htmlDoc()?.sheets[0];
-    const pic = sheets()[0];
-    const sheetW = firstOps ? firstOps.width * SHEET_PT : firstHtml ? firstHtml.width * SHEET_PT : pic?.width;
+    const sheetW = firstOps ? firstOps.width * SHEET_PT : firstHtml ? firstHtml.width * SHEET_PT : undefined;
     if (!sheetW) return 100;
     return Math.round((fitWidth(sheetW) / sheetW) * 100);
   };
@@ -453,15 +425,6 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
                   previewKey={props.previewKey}
                   interactive={interactive}
                 />
-              )}
-            </Each>
-          </Scroll>
-        </If>
-        <If when={view() === "pictures"}>
-          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
-            <Each of={sheets().map((sheet, at) => ({ ...sheet, page: at + 1 }))} key={(sheet) => sheet.page}>
-              {(sheet) => (
-                <Image testID={`print-sheet-${sheet().page}`} src={sheet().src} class="bg-paper shadow-md" style={shown(sheet())} />
               )}
             </Each>
           </Scroll>

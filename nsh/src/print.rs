@@ -1227,8 +1227,8 @@ fn sha256_hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// One sheet as a PNG data URL: Windows's CPU preview picture, and the input
-/// GTK's draw-page fallback paints on Linux.
+/// One sheet as a PNG data URL: the input GTK's draw-page fallback paints on Linux.
+#[cfg(target_os = "linux")]
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct SheetImage {
     /// The picture: a PNG in a `data:` URI.
@@ -4256,12 +4256,6 @@ impl Print {
         ios_print::dismiss();
     }
 
-    /// Whether this system draws the preview's sheets itself as pictures (Windows: on the CPU, see
-    /// `sheets.rs`). macOS, Linux and Android use the committed sheet operations canvas instead.
-    pub fn draws_sheets() -> bool {
-        cfg!(windows)
-    }
-
     /// The sheets of `key`'s document parsed for the legacy HTML-oracle canvas. Only Windows
     /// uses it while `union-windows` is pending; macOS, Linux and Android use `sheet_ops` instead.
     pub async fn sheet_doc(key: String) -> Result<SheetDocument, String> {
@@ -4279,23 +4273,6 @@ impl Print {
         {
             let _ = key;
             Err("This system uses the committed sheet preview.".to_owned())
-        }
-    }
-
-    /// The sheets of `key`'s document as pictures, one per printed page, where [`Print::draws_sheets`] says so. Asked
-    /// again after every change of the document: only the sheets that changed are drawn again.
-    pub async fn sheets(key: String) -> Result<Vec<SheetImage>, String> {
-        let (html, _) = legacy_html_for_key(&key)?;
-        #[cfg(windows)]
-        {
-            blocking(move || crate::sheets::images(&key, &html))
-                .await
-                .map_err(|error| error.to_string())?
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = html;
-            Err("This system uses committed sheet operations, not raster pictures.".to_owned())
         }
     }
 
@@ -4759,8 +4736,6 @@ fn logged<T>(what: &str, result: Result<T, String>) -> Result<T, String> {
 
 fn forget(key: &str) {
     STATE.with(|state| state.borrow_mut().close(key));
-    #[cfg(windows)]
-    crate::sheets::forget(key);
 }
 
 /// The app quits: every preview of this engine thread is forgotten and its folder (`ebirforms-print-<pid>`) deleted. The door's
@@ -4768,8 +4743,6 @@ fn forget(key: &str) {
 pub(crate) fn remove_all() {
     #[cfg(target_os = "android")]
     crate::print_android::invalidate();
-    #[cfg(windows)]
-    crate::sheets::forget_all();
     let _ = STATE.try_with(|state| state.borrow_mut().close_all());
 }
 
@@ -4999,51 +4972,6 @@ mod print_state_tests {
         };
         assert_eq!(read(&[0x37, 0x48, 0x5B, 0x57]), "Text");
         assert_eq!(read(&[0x33, 0x34, 0x35, 0x03, 0x60, 0x61]), "PQR AB");
-    }
-
-    /// Windows: the sheets of a real document come out as one picture each, drawn on the CPU, and an edit
-    /// draws only the sheet it changed again. Linux draws the committed-sheet canvas instead.
-    #[cfg(windows)]
-    #[test]
-    fn the_sheets_are_drawn_as_pictures_and_an_edit_redraws_only_its_sheet() {
-        let html = html_sheet_doc(&["Juana Santos", "000-123-453-00000"]);
-        let first = crate::sheets::images("pictures-test", &html).expect("pictures");
-        assert_eq!(first.len() as u32, page_info(&html).pages);
-        for image in &first {
-            assert!(
-                image.src.starts_with("data:image/png;base64,"),
-                "{}",
-                &image.src[..40.min(image.src.len())]
-            );
-            assert!(
-                (image.width - 793.7).abs() < 2.0 && (image.height - 1122.5).abs() < 14.0,
-                "{} x {}",
-                image.width,
-                image.height
-            );
-            assert!(
-                image.src.len() > 20_000,
-                "a blank picture: {} bytes",
-                image.src.len()
-            );
-        }
-        assert_eq!(
-            crate::sheets::images("pictures-test", &html).expect("again"),
-            first
-        );
-        let edited = html.replacen("Juana Santos", "Maria Clara", 1);
-        assert_ne!(edited, html, "the fixture holds the name");
-        let second = crate::sheets::images("pictures-test", &edited).expect("edited");
-        assert_eq!(second.len(), first.len());
-        assert_eq!(
-            second
-                .iter()
-                .zip(&first)
-                .filter(|(now, before)| now.src != before.src)
-                .count(),
-            1
-        );
-        crate::sheets::forget("pictures-test");
     }
 
     #[test]

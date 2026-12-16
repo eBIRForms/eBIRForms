@@ -74,17 +74,6 @@ nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev 
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Shell"] }
-# The print preview's sheets as pictures on Windows (src/sheets.rs): Blitz lays the static sheet HTML out
-# and vello_cpu paints it on the CPU, so the preview needs no web view and no GPU.
-blitz-dom = "=0.3.0-beta.3"
-blitz-html = "=0.3.0-beta.3"
-blitz-paint = "=0.3.0-beta.3"
-blitz-traits = "=0.3.0-beta.3"
-anyrender = "0.14"
-anyrender_vello_cpu = { version = "0.18", features = ["multithreading"] }
-peniko = "0.6"
-base64 = "0.22"
-png = "0.17"
 # Native print dialog, banded GDI/XPS printing, and Windows.Data.Pdf proof rendering on Windows (src/print/windows.rs).
 windows = { version = "0.62", features = ["Data_Pdf", "Foundation", "Security_Credentials_UI", "Storage", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Storage_Xps", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_System_WinRT", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows", default-features = false }

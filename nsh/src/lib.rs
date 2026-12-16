@@ -43,8 +43,6 @@ pub mod print_oracle;
 // print-oracle and tests also use it for frozen HTML revision metadata and parser tests.
 #[cfg(any(windows, test, feature = "print-oracle"))]
 mod sheetdoc;
-#[cfg(windows)]
-mod sheets;
 
 #[cfg(all(target_os = "linux", any(test, debug_assertions)))]
 #[doc(hidden)]
