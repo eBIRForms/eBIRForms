@@ -27,6 +27,11 @@ CORPUS_PIN = Path(__file__).resolve().with_name("corpus-pin.json")
 INPUT_SUFFIX = ".print-input.json"
 
 
+def input_sha256(path):
+    """SHA-256 of an input as committed: a Windows checkout's CRLF line endings count as LF."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
 def filled_stem(path):
     """The stem the generator gives a filled input: its "stem" field, else its file name."""
     value = json.loads(path.read_text(encoding="utf-8"))
@@ -49,9 +54,7 @@ def check_corpus(root, inputs, pin_path=CORPUS_PIN):
     extra = sorted(set(files) - set(pinned))
     if missing or extra:
         errors.append(f"filled inputs differ from the pin: missing {missing}, extra {extra}")
-    changed = sorted(
-        name for name in set(pinned) & set(files) if hashlib.sha256(files[name].read_bytes()).hexdigest() != pinned[name]
-    )
+    changed = sorted(name for name in set(pinned) & set(files) if input_sha256(files[name]) != pinned[name])
     if changed:
         errors.append(f"filled inputs changed since they were pinned: {changed}")
     filled = sorted(filled_stem(files[name]) for name in set(pinned) & set(files))

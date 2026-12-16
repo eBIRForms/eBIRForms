@@ -124,6 +124,22 @@ class CorpusPinTests(unittest.TestCase):
             _, _, errors = run_windows_gate.check_corpus(root, inputs, pin)
             self.assertTrue(any("changed since they were pinned: ['one.print-input.json']" in error for error in errors), errors)
 
+    def test_windows_line_endings_match_the_pin(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root, inputs, pin = self.corpus(directory)
+            path = inputs / "one.print-input.json"
+            path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n") + b"\r\n")
+            _, _, errors = run_windows_gate.check_corpus(root, inputs, pin)
+            self.assertTrue(any("changed" in error for error in errors), "a trailing line the pin lacks is a change")
+            body = json.dumps({"slug": "2550m", "print_map_fields": {}}, indent=1).encode("utf-8")
+            path.write_bytes(body)
+            pinned = json.loads(pin.read_text(encoding="utf-8"))
+            pinned["filled_inputs"]["one.print-input.json"] = hashlib.sha256(body).hexdigest()
+            write_json(pin, pinned)
+            path.write_bytes(body.replace(b"\n", b"\r\n"))
+            _, _, errors = run_windows_gate.check_corpus(root, inputs, pin)
+            self.assertEqual(errors, [])
+
     def test_extra_blank_sheet_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             root, inputs, pin = self.corpus(directory)
