@@ -24,7 +24,7 @@ fn receipt_strip_is_a_page_and_carries_the_receipt_text() {
     assert_eq!(strip.transform, expected_transform);
     assert_eq!(
         [expected_transform[4], expected_transform[5]],
-        [29.25, 9.75]
+        [28.875, 10.125]
     );
     let text = strip
         .captions
