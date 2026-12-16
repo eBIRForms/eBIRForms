@@ -6,6 +6,11 @@
 //! `print_sheet::prepare_html_for`'s paper CSS and per-form overrides, and
 //! `static_html::staticize`'s span conversion. Coordinates stay in points end to end.
 
+#![cfg_attr(
+    all(not(windows), not(test), feature = "print-oracle"),
+    allow(dead_code)
+)]
+
 use std::collections::BTreeMap;
 
 // ------------------------------------------------------------------------------------------------ the model
@@ -260,6 +265,7 @@ fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
 
 /// One attribute of the document's root `<html>` element, entities decoded.
 /// The frozen sheet carries the form revision and source hash there.
+#[cfg(any(test, feature = "print-oracle"))]
 pub(crate) fn document_attr(html: &str, name: &str) -> Option<String> {
     let start = html.find("<html")?;
     let end = html[start..].find('>')? + start;

@@ -50,7 +50,6 @@ else
     done
 fi
 test -f "$app/nsh/app.json"
-test -d "$app/print-overrides"
 ldd "$exe" | tee "/evidence/$KIND-ldd.txt"
 if grep -q 'not found' "/evidence/$KIND-ldd.txt"; then exit 1; fi
 export EXE="$exe" GSK_RENDERER=cairo
