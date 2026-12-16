@@ -2473,6 +2473,7 @@ fn continuation_text(
     align: TextAlign,
 ) -> TextData {
     TextData {
+        source_index: None,
         id: id.into(),
         text: value.into(),
         x,

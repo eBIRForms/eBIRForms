@@ -997,6 +997,7 @@ fn input_text_data(
 ) -> TextData {
     let style = &input.style;
     TextData {
+        source_index: input.source_index,
         id: format!("{}-run", input.id),
         text: value.into(),
         x,
@@ -1737,6 +1738,7 @@ fn identity_caption(id: String, value: String, x: f64, y: f64, w: f64) -> TextDa
     let size = 7.5;
     let line_height = size * 1.2;
     TextData {
+        source_index: None,
         id,
         text: value,
         x,

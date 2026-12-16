@@ -1287,6 +1287,7 @@ impl<'a> FillPass<'a> {
             input_id,
             slot_index,
             text: TextData {
+                source_index: input.source_index,
                 id: String::new(),
                 text: text.to_string(),
                 x,
@@ -1331,6 +1332,7 @@ impl<'a> FillPass<'a> {
             Some(input) => input,
             None => {
                 fallback = InputData {
+                    source_index: None,
                     id: String::new(),
                     name: String::new(),
                     max_length: None,

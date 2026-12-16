@@ -36,7 +36,6 @@ bir-print = { path = "../crates/bir-print", default-features = false }
 # Committed sheet geometry and the one PageOps path the preview, PDF and print paths share.
 bir-sheet = { path = "../crates/bir-sheet" }
 lopdf = "0.34"
-sha2 = "0.10"
 uuid = { version = "1.29.2", features = ["v4"] }
 # Agent remote control (feature `agent`, off by default): the gpui-agent protocol at the one version bir-app-api and bir-mcp use.
 gpui-agent = { version = "=0.5.0", optional = true }

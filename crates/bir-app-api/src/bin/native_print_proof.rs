@@ -94,11 +94,9 @@ fn run(input_dir: &Path, output_dir: &Path) -> Result<(), String> {
             "height_points": pdf.height_points,
         }));
     }
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&json!({"artifacts": artifacts}))
-            .map_err(|error| error.to_string())?
-    );
+    let report = serde_json::to_string_pretty(&json!({"artifacts": artifacts}))
+        .map_err(|_| "the proof report could not be written as JSON".to_owned())?;
+    println!("{report}");
     Ok(())
 }
 
@@ -109,7 +107,7 @@ fn main() {
         std::process::exit(2);
     }
     if let Err(error) = run(&args[0], &args[1]) {
-        eprintln!("native print proof: {error}");
+        eprintln!("native print proof: {}", bir_core::logging::redact_secrets(&error.to_string()));
         std::process::exit(1);
     }
 }

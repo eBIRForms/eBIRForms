@@ -214,10 +214,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         let empty = BTreeMap::new();
         let (sample, sample_pages) = process_sample(&slug, &slug, "blank", None, &empty, &out)?;
-        eprintln!(
-            "blank {slug}: pages {} error {:?} pdf_equal {}",
-            sample.pages, sample.error, sample.pdf_bytes_equal
-        );
+        eprintln!("blank {slug}: pages {} pdf_equal {}", sample.pages, sample.pdf_bytes_equal);
         samples.push(sample);
         pages.extend(sample_pages);
     }
@@ -234,10 +231,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 continue;
             }
             let (sample, sample_pages) = process_sample(&stem, &slug, "filled", Some(&input), &fields, &out)?;
-            eprintln!(
-                "filled {stem}: pages {} error {:?} pdf_equal {}",
-                sample.pages, sample.error, sample.pdf_bytes_equal
-            );
+            eprintln!("filled {stem}: pages {} pdf_equal {}", sample.pages, sample.pdf_bytes_equal);
             samples.push(sample);
             pages.extend(sample_pages);
         }

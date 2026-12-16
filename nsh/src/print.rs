@@ -4661,7 +4661,12 @@ async fn pdf_bytes_of(
         })
         .await
     }
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "linux", target_os = "android")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "linux",
+        target_os = "android"
+    )))]
     {
         let print_root = print_work_dir();
         pdf_with(key, |input, form| async move {

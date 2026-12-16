@@ -355,6 +355,7 @@ fn replace_cell_text_run(cell: &mut FilledCell, text: &str, size: f64) {
             input_id: (!input.id.is_empty()).then(|| input.id.clone()),
             slot_index: None,
             text: TextData {
+                source_index: input.source_index,
                 id: String::new(),
                 text: text.to_string(),
                 x: box_x,
@@ -860,6 +861,7 @@ fn generated_band_run(
         input_id: None,
         slot_index: None,
         text: TextData {
+            source_index: None,
             id: String::new(),
             text: text.to_string(),
             x,
