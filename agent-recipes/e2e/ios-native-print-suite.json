@@ -131,30 +131,41 @@
    "required": true
   },
   {
+   "name": "switch-prepare",
+   "ios": "ios-native-print-taxpayer-switch-1-prepare.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "switch-settled",
+   "ios": "ios-native-print-taxpayer-switch-2-settled.json",
+   "required": true
+  },
+  {
    "name": "switch-open",
-   "ios": "ios-native-print-taxpayer-switch-1-open.json",
+   "ios": "ios-native-print-taxpayer-switch-3-open.json",
    "plane": "data",
    "required": true
   },
   {
    "name": "switch-up",
-   "ios": "ios-native-print-taxpayer-switch-2-up.json",
+   "ios": "ios-native-print-taxpayer-switch-4-up.json",
    "required": true
   },
   {
    "name": "switch",
-   "ios": "ios-native-print-taxpayer-switch-3-switch.json",
+   "ios": "ios-native-print-taxpayer-switch-5-switch.json",
    "plane": "data",
    "required": true
   },
   {
    "name": "switch-down",
-   "ios": "ios-native-print-taxpayer-switch-4-down.json",
+   "ios": "ios-native-print-taxpayer-switch-6-down.json",
    "required": true
   },
   {
    "name": "switch-closed",
-   "ios": "ios-native-print-taxpayer-switch-5-closed.json",
+   "ios": "ios-native-print-taxpayer-switch-7-closed.json",
    "plane": "data",
    "required": true
   },

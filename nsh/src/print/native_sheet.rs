@@ -122,6 +122,10 @@ pub(super) fn presentation_for(idiom: isize) -> Presentation {
 /// refused or closed at once while the old one is still being torn down.
 pub(super) const SETTLE: Duration = Duration::from_millis(600);
 
+/// How many times a sheet is presented before it is answered with an error: UIKit can refuse a presentation for
+/// more than one settle time after the last sheet came down, so a refused one is tried again a settle time later.
+pub(super) const PRESENT_ATTEMPTS: u32 = 5;
+
 /// How long a sheet waits before it is presented, given when a sheet last came down (`None`: none has).
 pub(super) fn settle_delay(last_take_down: Option<Instant>, now: Instant) -> Option<Duration> {
     let since = now.saturating_duration_since(last_take_down?);

@@ -30,11 +30,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(all(windows, target_env = "msvc"))]
 use std::sync::LazyLock;
 #[cfg(any(target_os = "ios", all(windows, target_env = "msvc")))]
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 #[cfg(target_os = "linux")]
@@ -70,7 +70,8 @@ static WINDOWS_PRINT_CANCEL: LazyLock<Mutex<Option<windows::PrintCancel>>> =
 
 /// The one iOS system print sheet and its waiter.
 #[cfg(target_os = "ios")]
-static NATIVE_SHEET: Mutex<native_sheet::NativeSheet> = Mutex::new(native_sheet::NativeSheet::new());
+static NATIVE_SHEET: Mutex<native_sheet::NativeSheet> =
+    Mutex::new(native_sheet::NativeSheet::new());
 
 /// The iOS sheet slot, whatever a panicking holder left in it.
 #[cfg(target_os = "ios")]
@@ -2780,6 +2781,7 @@ mod windows_print {
 mod ios_print {
     use std::cell::{Cell, OnceCell};
     use std::path::PathBuf;
+    use std::rc::Rc;
     use std::time::Instant;
 
     use block2::RcBlock;
@@ -2844,6 +2846,15 @@ mod ios_print {
         static PAPER: OnceCell<Retained<PaperDelegate>> = const { OnceCell::new() };
         /// When a sheet last came down: the next one waits out [`native_sheet::SETTLE`] from then.
         static LAST_TAKE_DOWN: Cell<Option<Instant>> = const { Cell::new(None) };
+        /// A sheet UIKit accepted is up (until it closes or is taken down).
+        static UP: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// A sheet that was up came down now: the next one waits out the settle time from here.
+    fn came_down() {
+        if UP.with(|up| up.replace(false)) {
+            LAST_TAKE_DOWN.with(|last| last.set(Some(Instant::now())));
+        }
     }
 
     /// What became of one presentation.
@@ -2863,43 +2874,51 @@ mod ios_print {
         request: super::PreviewRequest,
     ) -> Result<bool, String> {
         let (ticket, answer) = super::native_sheet().begin(&request.id);
-        DispatchQueue::main().exec_async(move || schedule(ticket, path, title, request, false));
+        DispatchQueue::main().exec_async(move || schedule(ticket, path, title, request, 0));
         answer
             .recv()
             .map_err(|_| "The print sheet closed without a result.".to_owned())?
     }
 
     /// Presents the sheet of `ticket` once UIKit has settled from the last sheet that came down, if nothing answered
-    /// it meanwhile. A refused presentation is tried once more after the settle time. Main thread only.
+    /// it meanwhile. A refused presentation is tried again after the settle time, up to
+    /// [`native_sheet::PRESENT_ATTEMPTS`] tries in all. Main thread only.
     fn schedule(
         ticket: u64,
         path: PathBuf,
         title: String,
         request: super::PreviewRequest,
-        retried: bool,
+        attempt: u32,
     ) {
         if !super::native_sheet().is_current(ticket) {
             return;
         }
-        let wait = LAST_TAKE_DOWN.with(|last| native_sheet::settle_delay(last.get(), Instant::now()));
+        let wait =
+            LAST_TAKE_DOWN.with(|last| native_sheet::settle_delay(last.get(), Instant::now()));
         if let Some(wait) = wait {
             let when = DispatchTime::try_from(wait).unwrap_or(DispatchTime::NOW);
-            let later = move || schedule(ticket, path, title, request, retried);
+            let later = move || schedule(ticket, path, title, request, attempt);
             if DispatchQueue::main().after(when, later).is_ok() {
                 return;
             }
-            super::native_sheet().finish(Some(ticket), Err("The print sheet could not open.".to_owned()));
+            super::native_sheet().finish(
+                Some(ticket),
+                Err("The print sheet could not open.".to_owned()),
+            );
             return;
         }
         // SAFETY: runs on the main thread (every caller is a main-queue block).
         match unsafe { show(ticket, &path, &title, &request) } {
             Ok(Presented::Up) => {}
-            Ok(Presented::Refused) if !retried => {
+            Ok(Presented::Refused) if attempt + 1 < native_sheet::PRESENT_ATTEMPTS => {
                 LAST_TAKE_DOWN.with(|last| last.set(Some(Instant::now())));
-                schedule(ticket, path, title, request, true);
+                schedule(ticket, path, title, request, attempt + 1);
             }
             Ok(Presented::Refused) => {
-                super::native_sheet().finish(Some(ticket), Err("The print sheet could not open.".to_owned()));
+                super::native_sheet().finish(
+                    Some(ticket),
+                    Err("The print sheet could not open.".to_owned()),
+                );
             }
             Err(error) => {
                 super::native_sheet().finish(Some(ticket), Err(error));
@@ -2927,10 +2946,7 @@ mod ios_print {
         // SAFETY: UIKit's documented API, on the main thread (the caller's contract); dismissing a controller that
         // shows nothing does nothing.
         unsafe {
-            let item: Option<Retained<AnyObject>> = msg_send![controller, printingItem];
-            if item.is_some() {
-                LAST_TAKE_DOWN.with(|last| last.set(Some(Instant::now())));
-            }
+            came_down();
             let _: () = msg_send![controller, dismissAnimated: false];
             let _: () = msg_send![controller, setPrintingItem: none];
         }
@@ -2979,8 +2995,14 @@ mod ios_print {
             // The file itself: UIKit reads it, so the PDF is not copied into memory again.
             let _: () = msg_send![&controller, setPrintingItem: &*url];
             let closed = controller.clone();
+            // UIKit calls the completion of a presentation it refused too: that is no answer from the person.
+            let refused = Rc::new(Cell::new(false));
+            let refused_here = Rc::clone(&refused);
             let done = RcBlock::new(
                 move |_: *mut AnyObject, completed: Bool, error: *mut AnyObject| {
+                    if refused_here.get() {
+                        return;
+                    }
                     let error = error.as_ref().map(|error| {
                         let text: Option<Retained<NSString>> =
                             msg_send![error, localizedDescription];
@@ -2993,10 +3015,10 @@ mod ios_print {
                     );
                     let answer = native_sheet::completion_answer(completed.as_bool(), error);
                     // A late completion of a sheet already answered must not touch the sheet now up.
+                    came_down();
                     if super::native_sheet().finish(Some(ticket), answer) {
                         let none: Option<&AnyObject> = None;
                         let _: () = msg_send![&closed, setPrintingItem: none];
-                        LAST_TAKE_DOWN.with(|last| last.set(Some(Instant::now())));
                     }
                 },
             );
@@ -3034,9 +3056,11 @@ mod ios_print {
                 }
             };
             if !shown.as_bool() {
+                refused.set(true);
                 take_down(&controller);
                 return Ok(Presented::Refused);
             }
+            UP.with(|up| up.set(true));
             let owned = super::native_sheet().shown(ticket);
             if !owned {
                 // Answered while it came up (a lock, a newer sheet): nobody waits for this sheet.

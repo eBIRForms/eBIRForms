@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "name": "ios-native-print-taxpayer-switch-2-settled",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "form-page",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 15000
+  },
+  {
+   "id": "shot-before",
+   "op": "screenshot",
+   "path": "ios-native-print-taxpayer-switch-before.png",
+   "needs": [
+    "form-page"
+   ]
+  }
+ ]
+}

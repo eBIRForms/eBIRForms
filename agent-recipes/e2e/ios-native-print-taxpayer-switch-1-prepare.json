@@ -1,6 +1,6 @@
 {
  "v": 1,
- "name": "ios-native-print-taxpayer-switch-1-open",
+ "name": "ios-native-print-taxpayer-switch-1-prepare",
  "app": "bir-shell",
  "params": [
   "tin"
@@ -27,18 +27,6 @@
    },
    "needs": [
     "other-profile"
-   ]
-  },
-  {
-   "id": "open",
-   "op": "invoke",
-   "name": "test.open_print_state",
-   "args": {
-    "fixture": "1701Q-2025Q2",
-    "key": "ios-native-print-switch"
-   },
-   "needs": [
-    "back-to-first"
    ]
   }
  ]
