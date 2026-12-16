@@ -107,7 +107,10 @@ fn main() {
         std::process::exit(2);
     }
     if let Err(error) = run(&args[0], &args[1]) {
-        eprintln!("native print proof: {}", bir_core::logging::redact_secrets(&error.to_string()));
+        eprintln!(
+            "native print proof: {}",
+            bir_core::logging::redact_secrets(&error.to_string())
+        );
         std::process::exit(1);
     }
 }

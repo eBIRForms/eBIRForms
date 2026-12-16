@@ -45,7 +45,9 @@ pub fn register_print_panel_shown_on(shown: PrintPanelShownOn) {
 
 /// Whether the platform print panel is up on `window`; false where this platform has none.
 pub fn print_panel_shown_on(window: String) -> bool {
-    PRINT_PANEL_SHOWN_ON.get().is_some_and(|shown| shown(window))
+    PRINT_PANEL_SHOWN_ON
+        .get()
+        .is_some_and(|shown| shown(window))
 }
 
 /// Registers the shell's exact saved-PDF assertion. Registration is idempotent for the one shell module.

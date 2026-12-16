@@ -163,13 +163,20 @@ fn process_sample(
     Ok((sample, page_reports))
 }
 
-fn fields_from_input(path: &Path) -> Result<(String, String, BTreeMap<String, String>), Box<dyn Error>> {
+fn fields_from_input(
+    path: &Path,
+) -> Result<(String, String, BTreeMap<String, String>), Box<dyn Error>> {
     let value: serde_json::Value = serde_json::from_slice(&fs::read(path)?)?;
     let stem = value
         .get("stem")
         .and_then(|x| x.as_str())
         .map(str::to_owned)
-        .unwrap_or_else(|| path.file_name().unwrap().to_string_lossy().replace(".print-input.json", ""));
+        .unwrap_or_else(|| {
+            path.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .replace(".print-input.json", "")
+        });
     let slug = value
         .get("slug")
         .and_then(|x| x.as_str())
@@ -183,7 +190,10 @@ fn fields_from_input(path: &Path) -> Result<(String, String, BTreeMap<String, St
     {
         fields.insert(
             key.clone(),
-            value.as_str().ok_or_else(|| format!("{key} is not a string"))?.to_owned(),
+            value
+                .as_str()
+                .ok_or_else(|| format!("{key} is not a string"))?
+                .to_owned(),
         );
     }
     Ok((stem, slug, fields))
@@ -209,12 +219,18 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut slugs = embedded_slugs();
     slugs.sort();
     for slug in slugs {
-        if only.as_ref().is_some_and(|selected| !selected.contains(slug)) {
+        if only
+            .as_ref()
+            .is_some_and(|selected| !selected.contains(slug))
+        {
             continue;
         }
         let empty = BTreeMap::new();
         let (sample, sample_pages) = process_sample(&slug, &slug, "blank", None, &empty, &out)?;
-        eprintln!("blank {slug}: pages {} pdf_equal {}", sample.pages, sample.pdf_bytes_equal);
+        eprintln!(
+            "blank {slug}: pages {} pdf_equal {}",
+            sample.pages, sample.pdf_bytes_equal
+        );
         samples.push(sample);
         pages.extend(sample_pages);
     }
@@ -222,23 +238,38 @@ fn main() -> Result<(), Box<dyn Error>> {
     if let Some(input_dir) = args.get(2).map(PathBuf::from) {
         let mut inputs: Vec<PathBuf> = fs::read_dir(&input_dir)?
             .map(|entry| entry.expect("input entry").path())
-            .filter(|path| path.file_name().unwrap().to_string_lossy().ends_with(".print-input.json"))
+            .filter(|path| {
+                path.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .ends_with(".print-input.json")
+            })
             .collect();
         inputs.sort();
         for input in inputs {
             let (stem, slug, fields) = fields_from_input(&input)?;
-            if only.as_ref().is_some_and(|selected| !selected.contains(&stem)) {
+            if only
+                .as_ref()
+                .is_some_and(|selected| !selected.contains(&stem))
+            {
                 continue;
             }
-            let (sample, sample_pages) = process_sample(&stem, &slug, "filled", Some(&input), &fields, &out)?;
-            eprintln!("filled {stem}: pages {} pdf_equal {}", sample.pages, sample.pdf_bytes_equal);
+            let (sample, sample_pages) =
+                process_sample(&stem, &slug, "filled", Some(&input), &fields, &out)?;
+            eprintln!(
+                "filled {stem}: pages {} pdf_equal {}",
+                sample.pages, sample.pdf_bytes_equal
+            );
             samples.push(sample);
             pages.extend(sample_pages);
         }
     }
 
     fs::write(
-        out.join(std::env::var("WINDOWS_GATE_MANIFEST").unwrap_or_else(|_| "windows-gate-manifest.json".to_owned())),
+        out.join(
+            std::env::var("WINDOWS_GATE_MANIFEST")
+                .unwrap_or_else(|_| "windows-gate-manifest.json".to_owned()),
+        ),
         serde_json::to_vec_pretty(&serde_json::json!({
             "dpi": DPI,
             "normalized_dpi": DPI / f64::from(NORMALIZE),

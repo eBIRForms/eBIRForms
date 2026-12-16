@@ -67,7 +67,12 @@ function seed(pin: boolean) {
 
 async function measureRenderedParity(key: string, pdfPath: string): Promise<void> {
   try {
-    if (typeof Print.rasterPdfForTest !== "function") {
+    const rasterPdfForTest = (
+      Print as unknown as {
+        rasterPdfForTest?: (path: string, page: number, dpi: number) => Promise<string>;
+      }
+    ).rasterPdfForTest;
+    if (typeof rasterPdfForTest !== "function") {
       parity.set("rendered parity: skipped on this system");
       return;
     }
@@ -79,7 +84,7 @@ async function measureRenderedParity(key: string, pdfPath: string): Promise<void
     let box = 0;
     for (const [index, page] of ops.pages.entries()) {
       const rendered = await renderOpsPagePng(page);
-      const pdfBase64 = await Print.rasterPdfForTest(pdfPath, index + 1, 96);
+      const pdfBase64 = await rasterPdfForTest(pdfPath, index + 1, 96);
       const pdfRaster = decodeBase64Png(pdfBase64);
       const result = compareRasterParity(rendered.raster, pdfRaster);
       canvasCoverage = Math.min(canvasCoverage, result.canvasCoverage);

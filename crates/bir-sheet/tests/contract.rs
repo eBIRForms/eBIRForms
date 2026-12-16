@@ -140,7 +140,7 @@ fn tiny_sheet() -> SheetData {
 fn value_run() -> TextData {
     TextData {
         id: String::new(),
-        source_index: Some(1),
+        source_index: Some(0),
         text: "JUANA".to_owned(),
         x: 41.0,
         y: 51.0,
