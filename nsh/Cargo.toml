@@ -102,8 +102,8 @@ nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", re
 robius-authentication = { version = "0.1.1", features = ["async"] }
 
 # Print output on macOS and iOS (src/print.rs), reached through objc2 as the reference app and nsh do (same
-# versions as nsh's workspace). macOS still uses the hidden WKWebView/PDFKit lane; iOS hands the final native PDF
-# to UIPrintInteractionController.
+# versions as nsh's workspace). macOS hands the final native PDF to PDFKit; iOS hands it to
+# UIPrintInteractionController. The hidden WKWebView capture compiles only under `print-oracle`.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSData", "NSArray", "NSGeometry", "NSError", "NSNotification", "NSObject", "NSOperation"] }
@@ -129,8 +129,6 @@ ctor = "1"
 nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", features = ["ios"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# The macOS print output path: committed sheet data filled by the print map and painted by bir-sheet's PDF writer.
-bir-sheet = { path = "../crates/bir-sheet", default-features = false }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CFRunLoop"] }
 # The window's own control plane (semantic tree, press, type, paste, scroll, screenshot) is the plug's, in
 # nsh-gpui-agent-macos: its default `dev-agent`, the strict adapter every other platform uses (a debug build only,

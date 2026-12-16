@@ -46,10 +46,12 @@ use std::time::Instant;
 use base64::Engine;
 use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 use bir_print::html_output::PdfExpectation;
+#[cfg(any(test, feature = "print-oracle"))]
 use bir_print::html_output::{merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels};
 use bir_sheet::PrintState;
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
+#[cfg(any(test, feature = "print-oracle"))]
 use sha2::Digest;
 
 /// The sentence of a device that cannot open a second window.
@@ -724,11 +726,11 @@ fn event(
     }
 }
 
-/// Whether this system still renders its window through the legacy HTML preview. Linux and
-/// Android are the committed PageOps canvas only; macOS and Windows keep the oracle path
-/// until their own committed-canvas lanes pass.
+/// Whether this system still renders its window through the legacy HTML preview. macOS, iOS,
+/// Linux and Android all use native PDF and the committed PageOps canvas; only Windows keeps
+/// the legacy preview path while `union-windows` is pending.
 fn uses_legacy_html_preview() -> bool {
-    !cfg!(any(target_os = "linux", target_os = "android"))
+    cfg!(windows)
 }
 
 /// The legacy document's shape/texts for live patching, computed only where that fallback exists.
@@ -1106,16 +1108,17 @@ fn legacy_html_for_key(key: &str) -> Result<(String, String), String> {
 
 // ------------------------------------------------------------------------------------------------ the PDF
 
-// The five items below are what the macOS PDF maker (`mac`) and the tests use; elsewhere nothing makes a PDF yet
-// (`platform_pdf`), so they are allowed to stand unused there instead of warning.
+// The items below are what the macOS WKWebView print oracle (`mac::make_pdf`) and unit tests use.
 
 /// CSS pixels per PDF point: WebKit captures one point per CSS pixel, the sheets are laid out at 96 per inch.
-#[allow(dead_code)]
+#[cfg(any(test, feature = "print-oracle"))]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 const CSS_PER_PT: f64 = 96.0 / 72.0;
 
 /// The capture rectangle of one sheet in CSS pixels: exact A4. `NSRect` and PDF geometry are fractional,
 /// so rounding this down would clip the sheet's right and bottom edges and drift a little more on every page.
-#[allow(dead_code)]
+#[cfg(any(test, feature = "print-oracle"))]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 fn capture_size() -> (f64, f64) {
     (
         f64::from(PAPER_WIDTH_PT) * CSS_PER_PT,
@@ -1126,7 +1129,8 @@ fn capture_size() -> (f64, f64) {
 /// The rectangle handed to `createPDF`: whole CSS pixels at least as large as exact A4. WebKit rounds
 /// fractional output geometry down, so requesting the exact size clips the sheet; the normalizer crops
 /// this slight overshoot back to exact A4.
-#[cfg_attr(not(any(test, feature = "print-oracle")), allow(dead_code))]
+#[cfg(any(test, feature = "print-oracle"))]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 fn capture_rect_size() -> (f64, f64) {
     let (width, height) = capture_size();
     (width.ceil(), height.ceil())
@@ -1134,12 +1138,14 @@ fn capture_rect_size() -> (f64, f64) {
 
 /// Pins every sheet to A4 with no screen gaps, so that sheet i starts at i times the paper height and each
 /// capture is exactly one page.
-#[allow(dead_code)]
+#[cfg(any(test, feature = "print-oracle"))]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 const CAPTURE_CSS: &str = "<style id=\"pdf-capture\">html,body{width:595.28pt !important;margin:0 !important;padding:0 !important;background:#fff !important}\
 .sheet{margin:0 !important;box-shadow:none !important;height:841.89pt !important}.sheet::after{content:none !important}</style>";
 
 /// The document with the capture style last in its head.
-#[allow(dead_code)]
+#[cfg(any(test, feature = "print-oracle"))]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 fn for_capture(html: &str) -> String {
     match html.rfind("</head>") {
         Some(at) => format!("{}{CAPTURE_CSS}{}", &html[..at], &html[at..]),
@@ -1149,6 +1155,8 @@ fn for_capture(html: &str) -> String {
 
 /// The form revision the frozen print document declares, plus the hash of the exact print
 /// document envelope (markup and values) whose render the PDF evidence binds.
+#[cfg(any(test, feature = "print-oracle"))]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 fn print_document_metadata(html: &str) -> Result<(String, String), String> {
     let revision = crate::sheetdoc::document_attr(html, "data-revision")
         .filter(|value| !value.trim().is_empty())
@@ -1162,7 +1170,8 @@ fn print_document_metadata(html: &str) -> Result<(String, String), String> {
 }
 
 /// The PDF structure expectation for one printed document, with its real evidence identity.
-#[allow(dead_code)]
+#[cfg(any(test, feature = "print-oracle"))]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 fn print_pdf_expectation(
     html: &str,
     form_code: &str,
@@ -1182,7 +1191,8 @@ fn print_pdf_expectation(
 }
 
 /// Turns one single-page capture per sheet (WebKit's CSS-pixel pages) into one A4 PDF with a page each.
-#[allow(dead_code)]
+#[cfg(any(test, feature = "print-oracle"))]
+#[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
 pub(crate) fn assemble_pdf(pages: &[Vec<u8>], html: &str) -> Result<Vec<u8>, String> {
     let (width, height) = capture_size();
     let expectation = print_pdf_expectation(
@@ -1327,6 +1337,7 @@ pub struct SheetText {
     pub wrap: bool,
 }
 
+#[cfg(any(windows, test))]
 fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     SheetText {
         id: t.id,
@@ -1362,6 +1373,7 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
 /// page, a plain continuation table, the "Test send: not filed" strip), with a caption or a value the
 /// parser has no place for, or with a flow sheet, whose height only an HTML layout gives, holds no
 /// sheets either: the window shows it as it did before the canvases, with nothing left out.
+#[cfg(any(windows, test))]
 fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
     let kept = || SheetDocument {
         sheets: Vec::new(),
@@ -1383,6 +1395,7 @@ fn sheet_document_for(form: &str, html: &str) -> SheetDocument {
 }
 
 /// The parsed sheets as the canvases take them (the HTML->NSH spike).
+#[cfg(any(windows, test))]
 fn sheet_document_of(doc: crate::sheetdoc::SheetDoc) -> SheetDocument {
     SheetDocument {
         form: String::new(),
@@ -2083,6 +2096,7 @@ fn native_raster_pages_for(pages: &[bir_sheet::PageOps]) -> Result<Vec<SheetImag
 // `nsh/canvas-forms/` in sorted order (one file per form, no shared edited line). Linux and
 // Android draw the committed sheet for every committed form; macOS and Windows keep this
 // parser-oracle canvas gate until their committed-canvas runs pass.
+#[cfg(any(windows, test))]
 include!(concat!(env!("OUT_DIR"), "/canvas_forms.rs"));
 
 /// What a PDF holds (a probe for tests, and for the toolbar's "Saved" note).
@@ -4893,18 +4907,24 @@ impl Print {
         cfg!(windows)
     }
 
-    /// The sheets of `key`'s document parsed for the legacy HTML-oracle canvas. macOS and Windows
-    /// use it until their committed-canvas runs pass; Linux and Android use `sheet_ops` instead.
-    /// A form outside the parser-oracle gate comes back with no sheets, as does a document the
-    /// legacy canvas cannot draw whole.
+    /// The sheets of `key`'s document parsed for the legacy HTML-oracle canvas. Only Windows
+    /// uses it while `union-windows` is pending; macOS, Linux and Android use `sheet_ops` instead.
     pub async fn sheet_doc(key: String) -> Result<SheetDocument, String> {
-        let (html, form) = legacy_html_for_key(&key)?;
-        blocking(move || sheet_document_for(&form, &html))
-            .await
-            .map_err(|error| {
-                tracing::warn!("the preview's document for the canvases failed: {error}");
-                error.to_string()
-            })
+        #[cfg(any(windows, test))]
+        {
+            let (html, form) = legacy_html_for_key(&key)?;
+            blocking(move || sheet_document_for(&form, &html))
+                .await
+                .map_err(|error| {
+                    tracing::warn!("the preview's document for the canvases failed: {error}");
+                    error.to_string()
+                })
+        }
+        #[cfg(not(any(windows, test)))]
+        {
+            let _ = key;
+            Err("This system uses the committed sheet preview.".to_owned())
+        }
     }
 
     /// The sheets of `key`'s document as pictures, one per printed page, where [`Print::draws_sheets`] says so. Asked

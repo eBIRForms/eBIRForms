@@ -39,8 +39,9 @@ mod print_android;
 mod print_android_policy;
 #[cfg(feature = "print-oracle")]
 pub mod print_oracle;
-// Windows uses this legacy sheet parser while its committed-canvas lane is pending.
-#[allow(dead_code)]
+// Windows uses this legacy sheet parser while its committed-canvas lane is pending;
+// print-oracle and tests also use it for frozen HTML revision metadata and parser tests.
+#[cfg(any(windows, test, feature = "print-oracle"))]
 mod sheetdoc;
 #[cfg(windows)]
 mod sheets;
