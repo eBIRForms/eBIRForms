@@ -44,8 +44,7 @@ use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 use base64::Engine;
-use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
-use bir_print::html_output::PdfExpectation;
+use bir_print::pdf_output::PdfExpectation;
 #[cfg(any(test, feature = "print-oracle"))]
 use bir_print::html_output::{merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels};
 use bir_sheet::PrintState;
@@ -53,6 +52,9 @@ use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
 #[cfg(any(test, feature = "print-oracle"))]
 use sha2::Digest;
+
+const PAPER_WIDTH_PT: f32 = bir_sheet::PAPER_WIDTH_PT as f32;
+const PAPER_HEIGHT_PT: f32 = bir_sheet::PAPER_HEIGHT_PT as f32;
 
 #[cfg(all(windows, target_env = "msvc"))]
 mod windows;

@@ -27,12 +27,15 @@ pub mod native_print;
 pub mod open_room;
 pub mod owner_lock_module;
 pub mod print_control;
+#[cfg(any(test, feature = "print-oracle"))]
 pub mod print_fonts;
+#[cfg(any(test, feature = "print-oracle"))]
 pub mod print_sheet;
 pub mod room_session;
 pub mod screen_form_module;
 pub mod send_state;
 pub mod session;
+#[cfg(any(test, feature = "print-oracle"))]
 pub mod static_html;
 pub mod tax_profile_module;
 #[cfg(test)]

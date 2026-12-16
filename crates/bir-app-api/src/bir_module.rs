@@ -3794,8 +3794,8 @@ fn receipt_authentication_line(receipt: &bir_core::db::SubmissionReceipt) -> Opt
 fn receipt_page_from_row(
     receipt: &bir_core::db::SubmissionReceipt,
     mailbox: &str,
-) -> bir_print::frozen_html::ReceiptPage {
-    bir_print::frozen_html::ReceiptPage {
+) -> bir_sheet::ReceiptPage {
+    bir_sheet::ReceiptPage {
         filename: receipt.filename.clone(),
         subject: "Tax Return Receipt Confirmation".to_string(),
         from: receipt
@@ -3824,7 +3824,7 @@ pub(crate) fn receipt_page(
     db: &Database,
     receipt_id: Option<i64>,
     mailbox: &str,
-) -> Option<bir_print::frozen_html::ReceiptPage> {
+) -> Option<bir_sheet::ReceiptPage> {
     let receipt_id = receipt_id?;
     let receipt = db.get_submission_receipt_by_id(receipt_id).ok().flatten()?;
     Some(receipt_page_from_row(&receipt, mailbox))
@@ -3869,7 +3869,7 @@ fn receipt_page_for_send(
     authorized_at: Option<&str>,
     submitted_at: Option<&str>,
     mailbox: &str,
-) -> Option<bir_print::frozen_html::ReceiptPage> {
+) -> Option<bir_sheet::ReceiptPage> {
     if let Some(page) = receipt_page(db, receipt_id, mailbox) {
         return Some(page);
     }
@@ -3888,7 +3888,7 @@ fn receipt_page_for_send(
 type PrintFieldsResult = Result<
     (
         std::collections::BTreeMap<String, String>,
-        Option<bir_print::frozen_html::ReceiptPage>,
+        Option<bir_sheet::ReceiptPage>,
         bool,
         Option<i64>,
     ),
@@ -3980,20 +3980,7 @@ pub(crate) fn print_fields(
     }
 }
 
-fn sheet_receipt_facts(receipt: &bir_print::frozen_html::ReceiptPage) -> bir_sheet::ReceiptPage {
-    bir_sheet::ReceiptPage {
-        filename: receipt.filename.clone(),
-        subject: receipt.subject.clone(),
-        from: receipt.from.clone(),
-        to: receipt.to.clone(),
-        received_at: receipt.received_at.clone(),
-        email_received_at: receipt.email_received_at.clone(),
-        authentication_line: receipt.authentication_line.clone(),
-        body_text: receipt.body_text.clone(),
-        body_html: receipt.body_html.clone(),
-    }
-}
-
+#[cfg(any(test, feature = "print-oracle"))]
 fn html_receipt_facts(receipt: &bir_sheet::ReceiptPage) -> bir_print::frozen_html::ReceiptPage {
     bir_print::frozen_html::ReceiptPage {
         filename: receipt.filename.clone(),
@@ -4023,28 +4010,28 @@ pub(crate) fn print_state_for(
     slug: &str,
     revision: u64,
     fields: &std::collections::BTreeMap<String, String>,
-    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    receipt: Option<&bir_sheet::ReceiptPage>,
     test_send: bool,
 ) -> Result<bir_sheet::PrintState, bir_sheet::PrintStateError> {
     bir_sheet::PrintState::new(
         slug,
         revision,
         fields.clone(),
-        receipt.map(sheet_receipt_facts),
+        receipt.cloned(),
         test_send,
     )
 }
 
-/// Transitional HTML for platform print lanes that still consume the old
+/// Transitional HTML for oracle/test paths that still compare against the old
 /// writer. The structured state is the input; this is a downstream rendering
 /// adapter, not the preview transport.
+#[cfg(any(test, feature = "print-oracle"))]
 #[doc(hidden)]
 pub fn html_document_for_print_state(state: &bir_sheet::PrintState) -> Result<String, String> {
-    let receipt = state.receipt().map(html_receipt_facts);
     preview_document(
         state.slug(),
         state.print_map(),
-        receipt.as_ref(),
+        state.receipt(),
         state.test_send(),
     )
 }
@@ -4077,26 +4064,29 @@ fn form_print_html(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 /// The static print-preview document for `slug`'s filled sheet. A test send is never confirmed and never carries a
 /// receipt; the sheet itself says nothing reached the BIR.
+#[cfg(any(test, feature = "print-oracle"))]
 pub(crate) fn preview_document_parts(
     slug: &str,
     fields: &std::collections::BTreeMap<String, String>,
-    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    receipt: Option<&bir_sheet::ReceiptPage>,
     test_send: bool,
 ) -> Result<(String, String), String> {
+    let html_receipt = receipt.map(html_receipt_facts);
     let html = if test_send {
         bir_print::frozen_html::filled_document_test_send(slug, fields)
     } else {
-        bir_print::frozen_html::filled_document_with_receipt(slug, fields, receipt)
+        bir_print::frozen_html::filled_document_with_receipt(slug, fields, html_receipt.as_ref())
     }?;
     let editable = crate::print_sheet::prepare_html_for(slug, &html, true);
     let static_html = crate::static_html::staticize(&editable);
     Ok((editable, static_html))
 }
 
+#[cfg(any(test, feature = "print-oracle"))]
 pub(crate) fn preview_document(
     slug: &str,
     fields: &std::collections::BTreeMap<String, String>,
-    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    receipt: Option<&bir_sheet::ReceiptPage>,
     test_send: bool,
 ) -> Result<String, String> {
     preview_document_parts(slug, fields, receipt, test_send).map(|(_, static_html)| static_html)
@@ -4147,7 +4137,7 @@ pub(crate) fn open_print_preview(
     _year: u16,
     preview_key: &str,
     fields: &std::collections::BTreeMap<String, String>,
-    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    receipt: Option<&bir_sheet::ReceiptPage>,
     test_send: bool,
 ) -> HostResult {
     let revision = next_print_revision();
