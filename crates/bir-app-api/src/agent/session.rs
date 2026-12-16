@@ -3069,6 +3069,9 @@ mod tests {
 
     #[test]
     fn the_print_state_fixture_builds_a_structured_real_print_input() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let (state, key, form) = test_print_state_args(&json!({
             "fixture": "1701Q-2025Q2",
             "key": "ios-proof"
@@ -3086,6 +3089,9 @@ mod tests {
 
     #[test]
     fn the_print_state_fixture_rejects_uploaded_revision_ordering() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let error = test_print_state_args(&json!({
             "fixture": "1701Q-2025Q2",
             "revision": 99

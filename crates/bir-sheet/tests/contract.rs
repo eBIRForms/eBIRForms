@@ -1601,6 +1601,7 @@ fn filled_model_and_schemas_reject_direct_inputs_on_comb_cells() {
         name: "tin".to_owned(),
         max_length: Some(1),
         inset: [0.0, 0.0, 0.0, 0.0],
+        source_index: None,
         style: input_style(),
     });
 

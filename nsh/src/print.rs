@@ -45,9 +45,7 @@ use std::time::Instant;
 #[cfg(target_os = "linux")]
 use base64::Engine;
 use bir_app_api::print_sheet::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
-#[cfg(any(test, target_os = "ios", target_os = "macos"))]
 use bir_print::html_output::PdfExpectation;
-#[cfg(any(test, target_os = "ios"))]
 use bir_print::html_output::{merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels};
 use bir_sheet::PrintState;
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
@@ -6800,6 +6798,7 @@ mod print_state_tests {
         assert!(symbol.contains("uppercase"), "unexpected err: {symbol}");
     }
 
+    #[cfg(target_os = "macos")]
     fn macos_print_state(revision: u64) -> PrintState {
         print_state(
             revision,
