@@ -825,8 +825,6 @@ _package-mac-appstore args="": build-frozen-html-identity
     # The store build does not update itself: drop the update archive, nsh's ad hoc entitlements and the updater
     # configuration nsh packs into the bundle's assets (without it nsh/updater has no update source).
     rm -f "$OUT"/*.tar.gz "$OUT"/.nsh-updater.json "$OUT"/*.entitlements "$APP/Contents/Resources/nsh/assets/nsh-updater.json"
-    # The print renderer reads the per-form CSS fixes from Contents/Resources/print-overrides (bir-app-api print_sheet.rs).
-    cp -R print-overrides "$APP/Contents/Resources/"
     # The same privacy manifest as the iOS app: the Mac build collects the same data (assets/ios/PrivacyInfo.xcprivacy).
     cp assets/ios/PrivacyInfo.xcprivacy "$APP/Contents/Resources/"
     PLIST="$APP/Contents/Info.plist"
@@ -1148,10 +1146,9 @@ ios-appstore: build-frozen-html-identity
     mkdir -p "$OUT"
     (cd nsh && nsh package --target ios --build "$BUILD" --app-version "{{VERSION}}" \
         --sign "$CERT" --profile "$root/$PROFILE" -o "$OUT")
-    # The store build does not update itself (the updater never starts on a phone; its source goes too), it reads the
-    # per-form print CSS beside its executable (bir-app-api packaged.rs), and it carries Apple's privacy manifest.
+    # The store build does not update itself (the updater never starts on a phone; its source goes too) and carries
+    # Apple's privacy manifest.
     rm -f "$OUT"/.nsh-updater.json "$OUT"/*.ipa "$APP/nsh/assets/nsh-updater.json"
-    cp -R print-overrides "$APP/"
     cp assets/ios/PrivacyInfo.xcprivacy "$APP/"
     # The screen-capture text describes the desktop agent; an iOS store build must not claim that permission.
     if plutil -extract NSScreenCaptureUsageDescription raw "$APP/Info.plist" >/dev/null 2>&1; then
