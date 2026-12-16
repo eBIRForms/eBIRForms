@@ -11,34 +11,16 @@ pub use bir_print::print_html::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, inject_override
 /// never edited.
 ///
 /// Lookup order:
-/// 1. `BIR_PRINT_OVERRIDES` — tests and overrides always win.
-/// 2. The packaged layout beside the running executable
-///    ([`crate::packaged`]): `Contents/Resources/print-overrides` in a macOS
-///    bundle, `print-overrides/` beside the executable in a Windows/Linux
-///    install or an unpacked archive, and `/usr/share/ebirforms/print-overrides`
-///    for deb/rpm/pacman installs.
-/// 3. Development checkout `<repo>/print-overrides` — debug builds only,
-///    because a shipped binary must not resolve a path baked in at build time.
+/// 1. `BIR_PRINT_OVERRIDES` — tests and oracle overrides always win.
+/// 2. Development checkout `<repo>/print-overrides` — debug builds only,
+///    because a shipped binary does not bundle `print-overrides/`.
 pub fn overrides_dir() -> std::path::PathBuf {
-    overrides_dir_from(
-        bir_core::test_env::var_os("BIR_PRINT_OVERRIDES"),
-        std::env::current_exe().ok(),
-    )
+    overrides_dir_from(bir_core::test_env::var_os("BIR_PRINT_OVERRIDES"))
 }
 
-fn overrides_dir_from(
-    env_override: Option<std::ffi::OsString>,
-    executable: Option<std::path::PathBuf>,
-) -> std::path::PathBuf {
+fn overrides_dir_from(env_override: Option<std::ffi::OsString>) -> std::path::PathBuf {
     if let Some(dir) = env_override {
         return std::path::PathBuf::from(dir);
-    }
-    if let Some(dir) = crate::packaged::dir(
-        "print-overrides",
-        executable.as_deref(),
-        crate::packaged::directory_present,
-    ) {
-        return dir;
     }
     dev_overrides_dir()
 }
@@ -202,21 +184,12 @@ mod tests {
     }
 
     #[test]
-    fn overrides_env_override_wins_over_the_packaged_layout() {
-        let tag = format!("bir-shell-overrides-{}", std::process::id());
-        let root = std::env::temp_dir().join(tag);
-        let _ = std::fs::remove_dir_all(&root);
-        let bin = root.join("install-dir");
-        std::fs::create_dir_all(bin.join("print-overrides")).expect("packaged overrides");
-        let exe = bin.join("bir");
-        std::fs::write(&exe, "").expect("exe");
-
+    fn overrides_env_override_wins_over_dev_checkout() {
         let chosen = std::path::PathBuf::from("/override/print-overrides");
         assert_eq!(
-            super::overrides_dir_from(Some(chosen.clone().into_os_string()), Some(exe)),
+            super::overrides_dir_from(Some(chosen.clone().into_os_string())),
             chosen
         );
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -295,24 +268,6 @@ mod tests {
             assert_eq!(minimum.id, id, "{slug}: figure minimum field");
             assert_eq!(minimum.key, key, "{slug}: figure minimum writer key");
         }
-    }
-
-    #[test]
-    fn packaged_overrides_beside_the_executable_are_used() {
-        let tag = format!("bir-shell-overrides-pkg-{}", std::process::id());
-        let root = std::env::temp_dir().join(tag);
-        let _ = std::fs::remove_dir_all(&root);
-        let bin = root.join("install-dir");
-        let overrides = bin.join("print-overrides");
-        std::fs::create_dir_all(&overrides).expect("packaged overrides");
-        let exe = bin.join("bir");
-        std::fs::write(&exe, "").expect("exe");
-
-        // The resolver canonicalizes the executable path, so compare against
-        // the resolved root (/var -> /private/var on macOS).
-        let expected = overrides.canonicalize().unwrap_or(overrides);
-        assert_eq!(super::overrides_dir_from(None, Some(exe)), expected);
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     fn assert_band_rows_stay_on_fixed_print_sheets(slug: &str, keys: &[&str]) {
