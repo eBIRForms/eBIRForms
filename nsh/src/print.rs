@@ -4115,7 +4115,7 @@ mod mac {
     /// Presents a tracked `NSSavePanel` on the AppKit main thread so lock / sign-out / route leave
     /// cancels it immediately via [`dismiss_for_request`].
     pub(super) fn save_path(
-        dialog: nsh_core::prelude::SaveDialog,
+        dialog: super::SaveDialog,
         request: super::PreviewRequest,
     ) -> Result<Option<PathBuf>, String> {
         if !request.is_live() {
@@ -4978,7 +4978,7 @@ fn write_saved_pdf(target: Option<PathBuf>, pdf: &[u8]) -> Result<Option<String>
 async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<String>, String> {
     #[cfg(target_os = "macos")]
     {
-        let (input, title, _dir, request, form) =
+        let (input, title, _dir, form, request) =
             snapshot_with_request(&key).ok_or("The preview is closed.")?;
         let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
             Some(path) => Some(path),
@@ -5013,7 +5013,7 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
             .await
             .map_err(|error| error.to_string())??;
         request.check()?;
-        return write_saved_pdf(Some(target), &pdf);
+        write_saved_pdf(Some(target), &pdf)
     }
     #[cfg(not(target_os = "macos"))]
     {
