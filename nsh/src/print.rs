@@ -1390,166 +1390,11 @@ fn hit_cells(cells: &[bir_sheet::FilledCell], transform: [f64; 6]) -> Vec<SheetC
         .collect()
 }
 
-/// The bounding box of a simple SVG path's coordinate pairs. This intentionally mirrors
-/// the frozen HTML oracle's separator stripping: those dot paths carry absolute coordinates
-/// and no transform, so a conservative pair scan is enough and malformed paths are kept.
-fn svg_path_bbox(d: &str) -> Option<(f64, f64, f64, f64)> {
-    let mut nums = Vec::new();
-    let mut cur = String::new();
-    for ch in d.chars() {
-        if ch.is_ascii_digit() || ch == '.' || (ch == '-' && cur.is_empty()) {
-            cur.push(ch);
-        } else {
-            if !cur.is_empty() {
-                if let Ok(v) = cur.parse::<f64>() {
-                    nums.push(v);
-                }
-                cur.clear();
-            }
-            if ch == '-' {
-                cur.push(ch);
-            }
-        }
-    }
-    if !cur.is_empty()
-        && let Ok(v) = cur.parse::<f64>()
-    {
-        nums.push(v);
-    }
-    if nums.len() < 4 {
-        return None;
-    }
-    let mut min_x = f64::INFINITY;
-    let mut max_x = f64::NEG_INFINITY;
-    let mut min_y = f64::INFINITY;
-    let mut max_y = f64::NEG_INFINITY;
-    for pair in nums.as_chunks::<2>().0 {
-        min_x = min_x.min(pair[0]);
-        max_x = max_x.max(pair[0]);
-        min_y = min_y.min(pair[1]);
-        max_y = max_y.max(pair[1]);
-    }
-    Some((min_x, max_x, min_y, max_y))
-}
-
-/// Removes the separator art inside generated overflow rectangles, mirroring the frozen
-/// HTML oracle. Narrow vertical rules owned by the rectangle are removed; rules spanning
-/// neighbouring rows are split at the rectangle's vertical edges. Wide horizontal grid and
-/// outer-border rules stay intact. Small dot paths and preprinted dot captions in the same
-/// interior are separator art too.
-fn strip_overflow_rect_rules(filled_page: &mut bir_sheet::FilledPage, boxes: &[[f64; 4]]) {
-    if boxes.is_empty() {
-        return;
-    }
-    let mut rules = Vec::with_capacity(filled_page.rules.len());
-    for rule in std::mem::take(&mut filled_page.rules) {
-        match rule {
-            bir_sheet::RuleData::Rect(rect) => {
-                let mut segments = vec![(rect.y, rect.y + rect.h)];
-                let mut modified = false;
-                for &[bl, bt, br, bb] in boxes {
-                    let box_w = br - bl;
-                    if rect.x > bl + 1.2 && rect.x + rect.w < br - 1.2 && rect.w < box_w * 0.5 {
-                        let mut next = Vec::new();
-                        for (sy0, sy1) in segments {
-                            if sy1 <= bt - 1.5 || sy0 >= bb + 2.5 {
-                                next.push((sy0, sy1));
-                            } else if sy0 >= bt - 1.5 && sy1 <= bb + 2.5 {
-                                modified = true;
-                            } else {
-                                modified = true;
-                                if sy0 < bt {
-                                    next.push((sy0, bt));
-                                }
-                                if sy1 > bb {
-                                    next.push((bb, sy1));
-                                }
-                            }
-                        }
-                        segments = next;
-                    }
-                }
-                if modified {
-                    for (sy0, sy1) in segments {
-                        let h = sy1 - sy0;
-                        if h >= 0.2 {
-                            let mut segment = rect.clone();
-                            segment.y = sy0;
-                            segment.h = h;
-                            rules.push(bir_sheet::RuleData::Rect(segment));
-                        }
-                    }
-                } else {
-                    rules.push(bir_sheet::RuleData::Rect(rect));
-                }
-            }
-            bir_sheet::RuleData::Path(path) => {
-                let dot = svg_path_bbox(&path.d).is_some_and(|(x0, x1, y0, y1)| {
-                    if x1 - x0 > 5.0 || y1 - y0 > 5.0 {
-                        return false;
-                    }
-                    let cx = (x0 + x1) * 0.5;
-                    let cy = (y0 + y1) * 0.5;
-                    boxes.iter().any(|&[bl, bt, br, bb]| {
-                        cx > bl + 1.2 && cx < br - 1.2 && cy >= bt - 1.0 && cy <= bb + 2.0
-                    })
-                });
-                if !dot {
-                    rules.push(bir_sheet::RuleData::Path(path));
-                }
-            }
-            other => rules.push(other),
-        }
-    }
-    filled_page.rules = rules;
-    filled_page.captions.retain(|caption| {
-        let dot = matches!(
-            caption.text.trim(),
-            "." | "\u{25cf}" | "\u{2022}" | "\u{00b7}"
-        );
-        !(dot
-            && boxes.iter().any(|&[bl, bt, br, bb]| {
-                caption.x > bl + 1.0
-                    && caption.x < br - 1.0
-                    && caption.y >= bt - 2.0
-                    && caption.y < bb - 1.5
-            }))
-    });
-}
-
-/// Covering rectangles generated by the committed fill where an overflowing amount converted a
-/// comb cell to one fitted line. `bir_sheet::fill` insets the text box by 1pt horizontally and
-/// 0.75pt vertically; the strip predicate needs the original covering box.
-fn generated_cover_boxes(page: &bir_sheet::FilledPage) -> Vec<[f64; 4]> {
-    page.cells
-        .iter()
-        .flat_map(|cell| cell.runs.iter())
-        .filter(|run| run.input_id.is_none() && run.slot_index.is_none())
-        .map(|run| {
-            let text = &run.text;
-            [
-                text.x - 1.0,
-                text.y - 0.75,
-                text.x + text.w + 1.0,
-                text.y + text.h + 0.75,
-            ]
-        })
-        .collect()
-}
-
-/// The committed sheet of one structured print input. `filled_for` owns the form data,
-/// fill, receipt strip and test-send strip; this adds only the same overflow separator
-/// suppression the frozen HTML oracle applied to the generated covering rectangles.
+/// The committed sheet of one structured print input. `bir_sheet::filled_for` owns the form
+/// data, fill, separator stripping, receipt strip and test-send strip.
 fn filled_sheet_for(input: &PrintState) -> Result<bir_sheet::FilledSheet, String> {
-    let mut filled = bir_sheet::filled_for(input)
-        .map_err(|error| format!("The committed sheet did not fill: {error}"))?;
-    for paper in &mut filled.papers {
-        for page in &mut paper.pages {
-            let boxes = generated_cover_boxes(page);
-            strip_overflow_rect_rules(page, &boxes);
-        }
-    }
-    Ok(filled)
+    bir_sheet::filled_for(input)
+        .map_err(|error| format!("The committed sheet did not fill: {error}"))
 }
 
 struct PageMeta {
@@ -1659,15 +1504,13 @@ fn form_revision_for_slug(slug: &str) -> Result<&str, String> {
         .ok_or_else(|| format!("The print slug {slug} does not carry a form revision."))
 }
 
-/// The native PDF bytes of already laid-out committed-sheet pages.
-fn native_pdf_pages_for(
+/// The PDF expectation of already laid-out committed-sheet pages, with their input envelope as
+/// its evidence identity.
+fn native_pdf_expectation(
     input: &PrintState,
     form: &str,
     pages: &[bir_sheet::PageOps],
-) -> Result<(Vec<u8>, f64, f64, usize), String> {
-    let mut fonts = bir_sheet::pdf::Fonts::default();
-    let bytes = bir_sheet::pdf::write_pdf(pages, &mut fonts)
-        .map_err(|error| format!("The native PDF could not be written: {error}"))?;
+) -> Result<PdfExpectation, String> {
     let first = pages
         .first()
         .ok_or_else(|| "The committed sheet produced no pages.".to_owned())?;
@@ -1678,17 +1521,34 @@ fn native_pdf_pages_for(
     }) {
         return Err("The committed sheet produced pages of more than one paper size.".to_owned());
     }
-    let expectation = PdfExpectation {
+    Ok(PdfExpectation {
         form_code: form.to_owned(),
         revision: form_revision_for_slug(input.slug())?.to_owned(),
         envelope_hash: input.envelope_hash().to_owned(),
         expected_page_count: pages.len(),
         width_points: width,
         height_points: height,
-    };
+    })
+}
+
+/// The native PDF bytes of already laid-out committed-sheet pages.
+fn native_pdf_pages_for(
+    input: &PrintState,
+    form: &str,
+    pages: &[bir_sheet::PageOps],
+) -> Result<(Vec<u8>, f64, f64, usize), String> {
+    let expectation = native_pdf_expectation(input, form, pages)?;
+    let mut fonts = bir_sheet::pdf::Fonts::default();
+    let bytes = bir_sheet::pdf::write_pdf(pages, &mut fonts)
+        .map_err(|error| format!("The native PDF could not be written: {error}"))?;
     let (stamped, _) = bir_print::pdf_output::finalize_native_pdf(&bytes, &expectation)
         .map_err(|error| format!("The native PDF did not validate: {error}"))?;
-    Ok((stamped, width, height, pages.len()))
+    Ok((
+        stamped,
+        expectation.width_points,
+        expectation.height_points,
+        pages.len(),
+    ))
 }
 
 /// The native PDF bytes of the same committed-sheet fill the canvas draws.
@@ -2003,51 +1863,6 @@ fn parse_unicode_map(cmap: &str) -> UnicodeMap {
         i += 1;
     }
     map
-}
-
-/// The PDF expectation of already laid-out pages, with their input envelope as its evidence identity.
-#[cfg(target_os = "macos")]
-fn native_pdf_expectation(
-    input: &bir_sheet::PrintState,
-    form: &str,
-    pages: &[bir_sheet::PageOps],
-) -> Result<PdfExpectation, String> {
-    let first = pages
-        .first()
-        .ok_or_else(|| "The native print sheet produced no pages.".to_owned())?;
-    let width = first.size_pt[0];
-    let height = first.size_pt[1];
-    if pages.iter().any(|page| {
-        (page.size_pt[0] - width).abs() > 0.01 || (page.size_pt[1] - height).abs() > 0.01
-    }) {
-        return Err("The native print sheet produced pages of more than one paper size.".to_owned());
-    }
-    Ok(PdfExpectation {
-        form_code: form.to_owned(),
-        revision: form_revision_for_slug(input.slug())?.to_owned(),
-        envelope_hash: input.envelope_hash().to_owned(),
-        expected_page_count: pages.len(),
-        width_points: width,
-        height_points: height,
-    })
-}
-
-/// The final native PDF bytes of one print revision: filled_for → layout → write_pdf, validated and
-/// stamped by finalize_native_pdf. This is the only macOS output source once the preview-state hook is
-/// wired; nothing here reads values back out of markup.
-#[cfg(target_os = "macos")]
-fn native_pdf(state: &bir_sheet::PrintState, form: &str) -> Result<Vec<u8>, String> {
-    let filled = bir_sheet::filled_for(state)
-        .map_err(|error| format!("The native print sheet did not fill: {error}"))?;
-    let pages = bir_sheet::layout(&filled)
-        .map_err(|error| format!("The native print sheet did not lay out: {error}"))?;
-    let mut fonts = bir_sheet::pdf::Fonts::default();
-    let bytes = bir_sheet::pdf::write_pdf(&pages, &mut fonts)
-        .map_err(|error| format!("The native print PDF did not write: {error}"))?;
-    let expectation = native_pdf_expectation(state, form, &pages)?;
-    let (stamped, _) = bir_print::pdf_output::finalize_native_pdf(&bytes, &expectation)
-        .map_err(|error| format!("The native print PDF did not validate: {error}"))?;
-    Ok(stamped)
 }
 
 /// The WKWebView PDF of `html`, for the print oracle helper that services the main queue itself.
@@ -3721,11 +3536,8 @@ async fn pdf_with<F: Future<Output = Result<Vec<u8>, String>>>(
 async fn pdf_bytes_of(
     key: &str,
 ) -> Result<(Vec<u8>, String, PathBuf, PreviewRequest, String), String> {
-    #[cfg(target_os = "macos")]
-    {
-        pdf_with(key, |input, form| async move { native_pdf(&input, &form) }).await
-    }
     #[cfg(any(
+        target_os = "macos",
         target_os = "ios",
         target_os = "linux",
         target_os = "android",
@@ -3749,7 +3561,7 @@ async fn pdf_bytes_of(
     )))]
     {
         let _ = key;
-        Err("Print and Save as PDF are available on macOS, Windows and Linux only for now.".to_owned())
+        Err("Print and Save as PDF are not supported on this platform.".to_owned())
     }
 }
 
@@ -4032,7 +3844,7 @@ pub(crate) fn assert_print_pdf(key: String, path: String) -> Result<(usize, Stri
     #[cfg(target_os = "macos")]
     {
         let (input, _, _, form) = snapshot(&key).ok_or("The print preview is no longer available.")?;
-        let expected = native_pdf(&input, &form)?;
+        let (expected, _, _, _) = native_pdf_for(&input, &form)?;
         let actual = std::fs::read(&path)
             .map_err(|error| format!("Could not read the saved PDF: {error}"))?;
         use sha2::{Digest, Sha256};
@@ -6020,7 +5832,7 @@ mod print_state_tests {
             "2018c"
         );
         let input = macos_print_state(7);
-        let pdf = native_pdf(&input, "2551Q").expect("native PDF");
+        let (pdf, _, _, _) = native_pdf_for(&input, "2551Q").expect("native PDF");
         let document = lopdf::Document::load_mem(&pdf).expect("native PDF parses");
         assert_eq!(
             pdf_info_string(&document, b"BirFormRevision").as_deref(),
@@ -6037,7 +5849,7 @@ mod print_state_tests {
     #[test]
     fn the_macos_pdf_is_the_final_native_pdf_output() {
         let state = macos_print_state(1);
-        let pdf = native_pdf(&state, "2551Q").expect("native PDF");
+        let (pdf, _, _, _) = native_pdf_for(&state, "2551Q").expect("native PDF");
         assert!(pdf.starts_with(b"%PDF-"));
 
         let filled = bir_sheet::filled_for(&state).expect("filled sheet");
@@ -6049,7 +5861,7 @@ mod print_state_tests {
             .expect("final native PDF");
         assert_eq!(pdf, expected, "the output is exactly the final native PDF");
         assert_eq!(
-            native_pdf(&state, "2551Q").expect("repeat"),
+            native_pdf_for(&state, "2551Q").expect("repeat").0,
             pdf,
             "the final native PDF is deterministic"
         );
@@ -6072,9 +5884,13 @@ mod print_state_tests {
                 )
                 .expect("preview request");
         });
-        let (pdf, ..) = futures::executor::block_on(pdf_bytes_of("2551Q")).expect("PDF bytes");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        let (pdf, ..) = runtime.block_on(pdf_bytes_of("2551Q")).expect("PDF bytes");
         let input = macos_print_state(1);
-        assert_eq!(pdf, native_pdf(&input, "2551Q").expect("native PDF"));
+        assert_eq!(pdf, native_pdf_for(&input, "2551Q").expect("native PDF").0);
         STATE.with(|state| state.borrow_mut().close_all());
     }
 
@@ -6115,8 +5931,12 @@ mod print_state_tests {
                 )
                 .expect("preview request");
         });
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
         let (pdf, _title, dir, _request, _form) =
-            futures::executor::block_on(pdf_bytes_of("2551Q")).expect("PDF bytes");
+            runtime.block_on(pdf_bytes_of("2551Q")).expect("PDF bytes");
         assert!(
             !dir.exists(),
             "rendering in memory created the private handoff folder {}",
@@ -6247,7 +6067,7 @@ mod print_state_tests {
 
         let native_source = folder.path().join("native.pdf");
         let native_output = folder.path().join("native-printed.pdf");
-        let pdf = native_pdf(&macos_print_state(1), "2551Q").expect("native PDF");
+        let (pdf, _, _, _) = native_pdf_for(&macos_print_state(1), "2551Q").expect("native PDF");
         std::fs::write(&native_source, pdf).expect("native PDF");
         mac::print_pdf_to_file(
             &native_source,
@@ -6285,7 +6105,7 @@ mod print_state_tests {
         use objc2::runtime::{AnyObject, Bool};
         use objc2_foundation::NSSize;
 
-        let pdf = native_pdf(&macos_print_state(1), "2551Q").expect("native PDF");
+        let (pdf, _, _, _) = native_pdf_for(&macos_print_state(1), "2551Q").expect("native PDF");
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("sheet.pdf");
         std::fs::write(&path, pdf).expect("write PDF");
