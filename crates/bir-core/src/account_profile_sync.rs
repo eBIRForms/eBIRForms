@@ -89,6 +89,15 @@ struct ProfileSeed {
     facts_present: BTreeSet<BranchField>,
     /// The row's Buwiz address exactly as the account gives it, or none.
     confirmation_email: Option<String>,
+    /// The row's confirmation-copy state exactly as the account gives it, or none.
+    copy: Option<bir_submit::TinCopy>,
+}
+
+fn row_lends_its_own_buwiz_address(row: &AccountTin) -> bool {
+    row.confirmation_email
+        .as_deref()
+        .and_then(crate::profile::buwiz_lent_root)
+        == Some(row.key.root())
 }
 
 fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
@@ -105,6 +114,7 @@ fn seed_of(row: &AccountTin) -> Option<ProfileSeed> {
         facts: details.facts,
         facts_present: details.facts_present,
         confirmation_email: row.confirmation_email.clone(),
+        copy: row.copy.clone(),
     })
 }
 
@@ -114,9 +124,7 @@ pub struct AccountProfileSyncReport {
     pub branches_created: usize,
     pub branches_renamed: usize,
     pub branches_type_confirmed: usize,
-    /// Branches whose stored Buwiz address this read wrote or cleared. Counted
-    /// in the change total: a screen holding the old address must reload.
-    pub confirmation_emails_changed: usize,
+    pub branches_server_facts_changed: usize,
     /// Rows whose details merge wrote a changed value onto this device.
     pub details_changed: usize,
     pub branches_unchanged: usize,
@@ -146,6 +154,7 @@ fn profile_json(
         "phone": seed.facts.phone,
         "email": seed.facts.email,
         "confirmation_email": seed.confirmation_email,
+        "copy": seed.copy,
         "default_form_type": "",
         "taxpayer_type": taxpayer_type,
         "birth_date": seed.birth_date,
@@ -302,6 +311,7 @@ fn write_server_owned_facts(
     registered_name: &str,
     branch_names: &BTreeMap<String, String>,
     branch_emails: &BTreeMap<String, Option<String>>,
+    branch_copies: &BTreeMap<String, Option<bir_submit::TinCopy>>,
     type_decision: &ServerTypeDecision,
 ) -> Result<(usize, usize, usize, usize), DbError> {
     let rows: Vec<(String, String)> = conn
@@ -314,7 +324,7 @@ fn write_server_owned_facts(
     let mut renamed = 0;
     let mut unchanged = 0;
     let mut type_confirmed = 0;
-    let mut emails_changed = 0;
+    let mut server_facts_changed = 0;
     let encoded_type = &type_decision.encoded_type;
     let apply_server_type = type_decision.apply;
     for (tin, data_json) in rows {
@@ -327,6 +337,7 @@ fn write_server_owned_facts(
             continue;
         };
         let mut changed = false;
+        let mut facts_changed = false;
         let branch_code = normalized_stored_code(&tin);
         let server_name = if branch_code.as_deref().is_some_and(is_head_office_code) {
             Some(registered_name)
@@ -356,9 +367,9 @@ fn write_server_owned_facts(
                 changed = true;
             }
         }
-        // The row's Buwiz address, set or cleared on this successful read
-        // exactly as the account gives it; rows of branches the list does not
-        // carry keep what they have.
+        // The row's Buwiz address and confirmation-copy state, set or cleared
+        // on this successful read exactly as the account gives them; rows of
+        // branches the list does not carry keep what they have.
         if let Some(branch_code) = branch_code.as_deref()
             && let Some(email) = branch_emails.get(branch_code)
         {
@@ -373,9 +384,30 @@ fn write_server_owned_facts(
                     }
                     None => object.remove("confirmation_email"),
                 };
-                emails_changed += 1;
                 changed = true;
+                facts_changed = true;
             }
+        }
+        if let Some(branch_code) = branch_code.as_deref()
+            && let Some(copy) = branch_copies.get(branch_code)
+        {
+            let desired = copy.as_ref().map(bir_submit::TinCopy::wire_json);
+            let written = object.get("copy").filter(|value| !value.is_null());
+            if written != desired.as_ref() {
+                match desired {
+                    Some(copy) => {
+                        object.insert("copy".into(), copy);
+                    }
+                    None => {
+                        object.remove("copy");
+                    }
+                }
+                changed = true;
+                facts_changed = true;
+            }
+        }
+        if facts_changed {
+            server_facts_changed += 1;
         }
         if changed {
             conn.execute(
@@ -404,7 +436,43 @@ fn write_server_owned_facts(
             params![root, type_name],
         )?;
     }
-    Ok((renamed, unchanged, type_confirmed, emails_changed))
+    Ok((renamed, unchanged, type_confirmed, server_facts_changed))
+}
+
+/// Clear every account-lent confirmation address and copy state in this room.
+/// Sign-out and an owner change use this before the room handle drops: those
+/// facts belong to the account row that lent them, never to the taxpayer
+/// profile itself. Editable drafts also lose only their email-box edit
+/// provenance, so a lent address typed under this account can re-resolve;
+/// every other typed profile box keeps its provenance. The profile and the
+/// person's own email stay untouched. Returns how many stored profiles changed.
+pub fn clear_lent_profile_facts(db: &Database) -> Result<usize, DbError> {
+    let tx = db.conn.unchecked_transaction()?;
+    let stored: Vec<(String, String)> = tx
+        .prepare("SELECT tin, data_json FROM profiles")?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut changed = 0;
+    for (tin, data_json) in stored {
+        let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
+            continue;
+        };
+        let Some(object) = data.as_object_mut() else {
+            continue;
+        };
+        let email_removed = object.remove("confirmation_email").is_some();
+        let copy_removed = object.remove("copy").is_some();
+        if email_removed || copy_removed {
+            tx.execute(
+                "UPDATE profiles SET data_json = ?2 WHERE tin = ?1",
+                params![tin, serde_json::to_string(&data)?],
+            )?;
+            changed += 1;
+        }
+    }
+    crate::db::drafts::clear_email_profile_edit_provenance(&tx, None)?;
+    tx.commit()?;
+    Ok(changed)
 }
 
 /// Apply the account's `include=all` rows to this open room only. A row that
@@ -522,17 +590,22 @@ pub fn sync_account_profiles(
             .values()
             .map(|row| (row.key.branch().to_owned(), row.confirmation_email.clone()))
             .collect();
-        let (renamed, _, type_confirmed, emails_changed) = write_server_owned_facts(
+        let branch_copies: BTreeMap<String, Option<bir_submit::TinCopy>> = branches
+            .values()
+            .map(|row| (row.key.branch().to_owned(), row.copy.clone()))
+            .collect();
+        let (renamed, _, type_confirmed, server_facts_changed) = write_server_owned_facts(
             &tx,
             &root,
             &registered_name,
             &branch_names,
             &branch_emails,
+            &branch_copies,
             &type_decision,
         )?;
         report.branches_renamed += renamed;
         report.branches_type_confirmed += type_confirmed;
-        report.confirmation_emails_changed += emails_changed;
+        report.branches_server_facts_changed += server_facts_changed;
 
         // A8: the details of every row merge three-way against what this
         // device last agreed with the account; a write the merge cannot
@@ -544,15 +617,32 @@ pub fn sync_account_profiles(
             crate::account_details_sync::merge_rows_for_root(&tx, &branch_rows)?;
     }
 
-    // `include=all` is the complete list. A stored profile whose key the read
-    // does not carry lost its lent Buwiz address with the row: the TIN was
-    // removed, revoked or contested away, or its share ended. Clear the
-    // address so no new draft or queue re-resolve sends to it; the profile
-    // itself and the person's own email stay exactly as they are. Only a
-    // successful read reaches here — a failed or cached one changes nothing.
+    // `include=all` is the complete list for the signed-in account. A live
+    // shared TIN is part of it through the grantee account's own row, as
+    // mock_account's `shares_carry_the_owners_address_only_on_a_live_file_grant_of_an_approved_row`
+    // proves, so this sweep is already scoped to what the signed-in account
+    // carries. A stored profile whose key the read does not carry lost its
+    // lent Buwiz address and its copy state with the row: the TIN was removed,
+    // revoked or contested away, or its share ended. A carried row can lose
+    // the same lent address without disappearing — a file share re-roled to
+    // view is the case — so provenance retires whenever the current row no
+    // longer lends that address, while the row-owned facts themselves were
+    // already written exactly by the per-root loop. Clear the facts of a row
+    // that is gone, and retire only email-box provenance in either loss path
+    // so a typed lent address can re-resolve. The profile itself, the person's
+    // own email and every other typed box's provenance stay exactly as they
+    // are. Keys are built exactly as the per-root loop builds them, so a
+    // carried legacy key the loop wrote is never stripped here; only rows the
+    // seed accepts count as carried, so a row the loop skips cannot keep stale
+    // facts either. A failed or cached read never reaches here.
     let carried: BTreeSet<String> = rows
         .iter()
         .filter(|row| seed_of(row).is_some())
+        .map(|row| format!("{}{}", row.key.root(), row.key.branch()))
+        .collect();
+    let lending: BTreeSet<String> = rows
+        .iter()
+        .filter(|row| seed_of(row).is_some() && row_lends_its_own_buwiz_address(row))
         .map(|row| format!("{}{}", row.key.root(), row.key.branch()))
         .collect();
     let stored: Vec<(String, String)> = tx
@@ -563,7 +653,13 @@ pub fn sync_account_profiles(
         let (Some(root), Some(branch)) = (tin.get(..9), normalized_stored_code(&tin)) else {
             continue;
         };
-        if carried.contains(&format!("{root}{branch}")) {
+        let key = format!("{root}{branch}");
+        let row_carried = carried.contains(&key);
+        if row_carried && lending.contains(&key) {
+            continue;
+        }
+        crate::db::drafts::clear_email_profile_edit_provenance(&tx, Some(&tin))?;
+        if row_carried {
             continue;
         }
         let Ok(mut data) = serde_json::from_str::<Value>(&data_json) else {
@@ -572,12 +668,14 @@ pub fn sync_account_profiles(
         let Some(object) = data.as_object_mut() else {
             continue;
         };
-        if object.remove("confirmation_email").is_some() {
+        let email_removed = object.remove("confirmation_email").is_some();
+        let copy_removed = object.remove("copy").is_some();
+        if email_removed || copy_removed {
             tx.execute(
                 "UPDATE profiles SET data_json = ?2 WHERE tin = ?1",
                 params![tin, serde_json::to_string(&data)?],
             )?;
-            report.confirmation_emails_changed += 1;
+            report.branches_server_facts_changed += 1;
         }
     }
     tx.commit()?;
@@ -609,6 +707,7 @@ mod tests {
             details_version: None,
             details_updated_at: None,
             confirmation_email: None,
+            copy: None,
         }
     }
 
@@ -621,6 +720,39 @@ mod tests {
         let mut row = row(root, branch, name);
         row.confirmation_email = confirmation_email.map(str::to_owned);
         row
+    }
+
+    fn insert_draft_with_profile_edits(db: &Database, tin: &str) {
+        let lent = format!("{}@buwiz.com", &tin[..9]);
+        let data = serde_json::json!({
+            "tin": tin,
+            "email_address": lent,
+            "profile_edits": ["txtEmail", "frm1601c:txtRDOCode"]
+        });
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, status, data_json)
+                 VALUES (?1, '1601C', 2026, 3, 'Draft', ?2)",
+                params![tin, serde_json::to_string(&data).unwrap()],
+            )
+            .unwrap();
+    }
+
+    fn stored_profile_edits(db: &Database, tin: &str) -> Vec<String> {
+        let data_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE tin = ?1",
+                [tin],
+                |row| row.get(0),
+            )
+            .unwrap();
+        serde_json::from_str::<Value>(&data_json).unwrap()["profile_edits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|key| key.as_str().unwrap().to_owned())
+            .collect()
     }
 
     #[test]
@@ -768,8 +900,18 @@ mod tests {
     }
 
     #[test]
-    fn a_row_the_list_stops_carrying_loses_its_address_and_the_persons_email_is_never_touched() {
+    fn a_row_the_list_stops_carrying_loses_its_address_and_copy_and_the_persons_email_is_never_touched()
+     {
         let db = Database::open_in_memory_for_tests().unwrap();
+        let mut maria = row_with_email(
+            "223456789",
+            "00000",
+            "Maria Santos",
+            Some("223456789@buwiz.com"),
+        );
+        maria.copy = Some(bir_submit::TinCopy::On {
+            hint: "m***@example.com".to_owned(),
+        });
         let rows = vec![
             row_with_email(
                 "123456789",
@@ -777,12 +919,7 @@ mod tests {
                 "Juan Dela Cruz",
                 Some("123456789@buwiz.com"),
             ),
-            row_with_email(
-                "223456789",
-                "00000",
-                "Maria Santos",
-                Some("223456789@buwiz.com"),
-            ),
+            maria,
         ];
         sync_account_profiles(&db, &rows).unwrap();
         // Give the dropped profile its own typed email before the read that
@@ -793,6 +930,8 @@ mod tests {
                 [],
             )
             .unwrap();
+        insert_draft_with_profile_edits(&db, "22345678900000");
+        insert_draft_with_profile_edits(&db, "12345678900000");
         let rows = vec![row_with_email(
             "123456789",
             "00000",
@@ -800,17 +939,85 @@ mod tests {
             Some("123456789@buwiz.com"),
         )];
         let report = sync_account_profiles(&db, &rows).unwrap();
-        assert_eq!(report.confirmation_emails_changed, 1);
+        assert_eq!(report.branches_server_facts_changed, 1);
+        assert_eq!(
+            stored_profile_edits(&db, "22345678900000"),
+            ["frm1601c:txtRDOCode"]
+        );
+        assert_eq!(
+            stored_profile_edits(&db, "12345678900000"),
+            ["txtEmail", "frm1601c:txtRDOCode"],
+            "a carried row keeps all of its typed-box provenance"
+        );
         let dropped = db.get_profile("22345678900000").unwrap().unwrap();
         assert_eq!(dropped.confirmation_email, None);
+        assert_eq!(dropped.copy, None, "the copy state clears with the row");
         assert_eq!(dropped.email, "maria@example.test");
         assert_eq!(dropped.full_name, "Maria Santos");
-        // The carried row keeps its address untouched.
         let kept = db.get_profile("12345678900000").unwrap().unwrap();
         assert_eq!(
             kept.confirmation_email.as_deref(),
             Some("123456789@buwiz.com")
         );
+    }
+
+    #[test]
+    fn a_carried_row_that_stops_lending_retires_its_lent_email_provenance() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let rows = vec![row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        )];
+        sync_account_profiles(&db, &rows).unwrap();
+        insert_draft_with_profile_edits(&db, "12345678900000");
+
+        // The same row stays carried — a file share re-roled to view does —
+        // but it no longer lends its address. Only that own-lent email
+        // provenance retires; the row itself is not treated as lost.
+        let rows = vec![row("123456789", "00000", "Juan Dela Cruz")];
+        sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(
+            stored_profile_edits(&db, "12345678900000"),
+            ["frm1601c:txtRDOCode"]
+        );
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+    }
+
+    #[test]
+    fn clearing_every_lent_fact_keeps_the_profile_and_the_persons_own_email() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut row = row_with_email(
+            "123456789",
+            "00000",
+            "Juan Dela Cruz",
+            Some("123456789@buwiz.com"),
+        );
+        row.copy = Some(bir_submit::TinCopy::On {
+            hint: "r***@example.com".to_owned(),
+        });
+        sync_account_profiles(&db, &[row]).unwrap();
+        db.conn
+            .execute(
+                "UPDATE profiles SET data_json = json_set(data_json, '$.email', 'juan@example.test') WHERE tin = '12345678900000'",
+                [],
+            )
+            .unwrap();
+        insert_draft_with_profile_edits(&db, "12345678900000");
+
+        assert_eq!(clear_lent_profile_facts(&db).unwrap(), 1);
+        assert_eq!(
+            stored_profile_edits(&db, "12345678900000"),
+            ["frm1601c:txtRDOCode"]
+        );
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(profile.confirmation_email, None);
+        assert_eq!(profile.copy, None);
+        assert_eq!(profile.email, "juan@example.test");
+        assert_eq!(profile.full_name, "Juan Dela Cruz");
+        assert_eq!(clear_lent_profile_facts(&db).unwrap(), 0);
     }
 
     #[test]
@@ -831,50 +1038,52 @@ mod tests {
             .unwrap();
         // The next successful read carries nothing: the TIN was removed.
         let report = sync_account_profiles(&db, &[]).unwrap();
-        assert_eq!(report.confirmation_emails_changed, 1);
+        assert_eq!(report.branches_server_facts_changed, 1);
         let profile = db.get_profile("12345678900000").unwrap().unwrap();
         assert_eq!(profile.confirmation_email, None);
         // The draft's lent address re-resolves to the profile's own email.
         assert_eq!(
-            profile.reresolve_confirmation_email("123456789@buwiz.com"),
+            profile.reresolve_confirmation_email("123456789@buwiz.com", false),
             "juan@example.test"
         );
     }
 
     #[test]
-    fn a_legacy_key_on_a_carried_row_holds_its_address_and_a_second_read_changes_nothing() {
+    fn a_carried_legacy_key_holds_its_facts_and_a_second_read_changes_nothing() {
         let db = Database::open_in_memory_for_tests().unwrap();
         // A profile stored under a legacy 12-digit key (branch 000, not
         // zero-padded) is the carried head office as much as the 14-digit one.
-        let rows = vec![row_with_email(
+        let mut row = row_with_email(
             "123456789",
             "00000",
             "Juan Dela Cruz",
             Some("123456789@buwiz.com"),
-        )];
-        sync_account_profiles(&db, &rows).unwrap();
+        );
+        row.copy = Some(bir_submit::TinCopy::Off);
+        sync_account_profiles(&db, std::slice::from_ref(&row)).unwrap();
         db.conn
             .execute(
                 "UPDATE profiles SET tin = '123456789000' WHERE tin = '12345678900000'",
                 [],
             )
             .unwrap();
-        sync_account_profiles(&db, &rows).unwrap();
+        sync_account_profiles(&db, std::slice::from_ref(&row)).unwrap();
         let profile = db.get_profile("123456789000").unwrap().unwrap();
         assert_eq!(
             profile.confirmation_email.as_deref(),
             Some("123456789@buwiz.com"),
             "the address the loop wrote must survive the sweep"
         );
-        let second = sync_account_profiles(&db, &rows).unwrap();
+        assert_eq!(profile.copy, Some(bir_submit::TinCopy::Off));
+        let second = sync_account_profiles(&db, &[row]).unwrap();
         assert_eq!(
-            second.confirmation_emails_changed, 0,
+            second.branches_server_facts_changed, 0,
             "an identical second read changes nothing"
         );
     }
 
     #[test]
-    fn a_carried_row_the_seed_skips_loses_its_stored_address() {
+    fn a_carried_row_the_seed_skips_loses_its_stored_facts() {
         let db = Database::open_in_memory_for_tests().unwrap();
         let rows = vec![row_with_email(
             "123456789",
@@ -885,7 +1094,7 @@ mod tests {
         sync_account_profiles(&db, &rows).unwrap();
         // The next read carries the same row, but with an empty registered
         // name: the seed skips it, the per-root loop never applies it, and
-        // its stale address must not survive.
+        // its stale facts must not survive.
         let rows = vec![row_with_email(
             "123456789",
             "00000",
@@ -894,9 +1103,54 @@ mod tests {
         )];
         let report = sync_account_profiles(&db, &rows).unwrap();
         assert_eq!(report.rows_skipped, 1);
-        assert_eq!(report.confirmation_emails_changed, 1);
+        assert_eq!(report.branches_server_facts_changed, 1);
         let profile = db.get_profile("12345678900000").unwrap().unwrap();
         assert_eq!(profile.confirmation_email, None);
+    }
+
+    #[test]
+    fn the_rows_copy_state_is_written_changed_and_cleared_with_the_read() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut first = row("123456789", "00000", "Juan Dela Cruz");
+        first.copy = Some(bir_submit::TinCopy::On {
+            hint: "r***@example.com".to_owned(),
+        });
+        let first_report = sync_account_profiles(&db, &[first]).unwrap();
+        assert_eq!(first_report.branches_server_facts_changed, 0);
+        let profile = db.get_profile("12345678900000").unwrap().unwrap();
+        assert_eq!(
+            profile.copy,
+            Some(bir_submit::TinCopy::On {
+                hint: "r***@example.com".to_owned()
+            })
+        );
+        let branch = db.get_branch("12345678900000").unwrap().unwrap();
+        assert_eq!(branch.copy, profile.copy);
+
+        let mut waiting = row("123456789", "00000", "Juan Dela Cruz");
+        waiting.copy = Some(bir_submit::TinCopy::Waiting {
+            hint: "n***@example.com".to_owned(),
+            effective_at: 1796947200,
+            current_hint: Some("r***@example.com".to_owned()),
+        });
+        let waiting_report = sync_account_profiles(&db, &[waiting]).unwrap();
+        assert_eq!(waiting_report.branches_server_facts_changed, 1);
+        assert_eq!(
+            db.get_profile("12345678900000").unwrap().unwrap().copy,
+            Some(bir_submit::TinCopy::Waiting {
+                hint: "n***@example.com".to_owned(),
+                effective_at: 1796947200,
+                current_hint: Some("r***@example.com".to_owned())
+            })
+        );
+
+        let cleared_report =
+            sync_account_profiles(&db, &[row("123456789", "00000", "Juan Dela Cruz")]).unwrap();
+        assert_eq!(cleared_report.branches_server_facts_changed, 1);
+        assert_eq!(
+            db.get_profile("12345678900000").unwrap().unwrap().copy,
+            None
+        );
     }
 
     #[test]

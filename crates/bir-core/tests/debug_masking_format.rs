@@ -517,6 +517,7 @@ fn core_data_debug_output_masks_invented_taxpayer_values() {
             is_head_office: true,
             facts: BTreeMap::new(),
             confirmation_email: None,
+            copy: None,
         },
     );
     assert_masked(

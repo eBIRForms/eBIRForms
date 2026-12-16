@@ -21,6 +21,8 @@ import { askClientPinRemove, askClientPinWrite, cancelClientPinWrite, clientHand
 import { canRemove, deleteTaxpayer, setGrant, setSectionOpen, shared, toggleArchive } from "./actions";
 import { ReplaceBanner } from "./Banners";
 import { ShareCard, VerificationActionCard, VerificationFailureCard, VerificationStatusCard } from "./VerificationStatus";
+import { copySentence } from "./copy";
+import { openAction } from "./TinChip";
 import { FactsBody, factsSummary } from "./Facts";
 import { InboxBody } from "./Inbox";
 import {
@@ -234,6 +236,7 @@ function ActivityRead(props: { s: PageState }) {
 
 function AddressRead() {
   const b = () => app.branch();
+  const copyWords = () => copySentence(b()?.copy);
   return (
     <View class="w-full">
       <FieldGrid>
@@ -253,6 +256,22 @@ function AddressRead() {
       </FieldGrid>
       <If when={b()?.confirmation_email}>
         <Text variant="meta" tone="fg3" testID="tp-confirmation-email-note" class="mt-2">The BIR&apos;s confirmations for this TIN&apos;s returns arrive at this address.</Text>
+      </If>
+      <If when={copyWords()}>
+        <View testID="tp-copy-state" class="mt-3 gap-2">
+          <Text variant="metaStrong" tone="fg2" testID="tp-copy-state-label">Copy of BIR confirmations</Text>
+          <Text variant="meta" tone="fg3" testID="tp-copy-state-words">{copyWords()}</Text>
+          <If when={b()?.copy_my_tins_url}>
+            <View class="flex-row">
+              <AppButton
+                testID="tp-copy-my-tins"
+                label="Change on My TINs"
+                size="sm"
+                onPress={() => openAction(b()?.copy_my_tins_url ?? "")}
+              />
+            </View>
+          </If>
+        </View>
       </If>
     </View>
   );

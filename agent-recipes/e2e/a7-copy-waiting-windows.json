@@ -1,0 +1,65 @@
+{
+ "v": 1,
+ "name": "a7-copy-waiting-windows",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "return-to-app",
+   "op": "system",
+   "action": "foreground"
+  },
+  {
+   "id": "return-home",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "own-tile-visible",
+   "op": "wait_until",
+   "target": "home-tp-000222333",
+   "timeout_ms": 10000,
+   "needs": [
+    "return-home"
+   ]
+  },
+  {
+   "id": "return-profile",
+   "op": "click",
+   "target": "home-tp-000222333",
+   "needs": [
+    "own-tile-visible"
+   ]
+  },
+  {
+   "id": "copy-button-visible",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-copy-my-tins",
+   "dy": 500,
+   "max_steps": 10,
+   "needs": [
+    "return-profile"
+   ]
+  },
+  {
+   "id": "waiting-state",
+   "op": "wait_until",
+   "target": "tp-copy-state-words",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": [
+    "copy-button-visible"
+   ]
+  },
+  {
+   "id": "waiting-button",
+   "op": "assert",
+   "target": "tp-copy-my-tins",
+   "visible": true,
+   "needs": [
+    "waiting-state"
+   ]
+  }
+ ]
+}

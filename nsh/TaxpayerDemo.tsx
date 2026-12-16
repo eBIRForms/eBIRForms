@@ -66,6 +66,10 @@ interface Params {
   refusalText?: string;
   /** Show the demo taxpayer as an account-synced one whose type has not been chosen yet (fixture state only). */
   typeUnconfirmed?: boolean;
+  /** Give the demo head office this confirmation-copy state and its Buwiz address (fixture state only); "unknown" is a state this build does not word. */
+  copy?: "off" | "on" | "waiting" | "unknown";
+  /** With copy, leave the Buwiz address off the row (fixture state only). */
+  copyNoEmail?: boolean;
   /** Fill the open New tax profile's two personal verification papers after the first paint (the verification navigation tests). */
   verificationPapers?: boolean;
   /** Mark that draft with this account-row id after the first paint. */
@@ -194,6 +198,31 @@ function Demo() {
       if (tinRoot === root && update.taxpayer_type) confirmed = true;
       return mark(updated);
     }) as never;
+  }
+  if (p.copy) {
+    const table = bir as unknown as Record<string, (...args: never[]) => unknown>;
+    const realList = table.list_taxpayers as unknown as () => ReturnType<typeof bir.list_taxpayers>;
+    const root = DEMO.tinRoot.replaceAll("-", "");
+    const copy = p.copy === "on"
+      ? { state: "on" as const, hint: "r***@example.com" }
+      : p.copy === "waiting"
+        ? { state: "waiting" as const, hint: "n***@example.com", effective_at: Math.floor(Date.now() / 1000) + 86400, current_hint: "r***@example.com" }
+        : p.copy === "unknown"
+          ? ({ state: "paused", hint: "x" } as never)
+          : { state: "off" as const };
+    table.list_taxpayers = (() => realList().map((taxpayer) => (
+      taxpayer.tin_root === root
+        ? {
+            ...taxpayer,
+            branches: taxpayer.branches.map((branch) => ({
+              ...branch,
+              confirmation_email: p.copyNoEmail ? null : "000123453@buwiz.com",
+              copy,
+              copy_my_tins_url: "http://127.0.0.1:3008/tins",
+            })),
+          }
+        : taxpayer
+    ))) as never;
   }
   if (p.sent) show1601CAsSent(p.sent === "dry");
   if (typeof p.google === "boolean") fixGoogle(p.google);

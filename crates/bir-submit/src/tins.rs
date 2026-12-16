@@ -66,11 +66,11 @@ fn account_site_from(overridden: Option<&str>) -> String {
         .to_owned()
 }
 
-/// `url` when it is a page of [`account_site`], as the URL parser writes
-/// it: the site's scheme (https), that host exactly, no user name or
-/// password, the site's port (the default). `None` for anything else.
-pub fn pinned_account_url(url: &str) -> Option<String> {
-    let site = url::Url::parse(&account_site()).expect("the account site is a URL");
+/// `url` when it is a page of `site`, as the URL parser writes it: the
+/// site's scheme, that host exactly, no user name or password, the site's
+/// port (the default). `None` for anything else, or when `site` is no URL.
+pub fn pinned_url_against_site(url: &str, site: &str) -> Option<String> {
+    let site = url::Url::parse(site.trim()).ok()?;
     let page = url::Url::parse(url.trim()).ok()?;
     (page.scheme() == site.scheme()
         && page.host_str().is_some()
@@ -80,6 +80,14 @@ pub fn pinned_account_url(url: &str) -> Option<String> {
         && page.port() == site.port())
     .then(|| page.to_string())
 }
+
+/// `url` when it is a page of [`account_site`], as the URL parser writes
+/// it: the site's scheme (https), that host exactly, no user name or
+/// password, the site's port (the default). `None` for anything else.
+pub fn pinned_account_url(url: &str) -> Option<String> {
+    pinned_url_against_site(url, &account_site())
+}
+
 pub(crate) const ALL_PATH: &str = "/api/tax-profiles?include=all";
 pub(crate) const PLAIN_PATH: &str = "/api/tax-profiles";
 
@@ -219,6 +227,128 @@ pub struct SharedAccess {
     pub since: Option<i64>,
 }
 
+/// The state of the copy of a row's BIR confirmations to the owner's own
+/// email, exactly as the TIN list carries it. Hints are already masked; debug
+/// output names the state only.
+#[derive(Clone, PartialEq, Eq)]
+pub enum TinCopy {
+    Off,
+    On {
+        hint: String,
+    },
+    Waiting {
+        hint: String,
+        effective_at: i64,
+        current_hint: Option<String>,
+    },
+}
+
+impl TinCopy {
+    /// The copy object of one TIN-list row. Unknown states and malformed known
+    /// states are ignored and logged without any hint, so a newer server state
+    /// never turns into a copy state the app invented.
+    pub fn parse_wire(value: &Value) -> Option<Self> {
+        let object = value.as_object()?;
+        let state = object
+            .get("state")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let hint = || {
+            object
+                .get("hint")
+                .and_then(Value::as_str)
+                .filter(|hint| !hint.is_empty())
+                .map(str::to_owned)
+        };
+        let parsed = match state {
+            "off" => Some(Self::Off),
+            "on" => hint().map(|hint| Self::On { hint }),
+            "waiting" => {
+                let hint = hint();
+                let effective_at = object.get("effective_at").and_then(Value::as_i64);
+                let current_hint = match object.get("current_hint") {
+                    Some(Value::Null) => Some(None),
+                    Some(Value::String(raw)) if !raw.is_empty() => Some(Some(raw.clone())),
+                    _ => None,
+                };
+                match (hint, effective_at, current_hint) {
+                    (Some(hint), Some(effective_at), Some(current_hint)) => Some(Self::Waiting {
+                        hint,
+                        effective_at,
+                        current_hint,
+                    }),
+                    _ => None,
+                }
+            }
+            _ => {
+                tracing::warn!("account TIN row: copy ignored: unknown state");
+                return None;
+            }
+        };
+        if parsed.is_none() {
+            tracing::warn!("account TIN row: copy ignored: malformed state");
+        }
+        parsed
+    }
+
+    /// The state word, without any hint.
+    pub fn state_name(&self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::On { .. } => "on",
+            Self::Waiting { .. } => "waiting",
+        }
+    }
+
+    /// The exact wire object this state carries.
+    pub fn wire_json(&self) -> Value {
+        match self {
+            Self::Off => serde_json::json!({"state":"off"}),
+            Self::On { hint } => serde_json::json!({"state":"on","hint":hint}),
+            Self::Waiting {
+                hint,
+                effective_at,
+                current_hint,
+            } => serde_json::json!({
+                "state":"waiting",
+                "hint":hint,
+                "effective_at":effective_at,
+                "current_hint":current_hint,
+            }),
+        }
+    }
+}
+
+impl serde::Serialize for TinCopy {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.wire_json().serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for TinCopy {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        Self::parse_wire(&value)
+            .ok_or_else(|| serde::de::Error::custom("unknown account TIN copy state"))
+    }
+}
+
+impl std::fmt::Debug for TinCopy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Off => f.write_str("TinCopy::Off"),
+            Self::On { .. } => f.write_str("TinCopy::On"),
+            Self::Waiting { .. } => f.write_str("TinCopy::Waiting"),
+        }
+    }
+}
+
 /// One TIN on the account.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AccountTin {
@@ -262,6 +392,11 @@ pub struct AccountTin {
     /// BIR's confirmations arrive for a return written with it. `None` on any
     /// row the account does not mark with it; the app never builds one itself.
     pub confirmation_email: Option<String>,
+    /// The state of the copy of this row's BIR confirmations to the owner's
+    /// own email. `None` where the row omits it (shared rows, test TINs and
+    /// rows TIN_MAIL hides), and where the state itself is not one this build
+    /// knows.
+    pub copy: Option<TinCopy>,
 }
 
 /// The row's `confirmation_email` when it is exactly the Buwiz address of the
@@ -300,6 +435,7 @@ impl AccountTin {
                 answered_at: request.get("answered_at").and_then(Value::as_i64),
             });
         let confirmation_email = confirmation_email_of(row, key.root());
+        let copy = row.get("copy").and_then(TinCopy::parse_wire);
         let shared = row["shared"].as_object().map(|shared| SharedAccess {
             role: ShareRole::parse(shared.get("role").and_then(Value::as_str)),
             since: shared.get("since").and_then(Value::as_i64),
@@ -328,6 +464,7 @@ impl AccountTin {
             details_version: row["details_version"].as_u64(),
             details_updated_at: row["details_updated_at"].as_i64(),
             confirmation_email,
+            copy,
         })
     }
 
@@ -364,6 +501,7 @@ impl std::fmt::Debug for AccountTin {
             .field("shared", &self.shared.is_some())
             .field("details", &self.details.is_some())
             .field("confirmation_email", &self.confirmation_email.is_some())
+            .field("copy", &self.copy.as_ref().map(TinCopy::state_name))
             .finish_non_exhaustive()
     }
 }
@@ -1287,6 +1425,92 @@ mod tests {
         assert!(!owned(serde_json::Value::Null).standing_through_file_share());
     }
 
+    fn copy_row(copy: Value) -> Value {
+        json!({
+            "id": "row-id",
+            "tin": "12345678900000",
+            "registered_name": "Juan Dela Cruz",
+            "status": "approved",
+            "can_send": true,
+            "copy": copy,
+        })
+    }
+
+    #[test]
+    fn the_copy_states_parse_and_an_unknown_state_is_ignored() {
+        let off = AccountTin::parse(&copy_row(json!({"state":"off"}))).unwrap();
+        assert_eq!(off.copy, Some(TinCopy::Off));
+
+        let on =
+            AccountTin::parse(&copy_row(json!({"state":"on","hint":"r***@example.com"}))).unwrap();
+        assert_eq!(
+            on.copy,
+            Some(TinCopy::On {
+                hint: "r***@example.com".to_owned()
+            })
+        );
+        assert!(!format!("{on:?}").contains("r***@example.com"));
+
+        let waiting = AccountTin::parse(&copy_row(json!({
+            "state":"waiting",
+            "hint":"n***@example.com",
+            "effective_at":1796947200,
+            "current_hint":"r***@example.com"
+        })))
+        .unwrap();
+        assert_eq!(
+            waiting.copy,
+            Some(TinCopy::Waiting {
+                hint: "n***@example.com".to_owned(),
+                effective_at: 1796947200,
+                current_hint: Some("r***@example.com".to_owned())
+            })
+        );
+
+        let waiting_from_off = AccountTin::parse(&copy_row(json!({
+            "state":"waiting",
+            "hint":"n***@example.com",
+            "effective_at":1796947200,
+            "current_hint":null
+        })))
+        .unwrap();
+        assert_eq!(
+            waiting_from_off.copy,
+            Some(TinCopy::Waiting {
+                hint: "n***@example.com".to_owned(),
+                effective_at: 1796947200,
+                current_hint: None
+            })
+        );
+
+        for copy in [
+            json!({"state":"delegated","hint":"x***@example.com"}),
+            json!({"state":"on"}),
+            json!({"state":"waiting","hint":"n***@example.com","effective_at":"soon","current_hint":null}),
+            json!({"state":"waiting","hint":"n***@example.com","effective_at":1796947200}),
+        ] {
+            assert_eq!(
+                AccountTin::parse(&copy_row(copy.clone())).unwrap().copy,
+                None,
+                "{copy}"
+            );
+        }
+    }
+
+    #[test]
+    fn omitted_copy_states_stay_absent() {
+        for copy in [Value::Null, json!(true), json!("off"), json!([])] {
+            assert_eq!(
+                AccountTin::parse(&copy_row(copy.clone())).unwrap().copy,
+                None,
+                "{copy}"
+            );
+        }
+        let mut row = copy_row(Value::Null);
+        row.as_object_mut().unwrap().remove("copy");
+        assert_eq!(AccountTin::parse(&row).unwrap().copy, None);
+    }
+
     #[test]
     fn details_debug_output_is_redacted() {
         let answer = DetailsAnswer {
@@ -2157,6 +2381,23 @@ mod tests {
             assert_eq!(pinned_account_url(url).as_deref(), Some(kept), "{url}");
         }
         assert!(ACCOUNT_SITE.starts_with("https://"));
+    }
+
+    #[test]
+    fn a_page_can_be_pinned_to_the_configured_loopback_origin() {
+        assert_eq!(
+            pinned_url_against_site("http://127.0.0.1:3008/tins", "http://127.0.0.1:3008")
+                .as_deref(),
+            Some("http://127.0.0.1:3008/tins")
+        );
+        assert_eq!(
+            pinned_url_against_site("http://127.0.0.1:3008/tins", "http://127.0.0.1:3009"),
+            None
+        );
+        assert_eq!(
+            pinned_url_against_site("http://user@127.0.0.1:3008/tins", "http://127.0.0.1:3008"),
+            None
+        );
     }
 
     /// A debug build's `BUWIZ_ACCOUNT_URL` is taken only when it is https

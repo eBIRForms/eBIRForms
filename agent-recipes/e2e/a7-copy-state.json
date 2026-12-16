@@ -1,0 +1,96 @@
+{
+ "v": 1,
+ "description": "A7 proof on a fresh scratch database and the loopback mock account server: one invented approved own TIN carries the copy state, a shared row and the automatic test TINs omit it, the copy changes mid-run through /mock-settings, and returning from My TINs re-reads the TIN list. Mock accounts only; no send step.",
+ "mock_tin_mail": "on",
+ "mock_copy": "off",
+ "mock_seed_tins": [
+  [
+   "account-a@example.com",
+   "000-222-333-00000",
+   "AlphaServices"
+  ],
+  [
+   "owner-b@example.com",
+   "000-444-555-00000",
+   "SharedServices"
+  ]
+ ],
+ "mock_seed_shares": [
+  [
+   "owner-b@example.com",
+   "000444555",
+   "00000",
+   "file",
+   "account-a@example.com"
+  ]
+ ],
+ "runner_steps": [
+  "mock-copy"
+ ],
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "a1-sign-in-mock.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "finish-setup",
+   "file": "a7-finish-setup.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "copy-off",
+   "desktop": "a7-copy-off-desktop.json",
+   "linux": "a7-copy-off-phone.json",
+   "phone": "a7-copy-off-phone.json",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "copy-setting-on",
+   "runner": "mock-copy",
+   "setting": "on",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "copy-on",
+   "desktop": "a7-copy-on-desktop.json",
+   "linux": "a7-copy-on-linux.json",
+   "phone": "a7-copy-on-phone.json",
+   "required": true,
+   "accounts": "mock",
+   "foreground_wait": "tin-read",
+   "windows": "a7-copy-on-windows.json"
+  },
+  {
+   "name": "copy-setting-waiting",
+   "runner": "mock-copy",
+   "setting": "waiting",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "copy-waiting",
+   "desktop": "a7-copy-waiting-desktop.json",
+   "linux": "a7-copy-waiting-linux.json",
+   "phone": "a7-copy-waiting-phone.json",
+   "required": true,
+   "accounts": "mock",
+   "foreground_wait": "tin-read",
+   "windows": "a7-copy-waiting-windows.json"
+  },
+  {
+   "name": "copy-absent-shared-and-test",
+   "desktop": "a7-copy-absent-desktop.json",
+   "linux": "a7-copy-absent-linux.json",
+   "phone": "a7-copy-absent-phone.json",
+   "required": true,
+   "accounts": "mock",
+   "windows": "a7-copy-absent-windows.json"
+  }
+ ]
+}

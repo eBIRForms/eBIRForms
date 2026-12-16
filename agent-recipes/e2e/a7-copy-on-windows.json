@@ -1,0 +1,83 @@
+{
+ "v": 1,
+ "name": "a7-copy-on-windows",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "return-to-app",
+   "op": "system",
+   "action": "foreground"
+  },
+  {
+   "id": "return-home",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "own-tile-visible",
+   "op": "wait_until",
+   "target": "home-tp-000222333",
+   "timeout_ms": 10000,
+   "needs": [
+    "return-home"
+   ]
+  },
+  {
+   "id": "return-profile",
+   "op": "click",
+   "target": "home-tp-000222333",
+   "needs": [
+    "own-tile-visible"
+   ]
+  },
+  {
+   "id": "copy-button-visible",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-copy-my-tins",
+   "dy": 500,
+   "max_steps": 10,
+   "needs": [
+    "return-profile"
+   ]
+  },
+  {
+   "id": "on-words",
+   "op": "wait_until",
+   "target": "tp-copy-state-words",
+   "name": "Copies go to r***@example.com. The attached mail is the BIR's own, as it arrived.",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": [
+    "copy-button-visible"
+   ]
+  },
+  {
+   "id": "on-button",
+   "op": "assert",
+   "target": "tp-copy-my-tins",
+   "visible": true,
+   "needs": [
+    "on-words"
+   ]
+  },
+  {
+   "id": "open-my-tins-again",
+   "op": "click",
+   "target": "tp-copy-my-tins",
+   "needs": [
+    "on-words",
+    "on-button"
+   ]
+  },
+  {
+   "id": "browser-wait",
+   "op": "wait",
+   "timeout_ms": 1500,
+   "needs": [
+    "open-my-tins-again"
+   ]
+  }
+ ]
+}

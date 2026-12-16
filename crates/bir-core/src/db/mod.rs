@@ -2910,6 +2910,7 @@ mod tests {
 
         let profile = TaxpayerProfile {
             confirmation_email: None,
+            copy: None,
             id: None,
             full_name: "Code It Like Miley".into(),
             tin: Tin {
