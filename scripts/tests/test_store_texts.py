@@ -64,8 +64,7 @@ class StoreTextTests(unittest.TestCase):
         self.assertLessEqual(len(microsoft), 1500)
         for body in (ios, mac, google, microsoft):
             lower = body.lower()
-            for phrase in ("new name of ebirforms", "tax profiles", "verify a tin", "photos or pdf papers",
-                           "share a profile", "ask to file", "print preview", "bir form 2307"):
+            for phrase in ("natively", "no embedded web view", "save as pdf", "bir form 2307"):
                 self.assertIn(phrase, lower)
             self.assertNotIn("confirmation", lower)
             self.assertNotIn("copy", lower)
