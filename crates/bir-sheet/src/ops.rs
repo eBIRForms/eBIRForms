@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::SheetDataError;
-use crate::model::{ClipRect, FilledSheet, RuleData, TextAlign, TextAnchor, TextData};
+use crate::model::{ClipRect, FilledSheet, RectRule, RuleData, TextAlign, TextAnchor, TextData};
 
 /// The self-contained raster image types both print painters support.
 pub(crate) fn supported_image_mime(mime: &str) -> bool {
@@ -420,6 +420,50 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
     })
 }
 
+/// CSS pixels per point.
+const PX_PER_PT: f64 = 4.0 / 3.0;
+/// Where the print engine's rounding of a value baseline falls, in CSS pixels
+/// (measured on 27,000 printed values).
+const VALUE_BASELINE_ROUNDING_PX: f64 = 0.16;
+
+/// A value run placed the way the print engine places a flex-centred field
+/// value: on whole CSS pixels of its form page. The line box is a whole number
+/// of pixels high and centred in the field box, the baseline sits a whole
+/// number of pixels into the line box (rounded font ascent and descent), and
+/// the result is rounded to a whole pixel in a phase set by where the sheet
+/// starts in the printed document (`sheet_index` sheets of `paper_height`
+/// points before it). Runs that are not middle-anchored, are transformed, or
+/// have no line height keep their exact placement.
+fn value_on_pixel_grid(text: &TextData, sheet_index: usize, paper_height: f64) -> TextData {
+    let line_px = (text.line_height * PX_PER_PT).floor();
+    if text.anchor != TextAnchor::Middle
+        || text.transform != crate::model::IDENTITY_MATRIX
+        || line_px <= 0.0
+        || text.size <= 0.0
+    {
+        return text.clone();
+    }
+    let (ascent, descent, units) = match text.face.as_str() {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    };
+    let size_px = text.size * PX_PER_PT;
+    let ascent_px = (ascent / units * size_px).round();
+    let descent_px = (descent / units * size_px).round();
+    let top_px = text.y * PX_PER_PT;
+    let box_px = text.h * PX_PER_PT;
+    let baseline_px = top_px
+        + (box_px - line_px) / 2.0
+        + ((line_px - (ascent_px + descent_px)) / 2.0).floor()
+        + ascent_px;
+    let phase = (sheet_index as f64 * paper_height * PX_PER_PT).fract();
+    let snapped_px = (baseline_px - phase - VALUE_BASELINE_ROUNDING_PX).ceil();
+    // Painters put a middle anchor's baseline (ascent - descent) / 2 below it.
+    let mut placed = text.clone();
+    placed.anchor_y = snapped_px / PX_PER_PT - text.size * (ascent - descent) / (2.0 * units);
+    placed
+}
+
 fn clip_op(clip: ClipRect, strip_matrix: [f64; 6]) -> Op {
     Op::Clip(ClipOp {
         x: clip.x,
@@ -428,6 +472,168 @@ fn clip_op(clip: ClipRect, strip_matrix: [f64; 6]) -> Op {
         h: clip.h,
         matrix: strip_matrix,
     })
+}
+
+/// The thickest filled rectangle that is still a line (a border, rule, comb
+/// tick or divider) rather than an area fill, in source points.
+const LINE_MAX_PT: f64 = 2.0;
+/// A gap this small between a fill and a line still wipes the line's edge
+/// pixels in a renderer that rounds fills outwards.
+const BORDER_TOUCH_PT: f64 = 0.02;
+/// Pieces thinner than this are rounding residue, not ink.
+const PIECE_MIN_PT: f64 = 1e-4;
+
+fn paints(colour: &str) -> bool {
+    !colour.is_empty() && colour != "none"
+}
+
+/// `#rgb` and `#rrggbb` are the opaque colours committed sheets use.
+fn opaque(colour: &str) -> bool {
+    colour.starts_with('#') && matches!(colour.len(), 4 | 7)
+}
+
+fn is_line(rule: &RectRule) -> bool {
+    let thin = rule.w.min(rule.h);
+    let long = rule.w.max(rule.h);
+    paints(&rule.fill) && thin > 0.0 && thin <= LINE_MAX_PT && long >= 2.0 * thin
+}
+
+/// `piece` without the part `cover` paints over, as up to four rectangles.
+fn subtract(piece: &RectRule, cover: &RectRule) -> Vec<RectRule> {
+    let (x0, y0, x1, y1) = (piece.x, piece.y, piece.x + piece.w, piece.y + piece.h);
+    let (cx0, cy0, cx1, cy1) = (
+        cover.x.max(x0),
+        cover.y.max(y0),
+        (cover.x + cover.w).min(x1),
+        (cover.y + cover.h).min(y1),
+    );
+    if cx1 - cx0 <= PIECE_MIN_PT || cy1 - cy0 <= PIECE_MIN_PT {
+        return vec![piece.clone()];
+    }
+    let part = |x: f64, y: f64, w: f64, h: f64| {
+        let mut part = piece.clone();
+        (part.x, part.y, part.w, part.h) = (x, y, w, h);
+        part
+    };
+    [
+        part(x0, y0, x1 - x0, cy0 - y0),
+        part(x0, cy1, x1 - x0, y1 - cy1),
+        part(x0, cy0, cx0 - x0, cy1 - cy0),
+        part(cx1, cy0, x1 - cx1, cy1 - cy0),
+    ]
+    .into_iter()
+    .filter(|part| part.w > PIECE_MIN_PT && part.h > PIECE_MIN_PT)
+    .collect()
+}
+
+/// The parts of `line` that no later opaque rectangle paints over: exactly the
+/// ink of the line that shows when the rules paint in sheet order.
+fn visible_pieces(line: &RectRule, later: &[RuleData]) -> Vec<RectRule> {
+    let mut pieces = vec![line.clone()];
+    for rule in later {
+        let RuleData::Rect(cover) = rule else {
+            continue;
+        };
+        if !opaque(&cover.fill) || cover.matrix != line.matrix {
+            continue;
+        }
+        pieces = pieces
+            .iter()
+            .flat_map(|piece| subtract(piece, cover))
+            .collect();
+        if pieces.is_empty() {
+            break;
+        }
+    }
+    pieces
+}
+
+/// The paint order of a page's or strip's rules. Every line (border, rule,
+/// comb tick, divider) is reduced to the ink that shows when the rules paint
+/// in sheet order and the value runs' backing boxes (which paint above all
+/// rules) cover what they cover; those pieces paint after all fills, paths and
+/// images. The printed ink is the same as in sheet order, but no fill edge that
+/// only meets a line can wipe it in a renderer that rounds fills outwards. The
+/// second value is the index of the first line piece.
+pub(crate) fn rule_paint_order(
+    rules: &[RuleData],
+    backings: &[RuleData],
+) -> (Vec<RuleData>, usize) {
+    let mut areas = Vec::with_capacity(rules.len());
+    let mut lines = Vec::new();
+    for (index, rule) in rules.iter().enumerate() {
+        match rule {
+            RuleData::Rect(line) if is_line(line) => lines.extend(
+                visible_pieces(line, &rules[index + 1..])
+                    .iter()
+                    .flat_map(|piece| visible_pieces(piece, backings))
+                    .map(RuleData::Rect),
+            ),
+            _ => areas.push(rule.clone()),
+        }
+    }
+    // The pieces no longer overlap, so their order changes no ink; light ones
+    // paint first so a white rule can never wipe the edge of a dark one.
+    lines.sort_by(|a, b| lightness(b).total_cmp(&lightness(a)));
+    let first_line = areas.len();
+    areas.extend(lines);
+    (areas, first_line)
+}
+
+/// 0 for black, 1 for white; colours that are not `#rgb`/`#rrggbb` count as dark.
+fn lightness(rule: &RuleData) -> f64 {
+    let RuleData::Rect(rect) = rule else {
+        return 0.0;
+    };
+    let hex = rect.fill.trim_start_matches('#');
+    let channels: Vec<u32> = match hex.len() {
+        3 => hex
+            .chars()
+            .filter_map(|c| c.to_digit(16).map(|v| v * 17))
+            .collect(),
+        6 => (0..3)
+            .filter_map(|i| u32::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok())
+            .collect(),
+        _ => Vec::new(),
+    };
+    if channels.len() == 3 && rect.fill.starts_with('#') {
+        f64::from(channels.iter().sum::<u32>()) / (3.0 * 255.0)
+    } else {
+        0.0
+    }
+}
+
+/// After a value run's backing box: the line pieces it meets, painted again
+/// so the box never wipes the edge of a line it only meets. (The parts of lines
+/// a backing covers were already left out by `rule_paint_order`.)
+fn lines_after_backing<'a>(
+    backing: &'a RectRule,
+    lines: &'a [RuleData],
+) -> impl Iterator<Item = RuleData> + 'a {
+    lines
+        .iter()
+        .filter_map(move |rule| match rule {
+            RuleData::Rect(line)
+                if line.matrix == backing.matrix
+                    && line.x <= backing.x + backing.w + BORDER_TOUCH_PT
+                    && backing.x <= line.x + line.w + BORDER_TOUCH_PT
+                    && line.y <= backing.y + backing.h + BORDER_TOUCH_PT
+                    && backing.y <= line.y + line.h + BORDER_TOUCH_PT =>
+            {
+                Some(subtract(line, backing))
+            }
+            _ => None,
+        })
+        .flatten()
+        .map(RuleData::Rect)
+}
+
+fn backings_of(cells: &[crate::model::FilledCell]) -> Vec<RuleData> {
+    cells
+        .iter()
+        .flat_map(|cell| cell.runs.iter())
+        .filter_map(|run| run.backing.clone().map(RuleData::Rect))
+        .collect()
 }
 
 fn rule_op(rule: &RuleData, page_matrix: [f64; 6]) -> Op {
@@ -462,8 +668,8 @@ fn rule_op(rule: &RuleData, page_matrix: [f64; 6]) -> Op {
 }
 
 /// The one geometry source for preview canvas, PDF and raster output. Paint
-/// order is the sheet order: rules, captions, then final field value runs;
-/// a run's backing rectangle immediately precedes that run.
+/// order is: rules in `rule_paint_order`, captions, then final field value
+/// runs; a run's backing rectangle immediately precedes that run.
 ///
 /// The result is an error rather than a panic when committed or filled data
 /// is invalid. In particular an overlay index is checked against the owning
@@ -488,14 +694,22 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             }
             let page_matrix = page.transform;
             let mut ops = Vec::new();
-            ops.extend(page.rules.iter().map(|rule| rule_op(rule, page_matrix)));
+            let (rules, first_line) = rule_paint_order(&page.rules, &backings_of(&page.cells));
+            ops.extend(rules.iter().map(|rule| rule_op(rule, page_matrix)));
             ops.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
             for cell in &page.cells {
                 for run in &cell.runs {
                     if let Some(backing) = &run.backing {
                         ops.push(rule_op(&RuleData::Rect(backing.clone()), page_matrix));
+                        ops.extend(
+                            lines_after_backing(backing, &rules[first_line..])
+                                .map(|rule| rule_op(&rule, page_matrix)),
+                        );
                     }
-                    ops.push(text_op(&run.text, page_matrix));
+                    ops.push(text_op(
+                        &value_on_pixel_grid(&run.text, pages.len(), paper.height),
+                        page_matrix,
+                    ));
                 }
             }
             pages.push(PageOps {
@@ -515,12 +729,17 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             if let Some(clip) = strip.clip {
                 ops.push(clip_op(clip, matrix));
             }
-            ops.extend(strip.rules.iter().map(|rule| rule_op(rule, matrix)));
+            let (rules, first_line) = rule_paint_order(&strip.rules, &backings_of(&strip.cells));
+            ops.extend(rules.iter().map(|rule| rule_op(rule, matrix)));
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
             for cell in &strip.cells {
                 for run in &cell.runs {
                     if let Some(backing) = &run.backing {
                         ops.push(rule_op(&RuleData::Rect(backing.clone()), matrix));
+                        ops.extend(
+                            lines_after_backing(backing, &rules[first_line..])
+                                .map(|rule| rule_op(&rule, matrix)),
+                        );
                     }
                     ops.push(text_op(&run.text, matrix));
                 }
@@ -594,4 +813,226 @@ pub fn paint<P: Painter + ?Sized>(pages: &[PageOps], painter: &mut P) -> Result<
         painter.end_page(page)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod paint_order_tests {
+    use super::*;
+    use crate::model::identity_matrix;
+
+    fn rect(x: f64, y: f64, w: f64, h: f64, fill: &str) -> RuleData {
+        RuleData::Rect(RectRule {
+            x,
+            y,
+            w,
+            h,
+            fill: fill.to_owned(),
+            stroke: String::new(),
+            stroke_width: 0.0,
+            matrix: identity_matrix(),
+        })
+    }
+
+    fn boxes(rules: &[RuleData]) -> Vec<(f64, f64, f64, f64, &str)> {
+        rules
+            .iter()
+            .map(|rule| match rule {
+                RuleData::Rect(r) => (r.x, r.y, r.w, r.h, r.fill.as_str()),
+                _ => panic!("only rectangles here"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_line_a_later_fill_only_meets_paints_after_it_and_a_covered_one_stays_hidden() {
+        let rules = [
+            rect(10.0, 0.0, 0.5, 20.0, "#000000"),
+            rect(10.5, 0.0, 30.0, 20.0, "#ffffff"),
+            rect(50.0, 0.0, 0.5, 20.0, "#000000"),
+            rect(49.0, 0.0, 10.0, 20.0, "#d9d9d9"),
+        ];
+        let (ordered, first_line) = rule_paint_order(&rules, &[]);
+        assert_eq!(first_line, 2);
+        assert_eq!(
+            boxes(&ordered),
+            vec![
+                (10.5, 0.0, 30.0, 20.0, "#ffffff"),
+                (49.0, 0.0, 10.0, 20.0, "#d9d9d9"),
+                (10.0, 0.0, 0.5, 20.0, "#000000"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_white_rule_paints_before_the_black_divider_it_meets() {
+        let rules = [
+            rect(164.42, 126.26, 0.48, 18.36, "#000000"),
+            rect(164.9, 137.18, 56.31, 0.48, "#ffffff"),
+        ];
+        assert_eq!(
+            boxes(&rule_paint_order(&rules, &[]).0),
+            vec![
+                (164.9, 137.18, 56.31, 0.48, "#ffffff"),
+                (164.42, 126.26, 0.48, 18.36, "#000000"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_half_covered_line_keeps_only_the_half_that_shows() {
+        let rules = [
+            rect(10.0, 0.0, 1.0, 20.0, "#000000"),
+            rect(10.5, 0.0, 30.0, 20.0, "#ffffff"),
+        ];
+        assert_eq!(
+            boxes(&rule_paint_order(&rules, &[]).0),
+            vec![
+                (10.5, 0.0, 30.0, 20.0, "#ffffff"),
+                (10.0, 0.0, 0.5, 20.0, "#000000"),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_input_box_over_a_comb_still_hides_the_ticks_it_covers() {
+        let rules = [
+            rect(20.0, 0.0, 0.5, 20.0, "#000000"),
+            rect(30.0, 15.0, 0.5, 4.0, "#000000"),
+            rect(5.0, 0.4, 40.0, 19.2, "#ffffff"),
+        ];
+        assert_eq!(
+            boxes(&rule_paint_order(&rules, &[]).0),
+            vec![
+                (5.0, 0.4, 40.0, 19.2, "#ffffff"),
+                (20.0, 0.0, 0.5, 0.4, "#000000"),
+                (20.0, 0.4 + 19.2, 0.5, 20.0 - (0.4 + 19.2), "#000000"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_transparent_or_differently_placed_fill_hides_nothing() {
+        let line = rect(20.0, 0.0, 0.5, 20.0, "#000000");
+        let mut moved = rect(5.0, 0.4, 40.0, 19.2, "#ffffff");
+        if let RuleData::Rect(area) = &mut moved {
+            area.matrix = [1.0, 0.0, 0.0, 1.0, 3.0, 0.0];
+        }
+        let rules = [line.clone(), rect(5.0, 0.4, 40.0, 19.2, "none"), moved];
+        let (ordered, first_line) = rule_paint_order(&rules, &[]);
+        assert_eq!(first_line, 2);
+        assert_eq!(ordered[2], line);
+    }
+
+    #[test]
+    fn a_backing_box_repaints_the_lines_it_meets_but_not_what_it_covers() {
+        let (rules, first_line) = rule_paint_order(
+            &[
+                rect(10.0, 0.0, 0.5, 20.0, "#000000"),
+                rect(25.0, 0.0, 0.5, 20.0, "#000000"),
+                rect(40.0, 0.0, 0.5, 20.0, "#000000"),
+            ],
+            &[rect(10.5, 0.0, 20.0, 20.0, "#fff")],
+        );
+        let RuleData::Rect(backing) = rect(10.5, 0.0, 20.0, 20.0, "#fff") else {
+            unreachable!()
+        };
+        assert_eq!(
+            boxes(&rules[first_line..]),
+            vec![
+                (10.0, 0.0, 0.5, 20.0, "#000000"),
+                (40.0, 0.0, 0.5, 20.0, "#000000"),
+            ],
+            "the line under the backing is left out"
+        );
+        let repainted: Vec<_> = lines_after_backing(&backing, &rules[first_line..]).collect();
+        assert_eq!(boxes(&repainted), vec![(10.0, 0.0, 0.5, 20.0, "#000000")]);
+    }
+}
+
+#[cfg(test)]
+mod value_grid_tests {
+    use super::*;
+
+    fn value(face: &str, y: f64, h: f64, size: f64, line_height: f64) -> TextData {
+        TextData {
+            id: String::new(),
+            source_index: None,
+            text: "1".to_owned(),
+            x: 10.0,
+            y,
+            w: 12.0,
+            h,
+            face: face.to_owned(),
+            size,
+            weight: 400,
+            italic: false,
+            colour: "#000000".to_owned(),
+            align: TextAlign::Center,
+            anchor: TextAnchor::Middle,
+            anchor_y: y + h / 2.0,
+            pivot: [6.0, h / 2.0],
+            transform: crate::model::IDENTITY_MATRIX,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            line_height,
+            wrap: false,
+            clip: true,
+            font_fallback: false,
+        }
+    }
+
+    /// The baseline a painter draws a middle-anchored run at, in CSS pixels.
+    fn baseline_px(text: &TextData) -> f64 {
+        let (ascent, descent) = if text.face == "Tinos" {
+            (1825.0, 443.0)
+        } else {
+            (1854.0, 434.0)
+        };
+        (text.anchor_y + text.size * (ascent - descent) / 4096.0) * PX_PER_PT
+    }
+
+    const A4_HEIGHT_PT: f64 = 841.89;
+
+    #[test]
+    fn values_sit_on_the_baselines_the_print_engine_printed() {
+        // Field boxes from the printed documents, with the baseline the print
+        // engine put each value on (CSS pixels from the form page top).
+        for (face, sheet, y, h, size, line_height, printed) in [
+            ("Tinos", 0, 150.26, 17.46, 10.488, 17.46, 217.0),
+            ("Arimo", 0, 111.74, 19.44, 8.04, 19.44, 166.0),
+            ("Arimo", 0, 171.26, 15.9, 8.064, 15.9, 243.0),
+            ("Arimo", 1, 194.78, 13.8, 8.04, 13.8, 273.0),
+            ("Tinos", 1, 93.14, 15.36, 8.55, 15.36, 138.0),
+            ("Arimo", 2, 110.54, 18.12, 9.0, 18.12, 164.0),
+            ("Arimo", 3, 142.22, 9.96, 8.91, 9.96, 200.0),
+        ] {
+            let placed =
+                value_on_pixel_grid(&value(face, y, h, size, line_height), sheet, A4_HEIGHT_PT);
+            assert!(
+                (baseline_px(&placed) - printed).abs() < 1e-6,
+                "{face} {size}pt in a {h}pt box at {y}pt on sheet {sheet}: baseline {} px, printed {printed} px",
+                baseline_px(&placed)
+            );
+        }
+    }
+
+    #[test]
+    fn the_same_box_rounds_by_where_its_sheet_starts_in_the_document() {
+        let text = value("Arimo", 92.66, 16.56, 8.55, 16.56);
+        let printed: Vec<f64> = (4..=6)
+            .map(|sheet| baseline_px(&value_on_pixel_grid(&text, sheet, A4_HEIGHT_PT)))
+            .collect();
+        assert_eq!(printed, vec![139.0, 138.0, 139.0]);
+    }
+
+    #[test]
+    fn baseline_anchored_or_transformed_runs_keep_their_place() {
+        let mut caption = value("Arimo", 92.66, 16.56, 8.55, 16.56);
+        caption.anchor = TextAnchor::Baseline;
+        caption.anchor_y = 101.3;
+        assert_eq!(value_on_pixel_grid(&caption, 0, A4_HEIGHT_PT), caption);
+        let mut turned = value("Arimo", 92.66, 16.56, 8.55, 16.56);
+        turned.transform = [0.0, 1.0, -1.0, 0.0, 0.0, 0.0];
+        assert_eq!(value_on_pixel_grid(&turned, 0, A4_HEIGHT_PT), turned);
+    }
 }

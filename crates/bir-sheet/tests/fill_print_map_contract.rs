@@ -300,9 +300,20 @@ fn preprinted_branch_comb_copies_the_adjacent_tin_input_style() {
         backing_index > zero_index,
         "the backing paints after the preprinted zeros and covers them"
     );
-    match &pages[backing_page].ops[backing_index + 1] {
+    // The comb lines the backing borders repaint right after it, so the box
+    // never wipes them; the final digit run follows those lines.
+    let after = &pages[backing_page].ops[backing_index + 1..];
+    let repainted = after
+        .iter()
+        .take_while(|op| matches!(op, bir_sheet::Op::Rect(rect) if rect.fill == "#000000" && rect.w.min(rect.h) <= 2.0))
+        .count();
+    assert!(
+        repainted > 0,
+        "the comb lines the backing borders repaint after it"
+    );
+    match &after[repainted] {
         bir_sheet::Op::Text(text) => assert_eq!(text.text, "1"),
-        op => panic!("the white backing immediately precedes the final digit run: {op:?}"),
+        op => panic!("the final digit run follows the backing and its repainted lines: {op:?}"),
     }
 }
 
