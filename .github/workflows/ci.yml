@@ -541,7 +541,7 @@ jobs:
         key: nsh-linux-apt-${{ runner.arch }}-${{ hashFiles('buwiz-forms/.github/workflows/nsh.yml') }}
         restore-keys: nsh-linux-apt-${{ runner.arch }}-
 
-    - name: Install GTK 4, WebKitGTK, GStreamer and the build tools
+    - name: Install GTK 4, GStreamer and the build tools
       timeout-minutes: 45
       env:
         DEBIAN_FRONTEND: noninteractive
@@ -550,7 +550,7 @@ jobs:
         sudo bash buwiz-forms/scripts/ci/apt_update.sh
         sudo -E apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
           build-essential pkg-config perl python3 \
-          clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev \
+          clang libclang-dev libgtk-4-dev \
           libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
           gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
           libdbus-1-dev libssl-dev \
@@ -684,7 +684,7 @@ jobs:
         key: nsh-linux-apt-${{ runner.arch }}-${{ hashFiles('buwiz-forms/.github/workflows/nsh.yml') }}
         restore-keys: nsh-linux-apt-${{ runner.arch }}-
 
-    - name: Install GTK 4, WebKitGTK, GStreamer and the build tools
+    - name: Install GTK 4, GStreamer and the build tools
       timeout-minutes: 45
       env:
         DEBIAN_FRONTEND: noninteractive
@@ -693,7 +693,7 @@ jobs:
         sudo bash buwiz-forms/scripts/ci/apt_update.sh
         sudo -E apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$HOME/apt-archives" \
           build-essential pkg-config perl python3 \
-          clang libclang-dev libgtk-4-dev libwebkitgtk-6.0-dev \
+          clang libclang-dev libgtk-4-dev \
           libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
           gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
           libdbus-1-dev libssl-dev \

@@ -13,6 +13,11 @@
     "ios": "../assets/ios/icon-1024.png"
   },
   "singleInstance": true,
+  "features": {
+    "exclude": [
+      "webview"
+    ]
+  },
   "capabilities": {
     "windows": true,
     "application": true,

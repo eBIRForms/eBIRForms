@@ -76,7 +76,7 @@ jobs:
           sudo bash scripts/ci/apt_update.sh
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config perl python3 clang libclang-dev \
-            libgtk-4-dev libwebkitgtk-6.0-dev \
+            libgtk-4-dev \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
             libdbus-1-dev libssl-dev xvfb xauth at-spi2-core libxtst6 rpm zstd
