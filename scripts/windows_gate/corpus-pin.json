@@ -1,7 +1,7 @@
 {
   "filled_inputs_source": {
-    "ref": "5ce05349ae539c4be2e5455ac02ac092aff0aacd",
-    "path": "media/1281/filled-v2"
+    "ref": "c7ec9921dd515d045d94daedcbd40dada2b6ec70",
+    "path": "crates/bir-app-api/tests/v2-print-input"
   },
   "blank_stems": [
     "0605-1999",
@@ -71,9 +71,9 @@
     "1604E-2025.print-input.json": "f09bc90fcef0b2861cc853d26ddf7dd4329616d9e536bb393bfbbdd3bef081c4",
     "1604F-2025.print-input.json": "d2f0ef071132e0f1e1776068233fe6ca62535ddf22a1d7a58c18bb98e24d91c4",
     "1606-06152025_T123456.print-input.json": "029a453ed402bdb37dc3b7694ef8f334a3bac06009a7297edeadae1e54183d69",
-    "1700-2025-joint.print-input.json": "21cbb8a552ae865ec5712c195720d9e4b4bd8fe5f211f805a9af1b740dadc98e",
-    "1700-2025-others.print-input.json": "d510d981e52bab1e8b2eaca52fd26d125b88b89f2223908b840d566f5e7f75b1",
-    "1700-2025.print-input.json": "522bf9866aff5c1b0ad3dd7b3d3448c94f839ff1a355a4b4eba79e6ce6d5cc5c",
+    "1700-2025-joint.print-input.json": "25a654f823b9ced47f7d2728afd507ea4fdc3d12e2aca2c52b25417b98df4eb9",
+    "1700-2025-others.print-input.json": "959a6fdef915dda06064f092bfcac523ca6400246e57e0874cdcce6d67cece2e",
+    "1700-2025.print-input.json": "9fcf1518b3007a42dddae56db0ca01a0f99f750b017c755df85f3c2c31ec5500",
     "1701-122025-joint.print-input.json": "32fe6d7d888853ba052c3bcece38211dadadbd389d34a76b5b58d2547bdd0f64",
     "1701-122025.print-input.json": "3aa80fda4eca1e429f6887a6f2c77b3ee934c9f688c55c0dfed51f67d7b179f5",
     "1701A-122025-joint-many.print-input.json": "b379c63579777fc794b8000317f6bae4811759914bc47223bd2a954adee5dc6d",
@@ -100,11 +100,11 @@
     "1707A-12312023.print-input.json": "b24f1e9b961687422501c0b914c9cc9c925a97814c0eca58cedfbdfff88042e5",
     "1707A-12312024.print-input.json": "8ac0160576f6060a9e57151eb4fb104d5f4707c745b3d9a6ae3cf2c046893701",
     "1707A-12312025.print-input.json": "3bda890cdab9a3096e52f29129ce671c0aea6f33175ce775023de3eb124c4315",
-    "1800-03102025.print-input.json": "461cf959398f3f8b2f7d3ea57859104c22a6c265be04d7a43e912b62a6d8753b",
-    "1800-03112025.print-input.json": "0cceea8a1d68d2c91a7bc6fc8ffbb2e05c51ab2bea7f6a055ddfe20877b2788c",
-    "1801-06052025.print-input.json": "d34768152733a331d34da7ebd018cdc4746517c490d2d748098116c8b28453b4",
-    "1801-09152025.print-input.json": "fe6a76716bce1d159d8b8c9992ca1454fb8362ebfc61f81e13fe6986b5eeeedd",
-    "1801-09162025.print-input.json": "712a517a584bcc2202f3108b0da359b2949ccddc59c5513afdc07728561011f2",
+    "1800-03102025.print-input.json": "93440a214123cc1b1664878f8829ce20163fd18a5ac1e2b1ae855dbbedb0fe97",
+    "1800-03112025.print-input.json": "05135a39b6c66893d0b7044f788165bb79bceb4f34deab507d2653e841673d11",
+    "1801-06052025.print-input.json": "a85f791c56b9dc8eb21d11892778c733dcd011770a16167ecdbc6322e581e2cc",
+    "1801-09152025.print-input.json": "aece4bf392f84aa5d41b2aeec8a16397b52e962df343dc00786a38592f954e79",
+    "1801-09162025.print-input.json": "dc78ef10272be34cfca37e4b4b47d0ff814a91fc412f5f95e75522c8cda6ca10",
     "2000-062025.print-input.json": "5c3306f43144276e03951986c56a8a812f1542ce1de35fc63acae8f3f16aa316",
     "2000OT-06152025.print-input.json": "7357a2c27f429a889ff08cbe048958c0680dc77dd1fe0b065dc14b4221c0382f",
     "2000OT-06162025.print-input.json": "d0a121af700e73da5ba156b8bccfc9bba60ca8fb8b0516b5e6eebdbe5a1fecab",

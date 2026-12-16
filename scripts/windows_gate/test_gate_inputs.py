@@ -153,6 +153,10 @@ class CorpusPinTests(unittest.TestCase):
         self.assertEqual(len(pin["filled_inputs"]), 80)
         root = Path(__file__).resolve().parents[2]
         self.assertEqual(sorted(path.stem for path in (root / "sheets").glob("*.json")), sorted(pin["blank_stems"]))
+        blank, filled, errors = run_windows_gate.check_corpus(root, root / pin["filled_inputs_source"]["path"])
+        self.assertEqual(errors, [])
+        self.assertEqual(len(blank), 44)
+        self.assertEqual(len(filled), 80)
 
 
 if __name__ == "__main__":
