@@ -86,8 +86,8 @@ fn raster_page_normalized(page: &bir_sheet::PageOps) -> Result<(RgbaImage, u32, 
                         let source_x = out_x * NORMALIZE + sx;
                         let source_y = local_out_y * NORMALIZE + sy;
                         let at = (source_y as usize * width600 as usize + source_x as usize) * 4;
-                        for channel in 0..4 {
-                            sums[channel] += u32::from(band.rgba[at + channel]);
+                        for (channel, sum) in sums.iter_mut().enumerate() {
+                            *sum += u32::from(band.rgba[at + channel]);
                         }
                     }
                 }
@@ -163,9 +163,9 @@ fn process_sample(
     Ok((sample, page_reports))
 }
 
-fn fields_from_input(
-    path: &Path,
-) -> Result<(String, String, BTreeMap<String, String>), Box<dyn Error>> {
+type InputFields = (String, String, BTreeMap<String, String>);
+
+fn fields_from_input(path: &Path) -> Result<InputFields, Box<dyn Error>> {
     let value: serde_json::Value = serde_json::from_slice(&fs::read(path)?)?;
     let stem = value
         .get("stem")
@@ -226,7 +226,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             continue;
         }
         let empty = BTreeMap::new();
-        let (sample, sample_pages) = process_sample(&slug, &slug, "blank", None, &empty, &out)?;
+        let (sample, sample_pages) = process_sample(slug, slug, "blank", None, &empty, &out)?;
         eprintln!(
             "blank {slug}: pages {} pdf_equal {}",
             sample.pages, sample.pdf_bytes_equal
