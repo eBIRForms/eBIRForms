@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 const GEOMETRY_TOLERANCE_POINTS: f64 = 0.25;
 const WKPDF_CSS_PIXELS_PER_POINT: f64 = 96.0 / 72.0;
@@ -18,74 +17,6 @@ const REVISION_INFO_KEY: &[u8] = b"BirFormRevision";
 const ENVELOPE_HASH_INFO_KEY: &[u8] = b"BirEnvelopeSha256";
 const RENDER_BINDING_HASH_INFO_KEY: &[u8] = b"BirRenderBindingSha256";
 const RENDER_BINDING_HASH_DOMAIN: &[u8] = b"ebirforms-envelope-render-binding-v1\0";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HtmlOutputKind {
-    SystemPrint,
-    PdfExport,
-}
-
-/// A bounded phase in the native HTML output lifecycle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HtmlOutputTimeoutStage {
-    Preflight,
-    PdfExportBackend,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum HtmlOutputNonceError {
-    #[error("native HTML output nonce space is exhausted")]
-    Exhausted,
-}
-
-/// Issue the next one-use native-output nonce without ever wrapping or reusing a value.
-///
-/// A nonce binds one immutable renderer preflight to one platform backend invocation. Once the
-/// counter reaches `u64::MAX`, output must fail closed instead of wrapping to `1`, because a reused
-/// nonce could be mistaken for a stale completion from an earlier operation.
-pub fn issue_html_output_nonce(current: u64) -> Result<u64, HtmlOutputNonceError> {
-    current
-        .checked_add(1)
-        .ok_or(HtmlOutputNonceError::Exhausted)
-}
-
-/// Classifies elapsed native-output work without timing out an active system print dialog.
-///
-/// System print is completion-callback-bound after its platform backend starts because the user
-/// may legitimately keep the native dialog open. PDF export remains bounded because it has no
-/// interactive native-dialog phase.
-pub fn html_output_timeout_stage(
-    kind: HtmlOutputKind,
-    backend_started: bool,
-    elapsed: Duration,
-    readiness_timeout: Duration,
-    pdf_export_timeout: Duration,
-) -> Option<HtmlOutputTimeoutStage> {
-    if !backend_started && elapsed >= readiness_timeout {
-        return Some(HtmlOutputTimeoutStage::Preflight);
-    }
-    if kind == HtmlOutputKind::PdfExport && elapsed >= pdf_export_timeout {
-        return Some(HtmlOutputTimeoutStage::PdfExportBackend);
-    }
-    None
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum HtmlOutputState {
-    #[default]
-    Idle,
-    Validating {
-        kind: HtmlOutputKind,
-        nonce: String,
-        destination: Option<PathBuf>,
-    },
-    Running {
-        kind: HtmlOutputKind,
-        temp_path: Option<PathBuf>,
-    },
-    Failed(String),
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PdfExpectation {
@@ -1251,60 +1182,6 @@ fn atomic_replace(temp_path: &Path, destination: &Path) -> Result<(), HtmlOutput
 mod tests {
     use super::*;
     use lopdf::{dictionary, Stream};
-
-    const TEST_READINESS_TIMEOUT: Duration = Duration::from_secs(5);
-    const TEST_PDF_EXPORT_TIMEOUT: Duration = Duration::from_secs(30);
-
-    #[test]
-    fn output_nonces_start_at_one_and_advance_monotonically() {
-        assert_eq!(issue_html_output_nonce(0), Ok(1));
-        assert_eq!(issue_html_output_nonce(1), Ok(2));
-        assert_eq!(issue_html_output_nonce(u64::MAX - 1), Ok(u64::MAX));
-    }
-
-    #[test]
-    fn output_nonce_exhaustion_fails_closed_instead_of_reusing_one() {
-        assert_eq!(
-            issue_html_output_nonce(u64::MAX),
-            Err(HtmlOutputNonceError::Exhausted)
-        );
-    }
-
-    #[test]
-    fn active_system_print_has_no_backend_deadline() {
-        let stage = html_output_timeout_stage(
-            HtmlOutputKind::SystemPrint,
-            true,
-            Duration::from_secs(3_600),
-            TEST_READINESS_TIMEOUT,
-            TEST_PDF_EXPORT_TIMEOUT,
-        );
-        assert_eq!(stage, None);
-    }
-
-    #[test]
-    fn active_pdf_export_expires_at_its_backend_deadline() {
-        let stage = html_output_timeout_stage(
-            HtmlOutputKind::PdfExport,
-            true,
-            TEST_PDF_EXPORT_TIMEOUT,
-            TEST_READINESS_TIMEOUT,
-            TEST_PDF_EXPORT_TIMEOUT,
-        );
-        assert_eq!(stage, Some(HtmlOutputTimeoutStage::PdfExportBackend));
-    }
-
-    #[test]
-    fn system_print_preflight_expires_before_backend_start() {
-        let stage = html_output_timeout_stage(
-            HtmlOutputKind::SystemPrint,
-            false,
-            TEST_READINESS_TIMEOUT,
-            TEST_READINESS_TIMEOUT,
-            TEST_PDF_EXPORT_TIMEOUT,
-        );
-        assert_eq!(stage, Some(HtmlOutputTimeoutStage::Preflight));
-    }
 
     fn expectation(page_count: usize) -> PdfExpectation {
         PdfExpectation {
