@@ -151,6 +151,7 @@ pub struct Text {
     /// A generated overflow rectangle's owning input box `[left, top, right, bottom]`
     /// in form-page points. The rectangle is the knockout the HTML writer used when
     /// it removed the comb's preprinted separators behind one long value.
+    #[allow(dead_code)]
     pub overflow_rect_box: Option<[f64; 4]>,
 }
 
