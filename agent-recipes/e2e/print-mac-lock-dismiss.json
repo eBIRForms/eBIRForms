@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "name": "print-mac-lock-dismiss",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "print-print",
+   "needs": ["window"]
+  },
+  {
+   "id": "panel-up",
+   "op": "wait_until",
+   "target": "print-panel-up",
+   "timeout_ms": 10000,
+   "needs": ["print"]
+  },
+  {
+   "id": "lock",
+   "op": "key",
+   "target": "nav-home",
+   "key": "mod+l",
+   "needs": ["panel-up"]
+  },
+  {
+   "id": "locked",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": ["lock"]
+  }
+ ]
+}

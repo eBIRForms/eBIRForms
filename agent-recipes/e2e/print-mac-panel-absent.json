@@ -1,0 +1,15 @@
+{
+ "v": 1,
+ "name": "print-mac-panel-absent",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "panel-closed",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": false
+   }
+  }
+ ]
+}
