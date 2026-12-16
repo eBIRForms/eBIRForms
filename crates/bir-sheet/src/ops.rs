@@ -702,7 +702,12 @@ fn visible_pieces(line: &RectRule, later: &[Cover<'_>]) -> LinePieces {
                         kept: vec![line.clone()],
                     };
                 };
-                pieces.kept.extend(intersection(line, &area));
+                let under: Vec<_> = pieces
+                    .moved
+                    .iter()
+                    .filter_map(|piece| intersection(piece, &area))
+                    .collect();
+                pieces.kept.extend(under);
                 pieces.moved = pieces
                     .moved
                     .iter()
@@ -1177,6 +1182,29 @@ mod paint_order_tests {
                 "{cover:?}: the rest moves after the fills"
             );
         }
+    }
+
+    #[test]
+    fn overlapping_covers_keep_each_part_of_a_line_once() {
+        let rules = [
+            rect(20.0, 0.0, 0.5, 20.0, "#000000"),
+            path("M 10 2 h 20 v 10 h -20 Z", "#ffffff"),
+            path("M 10 6 h 20 v 10 h -20 Z", "#ffffff"),
+        ];
+        let (ordered, _) = rule_paint_order(&rules, &[]);
+        let mut spans: Vec<_> = ordered
+            .iter()
+            .filter_map(|rule| match rule {
+                RuleData::Rect(r) => Some((r.y, r.y + r.h)),
+                _ => None,
+            })
+            .collect();
+        spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(
+            spans,
+            vec![(0.0, 2.0), (2.0, 12.0), (12.0, 16.0), (16.0, 20.0)],
+            "each part of the line paints once"
+        );
     }
 
     #[test]

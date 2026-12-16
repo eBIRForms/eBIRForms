@@ -273,6 +273,23 @@ fn append_continuation_strips(
         )
         .map_err(SheetDataError::Validation)?,
     );
+    for strip in &mut strips {
+        // A comb cell that prints as one plain rectangle on a continuation
+        // strip drops its interior separators, as on a form page.
+        let boxes: Vec<_> = strip
+            .cells
+            .iter()
+            .filter(|cell| {
+                !cell.cell.comb_slots.is_empty()
+                    && cell
+                        .runs
+                        .iter()
+                        .any(|run| run.input_id.is_none() && run.slot_index.is_none())
+            })
+            .map(|cell| (cell.cell.x, cell.cell.y, cell.cell.w, cell.cell.h))
+            .collect();
+        strip_rect_separators(&mut strip.rules, &mut strip.captions, &boxes);
+    }
     if let Some(paper) = filled.papers.last_mut() {
         paper.strips.extend(strips);
     }
