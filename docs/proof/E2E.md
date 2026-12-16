@@ -582,10 +582,18 @@ with the matching oracle PDF through `cargo run -p bir-pdf-compare -- <oracle.pd
 
 The semantic tree cannot enter UIKit's print sheet. The proof boundary is therefore explicit: `print-native-preview`
 means UIKit accepted and presented the sheet; `test.assert_native_print_handoff` recomputes the final validated
-native PDF from the same immutable `PrintState` and compares it byte-for-byte with the private PDF whose `NSData` is
-the sheet's `printingItem`; `test.cancel_print_panel` dismisses the sheet. The print preview's system Share /
+native PDF from the same immutable `PrintState` and compares it byte-for-byte with the private PDF file whose URL is
+the sheet's `printingItem`, and passes only while that preview's own sheet is up; `test.cancel_print_panel` dismisses
+the sheet. The print preview's system Share /
 Save-to-Files action shares that same PDF item. The fidelity oracle remains the independent real-path v2 PDF corpus;
 these recipes prove the platform handoff, not a second rendering oracle.
+
+One sheet is up at a time, and the sheet asks the printer for A4 (`printInteractionController:choosePaper:`); an iPad
+shows it as a popover. `ios-native-print-double-present` opens a second preview over a shown sheet and a third and
+fourth back to back, and checks that only the newest preview's sheet is up. `ios-native-print-taxpayer-switch` switches
+the taxpayer while a sheet is up (the host's `closeAll`, the same path a lock and a sign-out take) and
+`ios-native-print-route-leave` leaves the return for Home while the real Print sheet is up; both check that the
+sheet is down at once. Run the suite once on an iPhone Simulator and once on an iPad Simulator.
 
 ## Gaps to fix in gpui-agent, the plug and the app
 

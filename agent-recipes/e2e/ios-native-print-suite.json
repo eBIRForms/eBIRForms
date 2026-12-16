@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "iOS native print/PDF output proof: the real Print path and three independent real-path print-input fixtures hand the exact final native PDF bytes to UIKit. Needs a Mac and booted iOS Simulator.",
+ "description": "iOS native print/PDF output proof: the real Print path and three independent real-path print-input fixtures hand the exact final native PDF bytes to UIKit; one sheet at a time when a second opens over a shown or still-preparing one; the sheet comes down at once on a taxpayer switch (the same closeAll path a lock and a sign-out take) and on leaving the return. Needs a Mac and booted iOS Simulator (iPhone and iPad).",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",
@@ -51,6 +51,21 @@
   {
    "name": "handoff-0619e",
    "ios": "ios-native-print-handoff-0619e_062025.json",
+   "required": true
+  },
+  {
+   "name": "double-present",
+   "ios": "ios-native-print-double-present.json",
+   "required": true
+  },
+  {
+   "name": "taxpayer-switch",
+   "ios": "ios-native-print-taxpayer-switch.json",
+   "required": true
+  },
+  {
+   "name": "route-leave",
+   "ios": "ios-native-print-route-leave.json",
    "required": true
   }
  ]
