@@ -1,0 +1,115 @@
+{
+ "v": 1,
+ "name": "a7-copy-absent-desktop",
+ "app": "bir-shell",
+ "params": [],
+ "steps": [
+  {
+   "id": "shared-home",
+   "op": "click",
+   "target": "nav-home"
+  },
+  {
+   "id": "shared-tile-visible",
+   "op": "wait_until",
+   "target": "home-tp-000444555",
+   "timeout_ms": 10000,
+   "needs": [
+    "shared-home"
+   ]
+  },
+  {
+   "id": "shared-open",
+   "op": "click",
+   "target": "home-tp-000444555",
+   "needs": [
+    "shared-tile-visible"
+   ]
+  },
+  {
+   "id": "shared-profile",
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "needs": [
+    "shared-open"
+   ]
+  },
+  {
+   "id": "shared-bottom",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-sec-inbox",
+   "dy": 500,
+   "max_steps": 12,
+   "needs": [
+    "shared-profile"
+   ]
+  },
+  {
+   "id": "shared-no-copy",
+   "op": "assert",
+   "target": "tp-copy-state",
+   "exists": false,
+   "screenshot": true,
+   "needs": [
+    "shared-bottom"
+   ]
+  },
+  {
+   "id": "test-home",
+   "op": "click",
+   "target": "nav-home",
+   "needs": [
+    "shared-no-copy"
+   ]
+  },
+  {
+   "id": "test-tile-visible",
+   "op": "wait_until",
+   "target": "home-tp-000000000",
+   "timeout_ms": 10000,
+   "needs": [
+    "test-home"
+   ]
+  },
+  {
+   "id": "test-open",
+   "op": "click",
+   "target": "home-tp-000000000",
+   "needs": [
+    "test-tile-visible"
+   ]
+  },
+  {
+   "id": "test-profile",
+   "op": "wait_until",
+   "target": "tp-page-profile",
+   "timeout_ms": 10000,
+   "needs": [
+    "test-open"
+   ]
+  },
+  {
+   "id": "test-bottom",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-sec-inbox",
+   "dy": 500,
+   "max_steps": 12,
+   "needs": [
+    "test-profile"
+   ]
+  },
+  {
+   "id": "test-no-copy",
+   "op": "assert",
+   "target": "tp-copy-state",
+   "exists": false,
+   "screenshot": true,
+   "needs": [
+    "test-bottom"
+   ]
+  }
+ ]
+}

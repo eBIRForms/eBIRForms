@@ -4032,6 +4032,20 @@ class FileTests(unittest.TestCase):
             problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
             self.assertIn("unknown runner step", problems)
 
+    def test_foreground_wait_is_only_tin_read_on_a_mock_recipe_entry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "one.json", json.dumps({"v": 1, "steps": [{"id": "x", "op": "click", "target": "x"}]}))
+            entry = {"name": "return", "file": "one.json", "accounts": "mock", "foreground_wait": "tin-read"}
+            suite = suite_of(folder, [entry])
+            self.assertEqual(E2E.check_suite(suite, accounts="mock"), [])
+            suite["recipes"][0]["foreground_wait"] = "settle"
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn('foreground_wait may only be "tin-read"', problems)
+            suite["recipes"][0]["foreground_wait"] = "tin-read"
+            suite["recipes"][0]["accounts"] = "bypass"
+            problems = "\n".join(E2E.check_suite(suite, accounts="bypass"))
+            self.assertIn('foreground_wait "tin-read" needs a mock recipe entry', problems)
+
     def test_the_relay_positive_control_step_needs_the_relay_and_counts_inbox_files(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
@@ -6299,6 +6313,429 @@ class AccountsModeEntryTests(unittest.TestCase):
     def test_the_accounts_field_names_only_known_modes(self):
         self.assertTrue(E2E.account_mode_applies({"accounts": ["mock", "test"]}, "mock"))
         self.assertFalse(E2E.account_mode_applies({"accounts": "mock"}, "bypass"))
+
+
+class ExternalSystemTests(unittest.TestCase):
+    def test_windows_android_and_ios_foreground_steps_are_external_until_the_host_lists_them(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = write(folder, "return.json", json.dumps({"v": 1, "steps": [
+                {"id": "return", "op": "system", "action": "foreground"},
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            for target in ("windows", "android", "ios", "macos"):
+                with self.subTest(target=target):
+                    context = {"target": target, "features": []}
+                    self.assertEqual(E2E.external_system_positions(path, context), [0])
+                    context = {"target": target, "features": ["system.foreground"]}
+                    self.assertEqual(E2E.external_system_positions(path, context), [])
+            self.assertEqual(E2E.external_system_positions(path, {"target": "linux", "features": []}), [])
+
+    def test_static_check_accepts_android_foreground_because_the_runner_performs_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            recipe = write(folder, "return.json", json.dumps({"v": 1, "steps": [
+                {"id": "return", "op": "system", "action": "foreground"},
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            suite = suite_of(folder, [{"name": "return", "phone": recipe.name}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertNotIn("system.foreground", problems)
+
+    def test_android_foreground_starts_the_existing_single_task_activity_without_force_stopping_it(self):
+        calls = []
+
+        def fake_run(command, **kwargs):
+            calls.append(list(command))
+            output = ""
+            if "dumpsys" in command:
+                output = ("topResumedActivity=ActivityRecord{u0 "
+                          "com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t1}")
+            return subprocess.CompletedProcess(command, 0, output, "")
+
+        with mock.patch.object(E2E, "android_adb", return_value="adb"), \
+                mock.patch.object(E2E, "android_serial", return_value="emulator-5554"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.android_system_foreground(FakeLog()))
+        start = next(command for command in calls if "am" in command)
+        self.assertIn("com.longbridge.nsh.host/com.longbridge.nsh.DevActivity", start)
+        self.assertNotIn("-S", start)
+
+    def test_windows_foreground_minimizes_before_restore_and_waits_for_focus_return(self):
+        class FakeUser32:
+            def __init__(self):
+                self.calls = []
+                self.iconic = False
+                self.foreground = 77
+
+            def ShowWindow(self, hwnd, command):
+                self.calls.append(("show", hwnd, command))
+                if command == 11:
+                    self.iconic = True
+                    self.foreground = 999
+                elif command == 9:
+                    self.iconic = False
+
+            def IsIconic(self, hwnd):
+                return self.iconic
+
+            def GetForegroundWindow(self):
+                return self.foreground
+
+            def SetForegroundWindow(self, hwnd):
+                self.calls.append(("foreground", hwnd))
+                self.foreground = hwnd
+                return True
+
+            def keybd_event(self, *args):
+                self.calls.append(("key", args))
+
+        user32 = FakeUser32()
+        log = FakeLog()
+        marks = []
+
+        def return_started():
+            marks.append(list(user32.calls))
+
+        with mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.windows_defocus_refocus(
+                user32, 77, "eBIRForms", log, return_started=return_started))
+        self.assertEqual(marks, [[("show", 77, 11)]])
+        shows = [call for call in user32.calls if call[0] == "show"]
+        self.assertEqual(shows, [("show", 77, 11), ("show", 77, 9)])
+        self.assertIn(("foreground", 77), user32.calls)
+        self.assertEqual([line[1] for line in log.lines], ["defocus", "foreground"])
+
+    def test_windows_restore_gets_its_own_deadline_after_a_slow_minimize(self):
+        class FakeUser32:
+            def __init__(self):
+                self.iconic = False
+                self.foreground = 77
+
+            def ShowWindow(self, hwnd, command):
+                if command == 11:
+                    self.iconic = True
+                    self.foreground = 999
+                elif command == 9:
+                    self.iconic = False
+
+            def IsIconic(self, hwnd):
+                return self.iconic
+
+            def GetForegroundWindow(self):
+                return self.foreground
+
+            def SetForegroundWindow(self, hwnd):
+                self.foreground = hwnd
+                return True
+
+            def keybd_event(self, *args):
+                pass
+
+        with mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 9.9, 9.95, 10.0]):
+            self.assertIsNone(E2E.windows_defocus_refocus(FakeUser32(), 77, "Buwiz Forms", FakeLog(), timeout=10))
+
+    def test_windows_host_process_image_is_the_exe_never_the_window_title(self):
+        self.assertTrue(E2E.windows_host_process_image(
+            r"C:\target\debug\nsh-app-nsh-app-ebirforms-d97e3e8f-windows-host.exe"))
+        self.assertFalse(E2E.windows_host_process_image(r"C:\target\debug\eBIRForms.exe"))
+        self.assertFalse(E2E.windows_host_process_image(r"C:\target\debug\cargo.exe"))
+
+    def test_windows_foreground_fails_when_the_window_never_defocuses(self):
+        class NeverMinimizes:
+            def __init__(self):
+                self.calls = []
+
+            def ShowWindow(self, hwnd, command):
+                self.calls.append(("show", hwnd, command))
+
+            def IsIconic(self, hwnd):
+                return False
+
+            def GetForegroundWindow(self):
+                return 77
+
+            def SetForegroundWindow(self, hwnd):
+                self.calls.append(("foreground", hwnd))
+                return True
+
+            def keybd_event(self, *args):
+                self.calls.append(("key", args))
+
+        user32 = NeverMinimizes()
+        with mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 0, 20]):
+            failure = E2E.windows_defocus_refocus(user32, 77, "eBIRForms", FakeLog(), timeout=10)
+        self.assertIsNotNone(failure)
+        self.assertIn("did not defocus", failure)
+        self.assertNotIn(("foreground", 77), user32.calls)
+
+    def test_mock_tin_read_count_excludes_details_and_posts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log_path = Path(folder) / "mock-account.log"
+            log_path.write_text(
+                "[mock-account] GET /api/tax-profiles\n"
+                "[mock-account] GET /api/tax-profiles/claim-1/details\n"
+                "[mock-account] POST /api/tax-profiles\n"
+                "[mock-account] GET /api/tax-profiles\n",
+                encoding="utf-8")
+            self.assertEqual(E2E.mock_tax_profile_reads(log_path), 2)
+
+    def test_wait_for_mock_tin_read_polls_until_a_new_read_is_logged(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(E2E, "mock_tax_profile_reads", side_effect=[1, 1, 2]) as reads, \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.wait_for_mock_tin_read(
+                {"out": Path(folder)}, FakeLog(), 1, "windows-system"))
+        self.assertEqual(reads.call_count, 3)
+
+    def test_wait_for_mock_tin_read_times_out_without_one(self):
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(E2E, "mock_tax_profile_reads", return_value=1), \
+                mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 1, 11]):
+            failure = E2E.wait_for_mock_tin_read({"out": Path(folder)}, FakeLog(), 1, "windows-system", timeout=10)
+        self.assertIn("did not re-read", failure)
+
+    def test_external_foreground_waits_for_the_declared_mock_tin_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / "mock-account.log").write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
+            context = {"target": "windows", "accounts": "mock", "out": out}
+            def marked(*_args, **kwargs):
+                kwargs["return_started"]()
+                return None
+
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=marked), \
+                    mock.patch.object(E2E, "wait_for_mock_tin_read", return_value=None) as waited:
+                self.assertIsNone(E2E.perform_external_system(
+                    "foreground", context, FakeLog(), foreground_wait="tin-read"))
+            waited.assert_called_once()
+            self.assertEqual(waited.call_args.args[2], 1)
+
+    def test_external_foreground_wait_ignores_a_read_started_before_the_return_began(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            log_path = out / "mock-account.log"
+            log_path.write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
+            context = {"target": "windows", "accounts": "mock", "out": out}
+
+            def before_return(*_args, **kwargs):
+                with log_path.open("a", encoding="utf-8") as log:
+                    log.write("[mock-account] GET /api/tax-profiles\n")
+                kwargs["return_started"]()
+                return None
+
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=before_return), \
+                    mock.patch.object(E2E, "wait_for_mock_tin_read", return_value=None) as waited:
+                self.assertIsNone(E2E.perform_external_system(
+                    "foreground", context, FakeLog(), foreground_wait="tin-read"))
+            self.assertEqual(waited.call_args.args[2], 2)
+
+    def test_external_foreground_wait_counts_a_fast_read_inside_the_foreground_poll(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            log_path = out / "mock-account.log"
+            log_path.write_text("[mock-account] GET /api/tax-profiles\n", encoding="utf-8")
+            context = {"target": "windows", "accounts": "mock", "out": out}
+
+            def fast_read(*_args, **kwargs):
+                kwargs["return_started"]()
+                with log_path.open("a", encoding="utf-8") as log:
+                    log.write("[mock-account] GET /api/tax-profiles\n")
+                return None
+
+            with mock.patch.object(E2E, "windows_system_foreground", side_effect=fast_read):
+                self.assertIsNone(E2E.perform_external_system(
+                    "foreground", context, FakeLog(), foreground_wait="tin-read"))
+
+    def test_external_foreground_wait_is_a_mock_foreground_contract_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            (out / "mock-account.log").write_text("", encoding="utf-8")
+            mock_context = {"target": "windows", "accounts": "mock", "out": out}
+            failure = E2E.perform_external_system("background", mock_context, FakeLog(), foreground_wait="tin-read")
+            self.assertIn("cannot use foreground_wait", failure)
+            bypass_context = {"target": "windows", "accounts": "bypass", "out": out}
+            failure = E2E.perform_external_system("foreground", bypass_context, FakeLog(), foreground_wait="tin-read")
+            self.assertIn("needs the loopback mock account server", failure)
+
+    def test_static_check_accepts_macos_foreground_because_the_runner_performs_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            returning = write(folder, "return.json", json.dumps({"v": 1, "steps": [
+                {"id": "return", "op": "system", "action": "foreground"},
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            staying = write(folder, "stay.json", json.dumps({"v": 1, "steps": [
+                {"id": "home", "op": "click", "target": "home"}
+            ]}))
+            suite = suite_of(folder, [{"name": "return", "desktop": returning.name, "linux": staying.name}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertNotIn("system.foreground", problems)
+            linux_also_returns = suite_of(folder, [{"name": "return", "desktop": returning.name}])
+            problems = "\n".join(E2E.check_suite(linux_also_returns))
+            self.assertIn("linux", problems, "a foreground step in the file linux runs must still fail")
+
+    def test_macos_foreground_activates_the_one_host_process_by_its_unix_id(self):
+        calls = []
+        frontmost = {"value": False}
+
+        def fake_run(command, **kwargs):
+            calls.append(list(command))
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            script = command[-1]
+            if script.startswith('tell application "System Events" to set frontmost'):
+                frontmost["value"] = True
+                return subprocess.CompletedProcess(command, 0, "", "")
+            return subprocess.CompletedProcess(command, 0, "true" if frontmost["value"] else "false", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.macos_system_foreground(FakeLog()))
+        activations = [call[-1] for call in calls if call[0] == "/usr/bin/osascript"
+                       and "set frontmost" in call[-1]]
+        self.assertTrue(activations, "System Events was never asked to foreground the process")
+        for script in activations:
+            self.assertIn("unix id is 4242", script)
+        checks = [call[-1] for call in calls if call[0] == "/usr/bin/osascript" and "AXMain" in call[-1]]
+        self.assertTrue(checks, "the key window was never verified")
+        for script in checks:
+            self.assertIn("frontmost of p", script)
+            self.assertIn('attribute "AXMain"', script)
+
+    def test_macos_foreground_defocuses_an_already_frontmost_host_before_activating_it(self):
+        calls = []
+        state = {"frontmost": True, "key": False}
+
+        def fake_run(command, **kwargs):
+            calls.append(list(command))
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            script = command[-1]
+            if 'name is "Finder"' in script:
+                state["frontmost"] = False
+                state["key"] = False
+                return subprocess.CompletedProcess(command, 0, "", "")
+            if "set frontmost" in script and "unix id is 4242" in script:
+                state["frontmost"] = True
+                state["key"] = True
+                return subprocess.CompletedProcess(command, 0, "", "")
+            if "return frontmost of p" in script:
+                return subprocess.CompletedProcess(command, 0, "true" if state["frontmost"] else "false", "")
+            return subprocess.CompletedProcess(
+                command, 0, "true" if state["frontmost"] and state["key"] else "false", "")
+
+        log = FakeLog()
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None):
+            self.assertIsNone(E2E.macos_system_foreground(log))
+        scripts = [call[-1] for call in calls if call[0] == "/usr/bin/osascript"]
+        defocused = next(index for index, script in enumerate(scripts) if 'name is "Finder"' in script)
+        activated = next(index for index, script in enumerate(scripts)
+                         if "set frontmost" in script and "unix id is 4242" in script)
+        self.assertLess(defocused, activated)
+        self.assertEqual([line[1] for line in log.lines], ["defocus", "foreground"])
+
+    def test_macos_foreground_times_out_when_frontmost_has_no_key_window(self):
+        state = {"frontmost": False, "key": False}
+
+        def fake_run(command, **kwargs):
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            script = command[-1]
+            if "set frontmost" in script and "unix id is 4242" in script:
+                state["frontmost"] = True
+                return subprocess.CompletedProcess(command, 0, "", "")
+            if "return frontmost of p" in script:
+                return subprocess.CompletedProcess(command, 0, "true" if state["frontmost"] else "false", "")
+            return subprocess.CompletedProcess(
+                command, 0, "true" if state["frontmost"] and state["key"] else "false", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 0, 20]):
+            failure = E2E.macos_system_foreground(FakeLog(), timeout=10)
+        self.assertIsNotNone(failure)
+        self.assertIn("did not foreground", failure)
+        self.assertTrue(state["frontmost"], "the process did come to the front; only the key window was missing")
+
+    def test_macos_foreground_a_ps_timeout_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            raise subprocess.TimeoutExpired(command, 10)
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("could not scan the host processes", failure)
+
+    def test_macos_foreground_without_a_host_process_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("no running app host process", failure)
+
+    def test_macos_foreground_with_several_host_processes_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(
+                    command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n"
+                                "4343 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("several host processes", failure)
+
+    def test_macos_host_scan_ignores_shells_and_keeps_a_host_path_with_a_space_whole(self):
+        def fake_run(command, **kwargs):
+            lines = (
+                # `comm` names the process executable without its arguments: the launch chain's shells are not the app.
+                "4100 bash\n"
+                "4101 /bin/bash\n"
+                # The one real host, installed below a directory whose name contains a space.
+                "4242 /Users/x/target folder/debug/nsh-app-y-macos-host\n"
+            )
+            return subprocess.CompletedProcess(command, 0, lines, "")
+
+        with mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            self.assertEqual(E2E.macos_host_pids(), [4242])
+
+    def test_macos_foreground_an_osascript_refusal_is_a_clear_failure(self):
+        def fake_run(command, **kwargs):
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            return subprocess.CompletedProcess(command, 1, "", "not allowed assistive access")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run):
+            failure = E2E.macos_system_foreground(FakeLog())
+        self.assertIsNotNone(failure)
+        self.assertIn("not allowed assistive access", failure)
+
+    def test_macos_foreground_times_out_when_the_process_stays_in_the_background(self):
+        def fake_run(command, **kwargs):
+            if command[:2] == ["ps", "-axo"]:
+                return subprocess.CompletedProcess(command, 0, "4242 /Users/x/target/debug/nsh-app-y-macos-host\n", "")
+            return subprocess.CompletedProcess(command, 0, "false", "")
+
+        with mock.patch.object(E2E.sys, "platform", "darwin"), \
+                mock.patch.object(E2E, "run_child", side_effect=fake_run), \
+                mock.patch.object(E2E.time, "sleep", return_value=None), \
+                mock.patch.object(E2E.time, "monotonic", side_effect=[0, 0, 20, 20, 30, 30, 40]):
+            failure = E2E.macos_system_foreground(FakeLog(), timeout=10)
+        self.assertIsNotNone(failure)
+        self.assertIn("did not foreground", failure)
 
 
 class FakeLog:

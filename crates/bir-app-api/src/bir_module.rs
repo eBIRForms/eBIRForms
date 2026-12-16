@@ -3383,22 +3383,34 @@ fn list_queued() -> HostResult {
 }
 
 /// Re-resolve a queueing return's confirmation email against the current
-/// profile. A drafted email that IS the TIN root's Buwiz address was
-/// profile-derived and follows the row: the profile's own email once the
-/// account no longer carries the address. A typed email is never overwritten.
+/// profile. A Buwiz address in an email box the filer did not edit on the
+/// return was profile-derived and follows the row: the row's current address
+/// while one belongs to this TIN, otherwise the profile's own email. A value
+/// in an edited email box is never overwritten, even when it names another
+/// TIN root at `buwiz.com`.
 fn reresolve_queue_email(
     db: &bir_core::db::Database,
     tin: &str,
     year: u16,
     email: &mut String,
+    edited_on_return: bool,
 ) -> Result<(), HostError> {
     if let Some(profile) = db
         .get_profile_for_year(tin, year)
         .map_err(|error| HostError::new(error.to_string()))?
     {
-        *email = profile.reresolve_confirmation_email(email);
+        *email = profile.reresolve_confirmation_email(email, edited_on_return);
     }
     Ok(())
+}
+
+/// The provenance the screen keeps on the draft: whether its email profile
+/// box was edited on this return. A serialization failure is treated as
+/// unedited, the same state every draft saved before `profile_edits` had.
+fn email_edited_on_return<T: serde::Serialize>(form_code: &str, draft: &T) -> bool {
+    serde_json::to_value(draft).is_ok_and(|draft| {
+        crate::screen_form_module::email_profile_box_edited_on_return(form_code, &draft)
+    })
 }
 
 /// Move a saved draft into the queue. Generic forms go through
@@ -3438,7 +3450,8 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     // Validate (`filing_errors`).
                     let _ = draft.reconcile_with_effective_profile(&profile);
                 }
-                reresolve_queue_email(db, &tin, year, &mut draft.email)?;
+                let edited_email = email_edited_on_return("2551Q", &draft);
+                reresolve_queue_email(db, &tin, year, &mut draft.email, edited_email)?;
                 // A tax fact not set that changes what it files (decision 3).
                 crate::screen_form_module::refuse_unset_facts_of(db, "2551Q", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
@@ -3460,7 +3473,8 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     .get_1601c_draft(&tin, year, month)
                     .map_err(|error| HostError::new(error.to_string()))?
                     .ok_or_else(|| HostError::new("No saved 1601C draft for that period"))?;
-                reresolve_queue_email(db, &tin, year, &mut draft.email_address)?;
+                let edited_email = email_edited_on_return("1601C", &draft);
+                reresolve_queue_email(db, &tin, year, &mut draft.email_address, edited_email)?;
                 crate::screen_form_module::refuse_unset_facts_of(db, "1601C", &draft)?;
                 draft.transition_to_queued().map_err(|errors| {
                     HostError::new(
@@ -3488,7 +3502,8 @@ fn queue_form_draft(arguments: &gpui_shell::HostArguments) -> HostResult {
                     {
                         let current = draft.submission_email().to_owned();
                         let mut resolved = current.clone();
-                        reresolve_queue_email(db, &tin, year, &mut resolved)?;
+                        let edited_email = email_edited_on_return(&form_code, &draft);
+                        reresolve_queue_email(db, &tin, year, &mut resolved, edited_email)?;
                         if resolved != current {
                             *draft.submission_email_mut() = resolved;
                         }
@@ -6815,6 +6830,276 @@ mod tests {
                 },
             })
             .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn account_row_with_confirmation(
+        confirmation_email: Option<&str>,
+    ) -> bir_core::bir_submit::AccountTin {
+        bir_core::bir_submit::AccountTin {
+            id: "claim-2551q".into(),
+            key: bir_core::bir_submit::TinKey::parse(TIN).unwrap(),
+            registered_name: "Example Trading Corp".into(),
+            status: bir_core::bir_submit::TinStatus::Approved,
+            can_send: true,
+            next: bir_core::bir_submit::Next::Send,
+            message: None,
+            test_only: false,
+            reasons: Vec::new(),
+            note: None,
+            action_url: None,
+            owned_elsewhere: false,
+            access_request: None,
+            shared: None,
+            details: None,
+            details_version: None,
+            details_updated_at: None,
+            confirmation_email: confirmation_email.map(str::to_owned),
+            copy: None,
+        }
+    }
+
+    fn file_shared_row_with_confirmation(
+        confirmation_email: Option<&str>,
+    ) -> bir_core::bir_submit::AccountTin {
+        let mut row = account_row_with_confirmation(confirmation_email);
+        row.shared = Some(bir_core::bir_submit::tins::SharedAccess {
+            role: bir_core::bir_submit::tins::ShareRole::File,
+            since: Some(1),
+        });
+        row
+    }
+
+    /// Save a queueable 2551Q whose email box carries `email` with edit
+    /// provenance. The lent row is present first, so the loss paths have
+    /// something to retire.
+    fn save_2551q_with_email_and_row(email: &str, row: bir_core::bir_submit::AccountTin) {
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                2026,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    is_government_withholding_entity: Some(Some(false)),
+                    ..Default::default()
+                },
+            )
+            .map_err(db_error)?;
+            bir_core::account_profile_sync::sync_account_profiles(db, std::slice::from_ref(&row))
+                .map_err(db_error)?;
+            let profile = db
+                .get_profile(TIN)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("profile missing"))?;
+            let mut draft =
+                bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 1);
+            draft.item_13_election = bir_core::forms::form_2551q::Item13Election::NotApplicable;
+            draft.schedule_1[0].taxable_amount = 1_000.0;
+            draft.recompute(None);
+            draft.email = email.into();
+            draft.profile_edits = vec!["txtEmail#occurrence-1".into()];
+            db.save_2551q_draft(&draft).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn save_2551q_with_email(email: &str) {
+        save_2551q_with_email_and_row(
+            email,
+            account_row_with_confirmation(Some("123456788@buwiz.com")),
+        );
+    }
+
+    fn save_file_shared_2551q_with_email(email: &str) {
+        save_2551q_with_email_and_row(
+            email,
+            file_shared_row_with_confirmation(Some("123456788@buwiz.com")),
+        );
+    }
+
+    fn save_typed_2551q_draft() {
+        save_2551q_with_email("filings@example.com");
+    }
+
+    fn queue_saved_2551q() -> String {
+        queue_form_draft(&args(vec![
+            s(TIN),
+            s("2551Q"),
+            HostValue::Number(2026.0),
+            HostValue::Number(1.0),
+        ]))
+        .unwrap_or_else(|error| panic!("2551Q queues: {}", error.message()));
+        with_database(|db| {
+            db.get_2551q_draft(TIN, 2026, 1)
+                .map_err(db_error)?
+                .map(|draft| draft.email)
+                .ok_or_else(|| HostError::new("queued 2551Q missing"))
+        })
+        .unwrap()
+    }
+
+    /// A grant loss must not make a typed email look profile-derived either:
+    /// the row is gone at the next account read, and Queue still keeps it.
+    #[test]
+    fn grant_loss_then_queue_keeps_a_typed_2551q_email() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        save_typed_2551q_draft();
+        with_database(|db| {
+            bir_core::account_profile_sync::sync_account_profiles(db, &[]).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(queue_saved_2551q(), "filings@example.com");
+    }
+
+    /// A carried row that stops lending its address — here a file grant
+    /// re-roled to view, whose row no longer carries the confirmation
+    /// address — retires the stale lent value's provenance too. Queue then
+    /// falls back to the profile's own email instead of filing through the
+    /// address the row no longer lends.
+    #[test]
+    fn view_role_then_queue_replaces_a_stale_own_lent_2551q_email() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        save_file_shared_2551q_with_email("123456788@buwiz.com");
+        with_database(|db| {
+            let mut view_row = account_row_with_confirmation(None);
+            view_row.shared = Some(bir_core::bir_submit::tins::SharedAccess {
+                role: bir_core::bir_submit::tins::ShareRole::View,
+                since: Some(2),
+            });
+            bir_core::account_profile_sync::sync_account_profiles(db, &[view_row])
+                .map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(queue_saved_2551q(), "office@example.com");
+    }
+
+    /// Queue a saved 1601C whose email is a nine-digit Buwiz address, with the
+    /// screen's email edit provenance present or absent as `edited` says, and
+    /// return the email the queued row carries.
+    fn queued_1601c_email(edited: bool) -> String {
+        setup();
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                2026,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    is_government_withholding_entity: Some(Some(false)),
+                    ..Default::default()
+                },
+            )
+            .map_err(db_error)?;
+            let profile = db.get_profile(TIN).unwrap().unwrap();
+            let mut draft = bir_core::forms::Form1601CDraft::new_from_profile(&profile, 2026, 3);
+            draft.any_taxes_withheld = false;
+            draft.email_address = "987654321@buwiz.com".into();
+            if edited {
+                draft.profile_edits = vec!["txtEmail".into()];
+            }
+            db.save_1601c_draft(&draft).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        queue_form_draft(&args(vec![
+            s(TIN),
+            s("1601C"),
+            HostValue::Number(2026.0),
+            HostValue::Number(3.0),
+        ]))
+        .unwrap_or_else(|error| panic!("1601C queues: {}", error.message()));
+        with_database(|db| {
+            db.get_1601c_draft(TIN, 2026, 3)
+                .map_err(db_error)?
+                .map(|draft| draft.email_address)
+                .ok_or_else(|| HostError::new("queued 1601C missing"))
+        })
+        .unwrap()
+    }
+
+    /// A different TIN root's Buwiz address typed into the return's email box
+    /// is the filer's value: Queue does not silently replace it.
+    #[test]
+    fn queueing_a_1601c_keeps_an_edited_other_root_buwiz_address() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        assert_eq!(queued_1601c_email(true), "987654321@buwiz.com");
+    }
+
+    /// The same address without the return's edit provenance is a stale
+    /// profile-derived value and still re-resolves to the person's own email.
+    #[test]
+    fn queueing_a_1601c_replaces_an_unedited_stale_buwiz_address() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        assert_eq!(queued_1601c_email(false), "office@example.com");
+    }
+
+    /// Moving the TIN retires only the email box's edit provenance: a lent
+    /// address typed for the old root follows the moved row, while the other
+    /// typed profile boxes still keep theirs.
+    #[test]
+    fn moving_a_tin_clears_only_email_provenance_and_queue_uses_the_new_rows_address() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let moved_tin = "12345678900000";
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                2026,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    is_government_withholding_entity: Some(Some(false)),
+                    ..Default::default()
+                },
+            )
+            .map_err(db_error)?;
+            let profile = db.get_profile(TIN).unwrap().unwrap();
+            let mut draft = bir_core::forms::Form1601CDraft::new_from_profile(&profile, 2026, 3);
+            draft.any_taxes_withheld = false;
+            draft.email_address = "123456788@buwiz.com".into();
+            draft.profile_edits = vec!["txtEmail".into(), "frm1601c:txtRDOCode".into()];
+            db.save_1601c_draft(&draft).map_err(db_error)?;
+            db.move_taxpayer_tin("123456788", "123456789")
+                .map_err(db_error)?;
+            let mut moved_profile = db
+                .get_profile(moved_tin)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("moved profile missing"))?;
+            moved_profile.confirmation_email = Some("123456789@buwiz.com".into());
+            db.save_profile(moved_profile).map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+
+        queue_form_draft(&args(vec![
+            s(moved_tin),
+            s("1601C"),
+            HostValue::Number(2026.0),
+            HostValue::Number(3.0),
+        ]))
+        .unwrap_or_else(|error| panic!("moved 1601C queues: {}", error.message()));
+        with_database(|db| {
+            let draft = db
+                .get_1601c_draft(moved_tin, 2026, 3)
+                .map_err(db_error)?
+                .ok_or_else(|| HostError::new("queued moved 1601C missing"))?;
+            assert_eq!(draft.email_address, "123456789@buwiz.com");
+            assert_eq!(draft.profile_edits, vec!["frm1601c:txtRDOCode".to_string()]);
             Ok(())
         })
         .unwrap();

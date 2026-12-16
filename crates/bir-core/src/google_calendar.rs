@@ -1705,6 +1705,7 @@ mod tests {
     fn test_profile() -> TaxpayerProfile {
         let mut profile = TaxpayerProfile {
             confirmation_email: None,
+            copy: None,
             id: None,
             full_name: "Calendar Test Corp".into(),
             tin: Tin {

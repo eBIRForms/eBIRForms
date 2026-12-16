@@ -236,6 +236,7 @@ mod tests {
 
         let profile = TaxpayerProfile {
             confirmation_email: None,
+            copy: None,
             id: None,
             full_name: "JUAN DELA CRUZ".to_string(),
             tin: Tin {

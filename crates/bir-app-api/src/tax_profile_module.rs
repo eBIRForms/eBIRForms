@@ -41,6 +41,10 @@ export interface BranchFacts {
     phone: string;
     email: string;
 }
+export type TinCopyState =
+    | { state: "off" }
+    | { state: "on"; hint: string }
+    | { state: "waiting"; hint: string; effective_at: number; current_hint: string | null };
 export interface Branch {
     tin: string;
     tin_display: string;
@@ -50,6 +54,10 @@ export interface Branch {
     is_head_office: boolean;
     /** The TIN's Buwiz address the account gives for this branch's row: the BIR's confirmations arrive there. Read-only; null while the account carries none. */
     confirmation_email: string | null;
+    /** The account row's confirmation-copy state, masked hints only; null where the account row omits it. */
+    copy: TinCopyState | null;
+    /** My TINs on the account site, where the copy is set; null when copy is absent. */
+    copy_my_tins_url: string | null;
     facts: BranchFacts;
     inherited: BranchFieldName[];
 }
@@ -752,6 +760,22 @@ fn branch_record(branch: &ResolvedBranch) -> HostValue {
                 .confirmation_email
                 .clone()
                 .map_or(HostValue::Null, HostValue::Str),
+        )
+        .field(
+            "copy",
+            branch
+                .copy
+                .as_ref()
+                .map(|copy| crate::bir_module::json(copy.wire_json()))
+                .unwrap_or(HostValue::Null),
+        )
+        .field(
+            "copy_my_tins_url",
+            if branch.copy.is_some() {
+                my_tins_url().map_or(HostValue::Null, HostValue::Str)
+            } else {
+                HostValue::Null
+            },
         )
         .field("facts", facts)
         .field("inherited", strings(inherited))
@@ -3417,7 +3441,7 @@ fn account_tins(
                                     sync_changed = report.branches_created
                                         + report.branches_renamed
                                         + report.branches_type_confirmed
-                                        + report.confirmation_emails_changed
+                                        + report.branches_server_facts_changed
                                         + report.details_changed
                                         > 0;
                                     if last_sync_failed {
@@ -3822,10 +3846,22 @@ fn create_verify_tin(
     )
 }
 
-fn my_tins_url() -> String {
-    bir_core::cloud_account::configured_account()
-        .map(|server| format!("{}/tins", server.url.trim_end_matches('/')))
-        .unwrap_or_else(|_| "https://account.buwiz.com/tins".into())
+fn my_tins_url_for(account_url: &str) -> Option<String> {
+    let url = format!("{}/tins", account_url.trim_end_matches('/'));
+    if cfg!(debug_assertions) {
+        bir_core::bir_submit::tins::pinned_url_against_site(&url, account_url)
+    } else {
+        bir_core::bir_submit::tins::pinned_account_url(&url)
+    }
+}
+
+fn my_tins_url() -> Option<String> {
+    let server = bir_core::cloud_account::configured_account().ok()?;
+    // Android development builds supply the mock origin through bir-core's
+    // configuration registry, which `pinned_account_url`'s process-environment
+    // override cannot see. A debug build pins to that configured origin; a
+    // release build's pin stays the production account site.
+    my_tins_url_for(&server.url)
 }
 
 fn paper_status(error: &bir_core::bir_submit::PaperError) -> Option<u16> {
@@ -4555,6 +4591,137 @@ mod tests {
         )
     }
 
+    /// The screen gets the copy state exactly as the account answered it
+    /// (wire shape, masked hints only) and the My TINs link only with a copy.
+    #[test]
+    fn the_screen_copy_fields_follow_the_stored_copy_and_the_link_is_only_with_one() {
+        bir_core::test_env::with_var(
+            bir_core::cloud_account::ENV_ACCOUNT_URL,
+            Some(bir_core::bir_submit::tins::ACCOUNT_SITE),
+            screen_copy_fields_follow_the_stored_copy,
+        );
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_my_tins_link_is_pinned_to_its_configured_account_origin() {
+        for (account, kept) in [
+            ("http://127.0.0.1:3008", "http://127.0.0.1:3008/tins"),
+            ("http://localhost:3008/", "http://localhost:3008/tins"),
+            (
+                "https://account.buwiz.com",
+                "https://account.buwiz.com/tins",
+            ),
+        ] {
+            assert_eq!(
+                crate::tax_profile_module::my_tins_url_for(account).as_deref(),
+                Some(kept),
+                "{account}"
+            );
+        }
+        for refused in ["https://user@account.buwiz.com", "not a url"] {
+            assert_eq!(
+                crate::tax_profile_module::my_tins_url_for(refused),
+                None,
+                "{refused}"
+            );
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_registry_configured_mock_origin_gives_a_my_tins_link_without_a_process_variable() {
+        const CHILD: &str = "BIR_APP_CONFIG_ACCOUNT_CHILD";
+        const TEST: &str = "tax_profile_module::tests::the_registry_configured_mock_origin_gives_a_my_tins_link_without_a_process_variable";
+        if bir_core::test_env::var_os(CHILD).is_none() {
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command
+                .args(["--exact", TEST, "--nocapture"])
+                .env(CHILD, "1")
+                .env_remove(bir_core::cloud_account::ENV_ACCOUNT_URL);
+            let output = command.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        assert!(
+            bir_core::test_env::var_os(bir_core::cloud_account::ENV_ACCOUNT_URL).is_none(),
+            "the child runs without the process variable"
+        );
+        bir_core::config::force(
+            bir_core::cloud_account::ENV_ACCOUNT_URL,
+            Some("http://127.0.0.1:3008"),
+        );
+        assert_eq!(
+            crate::tax_profile_module::my_tins_url().as_deref(),
+            Some("http://127.0.0.1:3008/tins")
+        );
+    }
+
+    fn screen_copy_fields_follow_the_stored_copy() {
+        setup();
+        let built = crate::tax_profile_module::my_tins_url()
+            .expect("the configured account site gives a pinned My TINs link");
+        assert!(
+            bir_core::bir_submit::tins::pinned_account_url(&built).is_some(),
+            "the My TINs link is pinned to the account site exactly as a row's action_url is"
+        );
+        let read = || {
+            let value = ok(get_taxpayer, vec![json!(ROOT)]);
+            let branches = value["branches"].as_array().unwrap().clone();
+            branches
+                .into_iter()
+                .find(|branch| branch["tin"].as_str() == Some(HEAD))
+                .unwrap()
+        };
+        let head = read();
+        assert_eq!(head["copy"], Value::Null);
+        assert_eq!(head["copy_my_tins_url"], Value::Null);
+
+        with_database(|db| {
+            let mut profile = db.get_profile(HEAD).unwrap().unwrap();
+            profile.confirmation_email = Some("123456788@buwiz.com".into());
+            profile.copy = Some(bir_core::bir_submit::TinCopy::Waiting {
+                hint: "n***@example.com".into(),
+                effective_at: 1_796_947_200,
+                current_hint: Some("r***@example.com".into()),
+            });
+            db.save_profile(profile).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let head = read();
+        assert_eq!(
+            head["copy"],
+            json!({
+                "state": "waiting",
+                "hint": "n***@example.com",
+                "effective_at": 1_796_947_200,
+                "current_hint": "r***@example.com"
+            })
+        );
+        assert_eq!(head["copy_my_tins_url"].as_str(), Some(built.as_str()));
+
+        with_database(|db| {
+            let mut profile = db.get_profile(HEAD).unwrap().unwrap();
+            profile.copy = None;
+            db.save_profile(profile).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let head = read();
+        assert_eq!(head["copy"], Value::Null);
+        assert_eq!(
+            head["copy_my_tins_url"],
+            Value::Null,
+            "no copy, no link, even with the Buwiz address still on the row"
+        );
+    }
+
     #[test]
     fn a_practice_account_verification_refusal_is_local_and_uses_the_server_sentence() {
         let refusal = practice_verification_refusal(true).expect("a practice account is refused");
@@ -4670,6 +4837,7 @@ mod tests {
             details_version: None,
             details_updated_at: None,
             confirmation_email: None,
+            copy: None,
         }
     }
 
@@ -6831,6 +6999,58 @@ mod tests {
             Ok(draft)
         })
         .unwrap()
+    }
+
+    /// Queue a saved 2551Q whose email is a nine-digit Buwiz address, with
+    /// the screen's email edit provenance present or absent as `edited` says,
+    /// and return the email the queued row carries.
+    fn queued_2551q_email(edited: bool) -> String {
+        setup_individual();
+        ok(
+            set_year_facts,
+            vec![
+                json!(JUANA_HEAD),
+                json!(2025),
+                json!({"tax_classification": "SelfEmployed"}),
+            ],
+        );
+        let mut draft = save_year_return(JUANA_HEAD, 2025, true);
+        draft.email = "987654321@buwiz.com".into();
+        if edited {
+            draft.profile_edits = vec!["txtEmail#occurrence-1".into()];
+        }
+        with_database(|db| {
+            db.save_2551q_draft(&draft)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+        bir_call(
+            "queue_form_draft",
+            vec![json!(JUANA_HEAD), json!("2551Q"), json!(2025), json!(1)],
+        )
+        .unwrap_or_else(|error| panic!("2551Q queues: {error}"));
+        with_database(|db| {
+            db.get_2551q_draft(JUANA_HEAD, 2025, 1)
+                .map_err(|error| HostError::new(error.to_string()))?
+                .map(|draft| draft.email)
+                .ok_or_else(|| HostError::new("queued 2551Q missing"))
+        })
+        .unwrap()
+    }
+
+    /// A different TIN root's Buwiz address typed into the return's email box
+    /// is the filer's value: Queue does not silently replace it.
+    #[test]
+    fn queueing_a_2551q_keeps_an_edited_other_root_buwiz_address() {
+        assert_eq!(queued_2551q_email(true), "987654321@buwiz.com");
+    }
+
+    /// The same address without the return's edit provenance is a stale
+    /// profile-derived value and still re-resolves to the person's own email.
+    #[test]
+    fn queueing_a_2551q_replaces_an_unedited_stale_buwiz_address() {
+        assert_eq!(queued_2551q_email(false), "juana@example.com");
     }
 
     #[test]
