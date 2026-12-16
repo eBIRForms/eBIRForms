@@ -4940,7 +4940,7 @@ async fn print_now(key: String, window: Option<String>) -> Result<bool, String> 
     #[cfg(target_os = "macos")]
     {
         let (pdf, _title, _dir, request, form) = pdf_bytes_of(&key).await?;
-        let job_dir = print_work_dir().join(artifact_stem(&form));
+        let job_dir = artifact_dir(&print_work_dir(), &artifact_stem(&form));
         let path = write_pdf(&job_dir, &form, &pdf)
             .map_err(|error| format!("Could not write the PDF: {error}"))?;
         drop(pdf);
