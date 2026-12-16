@@ -66,7 +66,7 @@ Architecture: $DEB_ARCH
 Maintainer: Goldcoders Corp <support@goldcoders.dev>
 Section: office
 Priority: optional
-Depends: libgtk-4-1 (>= 4.14), libwebkitgtk-6.0-4 (>= 2.42), gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, libdbus-1-3, fonts-noto-core
+Depends: libgtk-4-1 (>= 4.14), gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, libdbus-1-3, fonts-noto-core
 Description: Philippine BIR tax return filing application
 EOF
 dpkg-deb --root-owner-group --build "$system" "$OUT/$base.deb"
@@ -82,7 +82,7 @@ License: MIT
 URL: https://github.com/eBIRForms/eBIRForms
 BuildArch: $RPM_ARCH
 Source0: payload.tar.gz
-Requires: gtk4 >= 4.14, webkitgtk6.0 >= 2.42, gstreamer1-plugins-base, gstreamer1-plugins-good, dbus-libs, google-noto-sans-fonts
+Requires: gtk4 >= 4.14, gstreamer1-plugins-base, gstreamer1-plugins-good, dbus-libs, google-noto-sans-fonts
 AutoReqProv: no
 %description
 Prepare, validate and file Philippine BIR tax returns.
@@ -110,7 +110,7 @@ pkgdesc='Philippine BIR tax return filing application'
 arch=('x86_64')
 url='https://github.com/eBIRForms/eBIRForms'
 license=('MIT')
-depends=('gtk4>=4.14' 'webkitgtk-6.0' 'gst-plugins-base' 'gst-plugins-good' 'dbus' 'noto-fonts')
+depends=('gtk4>=4.14' 'gst-plugins-base' 'gst-plugins-good' 'dbus' 'noto-fonts')
 options=('!strip' '!debug')
 source=('payload.tar.gz')
 sha256sums=('$(sha256sum "$stage/arch/payload.tar.gz" | awk '{print $1}')')
@@ -131,7 +131,6 @@ size = $(du -sb "$system" | awk '{print $1}')
 arch = x86_64
 license = MIT
 depend = gtk4>=4.14
-depend = webkitgtk-6.0
 depend = gst-plugins-base
 depend = gst-plugins-good
 depend = dbus

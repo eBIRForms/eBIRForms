@@ -87,7 +87,7 @@ to the installer. That directory must contain the package and matching checksum 
 entries. Put `~/.local/bin` on PATH. Runtime dependencies are not installed by tarball mode:
 
 ```sh
-sudo apt install libgtk-4-1 libwebkitgtk-6.0-4 gstreamer1.0-plugins-base gstreamer1.0-plugins-good fonts-noto-core
+sudo apt install libgtk-4-1 gstreamer1.0-plugins-base gstreamer1.0-plugins-good fonts-noto-core
 ```
 
 System packages install `/usr/bin/ebirforms` as a symlink to
