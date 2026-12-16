@@ -2798,8 +2798,9 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
     step, error, error_code = failing_step(receipt)
     if step is None:
         step = step_hint
-    if not error:
-        error = log.redact(stderr.strip() or stdout.strip() or f"exit {code}")[-500:]
+    output = stderr.strip() or stdout.strip()
+    if not error or (error == "no receipt" and output):
+        error = log.redact(output or f"exit {code}")[-500:]
     result.update(step=step, error=log.redact(error), error_code=error_code, line=wants_line_of(path, step))
     gap = for_host(entry.get("known_gap"), context)
     result["status"] = "known gap" if gap else "fail"

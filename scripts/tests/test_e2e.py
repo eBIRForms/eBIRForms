@@ -5145,6 +5145,24 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(E2E.summary(results), "1 pass, 1 setup failure")
         self.assertNotIn("setup", E2E.SUCCESS_STATUSES)
 
+    def test_a_failure_without_a_receipt_reports_stderr_before_no_receipt(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            recipe = Path(write(folder, "r.wants", "invoke test.open_print_state\n"))
+            log = E2E.RunLog(out / "run.log", secrets_=[], echo=False)
+            context = {"target": "macos", "form_factor": "desktop", "launched": False}
+            with mock.patch.object(E2E, "capture_failure_evidence"):
+                shown = E2E.finish_recipe(
+                    {"name": "r"}, {"name": "r"}, recipe, 2, "",
+                    "error: invoke 'test.open_print_state' not in schema registry\n",
+                    None, "", 0.0, context, None, log, out)
+                empty = E2E.finish_recipe(
+                    {"name": "r"}, {"name": "r"}, recipe, 2, "", "",
+                    None, "", 0.0, context, None, log, out)
+            self.assertEqual(shown["status"], "fail")
+            self.assertIn("not in schema registry", shown["error"])
+            self.assertEqual(empty["error"], "no receipt")
+
 
 LATE_FAKE_CLI = r'''
 import json, sys
