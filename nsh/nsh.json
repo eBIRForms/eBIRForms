@@ -1,8 +1,8 @@
 {
   "name": "Buwiz Forms",
   "id": "dev.goldcoders.bir",
-  "version": "1.0.1",
-  "build": 27,
+  "version": "1.0.2",
+  "build": 35,
   "rust": ".",
   "icon": {
     "macos": "../assets/macos/icon-1024.png",
