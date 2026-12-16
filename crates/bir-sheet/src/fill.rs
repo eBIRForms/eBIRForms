@@ -743,6 +743,9 @@ struct CellWork {
     runs: Vec<FilledTextRun>,
     converted_amount: bool,
     rect_value: String,
+    /// The cell (or peso/cent union) box when its value prints as one plain
+    /// rectangle: the comb's interior separators leave the page there.
+    rect_box: Option<(f64, f64, f64, f64)>,
 }
 
 impl fmt::Debug for CellWork {
@@ -754,6 +757,7 @@ impl fmt::Debug for CellWork {
             .field("runs", &self.runs)
             .field("converted_amount", &self.converted_amount)
             .field("rect_value", &crate::model::RedactedText(&self.rect_value))
+            .field("rect_box", &self.rect_box)
             .finish()
     }
 }
@@ -1028,6 +1032,7 @@ impl<'a> FillPass<'a> {
                             runs: Vec::new(),
                             converted_amount: false,
                             rect_value: String::new(),
+                            rect_box: None,
                         },
                     );
                     for input in cell.inputs.iter().chain(
@@ -1184,13 +1189,20 @@ impl<'a> FillPass<'a> {
         self,
     ) -> Result<(FilledSheet, Vec<crate::continuation::TruncatedEntry>), SheetDataError> {
         let mut filled = FilledSheet::empty(self.data);
-        for paper in &mut filled.papers {
-            for page in &mut paper.pages {
+        for (paper_index, paper) in filled.papers.iter_mut().enumerate() {
+            for (page_index, page) in paper.pages.iter_mut().enumerate() {
                 for cell in &mut page.cells {
                     if let Some(work) = self.cells.get(&cell.cell.id) {
                         cell.runs = work.runs.clone();
                     }
                 }
+                let boxes: Vec<_> = self
+                    .cells
+                    .values()
+                    .filter(|work| work.paper == paper_index && work.page == page_index)
+                    .filter_map(|work| work.rect_box)
+                    .collect();
+                strip_rect_separators(&mut page.rules, &mut page.captions, &boxes);
             }
         }
         filled.validate()?;
@@ -1225,6 +1237,7 @@ impl<'a> FillPass<'a> {
             work.runs.clear();
             work.converted_amount = false;
             work.rect_value.clear();
+            work.rect_box = None;
         }
         self.recorded_fits.retain(|fit| fit.cell_id != id);
     }
@@ -1568,6 +1581,9 @@ impl<'a> FillPass<'a> {
         input: Option<&InputData>,
     ) {
         let (x, y, w, h) = rect;
+        if let Some(work) = self.work(cell_id) {
+            work.rect_box = Some(rect);
+        }
         let input = Self::generated_plain_input(input);
         self.add_generated_run(
             cell_id,
@@ -1836,6 +1852,9 @@ impl<'a> FillPass<'a> {
             return;
         };
         let cell = work.cell.clone();
+        if let Some(work) = self.work(cell_id) {
+            work.rect_box = Some((cell.x, cell.y, cell.w, cell.h));
+        }
         let input =
             Self::generated_plain_input(first_slot.and_then(|slot| slot.input.clone()).as_ref());
         let measure = self.plain_measure(input.as_ref());
@@ -2499,6 +2518,7 @@ impl<'a> FillPass<'a> {
                 if let Some(work) = self.work(decimal_id) {
                     work.converted_amount = true;
                     work.rect_value = rect_text.clone();
+                    work.rect_box = Some(rect);
                 }
             }
         }
@@ -2974,6 +2994,7 @@ impl<'a> FillPass<'a> {
             );
             if let Some(work) = self.work(cell_id) {
                 work.converted_amount = true;
+                work.rect_box = Some(rect);
             }
         }
     }
@@ -4517,6 +4538,94 @@ fn plain_lines(
     (lines, size)
 }
 
+/// Interior separators of every cell whose value prints as one plain
+/// rectangle (`boxes`: x, y, w, h) leave the page: comb ticks, group marks,
+/// grey decimal blocks, preprinted dots and centavo dividers. Outer borders and
+/// the lines of neighbouring rows stay; a vertical line that runs on into the
+/// next row keeps the part outside the cell.
+fn strip_rect_separators(
+    rules: &mut Vec<RuleData>,
+    captions: &mut Vec<crate::model::TextData>,
+    boxes: &[(f64, f64, f64, f64)],
+) {
+    if boxes.is_empty() {
+        return;
+    }
+    let edges = |&(x, y, w, h): &(f64, f64, f64, f64)| (x, y, x + w, y + h, w);
+    let mut kept = Vec::with_capacity(rules.len());
+    for rule in rules.drain(..) {
+        match rule {
+            RuleData::Rect(rect) => {
+                let mut segments = vec![(rect.y, rect.y + rect.h)];
+                let mut modified = false;
+                for (l, t, r, b, w) in boxes.iter().map(edges) {
+                    if !(rect.x > l + 1.2 && rect.x + rect.w < r - 1.2 && rect.w < w * 0.5) {
+                        continue;
+                    }
+                    let mut next = Vec::new();
+                    for (y0, y1) in segments {
+                        if y1 <= t - 1.5 || y0 >= b + 2.5 {
+                            next.push((y0, y1));
+                            continue;
+                        }
+                        modified = true;
+                        if y0 >= t - 1.5 && y1 <= b + 2.5 {
+                            continue;
+                        }
+                        if y0 < t {
+                            next.push((y0, t));
+                        }
+                        if y1 > b {
+                            next.push((b, y1));
+                        }
+                    }
+                    segments = next;
+                }
+                if !modified {
+                    kept.push(RuleData::Rect(rect));
+                    continue;
+                }
+                let hundredths = |v: f64| (v * 100.0).round() / 100.0;
+                for (y0, y1) in segments {
+                    if y1 - y0 < 0.2 {
+                        continue;
+                    }
+                    let mut piece = rect.clone();
+                    piece.y = hundredths(y0);
+                    piece.h = hundredths(y1 - y0);
+                    kept.push(RuleData::Rect(piece));
+                }
+            }
+            RuleData::Path(path) => {
+                let dot_inside = parse_svg_path_bbox(&path.d).is_some_and(|(x0, x1, y0, y1)| {
+                    let (cx, cy) = ((x0 + x1) * 0.5, (y0 + y1) * 0.5);
+                    x1 - x0 <= 5.0
+                        && y1 - y0 <= 5.0
+                        && boxes.iter().map(edges).any(|(l, t, r, b, _)| {
+                            cx > l + 1.2 && cx < r - 1.2 && cy >= t - 1.0 && cy <= b + 2.0
+                        })
+                });
+                if !dot_inside {
+                    kept.push(RuleData::Path(path));
+                }
+            }
+            other => kept.push(other),
+        }
+    }
+    *rules = kept;
+    captions.retain(|caption| {
+        !(matches!(
+            caption.text.trim(),
+            "." | "\u{25cf}" | "\u{2022}" | "\u{00b7}"
+        ) && boxes.iter().map(edges).any(|(l, t, r, b, _)| {
+            caption.x > l + 1.0
+                && caption.x < r - 1.0
+                && caption.y >= t - 2.0
+                && caption.y < b - 1.5
+        }))
+    });
+}
+
 fn parse_svg_path_bbox(d: &str) -> Option<(f64, f64, f64, f64)> {
     let mut nums = Vec::new();
     let mut cur = String::new();
@@ -5236,5 +5345,109 @@ mod tests {
             !fill_debug.contains(PLANTED),
             "fill plan output exposes a value: {fill_debug}"
         );
+    }
+}
+
+#[cfg(test)]
+mod rect_separator_tests {
+    use super::strip_rect_separators;
+    use crate::model::{RectRule, RuleData, TextData};
+
+    fn rect(x: f64, y: f64, w: f64, h: f64) -> RuleData {
+        RuleData::Rect(RectRule {
+            x,
+            y,
+            w,
+            h,
+            fill: "#000000".into(),
+            stroke: String::new(),
+            stroke_width: 0.0,
+            matrix: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
+        })
+    }
+
+    fn dot(cx: f64, cy: f64) -> RuleData {
+        serde_json::from_value(serde_json::json!({
+            "type": "path",
+            "d": format!("M{} {}L{} {}L{} {}Z", cx - 0.6, cy - 0.6, cx + 0.6, cy - 0.6, cx, cy + 0.6),
+            "fill": "#000000",
+        }))
+        .expect("path rule")
+    }
+
+    fn caption(text: &str, x: f64, y: f64) -> TextData {
+        serde_json::from_value(serde_json::json!({
+            "text": text, "x": x, "y": y, "face": "Arimo", "size": 8.0,
+            "anchor": "baseline", "anchor_y": y + 7.0, "pivot": [x, y], "clip": false,
+        }))
+        .expect("caption")
+    }
+
+    fn spans(rules: &[RuleData]) -> Vec<(f64, f64, f64, f64)> {
+        rules
+            .iter()
+            .filter_map(|rule| match rule {
+                RuleData::Rect(r) => Some((r.x, r.y, r.w, r.h)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    const BOX: (f64, f64, f64, f64) = (100.0, 200.0, 120.0, 17.0);
+
+    #[test]
+    fn a_plain_rectangle_drops_its_comb_ticks_and_keeps_its_borders() {
+        let mut rules = vec![
+            rect(14.0, 200.0, 585.0, 0.48),
+            rect(100.0, 200.0, 0.48, 17.0),
+            rect(150.0, 207.0, 0.5, 10.0),
+            rect(170.0, 205.0, 1.5, 12.0),
+            rect(150.0, 240.0, 0.5, 10.0),
+        ];
+        let mut captions = Vec::new();
+        strip_rect_separators(&mut rules, &mut captions, &[BOX]);
+        assert_eq!(
+            spans(&rules),
+            vec![
+                (14.0, 200.0, 585.0, 0.48),
+                (100.0, 200.0, 0.48, 17.0),
+                (150.0, 240.0, 0.5, 10.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_running_on_into_the_next_rows_keeps_the_part_outside_the_cell() {
+        let mut rules = vec![rect(180.0, 190.0, 0.5, 40.0)];
+        strip_rect_separators(&mut rules, &mut Vec::new(), &[BOX]);
+        assert_eq!(
+            spans(&rules),
+            vec![(180.0, 190.0, 0.5, 10.0), (180.0, 217.0, 0.5, 13.0)]
+        );
+    }
+
+    #[test]
+    fn preprinted_decimal_dots_inside_leave_and_those_outside_stay() {
+        let mut rules = vec![dot(190.0, 214.0), dot(190.0, 260.0)];
+        let mut captions = vec![
+            caption(".", 195.0, 205.0),
+            caption("A", 195.0, 205.0),
+            caption(".", 195.0, 250.0),
+        ];
+        strip_rect_separators(&mut rules, &mut captions, &[BOX]);
+        assert_eq!(rules.len(), 1);
+        assert!(matches!(&rules[0], RuleData::Path(path) if path.d.contains("260.6")));
+        let left: Vec<_> = captions.iter().map(|c| (c.text.as_str(), c.y)).collect();
+        assert_eq!(left, vec![("A", 205.0), (".", 250.0)]);
+    }
+
+    #[test]
+    fn with_no_plain_rectangle_the_page_is_unchanged() {
+        let mut rules = vec![rect(150.0, 207.0, 0.5, 10.0), dot(190.0, 214.0)];
+        let before = rules.clone();
+        let mut captions = vec![caption(".", 195.0, 205.0)];
+        strip_rect_separators(&mut rules, &mut captions, &[]);
+        assert_eq!(rules, before);
+        assert_eq!(captions.len(), 1);
     }
 }
