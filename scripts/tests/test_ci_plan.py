@@ -287,10 +287,13 @@ class QuickLaneTests(unittest.TestCase):
         self.assert_quick(pr("crates/bir-cli/src/main.rs"), check=True, nsh_check=False)
 
     def test_a_crate_the_app_is_built_on_also_runs_the_nsh_type_check(self):
-        for path in ("crates/bir-core/src/lib.rs", "crates/bir-app-api/src/lib.rs", "Cargo.lock", "forms/1601C.json",
+        for path in ("crates/bir-core/src/lib.rs", "crates/bir-app-api/src/lib.rs",
+                     "crates/bir-sheet/src/lib.rs", "sheets/2551q-2018.sheet.json",
+                     "Cargo.lock", "forms/1601C.json",
                      "justfile", "nsh/src/print.rs", "nsh/Cargo.toml"):
             with self.subTest(path=path):
                 self.assert_quick(pr(path), check=True, nsh_check=True, nsh_agent_check=(path == "nsh/Cargo.toml"))
+                self.assertTrue(ci_plan.what_changed([path])["nsh"], path)
 
     def test_nsh_ui_and_screen_tests_run_only_the_nsh_type_check(self):
         for path in ("nsh/screens/home/Home.tsx", "nsh/screens/home/Home.test.tsx", "nsh/tests/agent.rs"):

@@ -358,6 +358,18 @@ jobs:
         set -o pipefail
         cargo test --locked -p bir-sheet --features convert --test p1_generate 2>&1 | tee tmp/ci-test-logs/sheet-generation.txt
 
+    - name: Print-oracle proof tests
+      if: ${{ success() && matrix.tests && runner.os == 'Linux' }}
+      env:
+        EBIR_TEST_ENV: "1"
+        BIR_AUTH_BYPASS: "1"
+        BIR_SFTP_DRY_RUN: "1"
+        BUWIZ_NO_KEYCHAIN: "1"
+      shell: bash
+      run: |
+        set -o pipefail
+        cargo test --locked -p bir-app-api --features print-oracle --test page_bounds_proof --test proof_renders 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt
+
     # The browser print proofs are ignored in the workspace run because they need Chromium. The Linux test lane has
     # the browser on the hosted image; run both explicitly here so a green suite really measured page bounds and the
     # adjacent-amount overlap. A missing browser is a failure inside the tests, never a silent skip.

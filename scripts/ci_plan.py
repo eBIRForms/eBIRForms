@@ -104,8 +104,8 @@ SCREEN_TEST = re.compile(r"^nsh/.*\.test\.tsx?$")
 # What the NSH app's jobs read (nsh.yml's path filter before the fast lane): the app, the crates it is built on, the
 # workspace it builds in, and the files that run it.
 NSH_INPUTS = re.compile(
-    r"^(nsh/|forms/|html-frozen/|docs/proof/print-oracle/blank-v2-manifest\.json$"
-    r"|crates/bir-(app-api|core|host-shim|print|rules)/|Cargo\.(toml|lock)$|justfile$"
+    r"^(nsh/|forms/|html-frozen/|sheets/|docs/proof/print-oracle/blank-v2-manifest\.json$"
+    r"|crates/bir-(app-api|core|host-shim|print|rules|sheet)/|Cargo\.(toml|lock)$|justfile$"
     r"|rust-toolchain\.toml$|\.github/workflows/nsh\.yml$|scripts/(ci_plan\.py|nsh_screen_tests\.sh|nsh_screen_shards\.py|nsh_screen_test_times\.json)$)"
 )
 PRINT_ORACLE_BLANK_V2_MANIFEST = "docs/proof/print-oracle/blank-v2-manifest.json"
