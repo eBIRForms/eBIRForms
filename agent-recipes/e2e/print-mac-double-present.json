@@ -50,9 +50,10 @@
    "needs": ["print-first"]
   },
   {
-   "id": "print-second",
-   "op": "click",
+   "id": "print-disabled",
+   "op": "assert",
    "target": "print-print",
+   "state": "disabled",
    "needs": ["panel-up"]
   },
   {
@@ -60,7 +61,7 @@
    "op": "wait_until",
    "target": "print-panel-up",
    "timeout_ms": 5000,
-   "needs": ["print-second"]
+   "needs": ["print-disabled"]
   },
   {
    "id": "shot-double-present",

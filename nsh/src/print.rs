@@ -39,9 +39,9 @@ use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 use base64::Engine;
-use bir_print::pdf_output::PdfExpectation;
 #[cfg(any(test, feature = "print-oracle"))]
 use bir_print::html_output::{merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels};
+use bir_print::pdf_output::PdfExpectation;
 use bir_sheet::PrintState;
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
@@ -504,8 +504,8 @@ fn assert_pdf_bytes_match(
     hash_label: &str,
 ) -> Result<(usize, String), String> {
     let (expected, _, _, _) = native_pdf_for(input, form)?;
-    let actual = std::fs::read(path)
-        .map_err(|error| format!("Could not read the {read_label}: {error}"))?;
+    let actual =
+        std::fs::read(path).map_err(|error| format!("Could not read the {read_label}: {error}"))?;
     let actual_hash = sha256_hex(&actual);
     if actual != expected {
         let expected_hash = sha256_hex(&expected);
@@ -1610,11 +1610,13 @@ fn native_raster_argb32_for(
         }
         let image = bir_sheet::raster::rasterize_page(page, RASTER_PRINT_DPI)
             .map_err(|error| format!("The native raster page could not be painted: {error}"))?;
-        out.push(linux_print_policy::LinuxRasterPage::from_premultiplied_rgba(
-            image.rgba,
-            image.width_px,
-            image.height_px,
-        )?);
+        out.push(
+            linux_print_policy::LinuxRasterPage::from_premultiplied_rgba(
+                image.rgba,
+                image.width_px,
+                image.height_px,
+            )?,
+        );
     }
     if !request.is_live() {
         return Ok(None);
@@ -1892,8 +1894,6 @@ fn parse_unicode_map(cmap: &str) -> UnicodeMap {
 pub(crate) fn wkwebview_oracle_pdf(html: &str) -> Result<Vec<u8>, String> {
     mac::make_pdf(html)
 }
-
-
 
 /// The system print sheet (UIPrintInteractionController) for the PDF at `path`, until it is dismissed or finished.
 #[cfg(target_os = "ios")]
@@ -3023,7 +3023,6 @@ mod windows_print {
     };
     use windows::core::{HRESULT, HSTRING, PCWSTR};
 
-
     /// One top-level window as the preview-owner search sees it.
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub(super) struct WindowRecord {
@@ -3526,27 +3525,27 @@ mod mac {
     use std::cell::{Cell, RefCell};
     use std::collections::HashMap;
     use std::path::{Path, PathBuf};
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::mpsc;
     #[cfg(feature = "print-oracle")]
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
     use std::time::Duration;
     #[cfg(feature = "print-oracle")]
     use std::time::Instant;
 
     use block2::RcBlock;
     use dispatch2::DispatchQueue;
-    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
-    use objc2_foundation::{NSObject, NSPoint, NSRect, NSSize, NSString, NSURL};
+    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+    use objc2_foundation::{NSArray, NSObject, NSPoint, NSRect, NSSize, NSString, NSURL};
 
     use super::mac_print_policy::{
         MacPanelRegistry, can_present_sheet, classify_mac_paper, print_did_run_result,
     };
-    use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
     #[cfg(feature = "print-oracle")]
     use super::{CSS_PER_PT, assemble_pdf, capture_rect_size, for_capture};
+    use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
     #[cfg(feature = "print-oracle")]
     use objc2_foundation::NSData;
 
@@ -3670,7 +3669,6 @@ mod mac {
         });
         let _ = rx.recv_timeout(Duration::from_secs(2));
     }
-
 
     #[cfg(feature = "print-oracle")]
     #[link(name = "WebKit", kind = "framework")]
@@ -3892,13 +3890,13 @@ mod mac {
             let info_class = AnyClass::get(c"NSPrintInfo").ok_or("AppKit has no NSPrintInfo.")?;
             let info: Retained<AnyObject> = msg_send![info_class, new];
             let spec = classify_mac_paper(first_size.0, first_size.1);
+            let paper = NSSize::new(spec.width_pt, spec.height_pt);
+            let _: () = msg_send![&info, setPaperSize: paper];
             if let Some(name) = spec.paper_name {
                 let paper_name = NSString::from_str(name);
                 let _: () = msg_send![&info, setPaperName: &*paper_name];
             }
             let _: () = msg_send![&info, setOrientation: spec.orientation.ns_value()];
-            let paper = NSSize::new(spec.width_pt, spec.height_pt);
-            let _: () = msg_send![&info, setPaperSize: paper];
             let _: () = msg_send![&info, setTopMargin: 0.0f64];
             let _: () = msg_send![&info, setBottomMargin: 0.0f64];
             let _: () = msg_send![&info, setLeftMargin: 0.0f64];
@@ -4015,7 +4013,8 @@ mod mac {
     unsafe fn preview_window(window_id: &str) -> Result<Option<Retained<AnyObject>>, String> {
         // SAFETY: AppKit's documented application/window/view API, on the main thread.
         unsafe {
-            let app_class = AnyClass::get(c"NSApplication").ok_or("AppKit has no NSApplication.")?;
+            let app_class =
+                AnyClass::get(c"NSApplication").ok_or("AppKit has no NSApplication.")?;
             let app: Retained<AnyObject> = msg_send![app_class, sharedApplication];
             let wanted = NSString::from_str(&format!("print-window-identity:{window_id}"));
             let windows: Retained<AnyObject> = msg_send![&app, windows];
@@ -4070,7 +4069,8 @@ mod mac {
                     }
                     let operation = print_operation(&path_str, &job_name)?;
                     request.check()?;
-                    let mtm = MainThreadMarker::new().ok_or("AppKit main thread is unavailable.")?;
+                    let mtm =
+                        MainThreadMarker::new().ok_or("AppKit main thread is unavailable.")?;
                     let token = register_panel(
                         request.id.clone(),
                         ActiveMacPanel::PrintSheet(window.clone()),
@@ -4149,6 +4149,26 @@ mod mac {
                     let url = NSURL::fileURLWithPath(&NSString::from_str(&dir.to_string_lossy()));
                     let _: () = msg_send![&panel, setDirectoryURL: &*url];
                 }
+                let extensions: Vec<&str> = dialog
+                    .filters
+                    .iter()
+                    .flat_map(|filter| filter.extensions.iter().map(String::as_str))
+                    .collect();
+                if !extensions.is_empty() {
+                    if let Some(ut_class) = AnyClass::get(c"UTType") {
+                        let content_types: Vec<Retained<NSObject>> = extensions
+                            .iter()
+                            .filter_map(|ext| {
+                                let ext = NSString::from_str(ext);
+                                msg_send![ut_class, typeWithFilenameExtension: &*ext]
+                            })
+                            .collect();
+                        if !content_types.is_empty() {
+                            let array = NSArray::from_retained_slice(&content_types);
+                            let _: () = msg_send![&panel, setAllowedContentTypes: &*array];
+                        }
+                    }
+                }
                 let token =
                     register_panel(request.id.clone(), ActiveMacPanel::SavePanel(panel.clone()));
                 let chosen = panel.clone();
@@ -4192,7 +4212,8 @@ mod mac {
                             continue;
                         };
                         if view_has_identifier(&content, &wanted) {
-                            let sheet: Option<Retained<AnyObject>> = msg_send![&window, attachedSheet];
+                            let sheet: Option<Retained<AnyObject>> =
+                                msg_send![&window, attachedSheet];
                             shown = sheet.is_some();
                             break;
                         }
@@ -5048,9 +5069,11 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
                     }
                     let save_request = request.clone();
                     let preview_title = title.clone();
-                    blocking(move || linux_print::save_path(dialog, None, preview_title, save_request))
-                        .await
-                        .map_err(|error| error.to_string())?
+                    blocking(move || {
+                        linux_print::save_path(dialog, None, preview_title, save_request)
+                    })
+                    .await
+                    .map_err(|error| error.to_string())?
                 };
                 #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
                 let picked = nsh_core::prelude::pick_save_path(dialog).await;
@@ -5208,15 +5231,11 @@ mod print_state_tests {
     #[test]
     fn windows_save_as_pdf_produces_a4_for_2550m_and_1701q() {
         let folder = tempfile::tempdir().expect("temp");
-        for (form, slug, expected_pages) in [("2550M", "2550m-2007", 2u32), ("1701Q", "1701q-2018", 2u32)] {
-            let input = PrintState::new(
-                slug,
-                1,
-                std::collections::BTreeMap::new(),
-                None,
-                false,
-            )
-            .unwrap_or_else(|error| panic!("{form}: {error}"));
+        for (form, slug, expected_pages) in
+            [("2550M", "2550m-2007", 2u32), ("1701Q", "1701q-2018", 2u32)]
+        {
+            let input = PrintState::new(slug, 1, std::collections::BTreeMap::new(), None, false)
+                .unwrap_or_else(|error| panic!("{form}: {error}"));
             let (pdf, _, _, pages) =
                 native_pdf_for(&input, form).unwrap_or_else(|error| panic!("{form}: {error}"));
             let dest = folder.path().join(format!("{form}.pdf"));
@@ -5247,7 +5266,12 @@ mod print_state_tests {
         let folder = tempfile::tempdir().expect("temp");
         let mut state = State::new(folder.path().join("print"));
         state
-            .request("2550M", "BIR Form 2550M".to_owned(), print_state(1, &[]), "2550M")
+            .request(
+                "2550M",
+                "BIR Form 2550M".to_owned(),
+                print_state(1, &[]),
+                "2550M",
+            )
             .expect("open");
         let request = state.previews["2550M"].request.clone();
         let cancel = windows::PrintCancel::default();
@@ -5402,10 +5426,7 @@ mod print_state_tests {
     #[test]
     fn windows_refuses_a_pdf_that_is_not_one_a4_page_per_sheet() {
         let not_a4 = captured_page("x");
-        assert!(
-            check_a4(&not_a4, 1).is_err(),
-            "a CSS-pixel page is not A4"
-        );
+        assert!(check_a4(&not_a4, 1).is_err(), "a CSS-pixel page is not A4");
         let two = assemble_pdf(&[captured_page("a"), captured_page("b")], CAPTURE_HTML)
             .expect("two A4 pages");
         assert_eq!(check_a4(&two, 2), Ok(()));
@@ -5880,7 +5901,9 @@ mod print_state_tests {
                     "a queued main-thread presentation also refuses the old request"
                 );
                 let (pdf, title, _, current, form) =
-                    pdf_with("2551Q", |_input, _form| async { Ok(vec![4]) }).await.unwrap();
+                    pdf_with("2551Q", |_input, _form| async { Ok(vec![4]) })
+                        .await
+                        .unwrap();
                 assert_eq!(pdf, vec![4]);
                 assert_eq!(title, "New taxpayer");
                 assert_eq!(form, "2551Q");
@@ -6807,7 +6830,10 @@ mod print_state_tests {
         let folder = tempfile::tempdir().expect("temp folder");
         let stem = artifact_stem("2551Q");
         let dir = artifact_dir(folder.path(), &stem);
-        let name = dir.file_name().and_then(|name| name.to_str()).expect("name");
+        let name = dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("name");
         assert!(name.starts_with("job-"), "{name}");
         write_pdf(&dir, "2551Q", b"pdf").expect("write artifact");
         assert_eq!(
@@ -6887,9 +6913,7 @@ mod print_state_tests {
             .ok()
             .and_then(|page| page.get(b"MediaBox").ok())
             .and_then(|media| media.as_array().ok())
-            .and_then(|media| {
-                Some(lopdf_number(media.get(3)?)? - lopdf_number(media.get(1)?)?)
-            })
+            .and_then(|media| Some(lopdf_number(media.get(3)?)? - lopdf_number(media.get(1)?)?))
             .unwrap_or(0.0)
     }
 
@@ -7161,11 +7185,7 @@ mod print_state_tests {
             Ok(true)
         );
         assert_eq!(
-            raster_operation_printed(
-                RasterOutcome::Apply,
-                Some("paint failed".to_owned()),
-                true
-            ),
+            raster_operation_printed(RasterOutcome::Apply, Some("paint failed".to_owned()), true),
             Err("paint failed".to_owned())
         );
         assert_eq!(
@@ -7178,12 +7198,9 @@ mod print_state_tests {
     fn linux_premultiplied_rgba_converts_in_place_to_cairo_argb32() {
         use linux_print_policy::LinuxRasterPage;
         // Two premultiplied RGBA pixels: (r=10, g=20, b=30, a=255) and (r=50, g=60, b=70, a=128).
-        let page = LinuxRasterPage::from_premultiplied_rgba(
-            vec![10, 20, 30, 255, 50, 60, 70, 128],
-            2,
-            1,
-        )
-        .expect("argb32");
+        let page =
+            LinuxRasterPage::from_premultiplied_rgba(vec![10, 20, 30, 255, 50, 60, 70, 128], 2, 1)
+                .expect("argb32");
         assert_eq!((page.width, page.height, page.stride), (2, 1, 8));
         if cfg!(target_endian = "little") {
             assert_eq!(page.argb32, vec![30, 20, 10, 255, 70, 60, 50, 128]);
@@ -7256,5 +7273,4 @@ mod print_state_tests {
         assert!(reg.take_for_request("req-a").is_empty());
         assert_eq!(reg.take_for_request("req-b"), vec!["sheet-b"]);
     }
-
 }
