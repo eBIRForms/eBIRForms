@@ -136,6 +136,12 @@ pub(crate) struct PageInfo {
     pub pages: u32,
 }
 
+// The Apple platforms hand the sheet HTML to their web view directly (`mac::make_pdf`), so only Linux, Windows,
+// Android and the tests read the page rule from HTML or load a sheet by file URL.
+#[cfg_attr(
+    all(any(target_os = "macos", target_os = "ios"), not(test)),
+    allow(dead_code)
+)]
 /// The size an `@page { size: Wpt Hpt }` rule gives, the first one in `css`.
 fn page_size_in(css: &str) -> Option<(f32, f32)> {
     let rest = &css[css.find("@page")?..];
@@ -167,6 +173,10 @@ fn size_name(width: f32, height: f32) -> &'static str {
 /// sheet's own `@page` is the first rule of the page, the paper is the rule `print_sheet::prepare_html` added
 /// (`<style id="preview-paper">`), whose `.sheet>.page` rule holds the scale — `transform:scale` on
 /// WebKit hosts, `zoom` on Chromium ones. A document with no such style prints on A4 at scale 1.
+#[cfg_attr(
+    all(any(target_os = "macos", target_os = "ios"), not(test)),
+    allow(dead_code)
+)]
 pub(crate) fn page_info(html: &str) -> PageInfo {
     let marker = html.find("id=\"preview-paper\"");
     let (head, paper_css) = match marker {
@@ -270,6 +280,10 @@ fn sweep_stale(parent: &Path, alive: impl Fn(u32) -> bool) {
 }
 
 /// `path` as a file URL (everything but unreserved characters and `/` is percent-encoded).
+#[cfg_attr(
+    all(any(target_os = "macos", target_os = "ios"), not(test)),
+    allow(dead_code)
+)]
 fn url_for(path: &Path) -> String {
     file_url(&path.to_string_lossy(), cfg!(windows))
 }
@@ -279,6 +293,10 @@ fn url_for(path: &Path) -> String {
 /// (encoding both gave `file://C%3A%5CUsers...`, which names no file); a verbatim path (`\\?\C:\...`, what
 /// `canonicalize` gives) loses its prefix, and a share (`\\server\share\...`) puts its server in the URL's host.
 /// Elsewhere a backslash is a character of a name and is encoded with the rest.
+#[cfg_attr(
+    all(any(target_os = "macos", target_os = "ios"), not(test)),
+    allow(dead_code)
+)]
 fn file_url(path: &str, windows: bool) -> String {
     let mut url = String::from("file://");
     let plain: String;
