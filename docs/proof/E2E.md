@@ -589,11 +589,17 @@ Save-to-Files action shares that same PDF item. The fidelity oracle remains the 
 these recipes prove the platform handoff, not a second rendering oracle.
 
 One sheet is up at a time, and the sheet asks the printer for A4 (`printInteractionController:choosePaper:`); an iPad
-shows it as a popover. `ios-native-print-double-present` opens a second preview over a shown sheet and a third and
-fourth back to back, and checks that only the newest preview's sheet is up. `ios-native-print-taxpayer-switch` switches
-the taxpayer while a sheet is up (the host's `closeAll`, the same path a lock and a sign-out take) and
-`ios-native-print-route-leave` leaves the return for Home while the real Print sheet is up; both check that the
+shows it as a popover. The `ios-native-print-double-present-*` recipes open a second preview over a shown sheet and a
+third and fourth back to back, and check that only the newest preview's sheet is up. The `ios-native-print-taxpayer-switch-*`
+recipes switch the taxpayer while a sheet is up (the host's `closeAll`, the same path a lock and a sign-out take) and the
+`ios-native-print-route-leave-*` recipes leave the return for Home while the real Print sheet is up; both check that the
 sheet is down at once. Run the suite once on an iPhone Simulator and once on an iPad Simulator.
+
+On iOS the `test.*`, `profile.*`, `form.*` and `nav.*` invokes are answered by the data plane only, and waits, presses and
+screenshots by the window plane only, so each recipe of this suite uses one plane: the suite alternates window recipes
+and `"plane": "data"` recipes. In a test environment the app shows `print-native-preview` while a phone's sheet is up,
+and beside it `print-native-preview-<key>`, the key of the preview whose sheet it is; a window recipe waits for the
+keyed marker, so it cannot pass on an older preview's sheet.
 
 ## Gaps to fix in gpui-agent, the plug and the app
 

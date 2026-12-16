@@ -460,3 +460,38 @@ test("phone: an open event queued before the session ended cannot reopen a sheet
   await p.tick();
   expect(p.state.sheetUp).toBe(false);
 });
+
+test("phone: the e2e marker names the preview whose sheet is up, and a newer preview clears it until its own sheet shows", async () => {
+  const shown = new Set<string>();
+  const marks: (string | null)[] = [];
+  const host = createPreviewHost({
+    available: false,
+    windows: { get: () => null, open: () => { throw new Error("no window on a phone"); } },
+    nativePreview: () => new Promise<void>(() => {}),
+    dismissNative: () => {},
+    nativeShown: (requestId) => shown.has(requestId),
+    nativePreviewShown: (key) => void marks.push(key),
+    print: { closed: () => {}, current: () => true, reset: () => {} },
+    previews: { apply: () => {}, get: () => undefined, remove: () => {} },
+    route: () => returnOf(3),
+    period: () => null,
+    chromeVisible: () => true,
+    toast: () => {},
+    errorText: (error) => String(error),
+  });
+  const open = (key: string, requestId: string) =>
+    host.hear({ kind: "open", key, requestId, title: `BIR Form ${key}`, renderKey: "print-state-v1:test", revision: 1, pages: 1, paper: "A4", paperWidth: 595.28, sheet: "Folio", zoom: 1, message: null } as PrintEvent);
+  const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 150));
+  open("sheet-a", "request-a");
+  shown.add("request-a");
+  await wait();
+  expect(marks.at(-1)).toBe("sheet-a");
+  open("sheet-b", "request-b");
+  expect(marks.at(-1)).toBeNull();
+  shown.delete("request-a");
+  shown.add("request-b");
+  await wait();
+  expect(marks.at(-1)).toBe("sheet-b");
+  host.closeAll();
+  expect(marks.at(-1)).toBeNull();
+});

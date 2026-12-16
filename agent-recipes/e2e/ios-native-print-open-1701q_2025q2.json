@@ -11,15 +11,6 @@
     "fixture": "1701Q-2025Q2",
     "key": "ios-native-print-1701q"
    }
-  },
-  {
-   "id": "native-preview",
-   "op": "wait_until",
-   "target": "print-native-preview",
-   "timeout_ms": 30000,
-   "needs": [
-    "open"
-   ]
   }
  ]
 }

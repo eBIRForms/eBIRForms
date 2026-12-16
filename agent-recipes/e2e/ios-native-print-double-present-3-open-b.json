@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "name": "ios-native-print-double-present-3-open-b",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "a-exact",
+   "op": "invoke",
+   "name": "test.assert_native_print_handoff",
+   "args": {
+    "key": "ios-native-print-double-a"
+   }
+  },
+  {
+   "id": "open-b",
+   "op": "invoke",
+   "name": "test.open_print_state",
+   "args": {
+    "fixture": "0619E-062025",
+    "key": "ios-native-print-double-b"
+   },
+   "needs": [
+    "a-exact"
+   ]
+  }
+ ]
+}

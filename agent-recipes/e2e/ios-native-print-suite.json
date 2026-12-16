@@ -24,48 +24,166 @@
    "required": true
   },
   {
+   "name": "real-close",
+   "ios": "ios-native-print-real-close.json",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "open-1701q",
    "ios": "ios-native-print-open-1701q_2025q2.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "up-1701q",
+   "ios": "ios-native-print-up-1701q_2025q2.json",
    "required": true
   },
   {
    "name": "handoff-1701q",
    "ios": "ios-native-print-handoff-1701q_2025q2.json",
+   "plane": "data",
    "required": true
   },
   {
    "name": "open-1702rt",
    "ios": "ios-native-print-open-1702rt_122025_more.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "up-1702rt",
+   "ios": "ios-native-print-up-1702rt_122025_more.json",
    "required": true
   },
   {
    "name": "handoff-1702rt",
    "ios": "ios-native-print-handoff-1702rt_122025_more.json",
+   "plane": "data",
    "required": true
   },
   {
    "name": "open-0619e",
    "ios": "ios-native-print-open-0619e_062025.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "up-0619e",
+   "ios": "ios-native-print-up-0619e_062025.json",
    "required": true
   },
   {
    "name": "handoff-0619e",
    "ios": "ios-native-print-handoff-0619e_062025.json",
+   "plane": "data",
    "required": true
   },
   {
-   "name": "double-present",
-   "ios": "ios-native-print-double-present.json",
+   "name": "double-open-a",
+   "ios": "ios-native-print-double-present-1-open-a.json",
+   "plane": "data",
    "required": true
   },
   {
-   "name": "taxpayer-switch",
-   "ios": "ios-native-print-taxpayer-switch.json",
+   "name": "double-a-up",
+   "ios": "ios-native-print-double-present-2-a-up.json",
    "required": true
   },
   {
-   "name": "route-leave",
-   "ios": "ios-native-print-route-leave.json",
+   "name": "double-open-b",
+   "ios": "ios-native-print-double-present-3-open-b.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "double-b-up",
+   "ios": "ios-native-print-double-present-4-b-up.json",
+   "required": true
+  },
+  {
+   "name": "double-b-check",
+   "ios": "ios-native-print-double-present-5-b-check.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "double-b-shot",
+   "ios": "ios-native-print-double-present-6-b-shot.json",
+   "required": true
+  },
+  {
+   "name": "double-open-cd",
+   "ios": "ios-native-print-double-present-7-open-cd.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "double-d-up",
+   "ios": "ios-native-print-double-present-8-d-up.json",
+   "required": true
+  },
+  {
+   "name": "double-d-check",
+   "ios": "ios-native-print-double-present-9-d-check.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "switch-open",
+   "ios": "ios-native-print-taxpayer-switch-1-open.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "switch-up",
+   "ios": "ios-native-print-taxpayer-switch-2-up.json",
+   "required": true
+  },
+  {
+   "name": "switch",
+   "ios": "ios-native-print-taxpayer-switch-3-switch.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "switch-down",
+   "ios": "ios-native-print-taxpayer-switch-4-down.json",
+   "required": true
+  },
+  {
+   "name": "switch-closed",
+   "ios": "ios-native-print-taxpayer-switch-5-closed.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "leave-open-form",
+   "ios": "ios-native-print-route-leave-1-open-form.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "leave-sheet-up",
+   "ios": "ios-native-print-route-leave-2-sheet-up.json",
+   "required": true
+  },
+  {
+   "name": "leave",
+   "ios": "ios-native-print-route-leave-3-leave.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "leave-down",
+   "ios": "ios-native-print-route-leave-4-down.json",
+   "required": true
+  },
+  {
+   "name": "leave-closed",
+   "ios": "ios-native-print-route-leave-5-closed.json",
+   "plane": "data",
    "required": true
   }
  ]

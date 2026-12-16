@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "name": "ios-native-print-taxpayer-switch-5-closed",
+ "app": "bir-shell",
+ "params": [
+  "tin"
+ ],
+ "steps": [
+  {
+   "id": "panel-closed",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": false
+   }
+  },
+  {
+   "id": "switch-back",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "$tin"
+   },
+   "needs": [
+    "panel-closed"
+   ]
+  }
+ ]
+}

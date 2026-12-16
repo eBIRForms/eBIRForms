@@ -1,0 +1,45 @@
+{
+ "v": 1,
+ "name": "ios-native-print-taxpayer-switch-1-open",
+ "app": "bir-shell",
+ "params": [
+  "tin"
+ ],
+ "steps": [
+  {
+   "id": "other-profile",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "12345678800000",
+    "name": "E2E OTHER TAXPAYER",
+    "rdo_code": "040",
+    "registered_address": "1 TEST ST",
+    "zip_code": "1000"
+   }
+  },
+  {
+   "id": "back-to-first",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "$tin"
+   },
+   "needs": [
+    "other-profile"
+   ]
+  },
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "test.open_print_state",
+   "args": {
+    "fixture": "1701Q-2025Q2",
+    "key": "ios-native-print-switch"
+   },
+   "needs": [
+    "back-to-first"
+   ]
+  }
+ ]
+}

@@ -11,15 +11,6 @@
     "fixture": "1702RT-122025-more",
     "key": "ios-native-print-1702rt"
    }
-  },
-  {
-   "id": "native-preview",
-   "op": "wait_until",
-   "target": "print-native-preview",
-   "timeout_ms": 30000,
-   "needs": [
-    "open"
-   ]
   }
  ]
 }
