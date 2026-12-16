@@ -33,6 +33,144 @@
    "timeout_ms": 30000,
    "needs": [
     "open-print"
+   ],
+   "screenshot": true
+  },
+  {
+   "id": "shown",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   },
+   "needs": [
+    "native-preview"
+   ]
+  },
+  {
+   "id": "cancel",
+   "op": "invoke",
+   "name": "test.cancel_print_panel",
+   "needs": [
+    "shown"
+   ]
+  },
+  {
+   "id": "cancel-ended",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "exists": false,
+   "needs": [
+    "cancel"
+   ]
+  },
+  {
+   "id": "cancel-not-shown",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": false
+   },
+   "needs": [
+    "cancel-ended"
+   ]
+  },
+  {
+   "id": "print-again-ready",
+   "op": "wait_until",
+   "target": "fp-print",
+   "timeout_ms": 10000,
+   "needs": [
+    "cancel-not-shown"
+   ]
+  },
+  {
+   "id": "open-again",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "print-again-ready"
+   ]
+  },
+  {
+   "id": "preview-again",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "needs": [
+    "open-again"
+   ]
+  },
+  {
+   "id": "shown-again",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   },
+   "needs": [
+    "preview-again"
+   ]
+  },
+  {
+   "id": "open-twice",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "shown-again"
+   ]
+  },
+  {
+   "id": "preview-replaced",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "needs": [
+    "open-twice"
+   ]
+  },
+  {
+   "id": "one-shown",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   },
+   "needs": [
+    "preview-replaced"
+   ]
+  },
+  {
+   "id": "leave",
+   "op": "invoke",
+   "name": "nav.go",
+   "args": {
+    "page": "home"
+   },
+   "needs": [
+    "one-shown"
+   ]
+  },
+  {
+   "id": "leave-ended",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "exists": false,
+   "needs": [
+    "leave"
+   ]
+  },
+  {
+   "id": "leave-not-shown",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": false
+   },
+   "needs": [
+    "leave-ended"
    ]
   }
  ]

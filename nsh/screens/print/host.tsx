@@ -4,7 +4,8 @@
 //
 //   a sheet was asked for     -> open the window, or focus the one open for that return (its title and sheet refreshed in place)
 //   a newer document          -> the store gets its revision; the window asks for the new PageOps and redraws
-//   no window on this device  -> iOS: the system print sheet shows the PDF (Print.previewsNatively); elsewhere a toast says so
+//   no window on this device  -> iOS: the system print sheet shows the PDF (Print.previewsNatively); Android: the system print
+//                                preview (Print.nativePreview); elsewhere a toast says so
 //
 // A preview belongs to the return it was opened on: leaving that form, or opening another return, closes the window, and so does closing
 // the main window. So do a lock, a log out, a sign-out (the session changes), a switch to another taxpayer, and whatever else takes the frame away (the Buwiz gate, the
@@ -47,8 +48,8 @@ function startSize(): { width: number; height: number } {
 }
 
 const host = createPreviewHost({
-  available: isAvailable,
-  ...(hasNativePreview ? { androidPreview: (key: string, title: string, requestId: string) => Print.openNative(key, title, requestId) } : {}),
+  // Android previews in the system's print UI, never in a second window.
+  available: isAvailable && !hasNativePreview,
   nativePreviewShown: (shown: boolean) => nativePrintPreviewShown.set(shown),
   windows: {
     get: (id) => Window.get(id),
@@ -70,7 +71,14 @@ const host = createPreviewHost({
         dismissNative: () => Print.dismissNative(),
         nativeShown: (requestId: string) => Print.nativeShown(requestId),
       }
-    : {}),
+    : hasNativePreview
+      ? {
+          // Android's system print preview: settles when the print framework finishes with it. Closing the request
+          // (Print.closedRequest) cancels a preview that is still up, so there is no separate dismiss.
+          nativePreview: (key: string, requestId: string) => Print.openNative(key, requestId),
+          nativeShown: (requestId: string) => Print.nativeShown(requestId),
+        }
+      : {}),
   print: {
     closed: (key, requestId) => requestId ? Print.closedRequest(key, requestId) : Print.closed(key),
     current: (key, requestId) => Print.current(key, requestId),

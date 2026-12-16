@@ -7,10 +7,12 @@ public final class AdapterTestCallbacks {
     public static final class LayoutResult extends PrintDocumentAdapter.LayoutResultCallback {
         public String failure;
         public int pageCount = -1;
+        public Boolean changed;
 
         @Override
         public void onLayoutFinished(PrintDocumentInfo info, boolean changed) {
             pageCount = info.getPageCount();
+            this.changed = changed;
         }
 
         @Override
@@ -22,10 +24,12 @@ public final class AdapterTestCallbacks {
     public static final class WriteResult extends PrintDocumentAdapter.WriteResultCallback {
         public boolean finished;
         public String failure;
+        public PageRange[] pages;
 
         @Override
         public void onWriteFinished(PageRange[] pages) {
             finished = true;
+            this.pages = pages;
         }
 
         @Override
