@@ -357,6 +357,10 @@
           "type": "string",
           "default": ""
         },
+        "source_index": {
+          "type": "integer",
+          "minimum": 0
+        },
         "text": {
           "type": "string"
         },
@@ -659,6 +663,10 @@
         "id": {
           "type": "string",
           "default": ""
+        },
+        "source_index": {
+          "type": "integer",
+          "minimum": 0
         },
         "name": {
           "type": "string",
