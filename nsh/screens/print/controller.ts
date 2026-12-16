@@ -37,8 +37,8 @@ export interface HostDeps {
   dismissNative?(): void;
   /** Whether the Rust side has this exact request's system print sheet up (iOS, Android). */
   nativeShown?(requestId: string): boolean;
-  /** The system print sheet is really up, or has ended: host.tsx mirrors this for the e2e tree. */
-  nativePreviewShown?(shown: boolean): void;
+  /** The key of the preview whose system print sheet is really up, or null once it has ended: host.tsx mirrors this for the e2e tree. */
+  nativePreviewShown?(key: string | null): void;
   /** The Rust side: the window of `key` is gone (it deletes the files). */
   print: { closed(key: string, requestId?: string): void; current?(key: string, requestId: string): boolean; reset?(): void };
   previews: { apply(event: PrintEvent, title?: string): void; get(key: string): unknown; remove(key: string): void };
@@ -105,7 +105,7 @@ export function createPreviewHost(deps: HostDeps) {
     endNative();
     const owner = { generation, requestId: event.requestId, identity: formIdentity(deps.route()) };
     natives.set(event.key, owner);
-    deps.nativePreviewShown?.(false);
+    deps.nativePreviewShown?.(null);
     deps.toast("Preparing the print preview...", "printer");
     const ended = () => owner.generation !== generation || natives.get(event.key) !== owner || !deps.chromeVisible();
     let watch: ReturnType<typeof setInterval> | undefined;
@@ -121,13 +121,13 @@ export function createPreviewHost(deps: HostDeps) {
         }
         if (deps.nativeShown!(owner.requestId)) {
           stopWatch();
-          deps.nativePreviewShown?.(true);
+          deps.nativePreviewShown?.(event.key);
         }
       }, 100);
     }
     const finish = () => {
       stopWatch();
-      if (natives.get(event.key) === owner) deps.nativePreviewShown?.(false);
+      if (natives.get(event.key) === owner) deps.nativePreviewShown?.(null);
     };
     show(event.key, owner.requestId).then(
       () => {
@@ -148,7 +148,7 @@ export function createPreviewHost(deps: HostDeps) {
 
   /** Every system print sheet ends: the ones being prepared never show, the one up is taken down. */
   function endNative(): void {
-    deps.nativePreviewShown?.(false);
+    deps.nativePreviewShown?.(null);
     if (!deps.nativePreview || natives.size === 0) return;
     for (const [key, owner] of [...natives]) {
       natives.delete(key);
@@ -219,7 +219,7 @@ export function createPreviewHost(deps: HostDeps) {
     /** Every preview ends: a lock, a sign-out, the main window closing. */
     closeAll(): void {
       generation++;
-      deps.nativePreviewShown?.(false);
+      deps.nativePreviewShown?.(null);
       for (const key of [...owners.keys()]) end(key);
       endNative();
       deps.print.reset?.();
@@ -235,7 +235,7 @@ export function createPreviewHost(deps: HostDeps) {
         takeDownNative = true;
       }
       if (takeDownNative) {
-        deps.nativePreviewShown?.(false);
+        deps.nativePreviewShown?.(null);
         deps.dismissNative?.();
       }
     },

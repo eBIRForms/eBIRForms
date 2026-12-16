@@ -1,0 +1,12 @@
+{
+ "v": 1,
+ "name": "ios-native-print-double-present-6-b-shot",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "shot-b",
+   "op": "screenshot",
+   "path": "ios-native-print-double-present.png"
+  }
+ ]
+}

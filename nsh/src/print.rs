@@ -26,15 +26,15 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-#[cfg(target_os = "ios")]
-use std::collections::HashSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(all(windows, target_env = "msvc"))]
+use std::sync::LazyLock;
 #[cfg(any(target_os = "ios", all(windows, target_env = "msvc")))]
-use std::sync::{LazyLock, Mutex};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
 #[cfg(target_os = "linux")]
@@ -54,6 +54,10 @@ const PAPER_HEIGHT_PT: f32 = bir_sheet::PAPER_HEIGHT_PT as f32;
 #[cfg(all(windows, target_env = "msvc"))]
 mod windows;
 
+// Compiled everywhere so the host tests cover it; only iOS has a system print sheet to track.
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod native_sheet;
+
 /// The sentence of a device that cannot open a second window.
 pub const UNAVAILABLE: &str = "Print preview is not available on this device.";
 
@@ -64,36 +68,24 @@ static WINDOWS_PRINT_ONE: Mutex<()> = Mutex::new(());
 static WINDOWS_PRINT_CANCEL: LazyLock<Mutex<Option<windows::PrintCancel>>> =
     LazyLock::new(|| Mutex::new(None));
 
+/// The one iOS system print sheet and its waiter.
 #[cfg(target_os = "ios")]
-static NATIVE_SHOWN: LazyLock<Mutex<HashSet<String>>> =
-    LazyLock::new(|| Mutex::new(HashSet::new()));
+static NATIVE_SHEET: Mutex<native_sheet::NativeSheet> =
+    Mutex::new(native_sheet::NativeSheet::new());
 
-/// Marks this request's system print sheet as up (iOS only).
+/// The iOS sheet slot, whatever a panicking holder left in it.
 #[cfg(target_os = "ios")]
-fn mark_native_shown(request_id: &str) {
-    NATIVE_SHOWN
+fn native_sheet() -> std::sync::MutexGuard<'static, native_sheet::NativeSheet> {
+    NATIVE_SHEET
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(request_id.to_owned());
-}
-
-/// Forgets this request's system print sheet (iOS only).
-#[cfg(target_os = "ios")]
-fn clear_native_shown(request_id: &str) {
-    NATIVE_SHOWN
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .remove(request_id);
 }
 
 /// Whether this request's system print sheet (iOS) or system print preview (Android) is up. Other platforms never
 /// answer true.
 fn native_shown(request_id: &str) -> bool {
     #[cfg(target_os = "ios")]
-    return NATIVE_SHOWN
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .contains(request_id);
+    return native_sheet().is_shown(Some(request_id));
     #[cfg(target_os = "android")]
     return crate::print_android::shown(request_id);
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -520,12 +512,13 @@ fn assert_pdf_bytes_match(
 /// recomputed from its immutable `PrintState`. This is the iOS print/share
 /// contract: UIKit receives these bytes, not a WebKit rendering or a raster.
 fn assert_native_print_handoff(key: String) -> Result<(usize, String), String> {
+    let (input, _title, dir, form, _request) =
+        snapshot_with_request(&key).ok_or("The print preview is no longer available.")?;
+    // The sheet on screen must be this preview's own, not an older one still up.
     #[cfg(target_os = "ios")]
-    if !native_print_panel_shown() {
-        return Err("The native print sheet is not up.".to_owned());
+    if !native_shown(&_request.id) {
+        return Err("This preview's native print sheet is not up.".to_owned());
     }
-    let (input, _title, dir, form) =
-        snapshot(&key).ok_or("The print preview is no longer available.")?;
     let path = handoff_pdf_path(&dir, &form);
     assert_pdf_bytes_match(
         &input,
@@ -542,10 +535,7 @@ fn assert_native_print_handoff(key: String) -> Result<(usize, String), String> {
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 fn native_print_panel_shown() -> bool {
     #[cfg(target_os = "ios")]
-    return !NATIVE_SHOWN
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .is_empty();
+    return native_sheet().is_shown(None);
     #[cfg(target_os = "android")]
     return crate::print_android::any_shown();
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
@@ -1893,27 +1883,28 @@ pub(crate) fn wkwebview_oracle_pdf(html: &str) -> Result<Vec<u8>, String> {
 
 
 
-/// The system print panel for the PDF at `path`: up when this returns.
+/// The system print panel for the PDF at `path`: up when this returns (true; the panel has no cancel answer yet).
 #[cfg(target_os = "macos")]
 fn platform_print(
     path: &Path,
     form: &str,
     window: Option<String>,
     request: PreviewRequest,
-) -> Result<(), String> {
-    mac::print_pdf(path, form, window, request)
+) -> Result<bool, String> {
+    mac::print_pdf(path, form, window, request).map(|()| true)
 }
 
-/// The system print sheet (UIPrintInteractionController) for the PDF at `path`, until it is dismissed or finished.
+/// The system print sheet (UIPrintInteractionController) for the PDF at `path`, until it is dismissed or finished:
+/// true when the job was sent, false when the person cancelled or the app took the sheet down. UIKit reads the
+/// file itself, so the PDF is never held in memory a second time.
 #[cfg(target_os = "ios")]
 fn platform_print(
     path: &Path,
     form: &str,
     _window: Option<String>,
     request: PreviewRequest,
-) -> Result<(), String> {
-    let pdf = std::fs::read(path).map_err(|error| format!("Could not read the PDF: {error}"))?;
-    ios_print::present(pdf, print_job_name(form), request)
+) -> Result<bool, String> {
+    ios_print::present(path.to_path_buf(), print_job_name(form), request)
 }
 
 #[cfg(not(any(
@@ -1927,7 +1918,7 @@ fn platform_print(
     _form: &str,
     _window: Option<String>,
     _request: PreviewRequest,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     Err("Print and Save as PDF are not supported on this platform.".to_owned())
 }
 
@@ -3294,104 +3285,312 @@ mod windows_print {
     }
 }
 
-/// The iOS print sheet: UIKit's UIPrintInteractionController with the final native PDF as its printing item,
-/// so the system shows its own page previews, printer choice, copies and share action. UIKit is linked by the
-/// NSH host; its classes are looked up at run time.
+/// The iOS print sheet: UIKit's UIPrintInteractionController with the final native PDF file as its printing item,
+/// so the system shows its own page previews, printer choice, copies and share action. One sheet at a time
+/// ([`native_sheet::NativeSheet`]); the sheet asks the printer for A4. UIKit is linked by the NSH host; its classes
+/// are looked up at run time.
 #[cfg(target_os = "ios")]
 mod ios_print {
-    use std::sync::mpsc;
+    use std::cell::{Cell, OnceCell};
+    use std::path::PathBuf;
+    use std::rc::Rc;
+    use std::time::Instant;
 
     use block2::RcBlock;
-    use dispatch2::DispatchQueue;
-    use objc2::msg_send;
+    use dispatch2::{DispatchQueue, DispatchTime};
     use objc2::rc::Retained;
-    use objc2::runtime::{AnyClass, AnyObject, Bool};
-    use objc2_foundation::{NSData, NSString};
+    use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject, NSObjectProtocol};
+    use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
+    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+    use objc2_foundation::{NSString, NSURL};
+
+    use super::native_sheet::{self, Presentation};
 
     /// `UIPrintInfoOutputGeneral`: text and graphics.
     const OUTPUT_GENERAL: isize = 0;
 
-    /// Presents the print sheet for `pdf` on the main thread; returns once it closes (or could not come up).
+    define_class!(
+        /// The print sheet's delegate: asks the printer for the return's A4 paper.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "BuwizPrintPaperDelegate"]
+        struct PaperDelegate;
+
+        unsafe impl NSObjectProtocol for PaperDelegate {}
+
+        impl PaperDelegate {
+            /// `UIPrintInteractionControllerDelegate`: the printer's paper that best fits A4.
+            #[unsafe(method_id(printInteractionController:choosePaper:))]
+            fn choose_paper(
+                &self,
+                _controller: &AnyObject,
+                papers: &AnyObject,
+            ) -> Option<Retained<AnyObject>> {
+                best_a4(papers)
+            }
+        }
+    );
+
+    /// The printer paper in `papers` that best fits the return's A4 sheet.
+    fn best_a4(papers: &AnyObject) -> Option<Retained<AnyObject>> {
+        let (width, height) = native_sheet::paper_size_pt();
+        let class = AnyClass::get(c"UIPrintPaper")?;
+        // SAFETY: UIKit's documented class method, on the main thread (delegate calls come there).
+        unsafe {
+            msg_send![
+                class,
+                bestPaperForPageSize: CGSize::new(width, height),
+                withPapersFromArray: papers
+            ]
+        }
+    }
+
+    impl PaperDelegate {
+        fn new(mtm: MainThreadMarker) -> Retained<Self> {
+            let this = Self::alloc(mtm).set_ivars(());
+            // SAFETY: NSObject's designated initializer.
+            unsafe { msg_send![super(this), init] }
+        }
+    }
+
+    thread_local! {
+        /// UIKit holds the delegate weakly; the one (stateless) delegate lives here on the main thread.
+        static PAPER: OnceCell<Retained<PaperDelegate>> = const { OnceCell::new() };
+        /// When a sheet last came down: the next one waits out [`native_sheet::SETTLE`] from then.
+        static LAST_TAKE_DOWN: Cell<Option<Instant>> = const { Cell::new(None) };
+        /// A sheet UIKit accepted is up (until it closes or is taken down).
+        static UP: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// A sheet that was up came down now: the next one waits out the settle time from here.
+    fn came_down() {
+        if UP.with(|up| up.replace(false)) {
+            LAST_TAKE_DOWN.with(|last| last.set(Some(Instant::now())));
+        }
+    }
+
+    /// What became of one presentation.
+    enum Presented {
+        /// UIKit put the sheet up (or it was answered meanwhile and was taken straight down).
+        Up,
+        /// UIKit refused to present it.
+        Refused,
+    }
+
+    /// Presents the print sheet for the PDF at `path` on the main thread; answers once it closes: true when the job
+    /// was sent, false when the person cancelled or the app took the sheet down (a lock, sign-out, leaving the
+    /// return, a newer sheet).
     pub(super) fn present(
-        pdf: Vec<u8>,
+        path: PathBuf,
         title: String,
         request: super::PreviewRequest,
-    ) -> Result<(), String> {
-        let (tx, rx) = mpsc::channel::<Result<(), String>>();
-        let shown_id = request.id.clone();
-        DispatchQueue::main().exec_async(move || {
-            // SAFETY: UIKit's documented API, on the main thread. The completion block runs on the main thread once,
-            // when the sheet is dismissed.
-            let answer = unsafe {
-                (|| {
-                    request.check()?;
-                    let class = AnyClass::get(c"UIPrintInteractionController")
-                        .ok_or("UIKit printing is missing.")?;
-                    let available: Bool = msg_send![class, isPrintingAvailable];
-                    if !available.as_bool() {
-                        return Err("Printing is not available on this device.".to_owned());
-                    }
-                    let controller: Option<Retained<AnyObject>> =
-                        msg_send![class, sharedPrintController];
-                    let controller = controller.ok_or("UIKit gave no print controller.")?;
-                    let info_class =
-                        AnyClass::get(c"UIPrintInfo").ok_or("UIPrintInfo is missing.")?;
-                    let info: Retained<AnyObject> = msg_send![info_class, printInfo];
-                    let _: () = msg_send![&info, setOutputType: OUTPUT_GENERAL];
-                    let name = NSString::from_str(&title);
-                    let _: () = msg_send![&info, setJobName: &*name];
-                    let _: () = msg_send![&controller, setPrintInfo: &*info];
-                    let data = NSData::with_bytes(&pdf);
-                    let _: () = msg_send![&controller, setPrintingItem: &*data];
-                    let finished = tx.clone();
-                    let clear_id = shown_id.clone();
-                    let done = RcBlock::new(
-                        move |_: *mut AnyObject, completed: Bool, error: *mut AnyObject| {
-                            super::clear_native_shown(&clear_id);
-                            let error = error.as_ref().map(|error| {
-                                let text: Option<Retained<NSString>> =
-                                    msg_send![error, localizedDescription];
-                                text.map(|text| text.to_string()).unwrap_or_default()
-                            });
-                            tracing::info!(
-                                completed = completed.as_bool(),
-                                ?error,
-                                "print preview: the iOS print sheet closed"
-                            );
-                            let _ = finished.send(error.map_or(Ok(()), Err));
-                        },
-                    );
-                    request.check()?;
-                    let shown: Bool =
-                        msg_send![&controller, presentAnimated: true, completionHandler: &*done];
-                    if shown.as_bool() {
-                        super::mark_native_shown(&shown_id);
-                        Ok(())
-                    } else {
-                        Err("The print sheet could not open.".to_owned())
-                    }
-                })()
-            };
-            if let Err(error) = answer {
-                let _ = tx.send(Err(error));
-            }
-        });
-        rx.recv()
+    ) -> Result<bool, String> {
+        let (ticket, answer) = super::native_sheet().begin(&request.id);
+        DispatchQueue::main().exec_async(move || schedule(ticket, path, title, request, 0));
+        answer
+            .recv()
             .map_err(|_| "The print sheet closed without a result.".to_owned())?
     }
 
-    /// Dismisses the shared print controller's sheet, if it is up; returns at once.
+    /// Presents the sheet of `ticket` once UIKit has settled from the last sheet that came down, if nothing answered
+    /// it meanwhile. A refused presentation is tried again after the settle time, up to
+    /// [`native_sheet::PRESENT_ATTEMPTS`] tries in all. Main thread only.
+    fn schedule(
+        ticket: u64,
+        path: PathBuf,
+        title: String,
+        request: super::PreviewRequest,
+        attempt: u32,
+    ) {
+        if !super::native_sheet().is_current(ticket) {
+            return;
+        }
+        let wait =
+            LAST_TAKE_DOWN.with(|last| native_sheet::settle_delay(last.get(), Instant::now()));
+        if let Some(wait) = wait {
+            let when = DispatchTime::try_from(wait).unwrap_or(DispatchTime::NOW);
+            let later = move || schedule(ticket, path, title, request, attempt);
+            if DispatchQueue::main().after(when, later).is_ok() {
+                return;
+            }
+            super::native_sheet().finish(
+                Some(ticket),
+                Err("The print sheet could not open.".to_owned()),
+            );
+            return;
+        }
+        // SAFETY: runs on the main thread (every caller is a main-queue block).
+        match unsafe { show(ticket, &path, &title, &request) } {
+            Ok(Presented::Up) => {}
+            Ok(Presented::Refused) if attempt + 1 < native_sheet::PRESENT_ATTEMPTS => {
+                LAST_TAKE_DOWN.with(|last| last.set(Some(Instant::now())));
+                schedule(ticket, path, title, request, attempt + 1);
+            }
+            Ok(Presented::Refused) => {
+                super::native_sheet().finish(
+                    Some(ticket),
+                    Err("The print sheet could not open.".to_owned()),
+                );
+            }
+            Err(error) => {
+                super::native_sheet().finish(Some(ticket), Err(error));
+            }
+        }
+    }
+
+    /// The shared print controller.
+    ///
+    /// # Safety
+    /// Main thread only.
+    unsafe fn controller() -> Option<Retained<AnyObject>> {
+        let class = AnyClass::get(c"UIPrintInteractionController")?;
+        // SAFETY: UIKit's documented class method, on the main thread (the caller's contract).
+        unsafe { msg_send![class, sharedPrintController] }
+    }
+
+    /// Takes the sheet down at once (no animation, so a next sheet is never refused while this one slides away)
+    /// and lets go of the PDF.
+    ///
+    /// # Safety
+    /// Main thread only.
+    unsafe fn take_down(controller: &AnyObject) {
+        let none: Option<&AnyObject> = None;
+        // SAFETY: UIKit's documented API, on the main thread (the caller's contract); dismissing a controller that
+        // shows nothing does nothing.
+        unsafe {
+            came_down();
+            let _: () = msg_send![controller, dismissAnimated: false];
+            let _: () = msg_send![controller, setPrintingItem: none];
+        }
+    }
+
+    /// Shows the sheet of `ticket`. Its answer comes from UIKit's completion, [`dismiss`] or a newer sheet,
+    /// whichever is first.
+    ///
+    /// # Safety
+    /// Main thread only.
+    unsafe fn show(
+        ticket: u64,
+        path: &std::path::Path,
+        title: &str,
+        request: &super::PreviewRequest,
+    ) -> Result<Presented, String> {
+        let mtm = MainThreadMarker::new().ok_or("The print sheet must open on the main thread.")?;
+        request.check()?;
+        let class =
+            AnyClass::get(c"UIPrintInteractionController").ok_or("UIKit printing is missing.")?;
+        // SAFETY: UIKit's documented API, on the main thread (the caller's contract). The completion block runs on
+        // the main thread once, when the sheet closes.
+        unsafe {
+            let available: Bool = msg_send![class, isPrintingAvailable];
+            if !available.as_bool() {
+                return Err("Printing is not available on this device.".to_owned());
+            }
+            let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+            let printable: Bool = msg_send![class, canPrintURL: &*url];
+            if !printable.as_bool() {
+                return Err("The print sheet cannot read the PDF.".to_owned());
+            }
+            let controller = controller().ok_or("UIKit gave no print controller.")?;
+            // A sheet still up, or still sliding away, belongs to a request that already has its answer.
+            take_down(&controller);
+            let info_class = AnyClass::get(c"UIPrintInfo").ok_or("UIPrintInfo is missing.")?;
+            let info: Retained<AnyObject> = msg_send![info_class, printInfo];
+            let _: () = msg_send![&info, setOutputType: OUTPUT_GENERAL];
+            let name = NSString::from_str(title);
+            let _: () = msg_send![&info, setJobName: &*name];
+            let _: () = msg_send![&controller, setPrintInfo: &*info];
+            PAPER.with(|paper| {
+                let delegate = paper.get_or_init(|| PaperDelegate::new(mtm));
+                let _: () = msg_send![&controller, setDelegate: &**delegate];
+            });
+            // The file itself: UIKit reads it, so the PDF is not copied into memory again.
+            let _: () = msg_send![&controller, setPrintingItem: &*url];
+            let closed = controller.clone();
+            // UIKit calls the completion of a presentation it refused too: that is no answer from the person.
+            let refused = Rc::new(Cell::new(false));
+            let refused_here = Rc::clone(&refused);
+            let done = RcBlock::new(
+                move |_: *mut AnyObject, completed: Bool, error: *mut AnyObject| {
+                    if refused_here.get() {
+                        return;
+                    }
+                    let error = error.as_ref().map(|error| {
+                        let text: Option<Retained<NSString>> =
+                            msg_send![error, localizedDescription];
+                        text.map(|text| text.to_string()).unwrap_or_default()
+                    });
+                    tracing::info!(
+                        completed = completed.as_bool(),
+                        ?error,
+                        "print preview: the iOS print sheet closed"
+                    );
+                    let answer = native_sheet::completion_answer(completed.as_bool(), error);
+                    // A late completion of a sheet already answered must not touch the sheet now up.
+                    came_down();
+                    if super::native_sheet().finish(Some(ticket), answer) {
+                        let none: Option<&AnyObject> = None;
+                        let _: () = msg_send![&closed, setPrintingItem: none];
+                    }
+                },
+            );
+            request.check().inspect_err(|_| take_down(&controller))?;
+            let idiom: isize = AnyClass::get(c"UIDevice")
+                .and_then(|device| {
+                    let current: Option<Retained<AnyObject>> = msg_send![device, currentDevice];
+                    current
+                })
+                .map_or(0, |current| msg_send![&current, userInterfaceIdiom]);
+            let shown: Bool = match native_sheet::presentation_for(idiom) {
+                Presentation::Sheet => {
+                    msg_send![&controller, presentAnimated: true, completionHandler: &*done]
+                }
+                Presentation::Popover => {
+                    let Some(view) = crate::export_ios::top_view_controller().and_then(|top| {
+                        let view: Option<Retained<AnyObject>> = msg_send![&top, view];
+                        view
+                    }) else {
+                        take_down(&controller);
+                        return Err("There is no window to show the print sheet in.".to_owned());
+                    };
+                    let bounds: CGRect = msg_send![&view, bounds];
+                    let anchor = CGRect::new(
+                        CGPoint::new(bounds.size.width / 2.0, bounds.size.height / 2.0),
+                        CGSize::new(1.0, 1.0),
+                    );
+                    msg_send![
+                        &controller,
+                        presentFromRect: anchor,
+                        inView: &*view,
+                        animated: true,
+                        completionHandler: &*done
+                    ]
+                }
+            };
+            if !shown.as_bool() {
+                refused.set(true);
+                take_down(&controller);
+                return Ok(Presented::Refused);
+            }
+            UP.with(|up| up.set(true));
+            let owned = super::native_sheet().shown(ticket);
+            if !owned {
+                // Answered while it came up (a lock, a newer sheet): nobody waits for this sheet.
+                take_down(&controller);
+            }
+        }
+        Ok(Presented::Up)
+    }
+
+    /// Takes down the sheet, if one is up, and answers its waiter at once (false): a lock or sign-out never waits
+    /// for UIKit's animation or completion, which may not come for a programmatic dismiss.
     pub(super) fn dismiss() {
+        super::native_sheet().finish(None, Ok(false));
         DispatchQueue::main().exec_async(|| {
-            // SAFETY: UIKit's documented API, on the main thread; dismissing a controller that shows nothing does nothing.
+            // SAFETY: on the main thread.
             unsafe {
-                let Some(class) = AnyClass::get(c"UIPrintInteractionController") else {
-                    return;
-                };
-                let controller: Option<Retained<AnyObject>> =
-                    msg_send![class, sharedPrintController];
-                if let Some(controller) = controller {
-                    let _: () = msg_send![&controller, dismissAnimated: true];
+                if let Some(controller) = controller() {
+                    take_down(&controller);
                 }
             }
         });
@@ -4588,7 +4787,6 @@ async fn print_now(key: String, window: Option<String>) -> Result<bool, String> 
         blocking(move || platform_print(&pdf.path, &pdf.form, window, pdf.request))
             .await
             .map_err(|error| error.to_string())?
-            .map(|()| true)
     }
 }
 

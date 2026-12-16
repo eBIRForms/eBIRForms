@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "name": "ios-native-print-route-leave-1-open-form",
+ "app": "bir-shell",
+ "params": [
+  "tin",
+  "code",
+  "year",
+  "period"
+ ],
+ "steps": [
+  {
+   "id": "open-form",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "$code",
+    "year": "$year",
+    "period": "$period",
+    "tin": "$tin"
+   }
+  }
+ ]
+}

@@ -27,8 +27,8 @@ import { formIdentity } from "./titles";
 
 export { UNAVAILABLE } from "./titles";
 
-/** True only while a phone's own print preview is up. iOS's sheet is UIKit's, outside the semantic tree; this signal backs the test-only marker in App.tsx. */
-export const nativePrintPreviewShown = signal(false);
+/** The key of the preview whose phone print sheet is up, else null. iOS's sheet is UIKit's, outside the semantic tree; this signal backs the test-only markers in App.tsx. */
+export const nativePrintPreviewShown = signal<string | null>(null);
 
 /** The period of the return on screen, as the sidebar says it ("Q1 2026"); null for a Form library sample or no form page. */
 function periodNow(): string | null {
@@ -50,7 +50,7 @@ function startSize(): { width: number; height: number } {
 const host = createPreviewHost({
   // Android previews in the system's print UI, never in a second window.
   available: isAvailable && !hasNativePreview,
-  nativePreviewShown: (shown: boolean) => nativePrintPreviewShown.set(shown),
+  nativePreviewShown: (key: string | null) => nativePrintPreviewShown.set(key),
   windows: {
     get: (id) => Window.get(id),
     open: (id, title, key) =>

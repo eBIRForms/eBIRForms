@@ -1,0 +1,34 @@
+{
+ "v": 1,
+ "name": "ios-native-print-real-close",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "panel-up",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   }
+  },
+  {
+   "id": "cancel",
+   "op": "invoke",
+   "name": "test.cancel_print_panel",
+   "needs": [
+    "panel-up"
+   ]
+  },
+  {
+   "id": "panel-closed",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": false
+   },
+   "needs": [
+    "cancel"
+   ]
+  }
+ ]
+}

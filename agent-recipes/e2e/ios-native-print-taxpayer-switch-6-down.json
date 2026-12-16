@@ -1,0 +1,22 @@
+{
+ "v": 1,
+ "name": "ios-native-print-taxpayer-switch-6-down",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "marker-gone",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 10000,
+   "exists": false
+  },
+  {
+   "id": "shot-after",
+   "op": "screenshot",
+   "path": "ios-native-print-taxpayer-switch-closed.png",
+   "needs": [
+    "marker-gone"
+   ]
+  }
+ ]
+}
