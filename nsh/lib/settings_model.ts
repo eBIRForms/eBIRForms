@@ -83,7 +83,7 @@ export const SETTINGS_ROWS: Readonly<Record<string, readonly SettingsRow[]>> = {
     { id: "logs", search: "logs folder retention log files" },
     { id: "hotkey", search: "hotkey shortcut global show keyboard", desktopOnly: true },
     { id: "setup", search: "setup owner help desk who this computer is for" },
-    { id: "version", search: "version about ebirforms" },
+    { id: "version", search: "version about ebirforms buwiz forms" },
   ],
 };
 

@@ -407,7 +407,7 @@ def main():
     in_app = HOST in focus
     ids_back = tree_ids(window) if in_app else set()
     revealed = in_app and any(x in ids_back for x in ("home-dashboard", "nav-home", "settings-security", "tp-tabs-profile")) and "owner-lock-page" not in ids_back
-    behavior = "Back leaves eBIRForms for the launcher today; no filing chrome or filing data appears" if not in_app else "Back stays inside eBIRForms today; the proof fails if filing chrome appears without the lock page"
+    behavior = "Back leaves Buwiz Forms for the launcher today; no filing chrome or filing data appears" if not in_app else "Back stays inside Buwiz Forms today; the proof fails if filing chrome appears without the lock page"
     record(rows, "back on lock never reveals app", ok=not revealed, file="back-from-lock-result.png", today_behavior=behavior, revealed=revealed, foreground=in_app, focus=focus.replace(str(ROOT), "<proof>"))
 
     receipt = {"v": 1, "app_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(), "emulator_image": "android-36 google_apis x86_64", "gpui_agent": subprocess.check_output([CLI, "--version"], text=True).strip(), "steps": rows, "ok": all(x.get("ok") for x in rows)}

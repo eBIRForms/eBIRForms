@@ -17,8 +17,9 @@ agent = ["dep:reqwest", "dep:gpui-agent"]
 # The `bir` command (crates/bir-cli): the same session in a daemon with no window (clap CLI, pid file, detach). Needs `agent`.
 headless = ["agent", "dep:clap", "dep:socket2"]
 mas_build = ["bir-core/mas_build"]
-# Test helpers (`account_gate::force_locked`) for a host's own tests.
-test-support = []
+# Test helpers (`account_gate::force_locked`) and fixtures for a host's own tests.
+# Never on in a build that ships.
+test-support = ["bir-core/test-support"]
 # Evidence-only print oracle document construction. No production host enables this.
 print-oracle = ["bir-core/print-oracle", "bir-print/print-oracle"]
 

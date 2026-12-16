@@ -20,7 +20,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  APP_NAME: eBIRForms
+  APP_NAME: Buwiz Forms
   MACOSX_DEPLOYMENT_TARGET: '14.0'
 
 jobs:

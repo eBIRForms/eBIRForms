@@ -1,0 +1,57 @@
+{
+ "v": 1,
+ "name": "a8-second-device-read",
+ "steps": [
+  {
+   "id": "saved",
+   "op": "assert",
+   "target": "tp-account-sync-saved",
+   "visible": true
+  },
+  {
+   "id": "never-waiting",
+   "op": "assert",
+   "target": "tp-account-sync-waiting",
+   "exists": false
+  },
+  {
+   "id": "narrow",
+   "op": "viewport",
+   "width": 420,
+   "height": 700
+  },
+  {
+   "id": "saved-390",
+   "op": "assert",
+   "target": "tp-account-sync-saved",
+   "visible": true,
+   "screenshot": true
+  },
+  {
+   "id": "to-address",
+   "op": "scroll_until",
+   "target": "main-scroll",
+   "until": "tp-read-registered_address",
+   "dy": 500
+  },
+  {
+   "id": "address",
+   "op": "assert",
+   "target": "tp-read-registered_address",
+   "visible": true,
+   "screenshot": true
+  },
+  {
+   "id": "zip",
+   "op": "assert",
+   "target": "tp-read-zip_code",
+   "visible": true
+  },
+  {
+   "id": "wide-again",
+   "op": "viewport",
+   "width": 1150,
+   "height": 750
+  }
+ ]
+}

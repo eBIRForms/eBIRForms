@@ -20,7 +20,7 @@ export const MAIL_PROVIDERS: MailProvider[] = [
     server: "imap.gmail.com",
     port: 993,
     userRule: "Use the full Gmail or Workspace email address.",
-    hint: "Turn on 2-Step Verification, then make a 16-letter app password for eBIRForms.",
+    hint: "Turn on 2-Step Verification, then make a 16-letter app password for Buwiz Forms.",
     appPasswordUrl: "https://support.google.com/mail/answer/185833",
   },
   {

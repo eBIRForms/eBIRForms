@@ -1,6 +1,6 @@
 [package]
 name = "nsh-app-ebirforms"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 publish = false
 
@@ -55,7 +55,7 @@ ndk-context = "0.1.1"
 nsh-platform-android = { path = "../../nsh/crates/nsh-platform-android" }
 # The window's own control plane on Android is the plug's nsh-gpui-agent-android crate, linked for the
 # constructor it self-installs with; same rev as the other platform crates.
-nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "d0e281840b5436f51224ae090ea228089ac853c2", optional = true }
 
 # The database guard on Windows: the account's profile folder from its token (GetUserProfileDirectoryW), never
 # USERPROFILE, and a file or folder known by volume and file index (GetFileInformationByHandle). The version the lock
@@ -70,7 +70,7 @@ png = "0.17"
 # macOS crate, a development listener gated on GPUI_AGENT=1 (there is no in-process server feature on this crate).
 # Every platform dep must name the same rev or the plug's shared crates (nsh-gpui-agent, nsh-agent-actions)
 # resolve twice.
-nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "d0e281840b5436f51224ae090ea228089ac853c2", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Shell"] }
@@ -82,7 +82,7 @@ nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows", default
 windows-future = "0.3"
 # The window's own control plane on Windows is the plug's, in nsh-gpui-agent-windows; same rev as the other
 # platform crates.
-nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "d0e281840b5436f51224ae090ea228089ac853c2", optional = true }
 
 # Touch ID / the account password and Windows Hello (admin recovery, `mac_login`): the old host's crate and version
 # (the retired shell's Cargo.toml). Used by src/auth.rs.
@@ -114,7 +114,7 @@ nsh-platform-apple = { path = "../../nsh/crates/nsh-platform-apple" }
 ctor = "1"
 # The window's own control plane on iOS is the plug's `nsh-gpui-agent` crate's ios feature (the driver lives in
 # the shared crate; same rev as the other platform crates).
-nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", features = ["ios"], optional = true }
+nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "d0e281840b5436f51224ae090ea228089ac853c2", features = ["ios"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CFRunLoop"] }
@@ -124,7 +124,7 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 # `scroll`, and each `type` or `key` presses the box again, which moved the caret in a filled money box. Only under
 # `agent`; see nsh/AGENTS.md "Agent remote control". The plug's NSH pin is redirected to this app's checkout by the
 # [patch] below.
-nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", optional = true }
+nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "d0e281840b5436f51224ae090ea228089ac853c2", optional = true }
 
 [[bin]]
 name = "print-oracle"
@@ -139,6 +139,8 @@ mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # Agent remote control, as the old app (`bir --features agent`): the shared gpui-agent session over a loopback listener,
 # and the plug's window control plane on every native platform. Compiled in only here; the listener still needs GPUI_AGENT=1 (see src/agent.rs).
 agent = ["bir-app-api/agent", "dep:gpui-agent", "dep:nsh-gpui-agent-macos", "dep:nsh-gpui-agent-linux", "dep:nsh-gpui-agent-windows", "dep:nsh-gpui-agent", "dep:nsh-gpui-agent-android"]
+# The generated agent/e2e host alone enables fixture actions. Never on in a build that ships.
+test-support = ["bir-app-api/test-support", "bir-core/test-support"]
 
 # The module uses the published upstream crates so the generated workspace can patch them to this checkout. Give
 # direct cargo builds the same one-kit rule here; otherwise Linux links a second nsh-core through nsh-global-menu.

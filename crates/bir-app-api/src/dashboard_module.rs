@@ -95,8 +95,12 @@ export interface ReturnRow {
     return_key: number | null;
     /** The worker sent it to the local mock relay, not to BIR (stored at submission; false for drafts and real sends). */
     submitted_via_relay: boolean;
+    /** The worker sent it feed-path through a file grant: its BIR confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     /** What the screens say about its send (refused, held, waiting, needs attention ...); null where they keep the status alone. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation: AccountConfirmationRow | null;
 }
 /** What a screen says about a return's send (bir-app-api `send_state.rs`). */
 export interface SendState {
@@ -524,6 +528,7 @@ fn return_rows(db: &Database, which: &str) -> Result<Vec<Value>, HostError> {
             }
         }
     }
+    let confirmation_scope = crate::account_confirmations_module::current_scope().map_err(error)?;
     let mut rows = Vec::new();
     for summary in summaries {
         // A return whose TIN no longer matches a branch (a removed profile)
@@ -548,8 +553,28 @@ fn return_rows(db: &Database, which: &str) -> Result<Vec<Value>, HostError> {
             json!(db.draft_submitted_via_relay(summary.id).map_err(error)?),
         );
         row.insert(
+            "confirmation_owner_only".into(),
+            json!(
+                db.draft_confirmation_owner_only(summary.id)
+                    .map_err(error)?
+            ),
+        );
+        row.insert(
             "send".into(),
             crate::send_state::stored_send(db, summary.id).map_err(error)?,
+        );
+        row.insert(
+            "account_confirmation".into(),
+            confirmation_scope
+                .as_ref()
+                .map(|scope| {
+                    crate::account_confirmations_module::confirmation_json_for_draft_id_in_scope(
+                        db, scope, summary.id,
+                    )
+                })
+                .transpose()
+                .map_err(error)?
+                .unwrap_or(Value::Null),
         );
         rows.push(Value::Object(row));
     }
@@ -1429,15 +1454,18 @@ mod tests {
         setup();
         with_database(|db| {
             let profile = db.get_profile(HEAD).unwrap().unwrap();
-            for (month, via_relay) in [(2u8, true), (3, false)] {
-                let draft = bir_core::forms::Form1601CDraft::new_from_profile(&profile, 2026, month);
+            for (month, via_relay, owner_only) in [(2u8, true, false), (3, false, true)] {
+                let draft =
+                    bir_core::forms::Form1601CDraft::new_from_profile(&profile, 2026, month);
                 let id = db.save_1601c_draft(&draft).unwrap();
-                // The worker's transition, as stored: Submitted with the send's source in the lifecycle.
+                // The worker's transition, as stored: Submitted with the send's facts in the lifecycle.
                 db.conn_for_tests()
                     .execute(
                         &format!(
                             "UPDATE form_drafts SET status = 'Submitted',
-                                    data_json = json_set(data_json, '$.submitted_via_relay', json('{via_relay}'))
+                                    data_json = json_set(data_json,
+                                        '$.submitted_via_relay', json('{via_relay}'),
+                                        '$.confirmation_owner_only', json('{owner_only}'))
                              WHERE id = ?1"
                         ),
                         [id],
@@ -1463,6 +1491,17 @@ mod tests {
         );
         assert_eq!(relayed(3), false, "a real send keeps BIR's wording");
         assert_eq!(relayed(1), false, "a draft was never sent");
+        let owner_only = |month: u64| {
+            rows.as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["period"] == month)
+                .unwrap()["confirmation_owner_only"]
+                .clone()
+        };
+        assert_eq!(owner_only(3), true, "the file-grant fact reaches the row");
+        assert_eq!(owner_only(2), false);
+        assert_eq!(owner_only(1), false, "a draft was never sent");
     }
 
     /// Each row says what the screens say about its send (send_state.rs):

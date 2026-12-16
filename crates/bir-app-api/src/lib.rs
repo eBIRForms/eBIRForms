@@ -6,6 +6,7 @@
 //! UI-free copy of the gpui-shell host types: `bir-shell` adapts the module to
 //! the real gpui-shell, and the NSH door calls it directly.
 
+pub mod account_confirmations_module;
 pub mod account_gate;
 #[cfg(feature = "agent")]
 pub mod agent;

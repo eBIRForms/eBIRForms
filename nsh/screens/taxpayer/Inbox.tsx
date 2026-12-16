@@ -147,7 +147,7 @@ export function InboxBody(props: { s: PageState }) {
           {editProvider().hint}
         </Text>
         <Text testID="tp-inbox-password-storage" variant="meta" tone="fg3" class="mt-2">
-          The password is saved only on this device in eBIRForms' local database and is sent only to the mail server. On phones and tablets that database is left out of device backups; on computers your own backups include it.
+          The password is saved only on this device in Buwiz Forms' local database and is sent only to the mail server. On phones and tablets that database is left out of device backups; on computers your own backups include it.
         </Text>
         <If when={editProvider().appPasswordUrl}>
           <View class="mt-2">
@@ -207,7 +207,7 @@ export function InboxBody(props: { s: PageState }) {
       <InboxMessage testID="tp-inbox-msg" />
       <If when={TOUCH}>
         <Text testID="tp-inbox-device-note" variant="meta" tone="fg3" class="mt-2">
-          On this device the inbox is checked only while eBIRForms is open, with an app password.
+          On this device the inbox is checked only while Buwiz Forms is open, with an app password.
         </Text>
       </If>
       <If when={!TOUCH && st() && !st()?.google_available}>

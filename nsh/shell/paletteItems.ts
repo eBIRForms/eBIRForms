@@ -137,7 +137,7 @@ export const paletteItems = computed<PaletteItem[]>(() => {
     if (!app.isClientSession()) {
       items.push({
         group: "Actions",
-        label: "Look again for data from the first eBIRForms app",
+        label: "Look again for data from the first Buwiz Forms app",
         icon: "archive",
         run: () => {
           // The verb is async: its keychain read can wait out a minute-long prompt, and a sync host

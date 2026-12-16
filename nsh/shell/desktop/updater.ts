@@ -132,7 +132,7 @@ export function createUpdater(options: UpdaterOptions): Updater {
       }
       if (!found) {
         downloaded = null;
-        if (manual) set("up_to_date", null, "eBIRForms " + options.currentVersion() + " is up to date.");
+        if (manual) set("up_to_date", null, "Buwiz Forms " + options.currentVersion() + " is up to date.");
         else set("idle", null, null);
         return;
       }

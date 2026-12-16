@@ -1,0 +1,51 @@
+{
+ "v": 1,
+ "description": "#1247 A8 second device: the account already holds the seeded TIN's details (as another device's write left them). This fresh device signs in, types nothing, and the profile shows the account's address and ZIP with the line \"Saved to your Buwiz account.\" \u2014 never \"Waiting\", because a fresh device queues no write. Mock accounts only.",
+ "mock_seed_tins": [
+  [
+   "account-a@example.com",
+   "000-222-333-00000",
+   "AlphaServices"
+  ]
+ ],
+ "mock_seed_details": [
+  [
+   "000-222-333-00000",
+   {
+    "registered_address": "1 Rizal St, Quezon City",
+    "zip_code": "1100",
+    "rdo_code": "039",
+    "phone": "09171234567",
+    "email": "juan@example.com"
+   }
+  ]
+ ],
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "a1-sign-in-mock.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-finish",
+   "required": true,
+   "desktop": "a8-setup-finish-desktop.json",
+   "linux": "a8-setup-finish-desktop.json",
+   "phone": "a8-setup-finish.wants"
+  },
+  {
+   "name": "open-profile",
+   "file": "a8-open-profile.wants",
+   "required": true
+  },
+  {
+   "name": "details-came-back",
+   "required": true,
+   "desktop": "a8-second-device-read.json",
+   "linux": "a8-second-device-read.json",
+   "phone": "a8-second-device-read-phone.json"
+  }
+ ]
+}

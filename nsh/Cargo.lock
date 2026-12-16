@@ -490,7 +490,7 @@ dependencies = [
 
 [[package]]
 name = "bir-app-api"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "anyhow",
  "bir-core",
@@ -515,7 +515,7 @@ dependencies = [
 
 [[package]]
 name = "bir-core"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -576,11 +576,11 @@ dependencies = [
 
 [[package]]
 name = "bir-host-shim"
-version = "1.0.1"
+version = "1.0.2"
 
 [[package]]
 name = "bir-print"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "bir-core",
  "lopdf",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "bir-rules"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "num-bigint 0.4.8",
  "serde",
@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "bir-sheet"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "base64 0.22.1",
  "glifo",
@@ -623,7 +623,7 @@ dependencies = [
 
 [[package]]
 name = "bir-submit"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -4406,7 +4406,7 @@ dependencies = [
 [[package]]
 name = "nsh-agent-actions"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=9f0805466e38cc19ffe2c7f220734a51c311af74#9f0805466e38cc19ffe2c7f220734a51c311af74"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
 dependencies = [
  "log",
  "nsh-core",
@@ -4418,7 +4418,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-app-ebirforms"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "base64 0.22.1",
  "bir-app-api",
@@ -4632,7 +4632,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=9f0805466e38cc19ffe2c7f220734a51c311af74#9f0805466e38cc19ffe2c7f220734a51c311af74"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
 dependencies = [
  "gpui-agent 0.6.0",
  "log",
@@ -4650,7 +4650,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-android"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=9f0805466e38cc19ffe2c7f220734a51c311af74#9f0805466e38cc19ffe2c7f220734a51c311af74"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
 dependencies = [
  "ctor",
  "jni 0.21.1",
@@ -4665,7 +4665,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-linux"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=9f0805466e38cc19ffe2c7f220734a51c311af74#9f0805466e38cc19ffe2c7f220734a51c311af74"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
 dependencies = [
  "log",
  "nsh-agent-actions",
@@ -4680,7 +4680,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-macos"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=9f0805466e38cc19ffe2c7f220734a51c311af74#9f0805466e38cc19ffe2c7f220734a51c311af74"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -4706,7 +4706,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-windows"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=9f0805466e38cc19ffe2c7f220734a51c311af74#9f0805466e38cc19ffe2c7f220734a51c311af74"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
 dependencies = [
  "log",
  "nsh-agent-actions",

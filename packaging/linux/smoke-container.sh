@@ -38,12 +38,12 @@ exe=/usr/bin/ebirforms
 app=/usr/lib/ebirforms
 if [ "$KIND" = tarball ]; then
     app="$HOME/.local/share/ebirforms"
-    exe="$app/eBIRForms"
+    exe="$app/BuwizForms"
     test ! -e "$app/ebirforms-no-self-update"
 else
     test -f "$app/ebirforms-no-self-update"
     test ! -s "$app/ebirforms-no-self-update"
-    test "$(readlink -f "$exe")" = "$app/eBIRForms"
+    test "$(readlink -f "$exe")" = "$app/BuwizForms"
     test -f /usr/share/applications/dev.goldcoders.bir.desktop
     for size in 48 64 128 256 512; do
         test -f "/usr/share/icons/hicolor/${size}x${size}/apps/dev.goldcoders.bir.png"
@@ -60,7 +60,7 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' bash -euc '
     "$EXE" > "/evidence/$KIND-app.log" 2>&1 &
     pid=$!
     trap "kill $pid 2>/dev/null || true" EXIT
-    window="$(timeout 90 xdotool search --sync --onlyvisible --name eBIRForms | head -1)"
+    window="$(timeout 90 xdotool search --sync --onlyvisible --name "Buwiz Forms" | head -1)"
     kill -0 "$pid"
     import -pause 3 -window "$window" "/evidence/$KIND-app-open.png"
 '

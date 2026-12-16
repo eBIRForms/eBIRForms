@@ -3,7 +3,9 @@
 set dotenv-load := true
 
 set windows-shell := ["pwsh", "-NoProfile", "-c"]
-APP_NAME := "eBIRForms"
+APP_NAME := "Buwiz Forms"
+# Public artifact file names keep the existing release stem; the rename does not move update or store downloads.
+ARTIFACT_NAME := "eBIRForms"
 BUNDLE_ID := "dev.goldcoders.bir"
 MAC_ARM_TARGET := "aarch64-apple-darwin"
 MAC_X86_TARGET := "x86_64-apple-darwin"
@@ -18,7 +20,7 @@ VERSION := if os_family() == "windows" {
 }
 PYTHON := if os_family() == "windows" { "python" } else { "python3" }
 ISCC := "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe"
-BUILD_NUMBER := env_var_or_default("BUILD_NUMBER", "26")
+BUILD_NUMBER := env_var_or_default("BUILD_NUMBER", "35")
 
 # Default task: format, lint, and type check
 default: check
@@ -127,7 +129,7 @@ mock-bir *args="":
 # Refused since accounts-and-lock A1 (I3): a release app ignores BIR_DATABASE_PATH, so it would open the owner's live
 # data folder, not the copy, against the mock. Needs rework before it runs again (docs/mock-bir.md).
 [macos]
-mock-bir-app db app="/Applications/eBIRForms.app":
+mock-bir-app db app="/Applications/Buwiz Forms.app":
     #!/usr/bin/env bash
     echo "mock-bir-app refused: since accounts-and-lock A1 a release app ignores BIR_DATABASE_PATH, so {{app}} would open the live data folder instead of {{db}}; the recipe needs rework (docs/mock-bir.md)." >&2
     exit 1
@@ -721,7 +723,7 @@ testflight-upload allow_agent="":
         echo "   Install Transporter from the Mac App Store, or set TRANSPORTER." >&2
         exit 1
     fi
-    PKG_PATH="$(pwd)/{{RELEASE_DIR}}/{{APP_NAME}}-macOS-MAS-{{VERSION}}.pkg"
+    PKG_PATH="$(pwd)/{{RELEASE_DIR}}/{{ARTIFACT_NAME}}-macOS-MAS-{{VERSION}}.pkg"
     if [ ! -f "$PKG_PATH" ]; then
         echo "❌ $PKG_PATH not found. Build it first with: just app" >&2; exit 1
     fi
@@ -766,7 +768,7 @@ _package-mac-appstore args="":
     ARCH="${NSH_MAS_ARCH:-universal}"
     OUT="$root/{{RELEASE_DIR}}/mas"
     APP="$OUT/{{APP_NAME}}.app"
-    PKG_PATH="$root/{{RELEASE_DIR}}/{{APP_NAME}}-macOS-MAS-{{VERSION}}.pkg"
+    PKG_PATH="$root/{{RELEASE_DIR}}/{{ARTIFACT_NAME}}-macOS-MAS-{{VERSION}}.pkg"
     PROFILE="assets/macos/embedded.provisionprofile"
     if [ "$CERT" != "-" ]; then
         # A store build needs a current profile; check it before the long build.
@@ -997,7 +999,7 @@ play-bundle *args:
     if [ ${#NSH_RUN[@]} -gt 0 ]; then BUILD_CARGO_HOME="$HOME/.cargo"; else BUILD_CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"; fi
     {{PYTHON}} scripts/play_bundle_guard.py cargo-config "$root/nsh" "$CARGO_TARGET_DIR" --cargo-home "$BUILD_CARGO_HOME"
     OUT="$root/{{RELEASE_DIR}}/android"
-    AAB="$root/{{RELEASE_DIR}}/{{APP_NAME}}-Android-{{VERSION}}-$BUILD.aab"
+    AAB="$root/{{RELEASE_DIR}}/{{ARTIFACT_NAME}}-Android-{{VERSION}}-$BUILD.aab"
     rm -rf "$OUT" "$AAB"
     mkdir -p "$OUT"
     (cd nsh && ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh package --target android --format aab --abi arm64-v8a,armeabi-v7a --id com.buwiz.ebirforms \
@@ -1042,7 +1044,7 @@ play-sign bundle="":
     [ -f "$KEYSTORE" ] || { echo "❌ No upload key at $KEYSTORE (just play-upload-key, once)." >&2; exit 1; }
     AAB="{{bundle}}"
     if [ -z "$AAB" ]; then
-        AAB="$(ls -t {{RELEASE_DIR}}/{{APP_NAME}}-Android-*.aab 2>/dev/null | grep -v -- '-signed\.aab$' | grep -v -- '-refused\.aab$' | head -1 || true)"
+        AAB="$(ls -t {{RELEASE_DIR}}/{{ARTIFACT_NAME}}-Android-*.aab 2>/dev/null | grep -v -- '-signed\.aab$' | grep -v -- '-refused\.aab$' | head -1 || true)"
     fi
     [ -f "$AAB" ] || { echo "❌ No bundle to sign: run just play-bundle first." >&2; exit 1; }
     if unzip -l "$AAB" | grep -q ' META-INF/'; then
@@ -1136,11 +1138,14 @@ ios-appstore:
     echo "$PROVENANCE" >&2
     OUT="$root/{{RELEASE_DIR}}/ios"
     APP="$OUT/{{APP_NAME}}.app"
-    IPA="$root/{{RELEASE_DIR}}/{{APP_NAME}}-iOS-{{VERSION}}.ipa"
+    IPA="$root/{{RELEASE_DIR}}/{{ARTIFACT_NAME}}-iOS-{{VERSION}}.ipa"
     rm -rf "$OUT" "$IPA"
     mkdir -p "$OUT"
+    # The camera sentence is the app's own iOS verification text, never the kit default; macOS carries no camera entry.
+    {{PYTHON}} "$root/scripts/ios_verification_permissions.py" "$root"
     (cd nsh && nsh package --target ios --build "$BUILD" --app-version "{{VERSION}}" \
         --sign "$CERT" --profile "$root/$PROFILE" -o "$OUT")
+    {{PYTHON}} "$root/scripts/ios_verification_permissions.py" --app "$APP" "$root"
     # The store build does not update itself (the updater never starts on a phone; its source goes too) and carries
     # Apple's privacy manifest.
     rm -f "$OUT"/.nsh-updater.json "$OUT"/*.ipa "$APP/nsh/assets/nsh-updater.json"
@@ -1172,7 +1177,7 @@ ios-appstore-upload:
     #!/usr/bin/env bash
     set -euo pipefail
     set -a && source .env && set +a
-    IPA="{{RELEASE_DIR}}/{{APP_NAME}}-iOS-{{VERSION}}.ipa"
+    IPA="{{RELEASE_DIR}}/{{ARTIFACT_NAME}}-iOS-{{VERSION}}.ipa"
     [ -f "$IPA" ] || { echo "❌ No $IPA: run just ios-appstore first." >&2; exit 1; }
     {{PYTHON}} scripts/agent_upload_guard.py check ios "$IPA" --provenance "${IPA%.ipa}.provenance.txt"
     "${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin/nsh" publish ios "$IPA" --app-id 6767850225 \

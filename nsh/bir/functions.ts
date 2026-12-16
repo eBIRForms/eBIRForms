@@ -167,6 +167,9 @@ export const dismiss_update = (...args: Parameters<typeof Host.dismiss_update>):
 export const export_profile = (...args: Parameters<typeof Host.export_profile>): ReturnType<typeof Host.export_profile> =>
   Door.callAsync("export_profile", args) as unknown as ReturnType<typeof Host.export_profile>;
 
+export const fetch_account_confirmation = (...args: Parameters<typeof Host.fetch_account_confirmation>): ReturnType<typeof Host.fetch_account_confirmation> =>
+  Door.callAsync("fetch_account_confirmation", args) as unknown as ReturnType<typeof Host.fetch_account_confirmation>;
+
 export const forms_catalog = (...args: Parameters<typeof Host.forms_catalog>): ReturnType<typeof Host.forms_catalog> =>
   Door.call("forms_catalog", args) as ReturnType<typeof Host.forms_catalog>;
 
@@ -230,6 +233,9 @@ export const legacy_unlock_state = (...args: Parameters<typeof Host.legacy_unloc
 export const legacy_unlock_try = (...args: Parameters<typeof Host.legacy_unlock_try>): ReturnType<typeof Host.legacy_unlock_try> =>
   Door.callAsync("legacy_unlock_try", args) as unknown as ReturnType<typeof Host.legacy_unlock_try>;
 
+export const list_account_confirmations = (...args: Parameters<typeof Host.list_account_confirmations>): ReturnType<typeof Host.list_account_confirmations> =>
+  Door.call("list_account_confirmations", args) as ReturnType<typeof Host.list_account_confirmations>;
+
 export const list_background_jobs = (...args: Parameters<typeof Host.list_background_jobs>): ReturnType<typeof Host.list_background_jobs> =>
   Door.call("list_background_jobs", args) as ReturnType<typeof Host.list_background_jobs>;
 
@@ -281,6 +287,9 @@ export const move_branch_code = (...args: Parameters<typeof Host.move_branch_cod
 export const move_taxpayer_tin = (...args: Parameters<typeof Host.move_taxpayer_tin>): ReturnType<typeof Host.move_taxpayer_tin> =>
   Door.call("move_taxpayer_tin", args) as ReturnType<typeof Host.move_taxpayer_tin>;
 
+export const open_account_confirmation = (...args: Parameters<typeof Host.open_account_confirmation>): ReturnType<typeof Host.open_account_confirmation> =>
+  Door.call("open_account_confirmation", args) as ReturnType<typeof Host.open_account_confirmation>;
+
 export const open_taxpayer_with_admin_pin = (...args: Parameters<typeof Host.open_taxpayer_with_admin_pin>): ReturnType<typeof Host.open_taxpayer_with_admin_pin> =>
   Door.call("open_taxpayer_with_admin_pin", args) as ReturnType<typeof Host.open_taxpayer_with_admin_pin>;
 
@@ -295,6 +304,15 @@ export const owner_lock_state = (...args: Parameters<typeof Host.owner_lock_stat
 
 export const poll_verification_handoff = (...args: Parameters<typeof Host.poll_verification_handoff>): ReturnType<typeof Host.poll_verification_handoff> =>
   Door.callAsync("poll_verification_handoff", args) as unknown as ReturnType<typeof Host.poll_verification_handoff>;
+
+export const profile_details_merge_apply = (...args: Parameters<typeof Host.profile_details_merge_apply>): ReturnType<typeof Host.profile_details_merge_apply> =>
+  Door.call("profile_details_merge_apply", args) as ReturnType<typeof Host.profile_details_merge_apply>;
+
+export const profile_details_notice_seen = (...args: Parameters<typeof Host.profile_details_notice_seen>): ReturnType<typeof Host.profile_details_notice_seen> =>
+  Door.call("profile_details_notice_seen", args) as ReturnType<typeof Host.profile_details_notice_seen>;
+
+export const profile_details_state = (...args: Parameters<typeof Host.profile_details_state>): ReturnType<typeof Host.profile_details_state> =>
+  Door.call("profile_details_state", args) as ReturnType<typeof Host.profile_details_state>;
 
 export const prove_device_owner = (...args: Parameters<typeof Host.prove_device_owner>): ReturnType<typeof Host.prove_device_owner> =>
   Door.callAsync("prove_device_owner", args) as unknown as ReturnType<typeof Host.prove_device_owner>;
@@ -565,9 +583,9 @@ export type {
   TaxDeadline,
   ImportResult,
   ExportResult,
-  PrintPreview,
   BackgroundJob,
   JobLogTail,
+  AccountConfirmationRow,
   CloudAccountStatus,
   CloudAccountGate,
   CloudEmailStep,
@@ -577,6 +595,7 @@ export type {
   ClientHandoffState,
   BranchFieldName,
   BranchFacts,
+  TinCopyState,
   Branch,
   Taxpayer,
   NewTaxpayerInput,
@@ -601,8 +620,11 @@ export type {
   InboxState,
   InboxCredentialsInput,
   InboxVerifyResult,
+  AccountFeedCheckState,
   InboxCheckResult,
   SendGrant,
+  DetailsNoticeEntry,
+  ProfileDetailsState,
   TinState,
   TinStatusRow,
   TinStatusList,
@@ -710,6 +732,7 @@ export const bir = {
   disconnect_inbox_oauth,
   dismiss_update,
   export_profile,
+  fetch_account_confirmation,
   forms_catalog,
   generate_totp_secret,
   get_form_draft,
@@ -731,6 +754,7 @@ export const bir = {
   legacy_unlock_not_now,
   legacy_unlock_state,
   legacy_unlock_try,
+  list_account_confirmations,
   list_background_jobs,
   list_form_templates,
   list_legacy_filed_returns,
@@ -748,11 +772,15 @@ export const bir = {
   migration_try_again,
   move_branch_code,
   move_taxpayer_tin,
+  open_account_confirmation,
   open_taxpayer_with_admin_pin,
   open_taxpayer_with_admin_totp,
   owner_biometric_state,
   owner_lock_state,
   poll_verification_handoff,
+  profile_details_merge_apply,
+  profile_details_notice_seen,
+  profile_details_state,
   prove_device_owner,
   pull_device_filings,
   purge_archived_jobs,
@@ -896,6 +924,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "disconnect_inbox_oauth", kind: "sync" },
   { name: "dismiss_update", kind: "sync" },
   { name: "export_profile", kind: "async" },
+  { name: "fetch_account_confirmation", kind: "async" },
   { name: "forms_catalog", kind: "sync" },
   { name: "generate_totp_secret", kind: "sync" },
   { name: "get_form_draft", kind: "sync" },
@@ -917,6 +946,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "legacy_unlock_not_now", kind: "sync" },
   { name: "legacy_unlock_state", kind: "sync" },
   { name: "legacy_unlock_try", kind: "async" },
+  { name: "list_account_confirmations", kind: "sync" },
   { name: "list_background_jobs", kind: "sync" },
   { name: "list_form_templates", kind: "sync" },
   { name: "list_legacy_filed_returns", kind: "sync" },
@@ -934,11 +964,15 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "migration_try_again", kind: "sync" },
   { name: "move_branch_code", kind: "sync" },
   { name: "move_taxpayer_tin", kind: "sync" },
+  { name: "open_account_confirmation", kind: "sync" },
   { name: "open_taxpayer_with_admin_pin", kind: "sync" },
   { name: "open_taxpayer_with_admin_totp", kind: "sync" },
   { name: "owner_biometric_state", kind: "async" },
   { name: "owner_lock_state", kind: "sync" },
   { name: "poll_verification_handoff", kind: "async" },
+  { name: "profile_details_merge_apply", kind: "sync" },
+  { name: "profile_details_notice_seen", kind: "sync" },
+  { name: "profile_details_state", kind: "sync" },
   { name: "prove_device_owner", kind: "async" },
   { name: "pull_device_filings", kind: "sync" },
   { name: "purge_archived_jobs", kind: "sync" },

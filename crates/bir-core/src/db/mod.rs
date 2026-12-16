@@ -17,6 +17,8 @@ mod alerts;
 mod amendment_snapshots;
 pub use alerts::{AlertAction, AlertRecordOutcome, AlertSeverity, AppAlert, kinds as alert_kinds};
 pub use amendment_snapshots::{AmendmentSnapshot, SnapshotPayloadSource};
+mod confirmations;
+pub use confirmations::{AccountConfirmation, AccountConfirmationFeedState, SubmittedRelayDraft};
 pub(crate) mod drafts;
 pub use drafts::{
     ABANDONED_CLAIM_RELEASE_REASON, AbandonedClaimRelease, Claim1601CSubmissionResult,
@@ -517,7 +519,7 @@ pub enum DbError {
     )]
     LiveDatabaseInUse(PathBuf),
     #[error(
-        "This database was written by a newer version of eBIRForms. Update the app to open it."
+        "This database was written by a newer version of Buwiz Forms. Update the app to open it."
     )]
     NewerVersion,
     /// Exporting a profile whose taxpayer has a PIN, without it. The text is
@@ -1530,6 +1532,12 @@ fn grant_form(form: &str) -> String {
 }
 
 impl Database {
+    /// The live connection, for modules whose writes run inside the room's
+    /// own transaction discipline (the account-details drain).
+    pub fn connection(&self) -> &Connection {
+        &self.conn
+    }
+
     fn with_owner_lock(mut self, lock: OwnerLock) -> Self {
         self._owner_lock = Some(lock);
         self
@@ -2904,6 +2912,7 @@ mod tests {
 
         let profile = TaxpayerProfile {
             confirmation_email: None,
+            copy: None,
             id: None,
             full_name: "Code It Like Miley".into(),
             tin: Tin {

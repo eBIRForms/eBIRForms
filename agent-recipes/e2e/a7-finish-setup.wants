@@ -1,0 +1,5 @@
+# A7: the seeded account pull has already made the invented profile; choose solo setup without typing one.
+assert setup-solo --visible
+click setup-solo
+wait_until frame --timeout-ms 20000
+wait_until home-tp-000222333 --timeout-ms 20000

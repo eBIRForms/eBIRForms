@@ -15,6 +15,7 @@ fn base_profile(
 ) -> TaxpayerProfile {
     TaxpayerProfile {
         confirmation_email: None,
+        copy: None,
         id: Some(1),
         full_name: "Adversarial Stress Test Taxpayer".into(),
         tin: Tin {

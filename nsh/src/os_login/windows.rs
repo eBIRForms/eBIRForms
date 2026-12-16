@@ -329,7 +329,7 @@ mod os {
                     && !SESSION_WATCH_WARNED.swap(true, Ordering::SeqCst)
                 {
                     let reason = match outcome {
-                        WatchInstall::NoWindow => "there is no eBIRForms window yet",
+                        WatchInstall::NoWindow => "there is no Buwiz Forms window yet",
                         WatchInstall::Refused => "Windows refused the subclass",
                         WatchInstall::OnTheWindow => unreachable!(),
                     };
@@ -566,7 +566,7 @@ mod tests {
             pick(Some(&main), &[main.clone(), other_app.clone()]),
             Some(10)
         );
-        // The foreground window is another process's (even another eBIRForms): our one window from the list.
+        // The foreground window is another process's (even another Buwiz Forms): our one window from the list.
         assert_eq!(
             pick(Some(&other_app), &[other_app.clone(), main.clone()]),
             Some(10)

@@ -96,6 +96,31 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Fetch base branch for allowlist comparison
+      shell: bash
+      run: |
+        push_before="${{ github.event.before }}"
+        if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+          if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
+            git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            test_ref="refs/heads/${GITHUB_REF_NAME}"
+            test_remote_ref="refs/remotes/origin/${GITHUB_REF_NAME}"
+            for deepen in 64 256 1024; do
+              if git merge-base origin/main HEAD >/dev/null 2>&1; then
+                break
+              fi
+              git fetch --deepen="$deepen" origin "+${test_ref}:${test_remote_ref}" "+refs/heads/main:refs/remotes/origin/main"
+            done
+          elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$push_before"
+          else
+            echo "No previous push commit; the allowlist comparison will skip with that reason."
+          fi
+        else
+          base_ref="${GITHUB_BASE_REF:-main}"
+          git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        fi
+
     - name: Check out formgen scripts from buwiz-forms-html
       uses: actions/checkout@v4
       with:
@@ -322,6 +347,18 @@ jobs:
         if grep -q 'direct-bir' <<<"$tree"; then
           echo "$tree" | grep -B2 -A2 'direct-bir'
           echo "::error::a shipped package enables bir-core's direct-bir feature"
+          exit 1
+        fi
+
+    # The agent ships, its fixture actions do not. A shipping feature set (`agent`, without the
+    # test-only feature) must never pull bir-core's `test-support` into the dependency tree.
+    - name: A shipping agent build has no test fixtures
+      shell: bash
+      run: |
+        tree=$(cargo tree --locked -p bir-app-api --features agent -e features,no-dev -i bir-core)
+        if grep -q 'test-support' <<<"$tree"; then
+          echo "$tree" | grep -B2 -A2 'test-support'
+          echo "::error::a shipping agent build enables bir-core's test-support feature"
           exit 1
         fi
 
@@ -584,6 +621,18 @@ jobs:
           exit 1
         fi
 
+    # The NSH feature map must not put the test fixtures in a shipping agent build
+    # (`test-support` itself is for the generated e2e host alone).
+    - name: The app does not enable test fixtures
+      working-directory: buwiz-forms
+      run: |
+        tree=$(cargo tree --manifest-path nsh/Cargo.toml --features agent,mas_build --target all -e features,no-dev -i bir-core)
+        if grep -q 'test-support' <<<"$tree"; then
+          echo "$tree" | grep -B2 -A2 'test-support'
+          echo "::error::the app enables bir-core's test-support feature"
+          exit 1
+        fi
+
   # Compile-proof the agent plug on the pull requests that move it. `nsh check` builds the app without `agent`,
   # so a pin bump in nsh/Cargo.toml and nsh/Cargo.lock otherwise merges without nsh-gpui-agent-linux ever being
   # compiled here. This is the compile half of nsh.yml's agent-feature step, direct by cargo so it needs no nsh CLI.
@@ -759,6 +808,31 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Fetch base branch for allowlist comparison
+      shell: bash
+      run: |
+        push_before="${{ github.event.before }}"
+        if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+          if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
+            git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            test_ref="refs/heads/${GITHUB_REF_NAME}"
+            test_remote_ref="refs/remotes/origin/${GITHUB_REF_NAME}"
+            for deepen in 64 256 1024; do
+              if git merge-base origin/main HEAD >/dev/null 2>&1; then
+                break
+              fi
+              git fetch --deepen="$deepen" origin "+${test_ref}:${test_remote_ref}" "+refs/heads/main:refs/remotes/origin/main"
+            done
+          elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$push_before"
+          else
+            echo "No previous push commit; the allowlist comparison will skip with that reason."
+          fi
+        else
+          base_ref="${GITHUB_BASE_REF:-main}"
+          git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        fi
+
     - name: Install Python
       uses: actions/setup-python@v5
       with:
@@ -786,6 +860,31 @@ jobs:
         shard: [0, 1]
     steps:
     - uses: actions/checkout@v4
+
+    - name: Fetch base branch for allowlist comparison
+      shell: bash
+      run: |
+        push_before="${{ github.event.before }}"
+        if [ "${GITHUB_EVENT_NAME:-}" = "push" ]; then
+          if [[ "${GITHUB_REF_NAME:-}" == test/* ]]; then
+            git fetch --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"
+            test_ref="refs/heads/${GITHUB_REF_NAME}"
+            test_remote_ref="refs/remotes/origin/${GITHUB_REF_NAME}"
+            for deepen in 64 256 1024; do
+              if git merge-base origin/main HEAD >/dev/null 2>&1; then
+                break
+              fi
+              git fetch --deepen="$deepen" origin "+${test_ref}:${test_remote_ref}" "+refs/heads/main:refs/remotes/origin/main"
+            done
+          elif [ -n "$push_before" ] && [ "$push_before" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$push_before"
+          else
+            echo "No previous push commit; the allowlist comparison will skip with that reason."
+          fi
+        else
+          base_ref="${GITHUB_BASE_REF:-main}"
+          git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
+        fi
 
     - name: Install Python
       uses: actions/setup-python@v5

@@ -14,6 +14,8 @@ use sha2::{Digest, Sha256};
 use crate::{FilledSheet, ReceiptPage, SheetDataError};
 
 pub const PRINT_STATE_SCHEMA_VERSION: u32 = 1;
+/// Standalone BIR confirmation email preview (receipt strips only, no form pages).
+pub const CONFIRMATION_SLUG: &str = "confirmation";
 
 /// One immutable print input snapshot. `revision` is assigned by the preview
 /// owner and is transport ordering metadata, not part of the hashed input.
@@ -266,6 +268,30 @@ impl fmt::Debug for PrintState {
 /// and any receipt is ignored. Otherwise a confirmed return's receipt facts
 /// produce receipt flow pages after the form pages.
 pub fn filled_for(state: &PrintState) -> Result<FilledSheet, SheetDataError> {
+    if state.slug() == CONFIRMATION_SLUG {
+        let receipt = state.receipt().ok_or_else(|| {
+            SheetDataError::Validation("confirmation print state requires a receipt".into())
+        })?;
+        let width = crate::ops::PAPER_WIDTH_PT;
+        let height = crate::ops::PAPER_HEIGHT_PT;
+        let strips = crate::receipt_strips(receipt, width, height);
+        let filled = FilledSheet {
+            schema_version: crate::FILLED_SHEET_SCHEMA_VERSION,
+            form_id: "confirmation".to_owned(),
+            slug: CONFIRMATION_SLUG.to_owned(),
+            papers: vec![crate::FilledPaper {
+                label: "confirmation".to_owned(),
+                width,
+                height,
+                flow: true,
+                content_bottom: height,
+                pages: Vec::new(),
+                strips,
+            }],
+        };
+        filled.validate()?;
+        return Ok(filled);
+    }
     let data = crate::embedded_sheet(state.slug())?;
     let mut filled = crate::fill_sheet(&data, state.print_map())?;
     if state.test_send() {

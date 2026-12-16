@@ -1,6 +1,6 @@
 // The application menu drawn in the window, on Windows and on Linux desktops without a Global Menu (chrome_layout.ts): one
 // component for both, fed from the same data as the system's menu bar (desktop/menu.ts, menu_model.ts).
-//   * MenuRow: row 1 of two. [Windows: the app's icon] eBIRForms File Edit View Window Help Profiles, then drag space (a press
+//   * MenuRow: row 1 of two. [Windows: the app's icon] Buwiz Forms File Edit View Window Help Profiles, then drag space (a press
 //     moves the window, a double press maximizes it: windowDrag), then room for the window's own buttons (titleBar().right:
 //     Windows' caption buttons, GTK's buttons by the desktop's decoration layout; titleBar().left when the layout puts them first).
 //     A title opens its menu with Menu.popup under it, in the theme's colours, light and dark.
@@ -71,7 +71,7 @@ function Title(props: { title: string; chevron: boolean }): JSX.Element {
         void openMenu(props.title);
       }}
     >
-      <Text variant="body" class={props.title === "eBIRForms" ? "font-semibold" : undefined}>{props.title}</Text>
+      <Text variant="body" class={props.title === "Buwiz Forms" ? "font-semibold" : undefined}>{props.title}</Text>
       <If when={props.chevron}>
         <Icon name="chevron-down" size={12} tone="fg3" />
       </If>

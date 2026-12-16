@@ -8,6 +8,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# The product code of the shipped 1.0.1 MSI (ProductCode in its Property table).
+$Msi101ProductKey = '{7D34EC81-B0C0-4538-A824-3DB2B9EA2937}'
+
 function Find-EbirFormsUninstallEntry {
     $uninstallPath = 'Software\Microsoft\Windows\CurrentVersion\Uninstall'
     foreach ($hive in @(
@@ -29,8 +32,12 @@ function Find-EbirFormsUninstallEntry {
                     try {
                         if ($null -eq $entry) { continue }
                         $displayName = [string]$entry.GetValue('DisplayName')
-                        if ($name -ieq 'eBIRForms_is1' -or
-                            ($displayName -and $displayName -ilike 'eBIRForms*')) {
+                        if ($name -ieq 'dev.goldcoders.bir_is1' -or
+                            $name -ieq 'Buwiz Forms_is1' -or
+                            $name -ieq 'eBIRForms_is1' -or
+                            $name -ieq $Msi101ProductKey -or
+                            ($displayName -and ($displayName -ilike 'Buwiz Forms*' -or
+                                $displayName -ilike 'eBIRForms*'))) {
                             return "$hive/$view/$name"
                         }
                     } finally {
@@ -52,7 +59,7 @@ if (-not (Test-Path -LiteralPath $Installer -PathType Leaf)) {
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
 $existing = Find-EbirFormsUninstallEntry
 if ($existing) {
-    throw "Refusing final Setup audit because an eBIRForms uninstall entry exists at $existing"
+    throw "Refusing final Setup audit because a Buwiz Forms uninstall entry exists at $existing"
 }
 
 $installRoot = Join-Path ([IO.Path]::GetTempPath()) (

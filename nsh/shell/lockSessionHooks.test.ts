@@ -99,7 +99,7 @@ test("signed-out lockOwnerNow is a no-op: no screen reset and no owner lock", ()
   const door = bir as unknown as { lock_now: () => boolean };
   const realLockNow = door.lock_now;
   door.lock_now = () => {
-    throw new Error("Sign in to Buwiz before using eBIRForms.");
+    throw new Error("Sign in to Buwiz before using Buwiz Forms.");
   };
   try {
     expect(app.lockOwnerNow()).toBe(false);

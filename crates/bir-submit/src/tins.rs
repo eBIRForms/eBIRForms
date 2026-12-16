@@ -66,11 +66,11 @@ fn account_site_from(overridden: Option<&str>) -> String {
         .to_owned()
 }
 
-/// `url` when it is a page of [`account_site`], as the URL parser writes
-/// it: the site's scheme (https), that host exactly, no user name or
-/// password, the site's port (the default). `None` for anything else.
-pub fn pinned_account_url(url: &str) -> Option<String> {
-    let site = url::Url::parse(&account_site()).expect("the account site is a URL");
+/// `url` when it is a page of `site`, as the URL parser writes it: the
+/// site's scheme, that host exactly, no user name or password, the site's
+/// port (the default). `None` for anything else, or when `site` is no URL.
+pub fn pinned_url_against_site(url: &str, site: &str) -> Option<String> {
+    let site = url::Url::parse(site.trim()).ok()?;
     let page = url::Url::parse(url.trim()).ok()?;
     (page.scheme() == site.scheme()
         && page.host_str().is_some()
@@ -80,6 +80,14 @@ pub fn pinned_account_url(url: &str) -> Option<String> {
         && page.port() == site.port())
     .then(|| page.to_string())
 }
+
+/// `url` when it is a page of [`account_site`], as the URL parser writes
+/// it: the site's scheme (https), that host exactly, no user name or
+/// password, the site's port (the default). `None` for anything else.
+pub fn pinned_account_url(url: &str) -> Option<String> {
+    pinned_url_against_site(url, &account_site())
+}
+
 pub(crate) const ALL_PATH: &str = "/api/tax-profiles?include=all";
 pub(crate) const PLAIN_PATH: &str = "/api/tax-profiles";
 
@@ -219,6 +227,128 @@ pub struct SharedAccess {
     pub since: Option<i64>,
 }
 
+/// The state of the copy of a row's BIR confirmations to the owner's own
+/// email, exactly as the TIN list carries it. Hints are already masked; debug
+/// output names the state only.
+#[derive(Clone, PartialEq, Eq)]
+pub enum TinCopy {
+    Off,
+    On {
+        hint: String,
+    },
+    Waiting {
+        hint: String,
+        effective_at: i64,
+        current_hint: Option<String>,
+    },
+}
+
+impl TinCopy {
+    /// The copy object of one TIN-list row. Unknown states and malformed known
+    /// states are ignored and logged without any hint, so a newer server state
+    /// never turns into a copy state the app invented.
+    pub fn parse_wire(value: &Value) -> Option<Self> {
+        let object = value.as_object()?;
+        let state = object
+            .get("state")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let hint = || {
+            object
+                .get("hint")
+                .and_then(Value::as_str)
+                .filter(|hint| !hint.is_empty())
+                .map(str::to_owned)
+        };
+        let parsed = match state {
+            "off" => Some(Self::Off),
+            "on" => hint().map(|hint| Self::On { hint }),
+            "waiting" => {
+                let hint = hint();
+                let effective_at = object.get("effective_at").and_then(Value::as_i64);
+                let current_hint = match object.get("current_hint") {
+                    Some(Value::Null) => Some(None),
+                    Some(Value::String(raw)) if !raw.is_empty() => Some(Some(raw.clone())),
+                    _ => None,
+                };
+                match (hint, effective_at, current_hint) {
+                    (Some(hint), Some(effective_at), Some(current_hint)) => Some(Self::Waiting {
+                        hint,
+                        effective_at,
+                        current_hint,
+                    }),
+                    _ => None,
+                }
+            }
+            _ => {
+                tracing::warn!("account TIN row: copy ignored: unknown state");
+                return None;
+            }
+        };
+        if parsed.is_none() {
+            tracing::warn!("account TIN row: copy ignored: malformed state");
+        }
+        parsed
+    }
+
+    /// The state word, without any hint.
+    pub fn state_name(&self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::On { .. } => "on",
+            Self::Waiting { .. } => "waiting",
+        }
+    }
+
+    /// The exact wire object this state carries.
+    pub fn wire_json(&self) -> Value {
+        match self {
+            Self::Off => serde_json::json!({"state":"off"}),
+            Self::On { hint } => serde_json::json!({"state":"on","hint":hint}),
+            Self::Waiting {
+                hint,
+                effective_at,
+                current_hint,
+            } => serde_json::json!({
+                "state":"waiting",
+                "hint":hint,
+                "effective_at":effective_at,
+                "current_hint":current_hint,
+            }),
+        }
+    }
+}
+
+impl serde::Serialize for TinCopy {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.wire_json().serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for TinCopy {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = Value::deserialize(deserializer)?;
+        Self::parse_wire(&value)
+            .ok_or_else(|| serde::de::Error::custom("unknown account TIN copy state"))
+    }
+}
+
+impl std::fmt::Debug for TinCopy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Off => f.write_str("TinCopy::Off"),
+            Self::On { .. } => f.write_str("TinCopy::On"),
+            Self::Waiting { .. } => f.write_str("TinCopy::Waiting"),
+        }
+    }
+}
+
 /// One TIN on the account.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AccountTin {
@@ -262,6 +392,11 @@ pub struct AccountTin {
     /// BIR's confirmations arrive for a return written with it. `None` on any
     /// row the account does not mark with it; the app never builds one itself.
     pub confirmation_email: Option<String>,
+    /// The state of the copy of this row's BIR confirmations to the owner's
+    /// own email. `None` where the row omits it (shared rows, test TINs and
+    /// rows TIN_MAIL hides), and where the state itself is not one this build
+    /// knows.
+    pub copy: Option<TinCopy>,
 }
 
 /// The row's `confirmation_email` when it is exactly the Buwiz address of the
@@ -300,6 +435,7 @@ impl AccountTin {
                 answered_at: request.get("answered_at").and_then(Value::as_i64),
             });
         let confirmation_email = confirmation_email_of(row, key.root());
+        let copy = row.get("copy").and_then(TinCopy::parse_wire);
         let shared = row["shared"].as_object().map(|shared| SharedAccess {
             role: ShareRole::parse(shared.get("role").and_then(Value::as_str)),
             since: shared.get("since").and_then(Value::as_i64),
@@ -328,7 +464,23 @@ impl AccountTin {
             details_version: row["details_version"].as_u64(),
             details_updated_at: row["details_updated_at"].as_i64(),
             confirmation_email,
+            copy,
         })
+    }
+
+    /// Whether this row's send standing comes through a live file grant from
+    /// another owner's approved row. The list reads such a row as approved
+    /// because the grant supplies that standing, so `shared.role` and
+    /// `owned_elsewhere` are the client-visible facts that mark it. An own
+    /// approved row with a grant is not owner-only: this account's feed gets
+    /// its confirmation through the row it owns.
+    pub fn standing_through_file_share(&self) -> bool {
+        self.can_send
+            && self.owned_elsewhere
+            && self
+                .shared
+                .as_ref()
+                .is_some_and(|shared| matches!(shared.role, ShareRole::File))
     }
 }
 
@@ -349,6 +501,7 @@ impl std::fmt::Debug for AccountTin {
             .field("shared", &self.shared.is_some())
             .field("details", &self.details.is_some())
             .field("confirmation_email", &self.confirmation_email.is_some())
+            .field("copy", &self.copy.as_ref().map(TinCopy::state_name))
             .finish_non_exhaustive()
     }
 }
@@ -824,7 +977,7 @@ pub enum AddTinError {
     #[error("Too many tries. Try again in {}.", minutes(.retry_after))]
     RateLimited { retry_after: i64 },
     /// `bad_request`: the server could not read what the app sent.
-    #[error("Buwiz could not read this request. Update eBIRForms and try again.")]
+    #[error("Buwiz could not read this request. Update Buwiz Forms and try again.")]
     BadRequest,
     /// `403` (`insufficient_scope`): a sign-in that is not the BIR app's.
     #[error("This sign-in cannot add TINs. Sign out of Buwiz and sign in again.")]
@@ -917,6 +1070,7 @@ fn add_error(error: ClientError) -> AddTinError {
             status,
             code,
             message,
+            ..
         } => match code.as_str() {
             "bad_tin" => AddTinError::BadTin,
             "name_missing" => AddTinError::NameMissing,
@@ -980,6 +1134,226 @@ fn tins_error(error: ClientError) -> TinsError {
     }
 }
 
+// ------------------------------------------------------------------ details (section 9)
+
+/// One details answer: the version, its write time and the whole details
+/// object (names inside it are the row's, read-only).
+#[derive(Clone)]
+pub struct DetailsAnswer {
+    pub version: u64,
+    pub updated_at: Option<i64>,
+    pub details: Value,
+}
+
+impl std::fmt::Debug for DetailsAnswer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DetailsAnswer")
+            .field("version", &self.version)
+            .field("updated_at", &self.updated_at)
+            .field("details", &"<redacted>")
+            .finish()
+    }
+}
+
+/// What a details read or write failed with. `VersionConflict` carries the
+/// server's `current` so the writer merges against it without another read.
+pub enum DetailsError {
+    /// No signed-in account.
+    SignedOut,
+    /// The server could not be reached or the answer made no sense.
+    Network(String),
+    /// The row is not one of this account's own live rows.
+    NotFound,
+    /// The write met a newer version. `(current version, current details)`.
+    VersionConflict(u64, Value),
+    /// `400 bad_field`: the field and the server's sentence.
+    BadField(String, String),
+    /// `400 unknown_field`: a field outside the explicit list.
+    UnknownField(String),
+    /// `409 name_locked`: a name would change on a row past `unverified`.
+    NameLocked,
+    /// `429 rate_limited` with `Retry-After` seconds when sent.
+    RateLimited(Option<i64>),
+    /// Anything else the server answered.
+    Server(u16, String),
+    /// The account credential or its store failed.
+    Account(String),
+}
+
+impl std::fmt::Debug for DetailsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DetailsError::SignedOut => f.write_str("SignedOut"),
+            DetailsError::Network(_) => f.write_str("Network(<redacted>)"),
+            DetailsError::NotFound => f.write_str("NotFound"),
+            DetailsError::VersionConflict(version, _) => f
+                .debug_tuple("VersionConflict")
+                .field(version)
+                .field(&"<redacted>")
+                .finish(),
+            DetailsError::BadField(field, _) => f
+                .debug_tuple("BadField")
+                .field(field)
+                .field(&"<redacted>")
+                .finish(),
+            DetailsError::UnknownField(field) => {
+                f.debug_tuple("UnknownField").field(field).finish()
+            }
+            DetailsError::NameLocked => f.write_str("NameLocked"),
+            DetailsError::RateLimited(retry_after) => {
+                f.debug_tuple("RateLimited").field(retry_after).finish()
+            }
+            DetailsError::Server(status, _) => f
+                .debug_tuple("Server")
+                .field(status)
+                .field(&"<redacted>")
+                .finish(),
+            DetailsError::Account(_) => f.write_str("Account(<redacted>)"),
+        }
+    }
+}
+
+impl std::fmt::Display for DetailsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DetailsError::SignedOut => write!(f, "Sign in to save profile details."),
+            DetailsError::Network(error) => {
+                write!(f, "could not reach the account server: {error}")
+            }
+            DetailsError::NotFound => write!(f, "This profile is not on the account."),
+            DetailsError::VersionConflict(..) => {
+                write!(f, "The details changed on another device.")
+            }
+            DetailsError::BadField(_, message) => write!(f, "{message}"),
+            DetailsError::UnknownField(field) => write!(f, "The account does not take `{field}`."),
+            DetailsError::NameLocked => {
+                write!(f, "The name is locked once the profile is verified.")
+            }
+            DetailsError::RateLimited(_) => write!(f, "Too many details writes. Try again later."),
+            DetailsError::Server(status, message) => {
+                write!(f, "account server {status}: {message}")
+            }
+            DetailsError::Account(message) => write!(f, "{message}"),
+        }
+    }
+}
+
+impl std::error::Error for DetailsError {}
+
+impl DetailsError {
+    fn transport(error: ClientError) -> Self {
+        match error {
+            ClientError::SignedOut => DetailsError::SignedOut,
+            ClientError::Network(error) => DetailsError::Network(error),
+            ClientError::Account(error) => DetailsError::Account(error),
+            other => DetailsError::Network(other.to_string()),
+        }
+    }
+
+    fn answered(status: u16, retry_after: Option<i64>, body: &Value) -> Self {
+        let code = body["error"]["code"].as_str().unwrap_or_default();
+        let message = body["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        match code {
+            "not_found" => DetailsError::NotFound,
+            "version_conflict" => DetailsError::VersionConflict(
+                body["current"]["version"].as_u64().unwrap_or(0),
+                body["current"]["details"].clone(),
+            ),
+            "bad_field" => DetailsError::BadField(
+                body["field"].as_str().unwrap_or_default().to_owned(),
+                message,
+            ),
+            "unknown_field" => {
+                DetailsError::UnknownField(body["field"].as_str().unwrap_or_default().to_owned())
+            }
+            "name_locked" => DetailsError::NameLocked,
+            "rate_limited" => DetailsError::RateLimited(retry_after),
+            _ => DetailsError::Server(status, message),
+        }
+    }
+}
+
+impl DetailsAnswer {
+    fn parse(body: &Value) -> Self {
+        DetailsAnswer {
+            version: body["version"].as_u64().unwrap_or(0),
+            updated_at: body["updated_at"].as_i64(),
+            details: body["details"].clone(),
+        }
+    }
+}
+
+impl Submitter {
+    /// `GET /api/tax-profiles/{id}/details` — one details row as the account
+    /// holds it. `id` is the row id the TIN list returns, never a TIN.
+    pub async fn details_get(&self, row_id: &str) -> Result<DetailsAnswer, DetailsError> {
+        if self.login().is_none() {
+            return Err(DetailsError::SignedOut);
+        }
+        let path = format!("/api/tax-profiles/{row_id}/details");
+        match self
+            .bearer_send_raw(reqwest::Method::GET, &path, None)
+            .await
+        {
+            Ok(body) => Ok(DetailsAnswer::parse(&body)),
+            Err(crate::client::RawAnswer::Transport(error)) => Err(DetailsError::transport(error)),
+            Err(crate::client::RawAnswer::Server {
+                status,
+                retry_after,
+                body,
+            }) => Err(DetailsError::answered(status, retry_after, &body)),
+        }
+    }
+
+    /// `PUT /api/tax-profiles/{id}/details` — replace the whole object at the
+    /// version last read. The caller builds `details` from its merge; this
+    /// sends exactly what it is given (and never a field outside the list).
+    pub async fn details_put(
+        &self,
+        row_id: &str,
+        version: u64,
+        details: &Value,
+    ) -> Result<DetailsAnswer, DetailsError> {
+        if self.login().is_none() {
+            return Err(DetailsError::SignedOut);
+        }
+        let path = format!("/api/tax-profiles/{row_id}/details");
+        let body = serde_json::json!({
+            "version": version,
+            "details": details,
+        });
+        match self
+            .bearer_send_raw(reqwest::Method::PUT, &path, Some(&body))
+            .await
+        {
+            Ok(body) => {
+                let answer = DetailsAnswer::parse(&body);
+                if answer.version == 0 {
+                    // A success answer without the object (a bare 200/204,
+                    // which the contract does not rule out) parses as
+                    // version 0. That zero must never reach the memory: the
+                    // next write would then offer a version the account has
+                    // already passed, conflicting for certain. Read the row
+                    // back for its true version; a failed read fails the
+                    // write, which the drain retries whole.
+                    self.details_get(row_id).await
+                } else {
+                    Ok(answer)
+                }
+            }
+            Err(crate::client::RawAnswer::Transport(error)) => Err(DetailsError::transport(error)),
+            Err(crate::client::RawAnswer::Server {
+                status,
+                retry_after,
+                body,
+            }) => Err(DetailsError::answered(status, retry_after, &body)),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -1019,6 +1393,138 @@ mod tests {
         assert_eq!(parsed.shared.as_ref().unwrap().since, Some(1767220200));
         assert_eq!(parsed.details_version, Some(3));
         assert_eq!(parsed.details_updated_at, Some(1767220300));
+        assert!(parsed.standing_through_file_share());
+    }
+
+    #[test]
+    fn only_a_live_file_grant_is_send_standing_through_a_share() {
+        let row = |shared: serde_json::Value| {
+            AccountTin::parse(&json!({
+                "tin": "12345678900000",
+                "registered_name": "Juan Dela Cruz",
+                "status": "approved",
+                "can_send": true,
+                "shared": shared,
+            }))
+            .unwrap()
+        };
+        let owned = |shared: serde_json::Value| {
+            AccountTin::parse(&json!({
+                "tin": "12345678900000",
+                "registered_name": "Juan Dela Cruz",
+                "status": "approved",
+                "can_send": true,
+                "owned_elsewhere": true,
+                "shared": shared,
+            }))
+            .unwrap()
+        };
+        assert!(owned(json!({"role":"file","since":1})).standing_through_file_share());
+        assert!(!row(json!({"role":"file","since":1})).standing_through_file_share());
+        assert!(!owned(json!({"role":"view","since":1})).standing_through_file_share());
+        assert!(!owned(serde_json::Value::Null).standing_through_file_share());
+    }
+
+    fn copy_row(copy: Value) -> Value {
+        json!({
+            "id": "row-id",
+            "tin": "12345678900000",
+            "registered_name": "Juan Dela Cruz",
+            "status": "approved",
+            "can_send": true,
+            "copy": copy,
+        })
+    }
+
+    #[test]
+    fn the_copy_states_parse_and_an_unknown_state_is_ignored() {
+        let off = AccountTin::parse(&copy_row(json!({"state":"off"}))).unwrap();
+        assert_eq!(off.copy, Some(TinCopy::Off));
+
+        let on =
+            AccountTin::parse(&copy_row(json!({"state":"on","hint":"r***@example.com"}))).unwrap();
+        assert_eq!(
+            on.copy,
+            Some(TinCopy::On {
+                hint: "r***@example.com".to_owned()
+            })
+        );
+        assert!(!format!("{on:?}").contains("r***@example.com"));
+
+        let waiting = AccountTin::parse(&copy_row(json!({
+            "state":"waiting",
+            "hint":"n***@example.com",
+            "effective_at":1796947200,
+            "current_hint":"r***@example.com"
+        })))
+        .unwrap();
+        assert_eq!(
+            waiting.copy,
+            Some(TinCopy::Waiting {
+                hint: "n***@example.com".to_owned(),
+                effective_at: 1796947200,
+                current_hint: Some("r***@example.com".to_owned())
+            })
+        );
+
+        let waiting_from_off = AccountTin::parse(&copy_row(json!({
+            "state":"waiting",
+            "hint":"n***@example.com",
+            "effective_at":1796947200,
+            "current_hint":null
+        })))
+        .unwrap();
+        assert_eq!(
+            waiting_from_off.copy,
+            Some(TinCopy::Waiting {
+                hint: "n***@example.com".to_owned(),
+                effective_at: 1796947200,
+                current_hint: None
+            })
+        );
+
+        for copy in [
+            json!({"state":"delegated","hint":"x***@example.com"}),
+            json!({"state":"on"}),
+            json!({"state":"waiting","hint":"n***@example.com","effective_at":"soon","current_hint":null}),
+            json!({"state":"waiting","hint":"n***@example.com","effective_at":1796947200}),
+        ] {
+            assert_eq!(
+                AccountTin::parse(&copy_row(copy.clone())).unwrap().copy,
+                None,
+                "{copy}"
+            );
+        }
+    }
+
+    #[test]
+    fn omitted_copy_states_stay_absent() {
+        for copy in [Value::Null, json!(true), json!("off"), json!([])] {
+            assert_eq!(
+                AccountTin::parse(&copy_row(copy.clone())).unwrap().copy,
+                None,
+                "{copy}"
+            );
+        }
+        let mut row = copy_row(Value::Null);
+        row.as_object_mut().unwrap().remove("copy");
+        assert_eq!(AccountTin::parse(&row).unwrap().copy, None);
+    }
+
+    #[test]
+    fn details_debug_output_is_redacted() {
+        let answer = DetailsAnswer {
+            version: 3,
+            updated_at: Some(1767220300),
+            details: json!({"email": "person@example.test", "zip_code": "1100"}),
+        };
+        let shown = format!("{answer:?}");
+        assert!(!shown.contains("person@example.test"));
+        assert!(!shown.contains("1100"));
+        let error = DetailsError::VersionConflict(4, json!({"email": "person@example.test"}));
+        assert!(!format!("{error:?}").contains("person@example.test"));
+        let error = DetailsError::Network("https://row-secret".to_owned());
+        assert!(!format!("{error:?}").contains("row-secret"));
     }
 
     /// What the fake server answers: a status and a body, or `None` to
@@ -1212,7 +1718,7 @@ mod tests {
     async fn account_tins_reads_today_servers_list() {
         let (url, seen) = fake_server(0, |_, _| {
             ok(
-                json!({"profiles":[{"id":"p1","tin":"000-123-453-00000","registered_name":"X","permissions":["filing.submit"]}]}),
+                json!({"profiles":[{"id":"p1","tin":"000-123-453-00000","registered_name":"X","permissions":["filing.submit"],"confirmation_email":"000123453@buwiz.com"}]}),
             )
         });
         let list = submitter(&url, true).account_tins(60).await.unwrap();
@@ -1221,6 +1727,10 @@ mod tests {
         assert_eq!(row.key, key("000123453"));
         assert_eq!(row.status, TinStatus::Approved);
         assert!(row.can_send);
+        assert_eq!(
+            row.confirmation_email.as_deref(),
+            Some("000123453@buwiz.com")
+        );
         assert!(!list.complete);
         assert!(!list.stale);
         assert_eq!(
@@ -1873,6 +2383,23 @@ mod tests {
         assert!(ACCOUNT_SITE.starts_with("https://"));
     }
 
+    #[test]
+    fn a_page_can_be_pinned_to_the_configured_loopback_origin() {
+        assert_eq!(
+            pinned_url_against_site("http://127.0.0.1:3008/tins", "http://127.0.0.1:3008")
+                .as_deref(),
+            Some("http://127.0.0.1:3008/tins")
+        );
+        assert_eq!(
+            pinned_url_against_site("http://127.0.0.1:3008/tins", "http://127.0.0.1:3009"),
+            None
+        );
+        assert_eq!(
+            pinned_url_against_site("http://user@127.0.0.1:3008/tins", "http://127.0.0.1:3008"),
+            None
+        );
+    }
+
     /// A debug build's `BUWIZ_ACCOUNT_URL` is taken only when it is https
     /// or http to this machine.
     #[test]
@@ -2283,7 +2810,7 @@ mod tests {
                 "bad_request",
                 None,
                 AddTinError::BadRequest,
-                "Buwiz could not read this request. Update eBIRForms and try again.",
+                "Buwiz could not read this request. Update Buwiz Forms and try again.",
                 false,
             ),
             (

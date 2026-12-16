@@ -137,9 +137,13 @@ export interface ScreenFormOpened {
     submitted_dry_run: boolean;
     /** That send went to the local mock relay (docs/relay.md), not to BIR. False for every other send. */
     submitted_via_relay: boolean;
+    /** That send went feed-path through a file grant: the BIR's confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     confirmed_at: string | null;
     /** What the page says about the stored return's send (refused, held, waiting, needs attention, sent ...); null for a sample, a new return, and where the status says it all. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation?: AccountConfirmationRow | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -2902,6 +2906,18 @@ fn edited_profile_paths(kind: AgentFormKind, draft: &Value) -> BTreeSet<&'static
         .collect()
 }
 
+/// Whether the return's own email box was edited on this return. The draft
+/// field is `/email_address` on 1601C and `/email` on the other queueable
+/// forms; pooled or grouped on-screen keys resolve to those paths through
+/// `edited_profile_paths`.
+pub(crate) fn email_profile_box_edited_on_return(form_code: &str, draft: &Value) -> bool {
+    let Some(kind) = AgentFormKind::from_code(form_code) else {
+        return false;
+    };
+    let edited = edited_profile_paths(kind, draft);
+    edited.contains("/email") || edited.contains("/email_address")
+}
+
 /// The profile notes for `before` -> `after`, one per box whose shown
 /// value differs, in `style`.
 fn profile_notes(
@@ -3937,6 +3953,20 @@ fn open_screen_form(
         }),
         _ => Value::Null,
     };
+    let account_confirmation = match draft["id"].as_i64() {
+        Some(id) if !sample => with_database(|db| {
+            crate::account_confirmations_module::confirmation_json_for_draft_id(db, id)
+                .map_err(|error| host_error(error.to_string()))
+        })
+        .unwrap_or_else(|error| {
+            tracing::warn!(
+                "{code}: reading the account confirmation failed: {}",
+                error.message()
+            );
+            Value::Null
+        }),
+        _ => Value::Null,
+    };
     Ok(async move {
         let mut opened = on_large_stack(move || {
             opened_json(kind, year, period, draft, from_profile, build, checked)
@@ -3951,6 +3981,7 @@ fn open_screen_form(
         opened["profile_updates"] = json!(followed);
         opened["notes"] = json!(notes);
         opened["send"] = send;
+        opened["account_confirmation"] = account_confirmation;
         for (field, value) in carried {
             opened[field] = value;
         }
@@ -4398,6 +4429,7 @@ fn opened_json(
         "submitted_dry_run": lifecycle_flag(&draft, "submitted_dry_run"),
         // ...and it went to the mock relay, as the worker recorded it then (not how this run sends).
         "submitted_via_relay": lifecycle_flag(&draft, "submitted_via_relay"),
+        "confirmation_owner_only": lifecycle_flag(&draft, "confirmation_owner_only"),
         "confirmed_at": lifecycle_text(&draft, "confirmed_at"),
         "errors": errors,
         "quiet": quiet,
@@ -9249,6 +9281,36 @@ mod tests {
             open("0619E", 7)["draft"]["email"],
             json!("person@example.com"),
             "a typed email is never overwritten"
+        );
+    }
+
+    /// The generic queue path reads the same provenance: a different TIN
+    /// root's Buwiz address typed into the return's email box survives Queue.
+    #[test]
+    fn a_typed_other_root_buwiz_confirmation_email_survives_the_queue() {
+        setup();
+        let opened = open("0619E", 7);
+        let filled = fill_unlocked(
+            "0619E",
+            &opened["draft"],
+            json!({"txtEmail": "987654321@buwiz.com"}),
+            &["txtEmail"],
+        );
+        assert!(
+            profile_edits(&filled["draft"]).contains("txtEmail"),
+            "the screen records the email box edit on the return"
+        );
+        let saved = save("0619E", &filled["draft"]);
+        set_eopt_tier_for_a_late_queue(&saved["draft"]);
+        call(
+            "queue_form_draft",
+            vec![TIN.into(), "0619E".into(), YEAR.into(), 7i64.into()],
+        )
+        .unwrap_or_else(|error| panic!("queue_form_draft: {}", error.message()));
+        assert_eq!(
+            open("0619E", 7)["draft"]["email"],
+            json!("987654321@buwiz.com"),
+            "the edited email box is never overwritten"
         );
     }
 
@@ -17511,13 +17573,16 @@ mod tests {
             draft.as_object_mut().unwrap().remove(SAMPLE_MARK);
             draft["submitted_dry_run"] = json!(true);
             draft["submitted_via_relay"] = json!(true);
+            draft["confirmation_owner_only"] = json!(true);
             if draft["lifecycle"].is_object() {
                 draft["lifecycle"]["submitted_dry_run"] = json!(true);
                 draft["lifecycle"]["submitted_via_relay"] = json!(true);
+                draft["lifecycle"]["confirmation_owner_only"] = json!(true);
             }
             let id = save(code, &draft)["id"].as_i64().unwrap();
             assert!(!raw_row(id).1.contains("submitted_dry_run"), "{code}");
             assert!(!raw_row(id).1.contains("submitted_via_relay"), "{code}");
+            assert!(!raw_row(id).1.contains("confirmation_owner_only"), "{code}");
             assert_eq!(
                 open_for(TIN, code, 2024, period)["submitted_dry_run"],
                 false,
@@ -17580,6 +17645,36 @@ mod tests {
             assert_eq!(offered(), true, "{code}");
             // A dry run reached nobody: there is nothing to amend.
             assert!(!amend_offered(), "{code}: a dry run is not amended");
+        }
+    }
+
+    #[test]
+    fn open_says_when_the_confirmation_belongs_to_the_tin_owner() {
+        setup();
+        for (code, period) in [("0619E", 6i64), ("1601C", 6), ("2551Q", 2)] {
+            let opened = open_for(TIN, code, 2024, period);
+            let id = store_filed(code, &opened["draft"], "Submitted");
+            assert_eq!(
+                open_for(TIN, code, 2024, period)["confirmation_owner_only"],
+                false,
+                "{code}: an own send"
+            );
+            let (_, raw) = raw_row(id);
+            let mut sent: Value = serde_json::from_str(&raw).unwrap();
+            if sent["lifecycle"].is_object() {
+                sent["lifecycle"]["confirmation_owner_only"] = json!(true);
+            } else {
+                sent["confirmation_owner_only"] = json!(true);
+            }
+            raw_exec(
+                &format!("UPDATE form_drafts SET data_json = ?1 WHERE id = {id}"),
+                &[&serde_json::to_string(&sent).unwrap()],
+            );
+            assert_eq!(
+                open_for(TIN, code, 2024, period)["confirmation_owner_only"],
+                true,
+                "{code}: the worker's file-grant fact reaches the page"
+            );
         }
     }
 

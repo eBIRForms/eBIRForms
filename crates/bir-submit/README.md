@@ -18,7 +18,7 @@ not ported.
 4. No sign-in: the host's `TokenSource` supplies access tokens (`force_refresh` after 401 `invalid_token`), the login, and hears `session_ended`; no `Submission` wrapper.
 5. The device id is its own secret (`device_id`, next to `device_key`); `forget_device()`; `403 device_revoked` forgets the device and ends the host's session; `401 unknown_device` registers a new key once and retries once.
 6. `secrets.rs`: service `com.buwiz.bir`, keychain entries `device-key`/`device-id`, `platform_store(data_dir, use_keychain)`, and a keychain write read back before it is trusted.
-7. `SubmitConfig::new(server_url)` takes the host's URL and refuses one that is not https or http to this machine; device name `eBIRForms on <os>`.
+7. `SubmitConfig::new(server_url)` takes the host's URL and refuses one that is not https or http to this machine; device name `Buwiz Forms on <os>`.
 8. Names sent: User-Agent `buwiz-forms/<version> (<os>)`, `buwiz-client` default `buwiz-forms/<version>`.
 9. `tins.rs`: a debug build lets `BUWIZ_ACCOUNT_URL` (https or http to this machine) replace `https://account.buwiz.com`.
 10. `trust.rs` is unchanged, pinned key and `lab` feature included.

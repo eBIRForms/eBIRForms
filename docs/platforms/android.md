@@ -161,7 +161,7 @@ affected. `jarsigner` and `keytool` come from `$JAVA_HOME`, Homebrew's `openjdk`
 
 | Field | Value |
 | --- | --- |
-| App name | eBIRForms by Buwiz |
+| App name | Buwiz Forms |
 | Developer account | Hexuria (organization; Google also shows the organization's legal name and address) |
 | Contact email | support@buwiz.com |
 | Website | https://ebirforms.buwiz.com |
@@ -170,9 +170,6 @@ affected. `jarsigner` and `keytool` come from `$JAVA_HOME`, Homebrew's `openjdk`
 | Countries | Philippines only |
 | Languages | English and Filipino |
 | Audience | Adults (18 and over) |
-
-The listing and the app say plainly that eBIRForms is independent and not affiliated with the Bureau of Internal
-Revenue, and name bir.gov.ph as the source of the forms.
 
 ## Checks before an upload
 

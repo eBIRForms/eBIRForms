@@ -1420,7 +1420,7 @@ impl FilledSheet {
                     "{paper_path}: flow requires 0 < content_bottom <= paper height"
                 ));
             }
-            if paper.pages.is_empty() {
+            if paper.pages.is_empty() && paper.strips.is_empty() {
                 errors.push(format!("{paper_path}: pages is empty"));
             }
             for (page_index, page) in paper.pages.iter().enumerate() {

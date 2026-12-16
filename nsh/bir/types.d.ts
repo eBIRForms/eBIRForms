@@ -250,6 +250,30 @@ export function pull_device_filings(): { message: string; icon: string } | null;
 /** True once the main window is up. False through the gate, first launch, and sign-in. */
 export function shell_set_chrome(open: boolean): null;
 
+export interface AccountConfirmationRow {
+    id: string;
+    tin: string;
+    file_name: string | null;
+    form_type: string | null;
+    period: string | null;
+    /** Unix seconds of the BIR's filing time; null when the feed item did not carry it. */
+    bir_received_at: number | null;
+    /** Unix seconds when the account server received the mail. */
+    received_at: number;
+    /** Unix seconds when the account server stored the item. */
+    stored_at: number;
+    size_bytes: number;
+    sent_through_share: boolean;
+    match_state: "pending" | "matched" | "missing_time" | "unmatched" | "shared";
+    receipt_id: number | null;
+    raw_fetched: boolean;
+}
+export function list_account_confirmations(): AccountConfirmationRow[];
+/** Fetches the original mail the first time and keeps it on this device. */
+export function fetch_account_confirmation(id: string): Promise<{ ready: boolean }>;
+/** Opens the original mail already kept on this device. */
+export function open_account_confirmation(id: string): void;
+
 export interface CloudAccountStatus {
     server_url: string;
     server_url_source: string;
@@ -339,6 +363,10 @@ export interface BranchFacts {
     phone: string;
     email: string;
 }
+export type TinCopyState =
+    | { state: "off" }
+    | { state: "on"; hint: string }
+    | { state: "waiting"; hint: string; effective_at: number; current_hint: string | null };
 export interface Branch {
     tin: string;
     tin_display: string;
@@ -348,6 +376,10 @@ export interface Branch {
     is_head_office: boolean;
     /** The TIN's Buwiz address the account gives for this branch's row: the BIR's confirmations arrive there. Read-only; null while the account carries none. */
     confirmation_email: string | null;
+    /** The account row's confirmation-copy state, masked hints only; null where the account row omits it. */
+    copy: TinCopyState | null;
+    /** My TINs on the account site, where the copy is set; null when copy is absent. */
+    copy_my_tins_url: string | null;
     facts: BranchFacts;
     inherited: BranchFieldName[];
 }
@@ -551,21 +583,28 @@ export interface InboxState {
     verification_needed: boolean;
     /** Empty unless verification is needed; person-facing, with no mailbox address. */
     verification_message: string;
-    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap. */
-    skipped_too_large: number;
-    /** Count of receipt mail skipped because the mail server did not report its size. */
-    skipped_size_unknown: number;
-    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. */
+    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap; omitted in a taxpayer client session because the count is mailbox-wide. */
+    skipped_too_large?: number;
+    /** Count of receipt mail skipped because the mail server did not report its size; omitted in a taxpayer client session because the count is mailbox-wide. */
+    skipped_size_unknown?: number;
+    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. In a taxpayer client session only that session's TIN is counted. */
     still_pending: boolean;
-    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. */
+    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. In a taxpayer client session only that session's TIN is counted. */
     past_window: boolean;
     /** How far back the inbox is searched for the BIR's emails (bir_core::email::BIR_EMAIL_WINDOW_DAYS). */
     window_days: number;
+    /** TINs sharing this inbox; in a taxpayer client session only that session's own TINs. */
     matching_tins: string[];
     /** Last run of this inbox's `bir_poll_email` job, when one exists. */
     last_check_at: string | null;
     last_check_status: string | null;
     last_check_log: string | null;
+    /** A return whose filename carried its own TIN root at buwiz.com still waits for the account feed; omitted in a taxpayer client session. */
+    feed_pending?: boolean;
+    /** Last run of the account-wide `bir_poll_confirmations` job, when one exists; omitted in a taxpayer client session. */
+    feed_last_check_at?: string | null;
+    feed_last_check_status?: string | null;
+    feed_last_check_log?: string | null;
 }
 export interface InboxCredentialsInput {
     imap_email: string;
@@ -577,12 +616,24 @@ export interface InboxCredentialsInput {
     app_password?: string | null;
 }
 export interface InboxVerifyResult { ok: boolean; message: string; state: InboxState; }
+export interface AccountFeedCheckState {
+    state: "signed_out" | "no_waiting_return" | "no_confirmation_address" | "rate_limited" | "failed" | "partial" | "synced";
+    pages?: number;
+    items?: number;
+    confirmed?: number;
+    missing_time?: number;
+    unmatched?: number;
+    retry_after_unix?: number | null;
+    error?: string;
+}
 export interface InboxCheckResult {
     ok: boolean;
     still_pending: boolean;
     /** The inbox was searched: something was waiting for a BIR email. False: nothing was, so nothing was looked at. */
     looked: boolean;
     error: string | null;
+    /** The account feed leg of this manual check; omitted in a taxpayer client session. */
+    feed?: AccountFeedCheckState;
     state: InboxState;
 }
 export function inbox_state(tin: string): InboxState;
@@ -600,6 +651,27 @@ export function check_inbox_now(tin: string): Promise<InboxCheckResult>;
 /** Standing OK for an assistant to file one form for this branch. The Queue button does not use it. */
 export interface SendGrant { tin: string; form: string; granted_at: string; }
 export function list_send_grants(tin: string): SendGrant[];
+/** One details field the account sync marked: a merge the account won (the device's dropped value can be put back), or a value the account refuses. */
+export interface DetailsNoticeEntry {
+    kind: string;
+    dropped: string | null;
+    kept: string | null;
+    reason: string | null;
+}
+/** How one profile's details stand with the Buwiz account. */
+export interface ProfileDetailsState {
+    /** The account lists this TIN: its details save to the account and read back. */
+    on_account: boolean;
+    /** A write is queued, waiting for the drain (offline, backing off or in flight). */
+    pending_write: boolean;
+    /** Merge and refusal notices keyed by field, each until seen. */
+    notice: Record<string, DetailsNoticeEntry>;
+}
+export function profile_details_state(tin: string): ProfileDetailsState;
+/** The person opened the profile: the notice has been seen. */
+export function profile_details_notice_seen(tin: string): ProfileDetailsState;
+/** One tap puts the device's dropped value back for a merged field and queues its write. */
+export function profile_details_merge_apply(tin: string, field: string): ProfileDetailsState;
 export function grant_send(tin: string, form: string): SendGrant;
 export function revoke_send(tin: string, form: string): void;
 /** Where a TIN stands on the Buwiz account: "activated" is lifecycle-ready, "pending" waits for Buwiz (in review or paused), "fix" has a step on the account site (`action_url`), "not_activated" is a tax profile on this device whose TIN and branch the account does not have. `can_send` says whether Queue may go now. */
@@ -646,7 +718,7 @@ export interface TinStatusList {
     complete: boolean;
     stale: boolean;
     fetched_at: number;
-    /** This answer created or renamed at least one local profile. The shell drops its cached taxpayer reads then. */
+    /** This answer changed the room's synced account profiles or details. The shell drops its cached taxpayer reads then. */
     sync_changed: boolean;
     /** Why the server rows could not be written into this room, or null when they could (or were stale and not written). */
     sync_error: string | null;
@@ -854,9 +926,13 @@ export interface ScreenFormOpened {
     submitted_dry_run: boolean;
     /** That send went to the local mock relay (docs/relay.md), not to BIR. False for every other send. */
     submitted_via_relay: boolean;
+    /** That send went feed-path through a file grant: the BIR's confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     confirmed_at: string | null;
     /** What the page says about the stored return's send (refused, held, waiting, needs attention, sent ...); null for a sample, a new return, and where the status says it all. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation?: AccountConfirmationRow | null;
     /** A new amended return (`screen_form_amend`): the status of the filed return it amends. */
     amends?: ScreenFormStatus;
     /** Boxes another answer turns off right now, each with its tag ("Needs item 13 = Yes"; the page fades them). */
@@ -1113,8 +1189,12 @@ export interface ReturnRow {
     return_key: number | null;
     /** The worker sent it to the local mock relay, not to BIR (stored at submission; false for drafts and real sends). */
     submitted_via_relay: boolean;
+    /** The worker sent it feed-path through a file grant: its BIR confirmation goes to the TIN owner's Buwiz account, never this account's feed. */
+    confirmation_owner_only: boolean;
     /** What the screens say about its send (refused, held, waiting, needs attention ...); null where they keep the status alone. */
     send: SendState | null;
+    /** The account-server confirmation matched to this return, including one whose BIR time is missing; null when none matches. */
+    account_confirmation: AccountConfirmationRow | null;
 }
 /** What a screen says about a return's send (bir-app-api `send_state.rs`). */
 export interface SendState {

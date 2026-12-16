@@ -1,70 +1,82 @@
 # Claim audit for Apple store text and privacy answers
 
-Audit base: `origin/main` `772ee91a` (`772ee91ae2827f58b3bc87033dbad7ad89631bd0`), re-audited row by row after the PIN-reset notes correction; the previous audit was at `5ed1361b`. `TRUE` means directly backed by the app repository at the audit base. `CHANGED` means the claim as audited at `5ed1361b` no longer matches the app and the row is rewritten. `UNPROVABLE` means the claim depends on Buwiz's server, a processor, App Store Connect, or the exact unreleased 1.0.0 artifact. No App Store Connect page was opened.
+Audit base: `origin/main` `be097c22` (`be097c2218de55c633c0d4df378b4a4b86a447c7`), with the 1.0.2 account-protocol behavior taken from merged/in-review A1-A8 and the #1155 mail protocol. `TRUE` means directly backed by this repository at the audit base. `PROTOCOL` means the claim is a server behavior written in the relay/account protocol or its 1.0.2 implementation PRs and is not independently provable from the app repository alone. `OWNER` means the fact is a store-console or operations choice. No App Store Connect page was opened.
 
-## Listing description and promotional text
+## Listing name, promotional text and description
 
-| Claim | Evidence at `772ee91a` | Verdict |
+| Claim | Evidence | Verdict |
 |---|---|---|
-| “Prepare, validate, print and file Philippine BIR returns” on iPhone, iPad and Mac | Form payloads serialize through `crates/bir-core/src/form.rs` and `bir_xml.rs`; validation and print paths are in `crates/bir-core` and `crates/bir-print`; iOS families are in `nsh/nsh.json:42`; macOS/iOS store packaging is in `justfile`. | TRUE for the repository; re-check the exact release artifact |
-| Profiles, drafts, filings, settings and the app lock are stored in the app's own device storage | Profile fields are local model data in `crates/bir-core/src/profile.rs:474`; macOS/iOS data folders are in `crates/bir-core/src/platform/`; PIN hashes are local lock state. | TRUE |
-| Preparing, checking and printing work offline after sign-in | The send worker runs only for queued rows in `crates/bir-core/src/background_cron.rs`; editing, validation and print preparation are local paths. Account renewal still contacts Buwiz at startup/sign-in as the privacy policy says. | TRUE |
-| Nothing is sent merely by editing, checking or printing; filing starts when Queue is pressed | The worker builds and sends the payload only after a queue transition; sealing at `crates/bir-submit/src/client.rs:1014`. | TRUE |
-| Queue files through Buwiz for a real account | Release routing selects the Buwiz relay in `crates/bir-core/src/transport.rs:282,638`; the ticket/envelope/receipt client flow is in `crates/bir-submit/src/client.rs`. | TRUE for the app side; server internals are UNPROVABLE here |
-| The app seals the return on the device and Buwiz returns a signed receipt | Sealing is `crates/bir-submit/src/client.rs:1014` (`seal::seal` with the key from `:796`); receipt signature verification is in the same client. | TRUE for the app side |
-| Receipt tracking uses the chosen mailbox's app password and reads that mailbox from the device, not through Buwiz | Direct IMAP/TLS is `crates/bir-core/src/email/fetcher.rs:80`; it opens `INBOX` read-only and searches the BIR sender. | TRUE |
-| A device PIN protects the locked app; Face ID or Touch ID can unlock where enabled, with PIN fallback | Lock page at `nsh/screens/auth/LockPage.tsx:128`; biometric labels at `:10-14` and the settings row at `nsh/screens/settings/Security.tsx:59-60`; Apple owner proof through LAContext at `nsh/src/os_login.rs:36-40`. | TRUE |
-| 43 official-package forms, validation, frozen print sheets, amendments, filing status and deadlines | Form registry/counts are under `forms/` and `crates/bir-core`; print sheets are `html-frozen/` and `crates/bir-print`; filing statuses and calendar are product code. | TRUE |
-| Promotional text length | The promotional text is 164 characters, within App Store Connect's 170-character field. | TRUE |
+| The app name is “Buwiz Forms” | `nsh/nsh.json` names the app `Buwiz Forms`; the lock screen says `Unlock Buwiz Forms` in `nsh/screens/auth/LockPage.tsx`. | TRUE |
+| The keyword `eBIRForms` remains | Apple keywords in `docs/stores/apple/listing.md` include `eBIRForms`. | TRUE |
+| “Prepare, validate, print and file Philippine BIR returns” on iPhone, iPad and Mac | Form data, validation, print and filing paths are in `crates/bir-core`, `crates/bir-print` and `crates/bir-submit`; iOS families and macOS/iOS packaging are in `nsh/nsh.json` and `justfile`. | TRUE for the repository; re-check the exact release artifact |
+| Covers 44 BIR forms in this release | `docs/FORMS.md` lists the 43 forms in the official eBIRForms package, and the app registry adds BIR Form 2307 as an additional print-only form for 44 total; merged `cf86c8c07` says every one of the 44 frozen BIR forms prints. | TRUE |
+| Drafts and returns stay on the device; filing starts only at Queue | Profiles/returns are local rows in `crates/bir-core/src/profile.rs` and the draft database; the send worker acts only after the queue transition in `crates/bir-core/src/background_cron.rs`, and the payload is sealed in `crates/bir-submit/src/client.rs`. | TRUE |
+| Account sign-in uses an email code and no password | `crates/bir-core/src/email_sign_in.rs` starts and verifies six-digit email-code sign-in. | TRUE |
+| Tax-profile registration details sync to the account and back on other devices | The app reads `GET /api/tax-profiles?include=all,details` and applies rows in `crates/bir-core/src/account_profile_sync.rs`; detail fields and versioned writes are the A8 account-protocol behavior. | TRUE for the read side in this repository; PROTOCOL for the complete encrypted server write/merge behavior |
+| Synced detail fields are encrypted before storage, while registered/trade names are also held with the TIN verification record; secrets are not synced | The relay protocol encrypts the details object at rest as `tax-profile-details` with AES-256-GCM and keeps the two names on the TIN row. It refuses fields outside the explicit registration list, including PINs, authenticator secrets, keys and mailbox secrets. | PROTOCOL |
+| Verification is optional for preparing; a TIN must be approved before filing | The verification section says a person can still prepare and print without verifying in `nsh/screens/taxpayer/VerificationSection.tsx`; send permission is TIN/account scoped in `crates/bir-submit/src/client.rs`. | TRUE |
+| Verification photos/papers include a TIN ID, government ID, Form 2303 and a personal-TIN selfie | The paper kinds and picker/camera flow are in `nsh/screens/taxpayer/VerificationSection.tsx` and `crates/bir-submit/src/verification.rs`. | TRUE |
+| Papers are uploaded only for review, encrypted before storage, and unsent drafts are deleted after 30 days | Upload is `crates/bir-submit/src/verification.rs`; encryption, staff review, draft status and the 30-day upkeep deletion are verification-server protocol behavior. | PROTOCOL |
+| Sharing is owner-controlled by invite or approved Ask to file | Owner-facing Ask rows and the actions `Decline`, `Allow view` and `Allow filing` are in `nsh/screens/home/AccessRequests.tsx`; invite/ask/grant roles are the A4 sharing protocol. | TRUE for owner actions; PROTOCOL for invite storage and the complete grant lifecycle |
+| View can prepare/print but not send; file can prepare and file while approved | Sharing roles are enforced through the account permission path; the UI exposes view/file outcomes in the shared TIN rows. | TRUE for the app-side permission outcome; PROTOCOL for server enforcement |
+| The asker does not learn the owner's email; an invitee sees the inviter's email | The owner request row shows `requester_email`; the protocol says Ask answers never expose the owner account identity or email, and invites carry the inviter email plus only an HMAC/hint of the invitee address. | PROTOCOL |
+| The listing makes no Buwiz confirmation-address, account-feed or confirmation-copy claim | Those parts ship in 1.0.2 but stay server-gated: the account-feed UI is merged A6 work (#1252) and the copy UI is A7 work (#1266, merging next), while production `TIN_MAIL` rollout is server-controlled outside this repository, so nothing of them shows until the account service turns them on. The privacy policy keeps the conditional data-use text for when it does. | TRUE for omission at the audit base |
+| Mailbox receipt tracking still reads a user-chosen mailbox from the device | Direct mailbox access is `crates/bir-core/src/email/fetcher.rs`; credentials are local profile data. | TRUE |
+| No analytics, advertising, crash reporting or usage tracking | No analytics/ad/crash-reporting sender exists in the repository; logging is local in `crates/bir-core/src/log_files.rs`. | TRUE |
+| Camera/photos are used only for chosen verification papers | iOS usage text is `nsh/nsh.json` `ios.infoPlist.NSCameraUsageDescription`; verification controls are in `nsh/screens/taxpayer/VerificationSection.tsx`; the manifest declares Photos or Videos and Other User Content. | TRUE |
+| Promotional text length | The promotional text is 128 characters, within App Store Connect's 170-character limit. | TRUE |
 
-The listing does **not** say that drafts never leave the device. It says drafts stay on the device, while Queue sends the return through Buwiz, which matches the implementation.
+## What's New text
+
+| Claim | Evidence | Verdict |
+|---|---|---|
+| “Buwiz Forms is the new name of eBIRForms” | `nsh/nsh.json` names the app and window `Buwiz Forms`; the listing keeps `eBIRForms` as the package/search keyword. | TRUE |
+| Account tax profiles can appear on other devices after sign-in | Merged #1170 (`19eeef711`) reads the account's tax profiles after sign-in/app start/refresh and creates missing local branch profiles while keeping locally typed fields. | TRUE for account-row sync; the complete registration-details write-back is A8 protocol behavior and is deliberately not claimed |
+| TIN verification in the app is optional and uses photos or PDF papers | Merged #1165 (`55ab75df7`) adds the optional verification section, uploads and retry behavior. | TRUE |
+| Sharing can be view-only or prepare/file, and Ask to file is owner-decided | Merged #1254 (`3e56cdd9b`) implements Ask to file, owner answers and queue gating. | TRUE |
+| Print preview covers every form, including BIR Form 2307 | Merged `cf86c8c07` says every one of the 44 frozen BIR forms prints on the native canvas, including 2307. | TRUE |
+| On Mac the preview follows edits live with a form guide and toolbar | `cf86c8c07` and `nsh/screens/print/PreviewWindow.tsx` implement the desktop preview, icon toolbar and Form guide; the iOS text does not make this desktop-only claim. | TRUE for Mac |
+| The What's New texts make no Buwiz confirmation-address or copy claim | The account-feed UI ships in 1.0.2 (merged A6 #1252) and the copy UI ships with A7 (#1266, merging next), but production `TIN_MAIL` rollout is server-controlled outside this repository: nothing of them shows until the account service turns them on, so the What's New text leaves them out. | TRUE for omission at the audit base |
+
+## Removed or corrected brand/affiliation wording
+
+- The listing uses the app name “Buwiz Forms” while retaining `eBIRForms` only as a keyword/package-coverage term.
+- No reviewer note says “Unlock eBIRForms” or “Skip for now”.
 
 ## Reviewer notes: quoted screen text, word for word
 
-Every quoted string below was checked against `nsh/` at `772ee91a`.
-
 | Quoted text | Exact source | Verdict |
 |---|---|---|
-| “Prepare, file and print your BIR returns.” | `nsh/screens/auth/signInCards.tsx:17` (`TAGLINE`) | TRUE |
-| “Continue with email” | `nsh/screens/auth/signInCards.tsx:18` (`START_BUTTON`) | TRUE |
-| “Enter your email” | `nsh/screens/auth/signInCards.tsx:20` (`EMAIL_TITLE`) | TRUE |
-| “Check your email” | `nsh/screens/auth/signInCards.tsx:24` (`CODE_TITLE`) | TRUE |
-| “Set a PIN for this device” | `nsh/screens/auth/SetPinPage.tsx:41` | TRUE |
-| “Done” | `nsh/screens/auth/SetPinPage.tsx:55` | TRUE |
-| “Unlock eBIRForms” | `nsh/screens/auth/LockPage.tsx:128` | TRUE |
-| “Forgot PIN?” | `nsh/screens/auth/LockPage.tsx:156` | TRUE |
-| “Not you? Sign out” | `nsh/screens/auth/LockPage.tsx:169` | TRUE |
-| “We sent a 6-digit reset code to” | `nsh/screens/auth/LockPage.tsx:159` | TRUE |
-| “Just me or my business” | `nsh/screens/auth/Setup.tsx:44` | TRUE |
-| “Check” | `nsh/screens/form/FormPage.tsx:436` | TRUE |
-| “Print preview” | `nsh/screens/form/FormPage.tsx:425` | TRUE |
-| “Queue” | `nsh/screens/form/FormPage.tsx:447` | TRUE |
+| “Prepare, file and print your BIR returns.” | `nsh/screens/auth/signInCards.tsx` (`TAGLINE`) | TRUE |
+| “Continue with email” | `nsh/screens/auth/signInCards.tsx` (`START_BUTTON`) | TRUE |
+| “Enter your email” | `nsh/screens/auth/signInCards.tsx` (`EMAIL_TITLE`) | TRUE |
+| “Check your email” | `nsh/screens/auth/signInCards.tsx` (`CODE_TITLE`) | TRUE |
+| “Just me or my business” | `nsh/screens/auth/Setup.tsx` | TRUE |
+| “Set a PIN for this device” | `nsh/screens/auth/SetPinPage.tsx` | TRUE |
+| “Done” | `nsh/screens/auth/SetPinPage.tsx` | TRUE |
+| “Unlock Buwiz Forms” | `nsh/screens/auth/LockPage.tsx` | TRUE |
+| “Verify this TIN” | `nsh/screens/taxpayer/VerificationSection.tsx` | TRUE |
+| “Use my phone” | `nsh/screens/taxpayer/VerificationSection.tsx` | TRUE |
+| “Choose files” | `nsh/screens/taxpayer/VerificationSection.tsx` | TRUE |
+| “This is a practice account: Buwiz never reviews its papers.” | `crates/bir-app-api/src/tax_profile_module.rs` (`practice_verification_refusal`) | TRUE |
 
-The notes say typed invented values save automatically; they no longer name a nonexistent “Save draft” control. The visible saved state is “✓ Saved” at `nsh/screens/form/FormPage.tsx:369`.
+## Reviewer notes: practice-account behavior
 
-## Reviewer notes: account, PIN and Queue behavior
-
-| Claim | Evidence at `772ee91a` | Verdict |
+| Claim | Evidence | Verdict |
 |---|---|---|
-| Sign-in uses the review account email plus a six-digit code, with the code only in App Store Connect sign-in fields | Email start/verify requests are `crates/bir-core/src/email_sign_in.rs`; the notes contain no code. | TRUE |
-| First PIN setup uses Set PIN twice and later unlock uses the same PIN | `SetPinPage.tsx` and `LockPage.tsx` implement those screens. | TRUE |
-| Forgot PIN reset route as the notes describe it: the device may first ask the owner proof (Touch ID, Face ID or the device passcode), which can be confirmed or cancelled; the app then either opens Set PIN directly or emails a 6-digit reset code entered on the same page; the new PIN opens the app without being typed again | The proof-first-then-code flow is `nsh/screens/auth/LockPage.tsx:75-99` with `startReset`/`verifyReset` at `nsh/shell/app.ts:524-547`; the owner proof is `nsh/shell/app.ts:495-513`; after `set_owner_pin` the shell itself calls `verify_owner_pin` at `nsh/shell/app.ts:473`, so the PIN is not typed again. The notes deliberately describe no mechanism (permits, sign-in runs): only what a reviewer sees. | CHANGED — was "a fresh email sign-in permits exactly one owner-proof PIN reset; a device-owner prompt alone never resets the PIN": that mechanism description is not what a reviewer can rely on (the permit is time- and generation-bound), and the notes no longer describe any mechanism |
-| Queue starts the real filing path for the review account | Practice sends call `practice_send_refusal` from the real worker in `crates/bir-core/src/background_cron.rs:1233` (and the parallel form-specific paths at `:851` and `:1629`). | TRUE |
-| Buwiz is asked for permission and refuses the practice account before the return is sealed or handed to the sending service | `crates/bir-core/src/relay.rs:681-683` says the server may be asked for the ticket refusal but the return is never sealed or uploaded. | TRUE |
-| The quoted refusal sentence is exact, and it is the server's answer | `crates/bir-core/src/relay.rs:636` carries: “This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR.”; the server fixture is `crates/bir-submit/tests/fixtures/contract-error-account-practice.json:2`; the UI-facing stored reason appends `(account_practice)` per `crates/bir-submit/src/client.rs:2464`. | TRUE |
-| Nothing reaches the BIR for the practice account | The refusal happens before sealing/upload; the regression `a_practice_worker_asks_only_the_ticket_endpoint_and_never_simulates_success` at `crates/bir-core/src/background_cron.rs:9172` covers the worker decision. | TRUE for the app-side path; the exact server implementation is UNPROVABLE here |
-| Nothing in the Apple store text says the app only simulates sending | The old client-side dry-run wording was removed from `review-notes.md`, `README.md`, `PRIVACY_POLICY.md`, and this audit. Remaining dry-run mentions describe the development dry run or the fact that no return reaches BIR, not an app-wide simulation. | TRUE after this correction |
+| The review account carries reserved test TIN rows marked “Test TIN”, and Queue practice uses one | The account protocol reserves `000-000-000` and `111-111-114` as test roots for test-labelled accounts; an active test TIN is sendable, while `account_practice` is refused first. | PROTOCOL for the test-TIN mechanism; OWNER for provisioning the review account with one |
+| After the practice refusal the return is a draft again with the server sentence | `crates/bir-core/src/background_cron.rs` practice-worker tests assert status `Draft` and the exact `account_practice` sentence. | TRUE for the app side |
+| Queue starts the real filing path but the practice account is refused before sealing or sending | Practice sends call `practice_send_refusal` from the real worker paths in `crates/bir-core/src/background_cron.rs`; `crates/bir-core/src/relay.rs` defines the pre-seal refusal. | TRUE for the app side |
+| Nothing from the practice account reaches the BIR | The refusal precedes sealing/upload; regression coverage is in `crates/bir-core/src/background_cron.rs`. | TRUE for the app side; production server enforcement is PROTOCOL |
+| Every verification write is refused for the practice account | `practice_verification_refusal` in `crates/bir-app-api/src/tax_profile_module.rs`; the server protocol makes adding papers, send-for-review and phone hand-off `403 account_practice`. | TRUE for the app-side refusal text; PROTOCOL for every server write |
+| The fixed review email/code are the ones reviewers use | The fixed account/code are store-console and server provisioning facts. | OWNER |
 
-## App Privacy answer sheet and privacy policy URL
+## App Privacy, age rating and policy consistency
 
-`docs/stores/apple/privacy-answers.md` sets privacy policy URL `https://ebirforms.buwiz.com/privacy` for both iOS and macOS owner steps (#571 box 3). The answer sheet matches `assets/ios/PrivacyInfo.xcprivacy` at `772ee91a`: tracking is false; the same nine collected types are listed; each is purpose App Functionality, linked to the person, and not used for tracking. Required-reason API entries are correctly excluded from collection answers.
-
-The privacy policy is linked from the listing. Its practice-account wording now matches the implementation: the real filing path starts, Buwiz receives only the permission/ticket request, refuses permission, and the return itself is not sealed or sent onward. Server-side retention and processor behavior remain `UNPROVABLE` from this repository and are not newly certified here.
-
-## Removed claims
-
-- “A fresh email sign-in permits exactly one owner-proof PIN reset; a device-owner prompt alone never resets the PIN” as the description of what the notes tell the reviewer (audit base `5ed1361b`): removed because the notes no longer describe the mechanism at all, and the permit is time- and generation-bound, so the sentence as written was not reliable for a reviewer; see the rewritten row above. The underlying regression test still exists at `crates/bir-app-api/src/owner_lock_module.rs:1864` — what changed is what the notes say, not the code.
+- `assets/ios/PrivacyInfo.xcprivacy` declares Photos or Videos and Other User Content for verification photos/papers, linked to the person, not tracking, purpose App Functionality. `scripts/ios_verification_permissions.py` and `scripts/tests/test_ios_verification_permissions.py` check the camera sentence, its absence from macOS, and those manifest entries.
+- The age-rating sheet now answers user-generated content as limited account sharing: no public posts, no chat, but the shared TIN and registered name can be visible to an invited/approved account.
+- `PRIVACY_POLICY.md` covers account sync, verification papers/selfies, encrypted storage, 30-day unsent drafts, synced/sealed profile details, sharing visibility, practice accounts, Buwiz confirmation retention and the optional copy. The live website page remains an owner publishing step.
 
 ## Remaining owner-only steps
 
-Enter the final listing text, reviewer notes, privacy policy URL and App Privacy answers in App Store Connect against the exact v1.0.0 artifact, then publish them. This audit enters nothing and submits nothing.
+Enter the app name, listing text, reviewer notes, privacy-policy URL, age-rating answers and App Privacy answers in App Store Connect against the exact 1.0.2 artifact, then publish them. This audit enters nothing and submits nothing.

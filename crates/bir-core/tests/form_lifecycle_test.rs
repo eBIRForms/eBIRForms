@@ -15,6 +15,7 @@ fn test_full_form_lifecycle() {
         // 2. Create and save profile
         let mut profile = TaxpayerProfile {
             confirmation_email: None,
+            copy: None,
             id: None,
             full_name: "Integration Test User".to_string(),
             tin: Tin {

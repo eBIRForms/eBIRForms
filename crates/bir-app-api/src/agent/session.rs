@@ -353,6 +353,58 @@ impl Session {
         }
     }
 
+    /// Test support for the cross-device proof recipes: wipe every local
+    /// taxpayer record, its year facts, the details memory and outbox, and
+    /// the sync and deletion markers, so the sign-in that follows reads the
+    /// account exactly as a fresh device would. Only in a test environment,
+    /// in the guarded test-support build, and never anything outside the open room.
+    #[cfg(any(test, feature = "test-support"))]
+    fn device_fresh(&mut self) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err("device.fresh is a test-environment fixture only".to_string());
+        }
+        let db = self.lock_db()?;
+        let conn = db.connection();
+        // taxpayers holds the type and the birth date the profiles table
+        // never does; leaving it would keep both alive across the wipe. Its
+        // PIN hash and authenticator secret are not the taxpayer's record but
+        // the device's own lock, keyed where the shell always kept it: those
+        // two columns survive, or the install could never unlock again. Every
+        // other byte keyed by the root goes with the profiles it names.
+        let _ = conn.execute("DROP TABLE IF EXISTS device_lock_keep", []);
+        conn.execute(
+            "CREATE TEMP TABLE device_lock_keep AS
+             SELECT tin_root, pin_hash, totp_secret FROM taxpayers
+             WHERE pin_hash IS NOT NULL OR totp_secret IS NOT NULL",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        for table in [
+            "details_outbox",
+            "details_sync",
+            "year_facts",
+            "profiles",
+            "taxpayers",
+        ] {
+            conn.execute(&format!("DELETE FROM {table}"), [])
+                .map_err(|error| error.to_string())?;
+        }
+        conn.execute(
+            "INSERT INTO taxpayers (tin_root, pin_hash, totp_secret)
+             SELECT tin_root, pin_hash, totp_secret FROM device_lock_keep",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        conn.execute("DROP TABLE device_lock_keep", [])
+            .map_err(|error| error.to_string())?;
+        conn.execute(
+            "DELETE FROM settings WHERE key LIKE 'deleted_taxpayer_branch:%' OR key LIKE 'account_sync_%' OR key LIKE 'account_profile_sync%'",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(DispatchResult::json(json!({"status": "ok"})))
+    }
+
     fn profile_save(&mut self, args: &Value) -> Result<DispatchResult, String> {
         let (full, root) = tin_parts(
             args.get("tin")
@@ -1035,6 +1087,7 @@ impl Session {
     /// Test-driver fixture for the receipt-authenticity screens: store one unverified
     /// receipt beside an already Submitted return. This is deliberately unavailable
     /// outside the e2e/test environment; it writes no mail and never confirms anything.
+    #[cfg(any(test, feature = "test-support"))]
     fn test_store_unverified_receipt(&mut self, args: &Value) -> Result<DispatchResult, String> {
         if std::env::var("EBIR_TEST_ENV").ok().as_deref() != Some("1") {
             return Err(
@@ -1647,9 +1700,262 @@ impl Session {
         Ok(DispatchResult::json(outcome))
     }
 
+    /// Test-only feed fixture: make the open 2551Q a valid queued row, then finish it as a
+    /// non-dry-run relay send through the same claim and compare-and-swap paths the worker uses.
+    /// The filename carries the return TIN root at buwiz.com, so the row is feed-path. Refused
+    /// outside the test environment; no network send happens.
+    #[cfg(any(test, feature = "test-support"))]
+    fn test_stage_sent_return(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err("test.stage_sent_return exists only in the test environment".into());
+        }
+        let was_paused = bir_core::background_cron::submission_paused();
+        bir_core::background_cron::set_submission_paused(true);
+        struct PauseRestore(bool);
+        impl Drop for PauseRestore {
+            fn drop(&mut self) {
+                if !self.0 {
+                    bir_core::background_cron::set_submission_paused(false);
+                }
+            }
+        }
+        let _pause_restore = PauseRestore(was_paused);
+        let text_arg = |key: &str| {
+            args.get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        let number_arg = |key: &str| {
+            args.get(key)
+                .and_then(|value| {
+                    value.as_i64().or_else(|| {
+                        value
+                            .as_str()
+                            .and_then(|text| text.trim().parse::<i64>().ok())
+                    })
+                })
+                .ok_or_else(|| format!("test.stage_sent_return requires numeric args.{key}"))
+        };
+        let ticket = text_arg("ticket").ok_or("test.stage_sent_return requires args.ticket")?;
+        let tin = text_arg("tin").ok_or("test.stage_sent_return requires args.tin")?;
+        let year = u16::try_from(number_arg("year")?)
+            .map_err(|_| "test.stage_sent_return requires a valid args.year".to_owned())?;
+        let period = u8::try_from(number_arg("quarter")?)
+            .map_err(|_| "test.stage_sent_return requires a valid args.quarter".to_owned())?;
+        // The person filled the form through the window. The data plane did not open that form
+        // itself, so the fixture names the saved return explicitly and reads what SQLite has.
+        let mut typed: Form2551QDraft = {
+            let db = self.lock_db()?;
+            db.get_2551q_draft(&tin, year, period)
+                .map_err(|error| error.to_string())?
+                .ok_or("the named 2551Q is not saved in the database")?
+        };
+        let digits: String = typed.tin.chars().filter(|ch| ch.is_ascii_digit()).collect();
+        if digits.len() != 12 && digits.len() != 14 {
+            return Err("the named return's TIN is not a submission-filename TIN".into());
+        }
+        let root = &digits[..9];
+        // A5 is still on another branch in this proof. The fixture puts the same Buwiz
+        // confirmation address into the return before queueing it; everything after that is the
+        // real queue, claim, finish, feed-read and match path.
+        typed.email = format!("{root}@buwiz.com");
+        if matches!(typed.status, FilingStatus::Draft) {
+            if matches!(
+                typed.item_13_election,
+                bir_core::forms::form_2551q::Item13Election::Unanswered
+            ) {
+                typed.item_13_election = bir_core::forms::form_2551q::Item13Election::EightPercent;
+            }
+            typed.transition_to_queued().map_err(|errors| {
+                errors
+                    .iter()
+                    .map(|(field, message)| format!("{field}: {message}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })?;
+        }
+        if !matches!(typed.status, FilingStatus::Queued) {
+            return Err(format!(
+                "this return is {:?}, not a Draft or Queued",
+                typed.status
+            ));
+        }
+        let id = {
+            let db = self.lock_db()?;
+            db.save_queued_2551q_draft_and_election(&typed)
+                .map_err(|error| error.to_string())?
+        };
+        typed.id = Some(id);
+        let filename = typed.default_submission_filename();
+        if !bir_core::confirmations::feed_path_submission_filename(&filename) {
+            return Err("the fixture filename is not feed-path".into());
+        }
+        let payload = data_encoding::BASE64URL_NOPAD.encode(
+            json!({"jti": ticket, "iat": chrono::Utc::now().timestamp()})
+                .to_string()
+                .as_bytes(),
+        );
+        let header = data_encoding::BASE64URL_NOPAD.encode(br#"{"alg":"EdDSA","typ":"JWT"}"#);
+        let receipt = format!("{header}.{payload}.c2ln");
+        let staged = {
+            let db = self.lock_db()?;
+            bir_core::test_fixtures::stage_submitted_2551q_for_test(
+                &db,
+                &typed.tin,
+                typed.taxable_year,
+                typed.quarter,
+                filename.clone(),
+                receipt,
+                ticket.clone(),
+            )
+            .map_err(|error| error.to_string())?
+        };
+        if let Some(open) = self.open.as_mut() {
+            open.draft = serde_json::to_value(&staged).map_err(|error| error.to_string())?;
+        }
+        Ok(DispatchResult::json(json!({
+            "ok": true,
+            "id": id,
+            "status": staged.status,
+            "filename": filename,
+            "ticket": ticket,
+        })))
+    }
+
+    /// Test-only mock fixture: insert one already-received confirmation through the loopback mock's
+    /// lab endpoint. The real app path under test begins after this: feed read, exact-ticket match,
+    /// confirmation and the raw-mail open. Refused outside the test environment and for any
+    /// non-loopback server.
+    #[cfg(any(test, feature = "test-support"))]
+    fn test_insert_account_confirmation(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err(
+                "test.insert_account_confirmation exists only in the test environment".into(),
+            );
+        }
+        let server_url = bir_core::config::var("BUWIZ_SERVER_URL")
+            .map_err(|_| "test.insert_account_confirmation needs BUWIZ_SERVER_URL".to_owned())?;
+        let loopback = server_url.starts_with("http://127.0.0.1:")
+            || server_url.starts_with("http://localhost:")
+            || server_url == "http://127.0.0.1"
+            || server_url == "http://localhost";
+        if !loopback {
+            return Err(
+                "test.insert_account_confirmation may write only to a loopback mock".into(),
+            );
+        }
+        let text = |key: &str| {
+            args.get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .map(str::to_owned)
+        };
+        let account_email = text("account_email")
+            .ok_or("test.insert_account_confirmation requires args.account_email")?;
+        let tin = text("tin").ok_or("test.insert_account_confirmation requires args.tin")?;
+        let raw_text = text("raw_text").unwrap_or_else(|| {
+            concat!(
+                "From: BIR <ebirforms-noreply@bir.gov.ph>\r\n",
+                "To: 123456788@buwiz.com\r\n",
+                "Subject: Tax Return Receipt Confirmation\r\n",
+                "Date: Fri, 18 Dec 2026 10:30:00 +0800\r\n",
+                "Content-Type: text/plain; charset=utf-8\r\n",
+                "\r\n",
+                "This confirms receipt of the test return.\r\n"
+            )
+            .to_owned()
+        });
+        let mut body = json!({
+            "account_email": account_email,
+            "tin": tin,
+            "raw_base64": data_encoding::BASE64.encode(raw_text.as_bytes()),
+        });
+        for key in [
+            "id",
+            "registered_name",
+            "file_name",
+            "form_type",
+            "period",
+            "ticket",
+            "ticket_account_email",
+        ] {
+            if let Some(value) = text(key) {
+                body[key] = json!(value);
+            }
+        }
+        for key in [
+            "bir_received_at",
+            "received_at",
+            "stored_at",
+            "stored_at_micros",
+        ] {
+            if let Some(value) = args.get(key).and_then(Value::as_i64) {
+                body[key] = json!(value);
+            }
+        }
+        if body.get("bir_received_at").is_none() && body.get("ticket").is_some() {
+            body["bir_received_at"] = json!(chrono::Utc::now().timestamp());
+        }
+        let answer = reqwest::blocking::Client::new()
+            .post(format!("{server_url}/lab/bir-confirmations"))
+            .json(&body)
+            .send()
+            .map_err(|error| format!("the mock confirmation could not be inserted: {error}"))?;
+        let status = answer.status();
+        let value: Value = answer
+            .json()
+            .map_err(|error| format!("the mock confirmation answer could not be read: {error}"))?;
+        if !status.is_success() {
+            return Err(format!(
+                "the mock refused the confirmation: HTTP {} {}",
+                status.as_u16(),
+                value
+            ));
+        }
+        // The lab can have put the TIN row on the account after sign-in. The next confirmation
+        // sync must ask for the account list rather than use the list cached before the fixture.
+        if let Ok(submitter) = bir_core::relay::account_submitter() {
+            submitter.invalidate_account_tins();
+        }
+        Ok(DispatchResult::json(value))
+    }
+
+    /// Test-only trigger for the production manual account-confirmation sync. Recipes use it because
+    /// the scheduled backoff would make the proof wait; every network read, match and database write is
+    /// the real path. Refused outside the test environment.
+    #[cfg(any(test, feature = "test-support"))]
+    fn test_sync_account_confirmations(&mut self) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err(
+                "test.sync_account_confirmations exists only in the test environment".into(),
+            );
+        }
+        let db = self
+            .db
+            .as_ref()
+            .ok_or("agent host has no database")?
+            .clone();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|error| error.to_string())?;
+        let outcome = runtime.block_on(bir_core::confirmation_sync::sync_account_confirmations(
+            db,
+            bir_core::confirmation_sync::AccountConfirmationSyncCause::Manual,
+        ));
+        self.commands.push(json!({"op": "refresh"}));
+        Ok(DispatchResult::json(json!({
+            "outcome": format!("{outcome:?}"),
+        })))
+    }
+
     /// Test-only evidence fixture: make the open 2551Q a queued row, optionally with the
     /// restore-held relay evidence a whole-database restore preserves. The invoke is refused
     /// outside the test environment and never wakes the submission worker.
+    #[cfg(any(test, feature = "test-support"))]
     fn test_restore_hold(&mut self, args: &Value) -> Result<DispatchResult, String> {
         if !bir_core::db::test_environment() {
             return Err("test.restore_hold exists only in the test environment".into());
@@ -1991,6 +2297,8 @@ const INVOKES: &[Invoke] = &[
     invoke("profile.list", |session, _| session.profile_list()),
     invoke("profile.set", |session, args| session.profile_set(args)),
     invoke("profile.save", |session, args| session.profile_save(args)),
+    #[cfg(any(test, feature = "test-support"))]
+    invoke("device.fresh", |session, _| session.device_fresh()),
     invoke("profile.forms_set", |session, args| {
         session.profile_forms_set(args)
     }),
@@ -2259,6 +2567,7 @@ const INVOKES: &[Invoke] = &[
             "sha256": sha256,
         })))
     }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.pause_submission", |_, _| {
         if !bir_core::db::test_environment() {
             return Err("test.pause_submission exists only in the test environment".into());
@@ -2266,9 +2575,23 @@ const INVOKES: &[Invoke] = &[
         bir_core::background_cron::set_submission_paused(true);
         Ok(DispatchResult::json(json!({"paused": true})))
     }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.restore_hold", |session, args| {
         session.test_restore_hold(args)
     }),
+    #[cfg(any(test, feature = "test-support"))]
+    invoke("test.stage_sent_return", |session, args| {
+        session.test_stage_sent_return(args)
+    }),
+    #[cfg(any(test, feature = "test-support"))]
+    invoke("test.insert_account_confirmation", |session, args| {
+        session.test_insert_account_confirmation(args)
+    }),
+    #[cfg(any(test, feature = "test-support"))]
+    invoke("test.sync_account_confirmations", |session, _| {
+        session.test_sync_account_confirmations()
+    }),
+    #[cfg(any(test, feature = "test-support"))]
     invoke("test.store_unverified_receipt", |session, args| {
         session.test_store_unverified_receipt(args)
     }),
@@ -2968,7 +3291,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -3027,7 +3350,7 @@ mod tests {
         crate::session::reset_for_tests();
         bir_core::db::set_open_room_database(None);
         crate::account_gate::set_unlocked(false);
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
         crate::agent::install_queue(UiQueue::new());
@@ -3129,6 +3452,7 @@ mod tests {
         ("profile.list", &[]),
         ("profile.set", &["tin", "q", "view"]),
         ("profile.save", PROFILE_SAVE_ARGS),
+        ("device.fresh", &[]),
         ("profile.forms_set", FORMS_SET_ARGS),
         ("profile.forms_set.set", FORMS_SET_ARGS),
         ("dues.list", &["filter", "scope"]),
@@ -3193,8 +3517,38 @@ mod tests {
         ),
         ("test.assert_print_pdf", &["key", "path"]),
         ("test.assert_native_print_handoff", &["key"]),
+        #[cfg(any(test, feature = "test-support"))]
         ("test.pause_submission", &[]),
+        #[cfg(any(test, feature = "test-support"))]
         ("test.restore_hold", &["hold", "claimed", "started"]),
+        #[cfg(any(test, feature = "test-support"))]
+        (
+            "test.stage_sent_return",
+            &["ticket", "tin", "year", "quarter"],
+        ),
+        #[cfg(any(test, feature = "test-support"))]
+        (
+            "test.insert_account_confirmation",
+            &[
+                "account_email",
+                "tin",
+                "raw_text",
+                "id",
+                "registered_name",
+                "file_name",
+                "form_type",
+                "period",
+                "ticket",
+                "ticket_account_email",
+                "bir_received_at",
+                "received_at",
+                "stored_at",
+                "stored_at_micros",
+            ],
+        ),
+        #[cfg(any(test, feature = "test-support"))]
+        ("test.sync_account_confirmations", &[]),
+        #[cfg(any(test, feature = "test-support"))]
         (
             "test.store_unverified_receipt",
             &["code", "year", "period", "tin"],
@@ -3285,6 +3639,10 @@ mod tests {
         (
             "profile.forms_set",
             "writes only with args.confirm, after a person confirmed",
+        ),
+        (
+            "device.fresh",
+            "destructive cross-device fixture; only the guarded e2e runner's bir-test.schema.json offers it",
         ),
     ];
 
@@ -3403,6 +3761,41 @@ mod tests {
                 "ARGS_NOT_IN_THE_RECIPE_SCHEMA names `{name}`.`{arg}`, which the handler does not read"
             );
         }
+    }
+
+    /// The general schema never offers the destructive fixture. The guarded
+    /// e2e runner validates against a test schema that is exactly that schema
+    /// plus `device.fresh`, so the difference is deliberate and cannot drift.
+    #[test]
+    fn the_test_recipe_schema_is_the_general_schema_plus_device_fresh() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let load = |name: &str| {
+            let path =
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../agent-recipes/").to_owned() + name;
+            serde_json::from_str::<Value>(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let base = load("bir.schema.json");
+        let mut test = load("bir-test.schema.json");
+        let base_rows = base["schemas"].as_array().unwrap();
+        assert!(
+            !base_rows.iter().any(|row| row["name"] == "device.fresh"),
+            "the general recipe schema must not offer the destructive device.fresh fixture"
+        );
+        let rows = test["schemas"].as_array_mut().unwrap();
+        let position = rows
+            .iter()
+            .position(|row| row["name"] == "device.fresh")
+            .expect("the guarded e2e schema offers device.fresh");
+        let fixture = rows.remove(position);
+        assert_eq!(fixture["kind"], "invoke");
+        assert_eq!(fixture["required"], json!([]));
+        assert_eq!(fixture["args"], json!({}));
+        assert_eq!(
+            base, test,
+            "the guarded e2e schema must be the general schema plus only device.fresh"
+        );
     }
 
     fn save_scratch(session: &mut Session) -> Value {

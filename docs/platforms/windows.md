@@ -1,4 +1,4 @@
-# eBIRForms on Windows
+# Buwiz Forms on Windows
 
 Status: built and tested in CI nightly and whenever a `test/...` push or a
 manual run asks for Windows ([CI.md](../CI.md)): the `NSH app

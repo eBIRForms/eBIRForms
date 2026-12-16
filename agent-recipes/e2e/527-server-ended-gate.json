@@ -33,6 +33,7 @@
       "name": "sign-up",
       "desktop": "sign-up.wants",
       "phone": "sign-up-phone.json",
+      "android": "sign-up-phone-android.json",
       "linux": "sign-up-linux.wants",
       "required": true,
       "resolve": {

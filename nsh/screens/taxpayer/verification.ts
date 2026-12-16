@@ -39,6 +39,11 @@ export const PAPER_LABEL: Record<PaperKind, string> = {
   authority: "Proof of authority",
 };
 
+/** The empty tile's verb: a finger taps on touch platforms, a pointer clicks on desktop. */
+export function paperAddHint(touch: boolean): string {
+  return touch ? "Tap to add" : "Click to add";
+}
+
 /** Required tiles of the approved kind. The optional National ID never decides all-or-nothing. */
 export function requiredPaperKinds(type: TaxpayerKind, business: boolean): PaperKind[] {
   if (!business) return ["tin_id", "selfie"];

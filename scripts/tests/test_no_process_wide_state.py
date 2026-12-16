@@ -193,6 +193,29 @@ class NoProcessWideStateTests(unittest.TestCase):
         )
 
 
+    def test_no_test_repoints_the_process_temp_folder(self):
+        mutation_call = re.compile(
+            r"(?:bir_core::|crate::)?test_env::(?:async_with_vars|with_vars|with_var)"
+            r"(?:_scoped)?\s*\("
+        )
+        temp_key = re.compile(r'"(?:TEMP|TMP|TMPDIR)"')
+        findings = []
+        for path in rust_files():
+            rel = path.relative_to(ROOT).as_posix()
+            text = path.read_text(encoding="utf-8")
+            for match in mutation_call.finditer(text):
+                if temp_key.search(text[match.end() : match.end() + 500]):
+                    line = text[: match.start()].count("\n") + 1
+                    findings.append(f"{rel}:{line}: {text[match.start():match.end()].strip()}")
+        self.assertEqual(
+            [],
+            findings,
+            "TEMP/TMP/TMPDIR are process-wide inputs to std::env::temp_dir and "
+            "tempfile, and those readers do not take the test lock; pass the "
+            "folder explicitly or use a child process:\n" + "\n".join(findings),
+        )
+
+
     def test_no_spawn_inside_a_blocking_writer_closure_without_inherit(self):
         import re as _re
         findings = []

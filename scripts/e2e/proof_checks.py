@@ -1,8 +1,9 @@
 """Evidence checks for e2e proof captures.
 
 The checks are deliberately PNG-header-based: evidence validation must not need Pillow. Capture sizes are
-logical sizes scaled by the host's pixel density, never OS window chrome. Android captures are skipped: the device
-pipeline's pixels include device chrome/scale outside the logical window contract.
+logical sizes scaled by the host's pixel density, never OS window chrome. Android size checks are skipped:
+the device pipeline's pixels include device chrome/scale outside the logical window contract, but presence and
+readability are still checked.
 """
 import json
 import math
@@ -126,7 +127,7 @@ def json_step_info(data, params=None):
         step_id = str(step.get("id") or f"s{index}")
         op = step.get("op")
         capture = op == "screenshot" or step.get("screenshot") is True
-        item = {"op": op, "capture": capture,
+        item = {"op": op, "capture": capture, "flagged": step.get("screenshot") is True,
                 "explicit_print": capture and step.get("target") == "print-window",
                 "viewport": None}
         if op == "viewport":
@@ -165,7 +166,7 @@ def wants_step_info(text, params=None):
         op = tokens[0].replace("-", "_")
         rest = tokens[1:]
         item = {"op": op, "capture": op == "screenshot" or "--screenshot" in rest,
-                "explicit_print": False, "viewport": None}
+                "flagged": "--screenshot" in rest, "explicit_print": False, "viewport": None}
         if op == "screenshot":
             for index, token in enumerate(rest):
                 if token == "--target" and index + 1 < len(rest) and rest[index + 1] == "print-window":
@@ -214,13 +215,17 @@ def receipt_size(value):
 
 
 def capture_path(step):
-    """The capture path of one receipt step, guarding non-object result/screenshot values."""
+    """The proof capture path of one receipt step, guarding non-object result/screenshot values.
+
+    A step that is both an explicit screenshot op and a flagged capture has two paths: the explicit op's
+    scratch result and the flagged copy written inside the evidence folder. Proof owns the in-folder copy.
+    """
+    screenshot = step.get("screenshot")
+    if isinstance(screenshot, dict):
+        return screenshot.get("path")
     result = step.get("result")
     if isinstance(result, dict) and result.get("path"):
         return result.get("path")
-    screenshot = step.get("screenshot")
-    if isinstance(screenshot, dict) and screenshot.get("path"):
-        return screenshot.get("path")
     return None
 
 
@@ -229,10 +234,10 @@ def capture_problems(recipe_path, receipt, env, target=None, form_factor=None, p
 
     The receipt viewport result measures the capture scale while the recipe declaration remains the intended logical
     size, so a wrongly sized viewport cannot impersonate the declaration at another scale. `.wants` has no viewport
-    spelling in pinned gpui-agent, so only its print-window captures can be sized. Android captures are skipped because
-    their device pixels are outside this logical-window contract.
+    spelling in pinned gpui-agent, so only its print-window captures can be sized. Android captures still must exist
+    and decode as PNGs, but their device pixels are outside this logical-window contract so their size is unchecked.
     """
-    if target == "android" or not isinstance(receipt, dict):
+    if not isinstance(receipt, dict):
         return []
     info = recipe_step_info(recipe_path, params)
     print_size = parse_size((env or {}).get(PRINT_PREVIEW_SIZE_ENV, "")) if use_launch_env else None
@@ -269,7 +274,7 @@ def capture_problems(recipe_path, receipt, env, target=None, form_factor=None, p
             problems.append({"step": step_id, "path": path,
                              "problem": f"{path}: capture is missing, unreadable, or not a PNG"})
             continue
-        if not size:
+        if target == "android" or not size:
             continue
         logical_size = actual_viewport or step_info.get("declared_viewport")
         if step_info.get("explicit_print") and logical_size and size and logical_size != size:

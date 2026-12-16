@@ -461,6 +461,25 @@ fn close_if_disk_owner_changed(stored: &StoredAccount) -> bool {
     crate::session::close_signed_in_elsewhere(&disk)
 }
 
+/// The refresh verb can arrive after another witness already emptied the account disk. An
+/// open machine for nobody stored is still the signed-in-elsewhere shape; close only a phase
+/// that is already open or blocked for that owner, never a sign-in that is still Opening.
+fn close_an_open_owner_on_an_empty_disk() -> bool {
+    let snapshot = crate::session::snapshot();
+    if !matches!(
+        snapshot.phase_kind,
+        crate::session::PhaseKind::Open
+            | crate::session::PhaseKind::Legacy
+            | crate::session::PhaseKind::Blocked
+    ) {
+        return false;
+    }
+    let Some(owner) = snapshot.owner else {
+        return false;
+    };
+    crate::session::close_if_owner(&owner, crate::session::Reason::SignedInElsewhere)
+}
+
 pub(crate) fn refresh_account(
     _arguments: &HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
@@ -469,22 +488,46 @@ pub(crate) fn refresh_account(
         // writes only — never across refresh_session's network.
         let epoch = bir_core::session_epoch::current();
         // F1: only DECIDE inside the lock. sign_out's own first step takes the account lock, so
-        // calling it here wedged every token fetch, sign-in and sign-out of the process.
-        let (stored, owner) = {
+        // calling it here wedged every token fetch, sign-in and sign-out of the process. The
+        // machine close itself happens only after the account lock is released.
+        enum Initial {
+            Empty,
+            NotRoomOwner,
+            Stored {
+                stored: StoredAccount,
+                owner: Option<bir_core::account_session::OwnerKey>,
+            },
+        }
+        let initial = {
             let _one = bir_core::account_session::lock();
-            let Some(stored) = load_stored()? else {
-                return status_now();
-            };
-            let resolved = resolve()?;
-            let another_server = stored.server_url != resolved.url;
-            if another_server {
-                (stored, None)
-            } else {
-                let Some(owner) = bir_core::account_session::OwnerKey::of(&stored) else {
-                    return status_now();
-                };
-                (stored, Some(owner))
+            match load_stored()? {
+                None => Initial::Empty,
+                Some(stored) => {
+                    let resolved = resolve()?;
+                    if stored.server_url != resolved.url {
+                        Initial::Stored {
+                            stored,
+                            owner: None,
+                        }
+                    } else {
+                        match bir_core::account_session::OwnerKey::of(&stored) {
+                            Some(owner) => Initial::Stored {
+                                stored,
+                                owner: Some(owner),
+                            },
+                            None => Initial::NotRoomOwner,
+                        }
+                    }
+                }
             }
+        };
+        let (stored, owner) = match initial {
+            Initial::Empty => {
+                close_an_open_owner_on_an_empty_disk();
+                return status_now();
+            }
+            Initial::NotRoomOwner => return status_now(),
+            Initial::Stored { stored, owner } => (stored, owner),
         };
         let Some(owner) = owner else {
             // The stored sign-in belongs to another server deployment: it ends here, through the
@@ -849,7 +892,7 @@ mod tests {
 
     /// Test fixtures write through the door directly; production's clears are the machine's.
     fn clear_stored() {
-        bir_core::account_session::clear_stored();
+        bir_core::account_session::clear_stored().unwrap();
     }
 
     /// Tests seed the stored sign-in through the one path — the guard test allows no raw call
@@ -1401,7 +1444,7 @@ mod tests {
                 // hook leaves it.
                 let outcome = {
                     let answer = verb_refresh(&mut http, &expired, &owner, epoch, now);
-                    bir_core::account_session::clear_stored();
+                    bir_core::account_session::clear_stored().unwrap();
                     answer
                 };
                 // Hmm — the clear above is too late to matter; what matters is the hook's own
@@ -1841,26 +1884,37 @@ mod tests {
             });
         }
 
-        /// The machine-native open for the rewritten safety-table tests: the production
-        /// begin_open, its open completed through the machine's own commit as session's tests
-        /// drive it.
-        fn open_machine_room(owner: &crate::session::Owner) {
+        /// The machine-native open for the rewritten safety-table tests: the real claim
+        /// thread, joined before the test continues. Driving a second hand-opened room into
+        /// the same epoch while that thread is still running makes the open order depend on
+        /// the host scheduler; the join is the explicit synchronisation point instead.
+        fn open_machine_room(
+            owner: &crate::session::Owner,
+        ) -> (
+            std::sync::Arc<std::sync::Mutex<bir_core::db::Database>>,
+            PathBuf,
+        ) {
+            // These session-machine tests never exercise queued sending. Refusing the
+            // worker keeps a Tokio runtime, its network/token flights and its room lock
+            // out of the sign-out ordering entirely; in the child process the one-way
+            // refusal cannot leak into another test.
+            crate::bir_module::refuse_submission_worker();
+            crate::session::permit_claim_threads();
             crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
-            let epoch = crate::session::snapshot().epoch;
-            let folder = tempfile::tempdir().unwrap();
-            let path = folder.keep().join("room.db");
-            let handle = std::sync::Arc::new(std::sync::Mutex::new(
-                bir_core::db::Database::open(&path).unwrap(),
-            ));
-            crate::session::commit(
-                epoch,
-                crate::session::Target::Room {
-                    room_id: bir_core::rooms::room_id_for(&owner.origin, &owner.user_id),
-                    note: crate::session::Note::None,
-                    count_opened: false,
-                },
-                Some((handle, path)),
+            crate::session::join_claim_threads();
+            let snapshot = crate::session::snapshot();
+            assert_eq!(
+                snapshot.phase_kind,
+                crate::session::PhaseKind::Open,
+                "the real claim thread did not open the room"
             );
+            let (handle, _, opened_room, path) =
+                snapshot.room.expect("the real claim thread opened no room");
+            assert_eq!(
+                opened_room.as_ref(),
+                Some(&bir_core::rooms::room_id_for(&owner.origin, &owner.user_id))
+            );
+            (handle, path)
         }
 
         /// Row 1/2, rewritten against the machine: sign out through the REAL sign_out_with —
@@ -1946,6 +2000,214 @@ mod tests {
             });
         }
 
+        /// The exact owner-end regression: a real sign-out, the same owner's
+        /// re-sign-in and account read, then Queue. The typed email is the
+        /// filer's value throughout; only the row's own lent address may lose
+        /// its provenance.
+        #[test]
+        fn real_sign_out_then_re_sign_in_and_queue_keeps_a_typed_2551q_email() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
+            const TIN: &str = "12345678800000";
+            let _turn = crate::open_room::room_test_turn();
+            crate::session::reset_for_tests();
+            let device = tempfile::tempdir().unwrap();
+            bir_core::platform::set_device_dir_override(Some(device.path().to_path_buf()));
+            signed_in(|file| {
+                let stored = stored("access-typed-email", "refresh-typed-email");
+                save_stored(&stored).unwrap();
+                bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(
+                    &stored,
+                ));
+                let owner = crate::session::Owner::of_stored(&stored).expect("a room owner");
+                let (handle, _room_path) = open_machine_room(&owner);
+                let account_row = || bir_core::bir_submit::AccountTin {
+                    id: "claim-typed-email".into(),
+                    key: bir_core::bir_submit::TinKey::parse(TIN).unwrap(),
+                    registered_name: "Example Trading Corp".into(),
+                    status: bir_core::bir_submit::TinStatus::Approved,
+                    can_send: true,
+                    next: bir_core::bir_submit::Next::Send,
+                    message: None,
+                    test_only: false,
+                    reasons: Vec::new(),
+                    note: None,
+                    action_url: None,
+                    owned_elsewhere: false,
+                    access_request: None,
+                    shared: None,
+                    details: None,
+                    details_version: None,
+                    details_updated_at: None,
+                    confirmation_email: Some("123456788@buwiz.com".into()),
+                    copy: None,
+                };
+                {
+                    let db = handle.lock().unwrap();
+                    db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                        tin_root: "123456788".into(),
+                        name: "Example Trading Corp".into(),
+                        taxpayer_type: bir_core::profile::TaxpayerType::Corporation,
+                        birth_date: None,
+                        head_office: bir_core::tax_profile::BranchFacts {
+                            rdo_code: "040".into(),
+                            registered_address: "1 Example Street, Pasig".into(),
+                            zip_code: "1600".into(),
+                            phone: "0280000000".into(),
+                            email: "office@example.com".into(),
+                        },
+                    })
+                    .unwrap();
+                    db.set_year_facts(
+                        TIN,
+                        2026,
+                        &bir_core::tax_profile::YearFactsPatch {
+                            eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                            is_government_withholding_entity: Some(Some(false)),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                    bir_core::account_profile_sync::sync_account_profiles(&db, &[account_row()])
+                        .unwrap();
+                    let profile = db.get_profile(TIN).unwrap().unwrap();
+                    let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(
+                        &profile, 2026, 1,
+                    );
+                    draft.item_13_election =
+                        bir_core::forms::form_2551q::Item13Election::NotApplicable;
+                    draft.schedule_1[0].taxable_amount = 1_000.0;
+                    draft.recompute(None);
+                    draft.email = "filings@example.com".into();
+                    draft.profile_edits = vec!["txtEmail#occurrence-1".into()];
+                    db.save_2551q_draft(&draft).unwrap();
+                }
+                drop(handle);
+
+                let (seen_tx, _seen_rx) = mpsc::channel::<Seen>();
+                sign_out_with(Box::new(Logout {
+                    seen: seen_tx,
+                    release: None,
+                    file: file.clone(),
+                    answer: answered,
+                }))
+                .expect("the sign-out answers");
+                crate::session::join_device_forget_threads();
+                assert_eq!(
+                    crate::session::snapshot().phase_kind,
+                    crate::session::PhaseKind::SignedOut
+                );
+
+                save_stored(&stored).unwrap();
+                crate::session::signed_in(&stored, 1).expect("the re-sign-in persists");
+                let (reopened, _reopened_path) = open_machine_room(&owner);
+                crate::account_gate::set_unlocked(true);
+                {
+                    let db = reopened.lock().unwrap();
+                    bir_core::account_profile_sync::sync_account_profiles(&db, &[account_row()])
+                        .unwrap();
+                }
+                crate::bir_module::module()
+                    .call(
+                        "queue_form_draft",
+                        &HostArguments::new(vec![
+                            HostValue::Str(TIN.into()),
+                            HostValue::Str("2551Q".into()),
+                            HostValue::Number(2026.0),
+                            HostValue::Number(1.0),
+                        ]),
+                    )
+                    .unwrap_or_else(|error| panic!("2551Q queues: {}", error.message()));
+                let db = reopened.lock().unwrap();
+                let queued = db.get_2551q_draft(TIN, 2026, 1).unwrap().unwrap();
+                assert_eq!(queued.email, "filings@example.com");
+            });
+        }
+
+        #[test]
+        fn real_sign_out_clears_lent_addresses_and_copy_states_from_the_room() {
+            if crate::test_isolation::isolate() {
+                return;
+            }
+            let _turn = crate::open_room::room_test_turn();
+            crate::session::reset_for_tests();
+            let device = tempfile::tempdir().unwrap();
+            bir_core::platform::set_device_dir_override(Some(device.path().to_path_buf()));
+            signed_in(|file| {
+                let stored = stored("access-a", "refresh-a");
+                save_stored(&stored).unwrap();
+                bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(
+                    &stored,
+                ));
+                let owner = crate::session::Owner::of_stored(&stored).expect("a room owner");
+                let (handle, _path) = open_machine_room(&owner);
+                {
+                    let db = handle
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                        tin_root: "123-456-789".into(),
+                        name: "Juan Dela Cruz".into(),
+                        taxpayer_type: bir_core::profile::TaxpayerType::Individual,
+                        birth_date: None,
+                        head_office: bir_core::tax_profile::BranchFacts {
+                            rdo_code: "039".into(),
+                            registered_address: "Quezon City".into(),
+                            zip_code: "1100".into(),
+                            phone: "09170000000".into(),
+                            email: "juan@example.test".into(),
+                        },
+                    })
+                    .unwrap();
+                    bir_core::account_profile_sync::sync_account_profiles(
+                        &db,
+                        &[bir_core::bir_submit::AccountTin {
+                            id: "claim-1".into(),
+                            key: bir_core::bir_submit::TinKey::parse("12345678900000").unwrap(),
+                            registered_name: "Juan Dela Cruz".into(),
+                            status: bir_core::bir_submit::TinStatus::Approved,
+                            can_send: true,
+                            next: bir_core::bir_submit::Next::Send,
+                            message: None,
+                            test_only: false,
+                            reasons: Vec::new(),
+                            note: None,
+                            action_url: None,
+                            owned_elsewhere: false,
+                            access_request: None,
+                            shared: None,
+                            details: None,
+                            details_version: None,
+                            details_updated_at: None,
+                            confirmation_email: Some("123456789@buwiz.com".into()),
+                            copy: Some(bir_core::bir_submit::TinCopy::On {
+                                hint: "r***@example.com".into(),
+                            }),
+                        }],
+                    )
+                    .unwrap();
+                }
+
+                let (seen_tx, _seen_rx) = mpsc::channel::<Seen>();
+                sign_out_with(Box::new(Logout {
+                    seen: seen_tx,
+                    release: None,
+                    file,
+                    answer: answered,
+                }))
+                .expect("the sign-out answers");
+                crate::session::join_device_forget_threads();
+                let db = handle
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let profile = db.get_profile("12345678900000").unwrap().unwrap();
+                assert_eq!(profile.confirmation_email, None);
+                assert_eq!(profile.copy, None);
+                assert_eq!(profile.email, "juan@example.test");
+            });
+        }
+
         /// Finding 10: an Ended on an EMPTY disk — bir-mcp signed out meanwhile, so the
         /// ending's own clear matched nothing — still closes the machine's open session as
         /// signed in elsewhere. Driven through the production refresh_account.
@@ -1966,30 +2228,20 @@ mod tests {
                     &expired,
                 ));
                 let owner = crate::session::Owner::of_stored(&expired).expect("a room owner");
-                open_machine_room(&owner);
-                assert_eq!(
-                    crate::session::snapshot().phase_kind,
-                    crate::session::PhaseKind::Open
-                );
-                // The token endpoint parks, then answers invalid_grant: the flight's hook runs
-                // with the disk ALREADY emptied by the other process's sign-out.
-                struct Parked {
-                    parked_tx: std::sync::Mutex<Option<std::sync::mpsc::Sender<()>>>,
-                    gate: std::sync::Mutex<Option<std::sync::mpsc::Receiver<()>>>,
-                }
-                struct ParkedHttp(std::sync::Arc<Parked>);
-                impl cloud_account::Http for ParkedHttp {
+                // The token endpoint itself empties the disk before answering invalid_grant:
+                // the hook runs with the disk already emptied by the other process's sign-out,
+                // without a second test-side handshake whose scheduling time depends on CI load.
+                // The process-wide token source uses the same endpoint: the submission worker
+                // may legitimately win the single token flight before this verb does.
+                struct EmptyingHttp;
+                impl cloud_account::Http for EmptyingHttp {
                     fn exchange(
                         &mut self,
                         request: &HttpRequest,
                     ) -> Result<HttpResponse, CloudError> {
                         if request.url.ends_with("/oauth/token") {
-                            let parked = self.0.parked_tx.lock().unwrap().take();
-                            let gate = self.0.gate.lock().unwrap().take();
-                            if let (Some(parked), Some(gate)) = (parked, gate) {
-                                let _ = parked.send(());
-                                let _ = gate.recv();
-                            }
+                            // bir-mcp's sign-out: the disk empties outside this process's machine.
+                            bir_core::account_session::clear_stored().unwrap();
                             return Ok(HttpResponse {
                                 status: 400,
                                 body: r#"{"error":"invalid_grant"}"#.into(),
@@ -2003,30 +2255,29 @@ mod tests {
                         })
                     }
                 }
-                let (parked_tx, parked_rx) = std::sync::mpsc::channel();
-                let (gate_tx, gate_rx) = std::sync::mpsc::channel();
-                let parked = std::sync::Arc::new(Parked {
-                    parked_tx: std::sync::Mutex::new(Some(parked_tx)),
-                    gate: std::sync::Mutex::new(Some(gate_rx)),
-                });
-                let factory_parked = std::sync::Arc::clone(&parked);
-                set_test_refresh_http(Some(Box::new(move || {
-                    Box::new(ParkedHttp(std::sync::Arc::clone(&factory_parked)))
+                set_test_refresh_http(Some(Box::new(|| Box::new(EmptyingHttp))));
+                bir_core::cloud_account::set_access_token_http_for_test(Some(Box::new(|| {
+                    Box::new(EmptyingHttp)
                 })));
+                open_machine_room(&owner);
+                assert_eq!(
+                    crate::session::snapshot().phase_kind,
+                    crate::session::PhaseKind::Open
+                );
                 let verb =
                     crate::cloud_account::refresh_account(&gpui_shell::HostArguments::default())
                         .expect("the refresh verb spawns");
-                let driver = std::thread::spawn(move || {
-                    let _ = futures::executor::block_on(verb);
+                let (done_tx, done_rx) = std::sync::mpsc::channel();
+                std::thread::spawn(move || {
+                    let answer = futures::executor::block_on(verb);
+                    let _ = done_tx.send(answer);
                 });
-                parked_rx
-                    .recv_timeout(std::time::Duration::from_secs(5))
-                    .expect("the token fetch never parked");
-                // bir-mcp's sign-out: the disk empties outside this process's machine.
-                bir_core::account_session::clear_stored();
-                let _ = gate_tx.send(());
-                driver.join().expect("the refresh thread panicked");
+                let answer = done_rx
+                    .recv_timeout(std::time::Duration::from_secs(30))
+                    .expect("the refresh verb never finished");
+                assert!(answer.is_ok(), "the refresh verb itself failed: {answer:?}");
                 set_test_refresh_http(None);
+                bir_core::cloud_account::set_access_token_http_for_test(None);
                 let snapshot = crate::session::snapshot();
                 assert_eq!(
                     snapshot.phase_kind,

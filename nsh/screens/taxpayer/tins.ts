@@ -122,7 +122,7 @@ export async function refreshTins(maxAge: number): Promise<TinStatusList | null>
     owner = me;
     try {
       const answer = await bir.account_tins(maxAge);
-      // The host may have created or renamed local profiles behind the screen's back, even when a newer read wins the race.
+      // The host may have changed synced profiles or details behind the screen's back, even when a newer read wins the race.
       if (answer.sync_changed) store.bump();
       // A read started later has the newer truth: an older answer landing after it must not overwrite it.
       if (gen === readGen) {
