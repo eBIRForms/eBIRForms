@@ -785,7 +785,7 @@ impl State {
         }
         let info = page_info_for_state(&input)?;
         let legacy_doc = legacy_doc_for(&input)?;
-        let (dir, _) = artifact_paths(&self.root, &artifact_stem(key));
+        let (dir, _) = artifact_paths(&self.root, &artifact_stem(form));
         self.sequence += 1;
         let request = PreviewRequest {
             id: format!("{}-{}", self.generation, self.sequence),
