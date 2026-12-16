@@ -426,6 +426,14 @@ windows-native-print-gate out="target/windows-native-print-gate" filled_inputs="
 build-frozen-html-identity:
     {{PYTHON}} scripts/write_frozen_html_identity.py --html-frozen html-frozen --source-revision "$(git rev-parse HEAD)" --out assets/form-renderer-build-identity.json
 
+# Run the Linux print-fidelity gate against the pinned Apple blank and filled-v2
+# oracle checkout. `oracle_root` may be either the proof-media checkout or its
+# media/1281 directory. This recipe is Linux-only; the Windows fidelity gate
+# runs through its own harness. Missing positioned values are fatal.
+[unix]
+print-fidelity-gate out="target/print-fidelity-gate" oracle_root="proof-media-1281":
+    {{PYTHON}} scripts/fidelity_gate/run_fidelity_gate.py {{quote(out)}} {{quote(oracle_root)}}
+
 # React native-evidence recipes were removed with the form-renderer.
 # Frozen HTML preview is the print path. These names stay so operators
 # do not follow a silent just recipe into a deleted driver.

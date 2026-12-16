@@ -1,5 +1,7 @@
 //! The banded raster seam used by native print backends.
 
+use std::collections::BTreeMap;
+
 use bir_sheet::raster::{
     PageRasterizer, RasterError, rasterize_page, rasterize_page_band, rasterize_page_band_xy,
 };
@@ -137,6 +139,113 @@ fn non_square_dpi_scales_x_and_y_independently() {
     assert!(
         !px(150, 200),
         "horizontal scaling is independent, not the vertical DPI"
+    );
+}
+
+#[test]
+fn short_hex_fill_paints_over_underlying_ink() {
+    let page = PageOps {
+        size_pt: [PAPER_WIDTH_PT, PAPER_HEIGHT_PT],
+        ops: vec![
+            op(json!({
+                "type": "rect", "x": 20.0, "y": 20.0, "w": 10.0, "h": 10.0,
+                "fill": "#000000", "stroke": "none", "stroke_width": 0.0,
+                "matrix": IDENTITY_MATRIX,
+            })),
+            op(json!({
+                "type": "rect", "x": 20.0, "y": 20.0, "w": 10.0, "h": 10.0,
+                "fill": "#fff", "stroke": "none", "stroke_width": 0.0,
+                "matrix": IDENTITY_MATRIX,
+            })),
+        ],
+    };
+    let raster = rasterize_page(&page, 72.0).expect("raster");
+    let at = (25 * raster.width_px as usize + 25) * 4;
+    assert_eq!(&raster.rgba[at..at + 4], &[255, 255, 255, 255]);
+}
+
+#[test]
+fn branch_digit_backing_covers_preprinted_zero_in_raster() {
+    let fields = BTreeMap::from([(
+        "frm1701:txtPg2I1BranchCode".to_string(),
+        "00001".to_string(),
+    )]);
+    let sheet = embedded_sheet("1701-2018").expect("1701 sheet");
+    let filled = fill_sheet(&sheet, &fields).expect("fill 1701 branch");
+    let pages = layout(&filled).expect("layout 1701 branch");
+    let mut backing_location = None;
+    for (page_index, page) in pages.iter().enumerate() {
+        for op_index in 0..page.ops.len().saturating_sub(1) {
+            if let (Op::Rect(rect), Op::Text(text)) = (&page.ops[op_index], &page.ops[op_index + 1])
+                && rect.fill == "#fff"
+                && rect.w < 20.0
+                && rect.h < 20.0
+                && text.text == "1"
+            {
+                backing_location = Some((page_index, op_index, rect.clone()));
+            }
+        }
+    }
+    let (page_index, backing_index, backing) =
+        backing_location.expect("the final branch digit backing");
+    let page = &pages[page_index];
+    let covered = rasterize_page(page, 72.0).expect("covered raster");
+    let mut uncovered_page = page.clone();
+    uncovered_page.ops.remove(backing_index);
+    let uncovered = rasterize_page(&uncovered_page, 72.0).expect("uncovered raster");
+
+    let pixel = |image: &bir_sheet::raster::RasterImage, x: usize, y: usize| -> [u8; 4] {
+        let at = (y * image.width_px as usize + x) * 4;
+        image.rgba[at..at + 4].try_into().expect("RGBA pixel")
+    };
+    let matrix = backing.matrix;
+    let point = |x: f64, y: f64| {
+        (
+            matrix[0] * x + matrix[2] * y + matrix[4],
+            matrix[1] * x + matrix[3] * y + matrix[5],
+        )
+    };
+    let corners = [
+        point(backing.x, backing.y),
+        point(backing.x + backing.w, backing.y),
+        point(backing.x, backing.y + backing.h),
+        point(backing.x + backing.w, backing.y + backing.h),
+    ];
+    let x0 = corners
+        .iter()
+        .map(|point| point.0)
+        .fold(f64::INFINITY, f64::min)
+        .floor() as usize;
+    let x1 = corners
+        .iter()
+        .map(|point| point.0)
+        .fold(f64::NEG_INFINITY, f64::max)
+        .ceil() as usize;
+    let y0 = corners
+        .iter()
+        .map(|point| point.1)
+        .fold(f64::INFINITY, f64::min)
+        .floor() as usize;
+    let y1 = corners
+        .iter()
+        .map(|point| point.1)
+        .fold(f64::NEG_INFINITY, f64::max)
+        .ceil() as usize;
+    let mut covered_pixels = 0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let before = pixel(&uncovered, x, y);
+            let after = pixel(&covered, x, y);
+            if before[..3].iter().all(|channel| *channel < 30)
+                && after[..3].iter().all(|channel| *channel > 250)
+            {
+                covered_pixels += 1;
+            }
+        }
+    }
+    assert!(
+        covered_pixels > 0,
+        "at least one preprinted zero pixel is white once the backing paints"
     );
 }
 

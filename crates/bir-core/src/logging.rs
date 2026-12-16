@@ -2199,6 +2199,10 @@ mod tests {
             // under sheets/, never taxpayer records; its panics are compile
             // errors naming the sheet file and the validation problem.
             || path.ends_with("crates/bir-sheet/build.rs")
+            // The fidelity harness reads only the synthetic proof-media
+            // corpus, never taxpayer records; its stderr is CI command output
+            // naming the sample file and the comparison problem.
+            || path.ends_with("crates/bir-pdf-compare/src/bin/fidelity_pixel_batch.rs")
     }
 
     fn crates_test_path(repo_root: &Path, path: &Path) -> bool {

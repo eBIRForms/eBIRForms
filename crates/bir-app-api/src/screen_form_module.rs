@@ -24346,6 +24346,60 @@ mod tests {
         }
     }
 
+    /// The fidelity gate's blank corpus is not a hand-written parallel map:
+    /// every fixture is byte-for-byte the input the production print chain
+    /// builds as a `PrintState` today, apart from the process-local revision.
+    #[test]
+    fn blank_print_input_fixtures_match_production_print_state() {
+        use_ephemeral_database();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../scripts/fidelity_gate/blank-print-input");
+        let mut paths: Vec<_> = std::fs::read_dir(&root)
+            .unwrap_or_else(|error| panic!("read {}: {error}", root.display()))
+            .map(|entry| entry.expect("fixture entry").path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "json")
+            })
+            .collect();
+        paths.sort();
+        assert_eq!(paths.len(), 44, "the blank fidelity corpus is complete");
+        for path in paths {
+            let fixture: Value = serde_json::from_str(
+                &std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display())),
+            )
+            .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()));
+            let stem = fixture["stem"].as_str().expect("fixture stem");
+            let form_code = fixture["form_code"].as_str().expect("fixture form code");
+            let printed = screen_form_print(&args(vec![
+                form_code.into(),
+                json(fixture["draft"].clone()),
+            ]))
+            .unwrap_or_else(|error| panic!("{stem}: screen_form_print: {error}"));
+            let preview_key = printed
+                .get("preview_key")
+                .and_then(HostValue::as_str)
+                .unwrap_or_else(|| panic!("{stem}: preview key"));
+            let state = crate::hooks::default_print_preview_state(preview_key)
+                .unwrap_or_else(|| panic!("{stem}: the preview hook received no print state"));
+            let actual_state = serde_json::to_value(&state).expect("print state serializes");
+            let mut expected_state = fixture["print_state"].clone();
+            expected_state["revision"] = actual_state["revision"].clone();
+            assert_eq!(
+                actual_state, expected_state,
+                "{stem}: production PrintState wire input"
+            );
+
+            let filled = bir_sheet::filled_for(&state)
+                .unwrap_or_else(|error| panic!("{stem}: structured fill: {error}"));
+            assert!(
+                !filled.papers.is_empty(),
+                "{stem}: structured fill has output"
+            );
+        }
+    }
+
     /// PR 7: 1700, 1701, 1701A and 1701MS.
     mod annual_individual;
     /// PR 3: the monthly withholding forms.
