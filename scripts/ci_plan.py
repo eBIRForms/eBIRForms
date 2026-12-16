@@ -87,7 +87,7 @@ WINDOWS_PKG = re.compile(
     r"|scripts/audit_installer_sources\.py$|\.github/workflows/(nsh|release-windows)\.yml$)"
 )
 # App files the installer also packs: they stay app code, and they also ask for the installer audit.
-WINDOWS_PKG_INPUTS = re.compile(r"^(nsh/nsh\.json$|print-overrides/|assets/icon[^/]*\.png$|scripts/audit_no_legacy\.py$)")
+WINDOWS_PKG_INPUTS = re.compile(r"^(nsh/nsh\.json$|assets/icon[^/]*\.png$|scripts/audit_no_legacy\.py$)")
 MACOS_PKG = re.compile(r"^(assets/macos/|scripts/(package_macos_release|setup_macos_release_secrets)\.sh$|[^/]*entitlements[^/]*\.plist$)")
 LINUX_PKG = re.compile(r"^packaging/linux/")
 # Files only the Python script tests read (and workflows nothing here runs).

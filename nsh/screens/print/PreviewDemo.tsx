@@ -9,7 +9,7 @@ import { cleanup, host, mount, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import "../../theme/fonts";
 import "../../theme/sheet-fonts";
-import type { PrintActions, SheetDocument, SheetOpsDocument } from "./native";
+import type { PrintActions, SheetOpsDocument } from "./native";
 import { PreviewWindow } from "./PreviewWindow";
 import { registerFormBridge } from "./focusBridge";
 import { previews } from "./store";
@@ -118,50 +118,6 @@ const SHEET_PAGE = {
   ],
 };
 
-/** The same one-page sheet in the legacy parser-oracle shape macOS and Windows still use. */
-const LEGACY_DOC: SheetDocument = {
-  form: "2551Q",
-  sheets: [
-    {
-      label: "Page 1 of 1",
-      flow: false,
-      width: 595.28,
-      height: 841.89,
-      pages: [
-        {
-          transform: [1, 0, 0, 1, 0, 0],
-          rules: [],
-          texts: [],
-          fields: [
-            {
-              id: "p1c50",
-              text: "JUANA S. SANTOS",
-              x: 40,
-              y: 100,
-              w: 200,
-              h: 12,
-              family: "Arimo",
-              size: 8,
-              weight: 400,
-              italic: false,
-              color: "#000000",
-              align: 0,
-              midY: 106,
-              origin: [100, 6],
-              transform: [1, 0, 0, 1, 0, 0],
-              letterSpacing: 0,
-              wordSpacing: 0,
-              lineHeight: 0,
-              wrap: false,
-            },
-          ],
-          cells: [{ id: "p1c50", writerKey: "demoField", x: 0, y: 0, w: 612, h: 936 }],
-        },
-      ],
-    },
-  ],
-};
-
 const SHEET_DOC: SheetOpsDocument = {
   form: "2551Q",
   pages: [1, 2, 3, 4].map((page) => ({ ...SHEET_PAGE, label: `Page ${page} of 4` })),
@@ -219,16 +175,6 @@ function Demo() {
       asked.update((all) => [...all, "ops"]);
       if (mode === "no-doc" || (mode === "fail-revision" && before > 0)) throw new Error("The preview is closed.");
       return SHEET_DOC;
-    },
-    async sheetDoc() {
-      asked.update((all) => [...all, "doc"]);
-      return LEGACY_DOC;
-    },
-    sheetPage() {
-      return "<html><body><div class=\"sheet\">Demo sheet</div></body></html>";
-    },
-    sheetScript() {
-      return "";
     },
   };
   /** The preview's next revision, as an edit of the form brings it. */

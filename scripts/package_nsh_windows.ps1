@@ -81,9 +81,6 @@ function Test-Payload([string] $Path, [bool] $Managed) {
             throw "Missing NSH payload file '$file' in $Path"
         }
     }
-    if (-not (Test-Path -LiteralPath (Join-Path $Path 'print-overrides') -PathType Container)) {
-        throw "Missing print overrides in $Path"
-    }
     if ((Test-Path -LiteralPath (Join-Path $Path $marker)) -ne $Managed) {
         throw "Unexpected updater policy for $Path; expected a package-managed payload: $Managed"
     }
@@ -93,7 +90,6 @@ function Test-Payload([string] $Path, [bool] $Managed) {
 try {
     New-Item -ItemType Directory -Path $scratch | Out-Null
     Copy-Item -LiteralPath (Join-Path $PackageRoot 'eBIRForms') -Destination $stage -Recurse
-    Copy-Item -LiteralPath (Join-Path $repo 'print-overrides') -Destination $stage -Recurse
     Test-Payload $stage $false
 
     $publisher = $null
@@ -106,8 +102,8 @@ try {
 
     $built = [Collections.Generic.List[string]]::new()
     if (-not $MsixOnly) {
-        # Recompile NSH's per-user Setup and rebuild its ZIP from the signed payload,
-        # including the print overrides. Neither should carry the package-manager marker.
+        # Recompile NSH's per-user Setup and rebuild its ZIP from the signed payload.
+        # Neither should carry the package-manager marker.
         $iss = Get-Content -LiteralPath (Join-Path $PackageRoot 'eBIRForms.iss') -Raw
         $source = 'Source: "eBIRForms\*"'
         if (-not $iss.Contains("$source; DestDir: `"{app}`"") -or $iss -notmatch '(?m)^PrivilegesRequired=lowest\r?$') {

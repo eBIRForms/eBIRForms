@@ -2,11 +2,11 @@
 // The preview is not a door function (it is not in `nsh/bir`): a window, a PDF and the system print panel are the
 // desktop glue's, so its host (host.tsx) and its window (PreviewWindow.tsx) import `Print` from here and nowhere else.
 import { Print } from "ebirforms/native";
-import type { PdfProbe, PrintEvent, SheetCell, SheetDocument, SheetFormPage, SheetImage, SheetOp, SheetOpsDocument, SheetOpsPage, SheetPaper, SheetRule, SheetText } from "ebirforms/native";
+import type { PdfProbe, PrintEvent, SheetCell, SheetOp, SheetOpsDocument, SheetOpsPage } from "ebirforms/native";
 
 export { Print };
 export const hasNativePreview = Print.nativePreview();
-export type { PdfProbe, PrintEvent, SheetCell, SheetDocument, SheetFormPage, SheetImage, SheetOp, SheetOpsDocument, SheetOpsPage, SheetPaper, SheetRule, SheetText };
+export type { PdfProbe, PrintEvent, SheetCell, SheetOp, SheetOpsDocument, SheetOpsPage };
 
 /**
  * A path for Save as PDF that stands in for the save panel. Only a test sets it (a fixture); the Rust side ignores
@@ -21,16 +21,8 @@ export interface PrintActions {
   print(key: string, windowId: string | null): Promise<boolean>;
   /** Makes the PDF and saves it where the save panel says: the path, or null when cancelled. */
   savePdf(key: string): Promise<string | null>;
-  /** The preview's committed sheet as bir-sheet PageOps, the data-driven drawing path on Linux and Android. */
+  /** The preview's committed sheet as bir-sheet PageOps, the single data-driven drawing path. */
   sheetOps?(key: string): Promise<SheetOpsDocument>;
-  /** The preview's document parsed for the legacy HTML-oracle canvas on macOS and Windows. */
-  sheetDoc?(key: string): Promise<SheetDocument>;
-  /** The sheets as CPU-painted pictures on Windows, where the preview keeps today's path. */
-  sheets?(key: string): Promise<SheetImage[]>;
-  /** The preview's document as it is now, for a web view that starts after the preview opened. */
-  sheetPage?(key: string): string;
-  /** The live-update script the legacy web fallback applies for the current revision. */
-  sheetScript?(key: string): string;
   /** The person pressed Cancel on a wait for `what` ("Print", "Save as PDF"): the app's log gets a line. */
   stoppedWaiting?(what: string): void;
 }
@@ -41,10 +33,6 @@ export const REAL_ACTIONS: PrintActions = {
   savePdf: (key) => Print.savePdf(key, testing.savePath ?? null),
   stoppedWaiting: (what) => Print.stoppedWaiting(what),
   sheetOps: (key) => Print.sheetOps(key),
-  sheetDoc: (key) => Print.sheetDoc(key),
-  sheetPage: (key) => Print.sheetPage(key),
-  sheetScript: (key) => Print.sheetScript(key),
-  ...(Print.drawsSheets() ? { sheets: (key: string) => Print.sheets(key) } : {}),
 };
 
 /**
