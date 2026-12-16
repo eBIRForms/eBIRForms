@@ -4154,19 +4154,19 @@ mod mac {
                     .iter()
                     .flat_map(|filter| filter.extensions.iter().map(String::as_str))
                     .collect();
-                if !extensions.is_empty() {
-                    if let Some(ut_class) = AnyClass::get(c"UTType") {
-                        let content_types: Vec<Retained<NSObject>> = extensions
-                            .iter()
-                            .filter_map(|ext| {
-                                let ext = NSString::from_str(ext);
-                                msg_send![ut_class, typeWithFilenameExtension: &*ext]
-                            })
-                            .collect();
-                        if !content_types.is_empty() {
-                            let array = NSArray::from_retained_slice(&content_types);
-                            let _: () = msg_send![&panel, setAllowedContentTypes: &*array];
-                        }
+                if !extensions.is_empty()
+                    && let Some(ut_class) = AnyClass::get(c"UTType")
+                {
+                    let content_types: Vec<Retained<NSObject>> = extensions
+                        .iter()
+                        .filter_map(|ext| {
+                            let ext = NSString::from_str(ext);
+                            msg_send![ut_class, typeWithFilenameExtension: &*ext]
+                        })
+                        .collect();
+                    if !content_types.is_empty() {
+                        let array = NSArray::from_retained_slice(&content_types);
+                        let _: () = msg_send![&panel, setAllowedContentTypes: &*array];
                     }
                 }
                 let token =

@@ -1,5 +1,6 @@
 {
  "v": 1,
+ "accounts": "mock",
  "description": "macOS native print sheet guards: double-present no-op while NSPrintOperation sheet is attached, and sheet dismissal when the app locks with a print sheet attached. Run with `just e2e macos print-mac-guards` in the runner's dry-run test environment.",
  "params": {
   "tin": "00012345300000",
@@ -12,6 +13,13 @@
   "code": "2551Q"
  },
  "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
   {
    "name": "setup-2551q",
    "file": "p716-other-setup.json",
