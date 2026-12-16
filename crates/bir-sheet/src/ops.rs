@@ -423,21 +423,30 @@ fn text_op(text: &TextData, page_matrix: [f64; 6]) -> Op {
 /// CSS pixels per point.
 const PX_PER_PT: f64 = 4.0 / 3.0;
 /// Where the print engine's rounding of a value baseline falls, in CSS pixels
-/// (measured on 27,000 printed values).
+/// (measured on 27,000 values in today's printed documents, macOS print).
 const VALUE_BASELINE_ROUNDING_PX: f64 = 0.16;
 
 /// A value run placed the way the print engine places a flex-centred field
-/// value: on whole CSS pixels of its form page. The line box is a whole number
-/// of pixels high and centred in the field box, the baseline sits a whole
-/// number of pixels into the line box (rounded font ascent and descent), and
-/// the result is rounded to a whole pixel in a phase set by where the sheet
-/// starts in the printed document (`sheet_index` sheets of `paper_height`
-/// points before it). Runs that are not middle-anchored, are transformed, or
-/// have no line height keep their exact placement.
-fn value_on_pixel_grid(text: &TextData, sheet_index: usize, paper_height: f64) -> TextData {
+/// value: on whole CSS pixels of its own frame. That is the form page's (or
+/// flow strip's) sheet-data frame, before its fit transform onto the paper:
+/// the print engine lays the form out there and scales the laid-out page. The
+/// line box is a whole number of pixels high and centred in the field box, the
+/// baseline sits a whole number of pixels into the line box (rounded font
+/// ascent and descent), and the result rounds to a whole pixel with a
+/// threshold set by where the sheet starts in the printed document
+/// (`document_top`: the summed height, in points, of the output pages before
+/// it). The threshold repeats with every whole pixel of `document_top`, so a
+/// value lands less than one pixel from its exact place on any sheet.
+///
+/// Runs that are not middle-anchored single lines (a wrapped or two-line value
+/// has more than one baseline), are transformed, or have no line height keep
+/// their exact placement.
+fn value_on_pixel_grid(text: &TextData, document_top: f64) -> TextData {
     let line_px = (text.line_height * PX_PER_PT).floor();
     if text.anchor != TextAnchor::Middle
         || text.transform != crate::model::IDENTITY_MATRIX
+        || text.wrap
+        || text.text.contains('\n')
         || line_px <= 0.0
         || text.size <= 0.0
     {
@@ -456,8 +465,8 @@ fn value_on_pixel_grid(text: &TextData, sheet_index: usize, paper_height: f64) -
         + (box_px - line_px) / 2.0
         + ((line_px - (ascent_px + descent_px)) / 2.0).floor()
         + ascent_px;
-    let phase = (sheet_index as f64 * paper_height * PX_PER_PT).fract();
-    let snapped_px = (baseline_px - phase - VALUE_BASELINE_ROUNDING_PX).ceil();
+    let threshold = ((document_top * PX_PER_PT).fract() + VALUE_BASELINE_ROUNDING_PX).fract();
+    let snapped_px = (baseline_px - threshold).ceil();
     // Painters put a middle anchor's baseline (ascent - descent) / 2 below it.
     let mut placed = text.clone();
     placed.anchor_y = snapped_px / PX_PER_PT - text.size * (ascent - descent) / (2.0 * units);
@@ -676,7 +685,8 @@ fn rule_op(rule: &RuleData, page_matrix: [f64; 6]) -> Op {
 /// paper's form-page list before it is added to that paper's output-page base.
 pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
     filled.validate()?;
-    let mut pages = Vec::new();
+    let mut pages: Vec<PageOps> = Vec::new();
+    let document_top = |pages: &[PageOps]| pages.iter().map(|page| page.size_pt[1]).sum::<f64>();
     for (paper_index, paper) in filled.papers.iter().enumerate() {
         if !positive_finite(paper.width) || !positive_finite(paper.height) {
             return Err(invalid_geometry(format!(
@@ -693,6 +703,7 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                 )));
             }
             let page_matrix = page.transform;
+            let top = document_top(&pages);
             let mut ops = Vec::new();
             let (rules, first_line) = rule_paint_order(&page.rules, &backings_of(&page.cells));
             ops.extend(rules.iter().map(|rule| rule_op(rule, page_matrix)));
@@ -706,10 +717,7 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                                 .map(|rule| rule_op(&rule, page_matrix)),
                         );
                     }
-                    ops.push(text_op(
-                        &value_on_pixel_grid(&run.text, pages.len(), paper.height),
-                        page_matrix,
-                    ));
+                    ops.push(text_op(&value_on_pixel_grid(&run.text, top), page_matrix));
                 }
             }
             pages.push(PageOps {
@@ -724,6 +732,27 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                     strip.id, strip.width, strip.height
                 )));
             }
+            let target = match strip.placement {
+                crate::FlowPlacement::Page => None,
+                crate::FlowPlacement::Overlay { page_index } => {
+                    if page_index >= paper.pages.len() {
+                        return Err(SheetDataError::Layout(format!(
+                            "flow strip overlay targets page {page_index}, but paper {paper_index} has {} pages",
+                            paper.pages.len()
+                        )));
+                    }
+                    let target = paper_base.checked_add(page_index).ok_or_else(|| {
+                        SheetDataError::Layout("flow strip overlay page index overflow".to_owned())
+                    })?;
+                    if target >= pages.len() {
+                        return Err(SheetDataError::Layout(format!(
+                            "flow strip overlay output page {target} is missing"
+                        )));
+                    }
+                    Some(target)
+                }
+            };
+            let top = document_top(&pages[..target.unwrap_or(pages.len())]);
             let matrix = strip.transform;
             let mut ops = Vec::new();
             if let Some(clip) = strip.clip {
@@ -741,34 +770,18 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                                 .map(|rule| rule_op(&rule, matrix)),
                         );
                     }
-                    ops.push(text_op(&run.text, matrix));
+                    ops.push(text_op(&value_on_pixel_grid(&run.text, top), matrix));
                 }
             }
             if strip.clip.is_some() {
                 ops.push(Op::PopClip);
             }
-            match strip.placement {
-                crate::FlowPlacement::Page => pages.push(PageOps {
+            match target {
+                None => pages.push(PageOps {
                     size_pt: [paper.width, paper.height],
                     ops,
                 }),
-                crate::FlowPlacement::Overlay { page_index } => {
-                    if page_index >= paper.pages.len() {
-                        return Err(SheetDataError::Layout(format!(
-                            "flow strip overlay targets page {page_index}, but paper {paper_index} has {} pages",
-                            paper.pages.len()
-                        )));
-                    }
-                    let target = paper_base.checked_add(page_index).ok_or_else(|| {
-                        SheetDataError::Layout("flow strip overlay page index overflow".to_owned())
-                    })?;
-                    let Some(target_page) = pages.get_mut(target) else {
-                        return Err(SheetDataError::Layout(format!(
-                            "flow strip overlay output page {target} is missing"
-                        )));
-                    };
-                    target_page.ops.extend(ops);
-                }
+                Some(target) => pages[target].ops.extend(ops),
             }
         }
     }
@@ -1006,8 +1019,10 @@ mod value_grid_tests {
             ("Arimo", 2, 110.54, 18.12, 9.0, 18.12, 164.0),
             ("Arimo", 3, 142.22, 9.96, 8.91, 9.96, 200.0),
         ] {
-            let placed =
-                value_on_pixel_grid(&value(face, y, h, size, line_height), sheet, A4_HEIGHT_PT);
+            let placed = value_on_pixel_grid(
+                &value(face, y, h, size, line_height),
+                f64::from(sheet) * A4_HEIGHT_PT,
+            );
             assert!(
                 (baseline_px(&placed) - printed).abs() < 1e-6,
                 "{face} {size}pt in a {h}pt box at {y}pt on sheet {sheet}: baseline {} px, printed {printed} px",
@@ -1020,9 +1035,66 @@ mod value_grid_tests {
     fn the_same_box_rounds_by_where_its_sheet_starts_in_the_document() {
         let text = value("Arimo", 92.66, 16.56, 8.55, 16.56);
         let printed: Vec<f64> = (4..=6)
-            .map(|sheet| baseline_px(&value_on_pixel_grid(&text, sheet, A4_HEIGHT_PT)))
+            .map(|sheet| baseline_px(&value_on_pixel_grid(&text, f64::from(sheet) * A4_HEIGHT_PT)))
             .collect();
         assert_eq!(printed, vec![139.0, 138.0, 139.0]);
+    }
+
+    /// The exact baseline before rounding, in CSS pixels.
+    fn exact_px(text: &TextData) -> f64 {
+        let size_px = text.size * PX_PER_PT;
+        let (ascent, descent) = (
+            (1854.0 / 2048.0 * size_px).round(),
+            (434.0 / 2048.0 * size_px).round(),
+        );
+        let line_px = (text.line_height * PX_PER_PT).floor();
+        text.y * PX_PER_PT
+            + (text.h * PX_PER_PT - line_px) / 2.0
+            + ((line_px - (ascent + descent)) / 2.0).floor()
+            + ascent
+    }
+
+    #[test]
+    fn on_any_sheet_a_value_lands_on_a_whole_pixel_less_than_one_pixel_from_its_place() {
+        let text = value("Arimo", 92.66, 16.56, 8.55, 16.56);
+        let exact = exact_px(&text);
+        for tenth in 0..200 {
+            // Document tops in tenths of a pixel, past the 0.84 phase where
+            // the threshold wraps (A4 sheet 17 starts 0.84 px into a pixel).
+            let top = f64::from(tenth) * 0.1 / PX_PER_PT + 17.0 * A4_HEIGHT_PT;
+            let placed = baseline_px(&value_on_pixel_grid(&text, top));
+            assert!(
+                (placed - placed.round()).abs() < 1e-6,
+                "top {top}: {placed}"
+            );
+            assert!(
+                (placed - exact).abs() < 1.0,
+                "top {top}: {placed} vs {exact}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_whole_pixel_more_document_above_a_sheet_changes_nothing() {
+        let text = value("Arimo", 92.66, 16.56, 8.55, 16.56);
+        for sheet in 0..40 {
+            let top = f64::from(sheet) * A4_HEIGHT_PT;
+            assert_eq!(
+                value_on_pixel_grid(&text, top),
+                value_on_pixel_grid(&text, top + 3.0 / PX_PER_PT),
+                "sheet {sheet}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_two_line_or_wrapped_value_keeps_its_exact_place() {
+        let mut two_lines = value("Arimo", 92.66, 26.0, 8.0, 9.2);
+        two_lines.text = "first line\nsecond line".to_owned();
+        assert_eq!(value_on_pixel_grid(&two_lines, 0.0), two_lines);
+        let mut wrapped = value("Arimo", 92.66, 26.0, 8.0, 9.2);
+        wrapped.wrap = true;
+        assert_eq!(value_on_pixel_grid(&wrapped, 0.0), wrapped);
     }
 
     #[test]
@@ -1030,9 +1102,9 @@ mod value_grid_tests {
         let mut caption = value("Arimo", 92.66, 16.56, 8.55, 16.56);
         caption.anchor = TextAnchor::Baseline;
         caption.anchor_y = 101.3;
-        assert_eq!(value_on_pixel_grid(&caption, 0, A4_HEIGHT_PT), caption);
+        assert_eq!(value_on_pixel_grid(&caption, 0.0), caption);
         let mut turned = value("Arimo", 92.66, 16.56, 8.55, 16.56);
         turned.transform = [0.0, 1.0, -1.0, 0.0, 0.0, 0.0];
-        assert_eq!(value_on_pixel_grid(&turned, 0, A4_HEIGHT_PT), turned);
+        assert_eq!(value_on_pixel_grid(&turned, 0.0), turned);
     }
 }
