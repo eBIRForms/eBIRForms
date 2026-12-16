@@ -8,6 +8,8 @@ name: macOS native print gate
 # scripts/windows_gate/compare_gate.py.
 on:
   workflow_dispatch:
+  push:
+    branches: ['test/macos-gate/**']
   pull_request:
     types: [labeled, synchronize]
 
@@ -33,7 +35,7 @@ jobs:
     name: macOS PDFKit native print gate
     runs-on: macos-15
     timeout-minutes: 60
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci:macos-print')
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ci:macos-print')
     steps:
       - name: Check out buwiz-forms
         uses: actions/checkout@v4
