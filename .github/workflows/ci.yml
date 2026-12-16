@@ -541,7 +541,7 @@ jobs:
         key: nsh-linux-apt-${{ runner.arch }}-${{ hashFiles('buwiz-forms/.github/workflows/nsh.yml') }}
         restore-keys: nsh-linux-apt-${{ runner.arch }}-
 
-    - name: Install GTK 4, WebKitGTK, GStreamer and the build tools
+    - name: Install GTK 4, GStreamer and the build tools
       timeout-minutes: 45
       env:
         DEBIAN_FRONTEND: noninteractive
@@ -684,7 +684,7 @@ jobs:
         key: nsh-linux-apt-${{ runner.arch }}-${{ hashFiles('buwiz-forms/.github/workflows/nsh.yml') }}
         restore-keys: nsh-linux-apt-${{ runner.arch }}-
 
-    - name: Install GTK 4, WebKitGTK, GStreamer and the build tools
+    - name: Install GTK 4, GStreamer and the build tools
       timeout-minutes: 45
       env:
         DEBIAN_FRONTEND: noninteractive
