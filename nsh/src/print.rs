@@ -609,6 +609,8 @@ impl PreviewRequest {
 
     fn revoke(&self) {
         self.live.store(false, Ordering::SeqCst);
+        #[cfg(target_os = "linux")]
+        linux_print::dismiss_for_request(&self.id);
     }
 }
 
@@ -1549,10 +1551,10 @@ fn native_pdf_for(input: &PrintState, form: &str) -> Result<(Vec<u8>, f64, f64, 
     native_pdf_pages_for(input, form, &pages)
 }
 
-/// Encode one native RGBA raster page as the PNG data URL GTK's draw-page fallback consumes.
+/// Encode one native RGBA raster page as the PNG data URL GTK's draw-page proof seam consumes.
 /// vello_cpu returns premultiplied alpha; PNG carries straight alpha, so colour channels are
 /// unpremultiplied here before encoding.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", any(test, debug_assertions)))]
 fn raster_png_image(image: bir_sheet::raster::RasterImage) -> Result<SheetImage, String> {
     let mut rgba = image.rgba;
     for pixel in rgba.chunks_exact_mut(4) {
@@ -1591,19 +1593,31 @@ fn raster_png_image(image: bir_sheet::raster::RasterImage) -> Result<SheetImage,
     })
 }
 
-/// The raster pages of the same committed-sheet fill the canvas and native PDF use, for Linux
-/// printers that cannot accept PDF directly.
+/// Direct premultiplied ARGB32 raster pages for Linux printers that cannot accept PDF directly.
+/// Runs off GTK's main thread and aborts early if the preview is revoked.
 #[cfg(target_os = "linux")]
-fn native_raster_pages_for(pages: &[bir_sheet::PageOps]) -> Result<Vec<SheetImage>, String> {
+fn native_raster_argb32_for(
+    pages: &[bir_sheet::PageOps],
+    request: &PreviewRequest,
+) -> Result<Option<Vec<linux_print_policy::LinuxRasterPage>>, String> {
     const RASTER_PRINT_DPI: f64 = 192.0;
-    pages
-        .iter()
-        .map(|page| {
-            bir_sheet::raster::rasterize_page(page, RASTER_PRINT_DPI)
-                .map_err(|error| format!("The native raster page could not be painted: {error}"))
-                .and_then(raster_png_image)
-        })
-        .collect()
+    let mut out = Vec::with_capacity(pages.len());
+    for page in pages {
+        if !request.is_live() {
+            return Ok(None);
+        }
+        let image = bir_sheet::raster::rasterize_page(page, RASTER_PRINT_DPI)
+            .map_err(|error| format!("The native raster page could not be painted: {error}"))?;
+        out.push(linux_print_policy::LinuxRasterPage::from_premultiplied_rgba(
+            image.rgba,
+            image.width_px,
+            image.height_px,
+        )?);
+    }
+    if !request.is_live() {
+        return Ok(None);
+    }
+    Ok(Some(out))
 }
 
 // Assembled at build time by `nsh/build.rs` from `nsh/canvas-forms/` in sorted order for the
@@ -1956,6 +1970,228 @@ fn check_a4(bytes: &[u8], sheets: u32) -> Result<(), String> {
     Ok(())
 }
 
+/// Pure, cross-platform policy helpers for Linux GTK printing so every decision (paper orientation,
+/// parent window selection, raster print cancel/error mapping, premultiplied RGBA -> Cairo ARGB32
+/// conversion, and dialog revocation tracking) is unit-tested on every host OS.
+#[cfg(any(target_os = "linux", test))]
+mod linux_print_policy {
+    use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub(super) enum PaperChoice {
+        A4Portrait,
+        A4Landscape,
+        Custom { width_pt: f64, height_pt: f64 },
+    }
+
+    pub(super) fn classify_paper(width_pt: f64, height_pt: f64) -> PaperChoice {
+        let portrait = (width_pt - f64::from(PAPER_WIDTH_PT)).abs() < 0.5
+            && (height_pt - f64::from(PAPER_HEIGHT_PT)).abs() < 0.5;
+        if portrait {
+            return PaperChoice::A4Portrait;
+        }
+        let landscape = (width_pt - f64::from(PAPER_HEIGHT_PT)).abs() < 0.5
+            && (height_pt - f64::from(PAPER_WIDTH_PT)).abs() < 0.5;
+        if landscape {
+            return PaperChoice::A4Landscape;
+        }
+        PaperChoice::Custom {
+            width_pt,
+            height_pt,
+        }
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    pub(super) struct WindowCandidate<'a> {
+        pub widget_name: &'a str,
+        pub title: Option<&'a str>,
+        pub is_secondary: bool,
+        pub is_active: bool,
+        pub is_visible: bool,
+    }
+
+    fn strip_title_suffix(title: &str) -> &str {
+        for sep in [" — ", " – ", " - ", " · "] {
+            if let Some((head, _)) = title.split_once(sep) {
+                return head.trim();
+            }
+        }
+        title.trim()
+    }
+
+    /// Chooses the best parent window index for a Linux print/save dialog:
+    /// 1) exact `widget_name` match on `window_id`,
+    /// 2) visible window whose title matches `preview_title` (exact or form prefix),
+    /// 3) visible secondary (`nsh-window`) window (active first),
+    /// 4) active window, then any visible window.
+    pub(super) fn pick_parent_window_index(
+        windows: &[WindowCandidate<'_>],
+        window_id: Option<&str>,
+        preview_title: &str,
+    ) -> Option<usize> {
+        if let Some(id) = window_id.filter(|id| !id.is_empty())
+            && let Some(idx) = windows
+                .iter()
+                .position(|w| w.is_visible && w.widget_name == id)
+        {
+            return Some(idx);
+        }
+        let wanted = preview_title.trim();
+        let wanted_head = strip_title_suffix(wanted);
+        if !wanted.is_empty() {
+            if let Some(idx) = windows
+                .iter()
+                .position(|w| w.is_visible && w.title.is_some_and(|t| t.trim() == wanted))
+            {
+                return Some(idx);
+            }
+            if !wanted_head.is_empty()
+                && let Some(idx) = windows.iter().position(|w| {
+                    w.is_visible
+                        && w.is_secondary
+                        && w.title
+                            .is_some_and(|t| strip_title_suffix(t) == wanted_head)
+                })
+            {
+                return Some(idx);
+            }
+        }
+        if let Some(idx) = windows
+            .iter()
+            .position(|w| w.is_visible && w.is_secondary && w.is_active)
+        {
+            return Some(idx);
+        }
+        if let Some(idx) = windows.iter().position(|w| w.is_visible && w.is_secondary) {
+            return Some(idx);
+        }
+        windows
+            .iter()
+            .position(|w| w.is_active)
+            .or_else(|| windows.iter().position(|w| w.is_visible))
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(super) enum RasterOutcome {
+        Apply,
+        InProgress,
+        Cancel,
+        Error(String),
+    }
+
+    pub(super) fn raster_operation_printed(
+        outcome: RasterOutcome,
+        paint_error: Option<String>,
+        live: bool,
+    ) -> Result<bool, String> {
+        match outcome {
+            RasterOutcome::Cancel => Ok(false),
+            RasterOutcome::Error(message) => Err(message),
+            RasterOutcome::Apply | RasterOutcome::InProgress => {
+                if let Some(error) = paint_error {
+                    return Err(error);
+                }
+                Ok(live)
+            }
+        }
+    }
+
+    /// One rasterized page in Cairo's native-endian premultiplied ARGB32 pixel format.
+    pub(super) struct LinuxRasterPage {
+        pub width: i32,
+        pub height: i32,
+        pub stride: i32,
+        pub argb32: Vec<u8>,
+    }
+
+    impl LinuxRasterPage {
+        /// Converts premultiplied RGBA bytes (from `bir_sheet::raster`) to Cairo ARGB32 in place.
+        pub(super) fn from_premultiplied_rgba(
+            mut rgba: Vec<u8>,
+            width_px: u32,
+            height_px: u32,
+        ) -> Result<Self, String> {
+            let expected = (width_px as usize)
+                .checked_mul(height_px as usize)
+                .and_then(|px| px.checked_mul(4))
+                .ok_or_else(|| "The raster print page dimensions overflowed.".to_owned())?;
+            if rgba.len() != expected {
+                return Err("The raster print page has an unexpected byte length.".to_owned());
+            }
+            let width = i32::try_from(width_px)
+                .map_err(|_| "The raster print page is too wide.".to_owned())?;
+            let height = i32::try_from(height_px)
+                .map_err(|_| "The raster print page is too tall.".to_owned())?;
+            let stride = width
+                .checked_mul(4)
+                .ok_or_else(|| "The raster print page stride overflowed.".to_owned())?;
+            for px in rgba.chunks_exact_mut(4) {
+                let (r, g, b, a) = (px[0], px[1], px[2], px[3]);
+                if cfg!(target_endian = "little") {
+                    px[0] = b;
+                    px[1] = g;
+                    px[2] = r;
+                    px[3] = a;
+                } else {
+                    px[0] = a;
+                    px[1] = r;
+                    px[2] = g;
+                    px[3] = b;
+                }
+            }
+            Ok(Self {
+                width,
+                height,
+                stride,
+                argb32: rgba,
+            })
+        }
+    }
+
+    /// Tracks active Linux dialogs by `PreviewRequest` id so revocation dismisses only dialogs
+    /// belonging to that revoked preview.
+    pub(super) struct DialogRegistry<H> {
+        next_token: u64,
+        entries: Vec<(u64, String, H)>,
+    }
+
+    impl<H> Default for DialogRegistry<H> {
+        fn default() -> Self {
+            Self {
+                next_token: 1,
+                entries: Vec::new(),
+            }
+        }
+    }
+
+    impl<H> DialogRegistry<H> {
+        pub(super) fn register(&mut self, request_id: String, handle: H) -> u64 {
+            let token = self.next_token;
+            self.next_token = self.next_token.wrapping_add(1).max(1);
+            self.entries.push((token, request_id, handle));
+            token
+        }
+
+        pub(super) fn remove(&mut self, token: u64) -> Option<H> {
+            let pos = self.entries.iter().position(|(t, _, _)| *t == token)?;
+            Some(self.entries.swap_remove(pos).2)
+        }
+
+        pub(super) fn take_for_request(&mut self, request_id: &str) -> Vec<H> {
+            let mut taken = Vec::new();
+            let mut i = 0;
+            while i < self.entries.len() {
+                if self.entries[i].1 == request_id {
+                    taken.push(self.entries.swap_remove(i).2);
+                } else {
+                    i += 1;
+                }
+            }
+            taken
+        }
+    }
+}
+
 /// The Linux half: GTK printing on GTK's main thread. Print shows GTK's Unix print dialog over the preview window.
 /// A printer that accepts PDF receives the committed sheet's native PDF file directly; one that does not receives
 /// native raster pages through GtkPrintOperation draw-page. The direct seams used by the proof binary choose the
@@ -1963,18 +2199,71 @@ fn check_a4(bytes: &[u8], sheets: u32) -> Result<(), String> {
 /// on itself. A run without GTK (headless tests) answers with a sentence instead of waiting.
 #[cfg(target_os = "linux")]
 mod linux_print {
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
     use std::path::PathBuf;
     use std::rc::Rc;
     use std::sync::{Arc, Mutex, mpsc};
     use std::time::Duration;
 
-    use gtk4::{self as gtk, glib, prelude::*};
+    use gtk4::{self as gtk, gio, glib, prelude::*};
+
+    use super::linux_print_policy::{
+        DialogRegistry, LinuxRasterPage, PaperChoice, RasterOutcome, WindowCandidate,
+        classify_paper, pick_parent_window_index, raster_operation_printed,
+    };
 
     /// One print job at a time.
     static ONE: Mutex<()> = Mutex::new(());
 
     type Answer<T> = mpsc::Sender<Result<T, String>>;
+
+    enum ActiveDialog {
+        Window(glib::WeakRef<gtk::Window>),
+        Cancellable(gio::Cancellable),
+    }
+
+    impl ActiveDialog {
+        fn dismiss(self) {
+            match self {
+                Self::Window(weak) => {
+                    if let Some(window) = weak.upgrade() {
+                        window.close();
+                    }
+                }
+                Self::Cancellable(cancellable) => cancellable.cancel(),
+            }
+        }
+    }
+
+    struct PendingRasterPrint {
+        settings: gtk::PrintSettings,
+        setup: gtk::PageSetup,
+        parent: gtk::Window,
+        title: String,
+        answer: Rc<dyn Fn(Result<bool, String>)>,
+    }
+
+    thread_local! {
+        static ACTIVE_DIALOGS: RefCell<DialogRegistry<ActiveDialog>> = RefCell::new(DialogRegistry::default());
+        static NEXT_RASTER_JOB: RefCell<u64> = const { RefCell::new(1) };
+        static PENDING_RASTER: RefCell<HashMap<u64, PendingRasterPrint>> = RefCell::new(HashMap::new());
+    }
+
+    /// Dismisses any open GTK print or save dialog belonging to `request_id` (on lock, sign-out,
+    /// taxpayer switch, or route leave).
+    pub(super) fn dismiss_for_request(request_id: &str) {
+        if !gtk::is_initialized() {
+            return;
+        }
+        let id = request_id.to_owned();
+        glib::MainContext::default().invoke(move || {
+            let dialogs = ACTIVE_DIALOGS.with(|reg| reg.borrow_mut().take_for_request(&id));
+            for dialog in dialogs {
+                dialog.dismiss();
+            }
+        });
+    }
 
     /// Runs `job` on GTK's main thread and waits for what it sends, at most `limit`.
     fn on_main<T: Send + 'static>(
@@ -2009,24 +2298,35 @@ mod linux_print {
         }
     }
 
-    /// A4 portrait with no margins: the paper of the page rule.
+    /// A4 portrait, A4 landscape, or custom paper with no margins: the paper of the page rule.
     fn page_setup(width_pt: f64, height_pt: f64) -> gtk::PageSetup {
         let setup = gtk::PageSetup::new();
-        let a4 = (width_pt - f64::from(super::PAPER_WIDTH_PT)).abs() < 0.5
-            && (height_pt - f64::from(super::PAPER_HEIGHT_PT)).abs() < 0.5;
-        let paper = if a4 {
-            gtk::PaperSize::new(Some(gtk::PAPER_NAME_A4))
-        } else {
-            gtk::PaperSize::new_custom(
-                "ebirforms-sheet",
-                "Committed sheet",
+        match classify_paper(width_pt, height_pt) {
+            PaperChoice::A4Portrait => {
+                let paper = gtk::PaperSize::new(Some(gtk::PAPER_NAME_A4));
+                setup.set_paper_size(&paper);
+                setup.set_orientation(gtk::PageOrientation::Portrait);
+            }
+            PaperChoice::A4Landscape => {
+                let paper = gtk::PaperSize::new(Some(gtk::PAPER_NAME_A4));
+                setup.set_paper_size(&paper);
+                setup.set_orientation(gtk::PageOrientation::Landscape);
+            }
+            PaperChoice::Custom {
                 width_pt,
                 height_pt,
-                gtk::Unit::Points,
-            )
-        };
-        setup.set_paper_size(&paper);
-        setup.set_orientation(gtk::PageOrientation::Portrait);
+            } => {
+                let paper = gtk::PaperSize::new_custom(
+                    "ebirforms-sheet",
+                    "Committed sheet",
+                    width_pt,
+                    height_pt,
+                    gtk::Unit::Points,
+                );
+                setup.set_paper_size(&paper);
+                setup.set_orientation(gtk::PageOrientation::Portrait);
+            }
+        }
         setup.set_top_margin(0.0, gtk::Unit::Points);
         setup.set_bottom_margin(0.0, gtk::Unit::Points);
         setup.set_left_margin(0.0, gtk::Unit::Points);
@@ -2034,22 +2334,41 @@ mod linux_print {
         setup
     }
 
-    /// The front window a print dialog belongs over: the active one, or the visible preview.
-    fn front_window() -> Option<gtk::Window> {
-        let windows = gtk::Window::list_toplevels();
-        windows
+    /// The preview window a print or save dialog belongs over, falling back to the front window.
+    fn parent_window(window_id: Option<&str>, preview_title: &str) -> Option<gtk::Window> {
+        let toplevels: Vec<gtk::Window> = gtk::Window::list_toplevels()
             .iter()
             .filter_map(|w| w.clone().downcast::<gtk::Window>().ok())
-            .find(|w| w.is_active())
-            .or_else(|| {
-                windows
-                    .iter()
-                    .filter_map(|w| w.clone().downcast::<gtk::Window>().ok())
-                    .find(|w| w.is_visible())
+            .collect();
+        let meta: Vec<(glib::GString, Option<glib::GString>, bool, bool, bool)> = toplevels
+            .iter()
+            .map(|w| {
+                (
+                    w.widget_name(),
+                    w.title(),
+                    w.has_css_class("nsh-window"),
+                    w.is_active(),
+                    w.is_visible(),
+                )
             })
+            .collect();
+        let candidates: Vec<WindowCandidate<'_>> = meta
+            .iter()
+            .map(
+                |(widget_name, title, is_secondary, is_active, is_visible)| WindowCandidate {
+                    widget_name: widget_name.as_str(),
+                    title: title.as_deref(),
+                    is_secondary: *is_secondary,
+                    is_active: *is_active,
+                    is_visible: *is_visible,
+                },
+            )
+            .collect();
+        pick_parent_window_index(&candidates, window_id, preview_title)
+            .and_then(|idx| toplevels.get(idx).cloned())
     }
 
-    /// The PNG bytes of one preview picture (`SheetImage` is a data URI).
+    /// The PNG bytes of one preview picture (`SheetImage` is a data URI), used by the proof seam.
     fn png_bytes(src: &str) -> Result<Vec<u8>, String> {
         use base64::Engine as _;
         let data = src
@@ -2071,8 +2390,7 @@ mod linux_print {
         }
     }
 
-    /// A PNG as a cairo image surface. cairo's own PNG stream reader is behind a feature gtk4-rs does not enable;
-    /// the PNGs here are small enough for one decode and conversion each.
+    /// A PNG as a cairo image surface (used by the proof seam).
     fn cairo_surface_from_png(png: &[u8]) -> Result<gtk::cairo::ImageSurface, String> {
         let mut decoder = png::Decoder::new(png);
         decoder.set_transformations(
@@ -2135,7 +2453,22 @@ mod linux_print {
         })
     }
 
-    /// The preview pictures as cairo surfaces, in page order.
+    fn cairo_surface_from_argb32(
+        page: LinuxRasterPage,
+    ) -> Result<gtk::cairo::ImageSurface, String> {
+        gtk::cairo::ImageSurface::create_for_data(
+            page.argb32,
+            gtk::cairo::Format::ARgb32,
+            page.width,
+            page.height,
+            page.stride,
+        )
+        .map_err(|error| {
+            format!("The raster print page could not be made into a cairo surface: {error}")
+        })
+    }
+
+    /// The preview pictures as cairo surfaces, in page order (proof seam).
     fn raster_surfaces(
         images: &[super::SheetImage],
     ) -> Result<Vec<gtk::cairo::ImageSurface>, String> {
@@ -2145,18 +2478,23 @@ mod linux_print {
             .collect()
     }
 
-    /// Prints the raster pages without another printer choice. `settings` and `setup` are the ones the person just
-    /// accepted in the Unix print dialog, so this is the same print choice, not a second dialog.
-    fn print_raster_pages(
-        images: Vec<super::SheetImage>,
+    /// Prints pre-built cairo surfaces without another printer choice. Returns `Ok(false)` when
+    /// GTK reports `Cancel` or the preview was revoked.
+    fn print_raster_surfaces(
+        surfaces: Vec<gtk::cairo::ImageSurface>,
         settings: gtk::PrintSettings,
         setup: gtk::PageSetup,
         parent: Option<gtk::Window>,
         title: String,
-    ) -> Result<(), String> {
-        let surfaces = raster_surfaces(&images)?;
+        request: Option<&super::PreviewRequest>,
+    ) -> Result<bool, String> {
         if surfaces.is_empty() {
             return Err("The raster print pages are empty.".to_owned());
+        }
+        if let Some(req) = request
+            && !req.is_live()
+        {
+            return Ok(false);
         }
         let operation = gtk::PrintOperation::new();
         operation.set_job_name(&title);
@@ -2212,13 +2550,17 @@ mod linux_print {
             }
             let _ = cairo.restore();
         });
-        operation
-            .run(gtk::PrintOperationAction::Print, parent.as_ref())
-            .map_err(|error| format!("The raster pages could not be printed: {error}"))?;
-        if let Some(error) = paint_error.borrow_mut().take() {
-            return Err(error);
-        }
-        Ok(())
+        let outcome = match operation.run(gtk::PrintOperationAction::Print, parent.as_ref()) {
+            Ok(gtk::PrintOperationResult::Apply) => RasterOutcome::Apply,
+            Ok(gtk::PrintOperationResult::InProgress) => RasterOutcome::InProgress,
+            Ok(gtk::PrintOperationResult::Cancel) => RasterOutcome::Cancel,
+            Ok(_) => RasterOutcome::Error("The raster pages could not be printed.".to_owned()),
+            Err(error) => {
+                RasterOutcome::Error(format!("The raster pages could not be printed: {error}"))
+            }
+        };
+        let live = request.is_none_or(|req| req.is_live());
+        raster_operation_printed(outcome, paint_error.borrow_mut().take(), live)
     }
 
     /// Every printer after a waited enumeration. CUPS printers appear asynchronously; `wait` lets GTK finish that
@@ -2349,43 +2691,129 @@ mod linux_print {
             let settings = gtk::PrintSettings::new();
             settings.set_scale(100.0);
             settings.set_printer(&printer.name());
-            answer(
-                print_raster_pages(
-                    images,
-                    settings,
-                    page_setup(
-                        f64::from(super::PAPER_WIDTH_PT),
-                        f64::from(super::PAPER_HEIGHT_PT),
-                    ),
-                    None,
-                    title,
-                )
-                .map(|_| true),
-            );
+            let surfaces = match raster_surfaces(&images) {
+                Ok(surfaces) => surfaces,
+                Err(error) => return answer(Err(error)),
+            };
+            answer(print_raster_surfaces(
+                surfaces,
+                settings,
+                page_setup(
+                    f64::from(super::PAPER_WIDTH_PT),
+                    f64::from(super::PAPER_HEIGHT_PT),
+                ),
+                None,
+                title,
+                None,
+            ));
         })
         .map(|_| ())
     }
 
+    /// Shows GTK's Save as PDF dialog parented over the preview window, with a `gio::Cancellable`
+    /// registered against `request` so lock, sign-out, taxpayer switch, or route leave dismisses it.
+    pub(super) fn save_path(
+        dialog_spec: nsh_core::prelude::SaveDialog,
+        window_id: Option<String>,
+        preview_title: String,
+        request: super::PreviewRequest,
+    ) -> Result<Option<PathBuf>, String> {
+        on_main(None, move |tx| {
+            let answer = once(tx);
+            if !request.is_live() {
+                return answer(Ok(None));
+            }
+            let parent = parent_window(window_id.as_deref(), &preview_title);
+            let dialog = gtk::FileDialog::builder().modal(true).build();
+            if let Some(title) = dialog_spec.title.as_deref() {
+                dialog.set_title(title);
+            }
+            if let Some(label) = dialog_spec.button_label.as_deref() {
+                dialog.set_accept_label(Some(label));
+            }
+            if let Some(directory) = dialog_spec.directory.as_ref() {
+                dialog.set_initial_folder(Some(&gio::File::for_path(directory)));
+            }
+            if let Some(name) = dialog_spec.file_name.as_deref() {
+                dialog.set_initial_name(Some(name));
+            }
+            let filters: Vec<gtk::FileFilter> = dialog_spec
+                .filters
+                .iter()
+                .map(|filter| {
+                    let shown = gtk::FileFilter::new();
+                    shown.set_name(Some(&filter.name));
+                    for extension in &filter.extensions {
+                        shown.add_suffix(extension);
+                    }
+                    shown
+                })
+                .collect();
+            if let Some(first) = filters.first() {
+                let list = gio::ListStore::new::<gtk::FileFilter>();
+                list.extend_from_slice(&filters);
+                dialog.set_filters(Some(&list));
+                dialog.set_default_filter(Some(first));
+            }
+            let cancellable = gio::Cancellable::new();
+            let token = ACTIVE_DIALOGS.with(|reg| {
+                reg.borrow_mut().register(
+                    request.id.clone(),
+                    ActiveDialog::Cancellable(cancellable.clone()),
+                )
+            });
+            if !request.is_live() {
+                ACTIVE_DIALOGS.with(|reg| reg.borrow_mut().remove(token));
+                return answer(Ok(None));
+            }
+            let req = request.clone();
+            dialog.save(parent.as_ref(), Some(&cancellable), move |result| {
+                ACTIVE_DIALOGS.with(|reg| reg.borrow_mut().remove(token));
+                if !req.is_live() {
+                    return answer(Ok(None));
+                }
+                match result {
+                    Ok(file) => answer(Ok(file.path())),
+                    Err(err)
+                        if err.matches(gtk::DialogError::Dismissed)
+                            || err.matches(gtk::DialogError::Cancelled)
+                            || err.matches(gio::IOErrorEnum::Cancelled) =>
+                    {
+                        answer(Ok(None))
+                    }
+                    Err(err) => answer(Err(err.to_string())),
+                }
+            });
+        })
+    }
+
     /// Prints the PDF at `path` through GTK's Unix print dialog. A printer that accepts PDF (including GTK's Print to
     /// File and a CUPS PDF queue) gets the file itself through GtkPrintJob, so vector text survives unchanged. Other
-    /// printers get the raster pages in the same print choice, painted by draw-page. Those pages come from the
-    /// native raster painter, rendered only after the person chooses a printer that cannot take the PDF.
-    type RasterFactory = Box<dyn FnOnce() -> Result<Vec<super::SheetImage>, String> + Send>;
-
+    /// printers get the raster pages in the same print choice, rasterized off the main thread directly to ARGB32
+    /// and painted by draw-page. Revoking `request` closes the dialog and stops submission.
     #[allow(deprecated)] // gtk4-rs gives PrintUnixDialog no non-deprecated response signal replacement.
     pub(super) fn print_pdf(
         path: PathBuf,
         width_pt: f64,
         height_pt: f64,
         form: &str,
-        raster: RasterFactory,
+        window_id: Option<String>,
+        preview_title: String,
+        request: super::PreviewRequest,
+        pages: Vec<bir_sheet::PageOps>,
     ) -> Result<bool, String> {
         let _one = ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !request.is_live() {
+            return Ok(false);
+        }
         let title = super::print_job_name(form);
-        let raster = Arc::new(Mutex::new(Some(raster)));
+        let pages = Arc::new(Mutex::new(Some(pages)));
         on_main(None, move |tx| {
             let answer = once(tx);
-            let Some(parent) = front_window() else {
+            if !request.is_live() {
+                return answer(Ok(false));
+            }
+            let Some(parent) = parent_window(window_id.as_deref(), &preview_title) else {
                 return answer(Err(
                     "There is no window to show the print dialog over.".to_owned()
                 ));
@@ -2396,12 +2824,35 @@ mod linux_print {
             dialog.set_settings(Some(&initial));
             let sheet_setup = page_setup(width_pt, height_pt);
             dialog.set_page_setup(&sheet_setup);
+            let token = ACTIVE_DIALOGS.with(|reg| {
+                reg.borrow_mut().register(
+                    request.id.clone(),
+                    ActiveDialog::Window(dialog.upcast_ref::<gtk::Window>().downgrade()),
+                )
+            });
+            if !request.is_live() {
+                ACTIVE_DIALOGS.with(|reg| reg.borrow_mut().remove(token));
+                dialog.close();
+                return answer(Ok(false));
+            }
+            let accepted = Rc::new(Cell::new(false));
+            let accepted_destroy = accepted.clone();
+            let answer_destroy = answer.clone();
+            dialog.connect_destroy(move |_| {
+                ACTIVE_DIALOGS.with(|reg| reg.borrow_mut().remove(token));
+                if !accepted_destroy.get() {
+                    answer_destroy(Ok(false));
+                }
+            });
             let answer_once = answer.clone();
+            let req_response = request.clone();
             dialog.connect_response(move |dialog, response| {
-                if response != gtk::ResponseType::Ok {
+                ACTIVE_DIALOGS.with(|reg| reg.borrow_mut().remove(token));
+                if !req_response.is_live() || response != gtk::ResponseType::Ok {
                     dialog.close();
                     return answer_once(Ok(false));
                 }
+                accepted.set(true);
                 let Some(printer) = dialog.selected_printer() else {
                     dialog.close();
                     return answer_once(Err("GTK's print dialog chose no printer.".to_owned()));
@@ -2413,8 +2864,12 @@ mod linux_print {
                 let parent = parent.clone();
                 let title = title.clone();
                 let path = path.clone();
-                let raster = raster.clone();
+                let pages = pages.clone();
+                let req = req_response.clone();
                 dialog.close();
+                if !req.is_live() {
+                    return answer_once(Ok(false));
+                }
                 if accepts_pdf {
                     let job = gtk::PrintJob::new(&title, &printer, &settings, &pdf_setup);
                     if let Err(error) = job.set_source_file(&path) {
@@ -2435,23 +2890,72 @@ mod linux_print {
                         );
                     });
                 } else {
-                    let raster = raster
+                    let Some(page_ops) = pages
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .take()
-                        .ok_or_else(|| "The raster print pages were already used.".to_owned())
-                        .and_then(|make| make())
-                        .and_then(|images| {
-                            if images.is_empty() {
-                                Err("The raster print pages are empty.".to_owned())
-                            } else {
-                                Ok(images)
-                            }
-                        });
-                    let result = raster.and_then(|images| {
-                        print_raster_pages(images, settings, setup, Some(parent), title)
+                    else {
+                        return answer_once(Err(
+                            "The raster print pages were already used.".to_owned()
+                        ));
+                    };
+                    if page_ops.is_empty() {
+                        return answer_once(Err("The raster print pages are empty.".to_owned()));
+                    }
+                    let job_id = NEXT_RASTER_JOB.with(|next| {
+                        let mut n = next.borrow_mut();
+                        let id = *n;
+                        *n = id.wrapping_add(1).max(1);
+                        id
                     });
-                    answer_once(result.map(|_| true));
+                    let answer_rc: Rc<dyn Fn(Result<bool, String>)> = Rc::new(answer_once.clone());
+                    PENDING_RASTER.with(|map| {
+                        map.borrow_mut().insert(
+                            job_id,
+                            PendingRasterPrint {
+                                settings,
+                                setup,
+                                parent,
+                                title,
+                                answer: answer_rc,
+                            },
+                        );
+                    });
+                    std::thread::spawn(move || {
+                        let rendered = super::native_raster_argb32_for(&page_ops, &req);
+                        glib::MainContext::default().invoke(move || {
+                            let Some(pending) =
+                                PENDING_RASTER.with(|map| map.borrow_mut().remove(&job_id))
+                            else {
+                                return;
+                            };
+                            let result = match rendered {
+                                Ok(None) => Ok(false),
+                                Err(error) => Err(error),
+                                Ok(Some(argb_pages)) => {
+                                    if !req.is_live() {
+                                        Ok(false)
+                                    } else {
+                                        argb_pages
+                                            .into_iter()
+                                            .map(cairo_surface_from_argb32)
+                                            .collect::<Result<Vec<_>, _>>()
+                                            .and_then(|surfaces| {
+                                                print_raster_surfaces(
+                                                    surfaces,
+                                                    pending.settings,
+                                                    pending.setup,
+                                                    Some(pending.parent),
+                                                    pending.title,
+                                                    Some(&req),
+                                                )
+                                            })
+                                    }
+                                }
+                            };
+                            (pending.answer)(result);
+                        });
+                    });
                 }
             });
             dialog.present();
@@ -4008,7 +4512,7 @@ fn native_windows_print(
 
 /// [`Print::print`]'s work.
 async fn print_now(key: String, window: Option<String>) -> Result<bool, String> {
-    #[cfg(any(all(windows, target_env = "msvc"), target_os = "linux"))]
+    #[cfg(all(windows, target_env = "msvc"))]
     let _ = &window;
     #[cfg(all(windows, target_env = "msvc"))]
     {
@@ -4043,7 +4547,7 @@ async fn print_now(key: String, window: Option<String>) -> Result<bool, String> 
     }
     #[cfg(target_os = "linux")]
     {
-        let (input, _, _, sheet_form, request) =
+        let (input, preview_title, _, sheet_form, request) =
             snapshot_with_request(&key).ok_or("The preview is closed.")?;
         let job_dir = print_work_dir().join(artifact_stem(&sheet_form));
         let _cleanup = PrintJobDir(job_dir.clone());
@@ -4061,11 +4565,22 @@ async fn print_now(key: String, window: Option<String>) -> Result<bool, String> 
                 .map_err(|error| error.to_string())??;
         let path = write_pdf(&job_dir, &sheet_form, &pdf)
             .map_err(|error| format!("Could not write the PDF: {error}"))?;
+        drop(pdf);
         request.check()?;
-        let raster = Box::new(move || native_raster_pages_for(&pages));
-        blocking(move || linux_print::print_pdf(path, width, height, &form, raster))
-            .await
-            .map_err(|error| error.to_string())?
+        blocking(move || {
+            linux_print::print_pdf(
+                path,
+                width,
+                height,
+                &form,
+                window,
+                preview_title,
+                request,
+                pages,
+            )
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
     #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
     {
@@ -4113,7 +4628,18 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
                     .await
                     .map_err(|error| error.to_string())?
             };
-            #[cfg(not(all(windows, target_env = "msvc")))]
+            #[cfg(target_os = "linux")]
+            let picked = {
+                if !request.is_live() {
+                    return Ok(None);
+                }
+                let save_request = request.clone();
+                let preview_title = title.clone();
+                blocking(move || linux_print::save_path(dialog, None, preview_title, save_request))
+                    .await
+                    .map_err(|error| error.to_string())?
+            };
+            #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
             let picked = nsh_core::prelude::pick_save_path(dialog).await;
             match picked {
                 Ok(Some(path)) => Some(with_pdf_extension(path)),
@@ -6131,6 +6657,145 @@ mod print_state_tests {
             panic!("a missing preview window produced a parent");
         };
         assert_eq!(error, "The preview window is no longer available.");
+    }
+
+    #[test]
+    fn linux_paper_choice_detects_portrait_and_landscape_a4() {
+        use linux_print_policy::{PaperChoice, classify_paper};
+        assert_eq!(
+            classify_paper(f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT)),
+            PaperChoice::A4Portrait
+        );
+        assert_eq!(
+            classify_paper(f64::from(PAPER_HEIGHT_PT), f64::from(PAPER_WIDTH_PT)),
+            PaperChoice::A4Landscape
+        );
+        assert_eq!(
+            classify_paper(612.0, 936.0),
+            PaperChoice::Custom {
+                width_pt: 612.0,
+                height_pt: 936.0
+            }
+        );
+    }
+
+    #[test]
+    fn linux_parent_window_prefers_preview_over_active_main_window() {
+        use linux_print_policy::{WindowCandidate, pick_parent_window_index};
+        let windows = [
+            WindowCandidate {
+                widget_name: "main",
+                title: Some("Buwiz Forms"),
+                is_secondary: false,
+                is_active: true,
+                is_visible: true,
+            },
+            WindowCandidate {
+                widget_name: "print:2551Q",
+                title: Some("BIR Form 2551Q · Q3 2026"),
+                is_secondary: true,
+                is_active: false,
+                is_visible: true,
+            },
+        ];
+        // Exact widget_name match wins even when the main window became active during async work.
+        assert_eq!(
+            pick_parent_window_index(&windows, Some("print:2551Q"), "BIR Form 2551Q"),
+            Some(1)
+        );
+        // Title-prefix match wins when widget_name is unset.
+        let untitled_id = [
+            windows[0],
+            WindowCandidate {
+                widget_name: "",
+                ..windows[1]
+            },
+        ];
+        assert_eq!(
+            pick_parent_window_index(&untitled_id, Some("print:2551Q"), "BIR Form 2551Q — Juana"),
+            Some(1)
+        );
+        // Secondary preview window still beats active main window if title differs.
+        assert_eq!(
+            pick_parent_window_index(&untitled_id, None, "Other"),
+            Some(1)
+        );
+        // Falls back to active main window when no preview window is open.
+        assert_eq!(
+            pick_parent_window_index(&windows[..1], Some("print:2551Q"), "BIR Form 2551Q"),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn linux_raster_outcome_maps_cancel_and_revocation_to_false() {
+        use linux_print_policy::{RasterOutcome, raster_operation_printed};
+        assert_eq!(
+            raster_operation_printed(RasterOutcome::Cancel, None, true),
+            Ok(false)
+        );
+        assert_eq!(
+            raster_operation_printed(RasterOutcome::Apply, None, true),
+            Ok(true)
+        );
+        assert_eq!(
+            raster_operation_printed(RasterOutcome::Apply, None, false),
+            Ok(false)
+        );
+        assert_eq!(
+            raster_operation_printed(RasterOutcome::InProgress, None, true),
+            Ok(true)
+        );
+        assert_eq!(
+            raster_operation_printed(
+                RasterOutcome::Apply,
+                Some("paint failed".to_owned()),
+                true
+            ),
+            Err("paint failed".to_owned())
+        );
+        assert_eq!(
+            raster_operation_printed(RasterOutcome::Error("cups down".to_owned()), None, true),
+            Err("cups down".to_owned())
+        );
+    }
+
+    #[test]
+    fn linux_premultiplied_rgba_converts_in_place_to_cairo_argb32() {
+        use linux_print_policy::LinuxRasterPage;
+        // Two premultiplied RGBA pixels: (r=10, g=20, b=30, a=255) and (r=50, g=60, b=70, a=128).
+        let page = LinuxRasterPage::from_premultiplied_rgba(
+            vec![10, 20, 30, 255, 50, 60, 70, 128],
+            2,
+            1,
+        )
+        .expect("argb32");
+        assert_eq!((page.width, page.height, page.stride), (2, 1, 8));
+        if cfg!(target_endian = "little") {
+            assert_eq!(page.argb32, vec![30, 20, 10, 255, 70, 60, 50, 128]);
+        } else {
+            assert_eq!(page.argb32, vec![255, 10, 20, 30, 128, 50, 60, 70]);
+        }
+        assert!(LinuxRasterPage::from_premultiplied_rgba(vec![0, 0, 0], 1, 1).is_err());
+    }
+
+    #[test]
+    fn linux_dialog_registry_dismisses_only_the_revoked_request() {
+        use linux_print_policy::DialogRegistry;
+        let mut reg = DialogRegistry::default();
+        let t1 = reg.register("req-1".to_owned(), "print-dialog");
+        let _t2 = reg.register("req-1".to_owned(), "save-dialog");
+        let t3 = reg.register("req-2".to_owned(), "other-print-dialog");
+
+        assert_eq!(reg.remove(t1), Some("print-dialog"));
+        assert_eq!(reg.remove(t1), None);
+
+        let revoked = reg.take_for_request("req-1");
+        assert_eq!(revoked, vec!["save-dialog"]);
+        assert!(reg.take_for_request("req-1").is_empty());
+
+        // Another request's dialog is untouched.
+        assert_eq!(reg.remove(t3), Some("other-print-dialog"));
     }
 
 }
