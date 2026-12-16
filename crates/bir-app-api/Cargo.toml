@@ -19,6 +19,8 @@ headless = ["agent", "dep:clap", "dep:socket2"]
 mas_build = ["bir-core/mas_build"]
 # Test helpers (`account_gate::force_locked`) for a host's own tests.
 test-support = []
+# Evidence-only print oracle document construction. No production host enables this.
+print-oracle = ["bir-core/print-oracle"]
 
 [dependencies]
 # The UI-free stand-in, under the name the moved code was written against.

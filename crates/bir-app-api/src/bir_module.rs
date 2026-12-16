@@ -4077,20 +4077,29 @@ fn form_print_html(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 /// The static print-preview document for `slug`'s filled sheet. A test send is never confirmed and never carries a
 /// receipt; the sheet itself says nothing reached the BIR.
+pub(crate) fn preview_document_parts(
+    slug: &str,
+    fields: &std::collections::BTreeMap<String, String>,
+    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    test_send: bool,
+) -> Result<(String, String), String> {
+    let html = if test_send {
+        bir_print::frozen_html::filled_document_test_send(slug, fields)
+    } else {
+        bir_print::frozen_html::filled_document_with_receipt(slug, fields, receipt)
+    }?;
+    let editable = crate::print_sheet::prepare_html_for(slug, &html, true);
+    let static_html = crate::static_html::staticize(&editable);
+    Ok((editable, static_html))
+}
+
 pub(crate) fn preview_document(
     slug: &str,
     fields: &std::collections::BTreeMap<String, String>,
     receipt: Option<&bir_print::frozen_html::ReceiptPage>,
     test_send: bool,
 ) -> Result<String, String> {
-    let html = if test_send {
-        bir_print::frozen_html::filled_document_test_send(slug, fields)
-    } else {
-        bir_print::frozen_html::filled_document_with_receipt(slug, fields, receipt)
-    }?;
-    Ok(crate::static_html::staticize(
-        &crate::print_sheet::prepare_html_for(slug, &html, true),
-    ))
+    preview_document_parts(slug, fields, receipt, test_send).map(|(_, static_html)| static_html)
 }
 
 /// The preview window's whole title: the form number only. A taxpayer's name stays inside the sheet, never in a

@@ -248,8 +248,13 @@ impl Form1600WpDraft {
     pub fn new_from_profile(profile: &TaxpayerProfile, year: u16, month: u8) -> Self {
         let month = month.clamp(1, 12);
         // The official page fills Item 1's day with today's date
-        // (`year.getDate()`); keep it inside the chosen month.
+        // (`year.getDate()`); keep it inside the chosen month. Print-oracle
+        // captures pin one fixed day instead: their committed hashes otherwise
+        // change every midnight even when the print path itself is unchanged.
+        #[cfg(not(feature = "print-oracle"))]
         let today = chrono::Datelike::day(&chrono::Local::now().date_naive()) as u8;
+        #[cfg(feature = "print-oracle")]
+        let today = 15;
         let mut draft = Self {
             penalty: crate::forms::penalty_items::PenaltyState::for_profile(profile),
             id: None,

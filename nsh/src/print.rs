@@ -1112,13 +1112,23 @@ fn legacy_html_for_key(key: &str) -> Result<(String, String), String> {
 #[allow(dead_code)]
 const CSS_PER_PT: f64 = 96.0 / 72.0;
 
-/// The capture rectangle of one sheet in CSS pixels: A4, rounded down to whole pixels as WebKit emits it.
+/// The capture rectangle of one sheet in CSS pixels: exact A4. `NSRect` and PDF geometry are fractional,
+/// so rounding this down would clip the sheet's right and bottom edges and drift a little more on every page.
 #[allow(dead_code)]
 fn capture_size() -> (f64, f64) {
     (
-        (f64::from(PAPER_WIDTH_PT) * CSS_PER_PT).floor(),
-        (f64::from(PAPER_HEIGHT_PT) * CSS_PER_PT).floor(),
+        f64::from(PAPER_WIDTH_PT) * CSS_PER_PT,
+        f64::from(PAPER_HEIGHT_PT) * CSS_PER_PT,
     )
+}
+
+/// The rectangle handed to `createPDF`: whole CSS pixels at least as large as exact A4. WebKit rounds
+/// fractional output geometry down, so requesting the exact size clips the sheet; the normalizer crops
+/// this slight overshoot back to exact A4.
+#[cfg_attr(not(any(test, feature = "print-oracle")), allow(dead_code))]
+fn capture_rect_size() -> (f64, f64) {
+    let (width, height) = capture_size();
+    (width.ceil(), height.ceil())
 }
 
 /// Pins every sheet to A4 with no screen gaps, so that sheet i starts at i times the paper height and each
@@ -2139,6 +2149,18 @@ fn probe_pdf(path: &Path) -> Result<PdfProbe, String> {
     })
 }
 
+/// `probe_pdf` for the print oracle helper.
+#[cfg(feature = "print-oracle")]
+pub(crate) fn probe_pdf_for_oracle(path: &Path) -> Result<PdfProbe, String> {
+    probe_pdf(path)
+}
+
+/// The whole text of the PDF at `path` as PDFKit reads it, for the print oracle helper.
+#[cfg(all(target_os = "macos", feature = "print-oracle"))]
+pub(crate) fn pdf_text_for_oracle(path: &Path) -> String {
+    mac::pdf_text(path)
+}
+
 /// The text of a PDF's pages read through each font's `ToUnicode` map: the strings its pages show, in order, a line per
 /// text object. (WebView2's PDFs draw text in Type3 fonts whose maps lopdf's own text reader does not parse.)
 #[cfg(not(target_os = "macos"))]
@@ -2349,6 +2371,12 @@ fn native_pdf(state: &bir_sheet::PrintState, form: &str) -> Result<Vec<u8>, Stri
     let (stamped, _) = bir_print::pdf_output::finalize_native_pdf(&bytes, &expectation)
         .map_err(|error| format!("The native print PDF did not validate: {error}"))?;
     Ok(stamped)
+}
+
+/// The WKWebView PDF of `html`, for the print oracle helper that services the main queue itself.
+#[cfg(all(any(target_os = "macos", target_os = "ios"), feature = "print-oracle"))]
+pub(crate) fn wkwebview_oracle_pdf(html: &str) -> Result<Vec<u8>, String> {
+    mac::make_pdf(html)
 }
 
 #[cfg(all(windows, target_env = "msvc"))]
@@ -4042,21 +4070,22 @@ mod ios_print {
 
 /// The macOS print implementation through objc2, on the main thread (every AppKit call is posted to the main
 /// queue and waited for; callers are worker threads, never the main thread and never the engine's). macOS uses
-/// PDFKit and the native PDF bytes; iOS has its own native handoff in `ios_print`.
+/// PDFKit and the native PDF bytes; iOS has its own native handoff in `ios_print`. The hidden WKWebView capture
+/// (`make_pdf`) is compiled only for the print oracle (`print-oracle`), which records today's web-view print.
 #[cfg(target_os = "macos")]
 mod mac {
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     use std::cell::RefCell;
     #[cfg(target_os = "macos")]
     use std::path::Path;
     use std::sync::mpsc;
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     use std::sync::Mutex;
     use std::time::Duration;
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     use std::time::Instant;
 
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     use block2::RcBlock;
     use dispatch2::DispatchQueue;
     use objc2::msg_send;
@@ -4067,8 +4096,10 @@ mod mac {
     use objc2_foundation::{NSPoint, NSRect, NSSize};
 
     use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
-    #[cfg(target_os = "ios")]
-    use super::{CSS_PER_PT, assemble_pdf, capture_size, for_capture};
+    #[cfg(feature = "print-oracle")]
+    use super::{CSS_PER_PT, assemble_pdf, capture_rect_size, for_capture};
+    #[cfg(feature = "print-oracle")]
+    use objc2_foundation::NSData;
 
     /// Twice the measured WK-real-path correction, in media-box origin points. PDFKit's recentered
     /// midpoint cancels half of an origin move, so these produce the oracle's +0.265/+0.195 pt correction.
@@ -4078,26 +4109,26 @@ mod mac {
     const WK_ORACLE_MEDIA_BOX_Y_PT: f64 = 0.39;
 
 
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     #[link(name = "WebKit", kind = "framework")]
     unsafe extern "C" {}
     #[cfg(target_os = "macos")]
     #[link(name = "PDFKit", kind = "framework")]
     unsafe extern "C" {}
 
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     thread_local! {
         /// The hidden web view of the capture running on the main thread.
         static WEB: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
     }
 
     /// One capture at a time (the hidden web view is shared).
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     static CAPTURE: Mutex<()> = Mutex::new(());
 
     /// The PDF of `html`: a hidden WKWebView loads it, `createPDF` captures each A4 sheet as one page, bir-print
     /// normalizes the pages from CSS pixels to points and merges them.
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     pub(super) fn make_pdf(html: &str) -> Result<Vec<u8>, String> {
         let _one = CAPTURE
             .lock()
@@ -4109,7 +4140,7 @@ mod mac {
     }
 
     /// Loads `html` in a hidden web view and captures each sheet.
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     fn capture(html: String) -> Result<Vec<Vec<u8>>, String> {
         let width = f64::from(PAPER_WIDTH_PT) * CSS_PER_PT;
         let height = f64::from(PAPER_HEIGHT_PT) * CSS_PER_PT;
@@ -4121,9 +4152,26 @@ mod mac {
                     let _ = tx.send(false);
                     return;
                 };
-                let web: Retained<AnyObject> = msg_send![class, new];
                 let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(width, height));
-                let _: () = msg_send![&web, setFrame: frame];
+                let Some(configuration_class) = AnyClass::get(c"WKWebViewConfiguration") else {
+                    let _ = tx.send(false);
+                    return;
+                };
+                let configuration_alloc: objc2::rc::Allocated<AnyObject> =
+                    msg_send![configuration_class, alloc];
+                let configuration: Option<Retained<AnyObject>> =
+                    msg_send![configuration_alloc, init];
+                let Some(configuration) = configuration else {
+                    let _ = tx.send(false);
+                    return;
+                };
+                let alloc: objc2::rc::Allocated<AnyObject> = msg_send![class, alloc];
+                let web: Option<Retained<AnyObject>> =
+                    msg_send![alloc, initWithFrame: frame, configuration: &*configuration];
+                let Some(web) = web else {
+                    let _ = tx.send(false);
+                    return;
+                };
                 let page = NSString::from_str(&html);
                 let _: Option<Retained<AnyObject>> =
                     msg_send![&web, loadHTMLString: &*page, baseURL: Option::<&NSURL>::None];
@@ -4163,7 +4211,7 @@ mod mac {
             }
         }
         let count = eval_number("document.querySelectorAll('.sheet').length")?.max(1.0) as usize;
-        let (capture_width, capture_height) = capture_size();
+        let (capture_width, capture_height) = capture_rect_size();
         let mut pages = Vec::with_capacity(count);
         for index in 0..count {
             let (tx, rx) = mpsc::channel::<Result<Vec<u8>, String>>();
@@ -4182,7 +4230,7 @@ mod mac {
                         };
                         let config: Retained<AnyObject> = msg_send![class, new];
                         let rect = NSRect::new(
-                            NSPoint::new(0.0, (height * index as f64).round()),
+                            NSPoint::new(0.0, height * index as f64),
                             NSSize::new(capture_width, capture_height),
                         );
                         let _: () = msg_send![&config, setRect: rect];
@@ -4211,7 +4259,7 @@ mod mac {
     }
 
     /// Evaluates `script` in the hidden web view: its number.
-    #[cfg(target_os = "ios")]
+    #[cfg(feature = "print-oracle")]
     fn eval_number(script: &'static str) -> Result<f64, String> {
         let (tx, rx) = mpsc::channel::<Option<f64>>();
         DispatchQueue::main().exec_sync(move || {
@@ -4577,14 +4625,24 @@ fn documents() -> Option<PathBuf> {
 }
 
 /// A path given for a save is only honoured in a test environment (`EBIR_TEST_ENV`: every run, test and shot
-/// recipe sets it), where it stands in for the save panel; anywhere else the person is asked.
+/// recipe sets it), where it stands in for the save panel; anywhere else the person is asked. The launch-wide
+/// `BIR_PRINT_SAVE_PATH` redirect is evidence tooling: debug builds and the print-oracle feature carry it;
+/// plain release builds never read it merely because `EBIR_TEST_ENV` is set.
 fn save_target(test_environment: bool, given: Option<&str>) -> Option<PathBuf> {
-    let environment = if test_environment {
-        std::env::var("BIR_PRINT_SAVE_PATH").ok()
-    } else {
-        None
-    };
+    let environment = save_target_environment(test_environment);
     save_target_choice(test_environment, given, environment.as_deref())
+}
+
+#[cfg(any(debug_assertions, feature = "print-oracle"))]
+fn save_target_environment(test_environment: bool) -> Option<String> {
+    test_environment
+        .then(|| std::env::var("BIR_PRINT_SAVE_PATH").ok())
+        .flatten()
+}
+
+#[cfg(not(any(debug_assertions, feature = "print-oracle")))]
+fn save_target_environment(_test_environment: bool) -> Option<String> {
+    None
 }
 
 /// Save as PDF's test seam: the explicit fixture path first, then the e2e launch's absolute evidence path.
@@ -5175,6 +5233,20 @@ mod print_state_tests {
     use std::collections::BTreeMap;
 
     use super::*;
+
+    #[test]
+    fn capture_rect_covers_exact_a4_without_clipping() {
+        let (width, height) = capture_size();
+        assert_eq!(width, f64::from(PAPER_WIDTH_PT) * CSS_PER_PT);
+        assert_eq!(height, f64::from(PAPER_HEIGHT_PT) * CSS_PER_PT);
+        let (rect_width, rect_height) = capture_rect_size();
+        assert_eq!(rect_width, width.ceil());
+        assert_eq!(rect_height, height.ceil());
+        assert!(rect_width >= width);
+        assert!(rect_height >= height);
+        assert!(rect_width - width < 1.0);
+        assert!(rect_height - height < 1.0);
+    }
 
     fn print_state(revision: u64, values: &[(&str, &str)]) -> PrintState {
         let fields = values
@@ -5887,10 +5959,11 @@ mod print_state_tests {
                     !old.is_live(),
                     "a queued main-thread presentation also refuses the old request"
                 );
-                let (pdf, title, _, current, _) =
+                let (pdf, title, _, current, form) =
                     pdf_with("2551Q", |_input, _form| async { Ok(vec![4]) }).await.unwrap();
                 assert_eq!(pdf, vec![4]);
                 assert_eq!(title, "New taxpayer");
+                assert_eq!(form, "2551Q");
                 assert!(current.is_live());
                 STATE.with(|state| state.borrow_mut().close_all());
                 assert!(
@@ -6159,6 +6232,22 @@ mod print_state_tests {
         );
         assert_eq!(save_target(true, Some("")), None);
         assert_eq!(save_target(true, None), None);
+        let absolute = if cfg!(windows) {
+            r"C:\tmp\e2e-proof.pdf"
+        } else {
+            "/tmp/e2e-proof.pdf"
+        };
+        assert_eq!(
+            save_target_choice(true, None, Some(absolute)),
+            Some(PathBuf::from(absolute))
+        );
+        assert_eq!(
+            save_target_choice(true, Some("/tmp/explicit.pdf"), Some(absolute)),
+            Some(PathBuf::from("/tmp/explicit.pdf")),
+            "the fixture's explicit path wins"
+        );
+        assert_eq!(save_target_choice(false, None, Some(absolute)), None);
+        assert_eq!(save_target_choice(true, None, Some("relative.pdf")), None);
         assert_eq!(
             with_pdf_extension(PathBuf::from("/a/b")),
             PathBuf::from("/a/b.pdf")
@@ -6180,7 +6269,7 @@ mod print_state_tests {
     /// A minimal print document identity for capture-merge tests.
     const CAPTURE_HTML: &str = "<html data-revision=\"2018\"></html>";
 
-    /// What WebKit's createPDF gives for one sheet: a single page of 793 x 1122 CSS pixels.
+    /// What WebKit's createPDF gives for one sheet: a single page of 794 x 1123 whole CSS pixels.
     fn captured_page(content: &str) -> Vec<u8> {
         use lopdf::{Document, Object, Stream, dictionary};
         let mut document = Document::with_version("1.7");
@@ -6193,7 +6282,7 @@ mod print_state_tests {
         let page = document.add_object(dictionary! {
             "Type" => "Page",
             "Parent" => pages,
-            "MediaBox" => vec![0.into(), 0.into(), 793.into(), 1122.into()],
+            "MediaBox" => vec![0.into(), 0.into(), 794.into(), 1123.into()],
             "Contents" => contents,
             "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
         });
@@ -6223,7 +6312,8 @@ mod print_state_tests {
         let probe = probe_pdf(&path).unwrap();
         assert_eq!(probe.pages, 3, "a page per sheet");
         assert!(
-            (probe.width_pt - 594.75).abs() < 0.01 && (probe.height_pt - 841.5).abs() < 0.01,
+            (probe.width_pt - f64::from(PAPER_WIDTH_PT)).abs() < 0.01
+                && (probe.height_pt - f64::from(PAPER_HEIGHT_PT)).abs() < 0.01,
             "{probe:?}"
         );
         assert!(probe.content_bytes > 0 && probe.bytes as usize == pdf.len());

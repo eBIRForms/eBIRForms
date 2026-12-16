@@ -37,6 +37,8 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
+#[cfg(feature = "print-oracle")]
+pub mod print_oracle;
 // Windows uses this legacy sheet parser while its committed-canvas lane is pending.
 #[allow(dead_code)]
 mod sheetdoc;
@@ -295,7 +297,12 @@ impl Door {
     }
 
     /// Writes a recovery notice beside a test database (`EBIR_TEST_ENV` only), so shell tests read it from disk.
-    pub fn write_recovery_notice(database: String, copy: String, unreadable: bool, system: System) -> Result<(), String> {
+    pub fn write_recovery_notice(
+        database: String,
+        copy: String,
+        unreadable: bool,
+        system: System,
+    ) -> Result<(), String> {
         door::enter(&system.locals)?;
         #[cfg(target_os = "android")]
         door::prepare_android(system.data_dir)?;

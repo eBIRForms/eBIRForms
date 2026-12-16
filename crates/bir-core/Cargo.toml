@@ -41,6 +41,8 @@ mock-bir = []
 # Never on in a build that ships, like `mock-bir`.
 mock-relay = []
 mock-account = []
+# Evidence-only print oracle determinism. No production host enables this.
+print-oracle = []
 # Filing with the BIR itself: the dispatcher client in src/transport.rs, SFTP
 # to a host that is not loopback, and the `sftp_harness` binary. Never on in a
 # build that ships: without it the app has nowhere to send a return but a dry

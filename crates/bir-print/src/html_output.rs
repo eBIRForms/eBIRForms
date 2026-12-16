@@ -13,7 +13,6 @@ use std::time::Duration;
 
 const GEOMETRY_TOLERANCE_POINTS: f64 = 0.25;
 const WKPDF_CSS_PIXELS_PER_POINT: f64 = 96.0 / 72.0;
-const WKPDF_NORMALIZATION_MATRIX: &[u8] = b"q\n0.75 0 0 0.75 0 0 cm\n";
 const FORM_CODE_INFO_KEY: &[u8] = b"BirFormCode";
 const REVISION_INFO_KEY: &[u8] = b"BirFormRevision";
 const ENVELOPE_HASH_INFO_KEY: &[u8] = b"BirEnvelopeSha256";
@@ -304,7 +303,7 @@ pub fn normalize_wkpdf_page_from_css_pixels(
     let raw_width = expectation.width_points * WKPDF_CSS_PIXELS_PER_POINT;
     let raw_height = expectation.height_points * WKPDF_CSS_PIXELS_PER_POINT;
     let media_box = inherited_page_box(&document, page_id, b"MediaBox", page_number)?;
-    validate_page_geometry(page_number, "MediaBox", media_box, raw_width, raw_height)?;
+    validate_wkpdf_capture_geometry(page_number, media_box, raw_width, raw_height)?;
     // Per ISO 32000, an absent CropBox inherits the MediaBox. That is the
     // exact shape emitted by WKWebView.createPDF on current macOS, so validate
     // the effective CropBox rather than requiring a redundant dictionary key.
@@ -312,7 +311,13 @@ pub fn normalize_wkpdf_page_from_css_pixels(
         Some(value) => parse_page_box(&document, value, page_number, "CropBox")?,
         None => media_box,
     };
-    validate_page_geometry(page_number, "CropBox", crop_box, raw_width, raw_height)?;
+    validate_page_geometry(
+        page_number,
+        "CropBox",
+        crop_box,
+        media_box[2] - media_box[0],
+        media_box[3] - media_box[1],
+    )?;
     validate_zero_rotation(&document, page_id, page_number)?;
 
     let content = document
@@ -321,9 +326,25 @@ pub fn normalize_wkpdf_page_from_css_pixels(
     if content.iter().all(u8::is_ascii_whitespace) {
         return Err(HtmlOutputError::EmptyPage { page: page_number });
     }
-    let mut normalized_content =
-        Vec::with_capacity(WKPDF_NORMALIZATION_MATRIX.len() + content.len() + b"\nQ\n".len());
-    normalized_content.extend_from_slice(WKPDF_NORMALIZATION_MATRIX);
+    // WebKit accepts fractional capture rectangles but emits whole-unit PDF pages. The capture
+    // rectangle is therefore the next whole CSS pixel; crop its fractional right and bottom edges
+    // back to exact A4 before scaling CSS pixels to points. The crop's lower-left translation keeps
+    // the current sheet's bottom edge at output y=0 rather than carrying a sliver of the next sheet.
+    let crop_x = 0.0;
+    let crop_y = (media_box[3] - media_box[1] - raw_height).max(0.0);
+    let scale_x = expectation.width_points / raw_width;
+    let scale_y = expectation.height_points / raw_height;
+    let translate_x = -crop_x * scale_x;
+    let translate_y = -crop_y * scale_y;
+    let matrix = format!(
+        "q\n{} 0 0 {} {} {} cm\n",
+        pdf_matrix_number(scale_x),
+        pdf_matrix_number(scale_y),
+        pdf_matrix_number(translate_x),
+        pdf_matrix_number(translate_y)
+    );
+    let mut normalized_content = Vec::with_capacity(matrix.len() + content.len() + b"\nQ\n".len());
+    normalized_content.extend_from_slice(matrix.as_bytes());
     normalized_content.extend_from_slice(&content);
     if !content.ends_with(b"\n") {
         normalized_content.push(b'\n');
@@ -1063,6 +1084,56 @@ fn parse_page_box(
     Ok(parsed)
 }
 
+fn validate_wkpdf_capture_geometry(
+    page: u32,
+    actual: [f64; 4],
+    expected_width: f64,
+    expected_height: f64,
+) -> Result<(), HtmlOutputError> {
+    if actual[0].abs() > GEOMETRY_TOLERANCE_POINTS || actual[1].abs() > GEOMETRY_TOLERANCE_POINTS {
+        return Err(HtmlOutputError::PageGeometry {
+            page,
+            box_name: "MediaBox",
+            expected_width,
+            expected_height,
+            actual,
+        });
+    }
+    let close = |actual: f64, expected: f64| (actual - expected).abs() <= GEOMETRY_TOLERANCE_POINTS;
+    let width = actual[2] - actual[0];
+    let height = actual[3] - actual[1];
+    // createPDF rounds a fractional rectangle out to whole PDF units. Accept either exact fractional
+    // geometry (future WebKit) or the next whole-unit rectangle this capture intentionally requests;
+    // never accept the smaller floored rectangle, which clips the sheet.
+    let width_matches = close(width, expected_width) || close(width, expected_width.ceil());
+    let height_matches = close(height, expected_height) || close(height, expected_height.ceil());
+    if !width_matches || !height_matches {
+        return Err(HtmlOutputError::PageGeometry {
+            page,
+            box_name: "MediaBox",
+            expected_width,
+            expected_height,
+            actual,
+        });
+    }
+    Ok(())
+}
+
+fn pdf_matrix_number(value: f64) -> String {
+    let mut text = format!("{value:.12}");
+    while text.contains('.') && text.ends_with('0') {
+        text.pop();
+    }
+    if text.ends_with('.') {
+        text.pop();
+    }
+    if text == "-0" {
+        "0".to_owned()
+    } else {
+        text
+    }
+}
+
 fn validate_page_geometry(
     page: u32,
     box_name: &'static str,
@@ -1318,6 +1389,47 @@ mod tests {
                 b"q\n0.75 0 0 0.75 0 0 cm\n0 0 m 100 100 l S\nQ\n".to_vec(),
             )
         );
+    }
+
+    #[test]
+    fn normalizes_whole_pixel_overshoot_back_to_exact_a4() {
+        let mut expectation = expectation(1);
+        expectation.width_points = 595.28;
+        expectation.height_points = 841.89;
+        let raw = pdf_bytes(1, 794, 1123, b"0 0 m 100 100 l S");
+        let normalized = normalize_wkpdf_page_from_css_pixels(&raw, &expectation)
+            .expect("whole-pixel capture overshoot should normalize to exact A4");
+        let document = Document::load_mem(&normalized).expect("normalized PDF");
+        let (page_number, page_id) = document
+            .get_pages()
+            .into_iter()
+            .next()
+            .expect("normalized page");
+        let media_box = inherited_page_box(&document, page_id, b"MediaBox", page_number)
+            .expect("normalized MediaBox");
+        assert!((media_box[2] - 595.28).abs() < 0.01);
+        assert!((media_box[3] - 841.89).abs() < 0.01);
+        let content = document
+            .get_page_content(page_id)
+            .expect("normalized vector content");
+        let content = String::from_utf8(content).expect("normalization matrix is ASCII");
+        assert!(
+            content.starts_with("q\n0.75 0 0 0.75 0 -0.36 cm"),
+            "overshoot crop translation is missing: {content:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_floored_fractional_a4_capture_that_would_clip() {
+        let mut expectation = expectation(1);
+        expectation.width_points = 595.28;
+        expectation.height_points = 841.89;
+        let error = normalize_wkpdf_page_from_css_pixels(
+            &pdf_bytes(1, 793, 1122, b"0 0 m 100 100 l S"),
+            &expectation,
+        )
+        .expect_err("the smaller floored capture clips exact A4 and must fail closed");
+        assert!(matches!(error, HtmlOutputError::PageGeometry { .. }));
     }
 
     #[test]

@@ -254,6 +254,13 @@ jobs:
         working-directory: buwiz-forms
         run: cargo test --manifest-path nsh/Cargo.toml --no-fail-fast
 
+      - name: Print oracle pins match the committed blank oracle
+        if: env.LEAD_SHARD == 'true' && env.SUITE_RUST == 'true'
+        working-directory: buwiz-forms
+        run: >-
+          cargo test --manifest-path nsh/Cargo.toml --features print-oracle --test print_oracle
+          wkwebview_blank_v2_oracle_matches_committed_pins -- --exact
+
       # The agent build, which nothing else here compiles. First the window's control plane (hexuria/nsh-gpui-agent)
       # against this NSH: the app's crate and its tests build with `agent`, and the two data-plane tests run. Then
       # the host nsh generates: with `agent` it must hold one nsh-testing, the checkout's. cargo tree stops with

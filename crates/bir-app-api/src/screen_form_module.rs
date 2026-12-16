@@ -7942,6 +7942,350 @@ fn flattened_lifecycle_for_print(draft: &Value) -> Value {
     normalized
 }
 
+/// How an official-XML sample became form state for the print oracle.
+#[cfg(feature = "print-oracle")]
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct OfficialPrintImportReport {
+    /// `official-xml importer` for a form with a reviewed typed importer, otherwise `screen fill`.
+    pub importer: String,
+    /// Keys the screen-fill path accepted. Empty for a typed importer.
+    pub applied_keys: Vec<String>,
+    /// Keys skipped before writing because they are upload metadata, computed output or an unchosen radio.
+    pub skipped_keys: BTreeMap<String, String>,
+    /// Keys the form state's own gates or bindings refused.
+    pub refused_keys: BTreeMap<String, String>,
+    /// Whether nonsemantic upload enrollment metadata was normalized before a typed import.
+    pub normalized_enrollment_metadata: bool,
+    /// Why a typed importer was not used, when one exists but rejected the payload.
+    pub importer_error: Option<String>,
+}
+
+/// The exact static print HTML and the print-map inputs that produced it.
+#[cfg(feature = "print-oracle")]
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct OfficialPrintDocument {
+    pub html: String,
+    /// The editable print HTML before the static-print transform.
+    pub editable_html: String,
+    pub fields: BTreeMap<String, String>,
+    /// The exact printed official-zero keys `apply_print_zero_defaults` can set.
+    pub zero_default_keys: BTreeSet<String>,
+    pub receipt_page: bool,
+    pub test_send: bool,
+    /// The form state `print_map` read, including modal and schedule rows.
+    pub draft: Value,
+    pub import: OfficialPrintImportReport,
+    pub writer: String,
+}
+
+/// The official submit plaintext as BIR's own writer emits it: field IDs are
+/// opaque text, so quirks such as an apostrophe in 1801 schedule keys do not
+/// reject the payload. Values keep JavaScript escape() decoding.
+#[cfg(feature = "print-oracle")]
+fn parse_official_payload_compat(xml: &str) -> Result<BTreeMap<String, String>, String> {
+    let mut map = BTreeMap::new();
+    let mut rest = xml;
+    while let Some(open) = rest.find("<div>") {
+        rest = &rest[open + 5..];
+        let Some(close) = rest.find("</div>") else {
+            break;
+        };
+        let body = &rest[..close];
+        rest = &rest[close + 6..];
+        let Some(eq) = body.find('=') else {
+            continue;
+        };
+        let key = &body[..eq];
+        let after_eq = &body[eq + 1..];
+        let suffix = format!("{key}=");
+        let raw = after_eq.strip_suffix(&suffix).unwrap_or(after_eq);
+        let value = bir_core::official_xml::js_unescape(raw).unwrap_or_else(|| raw.to_string());
+        map.insert(key.to_owned(), value);
+    }
+    if map.is_empty() {
+        return Err("BIR payload contains no field divs".to_string());
+    }
+    Ok(map)
+}
+
+#[cfg(feature = "print-oracle")]
+fn official_import_value<T: serde::Serialize>(
+    result: Result<T, Vec<(String, String)>>,
+    form: &str,
+) -> Result<Value, String> {
+    result
+        .map_err(|errors| {
+            format!(
+                "{form} official XML does not import: {} field(s) rejected",
+                errors.len()
+            )
+        })
+        .and_then(|draft| serde_json::to_value(draft).map_err(|error| error.to_string()))
+}
+
+#[cfg(feature = "print-oracle")]
+fn imported_official_draft(kind: AgentFormKind, xml: &str) -> Option<Result<Value, String>> {
+    use bir_core::forms::*;
+    let mut normalized = None;
+    if let Ok(mut fields) = bir_core::bir_xml::parse_bir_xml_checked(xml)
+        && fields.get("txtEnroll").is_some_and(|value| value != "Y")
+    {
+        fields.insert("txtEnroll".to_string(), "Y".to_string());
+        normalized = Some(bir_core::bir_xml::generate_bir_xml(&fields));
+    }
+    let xml = normalized.as_deref().unwrap_or(xml);
+    let imported = match kind {
+        AgentFormKind::Form1601C => official_import_value(
+            form_1601c::Form1601CDraft::from_bir_xml_payload(xml),
+            "1601C",
+        ),
+        AgentFormKind::Form2551Q => return None,
+        AgentFormKind::Queueable(queueable) => match queueable {
+            QueueableKind::Form0605 => {
+                official_import_value(form_0605::Form0605Draft::from_bir_xml_payload(xml), "0605")
+            }
+            QueueableKind::Form0619E => official_import_value(
+                form_0619e::Form0619EDraft::from_bir_xml_payload(xml),
+                "0619E",
+            ),
+            QueueableKind::Form0619F => official_import_value(
+                form_0619f::Form0619FDraft::from_bir_xml_payload(xml),
+                "0619F",
+            ),
+            QueueableKind::Form1701 => {
+                official_import_value(form_1701::Form1701Draft::from_bir_xml_payload(xml), "1701")
+            }
+            QueueableKind::Form1701Q => official_import_value(
+                form_1701q::Form1701QDraft::from_bir_xml_payload(xml),
+                "1701Q",
+            ),
+            QueueableKind::Form1702MX => official_import_value(
+                form_1702mx::Form1702MXDraft::from_bir_xml_payload(xml),
+                "1702MX",
+            ),
+            QueueableKind::Form1702RT => official_import_value(
+                form_1702rt::Form1702RTDraft::from_bir_xml_payload(xml),
+                "1702RT",
+            ),
+            QueueableKind::Form2550Q => official_import_value(
+                form_2550q::Form2550QDraft::from_bir_xml_payload(xml),
+                "2550Q",
+            ),
+            _ => return None,
+        },
+    };
+    Some(imported)
+}
+
+/// Upload-only text transforms that cannot be inverted into the typed input.
+/// These forms uppercase the email only for submission; print uses the typed draft value.
+#[cfg(feature = "print-oracle")]
+fn lossy_upload_transform_key(key: &str) -> bool {
+    matches!(
+        key,
+        "frm1700:txtPg1I10Email" | "frm1800v2018:txtEmail" | "frm1801v2018:txtEmail"
+    )
+}
+
+#[cfg(feature = "print-oracle")]
+fn upload_metadata_key(key: &str) -> bool {
+    matches!(
+        key,
+        "txtFinalFlag"
+            | "txtEnroll"
+            | "ebirOnlineConfirmUsername"
+            | "ebirOnlineUsername"
+            | "ebirOnlineSecret"
+            | "driveSelectTPExport"
+            | "dateFiled"
+    )
+}
+
+/// Build the document today's Print button sends to the hidden WKWebView from an official save XML.
+///
+/// Forms with a reviewed typed XML importer use it. The other forms start from the same draft a page
+/// opens, write the payload's user-editable keys through the screen-edit pipeline, compute, then use
+/// `print_map` and `bir_module::preview_document` exactly as printing does.
+#[cfg(feature = "print-oracle")]
+pub fn official_print_document(
+    db: &Database,
+    kind: AgentFormKind,
+    profile: &TaxpayerProfile,
+    year: u16,
+    period: u8,
+    xml: &str,
+) -> Result<OfficialPrintDocument, String> {
+    let mut importer_error = None;
+    let typed_draft = match imported_official_draft(kind, xml) {
+        Some(Ok(draft)) => Some(draft),
+        Some(Err(error)) => {
+            importer_error = Some(error);
+            None
+        }
+        None => None,
+    };
+    let normalized_enrollment_metadata = bir_core::bir_xml::parse_bir_xml_checked(xml)
+        .ok()
+        .and_then(|fields| fields.get("txtEnroll").cloned())
+        .is_some_and(|value| value != "Y");
+    let (draft, import) = if let Some(draft) = typed_draft {
+        (
+            draft,
+            OfficialPrintImportReport {
+                importer: "official-xml importer".to_string(),
+                applied_keys: Vec::new(),
+                skipped_keys: BTreeMap::new(),
+                refused_keys: BTreeMap::new(),
+                normalized_enrollment_metadata,
+                importer_error: None,
+            },
+        )
+    } else {
+        let fields = parse_official_payload_compat(xml)
+            .map_err(|error| format!("invalid official XML: {error}"))?;
+        let mut draft = load_draft(db, kind, profile, year, period, true, None)?;
+        let def = kind.definition();
+        let mut edits = Map::new();
+        let mut skipped = BTreeMap::new();
+        for (key, value) in fields {
+            if upload_metadata_key(&key) {
+                skipped.insert(key, "upload metadata".to_string());
+                continue;
+            }
+            if lossy_upload_transform_key(&key) {
+                skipped.insert(
+                    key,
+                    "lossy upload-only capitalization; typed case retained".to_string(),
+                );
+                continue;
+            }
+            if let Some(entry) = def.box_def(&key) {
+                if entry.computed {
+                    skipped.insert(key, "computed output".to_string());
+                    continue;
+                }
+                if entry.is_radio() && value == "false" {
+                    skipped.insert(key, "unchosen radio".to_string());
+                    continue;
+                }
+            }
+            let value = if def.bindings.get(&key).is_some_and(|bound| {
+                matches!(
+                    bound.binding,
+                    agent::Binding::Amount { .. } | agent::Binding::Whole { .. }
+                )
+            }) {
+                value.replace(',', "")
+            } else {
+                value
+            };
+            edits.insert(key, Value::String(value));
+        }
+        let unlocked: BTreeSet<String> = edits
+            .keys()
+            .filter(|key| {
+                def.bindings.get(*key).is_some_and(|bound| {
+                    bound.lock == Some(agent::Lock::Profile)
+                        || agent::binding_paths(&bound.binding)
+                            .iter()
+                            .any(|path| path.contains("/penalty_overrides/"))
+                })
+            })
+            .cloned()
+            .collect();
+        let keys: Vec<String> = edits.keys().cloned().collect();
+        let rejected = apply_screen_edits(kind, &mut draft, &edits, true, &unlocked)
+            .map_err(|error| error.message().to_string())?;
+        agent::compute(kind, &mut draft).map_err(|error| error.to_string())?;
+        let refused: BTreeMap<String, String> = rejected
+            .iter()
+            .map(|(key, value)| (key.clone(), value.as_str().unwrap_or_default().to_string()))
+            .collect();
+        let applied = keys
+            .into_iter()
+            .filter(|key| !refused.contains_key(key))
+            .collect();
+        (
+            draft,
+            OfficialPrintImportReport {
+                importer: if importer_error.is_some() {
+                    "screen fill after official-xml importer refusal".to_string()
+                } else {
+                    "screen fill".to_string()
+                },
+                applied_keys: applied,
+                skipped_keys: skipped,
+                refused_keys: refused,
+                normalized_enrollment_metadata,
+                importer_error,
+            },
+        )
+    };
+    print_document_for_draft(db, kind, &draft, import)
+}
+
+/// Build the exact static print document for form state already loaded as a draft.
+#[cfg(feature = "print-oracle")]
+pub fn print_document_for_draft(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+    import: OfficialPrintImportReport,
+) -> Result<OfficialPrintDocument, String> {
+    print_document_for_draft_inner(db, kind, draft, &[], import)
+}
+
+/// Build the print document for a Form library sample whose held boxes print blank. The keys are
+/// cleared after `print_map`, exactly where `page_print_map` clears a sample's held boxes.
+#[cfg(feature = "print-oracle")]
+pub fn print_document_for_sample_draft(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+    held_keys: &[String],
+    import: OfficialPrintImportReport,
+) -> Result<OfficialPrintDocument, String> {
+    print_document_for_draft_inner(db, kind, draft, held_keys, import)
+}
+
+#[cfg(feature = "print-oracle")]
+fn print_document_for_draft_inner(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+    held_keys: &[String],
+    import: OfficialPrintImportReport,
+) -> Result<OfficialPrintDocument, String> {
+    let slug = crate::bir_module::print_slug_for(kind.form_code())
+        .ok_or_else(|| format!("{} has no print sheet", kind.form_code()))?;
+    let print_map =
+        print_map_detailed(db, kind, draft).map_err(|error| error.message().to_string())?;
+    let mut fields = print_map.fields;
+    let receipt = print_map.receipt;
+    let test_send = print_map.test_send;
+    let zero_default_keys = print_map.zero_default_keys;
+    for key in held_keys {
+        if let Some(value) = fields.get_mut(key) {
+            value.clear();
+        }
+    }
+    let receipt_page = receipt.is_some();
+    let (editable_html, html) =
+        crate::bir_module::preview_document_parts(slug, &fields, receipt.as_ref(), test_send)
+            .map_err(|error| error.to_string())?;
+    Ok(OfficialPrintDocument {
+        html,
+        editable_html,
+        fields,
+        zero_default_keys,
+        receipt_page,
+        test_send,
+        draft: draft.clone(),
+        import,
+        writer: "screen_form_module::print_map + bir_module::preview_document_parts".to_string(),
+    })
+}
+
 /// The print sheet's field map and receipt page for a draft as saved.
 type PrintMapResult = Result<
     (
@@ -7952,7 +8296,19 @@ type PrintMapResult = Result<
     HostError,
 >;
 
-pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> PrintMapResult {
+struct PrintMapOutput {
+    fields: BTreeMap<String, String>,
+    receipt: Option<bir_print::frozen_html::ReceiptPage>,
+    test_send: bool,
+    #[cfg(feature = "print-oracle")]
+    zero_default_keys: BTreeSet<String>,
+}
+
+fn print_map_detailed(
+    db: &Database,
+    kind: AgentFormKind,
+    draft: &Value,
+) -> Result<PrintMapOutput, HostError> {
     fn typed<F: serde::de::DeserializeOwned>(draft: &Value) -> Result<F, HostError> {
         serde_json::from_value(draft.clone()).map_err(|error| host_error(error.to_string()))
     }
@@ -7990,15 +8346,35 @@ pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> Pr
         }
     };
     let (mut fields, page, test_send) = res?;
+    #[cfg(feature = "print-oracle")]
+    let mut zero_default_keys = BTreeSet::new();
     if let Some(slug) = crate::bir_module::print_slug_for(kind.form_code()) {
         let printed_keys = bir_sheet::printed_writer_keys(slug);
+        #[cfg(feature = "print-oracle")]
+        let zero_key_candidates =
+            bir_core::official_xml::print_zero_default_keys(kind.form_code(), &printed_keys);
         bir_core::official_xml::apply_print_zero_defaults(
             kind.form_code(),
             &printed_keys,
             &mut fields,
         );
+        #[cfg(feature = "print-oracle")]
+        {
+            zero_default_keys = zero_key_candidates;
+        }
     }
-    Ok((fields, page, test_send))
+    Ok(PrintMapOutput {
+        fields,
+        receipt: page,
+        test_send,
+        #[cfg(feature = "print-oracle")]
+        zero_default_keys,
+    })
+}
+
+pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> PrintMapResult {
+    print_map_detailed(db, kind, draft)
+        .map(|output| (output.fields, output.receipt, output.test_send))
 }
 
 /// One stable random key for an unsaved sample or draft copy. The random id, not taxpayer

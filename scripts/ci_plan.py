@@ -104,9 +104,11 @@ SCREEN_TEST = re.compile(r"^nsh/.*\.test\.tsx?$")
 # What the NSH app's jobs read (nsh.yml's path filter before the fast lane): the app, the crates it is built on, the
 # workspace it builds in, and the files that run it.
 NSH_INPUTS = re.compile(
-    r"^(nsh/|forms/|crates/bir-(app-api|core|host-shim|print|rules)/|Cargo\.(toml|lock)$|justfile$"
+    r"^(nsh/|forms/|html-frozen/|docs/proof/print-oracle/blank-v2-manifest\.json$"
+    r"|crates/bir-(app-api|core|host-shim|print|rules)/|Cargo\.(toml|lock)$|justfile$"
     r"|rust-toolchain\.toml$|\.github/workflows/nsh\.yml$|scripts/(ci_plan\.py|nsh_screen_tests\.sh|nsh_screen_shards\.py|nsh_screen_test_times\.json)$)"
 )
+PRINT_ORACLE_BLANK_V2_MANIFEST = "docs/proof/print-oracle/blank-v2-manifest.json"
 # The quick NSH type check lives in ci.yml.
 NSH_CHECK_INPUTS = re.compile(NSH_INPUTS.pattern + r"|^\.github/workflows/ci\.yml$")
 # The plug pin, plus every nsh source or test file whose text carries `feature = "agent"` gates. The policy test in
@@ -151,7 +153,10 @@ def what_changed(changed: list[str] | None) -> dict[str, bool]:
                     nsh_beyond_tests=True, core_inputs=True, validation_paths=False, known=False, docs_only=False,
                     scripts_windows=True)
     classes = [classify(path) for path in changed]
-    nsh_paths = [path for path in changed if NSH_INPUTS.match(path) and not DOCS.match(path)]
+    nsh_paths = [
+        path for path in changed
+        if NSH_INPUTS.match(path) and (not DOCS.match(path) or path == PRINT_ORACLE_BLANK_V2_MANIFEST)
+    ]
     return dict(
         app="app" in classes,
         windows_pkg="windows_pkg" in classes or any(WINDOWS_PKG_INPUTS.match(path) for path in changed),
