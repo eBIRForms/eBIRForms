@@ -303,7 +303,7 @@ fn url_for(path: &Path) -> String {
 }
 
 /// [`url_for`] for a path's text, on Windows (`windows`) or not. A Windows path's backslashes are its separators and
-/// its drive keeps the colon, so `C:\Users\x\sheet.html` is `file:///C:/Users/x/sheet.html`, the URL WebView2 loads
+/// its drive keeps the colon, so `C:\Users\x\sheet.pdf` is `file:///C:/Users/x/sheet.pdf`
 /// (encoding both gave `file://C%3A%5CUsers...`, which names no file); a verbatim path (`\\?\C:\...`, what
 /// `canonicalize` gives) loses its prefix, and a share (`\\server\share\...`) puts its server in the URL's host.
 /// Elsewhere a backslash is a character of a name and is encoded with the rest.
@@ -924,9 +924,9 @@ pub(crate) fn has_live(key: &str) -> bool {
     })
 }
 
-/// `print_preview_live_update`: make the newer document, then bring the window up to it. A host function is a synchronous
-/// call of the engine, with no task to hand work to, so the fill runs here: about 35 ms for a 2551Q (808 boxes, 490 KB)
-/// in a debug build, less in a release one. The page itself is patched by script, not reloaded.
+/// `print_preview_live_update`: store the newer structured input, then notify the preview window to
+/// redraw its committed `PageOps` canvas. A host function is a synchronous call of the engine, with
+/// no task to hand work to, so the state update runs here.
 pub(crate) fn live_update(key: &str, input: PrintState, started: Instant) {
     let Some(backend) = backend() else {
         return;
@@ -1541,7 +1541,7 @@ fn native_pdf_for(input: &PrintState, form: &str) -> Result<(Vec<u8>, f64, f64, 
     native_pdf_pages_for(input, form, &pages)
 }
 
-/// Encode one lane-C RGBA raster page as the PNG data URL GTK's draw-page fallback consumes.
+/// Encode one native RGBA raster page as the PNG data URL GTK's draw-page fallback consumes.
 /// vello_cpu returns premultiplied alpha; PNG carries straight alpha, so colour channels are
 /// unpremultiplied here before encoding.
 #[cfg(target_os = "linux")]
@@ -1583,8 +1583,8 @@ fn raster_png_image(image: bir_sheet::raster::RasterImage) -> Result<SheetImage,
     })
 }
 
-/// The raster pages of the same committed-sheet fill the canvas and native PDF use.
-/// This is lane C's raster painter, used by Linux printers that cannot accept the PDF.
+/// The raster pages of the same committed-sheet fill the canvas and native PDF use, for Linux
+/// printers that cannot accept PDF directly.
 #[cfg(target_os = "linux")]
 fn native_raster_pages_for(pages: &[bir_sheet::PageOps]) -> Result<Vec<SheetImage>, String> {
     const RASTER_PRINT_DPI: f64 = 192.0;
@@ -1906,7 +1906,7 @@ fn platform_print(
     _window: Option<String>,
     _request: PreviewRequest,
 ) -> Result<(), String> {
-    Err("Print and Save as PDF are available on macOS, Windows and Linux only for now.".to_owned())
+    Err("Print and Save as PDF are not supported on this platform.".to_owned())
 }
 
 /// The PDF has one A4 page per sheet: what the printer gets and what the file holds are the same pages.
@@ -1950,7 +1950,7 @@ fn check_a4(bytes: &[u8], sheets: u32) -> Result<(), String> {
 
 /// The Linux half: GTK printing on GTK's main thread. Print shows GTK's Unix print dialog over the preview window.
 /// A printer that accepts PDF receives the committed sheet's native PDF file directly; one that does not receives
-/// lane C's raster pages through GtkPrintOperation draw-page. The direct seams used by the proof binary choose the
+/// native raster pages through GtkPrintOperation draw-page. The direct seams used by the proof binary choose the
 /// same two paths without a dialog. Callers are worker threads (`blocking`), never the main thread, which would wait
 /// on itself. A run without GTK (headless tests) answers with a sentence instead of waiting.
 #[cfg(target_os = "linux")]
@@ -2360,7 +2360,7 @@ mod linux_print {
 
     /// Prints the PDF at `path` through GTK's Unix print dialog. A printer that accepts PDF (including GTK's Print to
     /// File and a CUPS PDF queue) gets the file itself through GtkPrintJob, so vector text survives unchanged. Other
-    /// printers get the raster pages in the same print choice, painted by draw-page. Those pages come from lane C's
+    /// printers get the raster pages in the same print choice, painted by draw-page. Those pages come from the
     /// native raster painter, rendered only after the person chooses a printer that cannot take the PDF.
     type RasterFactory = Box<dyn FnOnce() -> Result<Vec<super::SheetImage>, String> + Send>;
 
@@ -2894,7 +2894,6 @@ mod ios_print {
 mod mac {
     #[cfg(feature = "print-oracle")]
     use std::cell::RefCell;
-    #[cfg(target_os = "macos")]
     use std::path::Path;
     use std::sync::mpsc;
     #[cfg(feature = "print-oracle")]
@@ -2910,7 +2909,6 @@ mod mac {
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
     use objc2_foundation::{NSString, NSURL};
-    #[cfg(target_os = "macos")]
     use objc2_foundation::{NSPoint, NSRect, NSSize};
 
     use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
@@ -2921,16 +2919,13 @@ mod mac {
 
     /// Twice the measured WK-real-path correction, in media-box origin points. PDFKit's recentered
     /// midpoint cancels half of an origin move, so these produce the oracle's +0.265/+0.195 pt correction.
-    #[cfg(target_os = "macos")]
     pub(super) const WK_ORACLE_MEDIA_BOX_X_PT: f64 = -0.53;
-    #[cfg(target_os = "macos")]
     pub(super) const WK_ORACLE_MEDIA_BOX_Y_PT: f64 = 0.39;
 
 
     #[cfg(feature = "print-oracle")]
     #[link(name = "WebKit", kind = "framework")]
     unsafe extern "C" {}
-    #[cfg(target_os = "macos")]
     #[link(name = "PDFKit", kind = "framework")]
     unsafe extern "C" {}
 
@@ -3110,7 +3105,6 @@ mod mac {
 
     /// The print operation for the PDF at `path`: PDFKit's, A4 (595.28 x 841.89 pt), no margins, no scaling, with the
     /// print panel. Main-thread work (AppKit objects), so it is built and run in the one block of `print_pdf`.
-    #[cfg(target_os = "macos")]
     fn print_operation_for(
         path: &str,
         job_name: &str,
@@ -3178,7 +3172,6 @@ mod mac {
         }
     }
 
-    #[cfg(target_os = "macos")]
     pub(super) fn print_operation(
         path: &str,
         job_name: &str,
@@ -3193,7 +3186,7 @@ mod mac {
 
     /// Print `path` to a PDF at `output` without a panel or printer. Tests use AppKit's save-job
     /// disposition so the measured output is the same PDFKit print operation the Print button uses.
-    #[cfg(all(target_os = "macos", test))]
+    #[cfg(test)]
     /// Prints `path` to the PDF `output` through the same PDFKit operation Print uses, with the page's media box
     /// moved by `media_box_shift` (Print passes the WK correction; (0, 0) is the operation as `main` runs it).
     pub(super) fn print_pdf_to_file(
@@ -3233,7 +3226,6 @@ mod mac {
     /// Whether `view` or one of its subviews carries `identifier` as its accessibility identifier.
     /// The preview window marks one zero-sized view with its NSH window id; the print panel can then
     /// belong to that window regardless of where the focus moved while the PDF was made.
-    #[cfg(target_os = "macos")]
     pub(super) unsafe fn view_has_identifier(view: &AnyObject, identifier: &NSString) -> bool {
         // SAFETY: AppKit's documented view/accessibility API. The caller keeps this on the main thread;
         // the test that builds a view tree only reads objects it owns.
@@ -3261,7 +3253,6 @@ mod mac {
     }
 
     /// The app window whose content carries the preview marker of `window_id`, if it is still open.
-    #[cfg(target_os = "macos")]
     unsafe fn preview_window(window_id: &str) -> Result<Option<Retained<AnyObject>>, String> {
         // SAFETY: AppKit's documented application/window/view API, on the main thread.
         unsafe {
@@ -3284,7 +3275,6 @@ mod mac {
     }
 
     /// The preview window, or the sentence a closed one answers with: the print sheet has no fallback parent.
-    #[cfg(target_os = "macos")]
     pub(super) fn require_preview_window(
         window: Option<Retained<AnyObject>>,
     ) -> Result<Retained<AnyObject>, String> {
@@ -3294,7 +3284,6 @@ mod mac {
     /// The system print panel for the PDF at `path`: A4, no scaling, as a sheet of the preview window
     /// `window` names. Returns once the panel is up; a closed or unknown preview window is an error,
     /// never a reason to attach the sheet to whichever window happens to be key.
-    #[cfg(target_os = "macos")]
     pub(super) fn print_pdf(
         path: &Path,
         form: &str,
@@ -3334,7 +3323,6 @@ mod mac {
 
     /// Whether the preview window `window_id` names currently carries an attached sheet. The marker in its
     /// content tree identifies the window; there is no key-window fallback here either.
-    #[cfg(target_os = "macos")]
     pub(super) fn print_panel_shown_on(window_id: String) -> bool {
         let (tx, rx) = mpsc::channel();
         DispatchQueue::main().exec_async(move || {
@@ -3368,7 +3356,6 @@ mod mac {
 
     /// Whether any app window currently carries an attached sheet. The print panel is the only sheet this
     /// preview flow opens; the probe is registered only in the test environment's agent path.
-    #[cfg(target_os = "macos")]
     pub(super) fn print_panel_shown() -> bool {
         let (tx, rx) = mpsc::channel();
         DispatchQueue::main().exec_async(move || {
@@ -3397,7 +3384,6 @@ mod mac {
 
     /// Ends the system's print sheet as cancelled. The agent cannot reach the sheet's own Cancel button:
     /// it is AppKit's panel, outside the app's semantic tree.
-    #[cfg(target_os = "macos")]
     pub(super) fn cancel_print_panel() -> bool {
         let (tx, rx) = mpsc::channel();
         DispatchQueue::main().exec_async(move || {
@@ -3552,9 +3538,8 @@ async fn pdf_bytes_of(
     }
 }
 
-/// The private PDF handoff Print uses. On macOS the bytes are the final native PDF before PDFKit
-/// placement; other platforms keep their existing print-engine capture.
-#[cfg_attr(any(all(windows, target_env = "msvc"), target_os = "linux"), allow(dead_code))]
+/// The private native PDF handoff file used by macOS and iOS Print.
+#[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
 struct PrintPdf {
     path: PathBuf,
     form: String,
@@ -3562,7 +3547,7 @@ struct PrintPdf {
 }
 
 /// Make the preview's current PDF and write it in its private print-artifact folder.
-#[cfg_attr(any(all(windows, target_env = "msvc"), target_os = "linux"), allow(dead_code))]
+#[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
 async fn pdf_for(key: &str) -> Result<PrintPdf, String> {
     let (pdf, _title, dir, request, form) = pdf_bytes_of(key).await?;
     let path = write_pdf(&dir, &form, &pdf)
@@ -4219,9 +4204,7 @@ mod print_state_tests {
         recorder
     }
 
-    /// A filled sheet as the legacy print engines still consume one: a Folio form of two pages,
-    /// prepared and made static. The preview transport tests use `PrintState`; this fixture is
-    /// only for the transitional web-engine/PDF adapters.
+    /// A synthetic two-page Folio HTML fixture used by the macOS WKWebView oracle tests.
     fn html_sheet_doc(fields: &[&str]) -> String {
         html_sheet_doc_with(fields, |_, input| input)
     }
@@ -4243,7 +4226,7 @@ mod print_state_tests {
         bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html(&raw))
     }
 
-    /// Windows: native PDF generation produces one A4 page per committed sheet without WebView2.
+    /// Windows: native PDF generation produces one A4 page per committed sheet.
     #[cfg(all(windows, target_env = "msvc"))]
     #[test]
     fn windows_makes_the_pdf_one_a4_page_per_sheet() {
@@ -4488,7 +4471,7 @@ mod print_state_tests {
         assert!(!process_alive(4_000_001));
     }
 
-    /// The ToUnicode maps WebView2 writes for its Type3 fonts read back.
+    /// Type3 font `ToUnicode` CMap tables read back cleanly through `parse_unicode_map`.
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn a_type3_fonts_unicode_map_is_read() {
