@@ -125,5 +125,79 @@ class CompareGateFailClosedTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, result.stdout)
             self.assertIn("wrong-form control(s) were not rejected", result.stderr)
 
+    def run_gate_expect(self, root, stems):
+        expect = Path(root) / "expected.json"
+        expect.write_text(json.dumps({"stems": stems}), encoding="utf-8")
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), str(root), "--expect", str(expect)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
+    def write_rule_case(self, directory, shift):
+        # A 12-px black rule; the native raster has it moved right by shift pixels.
+        write_case(directory, [sample()], [page()], {})
+        for side, offset in (("pdfium150", 0), ("raster150", shift)):
+            image = Image.new("RGB", (120, 120), (255, 255, 255))
+            for x in range(50 + offset, 62 + offset):
+                for y in range(120):
+                    image.putpixel((x, y), (0, 0, 0))
+            image.save(Path(directory) / side / "sample-page-01.png")
+
+    def test_shift_beyond_three_pixels_fails_in_pixels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.write_rule_case(directory, 4)
+            result = self.run_gate(directory)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            report = json.loads((Path(directory) / "windows-gate-report.json").read_text(encoding="utf-8"))
+            self.assertEqual((report["pages"][0]["shift_x"], report["pages"][0]["shift_y"]), (4, 0))
+            self.assertFalse(report["pages"][0]["pass"])
+
+    def test_shift_within_three_pixels_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.write_rule_case(directory, 2)
+            result = self.run_gate(directory)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            report = json.loads((Path(directory) / "windows-gate-report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["pages"][0]["shift_x"], 2)
+
+    def test_extra_pdfium_page_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            images = images_for() | {"pdfium150/sample-page-02.png": 255}
+            write_case(directory, [sample()], [page()], images)
+            result = self.run_gate(directory)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("different page counts", result.stderr)
+
+    def test_missing_pdfium_page_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            images = images_for(pages=2)
+            del images["pdfium150/sample-page-02.png"]
+            write_case(directory, [sample(pages=2)], [page(number=1), page(number=2)], images)
+            result = self.run_gate(directory)
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("different page counts", result.stderr)
+
+    def test_sample_missing_from_the_pinned_corpus_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            write_case(directory, [sample()], [page()], images_for())
+            result = self.run_gate_expect(directory, ["sample", "pinned-but-not-generated"])
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("corpus differs from the pinned corpus: 1 missing, 0 extra", result.stderr)
+
+    def test_sample_outside_the_pinned_corpus_fails(self):
+        with tempfile.TemporaryDirectory() as directory:
+            write_case(directory, [sample()], [page()], images_for())
+            result = self.run_gate_expect(directory, [])
+            self.assertNotEqual(result.returncode, 0, result.stdout)
+            self.assertIn("0 missing, 1 extra", result.stderr)
+
+    def test_exact_pinned_corpus_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            write_case(directory, [sample()], [page()], images_for())
+            result = self.run_gate_expect(directory, ["sample"])
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
 if __name__ == "__main__":
     unittest.main()

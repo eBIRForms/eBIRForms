@@ -1,9 +1,13 @@
-import json,sys
+import json,re,sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
 sys.stdout.reconfigure(encoding='utf-8')
 OVER16_MAX=8.0;MEAN_MAX=12.0;SHIFT_LIMIT=3
+# The coarse search runs on a 1-in-LATTICE_STEP lattice; every reported shift is refined and
+# reported in whole pixels, so SHIFT_LIMIT is a pixel limit.
+LATTICE_STEP=4
+PAGE_FILE=re.compile(r'^(?P<stem>.+)-page-(?P<page>[0-9]{2,})\.png$')
 
 def read_rgb(path):
     with Image.open(path) as image:
@@ -25,7 +29,7 @@ def diff_at(ref,out,dx,dy):
     return {'mean_diff':float(np.mean(pixel_diff)),'over16':float(np.count_nonzero(pixel_diff>16)/pixel_diff.size*100.0)}
 
 def gray_lattice(array):
-    small=array[::4,::4]
+    small=array[::LATTICE_STEP,::LATTICE_STEP]
     return np.mean(small,axis=2,dtype=np.float32)
 
 def center_fit_to_reference(ref,out):
@@ -40,23 +44,54 @@ def center_fit_to_reference(ref,out):
     canvas[ty0:ty0+ylen,tx0:tx0+xlen]=out[sy0:sy1,sx0:sx1]
     return canvas,{'adjusted':True,'width_delta':ow-rw,'height_delta':oh-rh}
 
+def shift_error_passes(metrics):
+    return metrics['mean_diff']<=MEAN_MAX and metrics['over16']<=OVER16_MAX
+
 def best_shift(ref,out,limit=SHIFT_LIMIT):
+    """Best alignment of out against ref, in pixels.
+
+    A coarse search on the lattice finds the neighbourhood; the exact pixel offset is then
+    searched one lattice step around it. The window is not clamped to the limit, so an
+    alignment outside SHIFT_LIMIT is reported as itself and fails, never collapsed onto the
+    nearest allowed offset.
+    """
     if ref.shape==out.shape and np.array_equal(ref,out):
       return {'dx':0,'dy':0,'mean_diff':0.0,'over16':0.0}
     small_ref=gray_lattice(ref);small_out=gray_lattice(out)
+    coarse=-(-limit//LATTICE_STEP)+1
     best=None
-    for dy in range(-limit,limit+1):
-      for dx in range(-limit,limit+1):
+    for dy in range(-coarse,coarse+1):
+      for dx in range(-coarse,coarse+1):
         a=overlap(small_ref,-dx,-dy);b=overlap(small_out,dx,dy)
         rows=min(a.shape[0],b.shape[0]);cols=min(a.shape[1],b.shape[1])
         if rows<=0 or cols<=0:continue
         value=float(np.mean(np.abs(a[:rows,:cols]-b[:rows,:cols])))
-        if best is None or value<best[2]:best=(dx,dy,value)
+        # Equal scores keep the smaller shift, so a tie never moves the refine window away from it.
+        if best is None or (value,abs(dx)+abs(dy))<(best[2],abs(best[0])+abs(best[1])):best=(dx,dy,value)
     if best is None:return None
-    dx,dy,_=best
-    exact=diff_at(ref,out,dx,dy)
-    if exact is None:return None
-    return {'dx':dx,'dy':dy,**exact}
+    cx=best[0]*LATTICE_STEP;cy=best[1]*LATTICE_STEP
+    candidates=[]
+    for dy in range(cy-LATTICE_STEP,cy+LATTICE_STEP+1):
+      for dx in range(cx-LATTICE_STEP,cx+LATTICE_STEP+1):
+        exact=diff_at(ref,out,dx,dy)
+        if exact is not None:candidates.append({'dx':dx,'dy':dy,**exact})
+    if not candidates:return None
+    ranked=[c for c in candidates if shift_error_passes(c)] or candidates
+    return min(ranked,key=lambda c:(c['mean_diff'],c['over16'],abs(c['dx'])+abs(c['dy'])))
+
+def page_files(directory,stem):
+    """Page numbers of every <stem>-page-NN.png file in directory."""
+    numbers=[]
+    if directory.is_dir():
+      for path in directory.iterdir():
+        match=PAGE_FILE.match(path.name)
+        if match and match.group('stem')==stem:numbers.append(int(match.group('page')))
+    return sorted(numbers)
+
+def parse_args(argv):
+    if len(argv)==2:return Path(argv[1]),None
+    if len(argv)==4 and argv[2]=='--expect':return Path(argv[1]),Path(argv[3])
+    raise SystemExit('usage: compare_gate.py GATE_OUT_DIR [--expect EXPECTED_CORPUS_JSON]')
 
 def compare_images(reference_path,candidate_path):
     ref=read_rgb(reference_path);out=read_rgb(candidate_path)
@@ -67,7 +102,7 @@ def compare_images(reference_path,candidate_path):
     return {'over16':m['over16'],'mean_diff':m['mean_diff'],'shift_x':m['dx'],'shift_y':m['dy'],'width_delta':fit['width_delta'],'height_delta':fit['height_delta'],'pass':size_within and abs(m['dx'])<=SHIFT_LIMIT and abs(m['dy'])<=SHIFT_LIMIT and m['over16']<=OVER16_MAX and m['mean_diff']<=MEAN_MAX}
 
 def main():
-    base=Path(sys.argv[1])
+    base,expect_path=parse_args(sys.argv)
     manifest=json.load(open(base/'windows-gate-manifest.json',encoding='utf-8'))
     pages=manifest['pages']
     results=[]
@@ -82,8 +117,12 @@ def main():
     sample_rows=[]
     for s in manifest['samples']:
       rows=[r for r in results if r['stem']==s['stem']]
-      passed=bool(rows) and all(r.get('pass') for r in rows) and not s.get('error') and s.get('pdf_bytes_equal')
-      sample_rows.append({'stem':s['stem'],'slug':s['slug'],'kind':s['kind'],'pages':len(rows),'pass':passed,'error':s.get('error'),'pdf_bytes_equal':s.get('pdf_bytes_equal'),'pdf_sha256':s.get('pdf_sha256'),'pdf_repeat_sha256':s.get('pdf_repeat_sha256')})
+      # Both sides must have exactly the same pages: an extra or missing page on either side fails.
+      manifest_pages=sorted(r['page'] for r in rows)
+      raster_pages=page_files(base/'raster150',s['stem']);pdfium_pages=page_files(base/'pdfium150',s['stem'])
+      pages_match=manifest_pages==raster_pages==pdfium_pages
+      passed=bool(rows) and pages_match and all(r.get('pass') for r in rows) and not s.get('error') and s.get('pdf_bytes_equal')
+      sample_rows.append({'stem':s['stem'],'slug':s['slug'],'kind':s['kind'],'pages':len(rows),'raster_pages':len(raster_pages),'pdfium_pages':len(pdfium_pages),'pages_match':pages_match,'pass':passed,'error':s.get('error'),'pdf_bytes_equal':s.get('pdf_bytes_equal'),'pdf_sha256':s.get('pdf_sha256'),'pdf_repeat_sha256':s.get('pdf_repeat_sha256')})
     wrong_page=[]
     for s in sample_rows:
       rows=sorted([r for r in results if r['stem']==s['stem']],key=lambda x:x['page'])
@@ -134,6 +173,18 @@ def main():
     failures=[]
     if not sample_rows:
       failures.append('zero samples')
+    page_count_mismatches=[s['stem'] for s in sample_rows if not s['pages_match']]
+    report['page_count_mismatches']=page_count_mismatches
+    if page_count_mismatches:
+      failures.append(f"{len(page_count_mismatches)} sample(s) have different page counts in the manifest, the native raster and pdfium")
+    if expect_path is not None:
+      expected=set(json.load(open(expect_path,encoding='utf-8'))['stems'])
+      found=[s['stem'] for s in sample_rows]
+      missing=sorted(expected-set(found));extra=sorted(set(found)-expected)
+      duplicates=sorted({stem for stem in found if found.count(stem)>1})
+      report['corpus']={'expected':len(expected),'found':len(found),'missing':missing,'extra':extra,'duplicates':duplicates}
+      if missing or extra or duplicates:
+        failures.append(f"corpus differs from the pinned corpus: {len(missing)} missing, {len(extra)} extra, {len(duplicates)} duplicated")
     failed_samples=[s for s in sample_rows if not s['pass']]
     if failed_samples:
       failures.append(f"{len(failed_samples)} sample(s) failed")

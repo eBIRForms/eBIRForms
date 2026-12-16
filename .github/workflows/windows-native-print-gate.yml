@@ -81,7 +81,11 @@ jobs:
       - name: Test gate fail-closed behavior
         shell: pwsh
         working-directory: buwiz-forms
-        run: python scripts/windows_gate/test_compare_gate.py
+        run: |
+          python scripts/windows_gate/test_compare_gate.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/windows_gate/test_gate_inputs.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install pdfium
         shell: pwsh
