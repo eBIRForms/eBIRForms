@@ -102,10 +102,9 @@ nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", re
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 robius-authentication = { version = "0.1.1", features = ["async"] }
 
-# Print preview on macOS (src/print.rs): the hidden WKWebView that makes the PDF and the system print panel, reached
-# through objc2 as the reference app and nsh do (same versions as nsh's workspace).
-# The PDF of the print preview (src/print.rs): a hidden WKWebView on macOS and iOS; PDFKit (macOS) or
-# UIPrintInteractionController (iOS) prints it.
+# Print output on macOS and iOS (src/print.rs), reached through objc2 as the reference app and nsh do (same
+# versions as nsh's workspace). macOS still uses the hidden WKWebView/PDFKit lane; iOS hands the final native PDF
+# to UIPrintInteractionController.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSData", "NSArray", "NSGeometry", "NSError", "NSNotification", "NSObject", "NSOperation"] }
@@ -115,7 +114,7 @@ dispatch2 = "0.3.1"
 # and LAError only. robius-authentication's 0.2 copy goes when B3 removes `mac_login`.
 objc2-local-authentication = { version = "0.3.2", default-features = false, features = ["std", "LAContext", "LAError", "LABiometryType", "block2"] }
 
-# CGRect for the hidden web view on iOS (objc2-foundation names it NSRect on macOS only). Already in the lock.
+# CGRect/CGSize for the iOS privacy cover and UIKit geometry (objc2-foundation names them NSRect/NSSize on macOS only).
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CFCGTypes"] }
 # The native privacy cover (src/phone_ios.rs): a UIWindow above every presented sheet while the app is inactive.

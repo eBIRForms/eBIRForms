@@ -566,6 +566,27 @@ inside it going away, never on the drawer; the floating pager covers the table's
 a row lands, so scroll before adding the next; a virtualised list unmounts its options after
 scrolling, so never click an option to close a sheet.
 
+## iOS native print proof
+
+`agent-recipes/e2e/ios-native-print-suite.json` is the iOS print/PDF output lane. It runs only in the
+macOS-hosted iOS Simulator (`just e2e ios ios-native-print-suite --accounts mock`): the runner builds the agent
+app, boots the Simulator, opens one real form, presses `fp-print`, waits for `print-native-preview`, then opens the
+committed real-path print-input fixtures `1701Q-2025Q2`, `1702RT-122025-more` and `0619E-062025` through
+`test.open_print_state`.
+
+The cross-platform proof emitter is `cargo run -p bir-app-api --locked --bin native_print_proof --
+crates/bir-app-api/tests/v2-print-input <output-dir>`. It writes final native PDFs for the independent real-path
+print-input corpus and a manifest of their hashes, sizes and page geometry. On a proof machine each output is compared
+with the matching oracle PDF through `cargo run -p bir-pdf-compare -- <oracle.pdf> <native.pdf>` at the unchanged
+150 dpi / over16 / mean-diff gate.
+
+The semantic tree cannot enter UIKit's print sheet. The proof boundary is therefore explicit: `print-native-preview`
+means UIKit accepted and presented the sheet; `test.assert_native_print_handoff` recomputes the final validated
+native PDF from the same immutable `PrintState` and compares it byte-for-byte with the private PDF whose `NSData` is
+the sheet's `printingItem`; `test.cancel_print_panel` dismisses the sheet. The print preview's system Share /
+Save-to-Files action shares that same PDF item. The fidelity oracle remains the independent real-path v2 PDF corpus;
+these recipes prove the platform handoff, not a second rendering oracle.
+
 ## Gaps to fix in gpui-agent, the plug and the app
 
 In gpui-agent and the plug (nsh-gpui-agent):

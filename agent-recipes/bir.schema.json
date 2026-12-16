@@ -903,6 +903,32 @@
       ]
     },
     {
+      "name": "test.assert_native_print_handoff",
+      "kind": "invoke",
+      "description": "Test-environment iOS print proof fixture: assert the private system-print handoff bytes exactly equal the final validated native PDF of the same immutable PrintState. Refused outside the test environment.",
+      "effects": [
+        "read"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "key"
+      ],
+      "args": {
+        "key": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "keywords": [
+        "print",
+        "pdf",
+        "bytes",
+        "ios",
+        "test"
+      ]
+    },
+    {
       "name": "test.pause_submission",
       "kind": "invoke",
       "description": "Test-environment evidence fixture: pause the submission worker so queue evidence cannot race it. Refused outside the test environment.",

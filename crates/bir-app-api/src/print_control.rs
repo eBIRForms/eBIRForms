@@ -10,11 +10,13 @@ type CancelPrintPanel = fn() -> bool;
 type PrintPanelShown = fn() -> bool;
 type PrintPanelShownOn = fn(String) -> bool;
 type AssertPrintPdf = fn(String, String) -> Result<(usize, String), String>;
+type AssertNativePrintHandoff = fn(String) -> Result<(usize, String), String>;
 
 static CANCEL_PRINT_PANEL: OnceLock<CancelPrintPanel> = OnceLock::new();
 static PRINT_PANEL_SHOWN: OnceLock<PrintPanelShown> = OnceLock::new();
 static PRINT_PANEL_SHOWN_ON: OnceLock<PrintPanelShownOn> = OnceLock::new();
 static ASSERT_PRINT_PDF: OnceLock<AssertPrintPdf> = OnceLock::new();
+static ASSERT_NATIVE_PRINT_HANDOFF: OnceLock<AssertNativePrintHandoff> = OnceLock::new();
 
 /// Registers the platform print-panel cancellation entry point. Registration is idempotent for the one shell module.
 pub fn register_cancel_print_panel(cancel: CancelPrintPanel) {
@@ -56,5 +58,18 @@ pub fn assert_print_pdf(key: String, path: String) -> Result<(usize, String), St
     ASSERT_PRINT_PDF.get().map_or_else(
         || Err("this platform has no native print PDF assertion".to_owned()),
         |assert| assert(key, path),
+    )
+}
+
+/// Registers the shell's exact native handoff assertion. Registration is idempotent for the one shell module.
+pub fn register_assert_native_print_handoff(assert: AssertNativePrintHandoff) {
+    let _ = ASSERT_NATIVE_PRINT_HANDOFF.set(assert);
+}
+
+/// Asserts the private PDF handoff of the preview `key` through the shell's native print path.
+pub fn assert_native_print_handoff(key: String) -> Result<(usize, String), String> {
+    ASSERT_NATIVE_PRINT_HANDOFF.get().map_or_else(
+        || Err("this platform has no native print handoff assertion".to_owned()),
+        |assert| assert(key),
     )
 }

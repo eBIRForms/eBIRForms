@@ -108,6 +108,7 @@ fn native(registry: &mut Registry) {
     if !door::scratch_database_wanted() {
         bir_core::platform::prepare_print_previews();
     }
+    print::install_print_control();
     registry
         .module::<Bridge>()
         .module::<Door>()

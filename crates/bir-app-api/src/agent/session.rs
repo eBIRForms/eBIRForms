@@ -1888,6 +1888,12 @@ fn not_allow_listed(name: &str) -> Result<DispatchResult, String> {
 }
 
 fn test_print_state_args(args: &Value) -> Result<(bir_sheet::PrintState, String, String), String> {
+    if args.get("revision").is_some() {
+        return Err(
+            "args.revision is never accepted: the production print counter orders test states"
+                .into(),
+        );
+    }
     let fixture = args
         .get("fixture")
         .and_then(Value::as_str)
@@ -1957,6 +1963,11 @@ fn test_print_state_args(args: &Value) -> Result<(bir_sheet::PrintState, String,
     let test_send = args
         .get("test_send")
         .and_then(Value::as_bool)
+        .or_else(|| {
+            from_fixture
+                .and_then(|fixture| fixture.get("test_send"))
+                .and_then(Value::as_bool)
+        })
         .unwrap_or(false);
     let state = bir_sheet::PrintState::new(slug, revision, fields, None, test_send)
         .map_err(|error| format!("the test print state is invalid: {error}"))?;
@@ -2226,6 +2237,23 @@ const INVOKES: &[Invoke] = &[
             .ok_or("test.assert_print_pdf requires args.path")?;
         let (bytes, sha256) =
             crate::print_control::assert_print_pdf(key.to_owned(), path.to_owned())?;
+        Ok(DispatchResult::json(json!({
+            "bytes": bytes,
+            "sha256": sha256,
+        })))
+    }),
+    invoke("test.assert_native_print_handoff", |_, args| {
+        if !bir_core::db::test_environment() {
+            return Err(
+                "test.assert_native_print_handoff exists only in the test environment".into(),
+            );
+        }
+        let key = args
+            .get("key")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("test.assert_native_print_handoff requires args.key")?;
+        let (bytes, sha256) = crate::print_control::assert_native_print_handoff(key.to_owned())?;
         Ok(DispatchResult::json(json!({
             "bytes": bytes,
             "sha256": sha256,
@@ -3040,6 +3068,36 @@ mod tests {
     }
 
     #[test]
+    fn the_print_state_fixture_builds_a_structured_real_print_input() {
+        let (state, key, form) = test_print_state_args(&json!({
+            "fixture": "1701Q-2025Q2",
+            "key": "ios-proof"
+        }))
+        .expect("fixture print state");
+        assert_eq!(key, "ios-proof");
+        assert_eq!(form, "1701Q");
+        assert!(state.slug().starts_with("1701q-"));
+        assert!(state.revision() > 0);
+        assert!(
+            !state.print_map().is_empty(),
+            "the fixture carries the independent print-input fields"
+        );
+    }
+
+    #[test]
+    fn the_print_state_fixture_rejects_uploaded_revision_ordering() {
+        let error = test_print_state_args(&json!({
+            "fixture": "1701Q-2025Q2",
+            "revision": 99
+        }))
+        .expect_err("revision is not accepted");
+        assert!(
+            error.contains("unknown argument") || error.contains("revision"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn rebuild_clears_commands_queued_against_the_old_room() {
         if crate::test_isolation::isolate() {
             return;
@@ -3128,6 +3186,7 @@ mod tests {
             ],
         ),
         ("test.assert_print_pdf", &["key", "path"]),
+        ("test.assert_native_print_handoff", &["key"]),
         ("test.pause_submission", &[]),
         ("test.restore_hold", &["hold", "claimed", "started"]),
         (
