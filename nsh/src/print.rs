@@ -4105,9 +4105,9 @@ mod mac {
     /// Twice the measured WK-real-path correction, in media-box origin points. PDFKit's recentered
     /// midpoint cancels half of an origin move, so these produce the oracle's +0.265/+0.195 pt correction.
     #[cfg(target_os = "macos")]
-    const WK_ORACLE_MEDIA_BOX_X_PT: f64 = -0.53;
+    pub(super) const WK_ORACLE_MEDIA_BOX_X_PT: f64 = -0.53;
     #[cfg(target_os = "macos")]
-    const WK_ORACLE_MEDIA_BOX_Y_PT: f64 = 0.39;
+    pub(super) const WK_ORACLE_MEDIA_BOX_Y_PT: f64 = 0.39;
 
 
     #[cfg(feature = "print-oracle")]
@@ -4298,6 +4298,7 @@ mod mac {
         path: &str,
         job_name: &str,
         save_output: Option<&Path>,
+        media_box_shift: (f64, f64),
     ) -> Result<Retained<AnyObject>, String> {
         // SAFETY: AppKit's and PDFKit's documented API.
         unsafe {
@@ -4317,8 +4318,8 @@ mod mac {
                 let bounds: NSRect = msg_send![&page, boundsForBox: 0isize];
                 let adjusted = NSRect::new(
                     NSPoint::new(
-                        bounds.origin.x + WK_ORACLE_MEDIA_BOX_X_PT,
-                        bounds.origin.y + WK_ORACLE_MEDIA_BOX_Y_PT,
+                        bounds.origin.x + media_box_shift.0,
+                        bounds.origin.y + media_box_shift.1,
                     ),
                     bounds.size,
                 );
@@ -4365,13 +4366,24 @@ mod mac {
         path: &str,
         job_name: &str,
     ) -> Result<Retained<AnyObject>, String> {
-        print_operation_for(path, job_name, None)
+        print_operation_for(
+            path,
+            job_name,
+            None,
+            (WK_ORACLE_MEDIA_BOX_X_PT, WK_ORACLE_MEDIA_BOX_Y_PT),
+        )
     }
 
     /// Print `path` to a PDF at `output` without a panel or printer. Tests use AppKit's save-job
     /// disposition so the measured output is the same PDFKit print operation the Print button uses.
     #[cfg(all(target_os = "macos", test))]
-    pub(super) fn print_pdf_to_file(path: &Path, output: &Path) -> Result<(), String> {
+    /// Prints `path` to the PDF `output` through the same PDFKit operation Print uses, with the page's media box
+    /// moved by `media_box_shift` (Print passes the WK correction; (0, 0) is the operation as `main` runs it).
+    pub(super) fn print_pdf_to_file(
+        path: &Path,
+        output: &Path,
+        media_box_shift: (f64, f64),
+    ) -> Result<(), String> {
         static PRINT_JOB_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _one = PRINT_JOB_TEST_LOCK
             .lock()
@@ -4385,6 +4397,7 @@ mod mac {
                 &path_string,
                 "PDFKit placement test",
                 Some(output),
+                media_box_shift,
             )?;
             let _: () = msg_send![&operation, setShowsPrintPanel: Bool::NO];
             let _: () = msg_send![&operation, setShowsProgressPanel: Bool::NO];
@@ -7057,31 +7070,19 @@ mod print_state_tests {
             .unwrap_or(0.0)
     }
 
-    /// A real PDFKit print-to-PDF of the native print PDF lands at the measured WK real-path oracle:
-    /// +0.125 pt horizontally and -11.25 pt vertically in the oracle's top-left page measurement.
-    /// Quartz writes the output page as 595 x 842 pt while the input A4 is 595.28 x 841.89 pt, so
-    /// the vertical oracle comparison includes that 0.11 pt page-height rounding exactly as the
-    /// measured oracle did. No printer and no panel are involved.
+    /// The top-left corner of the full-page sheet rectangle PDFKit drew on the first page of `printed`:
+    /// (x from the left edge, gap below the top edge), in points.
     #[cfg(target_os = "macos")]
-    #[test]
-    fn pdfkit_print_to_pdf_matches_the_wk_oracle_placement() {
-        let folder = tempfile::tempdir().expect("temp folder");
-        let source = folder.path().join("source.pdf");
-        let output = folder.path().join("printed.pdf");
-        let pdf = native_pdf(&macos_print_state(1), "2551Q").expect("native PDF");
-        std::fs::write(&source, pdf).expect("source PDF");
-        mac::print_pdf_to_file(&source, &output).expect("PDFKit print-to-PDF");
-
-        let document = lopdf::Document::load(&output).expect("printed PDF");
-        let pages = document.get_pages();
-        let page_id = *pages.values().next().expect("first page");
+    fn printed_sheet_corner(printed: &Path, width: f64, height: f64) -> (f64, f64) {
+        let document = lopdf::Document::load(printed).expect("printed PDF");
+        let page_id = *document.get_pages().values().next().expect("first page");
         let content = document
             .get_and_decode_page_content(page_id)
             .expect("printed page content");
-        // Quartz flattens vector input into the output stream. The native sheet's full-page white
-        // background is therefore the direct measurement of where PDFKit placed the source page:
-        // its width and height pin no scaling, and its x/y pin translation.
-        let placement = content
+        // Quartz flattens vector input into the output stream, so the sheet's full-page rectangle is the
+        // direct measurement of where PDFKit placed the source page: its size pins no scaling, its x/y the
+        // translation.
+        let rectangle = content
             .operations
             .iter()
             .filter(|operation| operation.operator == "re" && operation.operands.len() == 4)
@@ -7093,21 +7094,86 @@ mod print_state_tests {
                     .collect::<Vec<_>>()
             })
             .find(|rectangle| {
-                (rectangle[2] - f64::from(PAPER_WIDTH_PT)).abs() < 0.01
-                    && (rectangle[3] - f64::from(PAPER_HEIGHT_PT)).abs() < 0.01
+                (rectangle[2] - width).abs() < 0.01 && (rectangle[3] - height).abs() < 0.01
             })
             .expect("full-page sheet rectangle");
-
-        let measured_x = placement[0];
         let output_height = first_page_media_height(&document, page_id);
-        let measured_y = (output_height - f64::from(PAPER_HEIGHT_PT)) - placement[1];
+        (rectangle[0], output_height - (rectangle[1] + rectangle[3]))
+    }
+
+    /// Today's print on `main`: the hidden WKWebView captures A4 floored to 793 x 1122 CSS pixels, a
+    /// 594.75 x 841.5 pt page with the sheet drawn from its top-left corner.
+    #[cfg(target_os = "macos")]
+    fn todays_wk_page_pdf() -> Vec<u8> {
+        use lopdf::{Document, Object, Stream, dictionary};
+        let mut document = Document::with_version("1.7");
+        let pages = document.new_object_id();
+        let contents = document.add_object(Stream::new(
+            dictionary! {},
+            b"1 1 1 rg 0 0 594.75 841.5 re f".to_vec(),
+        ));
+        let page = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), Object::Real(594.75), Object::Real(841.5)],
+            "Contents" => contents,
+        });
+        document.objects.insert(
+            pages,
+            Object::Dictionary(
+                dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 },
+            ),
+        );
+        let catalog = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        document.trailer.set("Root", catalog);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).expect("today's page PDF");
+        bytes
+    }
+
+    /// Print puts the native PDF's sheet where today's print puts the WKWebView page's sheet. Both go through
+    /// the same PDFKit print-to-PDF on this machine: today's 594.75 x 841.5 pt page as `main` prints it (no
+    /// media-box move), the native exact-A4 PDF with Print's WK correction. PDFKit centers each page in the
+    /// default printer's imageable area, so the absolute placement belongs to the machine; the two corners
+    /// must agree within 0.05 pt. No printer and no panel are involved.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn pdfkit_print_to_pdf_matches_the_wk_oracle_placement() {
+        let folder = tempfile::tempdir().expect("temp folder");
+        let today_source = folder.path().join("today.pdf");
+        let today_output = folder.path().join("today-printed.pdf");
+        std::fs::write(&today_source, todays_wk_page_pdf()).expect("today's page PDF");
+        mac::print_pdf_to_file(&today_source, &today_output, (0.0, 0.0))
+            .expect("PDFKit print-to-PDF of today's page");
+        let today = printed_sheet_corner(&today_output, 594.75, 841.5);
+
+        let native_source = folder.path().join("native.pdf");
+        let native_output = folder.path().join("native-printed.pdf");
+        let pdf = native_pdf(&macos_print_state(1), "2551Q").expect("native PDF");
+        std::fs::write(&native_source, pdf).expect("native PDF");
+        mac::print_pdf_to_file(
+            &native_source,
+            &native_output,
+            (mac::WK_ORACLE_MEDIA_BOX_X_PT, mac::WK_ORACLE_MEDIA_BOX_Y_PT),
+        )
+        .expect("PDFKit print-to-PDF of the native PDF");
+        let native = printed_sheet_corner(
+            &native_output,
+            f64::from(PAPER_WIDTH_PT),
+            f64::from(PAPER_HEIGHT_PT),
+        );
+
         assert!(
-            (measured_x - 0.125).abs() <= 0.05,
-            "x placement {measured_x} is outside the +0.125 pt oracle tolerance; rectangle {placement:?}"
+            (native.0 - today.0).abs() <= 0.05,
+            "native x {} is not within 0.05 pt of today's print x {}",
+            native.0,
+            today.0
         );
         assert!(
-            (measured_y - -11.25).abs() <= 0.05,
-            "y placement {measured_y} is outside the -11.25 pt oracle tolerance; rectangle {placement:?}, output height {output_height}"
+            (native.1 - today.1).abs() <= 0.05,
+            "native top gap {} is not within 0.05 pt of today's print top gap {}",
+            native.1,
+            today.1
         );
     }
 
