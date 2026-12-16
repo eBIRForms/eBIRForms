@@ -454,7 +454,12 @@ fn write_page(
             ));
         }
         let mut band = vec![0u8; image.rgba.len()];
-        for (target, source) in band.chunks_exact_mut(4).zip(image.rgba.chunks_exact(4)) {
+        for (target, source) in band
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(image.rgba.as_chunks::<4>().0.iter())
+        {
             target[0] = source[2];
             target[1] = source[1];
             target[2] = source[0];
@@ -468,7 +473,7 @@ fn write_page(
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
-                biSizeImage: (rows * width * 4) as u32,
+                biSizeImage: rows * width * 4,
                 ..Default::default()
             },
             ..Default::default()
@@ -543,12 +548,6 @@ pub fn print_to(
             .map_or(PCWSTR::null(), |path| PCWSTR(path.as_ptr())),
         ..Default::default()
     };
-    // SAFETY: `title` and `output` outlive the call; `info` is a valid DOCINFOW.
-    let job = unsafe { StartDocW(dc.0, &mut info) };
-    if job <= 0 {
-        return Err(format!("The print job could not start on {printer}."));
-    }
-
     // A DEVMODE supplied by the dialog/API carries copies only when dmFields says its dmCopies member
     // is meaningful. A driver default DEVMODE is not a dialog copy choice, so direct print_to copies
     // remain app-emitted unless the caller supplied that field.
@@ -561,6 +560,51 @@ pub fn print_to(
         settings.collate,
         driver_carries_copies,
     )?;
+
+    struct SpoolJob {
+        dc: HDC,
+        active: bool,
+    }
+    impl SpoolJob {
+        fn start(dc: HDC, info: &mut DOCINFOW, printer: &str) -> Result<Self, String> {
+            // SAFETY: `info` is a valid DOCINFOW for the duration of StartDocW.
+            let job = unsafe { StartDocW(dc, info) };
+            if job <= 0 {
+                return Err(format!("The print job could not start on {printer}."));
+            }
+            Ok(Self { dc, active: true })
+        }
+        fn abort(mut self) {
+            if self.active {
+                self.active = false;
+                // SAFETY: aborting the started job once.
+                unsafe {
+                    let _ = AbortDoc(self.dc);
+                }
+            }
+        }
+        fn end(mut self, printer: &str) -> Result<(), String> {
+            self.active = false;
+            // SAFETY: ending the started job once.
+            if unsafe { EndDoc(self.dc) } <= 0 {
+                return Err(format!("The print job could not finish on {printer}."));
+            }
+            Ok(())
+        }
+    }
+    impl Drop for SpoolJob {
+        fn drop(&mut self) {
+            if self.active {
+                self.active = false;
+                // SAFETY: aborting an unfinished job so it never leaks on early return.
+                unsafe {
+                    let _ = AbortDoc(self.dc);
+                }
+            }
+        }
+    }
+
+    let spool_job = SpoolJob::start(dc.0, &mut info, printer)?;
     let mut report = PrintReport {
         printer: printer.to_owned(),
         pages: 0,
@@ -634,20 +678,14 @@ pub fn print_to(
         cancelled = true;
     }
     if cancelled || failure.is_some() {
-        // SAFETY: aborting the started job after a cancellation or page error.
-        unsafe {
-            let _ = AbortDoc(dc.0);
-        }
+        spool_job.abort();
         if cancelled {
             return Ok(PrintOutcome::Cancelled);
         }
         return Err(failure.unwrap_or_else(|| "The print job failed.".to_owned()));
     }
 
-    // SAFETY: ending the started job once.
-    if unsafe { EndDoc(dc.0) } <= 0 {
-        return Err(format!("The print job could not finish on {printer}."));
-    }
+    spool_job.end(printer)?;
     Ok(PrintOutcome::Printed(report))
 }
 
@@ -696,7 +734,7 @@ pub fn print_dialog_open() -> bool {
 }
 
 /// Watches for the real modal popup `PrintDlgExW` shows over `owner`; a fast dialog failure never sets the proof bit.
-fn watch_print_dialog(owner: HWND, done: Arc<AtomicBool>) {
+fn watch_print_dialog(owner: HWND, done: Arc<AtomicBool>) -> std::thread::JoinHandle<()> {
     let owner = owner.0 as isize;
     std::thread::spawn(move || {
         let owner = HWND(owner as *mut std::ffi::c_void);
@@ -711,7 +749,7 @@ fn watch_print_dialog(owner: HWND, done: Arc<AtomicBool>) {
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-    });
+    })
 }
 
 /// The system print dialog over `owner`, for a document of `pages` pages. `None` means cancelled. The returned
@@ -735,11 +773,12 @@ pub fn choose_printer(owner: HWND, pages: u32) -> Result<Option<DialogChoice>, S
     };
     PRINT_DIALOG_OPEN.store(false, Ordering::Relaxed);
     let dialog_done = Arc::new(AtomicBool::new(false));
-    watch_print_dialog(owner, Arc::clone(&dialog_done));
+    let watcher = watch_print_dialog(owner, Arc::clone(&dialog_done));
     // SAFETY: `dialog` is a filled PRINTDLGEXW whose page-range buffer outlives the call; the handles it returns
     // are copied and freed below.
     let shown = unsafe { PrintDlgExW(&mut dialog) };
     dialog_done.store(true, Ordering::Relaxed);
+    let _ = watcher.join();
     PRINT_DIALOG_OPEN.store(false, Ordering::Relaxed);
     shown.map_err(|error| format!("The print dialog could not open: {error}"))?;
     let devmode = dialog.hDevMode;
@@ -749,7 +788,8 @@ pub fn choose_printer(owner: HWND, pages: u32) -> Result<Option<DialogChoice>, S
         let printer = device_name(devnames);
         let devmode = copy_devmode(devmode);
         let page_ranges = if dialog.Flags.contains(PD_PAGENUMS) {
-            ranges[..dialog.nPageRanges as usize]
+            let count = (dialog.nPageRanges as usize).min(ranges.len());
+            ranges[..count]
                 .iter()
                 .map(|range| (range.nFromPage, range.nToPage))
                 .collect()
@@ -955,8 +995,10 @@ mod tests {
         let mut channels = 0u64;
         for (a, b) in left
             .as_raw()
-            .chunks_exact(4)
-            .zip(right.as_raw().chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(right.as_raw().as_chunks::<4>().0.iter())
         {
             for channel in 0..3 {
                 let difference = a[channel].abs_diff(b[channel]);
@@ -1187,7 +1229,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         for form in ["0605", "1702RT", "2551Q", "2307"] {
             let (input, ops) = proof_document(form);
-            let native_pdf = super::super::native_windows_pdf(&input)
+            let native_pdf = super::super::native_windows_pdf(&input, form)
                 .unwrap_or_else(|error| panic!("{form}: {error}"));
             let native_path = folder.path().join(format!("{form}-native.pdf"));
             std::fs::write(&native_path, &native_pdf).unwrap();
@@ -1265,8 +1307,10 @@ mod tests {
                 let (mae, rmse, maximum) = rgba_stats(&raster, image);
                 let different = raster
                     .as_raw()
-                    .chunks_exact(4)
-                    .zip(image.as_raw().chunks_exact(4))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(image.as_raw().as_chunks::<4>().0.iter())
                     .filter(|(a, b)| a[..3] != b[..3])
                     .count();
                 eprintln!(
@@ -1398,9 +1442,11 @@ mod tests {
         let ptr = bytes.as_mut_ptr() as *mut DEVMODEW;
         // SAFETY: the vector is one DEVMODEW plus tail bytes; the write is unaligned-safe and the tail is ours.
         unsafe {
-            let mut mode = DEVMODEW::default();
-            mode.dmSize = size_of::<DEVMODEW>() as u16;
-            mode.dmDriverExtra = 17;
+            let mode = DEVMODEW {
+                dmSize: size_of::<DEVMODEW>() as u16,
+                dmDriverExtra: 17,
+                ..Default::default()
+            };
             std::ptr::write_unaligned(ptr, mode);
         }
         bytes[size_of::<DEVMODEW>()] = 99;
@@ -1471,10 +1517,12 @@ mod tests {
         let ptr = bytes.as_mut_ptr() as *mut DEVMODEW;
         // SAFETY: the vector is one DEVMODEW long and the write/read are unaligned-safe.
         unsafe {
-            let mut mode = DEVMODEW::default();
-            mode.dmSize = size_of::<DEVMODEW>() as u16;
+            let mut mode = DEVMODEW {
+                dmSize: size_of::<DEVMODEW>() as u16,
+                dmCollate: DMCOLLATE_FALSE,
+                ..Default::default()
+            };
             mode.Anonymous1.Anonymous1.dmCopies = 3;
-            mode.dmCollate = DMCOLLATE_FALSE;
             std::ptr::write_unaligned(ptr, mode);
         }
         assert_eq!(devmode_copy_settings(&bytes), (None, None));

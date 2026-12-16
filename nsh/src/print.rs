@@ -945,8 +945,10 @@ pub(crate) fn live_update(key: &str, input: PrintState, started: Instant) {
     events.into_iter().for_each(|event| backend.emit(event));
 }
 
-/// The structured input, title and print folder of `key`'s preview.
-fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
+/// The structured input, title, print folder, form and liveness token of `key`'s preview.
+fn snapshot_with_request(
+    key: &str,
+) -> Option<(PrintState, String, PathBuf, String, PreviewRequest)> {
     STATE.with(|state| {
         let state = state.borrow();
         let open = state.previews.get(key)?;
@@ -955,8 +957,14 @@ fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
             open.title.clone(),
             open.dir.clone(),
             open.form.clone(),
+            open.request.clone(),
         ))
     })
+}
+
+/// The structured input, title and print folder of `key`'s preview.
+fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
+    snapshot_with_request(key).map(|(input, title, dir, form, _)| (input, title, dir, form))
 }
 
 /// The liveness token of `key`'s preview, checked after blocking work as `pdf_with` does.
@@ -1635,11 +1643,9 @@ fn committed_page_ops(input: &PrintState) -> Result<Vec<bir_sheet::PageOps>, Str
 }
 
 #[cfg(all(test, windows, target_env = "msvc"))]
-fn native_windows_pdf(input: &PrintState) -> Result<Vec<u8>, String> {
-    let ops = committed_page_ops(input)?;
-    let bytes = bir_sheet::pdf::write_pdf(&ops, &mut bir_sheet::pdf::Fonts::default())
-        .map_err(|error| format!("The native PDF could not be written: {error}"))?;
-    check_a4(&bytes, ops.len() as u32)?;
+fn native_windows_pdf(input: &PrintState, form: &str) -> Result<Vec<u8>, String> {
+    let (bytes, _, _, pages) = native_pdf_for(input, form)?;
+    check_a4(&bytes, pages as u32)?;
     Ok(bytes)
 }
 
@@ -2804,7 +2810,7 @@ mod windows_print {
     }
 
     /// The preview window of `key`, found by class/title rather than whichever surface happened to ask for the panel.
-    pub(super) fn preview_owner(key: &str) -> isize {
+    pub(super) fn preview_owner(key: &str) -> Option<isize> {
         // SAFETY: plain queries.
         let our_pid = unsafe { GetCurrentProcessId() };
         let foreground = unsafe { GetForegroundWindow() };
@@ -2817,17 +2823,27 @@ mod windows_print {
                 LPARAM(&mut all as *mut (u32, Vec<WindowRecord>) as isize),
             )
         };
-        let owner = pick_preview_owner(
+        pick_preview_owner(
             foreground.as_ref(),
             &all.1,
             our_pid,
             key,
             crate::os_login::APP_WINDOW_TITLE,
-        );
+        )
+    }
+
+    /// The owner a Windows preview dialog gets: the matched preview window when title lookup finds one,
+    /// or the presenting window when the key does not appear in a privacy-safe title (e.g. `draft-<id>`).
+    pub(super) fn choose_dialog_owner(
+        key: &str,
+        preview: Option<isize>,
+        presenting: Option<isize>,
+    ) -> Option<isize> {
+        let owner = preview.or(presenting);
         if owner.is_none() {
-            tracing::warn!(%key, "print preview save panel: no unique preview owner; opening unowned");
+            tracing::warn!(%key, "print preview dialog: no owner window");
         }
-        owner.unwrap_or(0)
+        owner
     }
 
     /// The shell item of a folder path, for the dialog's first folder.
@@ -4077,17 +4093,28 @@ enum PrintEnd {
 }
 
 #[cfg(all(windows, target_env = "msvc"))]
-async fn dialog_owner(key: &str) -> Result<isize, String> {
-    let owner = windows_print::preview_owner(key);
-    if owner != 0 {
-        return Ok(owner);
+fn print_end_result(result: Result<PrintEnd, String>, live: bool) -> Result<bool, String> {
+    match result? {
+        PrintEnd::Cancelled => Ok(false),
+        PrintEnd::Printed if !live => Ok(false),
+        PrintEnd::Printed => Ok(true),
     }
-    let presenting = nsh_core::prelude::run_on_main_thread(|| {
-        nsh_platform_windows::presenting_window().map(|window| window.0 as isize)
-    })
-    .await
-    .map_err(|error| format!("The print preview window could not be found: {error}"))?;
-    presenting.ok_or_else(|| "The print preview window could not be found.".to_owned())
+}
+
+#[cfg(all(windows, target_env = "msvc"))]
+async fn dialog_owner(key: &str) -> Result<isize, String> {
+    let preview = windows_print::preview_owner(key);
+    let presenting = if preview.is_none() {
+        nsh_core::prelude::run_on_main_thread(|| {
+            nsh_platform_windows::presenting_window().map(|window| window.0 as isize)
+        })
+        .await
+        .map_err(|error| format!("The print preview window could not be found: {error}"))?
+    } else {
+        None
+    };
+    windows_print::choose_dialog_owner(key, preview, presenting)
+        .ok_or_else(|| "The print preview window could not be found.".to_owned())
 }
 
 /// One synchronous liveness step shared by the watcher and its unit test.
@@ -4136,6 +4163,18 @@ fn native_windows_print(
     let _one = WINDOWS_PRINT_ONE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    struct ActiveWindowsPrintCancel;
+    impl Drop for ActiveWindowsPrintCancel {
+        fn drop(&mut self) {
+            *WINDOWS_PRINT_CANCEL
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        }
+    }
+    *WINDOWS_PRINT_CANCEL
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(cancel.clone());
+    let _active_cancel = ActiveWindowsPrintCancel;
     if owner == 0 {
         return Err("The print preview window could not be found.".to_owned());
     }
@@ -4196,10 +4235,7 @@ async fn print_now(key: String, window: Option<String>) -> Result<bool, String> 
     let _ = &window;
     #[cfg(all(windows, target_env = "msvc"))]
     {
-        let Some((input, title, _, form)) = snapshot(&key) else {
-            return Ok(false);
-        };
-        let Some(request) = preview_request(&key) else {
+        let Some((input, title, _, form, request)) = snapshot_with_request(&key) else {
             return Ok(false);
         };
         if !request.is_live() {
@@ -4217,9 +4253,6 @@ async fn print_now(key: String, window: Option<String>) -> Result<bool, String> 
             return Ok(false);
         }
         let cancel = windows::PrintCancel::default();
-        *WINDOWS_PRINT_CANCEL
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(cancel.clone());
         let print_request = request.clone();
         let result = match blocking(move || {
             native_windows_print(&form, &title, &input, owner, cancel, print_request)
@@ -4229,14 +4262,7 @@ async fn print_now(key: String, window: Option<String>) -> Result<bool, String> 
             Ok(result) => result,
             Err(error) => Err(error.to_string()),
         };
-        *WINDOWS_PRINT_CANCEL
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-        match result? {
-            PrintEnd::Cancelled => Ok(false),
-            PrintEnd::Printed if !request.is_live() => Ok(false),
-            PrintEnd::Printed => Ok(true),
-        }
+        print_end_result(result, request.is_live())
     }
     #[cfg(target_os = "linux")]
     {
@@ -4302,7 +4328,7 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
             }
             #[cfg(all(windows, target_env = "msvc"))]
             let picked = {
-                let owner = windows_print::preview_owner(&key);
+                let owner = dialog_owner(&key).await.unwrap_or(0);
                 blocking(move || windows_print::save_path_owned(dialog, owner))
                     .await
                     .map_err(|error| error.to_string())?
@@ -4512,6 +4538,145 @@ mod print_state_tests {
         state.close_all();
         assert!(cancel_if_preview_dead(&request, &cancel));
         assert!(cancel.cancelled());
+    }
+
+    /// Windows: cancellation stays distinct from printed and error at the Print::print boundary.
+    #[cfg(all(windows, target_env = "msvc"))]
+    #[test]
+    fn print_answer_keeps_cancelled_distinct_from_printed_and_error() {
+        assert!(print_end_result(Ok(PrintEnd::Printed), true).unwrap());
+        assert!(!print_end_result(Ok(PrintEnd::Printed), false).unwrap());
+        assert!(!print_end_result(Ok(PrintEnd::Cancelled), true).unwrap());
+        assert!(print_end_result(Err("spooler refused".to_owned()), true).is_err());
+    }
+
+    /// Windows: the background liveness watcher cancels a spooling job on preview close or replace.
+    #[cfg(all(windows, target_env = "msvc"))]
+    #[test]
+    fn the_liveness_watcher_cancels_a_job_when_the_preview_dies() {
+        let folder = tempfile::tempdir().expect("temp");
+        let mut state = State::new(folder.path().join("print"));
+        state
+            .request(
+                "2550M",
+                "BIR Form 2550M".to_owned(),
+                print_state(1, &[]),
+                "2550M",
+            )
+            .expect("open");
+
+        // Replace on the same key revokes the old request and triggers the watcher.
+        let replaced_request = state.previews["2550M"].request.clone();
+        let cancel_replace = windows::PrintCancel::default();
+        let done_replace = Arc::new(AtomicBool::new(false));
+        let watcher_replace = watch_preview_liveness(
+            replaced_request,
+            cancel_replace.clone(),
+            Arc::clone(&done_replace),
+        );
+        state
+            .request(
+                "2550M",
+                "BIR Form 2550M".to_owned(),
+                print_state(2, &[("frm2551Qv2018:txtTIN1", "111")]),
+                "2550M",
+            )
+            .expect("replace");
+        watcher_replace.join().expect("replace liveness watcher");
+        assert!(cancel_replace.cancelled());
+
+        // Closing the preview revokes the active request and triggers the watcher.
+        let closed_request = state.previews["2550M"].request.clone();
+        let cancel_close = windows::PrintCancel::default();
+        let done_close = Arc::new(AtomicBool::new(false));
+        let watcher_close = watch_preview_liveness(
+            closed_request,
+            cancel_close.clone(),
+            Arc::clone(&done_close),
+        );
+        state.close("2550M");
+        watcher_close.join().expect("close liveness watcher");
+        assert!(cancel_close.cancelled());
+    }
+
+    /// Windows: draft keys not present in privacy-safe titles fall back to the presenting window.
+    #[cfg(all(windows, target_env = "msvc"))]
+    #[test]
+    fn windows_choose_dialog_owner_falls_back_to_presenting_window_for_draft_keys() {
+        assert_eq!(
+            windows_print::choose_dialog_owner("2551Q", Some(41), Some(99)),
+            Some(41)
+        );
+        assert_eq!(
+            windows_print::choose_dialog_owner("draft-42", None, Some(99)),
+            Some(99)
+        );
+        assert_eq!(
+            windows_print::choose_dialog_owner("draft-42", None, None),
+            None
+        );
+    }
+
+    /// Windows: Save as PDF renders via pdf_bytes_of/finalize_native_pdf, writes nothing before a
+    /// destination is chosen (including cancel), and writes the exact native_pdf_for bytes.
+    #[cfg(all(windows, target_env = "msvc"))]
+    #[test]
+    fn windows_save_as_pdf_writes_exact_native_pdf_and_nothing_before_dialog() {
+        let folder = tempfile::tempdir().expect("temp folder");
+        let input = print_state(
+            1,
+            &[
+                ("frm2551Qv2018:txtTIN1", "000"),
+                ("frm2551Qv2018:registeredName", "SAVE PDF TEST"),
+            ],
+        );
+        STATE.with(|state| *state.borrow_mut() = State::new(folder.path().join("print")));
+        STATE.with(|state| {
+            state
+                .borrow_mut()
+                .request("2551Q", "BIR Form 2551Q".to_owned(), input.clone(), "2551Q")
+                .expect("preview request");
+        });
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        let (pdf, _title, dir, _request, _form) =
+            runtime.block_on(pdf_bytes_of("2551Q")).expect("PDF bytes");
+        let (expected, _, _, _) = native_pdf_for(&input, "2551Q").expect("native_pdf_for");
+        assert_eq!(pdf, expected, "pdf_bytes_of must match native_pdf_for");
+        let document = lopdf::Document::load_mem(&pdf).expect("PDF parses");
+        assert_eq!(
+            pdf_info_string(&document, b"BirFormRevision").as_deref(),
+            Some("2018")
+        );
+        assert_eq!(
+            pdf_info_string(&document, b"BirEnvelopeSha256").as_deref(),
+            Some(input.envelope_hash())
+        );
+        assert!(
+            !dir.exists(),
+            "rendering in memory must not create the private handoff folder {}",
+            dir.display()
+        );
+        assert_eq!(write_saved_pdf(None, &pdf).expect("cancel"), None);
+        assert!(!dir.exists(), "cancel must not create any folder");
+
+        let target = folder.path().join("chosen.pdf");
+        assert_eq!(
+            write_saved_pdf(Some(target.clone()), &pdf).expect("write"),
+            Some(target.display().to_string())
+        );
+        let saved = std::fs::read(&target).expect("saved PDF");
+        assert_eq!(
+            saved, expected,
+            "saved file must equal native_pdf_for bytes"
+        );
+        assert!(
+            !dir.exists(),
+            "Save as PDF must not create the private handoff folder"
+        );
+        STATE.with(|state| state.borrow_mut().close_all());
     }
 
     /// Windows: a PDF that is not one A4 page per sheet is refused, as the macOS capture refuses one.
