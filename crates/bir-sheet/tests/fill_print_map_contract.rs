@@ -223,6 +223,90 @@ fn form_1600wp_schedule_totals_print_zeroes_through_fill_sheet() {
 }
 
 #[test]
+fn preprinted_branch_comb_copies_the_adjacent_tin_input_style() {
+    let data = sheet_data("1701-2018");
+    let donor = data
+        .papers
+        .iter()
+        .flat_map(|paper| &paper.pages)
+        .flat_map(|page| &page.cells)
+        .find(|cell| cell.id == "p2c13")
+        .and_then(|cell| cell.comb_slots.iter().find_map(|slot| slot.input.as_ref()))
+        .expect("spouse TIN3 donor input");
+
+    let fields = BTreeMap::from([(
+        "frm1701:txtPg2I1BranchCode".to_string(),
+        "00001".to_string(),
+    )]);
+    let filled = fill_sheet("1701-2018", &fields).expect("fill spouse branch");
+    assert_eq!(printed_cell(&filled, "p2c15").0, "00001");
+    let cell = filled_cell(&filled, "p2c15").expect("spouse branch comb");
+    let runs: Vec<_> = cell
+        .runs
+        .iter()
+        .filter(|run| !run.text.text.is_empty())
+        .collect();
+    assert_eq!(runs.len(), 5, "one injected input per branch-code digit");
+    for run in &runs {
+        assert_eq!(run.text.size, donor.style.size);
+        assert_eq!(run.text.line_height, donor.style.line_height);
+        assert_eq!(run.text.letter_spacing, donor.style.letter_spacing);
+        assert_eq!(run.text.align, donor.style.align);
+    }
+
+    let final_slot = &cell.cell.comb_slots[4];
+    let final_run = runs
+        .iter()
+        .find(|run| run.slot_index == Some(4) && run.text.text == "1")
+        .expect("the final injected branch digit");
+    let backing = final_run
+        .backing
+        .as_ref()
+        .expect("the writer's white replacement-input backing");
+    assert_eq!(backing.fill, "#fff");
+    assert_eq!(backing.x, final_slot.x);
+    assert_eq!(backing.y, final_slot.y);
+    assert_eq!(backing.w, final_slot.w);
+    assert_eq!(backing.h, final_slot.h);
+
+    let pages = bir_sheet::layout(&filled).expect("layout branch backing");
+    let mut preprinted_zeros = Vec::new();
+    let mut backing_op = None;
+    for (page_index, page) in pages.iter().enumerate() {
+        for (op_index, op) in page.ops.iter().enumerate() {
+            match op {
+                bir_sheet::Op::Text(text) if text.text == "0 0 0 0 0 " => {
+                    preprinted_zeros.push((page_index, op_index));
+                }
+                bir_sheet::Op::Rect(rect)
+                    if rect.fill == "#fff"
+                        && rect.x == final_slot.x
+                        && rect.y == final_slot.y
+                        && rect.w == final_slot.w
+                        && rect.h == final_slot.h =>
+                {
+                    backing_op = Some((page_index, op_index));
+                }
+                _ => {}
+            }
+        }
+    }
+    let (backing_page, backing_index) = backing_op.expect("white backing operation");
+    let zero_index = preprinted_zeros
+        .iter()
+        .find_map(|(page, index)| (*page == backing_page).then_some(*index))
+        .expect("preprinted branch zeros on the backing page");
+    assert!(
+        backing_index > zero_index,
+        "the backing paints after the preprinted zeros and covers them"
+    );
+    match &pages[backing_page].ops[backing_index + 1] {
+        bir_sheet::Op::Text(text) => assert_eq!(text.text, "1"),
+        op => panic!("the white backing immediately precedes the final digit run: {op:?}"),
+    }
+}
+
+#[test]
 fn money_join_targets_do_not_fill_twice_when_they_carry_writer_key_metadata() {
     let key = "frm1600PT:txtPg1P2I18TotTaxWithheld";
     let mut data = sheet_data("1600-pt-2018");

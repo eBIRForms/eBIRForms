@@ -1453,11 +1453,15 @@ impl FilledSheet {
                         &mut errors,
                     );
                     for (run_index, run) in cell.runs.iter().enumerate() {
-                        validate_text_geometry(
-                            &run.text,
-                            &format!("{page_path}.cells[{index}].runs[{run_index}]"),
-                            &mut errors,
-                        );
+                        let run_path = format!("{page_path}.cells[{index}].runs[{run_index}]");
+                        if let Some(backing) = &run.backing {
+                            validate_rule(
+                                &RuleData::Rect(backing.clone()),
+                                &format!("{run_path}.backing"),
+                                &mut errors,
+                            );
+                        }
+                        validate_text_geometry(&run.text, &run_path, &mut errors);
                     }
                 }
             }
@@ -1536,11 +1540,15 @@ impl FilledSheet {
                         );
                     }
                     for (run_index, run) in cell.runs.iter().enumerate() {
-                        validate_text_geometry(
-                            &run.text,
-                            &format!("{strip_path}.cells[{index}].runs[{run_index}]"),
-                            &mut errors,
-                        );
+                        let run_path = format!("{strip_path}.cells[{index}].runs[{run_index}]");
+                        if let Some(backing) = &run.backing {
+                            validate_rule(
+                                &RuleData::Rect(backing.clone()),
+                                &format!("{run_path}.backing"),
+                                &mut errors,
+                            );
+                        }
+                        validate_text_geometry(&run.text, &run_path, &mut errors);
                     }
                 }
                 if let FlowPlacement::Overlay { page_index } = strip.placement
@@ -1672,6 +1680,11 @@ pub struct FilledTextRun {
     pub input_id: Option<String>,
     #[serde(default)]
     pub slot_index: Option<u32>,
+    /// A rectangle painted immediately before this run, in the run's source
+    /// coordinate frame. Generated replacement inputs use it for opaque
+    /// backing over preprinted form text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backing: Option<RectRule>,
     pub text: TextData,
 }
 
@@ -1774,6 +1787,7 @@ impl fmt::Debug for FilledTextRun {
         f.debug_struct("FilledTextRun")
             .field("input_id", &self.input_id)
             .field("slot_index", &self.slot_index)
+            .field("backing", &self.backing)
             .field("text", &self.text)
             .finish()
     }

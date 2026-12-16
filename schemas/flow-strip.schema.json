@@ -218,6 +218,56 @@
         }
       }
     },
+    "backingRect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "w": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "h": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "fill": {
+          "type": "string",
+          "default": ""
+        },
+        "stroke": {
+          "type": "string",
+          "default": ""
+        },
+        "stroke_width": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0
+        },
+        "matrix": {
+          "$ref": "#/$defs/matrix",
+          "default": [
+            1,
+            0,
+            0,
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    },
     "pathRule": {
       "type": "object",
       "additionalProperties": false,
@@ -1217,6 +1267,9 @@
           ],
           "minimum": 0,
           "default": null
+        },
+        "backing": {
+          "$ref": "#/$defs/backingRect"
         },
         "text": {
           "$ref": "#/$defs/text"

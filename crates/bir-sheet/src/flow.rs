@@ -7,7 +7,7 @@
 use std::fmt;
 
 use crate::model::*;
-use crate::ops::{PAPER_WIDTH_PT, fit_scale, fit_transform, writer_visible_clip_rect};
+use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, page_fit_transform, writer_visible_clip_rect};
 
 /// BIR's receipt confirmation, printed as one more page after the form.
 /// `body_html` must already be sanitised by the caller, as in the HTML path.
@@ -89,9 +89,8 @@ fn text(
 }
 
 fn strip_transform(width: f64, height: f64) -> [f64; 6] {
-    let scale = fit_scale(width, height).expect("positive flow strip geometry");
-    let left = ((PAPER_WIDTH_PT - width * scale) / 2.0).max(0.0);
-    fit_transform(width, height, left, 10.0).expect("positive flow strip geometry")
+    page_fit_transform(PAPER_WIDTH_PT, PAPER_HEIGHT_PT, width, height)
+        .expect("positive flow strip geometry")
 }
 
 /// Convert the committed physical-paper `content_bottom` into the y-down
