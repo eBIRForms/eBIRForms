@@ -388,10 +388,10 @@ mod os {
         id: usize,
         _: usize,
     ) -> LRESULT {
-        if msg == WM_WTSSESSION_CHANGE {
-            if let Some(locked) = super::session_message_locks(wparam.0 as u32) {
-                super::note_screen_lock_event(locked);
-            }
+        if msg == WM_WTSSESSION_CHANGE
+            && let Some(locked) = super::session_message_locks(wparam.0 as u32)
+        {
+            super::note_screen_lock_event(locked);
         }
         if msg == WM_NCDESTROY {
             SESSION_WATCH_HWND.store(0, Ordering::SeqCst);

@@ -6,10 +6,7 @@
 //! `print_sheet::prepare_html_for`'s paper CSS and per-form overrides, and
 //! `static_html::staticize`'s span conversion. Coordinates stay in points end to end.
 
-#![cfg_attr(
-    all(not(windows), not(test), feature = "print-oracle"),
-    allow(dead_code)
-)]
+#![allow(dead_code)]
 
 use std::collections::BTreeMap;
 
