@@ -1,4 +1,4 @@
-# Export-compliance answers for all three stores (1.0.0)
+# Export-compliance answers for all three stores (1.0.2)
 
 Apple, Google and Microsoft each ask what encryption the app uses. This file is the factual basis, from the code, for those answers. It does not give legal conclusions: every row that needs the owner's own confirmation or counsel is marked OWNER, and every answer the repository cannot prove is UNPROVEN with what would prove it.
 
