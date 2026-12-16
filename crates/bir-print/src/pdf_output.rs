@@ -651,8 +651,7 @@ mod tests {
         let raw = native_pdf(1, PAPER_WIDTH_PT, PAPER_HEIGHT_PT);
         let (stamped, report) = finalize_native_pdf(&raw, &expectation(1)).expect("good PDF");
         assert_eq!(report.page_count, 1);
-        validate_pdf_bytes(&stamped, &expectation(1))
-            .expect("stamped bytes revalidate");
+        validate_pdf_bytes(&stamped, &expectation(1)).expect("stamped bytes revalidate");
         let document = Document::load_mem(&stamped).expect("stamped PDF parses");
         assert_eq!(
             info_string(&document, b"BirFormCode").as_deref(),

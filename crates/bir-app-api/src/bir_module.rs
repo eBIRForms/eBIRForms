@@ -4013,13 +4013,7 @@ pub(crate) fn print_state_for(
     receipt: Option<&bir_sheet::ReceiptPage>,
     test_send: bool,
 ) -> Result<bir_sheet::PrintState, bir_sheet::PrintStateError> {
-    bir_sheet::PrintState::new(
-        slug,
-        revision,
-        fields.clone(),
-        receipt.cloned(),
-        test_send,
-    )
+    bir_sheet::PrintState::new(slug, revision, fields.clone(), receipt.cloned(), test_send)
 }
 
 /// Transitional HTML for oracle/test paths that still compare against the old
