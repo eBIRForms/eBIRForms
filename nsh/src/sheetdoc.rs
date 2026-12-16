@@ -1588,15 +1588,14 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     {
         bw = w;
     }
-    if has_explicit_h {
-        if let Some(h) = frame
+    if has_explicit_h
+        && let Some(h) = frame
             .style
             .get("height")
             .map(|v| pt(v))
             .filter(|v| *v > 0.0)
-        {
-            bh = h;
-        }
+    {
+        bh = h;
     }
     let inset = if frame.overflow && !has_explicit_w {
         css.overflow_inset.unwrap_or([0.75, 1.0, 0.75, 1.0])

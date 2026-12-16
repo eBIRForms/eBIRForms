@@ -574,10 +574,10 @@ fn write_pdf(dir: &Path, form: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
 
 /// Deletes a temporary print folder on every exit path. The folder can hold a
 /// filled return's PDF, so it must not survive a failed print handoff.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 struct PrintJobDir(PathBuf);
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 impl Drop for PrintJobDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -1080,6 +1080,7 @@ fn snapshot(key: &str) -> Option<(PrintState, String, PathBuf, String)> {
 }
 
 /// The liveness token of `key`'s preview, checked after blocking work as `pdf_with` does.
+#[cfg(any(target_os = "android", target_os = "linux"))]
 fn preview_request(key: &str) -> Option<PreviewRequest> {
     STATE.with(|state| {
         state
@@ -1748,10 +1749,10 @@ fn svg_path_bbox(d: &str) -> Option<(f64, f64, f64, f64)> {
             }
         }
     }
-    if !cur.is_empty() {
-        if let Ok(v) = cur.parse::<f64>() {
-            nums.push(v);
-        }
+    if !cur.is_empty()
+        && let Ok(v) = cur.parse::<f64>()
+    {
+        nums.push(v);
     }
     if nums.len() < 4 {
         return None;
