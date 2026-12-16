@@ -18,7 +18,7 @@ case "$KIND" in
         if [ -d /apt-archives ]; then apt_get+=(-o Dir::Cache::Archives=/apt-archives); fi
         apt-get update
         DEBIAN_FRONTEND=noninteractive "${apt_get[@]}" install -y \
-            xvfb xauth dbus-x11 xdotool imagemagick libgtk-4-1 libwebkitgtk-6.0-4 \
+            xvfb xauth dbus-x11 xdotool imagemagick libgtk-4-1 \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good fonts-noto-core
         ;;
     rpm) dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth dbus-x11 xdotool ImageMagick ;;
