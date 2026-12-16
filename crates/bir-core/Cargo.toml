@@ -185,6 +185,6 @@ tokio = { workspace = true, features = ["test-util"] }
 # The rendered print parity test (tests/sample_payloads/rendered_print_parity.rs)
 # prints each official sample on its frozen sheet. A dev-dependency only: the
 # library never depends on bir-print.
-bir-print = { path = "../bir-print", default-features = false }
+bir-print = { path = "../bir-print", default-features = false, features = ["print-oracle"] }
 # The isolation guard reads every Cargo.toml (already in Cargo.lock; parse only, nothing new to fetch).
 toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
