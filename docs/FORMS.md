@@ -35,7 +35,7 @@ Columns:
   The form type is the official `formType` and PROD SFTP folder name.
 - **Queue** is the registry's `queue_submission` flag. "no" means the form
   cannot be queued (see below).
-- **Printed sheet** is the folder under `html-frozen/` that print preview fills.
+- **Printed sheet** is the form slug (also the folder name under `html-frozen/` for `print-oracle` reference comparisons).
 
 | Code | Name | Revision | Form type | Queue | Official samples | Printed sheet |
 |---|---|---|---|---|---|---|
@@ -129,28 +129,26 @@ commit `fe86f57d`).
   lists 10 forms and was last changed on 19 July 2026. Do not read them as the
   current list.
 
-## Frozen HTML preview
+## Native sheet printing and the `print-oracle` reference
 
-Print preview uses the committed freeze sheets in `html-frozen/`. There is one
-folder per form, with `index.html`, `form.css`, `guide.html`, `provenance.json`
-and `writer-cells.json`. `html-frozen/inventory.json` lists the 43 bundles.
+Shipped builds render print preview, PDF export, and system printing natively
+through `crates/bir-sheet/` (`PrintState -> filled_for -> layout -> PageOps /
+write_pdf / raster`), validated and stamped by `crates/bir-print::pdf_output`.
+Shipped binaries do not embed `html-frozen/`.
 
-- The app fills catalog-stamped TIN and branch `name=` inputs from
-  `to_bir_field_map()`.
-- Identity leftovers (name, address, RDO, ZIP, telephone, email) and demo tax
-  money rows fill onto cell ids through `writer-cells.json`. Letter combs are
-  upper-cased on the fill path only. Profile and database values stay as
-  stored.
-- 2551Q also fills Year Ended (MM/YYYY) and the quarter boxes. 1601C fills
-  For the Month (MM/YYYY) and the Amended Return and Any Taxes Withheld boxes.
-- Opening output fills one frozen HTML document. Preview and print reuse that
-  document. They never change the draft's status.
+The committed reference sheets in `html-frozen/` (one folder per form, listed in
+`html-frozen/inventory.json`) remain in the repository for tests and the
+`--features print-oracle` dev comparison tool:
+
+- Under `test` or `feature = "print-oracle"`, `bir-print` fills catalog-stamped
+  TIN/branch `name=` inputs and `writer-cells.json` cells from
+  `to_bir_field_map()` (upper-casing letter combs on the fill path only;
+  profile and database values stay as stored).
 - CI runs `freeze_html.py --verify` and `stamp_frozen_names.py --check-all`
-  against `hexuria/buwiz-forms-html`.
+  against `hexuria/buwiz-forms-html` to keep the oracle inputs valid.
 - Official PDFs are calibration evidence only. They are not used to print.
-- What the preview window looks like depends on the platform. See
-  [macOS](platforms/macos.md), [Windows](platforms/windows.md) and
-  [Linux](platforms/linux.md).
+- Platform print details are in [macOS](platforms/macos.md),
+  [Windows](platforms/windows.md) and [Linux](platforms/linux.md).
 
 ## Unverified
 

@@ -47,9 +47,9 @@ We follow a "less is better" philosophy. You only need to remember a few core co
 - `just test` — Run all unit and integration test suites.
 - `just mock-bir` / `just mock-bir-app <database copy>` — A local mock of the BIR SFTP endpoint, and the installed app run against it on a copy of the database. See [mock-bir.md](mock-bir.md).
 
-**Frozen HTML:**
-- Product CI checks out `hexuria/buwiz-forms-html` and runs `freeze_html.py --verify` plus `stamp_frozen_names.py --check-all`.
-- `just build-frozen-html-identity` — Hash `html-frozen/` into the non-promotional packaging identity.
+**Print oracle (dev tool):**
+- `html-frozen/` holds reference HTML sheets used only by tests and the `--features print-oracle` dev/comparison tool; shipped binaries do not embed `html-frozen/` and print natively via `bir-sheet`.
+- Product CI checks out `hexuria/buwiz-forms-html` and runs `freeze_html.py --verify` plus `stamp_frozen_names.py --check-all` to keep oracle inputs valid.
 
 **Dependency Management:**
 - `just audit` — Check for security vulnerabilities in dependencies using the RustSec database.
@@ -240,9 +240,10 @@ The **macOS** release job codesigns and notarizes the DMG. Configure these Repos
   `nsh/screens/`, the frame in `nsh/shell/`, the kit in `nsh/ui/`, and the
   Rust host and door in `nsh/src/` (windows, printing and the tray live
   here). See `nsh/AGENTS.md`.
-- `crates/bir-print/`: Frozen HTML fill/print, native output coordination, PDF validation, and PDF merging.
+- `crates/bir-sheet/`: Native committed-sheet layout, canvas `PageOps`, rasterizer, and PDF painter (`write_pdf`).
+- `crates/bir-print/`: Native PDF validation/stamping (`pdf_output`); frozen-HTML oracle helpers (`frozen_html`, `html_output`, `print_html`) compile only under `test` or `feature = "print-oracle"`.
 - `packages/form-specs/`: Paper/pagination specifications plus migration and release-evidence manifests.
-- `html-frozen/`: Committed freeze sheets used for fill/print preview. TIN `name=` stamps come from the identity catalog. 1601C/2551Q leftover identity keys, 2551Q header period fields, and demo tax money rows fill through `writer-cells.json`. Letter combs ASCII-uppercase on the fill path only.
+- `html-frozen/`: Committed reference HTML sheets for the `print-oracle` dev tool and parity tests (not embedded in shipped builds).
 
 ### Form Engine
 
@@ -250,12 +251,12 @@ Adding a new BIR tax form now crosses two separately gated tracks:
 
 1. **Filing support** — authoritative source evidence, typed domain model,
    formulas, validation, XML, persistence, queue submission, and desktop UI.
-2. **Print presentation** — frozen HTML in `html-frozen/`, catalog TIN `name=`
-   stamps, `writer-cells.json` identity and money fills, and `fill_by_name` from
-   `to_bir_field_map()`.
+2. **Print presentation** — native committed sheets in `crates/bir-sheet/`,
+   with optional `html-frozen/` oracle reference inputs for `--features print-oracle`
+   comparison.
 3. **Promotion evidence** — filing support changes only after the in-app gates
-   pass; HTML release changes only after freeze verify/stamp checks and
-   packaged identity evidence pass.
+   pass; print-oracle reference checks run in CI (`freeze_html.py --verify` /
+   `stamp_frozen_names.py --check-all`).
 
 Each of these three concerns is machine-checked. Freeze `--verify` / `--check-all`
 states what a preview sheet must satisfy, `cargo run -p
