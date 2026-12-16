@@ -2360,7 +2360,7 @@ fn render_band_schedule_strips(
             for text in header_texts {
                 let mut copied = shift_text(text, dy_header);
                 if !marked_continued && has_attach_note && is_additional_sheet_note(&text.text) {
-                    copied.text = "(continued)".to_string();
+                    copied.text = continued_note(&text.text);
                     marked_continued = true;
                 } else if !marked_continued
                     && !has_attach_note
@@ -2457,6 +2457,22 @@ pub fn continuation_flow_strips_for_report(
 fn is_additional_sheet_note(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.contains("attach additional") || lower.contains("use additional")
+}
+
+/// The continuation sheet's form of a caption carrying the additional-sheet
+/// note: the note becomes "(continued)" and any heading before it stays.
+fn continued_note(text: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let heading = lower
+        .find("attach additional")
+        .or_else(|| lower.find("use additional"))
+        .and_then(|at| text[..at].rfind('('))
+        .map_or("", |open| text[..open].trim_end());
+    if heading.is_empty() {
+        "(continued)".to_string()
+    } else {
+        format!("{heading} (continued)")
+    }
 }
 
 fn printed_label_for_writer_key(data: &SheetData, writer_key: &str) -> Option<String> {
@@ -2619,9 +2635,29 @@ mod continued_heading_tests {
     }
 
     #[test]
+    fn the_additional_sheet_note_becomes_continued_and_its_heading_stays() {
+        use super::continued_note;
+        assert_eq!(
+            continued_note(
+                "VAT Withheld on Sales to Government (Attach additional sheets, if necessary)"
+            ),
+            "VAT Withheld on Sales to Government (continued)"
+        );
+        assert_eq!(
+            continued_note("(use additional sheet/s, if necessary)"),
+            "(continued)"
+        );
+        assert_eq!(
+            continued_note("Attach additional sheet/s, if necessary) "),
+            "(continued)"
+        );
+    }
+
+    #[test]
     fn a_continued_heading_never_runs_into_a_caption_on_its_line() {
         let mut headings = 0usize;
         let mut hits = Vec::new();
+        let mut continued_2000 = 0usize;
         for sample in bir_sheet_test_fixtures::print_map_samples() {
             let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
             let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
@@ -2632,6 +2668,9 @@ mod continued_heading_tests {
                     .filter(|caption| caption.text.contains("(continued)"))
                 {
                     headings += 1;
+                    if sample.sample == "2000-062025" {
+                        continued_2000 += 1;
+                    }
                     let (start, end) = extent(heading);
                     let hit = strip.captions.iter().find(|other| {
                         if std::ptr::eq(*other, heading)
@@ -2654,6 +2693,10 @@ mod continued_heading_tests {
             }
         }
         assert!(headings > 0, "the samples continue some headings");
+        assert!(
+            continued_2000 > 0,
+            "the 2000 sample continues its schedule headings beside their notes"
+        );
         assert!(
             hits.is_empty(),
             "{} continued headings collide:\n{}",
