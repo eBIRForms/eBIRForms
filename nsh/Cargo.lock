@@ -3661,29 +3661,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
-name = "javascriptcore6"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d8d4f64d976c6dc6068723b6ef7838acf954d56b675f376c826f7e773362ddb"
-dependencies = [
- "glib 0.22.11",
- "javascriptcore6-sys",
- "libc",
-]
-
-[[package]]
-name = "javascriptcore6-sys"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2b9787581c8949a7061c9b8593c4d1faf4b0fe5e5643c6c7793df20dbe39cf6"
-dependencies = [
- "glib-sys 0.22.11",
- "gobject-sys 0.22.9",
- "libc",
- "system-deps 7.0.8",
-]
-
-[[package]]
 name = "jni"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4406,7 +4383,7 @@ dependencies = [
 [[package]]
 name = "nsh-agent-actions"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22#cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22"
 dependencies = [
  "log",
  "nsh-core",
@@ -4632,7 +4609,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22#cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22"
 dependencies = [
  "gpui-agent 0.6.0",
  "log",
@@ -4650,7 +4627,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-android"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22#cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22"
 dependencies = [
  "ctor",
  "jni 0.21.1",
@@ -4665,7 +4642,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-linux"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22#cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22"
 dependencies = [
  "log",
  "nsh-agent-actions",
@@ -4680,7 +4657,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-macos"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22#cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -4706,7 +4683,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-windows"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=d0e281840b5436f51224ae090ea228089ac853c2#d0e281840b5436f51224ae090ea228089ac853c2"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22#cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22"
 dependencies = [
  "log",
  "nsh-agent-actions",
@@ -4887,7 +4864,6 @@ dependencies = [
  "rustc-hash 2.1.3",
  "serde_json",
  "skrifa 0.44.0",
- "webkit6",
 ]
 
 [[package]]
@@ -7736,32 +7712,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "soup3"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "92d38b59ff6d302538efd337e15d04d61c5b909ec223c60ae4061d74605a962a"
-dependencies = [
- "futures-channel",
- "gio 0.22.11",
- "glib 0.22.11",
- "libc",
- "soup3-sys",
-]
-
-[[package]]
-name = "soup3-sys"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79d5d25225bb06f83b78ff8cc35973b56d45fcdd21af6ed6d2bbd67f5a6f9bea"
-dependencies = [
- "gio-sys 0.22.11",
- "glib-sys 0.22.11",
- "gobject-sys 0.22.9",
- "libc",
- "system-deps 7.0.8",
-]
-
-[[package]]
 name = "spirv"
 version = "0.4.0+sdk-1.4.341.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8051,19 +8001,6 @@ dependencies = [
  "heck 0.5.0",
  "pkg-config",
  "toml 0.8.23",
- "version-compare",
-]
-
-[[package]]
-name = "system-deps"
-version = "7.0.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "396a35feb67335377e0251fcbc1092fc85c484bd4e3a7a54319399da127796e7"
-dependencies = [
- "cfg-expr 0.20.11",
- "heck 0.5.0",
- "pkg-config",
- "toml 1.2.1+spec-1.1.0",
  "version-compare",
 ]
 
@@ -9185,39 +9122,6 @@ dependencies = [
  "phf_codegen 0.14.0",
  "string_cache 0.11.0",
  "string_cache_codegen 0.11.2",
-]
-
-[[package]]
-name = "webkit6"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4959dd2a92813d4b2ae134e71345a03030bcff189b4f79cd131e9218aba22b70"
-dependencies = [
- "gdk4",
- "gio 0.22.11",
- "glib 0.22.11",
- "gtk4",
- "javascriptcore6",
- "libc",
- "soup3",
- "webkit6-sys",
-]
-
-[[package]]
-name = "webkit6-sys"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "236078ce03ff041bf87904c8257e6a9b0e9e0f957267c15f9c1756aadcf02581"
-dependencies = [
- "gdk4-sys",
- "gio-sys 0.22.11",
- "glib-sys 0.22.11",
- "gobject-sys 0.22.9",
- "gtk4-sys",
- "javascriptcore6-sys",
- "libc",
- "soup3-sys",
- "system-deps 7.0.8",
 ]
 
 [[package]]
