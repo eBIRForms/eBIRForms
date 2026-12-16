@@ -483,6 +483,11 @@ pub fn mark_print_job_folder(folder: &std::path::Path) -> std::io::Result<()> {
             "a print-job folder is not a real folder",
         ));
     }
+    let marker = folder.join(PRINT_JOB_OWNER_FILE);
+    let owner = print_job_owner_text(folder_name);
+    if std::fs::read_to_string(&marker).is_ok_and(|existing| existing == owner) {
+        return Ok(());
+    }
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -490,9 +495,7 @@ pub fn mark_print_job_folder(folder: &std::path::Path) -> std::io::Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    options
-        .open(folder.join(PRINT_JOB_OWNER_FILE))?
-        .write_all(print_job_owner_text(folder_name).as_bytes())
+    options.open(marker)?.write_all(owner.as_bytes())
 }
 
 /// Whether `folder` is positive proof of one of this app's print jobs: a real
@@ -963,6 +966,22 @@ mod tests {
         ));
     }
 
+    /// Marking the same print job twice is idempotent: repeated prints reuse
+    /// one artifact folder and must not fail once its marker exists.
+    #[test]
+    fn marking_the_same_print_job_twice_is_idempotent() {
+        let scratch = tempfile::tempdir().unwrap();
+        let job = scratch.path().join("job-1601C-repeat");
+        std::fs::create_dir_all(&job).unwrap();
+        mark_print_job_folder(&job).unwrap();
+        let before = std::fs::read_to_string(job.join(".ebirforms-print-job")).unwrap();
+        mark_print_job_folder(&job).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(job.join(".ebirforms-print-job")).unwrap(),
+            before
+        );
+    }
+
     /// A crashed print job whose folder carries the app's ownership marker is
     /// swept even when a development single-room layout put `previews/` outside
     /// app data.
@@ -977,11 +996,7 @@ mod tests {
             let profile = job.join("webview2-profile");
             std::fs::create_dir_all(&profile).unwrap();
             std::fs::write(profile.join("cookies"), "browser state").unwrap();
-            std::fs::write(
-                job.join(".ebirforms-print-job"),
-                "ebirforms-print-job-v1\njob-1601C-testcrash\n",
-            )
-            .unwrap();
+            mark_print_job_folder(&job).unwrap();
             sweep_print_previews_in(scratch.path().join("test-tmp"));
             assert!(!job.exists(), "the marked crashed job is swept");
             assert!(previews.exists(), "the previews folder itself stays");

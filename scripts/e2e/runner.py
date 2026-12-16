@@ -242,7 +242,10 @@ PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", 
                       "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
 # Test-only launch settings a suite may pin. This is an allow-list, not a pass-through: a recipe suite
 # can name only these keys, each with a tightly shaped value.
-SUITE_LAUNCH_ENV = {"BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")}
+SUITE_LAUNCH_ENV = {
+    "BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}"),
+    "BIR_PRINT_SAVE_PATH": re.compile(r"\$out/[A-Za-z0-9][A-Za-z0-9 ._-]{0,80}\.pdf"),
+}
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -1144,11 +1147,17 @@ def remove_launch_key(env, name):
     env[LAUNCH_REMOVE] = ",".join(removed)
 
 
-def apply_suite_launch_env(env, suite):
-    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files."""
+def apply_suite_launch_env(env, suite, out=None):
+    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files.
+    `$out/<name>.pdf` names a file inside this run's evidence folder."""
     chosen = suite.get("launch_env") or {}
     for name, value in chosen.items():
-        env[name] = value
+        if name == "BIR_PRINT_SAVE_PATH" and value.startswith("$out/"):
+            if out is None:
+                raise SuiteError('suite "launch_env" BIR_PRINT_SAVE_PATH needs the run evidence folder')
+            env[name] = str(Path(out) / value[len("$out/"):])
+        else:
+            env[name] = value
     guard_dotenv_keys(env, chosen.keys())
     return env
 
@@ -3543,7 +3552,7 @@ def check(suite_name, cli, accounts="bypass", verbose=False, emit_wait_hints=Tru
             note_reason = f"it needs --accounts {wanted_text}"
         elif accounts != "mock" and suite_needs_mock_accounts(suite):
             note_reason = "it needs --accounts mock"
-    problems = check_suite(suite, extra_params=mock_account_params(), accounts=accounts, infer_entry_modes=True)
+    problems = check_suite(suite, extra_params={**mock_account_params(), "out": "$out"}, accounts=accounts, infer_entry_modes=True)
     if note_reason:
         print(f"note  the suite cannot run in --accounts {accounts}: {note_reason}")
         for problem in problems:
@@ -3725,12 +3734,16 @@ def sign_in_mock_account(agent, log):
         ("continue", ("click", "gate-continue"), None),
         ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), mock_account_params()["code_1"]),
+        ("set PIN page", ("wait-until", "--id", "set-pin-page", "--timeout-ms", "20000"), None),
+        ("set PIN", ("type", "set-pin-first", "--stdin", "--no-read-back"), mock_account_params()["owner_pin"]),
+        ("set PIN again", ("type", "set-pin-again", "--stdin", "--no-read-back"), mock_account_params()["owner_pin"]),
+        ("set PIN done", ("click", "set-pin-done"), None),
         ("signed in", ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
         step_t0 = time.monotonic()
         sign_in_step(agent, label, *args, input_text=stdin, log=log,
-                     blank_detail=label in ("code", "signed in"), accounts="mock")
+                     blank_detail=label in ("code", "set PIN", "set PIN again", "signed in"), accounts="mock")
         log.line("sign-in-mock", sign_in_log_target(args), label,
                  (time.monotonic() - step_t0) * 1000)
     return {"name": "sign-in-mock", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
@@ -3834,7 +3847,7 @@ def run(args):
         if suite.get("accounts") is None or valid_account_modes(suite.get("accounts")) else None
     if suite_mode_skip:
         raise SuiteError(f"the suite cannot run in --accounts {args.accounts}: it {suite_mode_skip}")
-    problems = check_suite(suite, feature_check=None, extra_params=account_params, accounts=args.accounts)
+    problems = check_suite(suite, feature_check=None, extra_params={**account_params, "out": "$out"}, accounts=args.accounts)
     if problems:
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     mode_skips = selected_accounts_skips(suite, args.accounts, only=args.only)
@@ -3904,7 +3917,7 @@ def run(args):
             raise SuiteError('suite "mock_relay" makes the loopback mock answer a real relay send; pass --allow-send')
         env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
                          database_path=mock_db, test_marker=test_marker, test_run_dir=out, mock_relay=mock_relay)
-        apply_suite_launch_env(env, suite)
+        apply_suite_launch_env(env, suite, out=out)
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
@@ -4020,7 +4033,7 @@ def run(args):
                              f"({header['database'] or 'no answer'}): drive only a test build on a scratch database")
         context = {"target": args.target, "form_factor": form_factor, "features": features,
                    "env": os.environ if args.no_launch else env, "launched": not args.no_launch, "data": data,
-                   "database": header["database"], "params": account_params, "accounts": args.accounts,
+                   "database": header["database"], "params": {**account_params, "out": str(out)}, "accounts": args.accounts,
                    "data_plane": header["data_plane"], "allow_send": args.allow_send,
                    "device_dir": mock_device_dir, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None,
@@ -4090,7 +4103,7 @@ def run(args):
                 planned.append((index, entry))
                 prevalidated.add(index)
         problems = check_suite(suite, feature_check=context, indexed_entries=planned,
-                               extra_params=account_params, accounts=args.accounts)
+                               extra_params={**account_params, "out": "$out"}, accounts=args.accounts)
         if problems:
             raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
         if args.accounts == "mock" and not any(entry.get("sign_in") for entry in suite["recipes"]):
@@ -4159,7 +4172,7 @@ def run(args):
                     if plan_entry(later_entry, suite, context)[2] is None:
                         unvalidated.append((later_index, later_entry))
                 problems = check_suite(suite, feature_check=context, indexed_entries=unvalidated,
-                                       extra_params=account_params, accounts=args.accounts)
+                                       extra_params={**account_params, "out": "$out"}, accounts=args.accounts)
                 if problems:
                     raise SuiteError("the suite cannot run on this host after the rooms-mode database proof:\n  " +
                                      "\n  ".join(problems))

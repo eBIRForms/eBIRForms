@@ -1,0 +1,25 @@
+{
+ "v": 1,
+ "name": "print-native-pages-0619e_062025",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "top",
+   "op": "scroll",
+   "target": "print-sheet",
+   "dy": -5000
+  },
+  {
+   "id": "page-1",
+   "op": "wait_until",
+   "target": "print-sheet-1-visible",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "shot-p1",
+   "op": "screenshot",
+   "path": "0619E-062025-page-1.png",
+   "screenshot": true
+  }
+ ]
+}

@@ -797,6 +797,112 @@
       ]
     },
     {
+      "name": "test.cancel_print_panel",
+      "kind": "invoke",
+      "description": "Test-environment macOS proof fixture: cancel the native system print sheet, which is outside the app's semantic tree. Refused outside the test environment.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {}
+    },
+    {
+      "name": "test.assert_print_panel",
+      "kind": "invoke",
+      "description": "Test-environment macOS proof fixture: assert whether the native system print sheet is up, optionally on the exact preview window. Refused outside the test environment.",
+      "effects": [
+        "read"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {
+        "shown": {
+          "type": "boolean",
+          "required": true
+        },
+        "window": {
+          "type": "string"
+        }
+      },
+      "keywords": [
+        "print",
+        "panel",
+        "test"
+      ]
+    },
+    {
+      "name": "test.open_print_state",
+      "kind": "invoke",
+      "description": "Test-environment print proof fixture: open a preview from a structured PrintState print map at the production revision counter, never HTML. Refused outside the test environment.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": false,
+      "verified": true,
+      "required": [],
+      "args": {
+        "fixture": {
+          "type": "string",
+          "required": false
+        },
+        "slug": {
+          "type": "string",
+          "required": false
+        },
+        "form_code": {
+          "type": "string",
+          "required": false
+        },
+        "key": {
+          "type": "string",
+          "required": false
+        },
+        "print_map": {
+          "type": "object",
+          "required": false
+        },
+        "test_send": {
+          "type": "boolean",
+          "required": false
+        }
+      },
+      "keywords": [
+        "print",
+        "preview",
+        "state",
+        "test"
+      ]
+    },
+    {
+      "name": "test.assert_print_pdf",
+      "kind": "invoke",
+      "description": "Test-environment print proof fixture: assert saved PDF bytes exactly equal write_pdf(filled_for(PrintState)). Refused outside the test environment.",
+      "effects": [
+        "read"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [],
+      "args": {
+        "key": {
+          "type": "string",
+          "required": true
+        },
+        "path": {
+          "type": "string",
+          "required": true
+        }      },
+      "keywords": [
+        "print",
+        "pdf",
+        "bytes",
+        "test"
+      ]
+    },
+    {
       "name": "test.pause_submission",
       "kind": "invoke",
       "description": "Test-environment evidence fixture: pause the submission worker so queue evidence cannot race it. Refused outside the test environment.",

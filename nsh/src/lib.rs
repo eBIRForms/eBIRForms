@@ -37,7 +37,7 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
-// macOS and Windows use this legacy sheet parser while their committed-canvas lanes are pending.
+// Windows uses this legacy sheet parser while its committed-canvas lane is pending.
 #[allow(dead_code)]
 mod sheetdoc;
 #[cfg(windows)]
@@ -89,6 +89,10 @@ fn native(registry: &mut Registry) {
     // The plug's window control plane: `native()` runs before the host opens any surface, so this is
     // where the platform crate's surface hook is installed (see agent.rs, "Agent remote control").
     agent::install_window_plane();
+    bir_app_api::print_control::register_cancel_print_panel(print::cancel_print_panel);
+    bir_app_api::print_control::register_print_panel_shown(print::print_panel_shown);
+    bir_app_api::print_control::register_print_panel_shown_on(print::print_panel_shown_on);
+    bir_app_api::print_control::register_assert_print_pdf(print::assert_print_pdf);
     // Desktop hosts register before NSH starts. Android waits for injected System.data_dir and
     // uses in-process configuration rather than changing the environment (see `door::process`).
     #[cfg(not(target_os = "android"))]

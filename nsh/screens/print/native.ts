@@ -16,8 +16,9 @@ export const testing: { savePath: string | undefined } = { savePath: undefined }
 
 /** What the window's buttons do: the real ones, or a test's. */
 export interface PrintActions {
-  /** Makes the PDF and shows the system print panel: false when the system says the person cancelled. */
-  print(key: string): Promise<boolean>;
+  /** Makes the PDF and shows the system print panel on the preview window `windowId` names: false when the
+   * system says the person cancelled. */
+  print(key: string, windowId: string | null): Promise<boolean>;
   /** Makes the PDF and saves it where the save panel says: the path, or null when cancelled. */
   savePdf(key: string): Promise<string | null>;
   /** The preview's committed sheet as bir-sheet PageOps, the data-driven drawing path on Linux and Android. */
@@ -36,7 +37,7 @@ export interface PrintActions {
 
 /** The real actions. */
 export const REAL_ACTIONS: PrintActions = {
-  print: (key) => Print.print(key),
+  print: (key, windowId) => Print.print(key, windowId),
   savePdf: (key) => Print.savePdf(key, testing.savePath ?? null),
   stoppedWaiting: (what) => Print.stoppedWaiting(what),
   sheetOps: (key) => Print.sheetOps(key),

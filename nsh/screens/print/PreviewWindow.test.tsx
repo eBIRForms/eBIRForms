@@ -9,6 +9,7 @@ const DEMO = "./PreviewDemo.tsx";
 test("desktop: the info popover says the page rule; Print and Save as PDF ask for their work and note the result", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-window");
+  expect(app.shows("id:print-window-identity:main")).toBe(true);
   // The page rule is not in the toolbar: the info button's popover says it.
   expect(app.texts()).not.toContain("A4 · 4 pages · Folio sheet at 88%");
   expect(app.shows("id:print-zoom-out")).toBe(true);
@@ -24,11 +25,11 @@ test("desktop: the info popover says the page rule; Print and Save as PDF ask fo
   expect(app.enabled("id:print-save-pdf")).toBe(false);
   // The call is recorded as it starts; the button works again once the work ends.
   await app.waitUntil(() => app.enabled("id:print-print"));
-  expect(app.texts()).toContain("calls: print 2551Q");
+  expect(app.texts()).toContain("calls: print 2551Q window main");
 
   await app.press("id:print-save-pdf");
   await app.waitFor("text:Saved BIR Form 2551Q.pdf");
-  expect(app.texts()).toContain("calls: print 2551Q, save 2551Q");
+  expect(app.texts()).toContain("calls: print 2551Q window main, save 2551Q");
   expect(app.enabled("id:print-print")).toBe(true);
 });
 
@@ -69,7 +70,7 @@ test("desktop: a wait that never ends has a Cancel that always works and is logg
   expect(app.texts()).toContain("calls: save 2551Q, stopped Save as PDF");
   // The buttons work again after it.
   await app.press("id:print-print");
-  await app.waitFor("text:calls: save 2551Q, stopped Save as PDF, print 2551Q");
+  await app.waitFor("text:calls: save 2551Q, stopped Save as PDF, print 2551Q window main");
 });
 
 test("the least width of the window (560): both buttons are there and press", async () => {
@@ -78,7 +79,7 @@ test("the least width of the window (560): both buttons are there and press", as
   expect(app.shows("id:print-print")).toBe(true);
   expect(app.shows("id:print-save-pdf")).toBe(true);
   await app.press("id:print-print");
-  await app.waitFor("text:calls: print 2551Q");
+  await app.waitFor("text:calls: print 2551Q window main");
 });
 
 test("the zoom buttons step by 5%, and 100% and Fit width reset", async () => {
@@ -114,6 +115,20 @@ test("Fit width says the canvas percent that shows, and the steps start from it"
   await showing("Showing at 110%");
 });
 
+test("the canvas path mounts the sheet's canvases", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  await app.waitFor("id:print-sheet-1");
+});
+
+test("the page visibility markers follow the scroll viewport", async () => {
+  const app = await open(DEMO, { width: 560, height: 900, platform: "macos" });
+  await app.waitFor("id:print-sheet-1-visible");
+  expect(app.shows("id:print-sheet-2-visible")).toBe(false);
+  await app.scroll("id:print-sheet", 763);
+  await app.waitFor("id:print-sheet-2-visible");
+  expect(app.shows("id:print-sheet-1-visible")).toBe(false);
+});
+
 test("the PageOps canvas mounts the sheet, asks for the data at each revision, and counts one load", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "linux" });
   await app.waitFor("id:print-sheet-1");
@@ -123,16 +138,17 @@ test("the PageOps canvas mounts the sheet, asks for the data at each revision, a
   // A newer document is read again from committed-sheet data, and is no new page load.
   await app.press("id:pd-revise");
   await app.waitFor("text:asked: ops, ops");
+  await app.waitFor("id:print-doc-revision-2");
   expect(app.texts()).toContain("page loads: 1");
 });
 
-test("macOS keeps the legacy HTML-oracle canvas instead of asking for committed PageOps", async () => {
+test("macOS draws the committed PageOps canvas, asking for the data at each revision", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-sheet-1");
-  expect(app.texts()).toContain("asked: doc");
-  expect(app.texts()).not.toContain("asked: ops");
+  expect(app.texts()).toContain("asked: ops");
+  expect(app.texts()).not.toContain("asked: doc");
   await app.press("id:pd-revise");
-  await app.waitFor("text:asked: doc, doc");
+  await app.waitFor("text:asked: ops, ops");
   expect(app.texts()).toContain("page loads: 1");
 });
 

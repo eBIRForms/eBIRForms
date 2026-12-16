@@ -25,6 +25,7 @@ bir-core = { path = "../crates/bir-core", default-features = false }
 # Object keys keep their order (the host functions rely on it); bir-app-api turns it on, this states it.
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
 tracing = "0.1"
 log = "0.4"
 tracing-log = "0.2"
@@ -130,6 +131,8 @@ ctor = "1"
 nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "9f0805466e38cc19ffe2c7f220734a51c311af74", features = ["ios"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# The macOS print output path: committed sheet data filled by the print map and painted by bir-sheet's PDF writer.
+bir-sheet = { path = "../crates/bir-sheet", default-features = false }
 # The window's own control plane (semantic tree, press, type, paste, scroll, screenshot) is the plug's, in
 # nsh-gpui-agent-macos: its default `dev-agent`, the strict adapter every other platform uses (a debug build only,
 # which nsh-run-agent is). Not `gpui-agent-server`, the older in-process listener: it lists no `press`, `paste` or

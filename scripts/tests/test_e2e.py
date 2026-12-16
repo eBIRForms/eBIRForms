@@ -1044,11 +1044,25 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(out["BIR_PRINT_PREVIEW_SIZE"], "1440x900")
         self.assertIn("BIR_PRINT_PREVIEW_SIZE", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
 
+    def test_a_suite_print_save_path_is_inside_the_evidence_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            env = E2E.launch_env({}, "tok", "127.0.0.1:1")
+            out = E2E.apply_suite_launch_env(
+                env,
+                {"launch_env": {"BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"}},
+                out=folder,
+            )
+            self.assertEqual(out["BIR_PRINT_SAVE_PATH"], str(Path(folder) / "BIR Form 2551Q.pdf"))
+            self.assertIn("BIR_PRINT_SAVE_PATH", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
+
     def test_check_suite_validates_a_suite_launch_env(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "shot.wants", "wait_until gate-start --timeout-ms 100\n")
             for launch, wanted in (
                 ({"BIR_PRINT_PREVIEW_SIZE": "1440x900"}, []),
+                ({"BIR_PRINT_SAVE_PATH": "$out/BIR Form 2551Q.pdf"}, []),
+                ({"BIR_PRINT_SAVE_PATH": "$out/../proof.pdf"}, ["must match"]),
+                ({"BIR_PRINT_SAVE_PATH": "/tmp/proof.pdf"}, ["must match"]),
                 ({"PATH": "/bin"}, ["may not name PATH"]),
                 ({"BIR_PRINT_PREVIEW_SIZE": "1440"}, ["must match"]),
             ):
@@ -2813,13 +2827,14 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), infer_entry_modes=True), [])
 
     def test_runner_account_params_win_over_suite_and_entry_values(self):
-        context = {"params": E2E.mock_account_params()}
-        suite = {"params": {"account_a": "real@example.net", "tin": "12345678800000"}}
+        context = {"params": {**E2E.mock_account_params(), "out": "/evidence/run"}}
+        suite = {"params": {"account_a": "real@example.net", "tin": "12345678800000", "out": "$out"}}
         entry = {"set": {"account_b": "real@example.net"}}
         params = E2E.recipe_params(suite, entry, context)
         self.assertEqual(params["account_a"], "account-a@example.com")
         self.assertEqual(params["account_b"], "account-b@example.com")
         self.assertEqual(params["tin"], "12345678800000")
+        self.assertEqual(params["out"], "/evidence/run")
 
     def test_android_points_at_the_mock_the_scripts_way_and_cleans_up(self):
         class Done:

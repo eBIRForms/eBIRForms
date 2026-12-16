@@ -33,23 +33,30 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   let web!: WebViewRef;
   const info = () => previews.get(props.previewKey);
   const loaded = signal(false);
+  const loadedRevision = signal(0);
   const width = signal(0);
+  const height = signal(0);
+  const scrollY = signal(0);
   // The zoom: null is Fit width, a number the percent (the buttons and the keys step it by 5).
   const zoomPct = signal<number | null>(null);
   const busy = signal<"" | "print" | "save">("");
+  const printPanelUp = signal(false);
   const note = signal<Note | null>(null);
   // The form guide (desktop only, OFF by default): hovering the preview draws the field's bounding
   // boxes, clicking scrolls the form page to it with a fading highlight.
   const formGuide = signal(false);
   const interactive = () => platform.desktop && formGuide();
-  // Linux and Android draw the committed sheet from PageOps. macOS and Windows keep today's
-  // parser-oracle canvas, CPU-painted pictures, or web view until their own committed-canvas
-  // runs pass. While a canvas answer is pending nothing is mounted, so no fallback renderer
+  // macOS, Linux and Android draw the committed sheet from PageOps. Windows keeps today's
+  // parser-oracle canvas, CPU-painted pictures, or web view until its own committed-canvas
+  // run passes. While a canvas answer is pending nothing is mounted, so no fallback renderer
   // starts only to be replaced.
+  // The window handle is captured while this component renders: after an await it cannot be asked again.
+  const win = currentWindow();
+  const windowId = win.id;
   const actions = props.actions ?? REAL_ACTIONS;
   // The committed-sheet canvas is proved only on Linux and Android in this lane. macOS and Windows keep
   // today's preview path until their own committed-canvas runs pass.
-  const committedCanvas = platform.os === "linux" || platform.os === "android";
+  const committedCanvas = platform.os === "macos" || platform.os === "linux" || platform.os === "android";
   const draw = committedCanvas ? undefined : actions.sheets;
   const drawOps = committedCanvas ? actions.sheetOps : undefined;
   const drawDoc = committedCanvas ? undefined : actions.sheetDoc;
@@ -87,6 +94,8 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const revision = info()?.revision;
     if (!drawOps || revision === undefined || revision === docRevision) return;
     docRevision = revision;
+    note.set(null);
+    printPanelUp.set(false);
     const mine = ++askedDoc;
     void drawOps(props.previewKey)
       .then((parsed) => {
@@ -94,6 +103,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         const first = opsDoc() === null;
         opsDoc.set(parsed);
         view.set("canvas");
+        loadedRevision.set(revision);
         if (first) {
           previews.noteLoad(props.previewKey);
           loaded.set(true);
@@ -228,6 +238,25 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     if (view() === "web" && loaded()) web.injectJavaScript(chromeScript(pct === null ? "fit" : pct / 100, desk, dark));
   });
 
+  /** Whether half or more of a page is inside the scroll viewport. The semantic markers let the e2e proof
+   * distinguish the page on screen from the later pages that are always mounted in the scroll content. */
+  const visiblePage = (pageNumber: number) => {
+    const pages = opsDoc()?.pages ?? [];
+    const viewport = height();
+    if (!viewport) return false;
+    let top = DESK_PAD;
+    for (const [index, page] of pages.entries()) {
+      const pageHeight = shownSheet(page).height;
+      const bottom = top + pageHeight;
+      if (index + 1 === pageNumber) {
+        const overlap = Math.min(bottom, scrollY() + viewport) - Math.max(top, scrollY());
+        return overlap >= pageHeight * 0.5;
+      }
+      top = bottom + DESK_PAD;
+    }
+    return false;
+  };
+
   const summary = () => {
     const now = info();
     return now ? pageSummary(now) : "";
@@ -241,6 +270,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     const actions = props.actions ?? REAL_ACTIONS;
     const mine = ++ticket;
     busy.set(kind);
+    if (kind === "print") printPanelUp.set(false);
     note.set(null);
     try {
       // The document the Rust side prints is only as fresh as the last sync: a keystroke still inside the form's
@@ -248,8 +278,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       // when nothing is staged.
       printFlush.run?.();
       if (kind === "print") {
-        const printed = await actions.print(key);
+        const printed = await actions.print(key, windowId);
         if (mine === ticket && printed === false) note.set({ tone: "fg2", text: "Print cancelled." });
+        else if (mine === ticket) printPanelUp.set(true);
       } else {
         const path = await actions.savePdf(key);
         if (mine === ticket && path) note.set({ tone: "fg2", text: `Saved ${baseName(path)}` });
@@ -275,7 +306,6 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // The keys (desktop, only while this window has the keyboard focus): the bindings come and go with the focus,
   // so a key pressed in another window is never taken here.
   if (platform.desktop) {
-    const win = currentWindow();
     let unbind: (() => void) | null = null;
     const applyFocus = (focused: boolean) => {
       if (focused && !unbind) {
@@ -311,6 +341,9 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
 
   return (
     <View testID="print-window" class="flex-1 bg-background">
+      <If when={platform.desktop}>
+        <View testID={`print-window-identity:${windowId}`} accessibilityElementsHidden class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+      </If>
       <View class="h-12 shrink-0 flex-row items-center gap-1.5 border-b border-border bg-card px-3">
         <AppButton testID="print-zoom-100" label="100%" variant="secondary" size="sm" onPress={() => zoomPct.set(100)} />
         <IconButton
@@ -374,12 +407,25 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
           onPress={() => void run("print")}
         />
       </View>
-      <View class="flex-1 bg-selected" onLayout={(e) => width.set(Math.round(e.bounds.size.width))}>
+      <View class="flex-1 bg-selected" onLayout={(e) => { width.set(Math.round(e.bounds.size.width)); height.set(Math.round(e.bounds.size.height)); }}>
         <If when={loaded()}>
-          <View testID="print-sheet-loaded" style={{ width: 0, height: 0 }} />
+          <View testID="print-sheet-loaded" class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         </If>
+        <If when={printPanelUp()}>
+          <View testID="print-panel-up" class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+        </If>
+        <If when={loadedRevision() > 0 && loadedRevision() === info()?.revision}>
+          <View testID={`print-doc-revision-${loadedRevision()}`} class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+        </If>
+        <Each of={(opsDoc()?.pages ?? []).map((_, at) => at + 1)} key={(page) => page}>
+          {(page) => (
+            <If when={visiblePage(page())}>
+              <View testID={`print-sheet-${page()}-visible`} class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
+            </If>
+          )}
+        </Each>
         <If when={native() && opsDoc() !== null}>
-          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }}>
+          <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }} onScroll={(e) => scrollY.set(e.offset.y)}>
             <Each of={(opsDoc()?.pages ?? []).map((page, at) => ({ ...page, page: at + 1 }))} key={(page) => page.page}>
               {(page) => (
                 <SheetCanvas
