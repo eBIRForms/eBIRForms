@@ -757,6 +757,9 @@ _package-mac-appstore args="":
     # An assignment, not eval "$(...)": a failing script then stops the build (set -e) instead of evaluating nothing.
     drop="$({{PYTHON}} scripts/store_gmail.py env)"
     eval "$drop"
+    # Drop local developer/relay/mail settings sourced from .env before building a store package.
+    unset DEVELOPER_MODE DEV_MODE IMAP_EMAIL IMAP_APP_PASSWORD APP_PASSWORD APPLE_APP_PASSWORD
+    for v in $(compgen -v BIR_SFTP_ || true); do unset "$v"; done
     # nsh package has no flag for a feature of the app crate: nsh/mas/cargo-with-mas.sh, set as $CARGO, adds `mas_build`
     # (and `agent` for --agent) to the build of the generated macOS host.
     export NSH_MAS_AGENT=0
@@ -837,11 +840,9 @@ _package-mac-appstore args="":
     if [ "$NSH_MAS_AGENT" = "1" ]; then
         /usr/libexec/PlistBuddy -c "Add :NSHAgentBuild bool true" "$PLIST"
     fi
-    if [ "${DEV_MODE:-}" = "true" ] || [ "${DEVELOPER_MODE:-}" = "true" ]; then
-        echo "Injecting DEVELOPER_MODE into Info.plist..."
-        /usr/libexec/PlistBuddy -c "Add :LSEnvironment dict" "$PLIST" || true
-        /usr/libexec/PlistBuddy -c "Add :LSEnvironment:DEVELOPER_MODE string true" "$PLIST" || true
-    fi
+    # A store/review build must never carry DEVELOPER_MODE or local .env settings in LSEnvironment.
+    /usr/libexec/PlistBuddy -c "Delete :LSEnvironment:DEVELOPER_MODE" "$PLIST" 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Delete :LSEnvironment:DEV_MODE" "$PLIST" 2>/dev/null || true
     # The store's entitlements: network.server only with Gmail Connect or the agent (scripts/store_gmail.py entitlements).
     ENTITLEMENTS="$OUT/store.entitlements"
     agent_flag=""
@@ -980,7 +981,9 @@ play-bundle *args:
     export RANLIB_armv7_linux_androideabi="${RANLIB_armv7_linux_androideabi:-$RANLIB_NDK}"
     # A release keystore never reaches this recipe, and a development build's baked environment never reaches a store one;
     # nor does a server address, which the app would bake in (option_env!): a release build uses Buwiz's own.
-    unset NSH_KEYSTORE_PASSWORD BUWIZ_ANDROID_DEV BUWIZ_ANDROID_DEV_ENV BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL
+    unset NSH_KEYSTORE_PASSWORD BUWIZ_ANDROID_DEV BUWIZ_ANDROID_DEV_ENV BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL \
+        DEVELOPER_MODE DEV_MODE IMAP_EMAIL IMAP_APP_PASSWORD APP_PASSWORD APPLE_APP_PASSWORD
+    for v in $(compgen -v BIR_SFTP_ || true); do unset "$v"; done
     # Gmail Connect needs Google's verification of the app first: store builds leave the Google client out unless the
     # owner turns it on, and the bundle check then wants it in.
     GMAIL=()
@@ -1102,6 +1105,9 @@ ios-appstore:
     # An assignment, not eval "$(...)": a failing script then stops the build (set -e) instead of evaluating nothing.
     drop="$({{PYTHON}} scripts/store_gmail.py env)"
     eval "$drop"
+    # Drop local developer/relay/mail settings sourced from .env before building a store package.
+    unset DEVELOPER_MODE DEV_MODE IMAP_EMAIL IMAP_APP_PASSWORD APP_PASSWORD APPLE_APP_PASSWORD
+    for v in $(compgen -v BIR_SFTP_ || true); do unset "$v"; done
     BUILD="$(uv run scripts/bump_build.py --print-next)"
     case "$BUILD" in ''|*[!0-9]*) echo "Invalid App Store build number: $BUILD" >&2; exit 1 ;; esac
     # A store package is built in this checkout's own folder, never the shared ~/BuwizNsh/target-nsh: Cargo cannot tell two

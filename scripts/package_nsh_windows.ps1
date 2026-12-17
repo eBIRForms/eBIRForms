@@ -16,6 +16,12 @@ if ($SmokeMsix -and $NoMsix) { throw '-SmokeMsix needs the .msix, which -NoMsix 
 if ($MsixOnly -and -not [string]::IsNullOrWhiteSpace($env:WINDOWS_CERTIFICATE_PFX)) {
     throw 'The Store package is never signed here: the Microsoft Store signs it. Unset WINDOWS_CERTIFICATE_PFX for -MsixOnly'
 }
+if ($MsixOnly) {
+    foreach ($name in 'DEVELOPER_MODE', 'DEV_MODE', 'IMAP_EMAIL', 'IMAP_APP_PASSWORD', 'APP_PASSWORD', 'APPLE_APP_PASSWORD') {
+        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+    }
+    Get-ChildItem Env:BIR_SFTP_* -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue
+}
 $PSNativeCommandUseErrorActionPreference = $true
 $repo = Split-Path -Parent $PSScriptRoot
 $PackageRoot = (Resolve-Path -LiteralPath $PackageRoot).Path
