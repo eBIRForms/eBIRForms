@@ -1038,7 +1038,9 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                     .chain(&shadows)
                     .map(|rule| rule_op(rule, page_matrix)),
             );
+            let caption_start = ops.len();
             ops.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
+            clear_captions_from_lines(&mut ops, caption_start);
             for cell in &page.cells {
                 for run in &cell.runs {
                     if let Some(backing) = &run.backing {
@@ -1123,6 +1125,333 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
         }
     }
     Ok(pages)
+}
+
+/// Keeps static form captions clear of dark rules and trims peso-sign strike
+/// bars so they do not extend into the character following `P`.
+fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
+    use skrifa::instance::{LocationRef, Size};
+    use skrifa::{FontRef, MetadataProvider};
+
+    const THIN_PT: f64 = 1.3;
+    const OVERLAP_PT: f64 = 0.25;
+    const SKIP_CROSS: &str = "_|-—–/\\()[]{}.,:;●";
+
+    #[derive(Clone, Copy)]
+    struct LineRect {
+        op_idx: usize,
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        horiz: bool,
+    }
+
+    fn is_dark_hex(col: &str) -> bool {
+        let Some(hex) = col.strip_prefix('#') else {
+            return false;
+        };
+        let full: String = if hex.len() == 3 {
+            hex.chars().flat_map(|c| [c, c]).collect()
+        } else if hex.len() == 6 {
+            hex.to_string()
+        } else {
+            return false;
+        };
+        let r = u8::from_str_radix(&full[0..2], 16).ok();
+        let g = u8::from_str_radix(&full[2..4], 16).ok();
+        let b = u8::from_str_radix(&full[4..6], 16).ok();
+        matches!((r, g, b), (Some(r), Some(g), Some(b)) if r < 128 && g < 128 && b < 128)
+    }
+
+    fn font_for(face: &str, weight: u16, italic: bool) -> FontRef<'static> {
+        let bytes = if face.eq_ignore_ascii_case("tinos") {
+            if weight >= 600 {
+                crate::pdf::TINOS_700
+            } else {
+                crate::pdf::TINOS_400
+            }
+        } else if italic {
+            crate::pdf::ARIMO_ITALIC
+        } else {
+            crate::pdf::ARIMO_NORMAL
+        };
+        FontRef::new(bytes).expect("vendored font")
+    }
+
+    struct GlyphBox {
+        byte_idx: usize,
+        ch: char,
+        pen_x_local: f64,
+        gx1: f64,
+        ink_x0: f64,
+        ink_x1: f64,
+        y0: f64,
+        y1: f64,
+    }
+
+    fn glyph_boxes(t: &TextOp) -> Option<(f64, Vec<GlyphBox>)> {
+        let m = t.matrix;
+        if m[1].abs() > 1e-3 || m[2].abs() > 1e-3 || m[0].abs() < 1e-6 || m[3].abs() < 1e-6 {
+            return None;
+        }
+        let (sx, sy, tx, ty) = (m[0], m[3], m[4], m[5]);
+        let font = font_for(&t.face, t.weight, t.italic);
+        let charmap = font.charmap();
+        let gm = font.glyph_metrics(Size::new(t.size as f32), LocationRef::default());
+        let metrics = font.metrics(Size::new(t.size as f32), LocationRef::default());
+        let ascent = metrics.ascent as f64;
+        let descent = (-metrics.descent).max(0.0) as f64;
+        let base_y_local = match t.anchor {
+            TextAnchor::Baseline => t.anchor_y,
+            TextAnchor::Middle => t.anchor_y + (ascent - descent) / 2.0,
+        };
+        let base_y = sy * base_y_local + ty;
+        let mut pen_x = t.x;
+        let mut out = Vec::with_capacity(t.text.len());
+        for (byte_idx, ch) in t.text.char_indices() {
+            let adv = charmap
+                .map(ch)
+                .and_then(|gid| gm.advance_width(gid))
+                .map(|a| a as f64)
+                .unwrap_or(t.size * 0.5);
+            let extra = if ch == ' ' {
+                t.spacing.word + t.spacing.letter
+            } else {
+                t.spacing.letter
+            };
+            let gx0 = sx * pen_x + tx;
+            let gx1 = sx * (pen_x + adv) + tx;
+            let gw = (gx1 - gx0).abs();
+            let (y0, y1) = charmap
+                .map(ch)
+                .and_then(|gid| gm.bounds(gid))
+                .map(|b| (base_y - sy * b.y_max as f64, base_y - sy * b.y_min as f64))
+                .unwrap_or((base_y - sy * ascent, base_y + sy * descent));
+            out.push(GlyphBox {
+                byte_idx,
+                ch,
+                pen_x_local: pen_x,
+                gx1: gx0.max(gx1),
+                ink_x0: gx0.min(gx1) + 0.15 * gw,
+                ink_x1: gx0.max(gx1) - 0.15 * gw,
+                y0: y0.min(y1),
+                y1: y0.max(y1),
+            });
+            pen_x += adv + extra;
+        }
+        Some((base_y, out))
+    }
+
+    fn inter(ax0: f64, ay0: f64, ax1: f64, ay1: f64, b: LineRect) -> (f64, f64) {
+        (
+            (ax1.min(b.x1) - ax0.max(b.x0)).max(0.0),
+            (ay1.min(b.y1) - ay0.max(b.y0)).max(0.0),
+        )
+    }
+
+    let mut lines = Vec::new();
+    for (idx, op) in ops[..caption_start].iter().enumerate() {
+        if let Op::Rect(r) = op {
+            if !is_dark_hex(&r.fill) {
+                continue;
+            }
+            let m = r.matrix;
+            if m[1].abs() > 1e-4 || m[2].abs() > 1e-4 {
+                continue;
+            }
+            let x0 = (m[0] * r.x + m[4]).min(m[0] * (r.x + r.w) + m[4]);
+            let x1 = (m[0] * r.x + m[4]).max(m[0] * (r.x + r.w) + m[4]);
+            let y0 = (m[3] * r.y + m[5]).min(m[3] * (r.y + r.h) + m[5]);
+            let y1 = (m[3] * r.y + m[5]).max(m[3] * (r.y + r.h) + m[5]);
+            let (w, h) = (x1 - x0, y1 - y0);
+            if w.min(h) <= THIN_PT && w.max(h) > 1.0 {
+                lines.push(LineRect {
+                    op_idx: idx,
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    horiz: w >= h,
+                });
+            }
+        }
+    }
+    if lines.is_empty() {
+        return;
+    }
+
+    // Pass 1: trim short horizontal peso-sign strike bars that extend past 'P' into following glyphs.
+    let mut strike_trims: Vec<(usize, f64)> = Vec::new();
+    for op in &ops[caption_start..] {
+        let Op::Text(t) = op else {
+            continue;
+        };
+        let Some((_, glyphs)) = glyph_boxes(t) else {
+            continue;
+        };
+        for (i, p) in glyphs.iter().enumerate() {
+            if p.ch != 'P' {
+                continue;
+            }
+            let tail = &glyphs[i + 1..(i + 3).min(glyphs.len())];
+            for (li, lr) in lines.iter().enumerate() {
+                if !lr.horiz || (lr.x1 - lr.x0) > 12.0 || (lr.y1 - lr.y0) > 1.0 {
+                    continue;
+                }
+                let near_p_y = lr.y0 <= p.y1 && lr.y1 >= p.y0;
+                let near_p_x = lr.x0 <= p.gx1 + 2.0 && lr.x1 >= p.ink_x0;
+                if !near_p_y || !near_p_x {
+                    continue;
+                }
+                let hits_tail = tail.iter().any(|next| {
+                    !next.ch.is_whitespace() && !SKIP_CROSS.contains(next.ch) && {
+                        let (nw, nh) = inter(next.ink_x0, next.y0, next.ink_x1, next.y1, *lr);
+                        nw > OVERLAP_PT && nh > OVERLAP_PT
+                    }
+                });
+                if hits_tail && lr.x1 > p.gx1 {
+                    strike_trims.push((li, p.gx1));
+                }
+            }
+        }
+    }
+    for (li, max_x1) in strike_trims {
+        let lr = &mut lines[li];
+        if max_x1 < lr.x1
+            && let Op::Rect(r) = &mut ops[lr.op_idx]
+            && r.matrix[0] > 1e-6
+        {
+            let left = r.matrix[0] * r.x + r.matrix[4];
+            if max_x1 > left + 0.5 {
+                r.w = (max_x1 - left) / r.matrix[0];
+                lr.x1 = max_x1;
+            } else {
+                // Strike bar was placed entirely past 'P': shift it onto 'P' while keeping its width <= 4 pt.
+                let new_w = (lr.x1 - lr.x0).min(4.0);
+                let new_left = max_x1 - new_w;
+                r.x = (new_left - r.matrix[4]) / r.matrix[0];
+                r.w = new_w / r.matrix[0];
+                lr.x0 = new_left;
+                lr.x1 = max_x1;
+            }
+        }
+    }
+
+    // Pass 2: nudge captions vertically when glyphs cross a horizontal line.
+    for op in &mut ops[caption_start..] {
+        let Op::Text(t) = op else {
+            continue;
+        };
+        let Some((base_y, glyphs)) = glyph_boxes(t) else {
+            continue;
+        };
+        let mut push_up = 0.0_f64;
+        let mut push_down = 0.0_f64;
+        for g in &glyphs {
+            if g.ch.is_whitespace() || SKIP_CROSS.contains(g.ch) {
+                continue;
+            }
+            for &lr in &lines {
+                if !lr.horiz || (g.ch == 'P' && (lr.x1 - lr.x0) < 8.0) {
+                    continue;
+                }
+                let (iw, ih) = inter(g.ink_x0, g.y0, g.ink_x1, g.y1, lr);
+                if iw > OVERLAP_PT && ih > OVERLAP_PT {
+                    let mid_y = (lr.y0 + lr.y1) / 2.0;
+                    if mid_y >= base_y - 0.8 {
+                        push_up = push_up.max(g.y1 - lr.y0);
+                    } else if mid_y <= base_y - 0.8 {
+                        push_down = push_down.max(lr.y1 - g.y0);
+                    }
+                }
+            }
+        }
+        let dy = if push_up > 0.0 && push_down == 0.0 {
+            -(push_up + 0.25).min(2.5)
+        } else if push_down > 0.0 && push_up == 0.0 {
+            (push_down + 0.25).min(2.5)
+        } else {
+            0.0
+        };
+        if dy != 0.0 {
+            let safe = glyphs.iter().all(|g| {
+                if g.ch.is_whitespace() || SKIP_CROSS.contains(g.ch) {
+                    return true;
+                }
+                lines.iter().all(|&lr| {
+                    if !lr.horiz || (g.ch == 'P' && (lr.x1 - lr.x0) < 8.0) {
+                        return true;
+                    }
+                    let (iw, ih) = inter(g.ink_x0, g.y0 + dy, g.ink_x1, g.y1 + dy, lr);
+                    !(iw > OVERLAP_PT && ih > OVERLAP_PT)
+                })
+            });
+            if safe {
+                t.matrix[5] += dy;
+            }
+        }
+    }
+
+    // Pass 3: clear vertical line crossings (shift single-word captions or split multi-column captions).
+    let mut extra_ops = Vec::new();
+    for op in &mut ops[caption_start..] {
+        let Op::Text(t) = op else {
+            continue;
+        };
+        while let Some((_, glyphs)) = glyph_boxes(t) {
+            let mut hit: Option<(usize, LineRect)> = None;
+            for (gi, g) in glyphs.iter().enumerate() {
+                if g.ch.is_whitespace() || SKIP_CROSS.contains(g.ch) {
+                    continue;
+                }
+                if let Some(&lr) = lines.iter().find(|&&lr| {
+                    if lr.horiz {
+                        return false;
+                    }
+                    let (iw, ih) = inter(g.ink_x0, g.y0, g.ink_x1, g.y1, lr);
+                    iw > OVERLAP_PT && ih > OVERLAP_PT
+                }) {
+                    hit = Some((gi, lr));
+                    break;
+                }
+            }
+            let Some((gi, lr)) = hit else {
+                break;
+            };
+            let g = &glyphs[gi];
+            let dx = (lr.x1 - g.ink_x0 + 0.35).clamp(0.0, 4.0);
+            if dx <= 0.0 {
+                break;
+            }
+            let has_prior_word = glyphs[..gi].iter().any(|p| !p.ch.is_whitespace());
+            if !has_prior_word {
+                t.matrix[4] += dx;
+                break;
+            }
+            let word_start_gi = glyphs[..=gi]
+                .iter()
+                .rposition(|p| p.ch.is_whitespace())
+                .map(|ws| ws + 1)
+                .unwrap_or(gi);
+            let split_byte = glyphs[word_start_gi].byte_idx;
+            let suffix_x = glyphs[word_start_gi].pen_x_local;
+            let prefix = t.text[..split_byte].trim_end().to_string();
+            let suffix = t.text[split_byte..].to_string();
+            if prefix.is_empty() || suffix.is_empty() {
+                t.matrix[4] += dx;
+                break;
+            }
+            let mut next_op = t.clone();
+            next_op.text = suffix;
+            next_op.x = suffix_x;
+            next_op.matrix[4] += dx;
+            t.text = prefix;
+            let prefix_op = std::mem::replace(t, next_op);
+            extra_ops.push(Op::Text(prefix_op));
+        }
+    }
+    ops.extend(extra_ops);
 }
 
 /// A target-independent drawing sink. Implementations may be canvas, PDF or
