@@ -29,6 +29,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
   - Verifier (spin-win-1): PASS on 61587cf1ee (2026-12-17 UTC) -- e31672304c D:\cargo-targets junction on GitHub-hosted Windows before cache, 03308f049a bash 3.2 set -u guard for NSH_RUN[@]/run_args[@], 61587cf1ee store recipes/PS1/store_gmail.py strip & fail closed on DEVELOPER_MODE/.env leaks.
 - [~] W2-3 print-fidelity kind 3: one size per amount row. Continue from html-removal/print-fidelity-k3-wip f2fa0928 and rewrite fill_print_map_contract::right_aligned_amounts_measure_before_encoded_value_padding to the drawn-box fit.
   - Worker (spin-win-2): pushed `da5f4135f1afffbd30be62a268458664ac85c9e1` to `html-removal/print-fidelity` (2026-12-17 UTC) -- rewrote `fill_print_map_contract::right_aligned_amounts_fit_their_drawn_padded_box` (8.62 pt <= drawn box width); full `cargo test --locked -p bir-sheet` (0 failed) + `clippy -- -D warnings` (0 warnings) pass. Awaiting spin-win-1 PASS.
+  - Verifier (spin-win-1): PASS on da5f4135f1 (2026-12-17 UTC) -- drawn-box amount fit, per-row AmountRow min-size normalization in fill.rs, amount_row_tests across all print_map_samples, fill_print_map_contract pinned to 8.62 pt, golden_fill NATIVE_DEPARTURES pins exact text+size for 2200M/2200P.
 - [ ] W2-4 Values in Arimo on all 44 forms (owner decision 2026-12-17), with a test and before/after pictures.
 - [ ] W2-5 The two test hardenings from the kind-2 review (writing_line_values continuation assert; NATIVE_DEPARTURES pins font_size_pt/slots and asserts every entry matched).
 - [ ] W2-6 print-fidelity kind 4: form text touching or crossing lines (131 hits in 15 forms; see the native check).
@@ -43,7 +44,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 ### Verifiers
 - [~] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands.
   - macos-print-fixes d43d320c..8d5db42c: PASS (2026-12-17 UTC) -- print.rs clippy let-chain, print-mac-guards mock account + locked window-plane checks + $owner_pin unlock, runner.py --device-root/E2E_AGENTS_DIR confinement & default preservation.
-  - W2-1 (62e6eb12d9): PASS (2026-12-17 UTC); W2-2 (61587cf1ee): PASS (2026-12-17 UTC). Polling W2-3..W2-7.
+  - W2-1 (62e6eb12d9): PASS; W2-2 (61587cf1ee): PASS; W2-3 (da5f4135f1): PASS (2026-12-17 UTC). Polling W2-4..W2-7.
 - [~] V3 spin-win-3: the print-fidelity 6cbb374c merge into union-next (finish and report), then each W4 item as it lands.
   - [x] print-fidelity 6cbb374c merged into html-removal/union-next -> `76eaeeaf` (2026-12-17 00:46 UTC): clean merge; fmt, bir-sheet/nsh clippy, debug_masking_policy (1/1), bir-sheet --features convert (all 24 targets passed except rendered_parity missing pdftoppm), nsh lib (290/290) PASS. Watching W4 items.
 
