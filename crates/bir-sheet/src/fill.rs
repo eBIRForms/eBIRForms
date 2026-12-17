@@ -763,6 +763,8 @@ struct CellWork {
     /// The cell (or peso/cent union) box when its value prints as one plain
     /// rectangle: the comb's interior separators leave the page there.
     rect_box: Option<(f64, f64, f64, f64)>,
+    /// The cell prints one plain peso amount (not an identifier or a rate).
+    plain_amount: bool,
 }
 
 impl fmt::Debug for CellWork {
@@ -985,6 +987,26 @@ pub(crate) fn preprinted_decimal_mark_in_sheet(
 
 /// `input` with lane-A's statically encoded writer value padding removed.
 /// Returns `None` when this sheet/key pair has no such encoded padding.
+/// A table row of amounts: one page, one row top and height (to 0.5 pt).
+type AmountRow = (usize, usize, i64, i64);
+
+/// The row and size of a cell printed as one single-line peso amount.
+fn amount_row(work: &CellWork) -> Option<(AmountRow, f64)> {
+    let [run] = work.runs.as_slice() else {
+        return None;
+    };
+    let text = &run.text;
+    (work.plain_amount && run.slot_index.is_none() && !text.text.contains('\n')).then(|| {
+        let row = (
+            work.paper,
+            work.page,
+            (work.cell.y * 2.0).round() as i64,
+            (work.cell.h * 2.0).round() as i64,
+        );
+        (row, text.size)
+    })
+}
+
 pub(crate) fn input_without_encoded_writer_value_padding(
     data: &SheetData,
     key: &str,
@@ -1050,6 +1072,7 @@ impl<'a> FillPass<'a> {
                             converted_amount: false,
                             rect_value: String::new(),
                             rect_box: None,
+                            plain_amount: false,
                         },
                     );
                     for input in cell.inputs.iter().chain(
@@ -1206,11 +1229,25 @@ impl<'a> FillPass<'a> {
         self,
     ) -> Result<(FilledSheet, Vec<crate::continuation::TruncatedEntry>), SheetDataError> {
         let mut filled = FilledSheet::empty(self.data);
+        // Amounts in one table row print at one size (the smallest any of
+        // them needs), so the row reads as one line on one baseline.
+        let mut row_sizes: HashMap<AmountRow, f64> = HashMap::new();
+        for work in self.cells.values() {
+            if let Some((row, size)) = amount_row(work) {
+                row_sizes
+                    .entry(row)
+                    .and_modify(|min| *min = min.min(size))
+                    .or_insert(size);
+            }
+        }
         for (paper_index, paper) in filled.papers.iter_mut().enumerate() {
             for (page_index, page) in paper.pages.iter_mut().enumerate() {
                 for cell in &mut page.cells {
                     if let Some(work) = self.cells.get(&cell.cell.id) {
                         cell.runs = work.runs.clone();
+                        if let Some((row, _)) = amount_row(work) {
+                            cell.runs[0].text.size = row_sizes[&row];
+                        }
                     }
                 }
                 let boxes: Vec<_> = self
@@ -1255,6 +1292,7 @@ impl<'a> FillPass<'a> {
             work.converted_amount = false;
             work.rect_value.clear();
             work.rect_box = None;
+            work.plain_amount = false;
         }
         self.recorded_fits.retain(|fit| fit.cell_id != id);
     }
@@ -2154,7 +2192,11 @@ impl<'a> FillPass<'a> {
         let unpadded_input =
             input_without_encoded_writer_value_padding(self.data, key, caption, &input, &cell)
                 .unwrap_or_else(|| input.clone());
-        let fit_input = &unpadded_input;
+        // An amount fits the box it is drawn in (with its right value padding),
+        // so it never runs past its cell's left edge.
+        let drawn_amount_input = right_align_numeric
+            .then(|| input_with_writer_value_padding(self.data, key, caption, &input, &cell));
+        let fit_input = drawn_amount_input.as_ref().unwrap_or(&unpadded_input);
         // A value written on the field's own line stays on that line: two
         // lines would run over the line and out of the cell.
         let allow_wrap = !right_align_numeric && !self.writes_on_a_line(&cell);
@@ -2201,8 +2243,13 @@ impl<'a> FillPass<'a> {
         } else {
             input.style.align
         };
-        let padded_draw_input = right_align_numeric
-            .then(|| input_with_writer_value_padding(self.data, key, caption, &input, &cell));
+        let plain_amount = !is_rate
+            && !is_identifier_cell(key, caption)
+            && (is_formatted_money_amount(print) || is_formatted_whole_peso_amount(print));
+        if let Some(work) = self.work(cell_id) {
+            work.plain_amount = plain_amount;
+        }
+        let padded_draw_input = drawn_amount_input;
         let draw_input = if right_align_numeric {
             padded_draw_input
                 .as_ref()
@@ -5506,4 +5553,88 @@ fn is_dark_paint(paint: &str) -> bool {
         _ => return false,
     };
     channels.len() == 3 && channels.iter().sum::<u32>() < 3 * 128
+}
+
+#[cfg(test)]
+mod amount_row_tests {
+    use std::collections::BTreeMap;
+
+    use crate::metrics::{Face, TextMeasure};
+
+    #[test]
+    fn amounts_fit_their_drawn_box_and_share_one_size_per_row() {
+        let mut amounts = 0usize;
+        let mut problems = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for (page_index, page) in filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .enumerate()
+            {
+                let mut rows: BTreeMap<(i64, i64), Vec<(&str, f64)>> = BTreeMap::new();
+                for cell in &page.cells {
+                    let [run] = cell.runs.as_slice() else {
+                        continue;
+                    };
+                    let text = &run.text;
+                    let amount = text.text.trim();
+                    if run.slot_index.is_some()
+                        || text.text.contains('\n')
+                        || super::is_identifier_cell(&cell.cell.writer_key, None)
+                        || !(super::is_formatted_money_amount(amount)
+                            || super::is_formatted_whole_peso_amount(amount))
+                    {
+                        continue;
+                    }
+                    amounts += 1;
+                    let measure = TextMeasure {
+                        face: Face::of_name(&text.face),
+                        word_spacing_pt: text.word_spacing,
+                        letter_spacing_pt: text.letter_spacing,
+                    };
+                    let width = measure.width(&text.text, text.size);
+                    if width > text.w + 0.05 {
+                        problems.push(format!(
+                            "{} p{} {}: {:?} is {width:.2} pt in a {:.2} pt box",
+                            sample.sample,
+                            page_index + 1,
+                            cell.cell.id,
+                            text.text,
+                            text.w
+                        ));
+                    }
+                    rows.entry((
+                        (cell.cell.y * 2.0).round() as i64,
+                        (cell.cell.h * 2.0).round() as i64,
+                    ))
+                    .or_default()
+                    .push((cell.cell.id.as_str(), text.size));
+                }
+                for cells in rows.values().filter(|cells| cells.len() > 1) {
+                    let (min, max) = cells
+                        .iter()
+                        .fold((f64::MAX, f64::MIN), |(lo, hi), (_, size)| {
+                            (lo.min(*size), hi.max(*size))
+                        });
+                    if max - min > 1e-9 {
+                        problems.push(format!(
+                            "{} p{}: one row at {min:.2}-{max:.2} pt: {cells:?}",
+                            sample.sample,
+                            page_index + 1
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(amounts > 0, "the samples print amounts");
+        assert!(
+            problems.is_empty(),
+            "{} amount problems:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
 }

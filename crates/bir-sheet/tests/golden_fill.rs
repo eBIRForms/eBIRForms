@@ -574,19 +574,119 @@ fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> 
 /// Cells where native print departs from the HTML oracle because the HTML
 /// print is wrong there (owner decision 2026-12-16: native is checked for
 /// its own consistency, not against the HTML). Each entry pins the exact
-/// text native prints: (sample, cell, native text, why).
-const NATIVE_DEPARTURES: &[(&str, &str, &str, &str)] = &[
+/// text and size native prints: (sample, cell, native text, size pt, why).
+const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     (
         "2200M-03132025",
         "p2c197",
         "SAND AND...",
+        8.55,
         "a value on its writing line stays on one line; the full text is in the continuation list",
     ),
     (
         "2200M-03142025",
         "p2c197",
         "SAND AND...",
+        8.55,
         "a value on its writing line stays on one line; the full text is in the continuation list",
+    ),
+    (
+        "2200P-03132025",
+        "p2c100",
+        "10,000.00",
+        7.76,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03132025",
+        "p2c102",
+        "12,500.01",
+        7.76,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03132025",
+        "p2c108",
+        "125,000.10",
+        7.76,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03132025",
+        "p2c245",
+        "0.00",
+        9.86,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03132025",
+        "p2c247",
+        "100.00",
+        9.86,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03142025",
+        "p2c100",
+        "10,000.00",
+        7.76,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03142025",
+        "p2c102",
+        "12,500.01",
+        7.76,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03142025",
+        "p2c108",
+        "125,000.10",
+        7.76,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03142025",
+        "p2c245",
+        "0.00",
+        9.86,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03142025",
+        "p2c247",
+        "100.00",
+        9.86,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03132025",
+        "p2c248",
+        "1,000.00",
+        9.86,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03142025",
+        "p2c248",
+        "1,000.00",
+        9.86,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03132025",
+        "p2c405",
+        "127,318.60",
+        8.62,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
+    ),
+    (
+        "2200P-03142025",
+        "p2c405",
+        "126,100.10",
+        8.62,
+        "amounts in one table row print at one size, fitted to the box they are drawn in",
     ),
 ];
 
@@ -598,7 +698,7 @@ fn with_native_departures(
     actual: &BTreeMap<String, GoldenCell>,
 ) -> BTreeMap<String, GoldenCell> {
     let mut expected = expected.clone();
-    for (_, cell, text, why) in NATIVE_DEPARTURES
+    for (_, cell, text, size, why) in NATIVE_DEPARTURES
         .iter()
         .filter(|(name, ..)| *name == sample)
     {
@@ -606,6 +706,7 @@ fn with_native_departures(
             .get(*cell)
             .unwrap_or_else(|| panic!("{sample} {cell}: no native value ({why})"));
         assert_eq!(native.text, *text, "{sample} {cell}: {why}");
+        assert_eq!(native.font_size_pt, Some(*size), "{sample} {cell}: {why}");
         expected.insert((*cell).to_string(), native.clone());
     }
     expected
