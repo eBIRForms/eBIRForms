@@ -98,6 +98,17 @@ class CargoActionPathTests(unittest.TestCase):
         for relative in (".github/actions/cargo/action.yml",):
             self.assertTrue((REPOSITORY_ROOT / relative).is_file(), f"{relative} is missing")
 
+    def test_github_hosted_windows_junctions_cargo_targets_to_d_before_cache(self):
+        action = (REPOSITORY_ROOT / ".github/actions/cargo/action.yml").read_text(encoding="utf-8")
+        junction_pos = action.find("New-Item -ItemType Junction -Path $targets -Target $dest")
+        cache_pos = action.find("- name: Cache dependencies")
+        restore_pos = action.find("- name: Restore dependencies")
+        self.assertGreater(junction_pos, 0)
+        self.assertIn("runner.os == 'Windows' && runner.environment == 'github-hosted'", action)
+        self.assertIn("$dest = 'D:\\cargo-targets'", action)
+        self.assertLess(junction_pos, cache_pos)
+        self.assertLess(junction_pos, restore_pos)
+
 
 if __name__ == "__main__":
     unittest.main()

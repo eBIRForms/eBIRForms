@@ -43,6 +43,50 @@ NETWORK_SERVER = "com.apple.security.network.server"
 # build fails closed ("no client secret"), so an old-style secret cannot pass unseen either way.
 CLIENT_ID = re.compile(rb"[0-9]{6,}-[0-9a-z]{16,}\.apps\.googleusercontent\.com")
 CLIENT_SECRET = re.compile(rb"GOCSPX-[0-9A-Za-z_-]{16,}")
+FORBIDDEN_STORE_ENV_NAMES = frozenset({
+    "DEVELOPER_MODE",
+    "DEV_MODE",
+    "IMAP_EMAIL",
+    "IMAP_APP_PASSWORD",
+    "APP_PASSWORD",
+    "APPLE_APP_PASSWORD",
+})
+FORBIDDEN_STORE_ENV_PREFIXES = ("BIR_SFTP_",)
+FORBIDDEN_MANIFEST_PATTERN = re.compile(
+    rb"\b(?:DEVELOPER_MODE|DEV_MODE|IMAP_EMAIL|IMAP_APP_PASSWORD|APP_PASSWORD|APPLE_APP_PASSWORD|BIR_SFTP_[A-Z0-9_]*)\b"
+)
+
+
+def _is_forbidden_store_env_key(key: str) -> bool:
+    return key in FORBIDDEN_STORE_ENV_NAMES or key.startswith(FORBIDDEN_STORE_ENV_PREFIXES)
+
+
+def _manifest_dev_leaks(name: str, data: bytes) -> list[str]:
+    """Return any forbidden dev/secret env keys found in a store bundle's Info.plist or app manifest."""
+    leaf = name.rsplit("!", 1)[-1].rsplit("/", 1)[-1].lower()
+    if leaf == "info.plist":
+        leaks = []
+        try:
+            parsed = plistlib.loads(data)
+        except Exception:
+            parsed = None
+        if isinstance(parsed, dict):
+            ls_env = parsed.get("LSEnvironment")
+            if isinstance(ls_env, dict):
+                for key in sorted(ls_env):
+                    if _is_forbidden_store_env_key(str(key)):
+                        leaks.append(f"{name} (LSEnvironment.{key})")
+            for key in sorted(parsed):
+                if _is_forbidden_store_env_key(str(key)):
+                    leaks.append(f"{name} ({key})")
+            return leaks
+        # Fallback for unparseable / truncated plist text.
+        found = sorted({m.group(0).decode("ascii") for m in FORBIDDEN_MANIFEST_PATTERN.finditer(data)})
+        return [f"{name} ({key})" for key in found]
+    if leaf in ("appxmanifest.xml", "androidmanifest.xml"):
+        found = sorted({m.group(0).decode("ascii") for m in FORBIDDEN_MANIFEST_PATTERN.finditer(data)})
+        return [f"{name} ({key})" for key in found]
+    return []
 
 
 def gmail_on(env: dict[str, str] | os._Environ[str]) -> bool:
@@ -114,9 +158,9 @@ def _from_bytes(data: bytes, name: str, seen: dict):
 
 def scan(app: Path) -> tuple[list[str], list[str], dict]:
     """The files of `app` (relative paths; `archive!member` inside a zip) that hold a client id, those that hold a
-    client secret, and what was scanned ({"files": n, "not_read": {suffix: count}})."""
+    client secret, and what was scanned ({"files": n, "not_read": {suffix: count}, "dev_leaks": [...]})."""
     ids, secrets = [], []
-    seen = {"files": 0, "not_read": {}}
+    seen = {"files": 0, "not_read": {}, "dev_leaks": []}
     for path in sorted(app.rglob("*")) if app.is_dir() else [app]:
         if path.is_symlink() or not path.is_file():
             continue
@@ -126,6 +170,7 @@ def scan(app: Path) -> tuple[list[str], list[str], dict]:
                 ids.append(name)
             if CLIENT_SECRET.search(data):
                 secrets.append(name)
+            seen["dev_leaks"].extend(_manifest_dev_leaks(name, data))
     return ids, secrets, seen
 
 
@@ -148,6 +193,9 @@ def check(app: Path, env) -> tuple[bool, str]:
     except (MemoryError, RecursionError) as error:
         return False, f"{app} could not be scanned ({type(error).__name__}: too large or nested too deep)"
     tail = "\n" + coverage(seen)
+    if seen.get("dev_leaks"):
+        where = ", ".join(sorted(set(seen["dev_leaks"])))
+        return False, f"Store package manifest/plist carries forbidden dev/secret setting(s): {where}.{tail}"
     if gmail_on(env):
         if ids and secrets:
             return True, f"{SWITCH}=1: the Google client id and secret are in the build ({ids[0]}).{tail}"

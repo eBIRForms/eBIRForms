@@ -364,5 +364,66 @@ class ArchiveTests(unittest.TestCase):
             out.stderr.decode("ascii")
             self.assertTrue(out.stderr.startswith(b"OK "))
 
+
+class StoreDevModeGuardTests(unittest.TestCase):
+    def test_mac_app_plist_with_developer_mode_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = fake_app(Path(tmp))
+            plist = {"CFBundleIdentifier": "dev.goldcoders.bir", "LSEnvironment": {"DEVELOPER_MODE": "true"}}
+            (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps(plist))
+            ok, message = store_gmail.check(app, {})
+            self.assertFalse(ok)
+            self.assertIn("LSEnvironment.DEVELOPER_MODE", message)
+
+    def test_mac_app_plist_with_bir_sftp_or_imap_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = fake_app(Path(tmp))
+            plist = {"CFBundleIdentifier": "dev.goldcoders.bir",
+                     "LSEnvironment": {"BIR_SFTP_HOST": "127.0.0.1", "IMAP_APP_PASSWORD": "secret"}}
+            (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps(plist))
+            ok, message = store_gmail.check(app, {})
+            self.assertFalse(ok)
+            self.assertIn("LSEnvironment.BIR_SFTP_HOST", message)
+            self.assertIn("LSEnvironment.IMAP_APP_PASSWORD", message)
+
+    def test_msix_manifest_with_developer_mode_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            msix = Path(tmp) / "eBIRForms.msix"
+            with zipfile.ZipFile(msix, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("AppxManifest.xml", "<Package><Properties><DEVELOPER_MODE>true</DEVELOPER_MODE></Properties></Package>")
+            ok, message = store_gmail.check(msix, {})
+            self.assertFalse(ok)
+            self.assertIn("AppxManifest.xml (DEVELOPER_MODE)", message)
+
+    def test_clean_store_plist_and_msix_manifest_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = fake_app(Path(tmp))
+            plist = {"CFBundleIdentifier": "dev.goldcoders.bir", "ITSAppUsesNonExemptEncryption": False}
+            (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps(plist))
+            ok, _ = store_gmail.check(app, {})
+            self.assertTrue(ok)
+
+            msix = Path(tmp) / "eBIRForms.msix"
+            with zipfile.ZipFile(msix, "w", zipfile.ZIP_DEFLATED) as z:
+                z.writestr("AppxManifest.xml", "<Package><Identity Name='GOLDCODERSCORP.ebirforms'/></Package>")
+            ok, _ = store_gmail.check(msix, {})
+            self.assertTrue(ok)
+
+    def test_store_recipes_drop_dev_and_dotenv_secret_vars_and_never_inject_developer_mode(self):
+        mac = recipe("_package-mac-appstore")
+        self.assertNotIn("Add :LSEnvironment:DEVELOPER_MODE", mac)
+        for name in ("_package-mac-appstore", "ios-appstore", "play-bundle"):
+            body = recipe(name)
+            for var in ("DEVELOPER_MODE", "DEV_MODE", "IMAP_EMAIL", "IMAP_APP_PASSWORD",
+                        "APP_PASSWORD", "APPLE_APP_PASSWORD"):
+                self.assertIn(var, body, f"{name} must unset {var}")
+            self.assertIn("compgen -v BIR_SFTP_", body, f"{name} must unset BIR_SFTP_*")
+        win = (ROOT / "scripts/package_nsh_windows.ps1").read_text(encoding="utf-8")
+        self.assertIn("Env:BIR_SFTP_*", win)
+        for var in ("DEVELOPER_MODE", "DEV_MODE", "IMAP_EMAIL", "IMAP_APP_PASSWORD",
+                    "APP_PASSWORD", "APPLE_APP_PASSWORD"):
+            self.assertIn(var, win)
+
+
 if __name__ == "__main__":
     unittest.main()
