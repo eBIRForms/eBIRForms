@@ -45,8 +45,10 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 
 ### spin-win-4 (verified by spin-win-3)
 - [x] W4-1 Windows regression on union-next: windows-native-print-gate, the Windows print e2e recipes, and the installer named Buwiz Forms. (`9ae5f8b8b`, 2026-12-17 UTC — gate 124/124 PASS, `tour` 12/12 PASS, `canvas-2550m-suite` 3/3 PASS, `canvas-1701q-suite` recipe `may_scroll` guard only, installer `Buwiz Forms-setup.exe` / `Buwiz Forms 1.0.2` PASS)
-- [~] W4-2 Merge html-removal/macos-print-fixes 8d5db42c into union-next once spin-win-1's delta review is PASS.
+  - Verifier (spin-win-3): PASS on 9ae5f8b8b (2026-12-17 02:23 UTC) -- gate 124/124, tour 12/12, canvas-2550m-suite 3/3, Buwiz Forms 1.0.2 installer confirmed; `canvas-1701q-suite.json` lacks a `may_scroll` entry (recipe-only guard, not a print regression).
+- [x] W4-2 Merge html-removal/macos-print-fixes 8d5db42c into union-next once spin-win-1's delta review is PASS. (`2ffb1f2215a39d7287d837858cf3cf95d0b2541d`, 2026-12-17 UTC — merged & verified PASS)
   - Worker (spin-win-4): merged `html-removal/macos-print-fixes` (`8d5db42c`) into `html-removal/union-next` -> `2ffb1f2215a39d7287d837858cf3cf95d0b2541d` (2026-12-17 01:10 UTC) -- resolved `nsh/src/print.rs` conflict (dropped obsolete macOS `platform_print` replaced by direct `mac::print_pdf`); `nsh` lib 293/293, `nsh` clippy 0 warnings, `test_e2e.py` 414/414 PASS. Awaiting spin-win-3 PASS.
+  - Verifier (spin-win-3): PASS on 2ffb1f2215 (2026-12-17 02:23 UTC) -- verified `nsh/src/print.rs` conflict resolution preserves both sides; `cargo fmt --all --check`, `nsh` + `bir-sheet` clippy (0 warnings), `debug_masking_policy` (1/1), `nsh` lib `--locked` (293/293, 5 ignored), `bir-app-api` lib (1,490/1,490, 6 ignored), `bir-sheet` lib (72/72), and `python -m unittest discover -s scripts/tests` (1,484 OK, 183 skipped) all PASS.
 - [~] W4-3 After every union-next push: rerun the Windows gate and print e2e and record the result here.
   - Worker (spin-win-4): `2ffb1f221` (2026-12-17 01:50 UTC) -- `windows-native-print-gate` 124/124 (305/305 pages, 124/124 PDF-equal, 109/109 wrong-page, 88/88 wrong-form) PASS, `tour` 12/12 PASS, `canvas-2550m-suite` 3/3 PASS. Running `dfe0e69dce` next.
 - [x] W4-4 html-removal/retire-oracle-1 (for after 1.0.3: push, don't merge). (`9a9ba510465d285096cdfd8d9f9a2099c5c28200`, 2026-12-17 UTC — pushed & verified PASS)
@@ -59,7 +61,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
   - W2-1 (62e6eb12d9): PASS; W2-2 (61587cf1ee): PASS; W2-3 (da5f4135f1): PASS; W2-4 (590b922014): PASS; W2-5 (8c8bb2385c): PASS; W2-6 (ad52148dbe): PASS; W2-7 merges (f55f44ba6b, dfe0e69dce, ba07a89806): PASS (2026-12-17 UTC). All V1 items complete.
 - [~] V3 spin-win-3: the print-fidelity 6cbb374c merge into union-next (finish and report), then each W4 item as it lands.
   - [x] print-fidelity 6cbb374c merged into html-removal/union-next -> `76eaeeaf` (2026-12-17 00:46 UTC): clean merge; fmt, bir-sheet/nsh clippy, debug_masking_policy (1/1), bir-sheet --features convert (all 24 targets passed except rendered_parity missing pdftoppm), nsh lib (290/290) PASS.
-  - W4-4 (`9a9ba51046`): PASS (2026-12-17 01:55 UTC). Verifying W4-2 (`2ffb1f2215`) next.
+  - W4-1 (`9ae5f8b8b`): PASS; W4-2 (`2ffb1f2215`): PASS; W4-4 (`9a9ba51046`): PASS (2026-12-17 02:23 UTC). Watching W4-3 (`ba07a89806`).
 
 ### Conductor (needs GitHub runs)
 - [ ] C1 union-next green on Linux, Windows and macOS (test/all/union-next).
