@@ -33,6 +33,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [~] W2-4 Values in Arimo on all 44 forms (owner decision 2026-12-17), with a test and before/after pictures.
 - [~] W2-5 The two test hardenings from the kind-2 review (writing_line_values continuation assert; NATIVE_DEPARTURES pins font_size_pt/slots and asserts every entry matched).
   - Worker (spin-win-2): pushed `8c8bb2385c5470262e53117273b0fdfa37bf5306` to `html-removal/print-fidelity` (2026-12-17 UTC) -- `writing_line_values` asserts 2200M `p2c197` 'SAND AND GRAVEL' reaches 'Entries continued from the form'; `golden_fill` asserts `slots.is_none()` and every `NATIVE_DEPARTURES` entry matched (`writing_line_values` 1/1, `golden_fill` 44/44, clippy 0 warnings). Awaiting spin-win-1 PASS.
+  - Verifier (spin-win-1): PASS on 8c8bb2385c (2026-12-17 UTC) -- writing_line_values verifies 2200M p2c197 'SAND AND GRAVEL' in 'Entries continued from the form' with non-vacuous guard; golden_fill asserts slots.is_none() and no stale NATIVE_DEPARTURES entries.
 - [ ] W2-6 print-fidelity kind 4: form text touching or crossing lines (131 hits in 15 forms; see the native check).
 - [~] W2-7 Merge each item that has a PASS into html-removal/union-next (merge commit), verify, push.
   - Verifier (spin-win-1): PASS on union-next merges f55f44ba6b (macos-print-gate 62e6eb12) and dfe0e69dce (ci-win-disk 61587cf1) (2026-12-17 UTC) -- print.rs and justfile conflict resolutions preserve both sides with zero dropped/extra files.
@@ -48,7 +49,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 ### Verifiers
 - [~] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands.
   - macos-print-fixes d43d320c..8d5db42c: PASS (2026-12-17 UTC) -- print.rs clippy let-chain, print-mac-guards mock account + locked window-plane checks + $owner_pin unlock, runner.py --device-root/E2E_AGENTS_DIR confinement & default preservation.
-  - W2-1 (62e6eb12d9): PASS; W2-2 (61587cf1ee): PASS; W2-3 (da5f4135f1): PASS (2026-12-17 UTC). Polling W2-4..W2-7.
+  - W2-1 (62e6eb12d9): PASS; W2-2 (61587cf1ee): PASS; W2-3 (da5f4135f1): PASS; W2-5 (8c8bb2385c): PASS; W2-7 merges (f55f44ba6b, dfe0e69dce): PASS (2026-12-17 UTC). Polling W2-4, W2-6, W2-7.
 - [~] V3 spin-win-3: the print-fidelity 6cbb374c merge into union-next (finish and report), then each W4 item as it lands.
   - [x] print-fidelity 6cbb374c merged into html-removal/union-next -> `76eaeeaf` (2026-12-17 00:46 UTC): clean merge; fmt, bir-sheet/nsh clippy, debug_masking_policy (1/1), bir-sheet --features convert (all 24 targets passed except rendered_parity missing pdftoppm), nsh lib (290/290) PASS. Watching W4 items.
 
