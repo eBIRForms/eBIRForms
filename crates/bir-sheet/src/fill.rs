@@ -1306,7 +1306,7 @@ impl<'a> FillPass<'a> {
     }
     fn measure(&self, input: &InputData) -> TextMeasure {
         TextMeasure {
-            face: Face::of_name(&input.style.face),
+            face: Face::Arimo,
             word_spacing_pt: self.word_spacing(),
             letter_spacing_pt: input.style.letter_spacing,
         }
@@ -1362,7 +1362,7 @@ impl<'a> FillPass<'a> {
                 y,
                 w,
                 h,
-                face: input.style.face.clone(),
+                face: "Arimo".to_string(),
                 size,
                 weight: input.style.weight,
                 italic: input.style.italic,
@@ -3272,7 +3272,7 @@ pub(crate) fn fit_plain_text_for_input(
     amount: bool,
 ) -> Option<PlainTextFit> {
     let measure = TextMeasure {
-        face: Face::of_name(&input.style.face),
+        face: Face::Arimo,
         word_spacing_pt: word_spacing_for_slug(&data.slug),
         letter_spacing_pt: input.style.letter_spacing,
     };

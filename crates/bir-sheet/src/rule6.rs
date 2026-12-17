@@ -55,9 +55,9 @@ struct Rule6Insertion {
     row_cells_bottom: f64,
 }
 
-fn measure_for_input(data: &SheetData, input: Option<&InputData>) -> TextMeasure {
+fn measure_for_input(data: &SheetData, _input: Option<&InputData>) -> TextMeasure {
     TextMeasure {
-        face: input.map_or(Face::Arimo, |input| Face::of_name(&input.style.face)),
+        face: Face::Arimo,
         word_spacing_pt: word_spacing_for_slug(&data.slug),
         // The writer's generated Rule 6 inputs are plain `.fi`, never the
         // originating cell's `.fh*` class; the frozen sheets' `.fi` rule has
@@ -362,7 +362,7 @@ fn replace_cell_text_run(cell: &mut FilledCell, text: &str, size: f64) {
                 y: box_y,
                 w: box_w,
                 h: box_h,
-                face: input.style.face.clone(),
+                face: "Arimo".to_string(),
                 size,
                 weight: input.style.weight,
                 italic: input.style.italic,
@@ -847,7 +847,7 @@ fn append_rect(page: &mut FilledPage, x: f64, y: f64, w: f64, h: f64, fill: &str
 #[allow(clippy::too_many_arguments)]
 fn generated_band_run(
     ins: &Rule6Insertion,
-    input: Option<&InputData>,
+    _input: Option<&InputData>,
     word_spacing: f64,
     text: &str,
     x: f64,
@@ -855,7 +855,7 @@ fn generated_band_run(
     w: f64,
     h: f64,
 ) -> FilledTextRun {
-    let face = input.map_or("Arimo".to_string(), |input| input.style.face.clone());
+    let face = "Arimo".to_string();
     FilledTextRun {
         backing: None,
         input_id: None,
