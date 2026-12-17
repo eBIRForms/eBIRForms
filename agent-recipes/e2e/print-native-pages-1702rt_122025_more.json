@@ -23,9 +23,10 @@
   },
   {
    "id": "scroll-p2",
-   "op": "scroll",
+   "op": "scroll_until",
    "target": "print-sheet",
-   "dy": 763
+   "until": "print-sheet-2-visible",
+   "dy": 300
   },
   {
    "id": "page-2",
@@ -41,9 +42,10 @@
   },
   {
    "id": "scroll-p3",
-   "op": "scroll",
+   "op": "scroll_until",
    "target": "print-sheet",
-   "dy": 763
+   "until": "print-sheet-3-visible",
+   "dy": 300
   },
   {
    "id": "page-3",
@@ -59,9 +61,10 @@
   },
   {
    "id": "scroll-p4",
-   "op": "scroll",
+   "op": "scroll_until",
    "target": "print-sheet",
-   "dy": 763
+   "until": "print-sheet-4-visible",
+   "dy": 300
   },
   {
    "id": "page-4",

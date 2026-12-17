@@ -39,9 +39,9 @@ use std::time::Instant;
 
 #[cfg(target_os = "linux")]
 use base64::Engine;
-use bir_print::pdf_output::PdfExpectation;
 #[cfg(any(test, feature = "print-oracle"))]
 use bir_print::html_output::{merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels};
+use bir_print::pdf_output::PdfExpectation;
 use bir_sheet::PrintState;
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
 use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
@@ -476,10 +476,10 @@ fn write_pdf(dir: &Path, form: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
 
 /// Deletes a temporary print folder on every exit path. The folder can hold a
 /// filled return's PDF, so it must not survive a failed print handoff.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 struct PrintJobDir(PathBuf);
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 impl Drop for PrintJobDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -496,8 +496,8 @@ fn assert_pdf_bytes_match(
     hash_label: &str,
 ) -> Result<(usize, String), String> {
     let (expected, _, _, _) = native_pdf_for(input, form)?;
-    let actual = std::fs::read(path)
-        .map_err(|error| format!("Could not read the {read_label}: {error}"))?;
+    let actual =
+        std::fs::read(path).map_err(|error| format!("Could not read the {read_label}: {error}"))?;
     let actual_hash = sha256_hex(&actual);
     if actual != expected {
         let expected_hash = sha256_hex(&expected);
@@ -601,6 +601,8 @@ impl PreviewRequest {
         self.live.store(false, Ordering::SeqCst);
         #[cfg(target_os = "linux")]
         linux_print::dismiss_for_request(&self.id);
+        #[cfg(target_os = "macos")]
+        mac::dismiss_for_request(&self.id);
     }
 }
 
@@ -1598,11 +1600,13 @@ fn native_raster_argb32_for(
         }
         let image = bir_sheet::raster::rasterize_page(page, RASTER_PRINT_DPI)
             .map_err(|error| format!("The native raster page could not be painted: {error}"))?;
-        out.push(linux_print_policy::LinuxRasterPage::from_premultiplied_rgba(
-            image.rgba,
-            image.width_px,
-            image.height_px,
-        )?);
+        out.push(
+            linux_print_policy::LinuxRasterPage::from_premultiplied_rgba(
+                image.rgba,
+                image.width_px,
+                image.height_px,
+            )?,
+        );
     }
     if !request.is_live() {
         return Ok(None);
@@ -1879,19 +1883,6 @@ fn parse_unicode_map(cmap: &str) -> UnicodeMap {
 #[cfg(all(target_os = "macos", feature = "print-oracle"))]
 pub(crate) fn wkwebview_oracle_pdf(html: &str) -> Result<Vec<u8>, String> {
     mac::make_pdf(html)
-}
-
-
-
-/// The system print panel for the PDF at `path`: up when this returns (true; the panel has no cancel answer yet).
-#[cfg(target_os = "macos")]
-fn platform_print(
-    path: &Path,
-    form: &str,
-    window: Option<String>,
-    request: PreviewRequest,
-) -> Result<bool, String> {
-    mac::print_pdf(path, form, window, request).map(|()| true)
 }
 
 /// The system print sheet (UIPrintInteractionController) for the PDF at `path`, until it is dismissed or finished:
@@ -3023,7 +3014,6 @@ mod windows_print {
     };
     use windows::core::{HRESULT, HSTRING, PCWSTR};
 
-
     /// One top-level window as the preview-owner search sees it.
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub(super) struct WindowRecord {
@@ -3601,30 +3591,160 @@ mod ios_print {
 /// queue and waited for; callers are worker threads, never the main thread and never the engine's). macOS uses
 /// PDFKit and the native PDF bytes; iOS has its own native handoff in `ios_print`. The hidden WKWebView capture
 /// (`make_pdf`) is compiled only for the print oracle (`print-oracle`), which records today's web-view print.
+/// Pure macOS native print policy logic (paper/orientation classification, double-present guard,
+/// completion-delegate outcome mapping, and per-request panel tracking), unit-tested on all platforms.
+#[cfg(any(target_os = "macos", test))]
+mod mac_print_policy {
+    use std::collections::HashMap;
+
+    use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(super) enum MacPaperOrientation {
+        Portrait,
+        Landscape,
+    }
+
+    impl MacPaperOrientation {
+        #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+        pub(super) fn ns_value(self) -> isize {
+            match self {
+                Self::Portrait => 0,
+                Self::Landscape => 1,
+            }
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub(super) struct MacPaperSpec {
+        pub(super) paper_name: Option<&'static str>,
+        pub(super) width_pt: f64,
+        pub(super) height_pt: f64,
+        pub(super) orientation: MacPaperOrientation,
+    }
+
+    /// Classifies a sheet page size for `NSPrintInfo`: portrait and landscape A4 both carry
+    /// `paperName = "iso-a4"` so CUPS PPDs select the A4 tray; landscape pages set
+    /// `NSPaperOrientationLandscape`.
+    pub(super) fn classify_mac_paper(width_pt: f64, height_pt: f64) -> MacPaperSpec {
+        let a4_w = f64::from(PAPER_WIDTH_PT);
+        let a4_h = f64::from(PAPER_HEIGHT_PT);
+        if (width_pt - a4_w).abs() <= 1.0 && (height_pt - a4_h).abs() <= 1.0 {
+            MacPaperSpec {
+                paper_name: Some("iso-a4"),
+                width_pt: a4_w,
+                height_pt: a4_h,
+                orientation: MacPaperOrientation::Portrait,
+            }
+        } else if (width_pt - a4_h).abs() <= 1.0 && (height_pt - a4_w).abs() <= 1.0 {
+            MacPaperSpec {
+                paper_name: Some("iso-a4"),
+                width_pt: a4_h,
+                height_pt: a4_w,
+                orientation: MacPaperOrientation::Landscape,
+            }
+        } else {
+            let orientation = if width_pt > height_pt {
+                MacPaperOrientation::Landscape
+            } else {
+                MacPaperOrientation::Portrait
+            };
+            MacPaperSpec {
+                paper_name: None,
+                width_pt,
+                height_pt,
+                orientation,
+            }
+        }
+    }
+
+    /// Decides whether `mac::print_pdf` may present a print sheet on the preview window.
+    /// A revoked preview returns an error; a window that already has an attached sheet is a
+    /// safe no-op (`Ok(false)`) so double-clicks never collide two modal sheets.
+    pub(super) fn can_present_sheet(
+        has_attached_sheet: bool,
+        request_live: bool,
+    ) -> Result<bool, String> {
+        if !request_live {
+            return Err("The preview is closed or was replaced.".to_owned());
+        }
+        if has_attached_sheet {
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    /// Maps `printOperationDidRun:success:contextInfo:` into `Print::print`'s `Result<bool, String>`.
+    pub(super) fn print_did_run_result(success: bool, request_live: bool) -> Result<bool, String> {
+        Ok(success && request_live)
+    }
+
+    pub(super) struct MacPanelRegistry<T> {
+        next_token: u64,
+        entries: HashMap<u64, (String, T)>,
+    }
+
+    impl<T> Default for MacPanelRegistry<T> {
+        fn default() -> Self {
+            Self {
+                next_token: 1,
+                entries: HashMap::new(),
+            }
+        }
+    }
+
+    impl<T> MacPanelRegistry<T> {
+        pub(super) fn register(&mut self, request_id: String, panel: T) -> u64 {
+            let token = self.next_token;
+            self.next_token = self.next_token.wrapping_add(1).max(1);
+            self.entries.insert(token, (request_id, panel));
+            token
+        }
+
+        pub(super) fn remove(&mut self, token: u64) -> Option<T> {
+            self.entries.remove(&token).map(|(_, panel)| panel)
+        }
+
+        pub(super) fn take_for_request(&mut self, request_id: &str) -> Vec<T> {
+            let tokens: Vec<u64> = self
+                .entries
+                .iter()
+                .filter_map(|(&token, (id, _))| (id == request_id).then_some(token))
+                .collect();
+            tokens
+                .into_iter()
+                .filter_map(|token| self.entries.remove(&token).map(|(_, panel)| panel))
+                .collect()
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod mac {
-    #[cfg(feature = "print-oracle")]
-    use std::cell::RefCell;
-    use std::path::Path;
-    use std::sync::mpsc;
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
     #[cfg(feature = "print-oracle")]
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
     use std::time::Duration;
     #[cfg(feature = "print-oracle")]
     use std::time::Instant;
 
-    #[cfg(feature = "print-oracle")]
     use block2::RcBlock;
     use dispatch2::DispatchQueue;
-    use objc2::msg_send;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool};
-    use objc2_foundation::{NSString, NSURL};
-    use objc2_foundation::{NSPoint, NSRect, NSSize};
+    use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+    use objc2_foundation::{NSArray, NSObject, NSPoint, NSRect, NSSize, NSString, NSURL};
 
-    use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
+    use super::mac_print_policy::{
+        MacPanelRegistry, can_present_sheet, classify_mac_paper, print_did_run_result,
+    };
     #[cfg(feature = "print-oracle")]
     use super::{CSS_PER_PT, assemble_pdf, capture_rect_size, for_capture};
+    use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
     #[cfg(feature = "print-oracle")]
     use objc2_foundation::NSData;
 
@@ -3633,6 +3753,121 @@ mod mac {
     pub(super) const WK_ORACLE_MEDIA_BOX_X_PT: f64 = -0.53;
     pub(super) const WK_ORACLE_MEDIA_BOX_Y_PT: f64 = 0.39;
 
+    static ACTIVE_PANEL_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+    enum ActiveMacPanel {
+        PrintSheet(Retained<AnyObject>),
+        SavePanel(Retained<AnyObject>),
+    }
+
+    impl ActiveMacPanel {
+        fn dismiss(self) {
+            // SAFETY: AppKit's documented sheet/save-panel cancel APIs, on the main thread.
+            unsafe {
+                match self {
+                    Self::PrintSheet(window) => {
+                        let sheet: Option<Retained<AnyObject>> = msg_send![&window, attachedSheet];
+                        if let Some(sheet) = sheet {
+                            // NSModalResponseCancel = 0.
+                            let _: () = msg_send![&window, endSheet: &*sheet, returnCode: 0isize];
+                        }
+                    }
+                    Self::SavePanel(panel) => {
+                        let _: () = msg_send![&panel, cancel: std::ptr::null::<AnyObject>()];
+                    }
+                }
+            }
+        }
+    }
+
+    struct PrintDelegateIvars {
+        tx: RefCell<Option<mpsc::Sender<Result<bool, String>>>>,
+        request: super::PreviewRequest,
+        token: Cell<u64>,
+        handoff_dir: RefCell<Option<super::PrintJobDir>>,
+    }
+
+    define_class!(
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[ivars = PrintDelegateIvars]
+        #[name = "EbirPrintOperationDelegate"]
+        struct PrintOperationDelegate;
+
+        impl PrintOperationDelegate {
+            #[unsafe(method(printOperationDidRun:success:contextInfo:))]
+            fn print_operation_did_run(
+                &self,
+                _operation: *const AnyObject,
+                success: Bool,
+                _context_info: *mut std::ffi::c_void,
+            ) {
+                let ivars = self.ivars();
+                let token = ivars.token.get();
+                if token != 0 {
+                    unregister_panel(token);
+                }
+                let result = print_did_run_result(success.as_bool(), ivars.request.is_live());
+                if let Some(tx) = ivars.tx.borrow_mut().take() {
+                    let _ = tx.send(result);
+                }
+                let _ = ivars.handoff_dir.borrow_mut().take();
+                let _keep_until_return = if token != 0 {
+                    ACTIVE_DELEGATES.with(|map| map.borrow_mut().remove(&token))
+                } else {
+                    None
+                };
+            }
+        }
+    );
+
+    thread_local! {
+        static ACTIVE_PANELS: RefCell<MacPanelRegistry<ActiveMacPanel>> =
+            RefCell::new(MacPanelRegistry::default());
+        static ACTIVE_DELEGATES: RefCell<HashMap<u64, Retained<PrintOperationDelegate>>> =
+            RefCell::new(HashMap::new());
+    }
+
+    fn register_panel(request_id: String, panel: ActiveMacPanel) -> u64 {
+        ACTIVE_PANEL_COUNT.fetch_add(1, Ordering::SeqCst);
+        ACTIVE_PANELS.with(|reg| reg.borrow_mut().register(request_id, panel))
+    }
+
+    fn unregister_panel(token: u64) {
+        let removed = ACTIVE_PANELS.with(|reg| reg.borrow_mut().remove(token).is_some());
+        if removed {
+            ACTIVE_PANEL_COUNT.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    fn dismiss_panels_now(request_id: &str) {
+        let panels = ACTIVE_PANELS.with(|reg| reg.borrow_mut().take_for_request(request_id));
+        if !panels.is_empty() {
+            ACTIVE_PANEL_COUNT.fetch_sub(panels.len(), Ordering::SeqCst);
+        }
+        for panel in panels {
+            panel.dismiss();
+        }
+    }
+
+    /// Dismisses any attached `NSPrintOperation` sheet or open `NSSavePanel` belonging to
+    /// `request_id` on the AppKit main thread before the preview's temporary folder is removed.
+    pub(super) fn dismiss_for_request(request_id: &str) {
+        if ACTIVE_PANEL_COUNT.load(Ordering::SeqCst) == 0 {
+            return;
+        }
+        if MainThreadMarker::new().is_some() {
+            dismiss_panels_now(request_id);
+            return;
+        }
+        let id = request_id.to_owned();
+        let (tx, rx) = mpsc::channel();
+        DispatchQueue::main().exec_async(move || {
+            dismiss_panels_now(&id);
+            let _ = tx.send(());
+        });
+        let _ = rx.recv_timeout(Duration::from_secs(2));
+    }
 
     #[cfg(feature = "print-oracle")]
     #[link(name = "WebKit", kind = "framework")]
@@ -3835,9 +4070,13 @@ mod mac {
             // is canceled by the recentered midpoint). Quartz rounds the output A4 height to 842 pt;
             // these are the exact corrections measured against the WK oracle.
             let pages: usize = msg_send![&document, pageCount];
+            let mut first_size = (f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT));
             for index in 0..pages {
                 let page: Retained<AnyObject> = msg_send![&document, pageAtIndex: index];
                 let bounds: NSRect = msg_send![&page, boundsForBox: 0isize];
+                if index == 0 && bounds.size.width > 0.0 && bounds.size.height > 0.0 {
+                    first_size = (bounds.size.width, bounds.size.height);
+                }
                 let adjusted = NSRect::new(
                     NSPoint::new(
                         bounds.origin.x + media_box_shift.0,
@@ -3849,8 +4088,14 @@ mod mac {
             }
             let info_class = AnyClass::get(c"NSPrintInfo").ok_or("AppKit has no NSPrintInfo.")?;
             let info: Retained<AnyObject> = msg_send![info_class, new];
-            let paper = NSSize::new(f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT));
+            let spec = classify_mac_paper(first_size.0, first_size.1);
+            let paper = NSSize::new(spec.width_pt, spec.height_pt);
             let _: () = msg_send![&info, setPaperSize: paper];
+            if let Some(name) = spec.paper_name {
+                let paper_name = NSString::from_str(name);
+                let _: () = msg_send![&info, setPaperName: &*paper_name];
+            }
+            let _: () = msg_send![&info, setOrientation: spec.orientation.ns_value()];
             let _: () = msg_send![&info, setTopMargin: 0.0f64];
             let _: () = msg_send![&info, setBottomMargin: 0.0f64];
             let _: () = msg_send![&info, setLeftMargin: 0.0f64];
@@ -3967,7 +4212,8 @@ mod mac {
     unsafe fn preview_window(window_id: &str) -> Result<Option<Retained<AnyObject>>, String> {
         // SAFETY: AppKit's documented application/window/view API, on the main thread.
         unsafe {
-            let app_class = AnyClass::get(c"NSApplication").ok_or("AppKit has no NSApplication.")?;
+            let app_class =
+                AnyClass::get(c"NSApplication").ok_or("AppKit has no NSApplication.")?;
             let app: Retained<AnyObject> = msg_send![app_class, sharedApplication];
             let wanted = NSString::from_str(&format!("print-window-identity:{window_id}"));
             let windows: Retained<AnyObject> = msg_send![&app, windows];
@@ -3992,44 +4238,157 @@ mod mac {
         window.ok_or_else(|| "The preview window is no longer available.".to_owned())
     }
 
-    /// The system print panel for the PDF at `path`: A4, no scaling, as a sheet of the preview window
-    /// `window` names. Returns once the panel is up; a closed or unknown preview window is an error,
-    /// never a reason to attach the sheet to whichever window happens to be key.
+    /// The system print panel for the PDF at `path`: A4/landscape-aware, no scaling, as a sheet of
+    /// the preview window `window` names. Rejects/no-ops double-present if a sheet is already
+    /// attached, keeps `handoff` alive until `printOperationDidRun:success:contextInfo:` fires,
+    /// and resolves `Ok(true)` only when printed while live (`Ok(false)` on cancel or dismissal).
     pub(super) fn print_pdf(
-        path: &Path,
+        path: PathBuf,
+        handoff: super::PrintJobDir,
         form: &str,
         window: Option<String>,
         request: super::PreviewRequest,
-    ) -> Result<(), String> {
-        let path = path.display().to_string();
+    ) -> Result<bool, String> {
+        let path_str = path.display().to_string();
         let job_name = super::print_job_name(form);
         let (tx, rx) = mpsc::channel();
         DispatchQueue::main().exec_async(move || {
+            let mut handoff = Some(handoff);
             // SAFETY: AppKit's documented API, on the main thread.
-            let answer = unsafe {
-                (|| -> Result<(), String> {
+            let presented = unsafe {
+                (|| -> Result<bool, String> {
                     request.check()?;
                     let Some(window_id) = window.as_deref().filter(|id| !id.is_empty()) else {
                         return Err("The preview window is unknown.".to_owned());
                     };
                     let window = require_preview_window(preview_window(window_id)?)?;
-                    let operation = print_operation(&path, &job_name)?;
+                    let attached: Option<Retained<AnyObject>> = msg_send![&window, attachedSheet];
+                    if !can_present_sheet(attached.is_some(), request.is_live())? {
+                        return Ok(false);
+                    }
+                    let operation = print_operation(&path_str, &job_name)?;
                     request.check()?;
-                    let none: *const AnyObject = std::ptr::null();
+                    let mtm =
+                        MainThreadMarker::new().ok_or("AppKit main thread is unavailable.")?;
+                    let token = register_panel(
+                        request.id.clone(),
+                        ActiveMacPanel::PrintSheet(window.clone()),
+                    );
+                    let ivars = PrintDelegateIvars {
+                        tx: RefCell::new(Some(tx.clone())),
+                        request: request.clone(),
+                        token: Cell::new(token),
+                        handoff_dir: RefCell::new(handoff.take()),
+                    };
+                    let alloc = PrintOperationDelegate::alloc(mtm).set_ivars(ivars);
+                    let delegate: Retained<PrintOperationDelegate> = msg_send![super(alloc), init];
+                    let del_ptr: *const AnyObject =
+                        (&*delegate as *const PrintOperationDelegate).cast();
+                    ACTIVE_DELEGATES.with(|map| {
+                        map.borrow_mut().insert(token, delegate);
+                    });
                     let _: () = msg_send![
                         &operation,
                         runOperationModalForWindow: &*window,
-                        delegate: none,
-                        didRunSelector: Option::<objc2::runtime::Sel>::None,
+                        delegate: del_ptr,
+                        didRunSelector: Some(sel!(printOperationDidRun:success:contextInfo:)),
                         contextInfo: std::ptr::null_mut::<std::ffi::c_void>()
                     ];
-                    Ok(())
+                    Ok(true)
                 })()
             };
-            let _ = tx.send(answer);
+            match presented {
+                Ok(true) => {}
+                Ok(false) => {
+                    let _ = tx.send(Ok(false));
+                }
+                Err(error) => {
+                    let _ = tx.send(Err(error));
+                }
+            }
         });
-        rx.recv_timeout(Duration::from_secs(10))
-            .unwrap_or_else(|_| Err("The print panel did not open.".to_owned()))
+        rx.recv()
+            .unwrap_or_else(|_| Err("The print panel ended without an answer.".to_owned()))
+    }
+
+    /// Presents a tracked `NSSavePanel` on the AppKit main thread so lock / sign-out / route leave
+    /// cancels it immediately via [`dismiss_for_request`].
+    pub(super) fn save_path(
+        dialog: super::SaveDialog,
+        request: super::PreviewRequest,
+    ) -> Result<Option<PathBuf>, String> {
+        if !request.is_live() {
+            return Ok(None);
+        }
+        let (tx, rx) = mpsc::channel();
+        DispatchQueue::main().exec_async(move || {
+            if !request.is_live() {
+                let _ = tx.send(Ok(None));
+                return;
+            }
+            let Some(class) = AnyClass::get(c"NSSavePanel") else {
+                let _ = tx.send(Err("AppKit has no NSSavePanel.".to_owned()));
+                return;
+            };
+            // SAFETY: AppKit's documented NSSavePanel API, on the main thread.
+            unsafe {
+                let panel: Retained<AnyObject> = msg_send![class, savePanel];
+                let _: () = msg_send![&panel, setCanCreateDirectories: true];
+                if let Some(name) = &dialog.file_name {
+                    let _: () =
+                        msg_send![&panel, setNameFieldStringValue: &*NSString::from_str(name)];
+                }
+                if let Some(title) = &dialog.title {
+                    let _: () = msg_send![&panel, setTitle: &*NSString::from_str(title)];
+                }
+                if let Some(button) = &dialog.button_label {
+                    let _: () = msg_send![&panel, setPrompt: &*NSString::from_str(button)];
+                }
+                if let Some(dir) = &dialog.directory {
+                    let url = NSURL::fileURLWithPath(&NSString::from_str(&dir.to_string_lossy()));
+                    let _: () = msg_send![&panel, setDirectoryURL: &*url];
+                }
+                let extensions: Vec<&str> = dialog
+                    .filters
+                    .iter()
+                    .flat_map(|filter| filter.extensions.iter().map(String::as_str))
+                    .collect();
+                if !extensions.is_empty()
+                    && let Some(ut_class) = AnyClass::get(c"UTType")
+                {
+                    let content_types: Vec<Retained<NSObject>> = extensions
+                        .iter()
+                        .filter_map(|ext| {
+                            let ext = NSString::from_str(ext);
+                            msg_send![ut_class, typeWithFilenameExtension: &*ext]
+                        })
+                        .collect();
+                    if !content_types.is_empty() {
+                        let array = NSArray::from_retained_slice(&content_types);
+                        let _: () = msg_send![&panel, setAllowedContentTypes: &*array];
+                    }
+                }
+                let token =
+                    register_panel(request.id.clone(), ActiveMacPanel::SavePanel(panel.clone()));
+                let chosen = panel.clone();
+                let tx_done = RefCell::new(Some(tx));
+                let handler = RcBlock::new(move |response: isize| {
+                    unregister_panel(token);
+                    let path = if response == 1 && request.is_live() {
+                        let url: Option<Retained<NSURL>> = msg_send![&chosen, URL];
+                        url.and_then(|u| u.path().map(|p| PathBuf::from(p.to_string())))
+                    } else {
+                        None
+                    };
+                    if let Some(tx) = tx_done.borrow_mut().take() {
+                        let _ = tx.send(Ok(path));
+                    }
+                });
+                let _: () = msg_send![&panel, beginWithCompletionHandler: &*handler];
+            }
+        });
+        rx.recv()
+            .unwrap_or_else(|_| Err("The save panel ended without an answer.".to_owned()))
     }
 
     /// Whether the preview window `window_id` names currently carries an attached sheet. The marker in its
@@ -4052,7 +4411,8 @@ mod mac {
                             continue;
                         };
                         if view_has_identifier(&content, &wanted) {
-                            let sheet: Option<Retained<AnyObject>> = msg_send![&window, attachedSheet];
+                            let sheet: Option<Retained<AnyObject>> =
+                                msg_send![&window, attachedSheet];
                             shown = sheet.is_some();
                             break;
                         }
@@ -4249,8 +4609,12 @@ async fn pdf_bytes_of(
     }
 }
 
-/// The private native PDF handoff file used by macOS and iOS Print.
-#[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
+/// The private native PDF handoff file used by iOS Print.
+#[cfg(not(any(
+    all(windows, target_env = "msvc"),
+    target_os = "linux",
+    target_os = "macos"
+)))]
 struct PrintPdf {
     path: PathBuf,
     form: String,
@@ -4258,7 +4622,11 @@ struct PrintPdf {
 }
 
 /// Make the preview's current PDF and write it in its private print-artifact folder.
-#[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
+#[cfg(not(any(
+    all(windows, target_env = "msvc"),
+    target_os = "linux",
+    target_os = "macos"
+)))]
 async fn pdf_for(key: &str) -> Result<PrintPdf, String> {
     let (pdf, _title, dir, request, form) = pdf_bytes_of(key).await?;
     let path = write_pdf(&dir, &form, &pdf)
@@ -4320,6 +4688,14 @@ impl Print {
     /// the preview really opened.
     pub fn native_shown(request_id: String) -> bool {
         native_shown(&request_id)
+    }
+
+    /// Whether the system print panel is currently shown on `window` (or any window when `None`).
+    pub fn panel_shown(window: Option<String>) -> bool {
+        match window.filter(|value| !value.trim().is_empty()) {
+            Some(window) => print_panel_shown_on(window),
+            None => print_panel_shown(),
+        }
     }
 
     /// Ends only this request; a late callback must not close its replacement.
@@ -4781,7 +5157,24 @@ async fn print_now(key: String, window: Option<String>) -> Result<bool, String> 
         .await
         .map_err(|error| error.to_string())?
     }
-    #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
+    #[cfg(target_os = "macos")]
+    {
+        let (pdf, _title, _dir, request, form) = pdf_bytes_of(&key).await?;
+        let job_dir = artifact_dir(&print_work_dir(), &artifact_stem(&form));
+        let path = write_pdf(&job_dir, &form, &pdf)
+            .map_err(|error| format!("Could not write the PDF: {error}"))?;
+        drop(pdf);
+        request.check()?;
+        let handoff = PrintJobDir(job_dir);
+        blocking(move || mac::print_pdf(path, handoff, &form, window, request))
+            .await
+            .map_err(|error| error.to_string())?
+    }
+    #[cfg(not(any(
+        all(windows, target_env = "msvc"),
+        target_os = "linux",
+        target_os = "macos"
+    )))]
     {
         let pdf = pdf_for(&key).await?;
         blocking(move || platform_print(&pdf.path, &pdf.form, window, pdf.request))
@@ -4802,52 +5195,96 @@ fn write_saved_pdf(target: Option<PathBuf>, pdf: &[u8]) -> Result<Option<String>
 
 /// [`Print::save_pdf`]'s work.
 async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<String>, String> {
-    // Render in memory first. Unlike Print, Save as PDF has no private handoff: the first byte on
-    // disk is the destination chosen in the panel, and cancelling the panel writes nothing.
-    let (pdf, title, _dir, request, _form) = pdf_bytes_of(&key).await?;
-    let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
-        Some(path) => Some(path),
-        None => {
-            let mut dialog = SaveDialog::new()
-                .file_name(format!("{}.pdf", file_stem(&title)))
-                .filter(FileFilter::new("PDF", ["pdf"]))
-                .title("Save as PDF")
-                .button_label("Save");
-            if let Some(folder) = documents() {
-                dialog = dialog.directory(folder);
-            }
-            #[cfg(all(windows, target_env = "msvc"))]
-            let picked = {
-                let owner = dialog_owner(&key).await.unwrap_or(0);
+    #[cfg(target_os = "macos")]
+    {
+        let (input, title, _dir, form, request) =
+            snapshot_with_request(&key).ok_or("The preview is closed.")?;
+        let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
+            Some(path) => Some(path),
+            None => {
                 if !request.is_live() {
                     return Ok(None);
                 }
-                blocking(move || windows_print::save_path_owned(dialog, owner))
-                    .await
-                    .map_err(|error| error.to_string())?
-            };
-            #[cfg(target_os = "linux")]
-            let picked = {
-                if !request.is_live() {
-                    return Ok(None);
+                let mut dialog = SaveDialog::new()
+                    .file_name(format!("{}.pdf", file_stem(&title)))
+                    .filter(FileFilter::new("PDF", ["pdf"]))
+                    .title("Save as PDF")
+                    .button_label("Save");
+                if let Some(folder) = documents() {
+                    dialog = dialog.directory(folder);
                 }
                 let save_request = request.clone();
-                let preview_title = title.clone();
-                blocking(move || linux_print::save_path(dialog, None, preview_title, save_request))
+                let picked = blocking(move || mac::save_path(dialog, save_request))
+                    .await
+                    .map_err(|error| error.to_string())?;
+                match picked {
+                    Ok(Some(path)) => Some(with_pdf_extension(path)),
+                    Ok(None) => None,
+                    Err(error) => return Err(format!("The save panel could not open: {error}")),
+                }
+            }
+        };
+        request.check()?;
+        let Some(target) = target else {
+            return Ok(None);
+        };
+        let (pdf, _, _, _) = blocking(move || native_pdf_for(&input, &form))
+            .await
+            .map_err(|error| error.to_string())??;
+        request.check()?;
+        write_saved_pdf(Some(target), &pdf)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        // Render in memory first. Unlike Print, Save as PDF has no private handoff: the first byte on
+        // disk is the destination chosen in the panel, and cancelling the panel writes nothing.
+        let (pdf, title, _dir, request, _form) = pdf_bytes_of(&key).await?;
+        let target = match save_target(crate::door::test_environment(), test_path.as_deref()) {
+            Some(path) => Some(path),
+            None => {
+                let mut dialog = SaveDialog::new()
+                    .file_name(format!("{}.pdf", file_stem(&title)))
+                    .filter(FileFilter::new("PDF", ["pdf"]))
+                    .title("Save as PDF")
+                    .button_label("Save");
+                if let Some(folder) = documents() {
+                    dialog = dialog.directory(folder);
+                }
+                #[cfg(all(windows, target_env = "msvc"))]
+                let picked = {
+                    let owner = dialog_owner(&key).await.unwrap_or(0);
+                    if !request.is_live() {
+                        return Ok(None);
+                    }
+                    blocking(move || windows_print::save_path_owned(dialog, owner))
+                        .await
+                        .map_err(|error| error.to_string())?
+                };
+                #[cfg(target_os = "linux")]
+                let picked = {
+                    if !request.is_live() {
+                        return Ok(None);
+                    }
+                    let save_request = request.clone();
+                    let preview_title = title.clone();
+                    blocking(move || {
+                        linux_print::save_path(dialog, None, preview_title, save_request)
+                    })
                     .await
                     .map_err(|error| error.to_string())?
-            };
-            #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
-            let picked = nsh_core::prelude::pick_save_path(dialog).await;
-            match picked {
-                Ok(Some(path)) => Some(with_pdf_extension(path)),
-                Ok(None) => None,
-                Err(error) => return Err(format!("The save panel could not open: {error}")),
+                };
+                #[cfg(not(any(all(windows, target_env = "msvc"), target_os = "linux")))]
+                let picked = nsh_core::prelude::pick_save_path(dialog).await;
+                match picked {
+                    Ok(Some(path)) => Some(with_pdf_extension(path)),
+                    Ok(None) => None,
+                    Err(error) => return Err(format!("The save panel could not open: {error}")),
+                }
             }
-        }
-    };
-    request.check()?;
-    write_saved_pdf(target, &pdf)
+        };
+        request.check()?;
+        write_saved_pdf(target, &pdf)
+    }
 }
 
 /// `result` as it is, with a failure also written to the app's log file: the preview shows the person the sentence,
@@ -4992,15 +5429,11 @@ mod print_state_tests {
     #[test]
     fn windows_save_as_pdf_produces_a4_for_2550m_and_1701q() {
         let folder = tempfile::tempdir().expect("temp");
-        for (form, slug, expected_pages) in [("2550M", "2550m-2007", 2u32), ("1701Q", "1701q-2018", 2u32)] {
-            let input = PrintState::new(
-                slug,
-                1,
-                std::collections::BTreeMap::new(),
-                None,
-                false,
-            )
-            .unwrap_or_else(|error| panic!("{form}: {error}"));
+        for (form, slug, expected_pages) in
+            [("2550M", "2550m-2007", 2u32), ("1701Q", "1701q-2018", 2u32)]
+        {
+            let input = PrintState::new(slug, 1, std::collections::BTreeMap::new(), None, false)
+                .unwrap_or_else(|error| panic!("{form}: {error}"));
             let (pdf, _, _, pages) =
                 native_pdf_for(&input, form).unwrap_or_else(|error| panic!("{form}: {error}"));
             let dest = folder.path().join(format!("{form}.pdf"));
@@ -5031,7 +5464,12 @@ mod print_state_tests {
         let folder = tempfile::tempdir().expect("temp");
         let mut state = State::new(folder.path().join("print"));
         state
-            .request("2550M", "BIR Form 2550M".to_owned(), print_state(1, &[]), "2550M")
+            .request(
+                "2550M",
+                "BIR Form 2550M".to_owned(),
+                print_state(1, &[]),
+                "2550M",
+            )
             .expect("open");
         let request = state.previews["2550M"].request.clone();
         let cancel = windows::PrintCancel::default();
@@ -5186,10 +5624,7 @@ mod print_state_tests {
     #[test]
     fn windows_refuses_a_pdf_that_is_not_one_a4_page_per_sheet() {
         let not_a4 = captured_page("x");
-        assert!(
-            check_a4(&not_a4, 1).is_err(),
-            "a CSS-pixel page is not A4"
-        );
+        assert!(check_a4(&not_a4, 1).is_err(), "a CSS-pixel page is not A4");
         let two = assemble_pdf(&[captured_page("a"), captured_page("b")], CAPTURE_HTML)
             .expect("two A4 pages");
         assert_eq!(check_a4(&two, 2), Ok(()));
@@ -5664,7 +6099,9 @@ mod print_state_tests {
                     "a queued main-thread presentation also refuses the old request"
                 );
                 let (pdf, title, _, current, form) =
-                    pdf_with("2551Q", |_input, _form| async { Ok(vec![4]) }).await.unwrap();
+                    pdf_with("2551Q", |_input, _form| async { Ok(vec![4]) })
+                        .await
+                        .unwrap();
                 assert_eq!(pdf, vec![4]);
                 assert_eq!(title, "New taxpayer");
                 assert_eq!(form, "2551Q");
@@ -6591,7 +7028,10 @@ mod print_state_tests {
         let folder = tempfile::tempdir().expect("temp folder");
         let stem = artifact_stem("2551Q");
         let dir = artifact_dir(folder.path(), &stem);
-        let name = dir.file_name().and_then(|name| name.to_str()).expect("name");
+        let name = dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("name");
         assert!(name.starts_with("job-"), "{name}");
         write_pdf(&dir, "2551Q", b"pdf").expect("write artifact");
         assert_eq!(
@@ -6671,9 +7111,7 @@ mod print_state_tests {
             .ok()
             .and_then(|page| page.get(b"MediaBox").ok())
             .and_then(|media| media.as_array().ok())
-            .and_then(|media| {
-                Some(lopdf_number(media.get(3)?)? - lopdf_number(media.get(1)?)?)
-            })
+            .and_then(|media| Some(lopdf_number(media.get(3)?)? - lopdf_number(media.get(1)?)?))
             .unwrap_or(0.0)
     }
 
@@ -6945,11 +7383,7 @@ mod print_state_tests {
             Ok(true)
         );
         assert_eq!(
-            raster_operation_printed(
-                RasterOutcome::Apply,
-                Some("paint failed".to_owned()),
-                true
-            ),
+            raster_operation_printed(RasterOutcome::Apply, Some("paint failed".to_owned()), true),
             Err("paint failed".to_owned())
         );
         assert_eq!(
@@ -6962,12 +7396,9 @@ mod print_state_tests {
     fn linux_premultiplied_rgba_converts_in_place_to_cairo_argb32() {
         use linux_print_policy::LinuxRasterPage;
         // Two premultiplied RGBA pixels: (r=10, g=20, b=30, a=255) and (r=50, g=60, b=70, a=128).
-        let page = LinuxRasterPage::from_premultiplied_rgba(
-            vec![10, 20, 30, 255, 50, 60, 70, 128],
-            2,
-            1,
-        )
-        .expect("argb32");
+        let page =
+            LinuxRasterPage::from_premultiplied_rgba(vec![10, 20, 30, 255, 50, 60, 70, 128], 2, 1)
+                .expect("argb32");
         assert_eq!((page.width, page.height, page.stride), (2, 1, 8));
         if cfg!(target_endian = "little") {
             assert_eq!(page.argb32, vec![30, 20, 10, 255, 70, 60, 50, 128]);
@@ -6996,4 +7427,48 @@ mod print_state_tests {
         assert_eq!(reg.remove(t3), Some("other-print-dialog"));
     }
 
+    #[test]
+    fn mac_paper_spec_sets_iso_a4_and_landscape_orientation() {
+        use mac_print_policy::{MacPaperOrientation, classify_mac_paper};
+        let portrait = classify_mac_paper(f64::from(PAPER_WIDTH_PT), f64::from(PAPER_HEIGHT_PT));
+        assert_eq!(portrait.paper_name, Some("iso-a4"));
+        assert_eq!(portrait.orientation, MacPaperOrientation::Portrait);
+
+        let landscape = classify_mac_paper(f64::from(PAPER_HEIGHT_PT), f64::from(PAPER_WIDTH_PT));
+        assert_eq!(landscape.paper_name, Some("iso-a4"));
+        assert_eq!(landscape.orientation, MacPaperOrientation::Landscape);
+        assert!((landscape.width_pt - f64::from(PAPER_HEIGHT_PT)).abs() < 0.01);
+        assert!((landscape.height_pt - f64::from(PAPER_WIDTH_PT)).abs() < 0.01);
+
+        let custom_landscape = classify_mac_paper(936.0, 612.0);
+        assert_eq!(custom_landscape.paper_name, None);
+        assert_eq!(custom_landscape.orientation, MacPaperOrientation::Landscape);
+    }
+
+    #[test]
+    fn mac_attached_sheet_guard_and_delegate_outcome_are_fail_closed() {
+        use mac_print_policy::{can_present_sheet, print_did_run_result};
+        assert_eq!(can_present_sheet(false, true), Ok(true));
+        assert_eq!(can_present_sheet(true, true), Ok(false));
+        assert!(can_present_sheet(false, false).is_err());
+        assert!(can_present_sheet(true, false).is_err());
+
+        assert_eq!(print_did_run_result(true, true), Ok(true));
+        assert_eq!(print_did_run_result(false, true), Ok(false));
+        assert_eq!(print_did_run_result(true, false), Ok(false));
+        assert_eq!(print_did_run_result(false, false), Ok(false));
+    }
+
+    #[test]
+    fn mac_panel_registry_dismisses_only_the_revoked_request() {
+        use mac_print_policy::MacPanelRegistry;
+        let mut reg = MacPanelRegistry::default();
+        let t1 = reg.register("req-a".to_owned(), "sheet-a");
+        let _t2 = reg.register("req-a".to_owned(), "save-a");
+        let _t3 = reg.register("req-b".to_owned(), "sheet-b");
+        assert_eq!(reg.remove(t1), Some("sheet-a"));
+        assert_eq!(reg.take_for_request("req-a"), vec!["save-a"]);
+        assert!(reg.take_for_request("req-a").is_empty());
+        assert_eq!(reg.take_for_request("req-b"), vec!["sheet-b"]);
+    }
 }

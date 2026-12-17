@@ -150,9 +150,32 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
       // when nothing is staged.
       printFlush.run?.();
       if (kind === "print") {
-        const printed = await actions.print(key, windowId);
-        if (mine === ticket && printed === false) note.set({ tone: "fg2", text: "Print cancelled." });
-        else if (mine === ticket) printPanelUp.set(true);
+        let poll: ReturnType<typeof setInterval> | null = null;
+        if (actions.panelShown) {
+          poll = setInterval(() => {
+            if (mine !== ticket) {
+              if (poll !== null) clearInterval(poll);
+              poll = null;
+              return;
+            }
+            if (actions.panelShown?.(windowId)) {
+              printPanelUp.set(true);
+              if (poll !== null) clearInterval(poll);
+              poll = null;
+            }
+          }, 100);
+        }
+        try {
+          const printed = await actions.print(key, windowId);
+          if (mine === ticket && printed === false) {
+            printPanelUp.set(false);
+            note.set({ tone: "fg2", text: "Print cancelled." });
+          } else if (mine === ticket) {
+            printPanelUp.set(actions.panelShown ? actions.panelShown(windowId) : true);
+          }
+        } finally {
+          if (poll !== null) clearInterval(poll);
+        }
       } else {
         const path = await actions.savePdf(key);
         if (mine === ticket && path) note.set({ tone: "fg2", text: `Saved ${baseName(path)}` });
@@ -289,25 +312,33 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
         <If when={loadedRevision() > 0 && loadedRevision() === info()?.revision}>
           <View testID={`print-doc-revision-${loadedRevision()}`} class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         </If>
-        <Each of={(opsDoc()?.pages ?? []).map((_, at) => at + 1)} key={(page) => page}>
-          {(page) => (
-            <If when={visiblePage(page())}>
-              <View testID={`print-sheet-${page()}-visible`} class="absolute top-0 left-0" style={{ width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
-            </If>
-          )}
-        </Each>
         <If when={opsDoc() !== null}>
           <Scroll testID="print-sheet" class="min-h-0 flex-1 bg-selected" contentClass="items-center" contentStyle={{ padding: DESK_PAD, gap: DESK_PAD }} onScroll={(e) => scrollY.set(e.offset.y)}>
             <Each of={(opsDoc()?.pages ?? []).map((page, at) => ({ ...page, page: at + 1 }))} key={(page) => page.page}>
               {(page) => (
-                <SheetCanvas
-                  testID={`print-sheet-${page().page}`}
-                  page={page}
-                  width={shownSheet(page()).width}
-                  height={shownSheet(page()).height}
-                  previewKey={props.previewKey}
-                  interactive={interactive}
-                />
+                <View class="relative">
+                  <If when={visiblePage(page().page)}>
+                    <View
+                      testID={`print-sheet-${page().page}-visible`}
+                      class="absolute left-0"
+                      style={{
+                        top: Math.floor(shownSheet(page()).height / 2),
+                        width: 1,
+                        height: 1,
+                        opacity: 0,
+                        pointerEvents: "none",
+                      }}
+                    />
+                  </If>
+                  <SheetCanvas
+                    testID={`print-sheet-${page().page}`}
+                    page={page}
+                    width={shownSheet(page()).width}
+                    height={shownSheet(page()).height}
+                    previewKey={props.previewKey}
+                    interactive={interactive}
+                  />
+                </View>
               )}
             </Each>
           </Scroll>

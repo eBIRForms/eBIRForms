@@ -4076,6 +4076,9 @@ def parse_args(argv):
     parser.add_argument("suite", nargs="?", default="smoke")
     parser.add_argument("--db", help="database for the app (default: a new one under ~/BuwizNsh/agents)")
     parser.add_argument("--out", help="report folder (default: ~/BuwizNsh/evidence/e2e/<target>-<time>)")
+    parser.add_argument("--device-root", metavar="DIR",
+                        help="root folder for scratch databases, mock device folders and default --out "
+                             "(overrides E2E_AGENTS_DIR; default: ~/BuwizNsh/agents and ~/BuwizNsh/evidence/e2e)")
     parser.add_argument("--addr", help=f"window plane address (default GPUI_AGENT_ADDR, else {DEFAULT_ADDR})")
     parser.add_argument("--no-launch", action="store_true", help="drive an app already started with nsh-run-agent")
     parser.add_argument("--accounts", choices=("bypass", "mock", "test"), default="bypass",
@@ -4327,7 +4330,8 @@ def run(args):
     if suite.get("runner_mock_relay") and args.accounts != "mock":
         raise SuiteError('suite "runner_mock_relay" needs --accounts mock: the relay proof is part of the controlled loopback run')
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
+    device_root = getattr(args, "device_root", None)
+    out = Path(args.out) if args.out else default_out_dir(args.target, stamp, device_root=device_root)
     out = out.expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
     test_marker = None
@@ -4336,7 +4340,10 @@ def run(args):
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
     mock_db = mock_device_dir = None
     if args.accounts in ("mock", "test"):
-        mock_db, mock_device_dir = default_database(args.target, stamp, accounts=args.accounts)
+        db_kwargs = {"accounts": args.accounts}
+        if device_root:
+            db_kwargs["device_root"] = device_root
+        mock_db, mock_device_dir = default_database(args.target, stamp, **db_kwargs)
     # What the app (and every gpui-agent call) gets: a dry-run test build, no live SFTP or relay settings, no remote
     # account server. nsh-run-agent sets and unsets the same again after `just` reads .env, and BIR_DOTENV_SKIP keeps
     # the app's own later .env read from undoing those guards. Mock mode is rooms mode: BIR_DEVICE_DIR names this
@@ -4424,7 +4431,10 @@ def run(args):
             elif args.db:
                 db = Path(args.db)
             else:
-                db, mock_db_folder = default_database(args.target, stamp, accounts=args.accounts)
+                db_kwargs = {"accounts": args.accounts}
+                if device_root:
+                    db_kwargs["device_root"] = device_root
+                db, mock_db_folder = default_database(args.target, stamp, **db_kwargs)
             made_db = None if args.db or args.accounts in ("mock", "test") else db
             if not (args.target == "android" and args.accounts in ("mock", "test")):
                 db.parent.mkdir(parents=True, exist_ok=True)
@@ -5249,14 +5259,42 @@ def remove_files(paths, log):
     return removed
 
 
-def default_database(target, stamp, accounts="bypass", home=None, unique=None):
+E2E_AGENTS_DIR_ENV = "E2E_AGENTS_DIR"
+
+
+def override_device_root(device_root=None, env=None):
+    """Explicit scratch/device root from --device-root or E2E_AGENTS_DIR (--device-root wins), or None."""
+    raw = device_root if device_root else (os.environ if env is None else env).get(E2E_AGENTS_DIR_ENV)
+    if not raw:
+        return None
+    return Path(raw).expanduser().resolve(strict=False)
+
+
+def resolve_agents_root(device_root=None, env=None, home=None):
+    """Folder holding scratch databases and mock/test device directories."""
+    override = override_device_root(device_root=device_root, env=env)
+    if override is not None:
+        return override
+    base = (Path.home() if home is None else Path(home)).expanduser().resolve(strict=False)
+    return base / "BuwizNsh" / "agents"
+
+
+def default_out_dir(target, stamp, device_root=None, env=None, home=None):
+    """Default --out report directory; follows --device-root / E2E_AGENTS_DIR when set."""
+    override = override_device_root(device_root=device_root, env=env)
+    if override is not None:
+        return override / "evidence" / "e2e" / f"{target}-{stamp}"
+    base = (Path.home() if home is None else Path(home)).expanduser().resolve(strict=False)
+    return base / "BuwizNsh" / "evidence" / "e2e" / f"{target}-{stamp}"
+
+
+def default_database(target, stamp, accounts="bypass", home=None, unique=None, device_root=None, env=None):
     """The default scratch database path and the per-run device folder mock mode owns. In mock mode the returned
     database path is the legacy-fixture/sign-in-pinning location inside that folder and is also passed to the app
     as BIR_DATABASE_PATH: the seam ignores it, while a pre-seam app stays contained there and fails the marker proof.
     A plain run keeps the old shared agents folder and its
-    single scratch database file."""
-    home = (Path.home() if home is None else Path(home)).expanduser().resolve(strict=False)
-    agents = home / "BuwizNsh" / "agents"
+    single scratch database file. Both follow --device-root / E2E_AGENTS_DIR when set."""
+    agents = resolve_agents_root(device_root=device_root, env=env, home=home)
     if accounts in ("mock", "test"):
         unique = unique or secrets.token_hex(4)
         if target == "android":
