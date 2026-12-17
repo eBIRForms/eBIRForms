@@ -23,15 +23,16 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 ## A. 1.0.3 code (cloud)
 
 ### spin-win-2 (verified by spin-win-1)
-- [ ] W2-1 macos-print-gate review fixes: probe bound and MediaBox/page count; a missing printed_sheet_corner fails closed; placement fields required with a max-min spread check. Branch html-removal/macos-print-gate.
+- [x] W2-1 macos-print-gate review fixes: probe bound and MediaBox/page count; a missing printed_sheet_corner fails closed; placement fields required with a max-min spread check. Branch html-removal/macos-print-gate. (`62e6eb12d91ae5b5d7b2f954d6e9a455e20969c5`, 2026-12-17 UTC — pushed & verified PASS)
   - Verifier (spin-win-1): PASS on 62e6eb12d9 (2026-12-17 UTC) -- probe 1-page A4 MediaBox + |x|<=2.0 / |top_gap|<=15.0 pt bounds, printed_sheet_corner None fails closed, extract_machine_placement requires placement fields + max-min<=0.05 pt spread.
-- [ ] W2-2 html-removal/ci-win-disk: the Windows NSH build's target dir on D:; justfile NSH_RUN[@] guard; store packages without DEVELOPER_MODE or .env secrets, plus a test.
+- [x] W2-2 html-removal/ci-win-disk: the Windows NSH build's target dir on D:; justfile NSH_RUN[@] guard; store packages without DEVELOPER_MODE or .env secrets, plus a test. (`61587cf1eeb600cfde8ebf685c048d8f1a3a5018`, 2026-12-17 UTC — pushed & verified PASS)
   - Verifier (spin-win-1): PASS on 61587cf1ee (2026-12-17 UTC) -- e31672304c D:\cargo-targets junction on GitHub-hosted Windows before cache, 03308f049a bash 3.2 set -u guard for NSH_RUN[@]/run_args[@], 61587cf1ee store recipes/PS1/store_gmail.py strip & fail closed on DEVELOPER_MODE/.env leaks.
-- [ ] W2-3 print-fidelity kind 3: one size per amount row. Continue from html-removal/print-fidelity-k3-wip f2fa0928 and rewrite fill_print_map_contract::right_aligned_amounts_measure_before_encoded_value_padding to the drawn-box fit.
+- [~] W2-3 print-fidelity kind 3: one size per amount row. Continue from html-removal/print-fidelity-k3-wip f2fa0928 and rewrite fill_print_map_contract::right_aligned_amounts_measure_before_encoded_value_padding to the drawn-box fit.
+  - Worker (spin-win-2): pushed `da5f4135f1afffbd30be62a268458664ac85c9e1` to `html-removal/print-fidelity` (2026-12-17 UTC) -- rewrote `fill_print_map_contract::right_aligned_amounts_fit_their_drawn_padded_box` (8.62 pt <= drawn box width); full `cargo test --locked -p bir-sheet` (0 failed) + `clippy -- -D warnings` (0 warnings) pass. Awaiting spin-win-1 PASS.
 - [ ] W2-4 Values in Arimo on all 44 forms (owner decision 2026-12-17), with a test and before/after pictures.
 - [ ] W2-5 The two test hardenings from the kind-2 review (writing_line_values continuation assert; NATIVE_DEPARTURES pins font_size_pt/slots and asserts every entry matched).
 - [ ] W2-6 print-fidelity kind 4: form text touching or crossing lines (131 hits in 15 forms; see the native check).
-- [ ] W2-7 Merge each item that has a PASS into html-removal/union-next (merge commit), verify, push.
+- [~] W2-7 Merge each item that has a PASS into html-removal/union-next (merge commit), verify, push.
 
 ### spin-win-4 (verified by spin-win-3)
 - [ ] W4-1 Windows regression on union-next: windows-native-print-gate, the Windows print e2e recipes, and the installer named Buwiz Forms.
