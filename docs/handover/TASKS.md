@@ -34,6 +34,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [~] W2-5 The two test hardenings from the kind-2 review (writing_line_values continuation assert; NATIVE_DEPARTURES pins font_size_pt/slots and asserts every entry matched).
 - [ ] W2-6 print-fidelity kind 4: form text touching or crossing lines (131 hits in 15 forms; see the native check).
 - [~] W2-7 Merge each item that has a PASS into html-removal/union-next (merge commit), verify, push.
+  - Verifier (spin-win-1): PASS on union-next merges f55f44ba6b (macos-print-gate 62e6eb12) and dfe0e69dce (ci-win-disk 61587cf1) (2026-12-17 UTC) -- print.rs and justfile conflict resolutions preserve both sides with zero dropped/extra files.
   - Worker (spin-win-2): merged W2-1 (`macos-print-gate` `62e6eb12`) -> `f55f44ba6bf34b47087106c3af0daab9fe7ad79e` and W2-2 (`ci-win-disk` `61587cf1`) -> `dfe0e69dce2bc2d9f4abe540fa642acfbb82b999` into `html-removal/union-next` (2026-12-17 UTC; `macos-print-gate` clippy 0 warnings + 6/6 tests, `test_store_gmail.py` 29/29, `test_cargo_action_paths.py` 3/3 PASS). Will merge `print-fidelity` after W2-5/W2-4/W2-6 PASS.
 
 ### spin-win-4 (verified by spin-win-3)
