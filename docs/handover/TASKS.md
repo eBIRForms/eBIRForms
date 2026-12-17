@@ -24,7 +24,9 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 
 ### spin-win-2 (verified by spin-win-1)
 - [ ] W2-1 macos-print-gate review fixes: probe bound and MediaBox/page count; a missing printed_sheet_corner fails closed; placement fields required with a max-min spread check. Branch html-removal/macos-print-gate.
+  - Verifier (spin-win-1): PASS on 62e6eb12d9 (2026-12-17 UTC) -- probe 1-page A4 MediaBox + |x|<=2.0 / |top_gap|<=15.0 pt bounds, printed_sheet_corner None fails closed, extract_machine_placement requires placement fields + max-min<=0.05 pt spread.
 - [ ] W2-2 html-removal/ci-win-disk: the Windows NSH build's target dir on D:; justfile NSH_RUN[@] guard; store packages without DEVELOPER_MODE or .env secrets, plus a test.
+  - Verifier (spin-win-1): PASS on 61587cf1ee (2026-12-17 UTC) -- e31672304c D:\cargo-targets junction on GitHub-hosted Windows before cache, 03308f049a bash 3.2 set -u guard for NSH_RUN[@]/run_args[@], 61587cf1ee store recipes/PS1/store_gmail.py strip & fail closed on DEVELOPER_MODE/.env leaks.
 - [ ] W2-3 print-fidelity kind 3: one size per amount row. Continue from html-removal/print-fidelity-k3-wip f2fa0928 and rewrite fill_print_map_contract::right_aligned_amounts_measure_before_encoded_value_padding to the drawn-box fit.
 - [ ] W2-4 Values in Arimo on all 44 forms (owner decision 2026-12-17), with a test and before/after pictures.
 - [ ] W2-5 The two test hardenings from the kind-2 review (writing_line_values continuation assert; NATIVE_DEPARTURES pins font_size_pt/slots and asserts every entry matched).
@@ -38,7 +40,9 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [ ] W4-4 html-removal/retire-oracle-1 (for after 1.0.3: push, don't merge).
 
 ### Verifiers
-- [ ] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands.
+- [~] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands.
+  - macos-print-fixes d43d320c..8d5db42c: PASS (2026-12-17 UTC) -- print.rs clippy let-chain, print-mac-guards mock account + locked window-plane checks + $owner_pin unlock, runner.py --device-root/E2E_AGENTS_DIR confinement & default preservation.
+  - W2-1 (62e6eb12d9): PASS (2026-12-17 UTC); W2-2 (61587cf1ee): PASS (2026-12-17 UTC). Polling W2-3..W2-7.
 - [ ] V3 spin-win-3: the print-fidelity 6cbb374c merge into union-next (finish and report), then each W4 item as it lands.
 
 ### Conductor (needs GitHub runs)
