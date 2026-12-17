@@ -488,13 +488,6 @@ fn multiline_input_uses_webkit_whole_css_pixel_pitch_and_centre_anchor() {
             "P1.5/200 * 90/365\nDAYS",
             9.0,
         ),
-        (
-            "2200m-2018",
-            "2200M-03142025",
-            "p2c197",
-            "SAND AND\nGRAVEL",
-            8.25,
-        ),
     ] {
         let filled =
             bir_sheet_test_fixtures::filled_print_map_sample(slug, sample).expect("fixture fills");

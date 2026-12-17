@@ -571,6 +571,46 @@ fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> 
     out
 }
 
+/// Cells where native print departs from the HTML oracle because the HTML
+/// print is wrong there (owner decision 2026-12-16: native is checked for
+/// its own consistency, not against the HTML). Each entry pins the exact
+/// text native prints: (sample, cell, native text, why).
+const NATIVE_DEPARTURES: &[(&str, &str, &str, &str)] = &[
+    (
+        "2200M-03132025",
+        "p2c197",
+        "SAND AND...",
+        "a value on its writing line stays on one line; the full text is in the continuation list",
+    ),
+    (
+        "2200M-03142025",
+        "p2c197",
+        "SAND AND...",
+        "a value on its writing line stays on one line; the full text is in the continuation list",
+    ),
+];
+
+/// The oracle cells with each native departure for this sample put in,
+/// after checking native prints exactly the pinned text there.
+fn with_native_departures(
+    sample: &str,
+    expected: &BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+) -> BTreeMap<String, GoldenCell> {
+    let mut expected = expected.clone();
+    for (_, cell, text, why) in NATIVE_DEPARTURES
+        .iter()
+        .filter(|(name, ..)| *name == sample)
+    {
+        let native = actual
+            .get(*cell)
+            .unwrap_or_else(|| panic!("{sample} {cell}: no native value ({why})"));
+        assert_eq!(native.text, *text, "{sample} {cell}: {why}");
+        expected.insert((*cell).to_string(), native.clone());
+    }
+    expected
+}
+
 fn diff_cells(
     expected: &BTreeMap<String, GoldenCell>,
     actual: &BTreeMap<String, GoldenCell>,
@@ -637,7 +677,8 @@ fn sheet_fill_matches_html_oracle_goldens() {
             sample.slug, sample.sample
         );
         let actual = sheet_cells(&filled);
-        let cell_diff = diff_cells(&expected.cells, &actual);
+        let expected_cells = with_native_departures(&sample.sample, &expected.cells, &actual);
+        let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
             .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
         let coverage_diff = unprinted != expected.unprinted_keys;

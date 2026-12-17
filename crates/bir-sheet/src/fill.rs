@@ -2155,14 +2155,10 @@ impl<'a> FillPass<'a> {
             input_without_encoded_writer_value_padding(self.data, key, caption, &input, &cell)
                 .unwrap_or_else(|| input.clone());
         let fit_input = &unpadded_input;
-        let fit = self.fit_plain_text(
-            cell.w,
-            cell.h,
-            fit_input,
-            display,
-            !right_align_numeric,
-            figure,
-        );
+        // A value written on the field's own line stays on that line: two
+        // lines would run over the line and out of the cell.
+        let allow_wrap = !right_align_numeric && !self.writes_on_a_line(&cell);
+        let fit = self.fit_plain_text(cell.w, cell.h, fit_input, display, allow_wrap, figure);
         if let Some(fit) = &fit {
             let kind = if fit.truncated {
                 crate::continuation::TruncationKind::Truncated
@@ -2337,6 +2333,30 @@ impl<'a> FillPass<'a> {
         let cut = truncate_with_ellipsis_mode(&measure, room, text, min_pt, true)
             .unwrap_or_else(|| "...".to_string());
         (cut, min_pt, true)
+    }
+
+    /// Whether the page draws a writing line inside the cell: a dark rule at
+    /// most 1 pt thick, clear of the cell's top and bottom edges, under at
+    /// least half the cell's width.
+    fn writes_on_a_line(&self, cell: &CellData) -> bool {
+        let Some((paper, page_index)) = self.location(&cell.id) else {
+            return false;
+        };
+        self.data.papers[paper].pages[page_index]
+            .rules
+            .iter()
+            .any(|rule| {
+                let RuleData::Rect(rect) = rule else {
+                    return false;
+                };
+                let under = (rect.x + rect.w).min(cell.x + cell.w) - rect.x.max(cell.x);
+                rect.h > 0.0
+                    && rect.h <= 1.0
+                    && is_dark_paint(&rect.fill)
+                    && rect.y > cell.y + 2.0
+                    && rect.y + rect.h < cell.y + cell.h - 1.5
+                    && under >= 0.5 * cell.w
+            })
     }
 
     fn preprinted_decimal_mark(&self, cell: &CellData) -> Option<(f64, f64)> {
@@ -5467,4 +5487,23 @@ mod rect_separator_tests {
         assert_eq!(rules, before);
         assert_eq!(captions.len(), 1);
     }
+}
+
+/// A paint colour as dark as a printed line: `#rgb` or `#rrggbb` whose
+/// channels average below half.
+fn is_dark_paint(paint: &str) -> bool {
+    let Some(hex) = paint.strip_prefix('#') else {
+        return false;
+    };
+    let channels: Vec<u32> = match hex.len() {
+        3 => hex
+            .chars()
+            .filter_map(|c| c.to_digit(16).map(|d| d * 17))
+            .collect(),
+        6 => (0..3)
+            .filter_map(|i| u32::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok())
+            .collect(),
+        _ => return false,
+    };
+    channels.len() == 3 && channels.iter().sum::<u32>() < 3 * 128
 }

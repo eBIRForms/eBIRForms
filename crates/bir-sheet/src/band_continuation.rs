@@ -2354,16 +2354,13 @@ fn render_band_schedule_strips(
             });
             let has_attach_note = header_texts
                 .iter()
-                .any(|text| text.text.to_ascii_lowercase().contains("attach additional"));
+                .any(|text| is_additional_sheet_note(&text.text));
             let sched_lower = sched.heading.to_ascii_lowercase();
             let mut marked_continued = already_continued;
             for text in header_texts {
                 let mut copied = shift_text(text, dy_header);
-                if !marked_continued
-                    && has_attach_note
-                    && text.text.to_ascii_lowercase().contains("attach additional")
-                {
-                    copied.text = "(continued)".to_string();
+                if !marked_continued && has_attach_note && is_additional_sheet_note(&text.text) {
+                    copied.text = continued_note(&text.text);
                     marked_continued = true;
                 } else if !marked_continued
                     && !has_attach_note
@@ -2452,6 +2449,30 @@ pub fn continuation_flow_strips_for_report(
         height,
     )?);
     Ok(strips)
+}
+
+/// The header's note asking for more sheets ("attach additional sheet/s",
+/// "use additional sheet/s, if necessary"). On a continuation sheet it reads
+/// "(continued)" in the note's own place, so the heading keeps its width.
+fn is_additional_sheet_note(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("attach additional") || lower.contains("use additional")
+}
+
+/// The continuation sheet's form of a caption carrying the additional-sheet
+/// note: the note becomes "(continued)" and any heading before it stays.
+fn continued_note(text: &str) -> String {
+    let lower = text.to_ascii_lowercase();
+    let heading = lower
+        .find("attach additional")
+        .or_else(|| lower.find("use additional"))
+        .and_then(|at| text[..at].rfind('('))
+        .map_or("", |open| text[..open].trim_end());
+    if heading.is_empty() {
+        "(continued)".to_string()
+    } else {
+        format!("{heading} (continued)")
+    }
 }
 
 fn printed_label_for_writer_key(data: &SheetData, writer_key: &str) -> Option<String> {
@@ -2593,4 +2614,94 @@ pub fn build_band_continuation_strips(
         fallback_schedules,
         truncated_entries,
     })
+}
+
+#[cfg(test)]
+mod continued_heading_tests {
+    use crate::metrics::Face;
+    use crate::{TextAlign, TextData};
+
+    /// The extent of a caption along its line from the regular-weight
+    /// advances: no wider than the printed text, so an overlap found here
+    /// is one the print shows.
+    fn extent(text: &TextData) -> (f64, f64) {
+        let width = Face::of_name(&text.face).ems(text.text.trim_end()) * text.size;
+        let start = match text.align {
+            TextAlign::Center => text.x + (text.w - width) / 2.0,
+            TextAlign::Right => text.x + text.w - width,
+            _ => text.x,
+        };
+        (start, start + width)
+    }
+
+    #[test]
+    fn the_additional_sheet_note_becomes_continued_and_its_heading_stays() {
+        use super::continued_note;
+        assert_eq!(
+            continued_note(
+                "VAT Withheld on Sales to Government (Attach additional sheets, if necessary)"
+            ),
+            "VAT Withheld on Sales to Government (continued)"
+        );
+        assert_eq!(
+            continued_note("(use additional sheet/s, if necessary)"),
+            "(continued)"
+        );
+        assert_eq!(
+            continued_note("Attach additional sheet/s, if necessary) "),
+            "(continued)"
+        );
+    }
+
+    #[test]
+    fn a_continued_heading_never_runs_into_a_caption_on_its_line() {
+        let mut headings = 0usize;
+        let mut hits = Vec::new();
+        let mut continued_2000 = 0usize;
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for strip in filled.papers.iter().flat_map(|paper| &paper.strips) {
+                for heading in strip
+                    .captions
+                    .iter()
+                    .filter(|caption| caption.text.contains("(continued)"))
+                {
+                    headings += 1;
+                    if sample.sample == "2000-062025" {
+                        continued_2000 += 1;
+                    }
+                    let (start, end) = extent(heading);
+                    let hit = strip.captions.iter().find(|other| {
+                        if std::ptr::eq(*other, heading)
+                            || other.text.trim().is_empty()
+                            || (other.y - heading.y).abs() >= 2.0
+                        {
+                            return false;
+                        }
+                        let (other_start, other_end) = extent(other);
+                        other_start < end - 0.5 && other_end > start + 0.5
+                    });
+                    if let Some(other) = hit {
+                        hits.push(format!(
+                            "{} {}: {:?} at {:.1},{:.1} w{:.1} {:?} runs into {:?} at {:.1},{:.1} w{:.1} {:?}",
+                            sample.sample, strip.id, heading.text, heading.x, heading.y, heading.w, heading.align,
+                            other.text, other.x, other.y, other.w, other.align
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(headings > 0, "the samples continue some headings");
+        assert!(
+            continued_2000 > 0,
+            "the 2000 sample continues its schedule headings beside their notes"
+        );
+        assert!(
+            hits.is_empty(),
+            "{} continued headings collide:\n{}",
+            hits.len(),
+            hits.join("\n")
+        );
+    }
 }
