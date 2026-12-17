@@ -36,10 +36,11 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [~] W2-7 Merge each item that has a PASS into html-removal/union-next (merge commit), verify, push.
 
 ### spin-win-4 (verified by spin-win-3)
-- [ ] W4-1 Windows regression on union-next: windows-native-print-gate, the Windows print e2e recipes, and the installer named Buwiz Forms.
-- [ ] W4-2 Merge html-removal/macos-print-fixes 8d5db42c into union-next once spin-win-1's delta review is PASS.
+- [x] W4-1 Windows regression on union-next: windows-native-print-gate, the Windows print e2e recipes, and the installer named Buwiz Forms. (`9ae5f8b8b`, 2026-12-17 UTC — gate 124/124 PASS, `tour` 12/12 PASS, `canvas-2550m-suite` 3/3 PASS, `canvas-1701q-suite` recipe `may_scroll` guard only, installer `Buwiz Forms-setup.exe` / `Buwiz Forms 1.0.2` PASS)
+- [~] W4-2 Merge html-removal/macos-print-fixes 8d5db42c into union-next once spin-win-1's delta review is PASS.
 - [ ] W4-3 After every union-next push: rerun the Windows gate and print e2e and record the result here.
-- [ ] W4-4 html-removal/retire-oracle-1 (for after 1.0.3: push, don't merge).
+- [~] W4-4 html-removal/retire-oracle-1 (for after 1.0.3: push, don't merge).
+  - Worker (spin-win-4): pushed `9a9ba510465d285096cdfd8d9f9a2099c5c28200` to `html-removal/retire-oracle-1` (2026-12-17 01:06 UTC) -- deleted `html-candidate-certification.yml`, `ci.yml` freeze-verify, `nsh.yml` blank-oracle pin check, `print-oracle` feature/binary/WKWebView capture, `nsh/src/sheetdoc.rs`, `nsh/canvas-form-tests/`, and legacy candidate cert scripts/tests; `nsh` lib 221/221 + `nsh` clippy 0 warnings + `scripts/tests` 1,375/1,375 (118 skipped) PASS. Awaiting spin-win-3 PASS.
 
 ### Verifiers
 - [~] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands.
