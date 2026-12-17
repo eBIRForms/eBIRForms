@@ -1747,7 +1747,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         echo "nsh-run-agent: window plane on 127.0.0.1:$port, data plane on 127.0.0.1:$((port + 1))"
     fi
     cd nsh
-    CARGO="$root/nsh/agent/cargo-with-agent.sh" exec "${NSH_RUN[@]}" nsh run --target {{target}} "${run_args[@]}" {{args}}
+    CARGO="$root/nsh/agent/cargo-with-agent.sh" exec ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh run --target {{target}} ${run_args[@]+"${run_args[@]}"} {{args}}
 
 # Windows: the same in PowerShell (target windows, or android with the emulator and adb on this machine). $CARGO is
 # nsh/agent/cargo-with-agent.cmd, the counterpart of cargo-with-agent.sh.
