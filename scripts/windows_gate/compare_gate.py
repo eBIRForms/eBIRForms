@@ -89,9 +89,24 @@ def page_files(directory,stem):
     return sorted(numbers)
 
 def parse_args(argv):
-    if len(argv)==2:return Path(argv[1]),None
-    if len(argv)==4 and argv[2]=='--expect':return Path(argv[1]),Path(argv[3])
-    raise SystemExit('usage: compare_gate.py GATE_OUT_DIR [--expect EXPECTED_CORPUS_JSON]')
+    if len(argv)<2:
+      raise SystemExit('usage: compare_gate.py GATE_OUT_DIR [--expect EXPECTED_CORPUS_JSON] [--prefix PREFIX] [--title TITLE]')
+    base=Path(argv[1])
+    expect_path=None
+    prefix='windows-gate'
+    title='Windows native print gate report'
+    index=2
+    while index<len(argv):
+      flag=argv[index]
+      if flag=='--expect' and index+1<len(argv):
+        expect_path=Path(argv[index+1]);index+=2
+      elif flag=='--prefix' and index+1<len(argv):
+        prefix=argv[index+1];index+=2
+      elif flag=='--title' and index+1<len(argv):
+        title=argv[index+1];index+=2
+      else:
+        raise SystemExit('usage: compare_gate.py GATE_OUT_DIR [--expect EXPECTED_CORPUS_JSON] [--prefix PREFIX] [--title TITLE]')
+    return base,expect_path,prefix,title
 
 def compare_images(reference_path,candidate_path):
     ref=read_rgb(reference_path);out=read_rgb(candidate_path)
@@ -102,7 +117,7 @@ def compare_images(reference_path,candidate_path):
     return {'over16':m['over16'],'mean_diff':m['mean_diff'],'shift_x':m['dx'],'shift_y':m['dy'],'width_delta':fit['width_delta'],'height_delta':fit['height_delta'],'pass':size_within and abs(m['dx'])<=SHIFT_LIMIT and abs(m['dy'])<=SHIFT_LIMIT and m['over16']<=OVER16_MAX and m['mean_diff']<=MEAN_MAX}
 
 def main():
-    base,expect_path=parse_args(sys.argv)
+    base,expect_path,prefix,title=parse_args(sys.argv)
     manifest=json.load(open(base/'windows-gate-manifest.json',encoding='utf-8'))
     pages=manifest['pages']
     results=[]
@@ -202,8 +217,8 @@ def main():
     if wrong_form_passed:
       failures.append(f"{len(wrong_form_passed)} wrong-form control(s) were not rejected")
     report['fail_closed_errors']=failures
-    json.dump(report,open(base/'windows-gate-report.json','w',encoding='utf-8'),indent=2)
-    lines=['# Windows native print gate report\n']
+    json.dump(report,open(base/f'{prefix}-report.json','w',encoding='utf-8'),indent=2)
+    lines=[f'# {title}\n']
     for key in ['samples_total','samples_pass','blank_total','blank_pass','filled_total','filled_pass','pages_total','pages_pass','pdf_equal_total','pdf_equal_pass','wrong_page_controls_total','wrong_page_controls_rejected','wrong_form_controls_total','wrong_form_controls_rejected']:
       lines.append(f'- {key}: {report[key]}')
     lines.append('\n## Worst pages\n')
@@ -216,10 +231,10 @@ def main():
     for e in pdfium_errors[:100]:lines.append(f"- `{e.get('stem','pdfium')}`: {e.get('error')}")
     lines.append('\n## Fail-closed errors\n')
     for error in failures:lines.append(f'- {error}')
-    (base/'windows-gate-report.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+    (base/f'{prefix}-report.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
     print(json.dumps({k:report[k] for k in ['samples_total','samples_pass','blank_total','blank_pass','filled_total','filled_pass','pages_total','pages_pass','pdf_equal_total','pdf_equal_pass','wrong_page_controls_total','wrong_page_controls_rejected','wrong_form_controls_total','wrong_form_controls_rejected']},indent=2))
     if failures:
-      print('windows gate fail-closed: '+'; '.join(failures),file=sys.stderr)
+      print(f'{prefix} fail-closed: '+'; '.join(failures),file=sys.stderr)
       return 1
     return 0
 if __name__=='__main__':raise SystemExit(main())

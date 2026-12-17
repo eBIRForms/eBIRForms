@@ -4140,9 +4140,10 @@ mod mac {
         )
     }
 
-    /// Print `path` to a PDF at `output` without a panel or printer. Tests use AppKit's save-job
-    /// disposition so the measured output is the same PDFKit print operation the Print button uses.
-    #[cfg(test)]
+    /// Print `path` to a PDF at `output` without a panel or printer. Tests and the macOS native
+    /// print gate use AppKit's save-job disposition so the measured output is the same PDFKit
+    /// print operation the Print button uses.
+    #[cfg(any(test, debug_assertions))]
     /// Prints `path` to the PDF `output` through the same PDFKit operation Print uses, with the page's media box
     /// moved by `media_box_shift` (Print passes the WK correction; (0, 0) is the operation as `main` runs it).
     pub(super) fn print_pdf_to_file(
@@ -4156,22 +4157,25 @@ mod mac {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let _ = std::fs::remove_file(output);
         let path_string = path.display().to_string();
-        // SAFETY: AppKit's documented save-job print API. The no-panel operation runs synchronously;
-        // the test never sends output to a printer.
-        unsafe {
-            let operation = print_operation_for(
-                &path_string,
-                "PDFKit placement test",
-                Some(output),
-                media_box_shift,
-            )?;
-            let _: () = msg_send![&operation, setShowsPrintPanel: Bool::NO];
-            let _: () = msg_send![&operation, setShowsProgressPanel: Bool::NO];
-            let ran: Bool = msg_send![&operation, runOperation];
-            if !ran.as_bool() {
-                return Err("the PDFKit save-job print operation did not run".to_owned());
+        objc2::rc::autoreleasepool(|_| {
+            // SAFETY: AppKit's documented save-job print API. The no-panel operation runs synchronously;
+            // the test never sends output to a printer.
+            unsafe {
+                let operation = print_operation_for(
+                    &path_string,
+                    "PDFKit placement test",
+                    Some(output),
+                    media_box_shift,
+                )?;
+                let _: () = msg_send![&operation, setShowsPrintPanel: Bool::NO];
+                let _: () = msg_send![&operation, setShowsProgressPanel: Bool::NO];
+                let ran: Bool = msg_send![&operation, runOperation];
+                if !ran.as_bool() {
+                    return Err("the PDFKit save-job print operation did not run".to_owned());
+                }
             }
-        }
+            Ok(())
+        })?;
         if output.is_file() {
             Ok(())
         } else {
@@ -4561,6 +4565,20 @@ fn with_pdf_extension(path: PathBuf) -> PathBuf {
     } else {
         path.with_extension("pdf")
     }
+}
+
+/// Prints `path` to `output` through the exact production macOS PDFKit `NSPrintSaveJob`
+/// operation (with `WK_ORACLE_MEDIA_BOX_X_PT` / `WK_ORACLE_MEDIA_BOX_Y_PT`), without opening a
+/// print panel or touching a physical printer. Compiled only in test/debug builds for the
+/// macOS native print gate.
+#[cfg(all(target_os = "macos", any(test, debug_assertions)))]
+#[doc(hidden)]
+pub fn macos_print_pdf_to_file_for_test(path: &Path, output: &Path) -> Result<(), String> {
+    mac::print_pdf_to_file(
+        path,
+        output,
+        (mac::WK_ORACLE_MEDIA_BOX_X_PT, mac::WK_ORACLE_MEDIA_BOX_Y_PT),
+    )
 }
 
 /// The PDF of the document `key` shows now, its title, folder, request and form code (the document is the one the
