@@ -1,0 +1,53 @@
+# 1.0.3 tasks
+
+One file for every task. Read docs/handover/README-1.0.3.md once for context.
+
+**Rules for every machine:**
+- When you finish any piece of work, push it right away to its branch.
+- Then update this file on branch html-removal/handover:
+  1. `git pull`.
+  2. Tick your box and add the SHA, the date in UTC and one line of result.
+  3. Commit as hexuria noreply with the message `tasks: <task id> done`.
+  4. Push.
+- If the push is rejected: run `git pull --rebase` (that rebases only your own unpushed commit) and push again. Never force-push.
+- Starting a task: change its box to `[~]` and push, so everyone sees who is on it.
+- Blocked: write `BLOCKED:` and the reason under the task, then push.
+
+Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
+
+## Team
+- Workers: spin-win-2, spin-win-4.
+- Verifiers: spin-win-1 checks spin-win-2; spin-win-3 checks spin-win-4.
+- A task is done only when its verifier has written PASS under it.
+
+## A. 1.0.3 code (cloud)
+
+### spin-win-2 (verified by spin-win-1)
+- [ ] W2-1 macos-print-gate review fixes: probe bound and MediaBox/page count; a missing printed_sheet_corner fails closed; placement fields required with a max-min spread check. Branch html-removal/macos-print-gate.
+- [ ] W2-2 html-removal/ci-win-disk: the Windows NSH build's target dir on D:; justfile NSH_RUN[@] guard; store packages without DEVELOPER_MODE or .env secrets, plus a test.
+- [ ] W2-3 print-fidelity kind 3: one size per amount row. Continue from html-removal/print-fidelity-k3-wip f2fa0928 and rewrite fill_print_map_contract::right_aligned_amounts_measure_before_encoded_value_padding to the drawn-box fit.
+- [ ] W2-4 Values in Arimo on all 44 forms (owner decision 2026-12-17), with a test and before/after pictures.
+- [ ] W2-5 The two test hardenings from the kind-2 review (writing_line_values continuation assert; NATIVE_DEPARTURES pins font_size_pt/slots and asserts every entry matched).
+- [ ] W2-6 print-fidelity kind 4: form text touching or crossing lines (131 hits in 15 forms; see the native check).
+- [ ] W2-7 Merge each item that has a PASS into html-removal/union-next (merge commit), verify, push.
+
+### spin-win-4 (verified by spin-win-3)
+- [ ] W4-1 Windows regression on union-next: windows-native-print-gate, the Windows print e2e recipes, and the installer named Buwiz Forms.
+- [ ] W4-2 Merge html-removal/macos-print-fixes 8d5db42c into union-next once spin-win-1's delta review is PASS.
+- [ ] W4-3 After every union-next push: rerun the Windows gate and print e2e and record the result here.
+- [ ] W4-4 html-removal/retire-oracle-1 (for after 1.0.3: push, don't merge).
+
+### Verifiers
+- [ ] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands.
+- [ ] V3 spin-win-3: the print-fidelity 6cbb374c merge into union-next (finish and report), then each W4 item as it lands.
+
+### Conductor (needs GitHub runs)
+- [ ] C1 union-next green on Linux, Windows and macOS (test/all/union-next).
+- [ ] C2 Re-run the macOS print gate after W2-1 (test/macos-gate/union-next).
+- [ ] C3 version-1.0.3 e4725c85 merges after C1; then the union PR into feat/html-removal; then ONE squash to main.
+
+## B. Paused (owner only: needs the owner's accounts or Mac)
+- [!] Mac App Store 1.0.2: build, TestFlight upload, walkthrough video, notes, reply (appstore; local notes).
+- [!] Google Play / Microsoft Store 1.0.2 submissions.
+- [!] Mac/iOS/Android device test runs (Mac sessions; handover docs on html-removal/handover-apple and html-removal/handover-android).
+- [!] Mail move to wasi-mailer (buwiz-com, queued).
