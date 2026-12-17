@@ -691,14 +691,16 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
 ];
 
 /// The oracle cells with each native departure for this sample put in,
-/// after checking native prints exactly the pinned text there.
+/// after checking native prints exactly the pinned text and size there
+/// and that the pinned cell has no comb slots.
 fn with_native_departures(
     sample: &str,
     expected: &BTreeMap<String, GoldenCell>,
     actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
 ) -> BTreeMap<String, GoldenCell> {
     let mut expected = expected.clone();
-    for (_, cell, text, size, why) in NATIVE_DEPARTURES
+    for (name, cell, text, size, why) in NATIVE_DEPARTURES
         .iter()
         .filter(|(name, ..)| *name == sample)
     {
@@ -707,6 +709,11 @@ fn with_native_departures(
             .unwrap_or_else(|| panic!("{sample} {cell}: no native value ({why})"));
         assert_eq!(native.text, *text, "{sample} {cell}: {why}");
         assert_eq!(native.font_size_pt, Some(*size), "{sample} {cell}: {why}");
+        assert!(
+            native.slots.is_none(),
+            "{sample} {cell}: native departure must not be a comb cell ({why})"
+        );
+        matched.insert((*name, *cell));
         expected.insert((*cell).to_string(), native.clone());
     }
     expected
@@ -742,6 +749,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut failed_forms = BTreeSet::new();
     let mut failures = Vec::new();
     let mut errors = Vec::new();
+    let mut matched_departures = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -778,7 +786,12 @@ fn sheet_fill_matches_html_oracle_goldens() {
             sample.slug, sample.sample
         );
         let actual = sheet_cells(&filled);
-        let expected_cells = with_native_departures(&sample.sample, &expected.cells, &actual);
+        let expected_cells = with_native_departures(
+            &sample.sample,
+            &expected.cells,
+            &actual,
+            &mut matched_departures,
+        );
         let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
             .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
@@ -814,6 +827,15 @@ fn sheet_fill_matches_html_oracle_goldens() {
         failures.join("\n"),
     )
     .unwrap();
+    let unmatched_departures: Vec<_> = NATIVE_DEPARTURES
+        .iter()
+        .filter(|(sample, cell, ..)| !matched_departures.contains(&(*sample, *cell)))
+        .map(|(sample, cell, ..)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        unmatched_departures.is_empty(),
+        "stale NATIVE_DEPARTURES entries matched no sample: {unmatched_departures:?}"
+    );
     assert!(
         failures.is_empty(),
         "{} samples differ: {}",

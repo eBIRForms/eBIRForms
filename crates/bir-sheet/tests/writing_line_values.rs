@@ -22,6 +22,7 @@ fn dark(paint: &str) -> bool {
 fn a_value_on_a_writing_line_prints_on_one_line() {
     let mut on_lines = 0usize;
     let mut wrapped = Vec::new();
+    let mut verified_2200m_continuation = false;
     for sample in bir_sheet_test_fixtures::print_map_samples() {
         let sheet = embedded_sheet(sample.slug).expect("embedded sheet");
         let filled = fill_sheet(&sheet, &sample.fields).expect("filled sheet");
@@ -46,12 +47,44 @@ fn a_value_on_a_writing_line_prints_on_one_line() {
                 if cell.runs.iter().any(|run| run.text.text.contains('\n')) {
                     wrapped.push(format!("{} {}", sample.sample, c.id));
                 }
+                if sample.slug == "2200m-2018"
+                    && c.id == "p2c197"
+                    && cell.runs.iter().any(|run| run.text.text.ends_with("..."))
+                {
+                    let in_continuation = filled
+                        .papers
+                        .iter()
+                        .flat_map(|paper| &paper.strips)
+                        .filter(|strip| {
+                            strip.captions.iter().any(|caption| {
+                                caption.text.starts_with("Entries continued from the form")
+                            })
+                        })
+                        .any(|strip| {
+                            strip.cells.iter().any(|entry| {
+                                entry
+                                    .runs
+                                    .iter()
+                                    .any(|run| run.text.text.contains("SAND AND GRAVEL"))
+                            })
+                        });
+                    assert!(
+                        in_continuation,
+                        "{} p2c197 full text 'SAND AND GRAVEL' must appear in 'Entries continued from the form'",
+                        sample.sample
+                    );
+                    verified_2200m_continuation = true;
+                }
             }
         }
     }
     assert!(
         on_lines > 0,
         "the samples fill some fields that sit on a writing line"
+    );
+    assert!(
+        verified_2200m_continuation,
+        "expected a 2200M sample with truncated p2c197 carrying 'SAND AND GRAVEL' in the continuation list"
     );
     assert!(
         wrapped.is_empty(),
