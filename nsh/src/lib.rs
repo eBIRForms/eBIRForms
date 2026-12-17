@@ -37,11 +37,6 @@ mod print;
 mod print_android;
 #[cfg(any(test, target_os = "android"))]
 mod print_android_policy;
-#[cfg(feature = "print-oracle")]
-pub mod print_oracle;
-// Retained for print-oracle frozen HTML revision metadata and parser tests only.
-#[cfg(any(test, feature = "print-oracle"))]
-mod sheetdoc;
 
 #[cfg(all(target_os = "linux", any(test, debug_assertions)))]
 #[doc(hidden)]

@@ -121,15 +121,6 @@ jobs:
           git fetch --depth=1 origin "+refs/heads/${base_ref}:refs/remotes/origin/${base_ref}"
         fi
 
-    - name: Check out formgen scripts from buwiz-forms-html
-      uses: actions/checkout@v4
-      with:
-        repository: hexuria/buwiz-forms-html
-        # buwiz-forms-html main with the 2307 inventory sheet; move this pin to adopt newer formgen scripts.
-        ref: 252c62c74fc4e6ab76df62df0149ed34735e6780
-        path: .ci-html
-        persist-credentials: false
-
     - name: Install Python
       uses: actions/setup-python@v5
       with:
@@ -361,14 +352,6 @@ jobs:
           echo "::error::a shipping agent build enables bir-core's test-support feature"
           exit 1
         fi
-
-    # One command per line: this job's default shell is pwsh on windows-latest,
-    # and bash `\` continuations are a parse error there.
-    - name: Frozen HTML inventory and TIN name stamps
-      run: |
-        python3 .ci-html/tools/formgen/freeze_html.py --verify --out html-frozen --index rules/index.json
-        python3 .ci-html/tools/formgen/stamp_frozen_names.py --self-test
-        python3 .ci-html/tools/formgen/stamp_frozen_names.py --check-all --html-root html-frozen --rules-root rules/forms --catalog .ci-html/tools/formgen/identity/catalog.json
 
     # bir-app-api's tests run here (test lane only). They need the debug-only
     # account-gate bypass (release builds ignore both), the dry-run sender, and

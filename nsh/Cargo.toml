@@ -91,7 +91,7 @@ robius-authentication = { version = "0.1.1", features = ["async"] }
 
 # Print output on macOS and iOS (src/print.rs), reached through objc2 as the reference app and nsh do (same
 # versions as nsh's workspace). macOS hands the final native PDF to PDFKit; iOS hands it to
-# UIPrintInteractionController. The hidden WKWebView capture compiles only under `print-oracle`.
+# UIPrintInteractionController.
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSData", "NSArray", "NSGeometry", "NSError", "NSNotification", "NSObject", "NSOperation"] }
@@ -126,15 +126,8 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 # [patch] below.
 nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "cf7efc7bd985a13efd2f6f7de6f2676ac8cc0e22", optional = true }
 
-[[bin]]
-name = "print-oracle"
-path = "src/bin/print-oracle.rs"
-required-features = ["print-oracle"]
-
 [features]
 default = []
-# WKWebView print-oracle capture tooling. This is evidence tooling only; release builds leave it and its fixtures out.
-print-oracle = ["bir-app-api/print-oracle", "bir-print/print-oracle"]
 mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # Agent remote control, as the old app (`bir --features agent`): the shared gpui-agent session over a loopback listener,
 # and the plug's window control plane on every native platform. Compiled in only here; the listener still needs GPUI_AGENT=1 (see src/agent.rs).
@@ -199,9 +192,7 @@ nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows" }
 
 [dev-dependencies]
 # Tests keep out of the real data folder and keychain (bir-core's test-build rule).
-bir-app-api = { path = "../crates/bir-app-api", default-features = false, features = ["print-oracle"] }
 bir-core = { path = "../crates/bir-core", default-features = false, features = ["test-support"] }
-bir-print = { path = "../crates/bir-print", default-features = false, features = ["print-oracle"] }
 futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["png"] }
 temp-env = "0.3"
