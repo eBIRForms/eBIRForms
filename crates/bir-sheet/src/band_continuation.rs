@@ -1004,7 +1004,7 @@ fn input_text_data(
         y,
         w,
         h,
-        face: style.face.clone(),
+        face: "Arimo".to_string(),
         size: default_input_size(data, input),
         weight: style.weight,
         italic: style.italic,
@@ -1072,7 +1072,7 @@ fn filled_amount_rect_cell(
         };
     };
     let measure = TextMeasure {
-        face: Face::of_name(&input.style.face),
+        face: Face::Arimo,
         word_spacing_pt: word_spacing_for_slug(&data.slug),
         letter_spacing_pt: input.style.letter_spacing,
     };

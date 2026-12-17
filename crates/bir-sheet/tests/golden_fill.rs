@@ -574,31 +574,196 @@ fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> 
 /// Cells where native print departs from the HTML oracle because the HTML
 /// print is wrong there (owner decision 2026-12-16: native is checked for
 /// its own consistency, not against the HTML). Each entry pins the exact
-/// text native prints: (sample, cell, native text, why).
-const NATIVE_DEPARTURES: &[(&str, &str, &str, &str)] = &[
+/// text and size native prints: (sample, cell, native text, size pt, why).
+const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     (
         "2200M-03132025",
         "p2c197",
         "SAND AND...",
+        8.55,
         "a value on its writing line stays on one line; the full text is in the continuation list",
     ),
     (
         "2200M-03142025",
         "p2c197",
         "SAND AND...",
+        8.55,
         "a value on its writing line stays on one line; the full text is in the continuation list",
+    ),
+    (
+        "2200P-03132025",
+        "p2c100",
+        "10,000.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c101",
+        "2,500.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c102",
+        "12,500.01",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c108",
+        "125,000.10",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c244",
+        "100.00",
+        8.87,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c245",
+        "0.00",
+        8.87,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c247",
+        "100.00",
+        8.87,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c248",
+        "1,000.00",
+        8.87,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03132025",
+        "p2c376",
+        "999",
+        7.66,
+        "values print in Arimo on all 44 forms",
+    ),
+    (
+        "2200P-03132025",
+        "p2c380",
+        "BATAAN",
+        10.56,
+        "values print in Arimo on all 44 forms",
+    ),
+    (
+        "2200P-03132025",
+        "p2c390",
+        "998",
+        7.66,
+        "values print in Arimo on all 44 forms",
+    ),
+    (
+        "2200P-03132025",
+        "p2c405",
+        "127,318.60",
+        7.75,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c100",
+        "10,000.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c101",
+        "2,500.00",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c102",
+        "12,500.01",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c108",
+        "125,000.10",
+        6.98,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c244",
+        "100.00",
+        8.87,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c245",
+        "0.00",
+        8.87,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c247",
+        "100.00",
+        8.87,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c248",
+        "1,000.00",
+        8.87,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
+    ),
+    (
+        "2200P-03142025",
+        "p2c376",
+        "999",
+        7.66,
+        "values print in Arimo on all 44 forms",
+    ),
+    (
+        "2200P-03142025",
+        "p2c380",
+        "BATAAN",
+        10.56,
+        "values print in Arimo on all 44 forms",
+    ),
+    (
+        "2200P-03142025",
+        "p2c405",
+        "126,100.10",
+        7.75,
+        "values print in Arimo and amounts in one table row share one drawn-box size",
     ),
 ];
 
 /// The oracle cells with each native departure for this sample put in,
-/// after checking native prints exactly the pinned text there.
+/// after checking native prints exactly the pinned text and size there
+/// and that the pinned cell has no comb slots.
 fn with_native_departures(
     sample: &str,
     expected: &BTreeMap<String, GoldenCell>,
     actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
 ) -> BTreeMap<String, GoldenCell> {
     let mut expected = expected.clone();
-    for (_, cell, text, why) in NATIVE_DEPARTURES
+    for (name, cell, text, size, why) in NATIVE_DEPARTURES
         .iter()
         .filter(|(name, ..)| *name == sample)
     {
@@ -606,6 +771,12 @@ fn with_native_departures(
             .get(*cell)
             .unwrap_or_else(|| panic!("{sample} {cell}: no native value ({why})"));
         assert_eq!(native.text, *text, "{sample} {cell}: {why}");
+        assert_eq!(native.font_size_pt, Some(*size), "{sample} {cell}: {why}");
+        assert!(
+            native.slots.is_none(),
+            "{sample} {cell}: native departure must not be a comb cell ({why})"
+        );
+        matched.insert((*name, *cell));
         expected.insert((*cell).to_string(), native.clone());
     }
     expected
@@ -641,6 +812,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut failed_forms = BTreeSet::new();
     let mut failures = Vec::new();
     let mut errors = Vec::new();
+    let mut matched_departures = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -677,7 +849,12 @@ fn sheet_fill_matches_html_oracle_goldens() {
             sample.slug, sample.sample
         );
         let actual = sheet_cells(&filled);
-        let expected_cells = with_native_departures(&sample.sample, &expected.cells, &actual);
+        let expected_cells = with_native_departures(
+            &sample.sample,
+            &expected.cells,
+            &actual,
+            &mut matched_departures,
+        );
         let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
             .unwrap_or_else(|error| panic!("{} {}: coverage {error}", sample.slug, sample.sample));
@@ -713,6 +890,15 @@ fn sheet_fill_matches_html_oracle_goldens() {
         failures.join("\n"),
     )
     .unwrap();
+    let unmatched_departures: Vec<_> = NATIVE_DEPARTURES
+        .iter()
+        .filter(|(sample, cell, ..)| !matched_departures.contains(&(*sample, *cell)))
+        .map(|(sample, cell, ..)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        unmatched_departures.is_empty(),
+        "stale NATIVE_DEPARTURES entries matched no sample: {unmatched_departures:?}"
+    );
     assert!(
         failures.is_empty(),
         "{} samples differ: {}",

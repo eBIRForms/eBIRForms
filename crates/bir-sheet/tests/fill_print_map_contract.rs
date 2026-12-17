@@ -29,11 +29,12 @@ fn committed_print_map_fixture_returns_a_filled_sheet() {
 }
 
 #[test]
-fn right_aligned_amounts_measure_before_encoded_value_padding() {
+fn right_aligned_amounts_fit_their_drawn_padded_box() {
     let key = "frm2200P:txtSched1BasicExciseTaxDue6";
     let fields = BTreeMap::from([(key.to_string(), "125,000.10".to_string())]);
 
     let mut padded = sheet_data("2200p-2020");
+    let mut drawn_width = None;
     for paper in &mut padded.papers {
         for page in &mut paper.pages {
             for cell in &mut page.cells {
@@ -41,15 +42,24 @@ fn right_aligned_amounts_measure_before_encoded_value_padding() {
                     for input in &mut cell.inputs {
                         // Lane-A's padded conversion of this input is 1.44 + 2 pt.
                         input.inset[1] = 3.44;
+                        drawn_width = Some(cell.w - input.inset[1] - input.inset[3]);
                     }
                 }
             }
         }
     }
+    let drawn_width = drawn_width.expect("p2c108 input");
     let padded = bir_sheet::fill::fill(&padded, &fields).expect("fill padded sheet");
     assert_eq!(
         printed_cell(&padded, "p2c108"),
-        ("125,000.10".to_string(), Some(9.07))
+        ("125,000.10".to_string(), Some(7.75))
+    );
+    let cell = filled_cell(&padded, "p2c108").expect("p2c108 filled cell");
+    let run = cell.runs.first().expect("p2c108 run");
+    assert!(
+        run.text.w <= drawn_width + 0.01,
+        "amount run width {} must fit drawn padded box width {drawn_width}",
+        run.text.w
     );
 }
 
