@@ -44,7 +44,9 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 ### spin-win-4 (verified by spin-win-3)
 - [x] W4-1 Windows regression on union-next: windows-native-print-gate, the Windows print e2e recipes, and the installer named Buwiz Forms. (`9ae5f8b8b`, 2026-12-17 UTC — gate 124/124 PASS, `tour` 12/12 PASS, `canvas-2550m-suite` 3/3 PASS, `canvas-1701q-suite` recipe `may_scroll` guard only, installer `Buwiz Forms-setup.exe` / `Buwiz Forms 1.0.2` PASS)
 - [~] W4-2 Merge html-removal/macos-print-fixes 8d5db42c into union-next once spin-win-1's delta review is PASS.
-- [ ] W4-3 After every union-next push: rerun the Windows gate and print e2e and record the result here.
+  - Worker (spin-win-4): merged `html-removal/macos-print-fixes` (`8d5db42c`) into `html-removal/union-next` -> `2ffb1f2215a39d7287d837858cf3cf95d0b2541d` (2026-12-17 01:10 UTC) -- resolved `nsh/src/print.rs` conflict (dropped obsolete macOS `platform_print` replaced by direct `mac::print_pdf`); `nsh` lib 293/293, `nsh` clippy 0 warnings, `test_e2e.py` 414/414 PASS. Awaiting spin-win-3 PASS.
+- [~] W4-3 After every union-next push: rerun the Windows gate and print e2e and record the result here.
+  - Worker (spin-win-4): `2ffb1f221` (2026-12-17 01:50 UTC) -- `windows-native-print-gate` 124/124 (305/305 pages, 124/124 PDF-equal, 109/109 wrong-page, 88/88 wrong-form) PASS, `tour` 12/12 PASS, `canvas-2550m-suite` 3/3 PASS. Running `dfe0e69dce` next.
 - [~] W4-4 html-removal/retire-oracle-1 (for after 1.0.3: push, don't merge).
   - Worker (spin-win-4): pushed `9a9ba510465d285096cdfd8d9f9a2099c5c28200` to `html-removal/retire-oracle-1` (2026-12-17 01:06 UTC) -- deleted `html-candidate-certification.yml`, `ci.yml` freeze-verify, `nsh.yml` blank-oracle pin check, `print-oracle` feature/binary/WKWebView capture, `nsh/src/sheetdoc.rs`, `nsh/canvas-form-tests/`, and legacy candidate cert scripts/tests; `nsh` lib 221/221 + `nsh` clippy 0 warnings + `scripts/tests` 1,375/1,375 (118 skipped) PASS. Awaiting spin-win-3 PASS.
 
