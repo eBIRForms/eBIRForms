@@ -43,7 +43,8 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [~] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands.
   - macos-print-fixes d43d320c..8d5db42c: PASS (2026-12-17 UTC) -- print.rs clippy let-chain, print-mac-guards mock account + locked window-plane checks + $owner_pin unlock, runner.py --device-root/E2E_AGENTS_DIR confinement & default preservation.
   - W2-1 (62e6eb12d9): PASS (2026-12-17 UTC); W2-2 (61587cf1ee): PASS (2026-12-17 UTC). Polling W2-3..W2-7.
-- [ ] V3 spin-win-3: the print-fidelity 6cbb374c merge into union-next (finish and report), then each W4 item as it lands.
+- [~] V3 spin-win-3: the print-fidelity 6cbb374c merge into union-next (finish and report), then each W4 item as it lands.
+  - [x] print-fidelity 6cbb374c merged into html-removal/union-next -> `76eaeeaf` (2026-12-17 00:46 UTC): clean merge; fmt, bir-sheet/nsh clippy, debug_masking_policy (1/1), bir-sheet --features convert (all 24 targets passed except rendered_parity missing pdftoppm), nsh lib (290/290) PASS. Watching W4 items.
 
 ### Conductor (needs GitHub runs)
 - [ ] C1 union-next green on Linux, Windows and macOS (test/all/union-next).
