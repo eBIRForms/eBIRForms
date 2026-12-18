@@ -1127,8 +1127,63 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
     Ok(pages)
 }
 
+/// A vendored face on the instance a run prints in. Arimo and its symbols
+/// fallback are variable fonts: the painters pick the instance by the run's
+/// weight, and so does every measurement of a caption.
+struct CaptionFont {
+    font: skrifa::FontRef<'static>,
+    coords: Vec<skrifa::instance::NormalizedCoord>,
+}
+
+impl CaptionFont {
+    fn of(bytes: &'static [u8], weight: u16) -> Self {
+        use skrifa::MetadataProvider;
+
+        let font = skrifa::FontRef::new(bytes).expect("vendored font");
+        let weight = f32::from(weight.clamp(400, 700));
+        let coords = font
+            .axes()
+            .location([(skrifa::Tag::new(b"wght"), weight)])
+            .coords()
+            .to_vec();
+        CaptionFont { font, coords }
+    }
+
+    fn location(&self) -> skrifa::instance::LocationRef<'_> {
+        skrifa::instance::LocationRef::new(&self.coords)
+    }
+
+    /// The face's character map and its glyph and face metrics in font units,
+    /// with what one font unit is at `size`. The painters scale font units
+    /// the same way; a face asked for its metrics at a size rounds them.
+    fn measures(&self, size: f64) -> CaptionMeasures<'_> {
+        use skrifa::MetadataProvider;
+        use skrifa::instance::Size;
+
+        let face = self.font.metrics(Size::unscaled(), self.location());
+        CaptionMeasures {
+            charmap: self.font.charmap(),
+            glyphs: self.font.glyph_metrics(Size::unscaled(), self.location()),
+            unit: size / f64::from(face.units_per_em),
+            ascent: f64::from(face.ascent),
+            descent: f64::from(face.descent),
+        }
+    }
+}
+
+/// What `CaptionFont::measures` gives.
+struct CaptionMeasures<'a> {
+    charmap: skrifa::charmap::Charmap<'a>,
+    glyphs: skrifa::metrics::GlyphMetrics<'a>,
+    /// One font unit at the run's size.
+    unit: f64,
+    /// The face's ascent and (negative) descent, in font units.
+    ascent: f64,
+    descent: f64,
+}
+
 /// The vendored face a caption prints in.
-fn caption_font(face: &str, weight: u16, italic: bool) -> skrifa::FontRef<'static> {
+fn caption_font(face: &str, weight: u16, italic: bool) -> CaptionFont {
     let bytes = if face.eq_ignore_ascii_case("tinos") {
         if weight >= 600 {
             crate::pdf::TINOS_700
@@ -1140,7 +1195,17 @@ fn caption_font(face: &str, weight: u16, italic: bool) -> skrifa::FontRef<'stati
     } else {
         crate::pdf::ARIMO_NORMAL
     };
-    skrifa::FontRef::new(bytes).expect("vendored font")
+    CaptionFont::of(bytes, weight)
+}
+
+/// The vendored face that prints the characters a caption's own face lacks.
+fn caption_fallback_font(weight: u16, italic: bool) -> CaptionFont {
+    let bytes = if italic {
+        crate::pdf::ARIMO_FALLBACK_ITALIC
+    } else {
+        crate::pdf::ARIMO_FALLBACK_NORMAL
+    };
+    CaptionFont::of(bytes, weight)
 }
 
 /// One character of an untransformed (scaled and moved only) text run, in
@@ -1167,20 +1232,23 @@ struct GlyphBox {
 /// The run's baseline and the box of each of its characters; `None` for a
 /// rotated or skewed run.
 fn glyph_boxes(t: &TextOp) -> Option<(f64, Vec<GlyphBox>)> {
-    use skrifa::MetadataProvider;
-    use skrifa::instance::{LocationRef, Size};
-
     let m = t.matrix;
     if m[1].abs() > 1e-3 || m[2].abs() > 1e-3 || m[0].abs() < 1e-6 || m[3].abs() < 1e-6 {
         return None;
     }
     let (sx, sy, tx, ty) = (m[0], m[3], m[4], m[5]);
     let font = caption_font(&t.face, t.weight, t.italic);
-    let charmap = font.charmap();
-    let gm = font.glyph_metrics(Size::new(t.size as f32), LocationRef::default());
-    let metrics = font.metrics(Size::new(t.size as f32), LocationRef::default());
-    let ascent = metrics.ascent as f64;
-    let descent = (-metrics.descent).max(0.0) as f64;
+    let own = font.measures(t.size);
+    // The symbols face prints what the caption's own face lacks, at its own
+    // advances.
+    let fallback = t
+        .text
+        .chars()
+        .any(|ch| own.charmap.map(ch).is_none())
+        .then(|| caption_fallback_font(t.weight, t.italic));
+    let fallback = fallback.as_ref().map(|face| face.measures(t.size));
+    let ascent = own.ascent * own.unit;
+    let descent = (-own.descent).max(0.0) * own.unit;
     let base_y_local = match t.anchor {
         TextAnchor::Baseline => t.anchor_y,
         TextAnchor::Middle => t.anchor_y + (ascent - descent) / 2.0,
@@ -1189,12 +1257,14 @@ fn glyph_boxes(t: &TextOp) -> Option<(f64, Vec<GlyphBox>)> {
     let mut pen_x = t.x;
     let mut out = Vec::with_capacity(t.text.len());
     for (byte_idx, ch) in t.text.char_indices() {
-        let adv = charmap
-            .map(ch)
-            .and_then(|gid| gm.advance_width(gid))
-            .map(|a| a as f64)
+        let glyph = [Some(&own), fallback.as_ref()]
+            .into_iter()
+            .flatten()
+            .find_map(|face| Some((face.charmap.map(ch)?, face)));
+        let adv = glyph
+            .and_then(|(gid, face)| Some(f64::from(face.glyphs.advance_width(gid)?) * face.unit))
             .unwrap_or(t.size * 0.5);
-        let extra = if ch == ' ' {
+        let extra = if ch.is_whitespace() {
             t.spacing.word + t.spacing.letter
         } else {
             t.spacing.letter
@@ -1202,17 +1272,16 @@ fn glyph_boxes(t: &TextOp) -> Option<(f64, Vec<GlyphBox>)> {
         let gx0 = sx * pen_x + tx;
         let gx1 = sx * (pen_x + adv) + tx;
         let gw = (gx1 - gx0).abs();
-        let bounds = charmap.map(ch).and_then(|gid| gm.bounds(gid));
+        // The glyph's outline box in points: left, bottom, right, top.
+        let bounds = glyph.and_then(|(gid, face)| {
+            let b = face.glyphs.bounds(gid)?;
+            Some([b.x_min, b.y_min, b.x_max, b.y_max].map(|v| f64::from(v) * face.unit))
+        });
         let (y0, y1) = bounds
-            .map(|b| (base_y - sy * b.y_max as f64, base_y - sy * b.y_min as f64))
+            .map(|b| (base_y - sy * b[3], base_y - sy * b[1]))
             .unwrap_or((base_y - sy * ascent, base_y + sy * descent));
         let (outline_a, outline_b) = bounds
-            .map(|b| {
-                (
-                    sx * (pen_x + b.x_min as f64) + tx,
-                    sx * (pen_x + b.x_max as f64) + tx,
-                )
-            })
+            .map(|b| (sx * (pen_x + b[0]) + tx, sx * (pen_x + b[2]) + tx))
             .unwrap_or((gx0, gx1));
         out.push(GlyphBox {
             byte_idx,
@@ -1382,7 +1451,8 @@ fn row_extent(placed: &PlacedRun, glyph: &GlyphBox, y0: f64, y1: f64) -> Option<
 
     let run = &placed.run;
     let (sx, sy, tx) = (run.matrix[0], run.matrix[3], run.matrix[4]);
-    let font = caption_font(&run.face, run.weight, run.italic);
+    let face = caption_font(&run.face, run.weight, run.italic);
+    let font = &face.font;
     let outline = font.outline_glyphs().get(font.charmap().map(glyph.ch)?)?;
     let rows = [(placed.baseline - y0) / sy, (placed.baseline - y1) / sy];
     let mut row = Row {
@@ -1392,7 +1462,9 @@ fn row_extent(placed: &PlacedRun, glyph: &GlyphBox, y0: f64, y1: f64) -> Option<
         start: (0.0, 0.0),
         extent: None,
     };
-    outline.draw(Size::new(run.size as f32), &mut row).ok()?;
+    outline
+        .draw((Size::new(run.size as f32), face.location()), &mut row)
+        .ok()?;
     let (x0, x1) = row.extent?;
     let page = |x: f32| sx * (glyph.pen_x_local + f64::from(x)) + tx;
     Some((page(x0).min(page(x1)), page(x0).max(page(x1))))
@@ -2412,16 +2484,97 @@ mod form_paint_order_tests {
 }
 
 #[cfg(test)]
+mod caption_model_tests {
+    //! The caption passes measure each character where the painters print it:
+    //! on the weight instance of its face, and in the symbols face where its
+    //! own face lacks the character.
+    use super::*;
+
+    #[test]
+    fn every_caption_character_stands_where_the_painters_print_it() {
+        let mut fonts = crate::pdf::Fonts::default();
+        let (mut bold, mut symbols) = (0_usize, 0_usize);
+        for slug in crate::embedded_slugs() {
+            let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+            let captions = sheet
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.captions);
+            for caption in captions {
+                let Op::Text(run) = text_op(caption, crate::model::IDENTITY_MATRIX) else {
+                    unreachable!("a caption is text");
+                };
+                let Some((_, glyphs)) = glyph_boxes(&run) else {
+                    continue;
+                };
+                let face = crate::pdf::Face {
+                    family: run.face.clone(),
+                    weight: run.weight,
+                    italic: run.italic,
+                };
+                let fallback = crate::pdf::Fonts::fallback_face(&face);
+                fonts.load(&face).expect("caption face");
+                fonts.load(&fallback).expect("symbols face");
+                let measure = crate::pdf::TextMeasure::new(
+                    &fonts.faces[&face],
+                    &fonts.faces[&fallback],
+                    run.size as f32,
+                )
+                .expect("face metrics");
+                let printed = crate::pdf::lay_out(
+                    &run.text,
+                    &measure,
+                    run.spacing.letter as f32,
+                    run.spacing.word as f32,
+                )
+                .expect("printed glyphs");
+                assert_eq!(glyphs.len(), printed.len(), "{slug} {:?}", run.text);
+                let mut pen = run.x;
+                for (glyph, printed) in glyphs.iter().zip(&printed) {
+                    assert!(
+                        (glyph.pen_x_local - pen).abs() < 0.01,
+                        "{slug} {:?}: {:?} is measured at {:.3} and printed at {pen:.3}",
+                        run.text,
+                        glyph.ch,
+                        glyph.pen_x_local
+                    );
+                    pen += f64::from(printed.x_advance) * run.size;
+                }
+                bold += usize::from(run.weight >= 600);
+                symbols += usize::from(
+                    printed
+                        .iter()
+                        .any(|glyph| glyph.face == crate::pdf::GlyphFace::Fallback),
+                );
+            }
+        }
+        assert!(
+            bold > 0 && symbols > 0,
+            "the forms print {bold} bold captions and {symbols} with symbols"
+        );
+    }
+}
+
+#[cfg(test)]
 mod peso_strike_tests {
     //! The form draws its peso sign as a capital P with a short rule through
-    //! the stem. On every printed page that rule is centred on its P, as wide
-    //! as the P or a little wider, and touches no other character.
+    //! the stem. On every printed page that rule is centred on its P, shows on
+    //! both sides of the stem and touches no other character: measured on the
+    //! ink of the page as the raster painter prints it at 1200 dpi.
     use std::collections::BTreeMap;
 
     use super::*;
 
-    /// Dark, unrotated rectangles of a page: `[x0, y0, x1, y1]`.
-    fn dark_bars(page: &PageOps) -> Vec<Bounds> {
+    const DPI: f64 = 1200.0;
+    const PX_PER_POINT: f64 = DPI / 72.0;
+    /// How far the middle of a strike may stand from the middle of its P.
+    const OFF_CENTRE_PT: f64 = 0.1;
+    /// Around the P and its strike, the part of the page that is measured.
+    const MARGIN_PT: f64 = 12.0;
+
+    /// Dark, unrotated rectangles of a page, each with its `[x0, y0, x1, y1]`.
+    fn dark_bars(page: &PageOps) -> Vec<(&RectOp, Bounds)> {
         page.ops
             .iter()
             .filter_map(|op| match op {
@@ -2433,11 +2586,81 @@ mod peso_strike_tests {
                     let m = rect.matrix;
                     let (x0, x1) = (m[0] * rect.x + m[4], m[0] * (rect.x + rect.w) + m[4]);
                     let (y0, y1) = (m[3] * rect.y + m[5], m[3] * (rect.y + rect.h) + m[5]);
-                    Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
+                    Some((rect, [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]))
                 }
                 _ => None,
             })
             .collect()
+    }
+
+    /// The printed ink of one part of a page: which of its pixels are dark.
+    struct Ink {
+        width: usize,
+        height: usize,
+        dark: Vec<bool>,
+    }
+
+    impl Ink {
+        /// The page's pixel rows `rows` between its pixel columns `columns`.
+        fn of(page: &PageOps, rows: [u32; 2], columns: [usize; 2]) -> Self {
+            let image = crate::raster::rasterize_page_band(page, DPI, rows[0], rows[1])
+                .expect("rasterized band");
+            let stride = image.width_px as usize;
+            let columns = [columns[0].min(stride), columns[1].min(stride)];
+            let height = image.height_px as usize;
+            let dark = (0..height)
+                .flat_map(|y| (columns[0]..columns[1]).map(move |x| (y * stride + x) * 4))
+                .map(|red| image.rgba[red] < 128)
+                .collect();
+            Ink {
+                width: columns[1] - columns[0],
+                height,
+                dark,
+            }
+        }
+
+        /// The dark pixels as `(x, y)`.
+        fn pixels(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+            (0..self.dark.len())
+                .filter(|index| self.dark[*index])
+                .map(|index| (index % self.width, index / self.width))
+        }
+
+        /// A number for each pixel: zero where the page is blank, and one
+        /// number for all the pixels of each connected shape of ink.
+        fn shapes(&self) -> Vec<usize> {
+            let mut shape_of = vec![0_usize; self.dark.len()];
+            let mut shapes = 0;
+            for start in 0..self.dark.len() {
+                if !self.dark[start] || shape_of[start] != 0 {
+                    continue;
+                }
+                shapes += 1;
+                shape_of[start] = shapes;
+                let mut open = vec![start];
+                while let Some(index) = open.pop() {
+                    let (x, y) = (index % self.width, index / self.width);
+                    for ny in y.saturating_sub(1)..=(y + 1).min(self.height - 1) {
+                        for nx in x.saturating_sub(1)..=(x + 1).min(self.width - 1) {
+                            let next = ny * self.width + nx;
+                            if self.dark[next] && shape_of[next] == 0 {
+                                shape_of[next] = shapes;
+                                open.push(next);
+                            }
+                        }
+                    }
+                }
+            }
+            shape_of
+        }
+    }
+
+    /// The first and last of the numbers.
+    fn span(numbers: impl Iterator<Item = usize>) -> Option<(usize, usize)> {
+        numbers.fold(None, |span, number| match span {
+            Some((first, last)) => Some((number.min(first), number.max(last))),
+            None => Some((number, number)),
+        })
     }
 
     #[test]
@@ -2447,46 +2670,120 @@ mod peso_strike_tests {
             let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
             let filled = crate::fill_sheet(&sheet, &BTreeMap::new()).expect("blank fill");
             for (page_index, page) in layout(&filled).expect("layout").iter().enumerate() {
+                // The model only finds each sign; the ink is what is measured.
                 let runs = placed_runs(page.ops.iter().filter_map(|op| match op {
                     Op::Text(run) => Some(run.clone()),
                     _ => None,
                 }));
+                let text = PageOps {
+                    size_pt: page.size_pt,
+                    ops: page
+                        .ops
+                        .iter()
+                        .filter(|op| matches!(op, Op::Text(_)))
+                        .cloned()
+                        .collect(),
+                };
                 let bars = dark_bars(page);
-                for (run_index, placed) in runs.iter().enumerate() {
+                let signs = runs.iter().enumerate().flat_map(|(run_index, placed)| {
                     let glyphs = &placed.glyphs;
-                    for index in (0..glyphs.len()).filter(|index| is_peso_p(glyphs, *index)) {
-                        let p = &glyphs[index];
-                        for bar in bars.iter().filter(|bar| strikes_through(**bar, p)) {
-                            *strikes.entry(slug).or_default() += 1;
-                            let at = format!(
-                                "{slug} page {}: the strike {:.2}..{:.2} of the P at {:.2}..{:.2}",
-                                page_index + 1,
-                                bar[0],
-                                bar[2],
-                                p.outline_x0,
-                                p.outline_x1
-                            );
-                            let p_centre = (p.outline_x0 + p.outline_x1) / 2.0;
-                            assert!(
-                                ((bar[0] + bar[2]) / 2.0 - p_centre).abs() < 0.05,
-                                "{at} is not centred on it"
-                            );
-                            let stem = row_extent(placed, p, bar[1], bar[3])
-                                .unwrap_or_else(|| panic!("{at} is not on the P's stem"));
-                            assert!(
-                                bar[0] < stem.0 && bar[2] > stem.1,
-                                "{at} does not cross its stem at {:.2}..{:.2}",
-                                stem.0,
-                                stem.1
-                            );
-                            let (left, right) =
-                                row_neighbours(&runs, run_index, index, bar[1], bar[3])
-                                    .unwrap_or_else(|| panic!("{at} lies under another character"));
-                            assert!(
-                                left < bar[0] && bar[2] < right,
-                                "{at} touches the next character (ink ends at {left:.2}, starts at {right:.2})"
-                            );
+                    (0..glyphs.len())
+                        .filter(|index| is_peso_p(glyphs, *index))
+                        .map(move |index| (run_index, placed, index))
+                });
+                for (run_index, placed, index) in signs {
+                    let p = &placed.glyphs[index];
+                    for (rect, bar) in bars.iter().filter(|(_, bar)| strikes_through(*bar, p)) {
+                        *strikes.entry(slug).or_default() += 1;
+                        let at = format!(
+                            "{slug} page {}: the strike at {:.2}..{:.2}",
+                            page_index + 1,
+                            bar[0],
+                            bar[2]
+                        );
+                        let px = |pt: f64| (pt * PX_PER_POINT).max(0.0);
+                        let rows = [px(p.y0 - 1.0).floor() as u32, px(p.y1 + 1.0).ceil() as u32];
+                        let columns = [
+                            px(bar[0] - MARGIN_PT).floor() as usize,
+                            px(bar[2] + MARGIN_PT).ceil() as usize,
+                        ];
+                        let glyphs = Ink::of(&text, rows, columns);
+                        let strike = Ink::of(
+                            &PageOps {
+                                size_pt: page.size_pt,
+                                ops: vec![Op::Rect((*rect).clone())],
+                            },
+                            rows,
+                            columns,
+                        );
+                        let (bar_left, bar_right) =
+                            span(strike.pixels().map(|(x, _)| x)).expect("the strike prints");
+                        let (bar_top, bar_bottom) =
+                            span(strike.pixels().map(|(_, y)| y)).expect("the strike prints");
+                        // The P is the shape of ink the strike crosses.
+                        let shape_of = glyphs.shapes();
+                        let mut crossed: BTreeMap<usize, usize> = BTreeMap::new();
+                        for y in bar_top..=bar_bottom {
+                            let reach =
+                                bar_left.saturating_sub(1)..=(bar_right + 1).min(glyphs.width - 1);
+                            for x in reach {
+                                let shape = shape_of[y * glyphs.width + x];
+                                if shape != 0 {
+                                    *crossed.entry(shape).or_default() += 1;
+                                }
+                            }
                         }
+                        assert_eq!(
+                            crossed.len(),
+                            1,
+                            "{at} touches {} characters",
+                            crossed.len()
+                        );
+                        let p_shape = *crossed.keys().next().expect("one character");
+                        let of_p =
+                            |(x, y): &(usize, usize)| shape_of[y * glyphs.width + x] == p_shape;
+                        let (p_left, p_right) = span(glyphs.pixels().filter(of_p).map(|(x, _)| x))
+                            .expect("the P prints");
+                        let off_centre = ((bar_left + bar_right) as f64
+                            - (p_left + p_right) as f64)
+                            / 2.0
+                            / PX_PER_POINT;
+                        assert!(
+                            off_centre.abs() < OFF_CENTRE_PT,
+                            "{at} stands {off_centre:.2} pt off the middle of its P"
+                        );
+                        let (stem_left, stem_right) = span(
+                            glyphs
+                                .pixels()
+                                .filter(of_p)
+                                .filter(|(_, y)| (bar_top..=bar_bottom).contains(y))
+                                .map(|(x, _)| x),
+                        )
+                        .expect("the strike crosses the P");
+                        assert!(
+                            bar_left < stem_left && stem_right < bar_right,
+                            "{at} does not show on both sides of the stem of its P"
+                        );
+                        // What the converter places the strike by agrees with
+                        // the ink: the stem, and the room to the next characters.
+                        let on_page = |column: usize| (columns[0] + column) as f64 / PX_PER_POINT;
+                        let stem = row_extent(placed, p, bar[1], bar[3])
+                            .unwrap_or_else(|| panic!("{at} is not on the stem of its P"));
+                        assert!(
+                            (stem.0 - on_page(stem_left)).abs() < OFF_CENTRE_PT
+                                && (stem.1 - on_page(stem_right + 1)).abs() < OFF_CENTRE_PT,
+                            "{at}: the stem is measured at {:.2}..{:.2} and printed at {:.2}..{:.2}",
+                            stem.0,
+                            stem.1,
+                            on_page(stem_left),
+                            on_page(stem_right + 1)
+                        );
+                        let (left, right) = row_neighbours(&runs, run_index, index, bar[1], bar[3])
+                            .unwrap_or_else(|| panic!("{at} lies under another character"));
+                        assert!(
+                            left < bar[0] && bar[2] < right,
+                            "{at} touches the next character (ink ends at {left:.2}, starts at {right:.2})"
+                        );
                     }
                 }
             }
