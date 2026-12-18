@@ -1933,7 +1933,7 @@ fn writer_cells_data(slug: &str, writers: &Value) -> Result<WriterCellsData, She
         date_joins,
         xbox_joins,
         derived_joins: donor_estate_joins(slug),
-        rewrites: donor_estate_rewrites(slug),
+        rewrites: print_rewrites(slug),
         not_joined: rows("not_joined")
             .iter()
             .map(|row| NotJoined {
@@ -2450,7 +2450,7 @@ fn donor_estate_joins(slug: &str) -> Vec<DerivedJoinData> {
     out
 }
 
-fn donor_estate_rewrites(slug: &str) -> Vec<WriterRewriteData> {
+fn print_rewrites(slug: &str) -> Vec<WriterRewriteData> {
     let rows: &[(&str, &str, WriterRewrite)] = &[
         (
             "1800-2018",
@@ -2472,6 +2472,21 @@ fn donor_estate_rewrites(slug: &str) -> Vec<WriterRewriteData> {
             "1801-2018",
             "frm1801v2018:txtBranchCodeE",
             WriterRewrite::ZeroPad { width: 5 },
+        ),
+        // The two "Others (specify)" tax code boxes print "XG" themselves.
+        (
+            "2200an-2018",
+            "frm2200ANv2018:txtXGOthers1",
+            WriterRewrite::WithoutPrefix {
+                prefix: "XG".to_string(),
+            },
+        ),
+        (
+            "2200an-2018",
+            "frm2200ANv2018:txtXGOthers2",
+            WriterRewrite::WithoutPrefix {
+                prefix: "XG".to_string(),
+            },
         ),
     ];
     rows.iter()

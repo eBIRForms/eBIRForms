@@ -707,6 +707,15 @@ fn rewritten_fields(
                     text.to_string()
                 }
             }
+            WriterRewrite::WithoutPrefix { prefix } => {
+                let text = value.trim();
+                match text.get(..prefix.len()) {
+                    Some(head) if head.eq_ignore_ascii_case(prefix) => {
+                        text[prefix.len()..].trim_start().to_string()
+                    }
+                    _ => text.to_string(),
+                }
+            }
         };
     }
     let get = |key: &str| fields.get(key).map(|v| v.trim()).unwrap_or("");
@@ -1222,7 +1231,54 @@ impl<'a> FillPass<'a> {
         self.fill_preprinted_branch_combs();
         self.blank_empty_forced_cells(forced);
         self.unify_group_font_sizes();
+        self.continue_printed_prefixes();
         self
+    }
+
+    /// A code whose prefix the form prints in its cell reads as one code
+    /// with that prefix: its line sits on the printed prefix's baseline.
+    fn continue_printed_prefixes(&mut self) {
+        let data = self.data;
+        for rewrite in &data.writer_cells.rewrites {
+            let WriterRewrite::WithoutPrefix { prefix } = &rewrite.rewrite else {
+                continue;
+            };
+            let cell_ids = data
+                .writer_cells
+                .joins
+                .iter()
+                .filter(|join| join.writer_key == rewrite.writer_key)
+                .flat_map(|join| &join.html_ids);
+            for cell_id in cell_ids {
+                let Some(work) = self.cells.get_mut(cell_id) else {
+                    continue;
+                };
+                let cell = &work.cell;
+                let printed_prefix = data
+                    .papers
+                    .get(work.paper)
+                    .and_then(|paper| paper.pages.get(work.page))
+                    .and_then(|page| {
+                        page.captions.iter().find(|caption| {
+                            caption.anchor == TextAnchor::Baseline
+                                && caption.transform[..4] == [1.0, 0.0, 0.0, 1.0]
+                                && caption.text.trim().eq_ignore_ascii_case(prefix)
+                                && (cell.x..=cell.x + cell.w).contains(&caption.x)
+                                && (cell.y..=cell.y + cell.h).contains(&caption.y)
+                        })
+                    });
+                let Some(printed_prefix) = printed_prefix else {
+                    continue;
+                };
+                let baseline = printed_prefix.anchor_y + printed_prefix.transform[5];
+                for run in &mut work.runs {
+                    if !run.text.text.contains('\n') {
+                        run.text.anchor = TextAnchor::Baseline;
+                        run.text.anchor_y = baseline;
+                    }
+                }
+            }
+        }
     }
 
     fn finish(

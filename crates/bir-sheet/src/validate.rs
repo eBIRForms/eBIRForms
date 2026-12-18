@@ -189,6 +189,13 @@ pub fn validation_issues(data: &SheetData) -> Vec<ValidationIssue> {
                 "zero_pad width must be positive",
             ));
         }
+        if matches!(&rewrite.rewrite, WriterRewrite::WithoutPrefix { prefix } if prefix.trim().is_empty())
+        {
+            issues.push(issue(
+                format!("{path}.rewrite.prefix"),
+                "without_prefix needs the prefix the form prints",
+            ));
+        }
     }
 
     let mut sheet_cell_ids = BTreeSet::new();

@@ -939,7 +939,7 @@ fn band_and_derived_inventory_is_committed() {
     assert_eq!(bands, 76, "committed repeating-row bands");
     assert_eq!(templates, 61, "committed row templates");
     assert_eq!(derived_joins, 13, "committed donor/estate derived joins");
-    assert_eq!(rewrites, 5, "committed donor/estate print rewrites");
+    assert_eq!(rewrites, 7, "committed print rewrites");
 }
 
 #[test]
