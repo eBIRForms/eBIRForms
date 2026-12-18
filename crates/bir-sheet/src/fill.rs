@@ -24,6 +24,20 @@ const PLAIN_WRAP_MIN_HEIGHT_PT: f64 = 15.55;
 const PLAIN_TWO_LINE_HEIGHT_FACTOR: f64 = 2.08;
 pub(crate) const FIT_EPSILON_PT: f64 = 0.02;
 const XBOX_CHECKED_GLYPH: &str = "X";
+/// The height of the X of a checked box, in ems: Arimo's capital height.
+const X_MARK_HEIGHT_EMS: f64 = 1409.0 / 2048.0;
+/// The width of that X, in ems.
+const X_MARK_WIDTH_EMS: f64 = 1366.0 / 2048.0;
+/// The least room between the X of a checked box and the lines of the box
+/// the form draws for it, in points on paper.
+pub(crate) const X_MARK_GAP_PT: f64 = 0.75;
+/// The widest a line of a drawn box is, in sheet units.
+const BOX_LINE_MAX: f64 = 1.5;
+/// The shortest a line of a drawn box is.
+const BOX_LINE_MIN: f64 = 2.0;
+/// How far a face of a drawn box may stand from the same edge of the value's
+/// own box.
+const BOX_REACH: f64 = 3.0;
 
 const PRINT_FONT_FLOOR_SLUGS: [&str; 8] = [
     "1601c-2018",
@@ -223,11 +237,125 @@ pub fn fill(
     let mut filled = output.sheet;
     let mut truncated_entries = output.truncated_entries;
     crate::rule6::apply_rule6_specify_bands(data, &mut filled, fields, &mut truncated_entries);
+    centre_x_marks(data, &mut filled);
     let entries = truncated_entries.clone();
     append_continuation_strips(data, fields, &mut filled, truncated_entries)?;
     filled.validate()?;
     validate_joined_values_reached(data, fields, &filled, &entries)?;
     Ok(filled)
+}
+
+/// The ids of the cells and inputs a sheet prints an X in when checked.
+pub(crate) fn x_mark_boxes(data: &SheetData) -> BTreeSet<&str> {
+    let joined = data
+        .writer_cells
+        .xbox_joins
+        .iter()
+        .flat_map(|join| join.html_ids.iter().map(String::as_str));
+    let ticked = data
+        .writer_cells
+        .derived_joins
+        .iter()
+        .filter(|join| matches!(join.op, DerivedJoinOp::Tick { .. }))
+        .map(|join| join.html_id.as_str());
+    joined.chain(ticked).collect()
+}
+
+/// The inside of the box a page draws around a value's own box: between the
+/// nearest dark lines to the left and right of its middle and above and below
+/// it, each no further than `BOX_REACH` from the same edge of the value's
+/// box. `None` where the page draws no such box.
+pub(crate) fn drawn_box(
+    rules: &[RuleData],
+    own: (f64, f64, f64, f64),
+) -> Option<(f64, f64, f64, f64)> {
+    let (x, y, w, h) = own;
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    let (mut left, mut right) = (f64::NEG_INFINITY, f64::INFINITY);
+    let (mut top, mut bottom) = (f64::NEG_INFINITY, f64::INFINITY);
+    for rule in rules {
+        let RuleData::Rect(rect) = rule else {
+            continue;
+        };
+        let m = rect.matrix;
+        let dark =
+            crate::ops::rgb(&rect.fill).is_some_and(|[r, g, b]| r < 128 && g < 128 && b < 128);
+        if !dark || m[1] != 0.0 || m[2] != 0.0 {
+            continue;
+        }
+        let (xa, xb) = (m[0] * rect.x + m[4], m[0] * (rect.x + rect.w) + m[4]);
+        let (ya, yb) = (m[3] * rect.y + m[5], m[3] * (rect.y + rect.h) + m[5]);
+        let (x0, x1, y0, y1) = (xa.min(xb), xa.max(xb), ya.min(yb), ya.max(yb));
+        if x1 - x0 <= BOX_LINE_MAX && y1 - y0 > BOX_LINE_MIN && y0 <= cy && cy <= y1 {
+            if x1 <= cx {
+                left = left.max(x1);
+            } else if x0 >= cx {
+                right = right.min(x0);
+            }
+        }
+        if y1 - y0 <= BOX_LINE_MAX && x1 - x0 > BOX_LINE_MIN && x0 <= cx && cx <= x1 {
+            if y1 <= cy {
+                top = top.max(y1);
+            } else if y0 >= cy {
+                bottom = bottom.min(y0);
+            }
+        }
+    }
+    let near = |face: f64, edge: f64| (face - edge).abs() <= BOX_REACH;
+    (near(left, x) && near(right, x + w) && near(top, y) && near(bottom, y + h)).then_some((
+        left,
+        top,
+        right - left,
+        bottom - top,
+    ))
+}
+
+/// Puts the X of every checked box of the form's pages in the middle of the
+/// box the page draws for it, no larger than leaves `X_MARK_GAP_PT` on paper
+/// between the X and the lines of that box. An X the page draws no box for
+/// stays where its input put it.
+fn centre_x_marks(data: &SheetData, filled: &mut FilledSheet) {
+    let boxes = x_mark_boxes(data);
+    if boxes.is_empty() {
+        return;
+    }
+    for page in filled.papers.iter_mut().flat_map(|paper| &mut paper.pages) {
+        let gap = X_MARK_GAP_PT / page.transform[0];
+        let rules = &page.rules;
+        for cell in &mut page.cells {
+            let id = cell.cell.id.as_str();
+            for run in &mut cell.runs {
+                let checked = boxes.contains(id)
+                    || run
+                        .input_id
+                        .as_deref()
+                        .is_some_and(|input| boxes.contains(input));
+                let text = &mut run.text;
+                if !checked || text.text != XBOX_CHECKED_GLYPH {
+                    continue;
+                }
+                let Some((x, y, w, h)) = drawn_box(rules, (text.x, text.y, text.w, text.h)) else {
+                    continue;
+                };
+                let room =
+                    ((h - 2.0 * gap) / X_MARK_HEIGHT_EMS).min((w - 2.0 * gap) / X_MARK_WIDTH_EMS);
+                if room <= 0.0 {
+                    continue;
+                }
+                if room < text.size {
+                    text.size = floor_size(room);
+                }
+                (text.x, text.y, text.w, text.h) = (x, y, w, h);
+                text.pivot = [w / 2.0, h / 2.0];
+                text.align = TextAlign::Center;
+                text.letter_spacing = 0.0;
+                // The X stands on its own baseline: half its height below the
+                // middle of the box.
+                text.anchor = TextAnchor::Baseline;
+                text.anchor_y = y + h / 2.0 + X_MARK_HEIGHT_EMS * text.size / 2.0;
+            }
+        }
+    }
 }
 
 pub(crate) struct FilledPages {
@@ -3370,12 +3498,16 @@ impl<'a> FillPass<'a> {
                     .unwrap_or_default();
                 let input = input.clone();
                 let size = self.default_size(&input);
-                self.add_input_run(
+                // Each input is one division of the box, between two of the
+                // marks the form draws: its character stands in the middle.
+                self.add_input_run_aligned(
                     cell_id,
                     &input,
                     (work.cell.x, work.cell.y, work.cell.w, work.cell.h),
                     &shown,
                     size,
+                    TextAlign::Center,
+                    input.style.line_height,
                     Some(offset as u32),
                 );
             }
@@ -6911,5 +7043,97 @@ mod row_number_tests {
             ]),
             "the boxes that start where a row number ends"
         );
+    }
+}
+
+#[cfg(test)]
+mod divided_box_tests {
+    //! A plain box the form divides with tick marks holds one character in
+    //! each division: through the print-map samples each character prints in
+    //! the middle of its division.
+    use std::collections::BTreeSet;
+
+    use crate::comb_marks::{character_middle, vertical_marks};
+
+    /// The divided boxes of the committed forms.
+    const BOXES: [(&str, &[&str]); 2] = [
+        (
+            "1600wp-2010",
+            &["p1c62", "p1c63", "p1c64", "p1c65", "p1c66", "p1c67"],
+        ),
+        ("2550m-2007", &["p1c3", "p1c130", "p1c21"]),
+    ];
+    /// The most the middle of a character may stand from the middle of its
+    /// division, in points on paper.
+    const OFF_DIVISION_PT: f64 = 0.3;
+
+    #[test]
+    fn each_character_of_a_divided_box_prints_in_the_middle_of_its_division() {
+        let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
+        let mut failures = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let Some((slug, boxes)) = BOXES.iter().find(|(slug, _)| *slug == sample.slug) else {
+                continue;
+            };
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+            for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
+                let marks = vertical_marks(&page.rules);
+                for cell in &page.cells {
+                    let Some(id) = boxes.iter().find(|id| **id == cell.cell.id) else {
+                        continue;
+                    };
+                    let (top, bottom) = (cell.cell.y, cell.cell.y + cell.cell.h);
+                    let beside: Vec<_> = marks
+                        .iter()
+                        .filter(|mark| mark[3].min(bottom) - mark[2].max(top) > 1.0)
+                        .collect();
+                    for run in &cell.runs {
+                        if run.text.text.trim().is_empty() || run.text.text.chars().count() != 1 {
+                            continue;
+                        }
+                        // The division: between the marks on either side of
+                        // the middle of the character's box.
+                        let middle = run.text.x + run.text.w / 2.0;
+                        let left = beside
+                            .iter()
+                            .filter(|mark| f64::midpoint(mark[0], mark[1]) <= middle)
+                            .map(|mark| mark[1])
+                            .fold(f64::NEG_INFINITY, f64::max);
+                        let right = beside
+                            .iter()
+                            .filter(|mark| f64::midpoint(mark[0], mark[1]) >= middle)
+                            .map(|mark| mark[0])
+                            .fold(f64::INFINITY, f64::min);
+                        assert!(
+                            left.is_finite() && right.is_finite(),
+                            "{} {id}: the form draws a mark on either side of {:?}",
+                            sample.sample,
+                            run.text.text
+                        );
+                        seen.insert((*slug, *id));
+                        let off = (character_middle(&run.text) - f64::midpoint(left, right))
+                            * page.transform[0];
+                        if off.abs() > OFF_DIVISION_PT {
+                            failures.push(format!(
+                                "{} {id} {:?}: {off:+.2} pt",
+                                sample.sample, run.text.text
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} characters print off the middle of their division:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+        let boxes: BTreeSet<(&str, &str)> = BOXES
+            .iter()
+            .flat_map(|(slug, ids)| ids.iter().map(move |id| (*slug, *id)))
+            .collect();
+        assert_eq!(seen, boxes, "the divided boxes a sample fills");
     }
 }

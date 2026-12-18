@@ -12,6 +12,8 @@
 
 pub mod band_continuation;
 pub mod bands;
+#[cfg(any(feature = "convert", test))]
+mod comb_marks;
 pub mod continuation;
 pub mod derived;
 mod error;

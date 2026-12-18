@@ -597,7 +597,7 @@ fn paints(colour: &str) -> bool {
 
 /// The red, green and blue of an `#rgb` or `#rrggbb` colour: the opaque
 /// colours committed sheets use. Any other colour is not known to be opaque.
-fn rgb(colour: &str) -> Option<[u8; 3]> {
+pub(crate) fn rgb(colour: &str) -> Option<[u8; 3]> {
     let hex = colour.strip_prefix('#')?;
     let channel = |i: usize, n: usize| {
         u8::from_str_radix(&hex[i * n..i * n + n], 16)
@@ -1904,6 +1904,9 @@ pub fn paint<P: Painter + ?Sized>(pages: &[PageOps], painter: &mut P) -> Result<
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod x_mark_tests;
 
 #[cfg(test)]
 mod paint_order_tests {

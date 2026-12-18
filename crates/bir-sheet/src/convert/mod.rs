@@ -363,6 +363,31 @@ pub fn convert(
                 .map(|text| text_data(text, &source_order))
                 .collect::<Result<_, _>>()?;
             crate::ops::place_peso_strikes(&mut rules, &captions);
+            // A continuation-row template repeats its static row's slots.
+            for id in
+                crate::comb_marks::put_combs_on_drawn_marks(&mut cells, &rules, page.transform[0])
+            {
+                let Some(moved) = cells.iter().find(|cell| cell.id == id) else {
+                    continue;
+                };
+                for (_, band) in bands
+                    .iter_mut()
+                    .filter(|(band_page, _)| *band_page == global_page as u32)
+                {
+                    let Some(template) = band.template.as_mut() else {
+                        continue;
+                    };
+                    for template_cell in template.cells.iter_mut().filter(|cell| cell.id == id) {
+                        template_cell.comb.clone_from(&moved.comb);
+                        for (template_slot, slot) in
+                            template_cell.comb_slots.iter_mut().zip(&moved.comb_slots)
+                        {
+                            template_slot.x = slot.x;
+                            template_slot.w = slot.w;
+                        }
+                    }
+                }
+            }
             pages.push(FormPageData {
                 width: page_sizes
                     .get(global_page.saturating_sub(1))
