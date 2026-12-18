@@ -1,0 +1,494 @@
+{
+ "v": 1,
+ "name": "walk-tax-year",
+ "app": "bir-shell",
+ "params": [
+  "year"
+ ],
+ "steps": [
+  {
+   "op": "click",
+   "target": "tp-tabs-forms",
+   "id": "s1"
+  },
+  {
+   "id": "pace-1-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "tp-add-year-select-trigger",
+   "id": "s2"
+  },
+  {
+   "op": "click",
+   "target": "tp-add-year-select-trigger",
+   "id": "s3"
+  },
+  {
+   "id": "pace-2-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "tp-add-year-select-opt-$year",
+   "id": "s4"
+  },
+  {
+   "op": "click",
+   "target": "tp-add-year-select-opt-$year",
+   "id": "s5"
+  },
+  {
+   "id": "pace-3-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "tp-add-year-add",
+   "id": "s6"
+  },
+  {
+   "op": "click",
+   "target": "tp-add-year-add",
+   "id": "s7"
+  },
+  {
+   "id": "pace-4-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "tp-years-$year",
+   "id": "s8"
+  },
+  {
+   "op": "click",
+   "target": "tp-forms-edit",
+   "id": "s9"
+  },
+  {
+   "id": "pace-5-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "tp-forms-search",
+   "id": "s10"
+  },
+  {
+   "op": "set_value",
+   "target": "tp-forms-search",
+   "value": "2551",
+   "id": "s11"
+  },
+  {
+   "id": "pace-6-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "tp-form-2551Q",
+   "id": "s12"
+  },
+  {
+   "op": "click",
+   "target": "tp-form-2551Q",
+   "id": "s13"
+  },
+  {
+   "id": "pace-7-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "click",
+   "target": "tp-forms-save",
+   "id": "s14"
+  },
+  {
+   "id": "pace-8-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "tp-forms-save",
+   "exists": false,
+   "id": "s15"
+  }
+ ]
+}

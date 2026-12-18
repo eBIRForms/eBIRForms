@@ -1,0 +1,80 @@
+{
+ "v": 1,
+ "name": "walk-setup",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "vp",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 30000,
+   "target": "setup-solo",
+   "id": "s1"
+  },
+  {
+   "op": "click",
+   "target": "setup-solo",
+   "id": "s2"
+  },
+  {
+   "id": "pace-1-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "new-tp-name",
+   "id": "s3"
+  }
+ ]
+}

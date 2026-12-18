@@ -1,0 +1,164 @@
+{
+ "v": 1,
+ "name": "walk-lock",
+ "app": "bir-shell",
+ "params": [
+  "owner_pin"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "account-row"
+  },
+  {
+   "id": "pace-1-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "menu-lock",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s3",
+   "op": "click",
+   "target": "menu-lock"
+  },
+  {
+   "id": "pace-2-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "shot-lock",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s4",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$owner_pin"
+  },
+  {
+   "id": "pace-3-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "nav-home",
+   "timeout_ms": 10000
+  }
+ ]
+}

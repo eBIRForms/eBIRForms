@@ -1,0 +1,742 @@
+{
+ "v": 1,
+ "name": "walk-taxpayer",
+ "app": "bir-shell",
+ "params": [
+  "address",
+  "name",
+  "rdo",
+  "start_option",
+  "tin",
+  "tin_field",
+  "zip"
+ ],
+ "steps": [
+  {
+   "op": "click",
+   "target": "new-tp-start-trigger",
+   "id": "s1"
+  },
+  {
+   "id": "pace-1-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-1-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "$start_option",
+   "id": "s2"
+  },
+  {
+   "op": "click",
+   "target": "$start_option",
+   "id": "s3"
+  },
+  {
+   "id": "pace-2-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-2-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "click",
+   "target": "$tin_field",
+   "id": "s4"
+  },
+  {
+   "id": "pace-3-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-3-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "type",
+   "target": "$tin_field",
+   "text": "$tin",
+   "id": "s5"
+  },
+  {
+   "id": "pace-4-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-4-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "click",
+   "target": "new-tp-name",
+   "id": "s6"
+  },
+  {
+   "id": "pace-5-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-5-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "type",
+   "target": "new-tp-name",
+   "text": "$name",
+   "id": "s7",
+   "key_delay_ms": 60
+  },
+  {
+   "id": "pace-6-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-6-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "click",
+   "target": "new-tp-registered_address",
+   "id": "s8"
+  },
+  {
+   "id": "pace-7-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-7-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "type",
+   "target": "new-tp-registered_address",
+   "text": "$address",
+   "id": "s9",
+   "key_delay_ms": 60
+  },
+  {
+   "id": "pace-8-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-8-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "click",
+   "target": "new-tp-zip_code-trigger",
+   "id": "s10"
+  },
+  {
+   "id": "pace-9-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-9-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-9-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-9-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-9-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-9-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-9-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-9-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-9-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-9-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "new-tp-zip_code-search",
+   "id": "s11"
+  },
+  {
+   "op": "type",
+   "target": "new-tp-zip_code-search",
+   "text": "$zip",
+   "id": "s12",
+   "key_delay_ms": 60
+  },
+  {
+   "id": "pace-10-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-10-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-10-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-10-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "new-tp-zip_code-opt-$zip",
+   "id": "s13"
+  },
+  {
+   "op": "click",
+   "target": "new-tp-zip_code-opt-$zip",
+   "id": "s14"
+  },
+  {
+   "id": "pace-11-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-11-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-11-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-11-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-11-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-11-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-11-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-11-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-11-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-11-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "click",
+   "target": "new-tp-rdo_code-trigger",
+   "id": "s15"
+  },
+  {
+   "id": "pace-12-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-12-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-12-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-12-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-12-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-12-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-12-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-12-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-12-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-12-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "new-tp-rdo_code-search",
+   "id": "s16"
+  },
+  {
+   "op": "type",
+   "target": "new-tp-rdo_code-search",
+   "text": "$rdo",
+   "id": "s17",
+   "key_delay_ms": 60
+  },
+  {
+   "id": "pace-13-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-13-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-13-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-13-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 5000,
+   "target": "new-tp-rdo_code-opt-$rdo",
+   "id": "s18"
+  },
+  {
+   "op": "click",
+   "target": "new-tp-rdo_code-opt-$rdo",
+   "id": "s19"
+  },
+  {
+   "id": "pace-14-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-14-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-14-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-14-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-14-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-14-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-14-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-14-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-14-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-14-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "click",
+   "target": "new-tp-save",
+   "id": "s20"
+  },
+  {
+   "id": "pace-15-0",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-15-1",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-15-2",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-15-3",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-15-4",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-15-5",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-15-6",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-15-7",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-15-8",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "id": "pace-15-9",
+   "op": "screenshot",
+   "path": "pace.png"
+  },
+  {
+   "op": "wait_until",
+   "timeout_ms": 10000,
+   "target": "nav-home",
+   "id": "s21"
+  },
+  {
+   "op": "assert",
+   "target": "context-pill",
+   "name": "Tax profile: $name",
+   "id": "s22"
+  }
+ ]
+}

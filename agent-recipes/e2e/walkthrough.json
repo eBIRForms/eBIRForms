@@ -1,0 +1,98 @@
+{
+ "v": 1,
+ "description": "The store-review walkthrough on macOS, paced for a video (about a second after each action): sign-in, first-run setup, a taxpayer with invented values, its tax year and forms, a filled 2551Q with Check, the print preview, every area and Settings tab, then lock and unlock. Nothing is queued or sent.",
+ "accounts": [
+  "bypass",
+  "mock",
+  "test"
+ ],
+ "launch_env": {
+  "BIR_PRINT_PREVIEW_SIZE": "1440x900"
+ },
+ "params": {
+  "tin": "12345678800000",
+  "name": "Sampaguita Trading (Sample)",
+  "address": "1 Sample Street",
+  "zip": "1000",
+  "rdo": "040",
+  "year": "2026",
+  "start_option": "new-tp-start-opt-none"
+ },
+ "recipes": [
+  {
+   "name": "walk-sign-in",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock",
+   "desktop": "store-sign-in-mock-desktop.json"
+  },
+  {
+   "name": "walk-setup",
+   "desktop": "walk-setup.json",
+   "required": true
+  },
+  {
+   "name": "walk-taxpayer",
+   "desktop": "walk-taxpayer.json",
+   "required": true,
+   "needs_cli": "0.5.0",
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "walk-tax-year",
+   "desktop": "walk-tax-year.json",
+   "required": true
+  },
+  {
+   "name": "walk-forms",
+   "desktop": "walk-forms.json",
+   "required": true
+  },
+  {
+   "name": "walk-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "walk-fill-check",
+   "desktop": "walk-fill-check.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  },
+  {
+   "name": "walk-print",
+   "desktop": "walk-print.json",
+   "required": true
+  },
+  {
+   "name": "walk-print-panels",
+   "macos": "walk-print-panels.json",
+   "precondition": "the macOS Print and Save sheets are native: the take helper presses Cancel on the print sheet and Save on the save sheet, 1.5 s after each opens"
+  },
+  {
+   "name": "walk-areas",
+   "desktop": "walk-areas.json",
+   "required": true
+  },
+  {
+   "name": "walk-settings",
+   "desktop": "walk-settings.json",
+   "required": true
+  },
+  {
+   "name": "walk-lock",
+   "desktop": "walk-lock.json",
+   "accounts": "mock"
+  }
+ ]
+}
