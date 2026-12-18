@@ -17,6 +17,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 
 ## Team (update 2026-12-18 02:37 UTC)
 - The Devin machines spin-win-1..4 are out of usage. Open tasks move to the Mac sessions (buwiz-com, appstore, playstore), and the conductor verifies them.
+- 2026-12-18: the local session workhorse owns html-removal/union-next (build, test, fix, version merge): tasks H1 to H4.
 
 ## Team (before)
 - Workers: spin-win-2, spin-win-4.
@@ -43,7 +44,13 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [x] W4-4 html-removal/retire-oracle-1 (for after 1.0.3: push, don't merge). (`9a9ba510465d285096cdfd8d9f9a2099c5c28200`, 2026-12-17 UTC — pushed & verified PASS)
 
 - [~] W4-5 (moved to buwiz-com) Run scripts/print_sweep/native_check.py on union-next ba07a898 over all 44 forms, blank and filled samples, every page. Record the counts per check and per form next to the counts in docs/handover/print-fidelity-native-check.md. List every remaining real hit, with a picture of each.
-- [ ] W4-6 (conductor, or buwiz-com if there are conflicts) Once C1 is green: merge html-removal/version-1.0.3 e4725c85 into union-next (merge commit), resolve conflicts keeping 1.0.3, verify, push.
+- [ ] W4-6 (moved to workhorse as H3) Once C1 is green: merge html-removal/version-1.0.3 e4725c85 into union-next (merge commit), resolve conflicts keeping 1.0.3, verify, push.
+
+### workhorse (local Mac session; verified by GitHub runs and the conductor)
+- [ ] H1 Build and test union-next 9e893557 on macOS: first `cargo test --locked -p bir-core --lib logging::tests` (confirms the conductor's 9e893557 and reviews its 5-line change), then fmt, clippy, `cargo test --workspace --locked`, the nsh lib tests and `scripts/tests`. Report each failure with the test name and error.
+- [ ] H2 Fix real failures from H1 or from GitHub's runs: one small commit per fix on html-removal/union-next, pushed at once.
+- [ ] H3 (was W4-6) After C1 is green: merge html-removal/version-1.0.3 e4725c85 into union-next (merge commit), every version reads 1.0.3 (re-run scripts/set_release_version.py if mixed), verify, push.
+- [ ] H4 On the conductor's word: macOS print evidence on the final head (print-apple, print-apple-native, print-mac-guards): screenshots and a recording on branch proof-media/union-next-macos.
 
 ### Verifiers
 - [x] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands. (`ba07a89806`, 2026-12-17 UTC -- all W2-1..W2-7 and macos-print-fixes verified PASS)
