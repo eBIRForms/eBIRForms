@@ -788,6 +788,16 @@ struct RowAmount {
     column_only: bool,
 }
 
+/// A text value that `fill_plain_cell` shortened to fit its box on one
+/// line: what it needs to print again at the size of its table row.
+#[derive(Clone)]
+struct ShortenedText {
+    key: String,
+    text: String,
+    caption: Option<String>,
+    input: InputData,
+}
+
 impl fmt::Debug for CellWork {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("CellWork")
@@ -828,6 +838,8 @@ struct FillPass<'a> {
     right_cells: BTreeSet<String>,
     /// Typed numbers that follow a column of amounts with centavos.
     centavo_cells: BTreeSet<String>,
+    /// Text shortened to fit its box on one line, by cell.
+    shortened: BTreeMap<String, ShortenedText>,
 }
 
 impl fmt::Debug for FillPass<'_> {
@@ -1044,6 +1056,30 @@ fn amount_row(work: &CellWork) -> Option<(AmountRow, f64)> {
     })
 }
 
+/// The row and size of a cell printed as one single-line value in a plain
+/// box.
+fn row_value(work: &CellWork) -> Option<(AmountRow, f64)> {
+    let [run] = work.runs.as_slice() else {
+        return None;
+    };
+    let text = &run.text;
+    let plain = run.slot_index.is_none()
+        && work.cell.comb.is_none()
+        && work.cell.comb_slots.is_empty()
+        && text.transform == crate::model::IDENTITY_MATRIX
+        && !text.text.trim().is_empty()
+        && !text.text.contains('\n');
+    plain.then(|| {
+        let row = (
+            work.paper,
+            work.page,
+            (work.cell.y * 2.0).round() as i64,
+            (work.cell.h * 2.0).round() as i64,
+        );
+        (row, text.size)
+    })
+}
+
 pub(crate) fn input_without_encoded_writer_value_padding(
     data: &SheetData,
     key: &str,
@@ -1157,6 +1193,7 @@ impl<'a> FillPass<'a> {
             row_amounts: BTreeMap::new(),
             right_cells: BTreeSet::new(),
             centavo_cells: BTreeSet::new(),
+            shortened: BTreeMap::new(),
         }
     }
 
@@ -1285,51 +1322,168 @@ impl<'a> FillPass<'a> {
         self.blank_empty_forced_cells(forced);
         self.align_row_amounts();
         self.unify_group_font_sizes();
+        self.unify_row_value_sizes();
         self.continue_printed_prefixes();
         self
     }
 
-    /// A code whose prefix the form prints in its cell reads as one code
-    /// with that prefix: its line sits on the printed prefix's baseline.
-    fn continue_printed_prefixes(&mut self) {
-        let data = self.data;
-        for rewrite in &data.writer_cells.rewrites {
-            let WriterRewrite::WithoutPrefix { prefix } = &rewrite.rewrite else {
+    /// The typed values of one table row print at one size: the smallest
+    /// that a text or an amount of the row needs. A value that is repeated
+    /// on the additional sheet because it is too small to read, and a TIN or
+    /// code squeezed into a narrow box, do not set the size of their row.
+    /// Text that was shortened to fit prints again at the row's size, whole
+    /// where it now fits.
+    fn unify_row_value_sizes(&mut self) {
+        let prefixed = self.printed_code_prefixes();
+        let mut rows: BTreeMap<AmountRow, Vec<(String, f64, bool)>> = BTreeMap::new();
+        for (cell_id, work) in &self.cells {
+            if prefixed.contains_key(cell_id) {
+                continue;
+            }
+            let Some((row, size)) = row_value(work) else {
                 continue;
             };
-            let cell_ids = data
-                .writer_cells
-                .joins
+            let sets_size = size >= crate::continuation::LEGIBLE_MIN_PT
+                && !is_identifier_cell(&work.cell.writer_key, None);
+            rows.entry(row)
+                .or_default()
+                .push((cell_id.clone(), size, sets_size));
+        }
+        for values in rows.into_values() {
+            let row_size = values
                 .iter()
-                .filter(|join| join.writer_key == rewrite.writer_key)
-                .flat_map(|join| &join.html_ids);
-            for cell_id in cell_ids {
-                let Some(work) = self.cells.get_mut(cell_id) else {
-                    continue;
-                };
-                let cell = &work.cell;
-                let printed_prefix = data
-                    .papers
-                    .get(work.paper)
-                    .and_then(|paper| paper.pages.get(work.page))
-                    .and_then(|page| {
-                        page.captions.iter().find(|caption| {
-                            caption.anchor == TextAnchor::Baseline
-                                && caption.transform[..4] == [1.0, 0.0, 0.0, 1.0]
-                                && caption.text.trim().eq_ignore_ascii_case(prefix)
-                                && (cell.x..=cell.x + cell.w).contains(&caption.x)
-                                && (cell.y..=cell.y + cell.h).contains(&caption.y)
-                        })
-                    });
-                let Some(printed_prefix) = printed_prefix else {
-                    continue;
-                };
-                let baseline = printed_prefix.anchor_y + printed_prefix.transform[5];
-                for run in &mut work.runs {
-                    if !run.text.text.contains('\n') {
-                        run.text.anchor = TextAnchor::Baseline;
-                        run.text.anchor_y = baseline;
-                    }
+                .filter(|(_, _, sets_size)| *sets_size)
+                .map(|(_, size, _)| *size)
+                .min_by(f64::total_cmp);
+            let Some(row_size) = row_size else {
+                continue;
+            };
+            for (cell_id, size, _) in values {
+                if size > row_size + FIT_EPSILON_PT {
+                    self.print_at_row_size(&cell_id, row_size);
+                }
+            }
+        }
+    }
+
+    /// Prints the one-line value of `cell_id` at `size`, the size of its
+    /// table row. Text shortened to fit its box is fitted again at that size.
+    fn print_at_row_size(&mut self, cell_id: &str, size: f64) {
+        let refit = self.shortened.get(cell_id).cloned().and_then(|value| {
+            let cell = &self.cell(cell_id)?.cell;
+            let measure = self.measure(&value.input);
+            let room = shrunk_room(cell.w - value.input.inset[1] - value.input.inset[3]);
+            let whole = measure.width(&value.text, size) <= room + FIT_EPSILON_PT;
+            let print = if whole {
+                value.text.clone()
+            } else {
+                truncate_with_ellipsis_mode(&measure, room, &value.text, size, true)?
+            };
+            Some((value, print, whole))
+        });
+        let Some(run) = self.work(cell_id).and_then(|work| work.runs.first_mut()) else {
+            return;
+        };
+        run.text.size = size;
+        let Some((value, print, whole)) = refit else {
+            return;
+        };
+        run.text.text.clone_from(&print);
+        let kind = if whole {
+            self.shortened.remove(cell_id);
+            crate::continuation::TruncationKind::Shrunk
+        } else {
+            crate::continuation::TruncationKind::Truncated
+        };
+        self.record_fit(
+            &value.key,
+            cell_id,
+            &value.text,
+            &print,
+            kind,
+            html_font_size(size),
+            value.caption.as_deref(),
+        );
+    }
+
+    /// The cells whose code the form starts itself: a caption of two or
+    /// three capital letters ("XP", "XA") printed in the cell, left of the
+    /// box the rest of the code is typed in. Each with that caption's type
+    /// size and baseline.
+    fn printed_code_prefixes(&self) -> BTreeMap<String, (f64, f64)> {
+        let mut prefixes = BTreeMap::new();
+        for (cell_id, work) in &self.cells {
+            let cell = &work.cell;
+            let [input] = cell.inputs.as_slice() else {
+                continue;
+            };
+            let Some(page) = self
+                .data
+                .papers
+                .get(work.paper)
+                .and_then(|paper| paper.pages.get(work.page))
+            else {
+                continue;
+            };
+            let prefix = page.captions.iter().find(|caption| {
+                let text = caption.text.trim();
+                caption.anchor == TextAnchor::Baseline
+                    && caption.transform[..4] == [1.0, 0.0, 0.0, 1.0]
+                    && (2..=3).contains(&text.len())
+                    && text.bytes().all(|byte| byte.is_ascii_uppercase())
+                    && (cell.x..cell.x + input.inset[3]).contains(&caption.x)
+                    && (cell.y..=cell.y + cell.h).contains(&caption.y)
+            });
+            if let Some(prefix) = prefix {
+                prefixes.insert(
+                    cell_id.clone(),
+                    (prefix.size, prefix.anchor_y + prefix.transform[5]),
+                );
+            }
+        }
+        prefixes
+    }
+
+    /// A code whose prefix the form prints in its cell reads as one code
+    /// with that prefix: it sits on the printed prefix's baseline, at the
+    /// prefix's size where its box has the room.
+    fn continue_printed_prefixes(&mut self) {
+        for (cell_id, (size, baseline)) in self.printed_code_prefixes() {
+            let Some(work) = self.cell(&cell_id) else {
+                continue;
+            };
+            let [input] = work.cell.inputs.as_slice() else {
+                continue;
+            };
+            let [run] = work.runs.as_slice() else {
+                continue;
+            };
+            if run.slot_index.is_some() || run.text.text.contains('\n') {
+                continue;
+            }
+            let room = work.cell.w - input.inset[1] - input.inset[3];
+            let fits = self.measure(input).width(&run.text.text, size) <= room + FIT_EPSILON_PT;
+            let size = if fits { size } else { run.text.size.min(size) };
+            // The run's box clips it: where the prefix's baseline lies
+            // outside that box, the box grows to the cell's height.
+            let (top, height) = (work.cell.y, work.cell.h);
+            if !(top..=top + height).contains(&baseline) {
+                continue;
+            }
+            if let Some(run) = self.work(&cell_id).and_then(|work| work.runs.first_mut()) {
+                let text = &mut run.text;
+                if !(text.y..=text.y + text.h).contains(&baseline) {
+                    text.y = top;
+                    text.h = height;
+                    text.pivot[1] = height / 2.0;
+                }
+                text.anchor = TextAnchor::Baseline;
+                text.anchor_y = baseline;
+                text.size = size;
+            }
+            for fit in &mut self.recorded_fits {
+                if fit.cell_id == cell_id {
+                    fit.entry.font_size_pt = html_font_size(size);
                 }
             }
         }
@@ -1482,6 +1636,7 @@ impl<'a> FillPass<'a> {
             work.rect_box = None;
             work.plain_amount = false;
         }
+        self.shortened.remove(id);
         self.recorded_fits.retain(|fit| fit.cell_id != id);
     }
 
@@ -2440,6 +2595,22 @@ impl<'a> FillPass<'a> {
         // lines would run over the line and out of the cell.
         let allow_wrap = !right_align_numeric && !self.writes_on_a_line(&cell);
         let fit = self.fit_plain_text(cell.w, cell.h, fit_input, display, allow_wrap, figure);
+        match &fit {
+            Some(fit) if fit.truncated && !fit.two_lines => {
+                self.shortened.insert(
+                    cell_id.to_string(),
+                    ShortenedText {
+                        key: key.to_string(),
+                        text: display.to_string(),
+                        caption: caption.map(str::to_string),
+                        input: fit_input.clone(),
+                    },
+                );
+            }
+            _ => {
+                self.shortened.remove(cell_id);
+            }
+        }
         if let Some(fit) = &fit {
             let kind = if fit.truncated {
                 crate::continuation::TruncationKind::Truncated
@@ -6062,6 +6233,203 @@ mod row_amount_side_tests {
             problems.len(),
             problems.join("\n")
         );
+    }
+}
+
+#[cfg(test)]
+mod row_size_tests {
+    use std::collections::BTreeMap;
+
+    use crate::{FilledCell, FilledSheet, TextAnchor};
+
+    fn filled(sample_name: &str) -> FilledSheet {
+        let sample = bir_sheet_test_fixtures::print_map_samples()
+            .into_iter()
+            .find(|sample| sample.sample == sample_name)
+            .unwrap_or_else(|| panic!("sample {sample_name}"));
+        let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+        crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet")
+    }
+
+    /// The one run `id` prints: its text and type size.
+    fn printed(filled: &FilledSheet, id: &str) -> (String, f64) {
+        let cell = filled
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells)
+            .find(|cell| cell.cell.id == id)
+            .unwrap_or_else(|| panic!("no cell {id}"));
+        let [run] = cell.runs.as_slice() else {
+            panic!("{id} prints {} runs", cell.runs.len());
+        };
+        (run.text.text.clone(), run.text.size)
+    }
+
+    /// One row's values: cell id, printed text, type size, and whether the
+    /// value takes part in setting the row's size.
+    type RowValues<'a> = Vec<(&'a str, &'a str, f64, bool)>;
+
+    /// The rows (one top and one height) of `cells` in which a one-line
+    /// value prints larger than the row's size: the smallest size of a text
+    /// or an amount of the row that is still legible. A code that continues
+    /// the form's printed prefix sits on that prefix's baseline and is no
+    /// part of the row's size.
+    fn rows_at_several_sizes<'a>(
+        cells: impl Iterator<Item = &'a FilledCell>,
+        rows_checked: &mut usize,
+    ) -> Vec<String> {
+        let mut rows: BTreeMap<(i64, i64), RowValues<'_>> = BTreeMap::new();
+        for cell in cells {
+            let [run] = cell.runs.as_slice() else {
+                continue;
+            };
+            let text = &run.text;
+            if run.slot_index.is_some()
+                || cell.cell.comb.is_some()
+                || !cell.cell.comb_slots.is_empty()
+                || text.anchor != TextAnchor::Middle
+                || text.transform != crate::model::IDENTITY_MATRIX
+                || text.text.trim().is_empty()
+                || text.text.contains('\n')
+            {
+                continue;
+            }
+            let sets_size = text.size >= crate::continuation::LEGIBLE_MIN_PT
+                && !super::is_identifier_cell(&cell.cell.writer_key, None);
+            let row = (
+                (cell.cell.y * 2.0).round() as i64,
+                (cell.cell.h * 2.0).round() as i64,
+            );
+            rows.entry(row).or_default().push((
+                cell.cell.id.as_str(),
+                text.text.as_str(),
+                text.size,
+                sets_size,
+            ));
+        }
+        let mut problems = Vec::new();
+        for values in rows.values().filter(|values| values.len() > 1) {
+            let row_size = values
+                .iter()
+                .filter(|(_, _, _, sets_size)| *sets_size)
+                .map(|(_, _, size, _)| *size)
+                .min_by(f64::total_cmp);
+            let Some(row_size) = row_size else {
+                continue;
+            };
+            *rows_checked += 1;
+            if values
+                .iter()
+                .any(|(_, _, size, _)| *size > row_size + super::FIT_EPSILON_PT)
+            {
+                problems.push(format!("row size {row_size}: {values:?}"));
+            }
+        }
+        problems
+    }
+
+    /// Every sample page: the one-line values of one table row print at one
+    /// size.
+    #[test]
+    fn values_in_one_table_row_print_at_one_size() {
+        let mut rows_checked = 0usize;
+        let mut problems = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for (page_index, page) in filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .enumerate()
+            {
+                for problem in rows_at_several_sizes(page.cells.iter(), &mut rows_checked) {
+                    problems.push(format!("{} p{}: {problem}", sample.sample, page_index + 1));
+                }
+            }
+        }
+        assert!(rows_checked > 0, "the samples print rows of values");
+        assert!(
+            problems.is_empty(),
+            "{} rows with values at several sizes:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+
+    /// Text shortened to fit its box follows its row: the codes beside a
+    /// shortened description take its size, and a place name beside
+    /// amounts that shrank to fit prints at their size, with as much of
+    /// the name as that size has room for.
+    #[test]
+    fn shortened_text_and_its_row_share_one_size() {
+        let form = filled("1701MS-122025");
+        let (description, size) = printed(&form, "p1c87");
+        assert!(description.ends_with("..."), "{description}");
+        for id in ["p1c85", "p1c90", "p1c92"] {
+            assert_eq!(printed(&form, id).1, size, "{id}");
+        }
+        let form = filled("2200P-03132025");
+        let (amount, size) = printed(&form, "p2c100");
+        assert_eq!(amount, "10,000.00");
+        assert_eq!(printed(&form, "p2c99"), ("BATANGA...".into(), size));
+    }
+
+    /// A TIN squeezed into a narrow column keeps the size it needs and
+    /// leaves the other values of its row at theirs.
+    #[test]
+    fn a_squeezed_tin_does_not_set_the_size_of_its_row() {
+        let form = filled("1600PT-062025");
+        let (tin, tin_size) = printed(&form, "p2c16");
+        assert_eq!(tin, "987654321000");
+        for (id, text) in [("p2c17", "SAMPLE SUPPLIER INC"), ("p2c19", "100,000.00")] {
+            let (printed_text, size) = printed(&form, id);
+            assert_eq!(printed_text, text);
+            assert_eq!(size, 8.04, "{id}");
+            assert!(tin_size < size, "{tin_size} < {size}");
+        }
+    }
+
+    /// 2200P "Others": the form prints "XP" and the taxpayer types the rest
+    /// of the code. The typed part prints at the size of "XP", on its
+    /// baseline.
+    #[test]
+    fn a_code_typed_after_its_printed_prefix_prints_like_the_prefix() {
+        let sheet = crate::embedded_sheet("2200p-2020").expect("embedded sheet");
+        let form = filled("2200P-03132025");
+        for id in ["p2c376", "p2c390"] {
+            let cell = sheet
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| page.cells.iter().map(move |cell| (page, cell)))
+                .find(|(_, cell)| cell.id == id)
+                .map(|(page, cell)| {
+                    let prefix = page
+                        .captions
+                        .iter()
+                        .find(|caption| {
+                            caption.text == "XP"
+                                && (cell.x..=cell.x + cell.w).contains(&caption.x)
+                                && (cell.y..=cell.y + cell.h).contains(&caption.y)
+                        })
+                        .expect("the printed XP");
+                    (prefix.size, prefix.anchor_y + prefix.transform[5])
+                })
+                .expect("the code cell");
+            let run = form
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .find(|filled_cell| filled_cell.cell.id == id)
+                .and_then(|filled_cell| filled_cell.runs.first())
+                .expect("the typed code");
+            assert_eq!(run.text.text.len(), 3, "{id}: {}", run.text.text);
+            assert_eq!(run.text.anchor, TextAnchor::Baseline, "{id}");
+            assert_eq!((run.text.size, run.text.anchor_y), cell, "{id}");
+        }
     }
 }
 

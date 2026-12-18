@@ -72,6 +72,10 @@ pub enum TruncationKind {
     Truncated,
 }
 
+/// The writer's legibility threshold: a whole value shrunk below this size is
+/// repeated on the additional sheet.
+pub(crate) const LEGIBLE_MIN_PT: f64 = 5.0;
+
 /// One writer value the fill had to shrink, wrap or truncate. `original_text`
 /// is the full print value known at the fit decision; `rendered_text` is the
 /// logical text that reached the official sheet. The additional sheet lists
@@ -95,7 +99,7 @@ impl TruncatedEntry {
     /// text stays only on the official sheet, exactly as the HTML print does.
     pub fn prints_on_additional_sheet(&self) -> bool {
         matches!(self.kind, TruncationKind::Truncated)
-            || (matches!(self.kind, TruncationKind::Shrunk) && self.font_size_pt < 5.0)
+            || (matches!(self.kind, TruncationKind::Shrunk) && self.font_size_pt < LEGIBLE_MIN_PT)
     }
 }
 

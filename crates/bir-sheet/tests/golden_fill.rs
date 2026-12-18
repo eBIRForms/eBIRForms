@@ -615,6 +615,13 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     ),
     (
         "2200P-03132025",
+        "p2c99",
+        "BATANGA...",
+        6.98,
+        "text shortened to fit its box prints at the size of its table row",
+    ),
+    (
+        "2200P-03132025",
         "p2c100",
         "10,000.00",
         6.98,
@@ -645,50 +652,50 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03132025",
         "p2c244",
         "100.00",
-        8.87,
-        "values print in Arimo and amounts in one table row share one drawn-box size",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c245",
         "0.00",
-        8.87,
-        "values print in Arimo and amounts in one table row share one drawn-box size",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c247",
         "100.00",
-        8.87,
-        "values print in Arimo and amounts in one table row share one drawn-box size",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c248",
         "1,000.00",
-        8.87,
-        "values print in Arimo and amounts in one table row share one drawn-box size",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c376",
         "999",
-        7.66,
-        "values print in Arimo on all 44 forms",
+        8.04,
+        "a code typed after the form's printed prefix prints at the prefix's size",
     ),
     (
         "2200P-03132025",
         "p2c380",
         "BATAAN",
-        10.56,
-        "values print in Arimo on all 44 forms",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03132025",
         "p2c390",
         "998",
-        7.66,
-        "values print in Arimo on all 44 forms",
+        8.04,
+        "a code typed after the form's printed prefix prints at the prefix's size",
     ),
     (
         "2200P-03132025",
@@ -699,6 +706,13 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     ),
     (
         "2200P-03142025",
+        "p2c99",
+        "BATANGA...",
+        6.98,
+        "text shortened to fit its box prints at the size of its table row",
+    ),
+    (
+        "2200P-03142025",
         "p2c100",
         "10,000.00",
         6.98,
@@ -729,43 +743,43 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
         "2200P-03142025",
         "p2c244",
         "100.00",
-        8.87,
-        "values print in Arimo and amounts in one table row share one drawn-box size",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c245",
         "0.00",
-        8.87,
-        "values print in Arimo and amounts in one table row share one drawn-box size",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c247",
         "100.00",
-        8.87,
-        "values print in Arimo and amounts in one table row share one drawn-box size",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c248",
         "1,000.00",
-        8.87,
-        "values print in Arimo and amounts in one table row share one drawn-box size",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
         "p2c376",
         "999",
-        7.66,
-        "values print in Arimo on all 44 forms",
+        8.04,
+        "a code typed after the form's printed prefix prints at the prefix's size",
     ),
     (
         "2200P-03142025",
         "p2c380",
         "BATAAN",
-        10.56,
-        "values print in Arimo on all 44 forms",
+        8.55,
+        "the one-line values of one table row print at one size",
     ),
     (
         "2200P-03142025",
@@ -824,6 +838,82 @@ fn with_printed_prefixes_dropped(
                     slots: oracle.slots,
                 },
             );
+        }
+    }
+    expected
+}
+
+/// Cells that print at the size of their table row. The one-line values of
+/// a row share the smallest size that a text or an amount of the row needs,
+/// so these cells print the oracle's text at that size, not the oracle's:
+/// (sample, row size pt, cells).
+const ROW_SIZE_CELLS: &[(&str, f64, &[&str])] = &[
+    ("1701MS-122025", 8.55, &["p1c85", "p1c90", "p1c92"]),
+    ("1701MS-122025-special", 8.55, &["p1c85"]),
+    (
+        "1706-03152025_T123456",
+        8.55,
+        &[
+            "p2c40", "p2c42", "p2c43", "p2c44", "p2c45", "p2c47", "p2c50", "p2c51", "p2c52",
+        ],
+    ),
+    (
+        "2200M-03132025",
+        8.55,
+        &["p2c101", "p2c106", "p2c107", "p2c200"],
+    ),
+    (
+        "2200M-03142025",
+        8.55,
+        &["p2c101", "p2c106", "p2c107", "p2c200"],
+    ),
+    (
+        "2200P-03132025",
+        8.55,
+        &[
+            "p2c377", "p2c379", "p2c382", "p2c389", "p2c391", "p2c393", "p2c394", "p2c395",
+            "p2c403",
+        ],
+    ),
+    (
+        "2200P-03142025",
+        8.55,
+        &["p2c377", "p2c379", "p2c382", "p2c389"],
+    ),
+    (
+        "2200S-06292025",
+        8.8,
+        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
+    ),
+    (
+        "2200S-06302025",
+        8.8,
+        &["p2c100", "p2c102", "p2c103", "p2c104", "p2c105", "p2c106"],
+    ),
+];
+
+/// The oracle cells with each cell of this sample that follows its row put
+/// in at the row's size, where native prints the oracle's text at that size.
+fn with_row_sizes(
+    sample: &str,
+    mut expected: BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    for (name, size, cells) in ROW_SIZE_CELLS.iter().filter(|(name, ..)| *name == sample) {
+        for cell in *cells {
+            let (Some(oracle), Some(native)) = (expected.get(*cell), actual.get(*cell)) else {
+                continue;
+            };
+            if native.text == oracle.text
+                && native.font_size_pt == Some(*size)
+                && oracle.font_size_pt != Some(*size)
+                && native.slots.is_none()
+                && oracle.slots.is_none()
+            {
+                matched.insert((*name, *cell));
+                expected.insert((*cell).to_string(), native.clone());
+            }
         }
     }
     expected
@@ -1010,6 +1100,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut errors = Vec::new();
     let mut matched_departures = BTreeSet::new();
     let mut matched_typed_amounts = BTreeSet::new();
+    let mut matched_row_sizes = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -1058,6 +1149,12 @@ fn sheet_fill_matches_html_oracle_goldens() {
             expected_cells,
             &actual,
             &mut matched_typed_amounts,
+        );
+        let expected_cells = with_row_sizes(
+            &sample.sample,
+            expected_cells,
+            &actual,
+            &mut matched_row_sizes,
         );
         let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
@@ -1121,5 +1218,15 @@ fn sheet_fill_matches_html_oracle_goldens() {
     assert!(
         unmatched_typed_amounts.is_empty(),
         "stale TYPED_AMOUNT_CELLS entries matched no cell: {unmatched_typed_amounts:?}"
+    );
+    let unmatched_row_sizes: Vec<_> = ROW_SIZE_CELLS
+        .iter()
+        .flat_map(|(sample, _, cells)| cells.iter().map(move |cell| (*sample, *cell)))
+        .filter(|entry| !matched_row_sizes.contains(entry))
+        .map(|(sample, cell)| format!("{sample} {cell}"))
+        .collect();
+    assert!(
+        unmatched_row_sizes.is_empty(),
+        "stale ROW_SIZE_CELLS entries matched no cell: {unmatched_row_sizes:?}"
     );
 }
