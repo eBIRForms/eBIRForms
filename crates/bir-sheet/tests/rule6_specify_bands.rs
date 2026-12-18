@@ -497,6 +497,20 @@ fn rule6_band_shifts_preprinted_branch_backing_with_its_digit() {
     close(backing.h, final_slot.h);
 }
 
+/// Rule 6 fields whose lines break at other words than the HTML oracle's:
+/// (slug, writer key, the lines the sheet prints for the test's long value,
+/// why). The words, their order and the text boxes still equal the oracle's.
+const NATIVE_LINE_BREAKS: &[(&str, &str, &[&str], &str)] = &[(
+    "1603q-2018",
+    "frm1603Q:txt16Other",
+    &[
+        "UNIT 1203 TWELFTH FLOOR CURVE",
+        "BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA UNIT 1203 TWELFTH",
+        "FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY",
+    ],
+    "values print in Arimo on all 44 forms (owner decision 2026-12-17); Arimo is wider than the oracle's face, so a line holds one word less",
+)];
+
 #[test]
 fn every_committed_rule6_field_matches_the_oracle_page() {
     let long = "UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY";
@@ -548,11 +562,33 @@ fn every_committed_rule6_field_matches_the_oracle_page() {
                         .unwrap();
                     let native_texts: Vec<&str> =
                         cell.runs.iter().map(|run| run.text.text.as_str()).collect();
-                    assert_eq!(
-                        native_texts, oracle_texts,
-                        "{slug} {} Rule 6 composed text",
-                        rule6.writer_key
-                    );
+                    let pinned = NATIVE_LINE_BREAKS.iter().find(|(pinned_slug, key, _, _)| {
+                        *pinned_slug == slug && *key == rule6.writer_key
+                    });
+                    if let Some((_, _, lines, reason)) = pinned {
+                        assert_eq!(
+                            native_texts, *lines,
+                            "{slug} {} Rule 6 composed text ({reason})",
+                            rule6.writer_key
+                        );
+                        assert_ne!(
+                            native_texts, oracle_texts,
+                            "{slug} {} breaks its lines where the oracle does: its NATIVE_LINE_BREAKS pin is stale",
+                            rule6.writer_key
+                        );
+                        assert_eq!(
+                            native_texts.join(" "),
+                            oracle_texts.join(" "),
+                            "{slug} {} prints the oracle's words in the oracle's order",
+                            rule6.writer_key
+                        );
+                    } else {
+                        assert_eq!(
+                            native_texts, oracle_texts,
+                            "{slug} {} Rule 6 composed text",
+                            rule6.writer_key
+                        );
+                    }
                     assert!(
                         cell.runs
                             .iter()
