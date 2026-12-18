@@ -498,16 +498,21 @@ fn middle_anchor_drop(text: &TextData) -> f64 {
 /// The farthest a value moves to share its row's baseline, in CSS pixels.
 const ROW_BASELINE_REACH_PX: i64 = 2;
 
+/// The most the boxes of one table row differ in height, in points on paper.
+const ROW_HEIGHT_REACH_PT: f64 = 1.0;
+
 /// The value runs of one form page or flow strip, cell by cell in paint
 /// order: each on the pixel grid (`value_on_pixel_grid`), and single-line
 /// values of one size in one table row on one baseline.
 ///
-/// A table row is the cells that share one top and one height on paper, to
-/// half a point. Each cell rounds its own value onto the grid from its own
-/// field box and line height, so neighbours can land a pixel or two apart;
-/// those within reach move to the baseline most cells of the row sit on (the
-/// upper one when cells split evenly). A value farther away sits in a
-/// different part of its cell and stays.
+/// A table row is the cells that share one top on paper, to half a point,
+/// with heights within a point of each other: the boxes of one row are not
+/// always drawn to one height (2550M draws the first group of its TIN
+/// shorter than the other three). Each cell rounds its own value onto the
+/// grid from its own field box and line height, so neighbours can land a
+/// pixel or two apart; those within reach move to the baseline most cells of
+/// the row sit on (the upper one when cells split evenly). A value farther
+/// away sits in a different part of its cell and stays.
 fn placed_values(
     cells: &[crate::model::FilledCell],
     matrix: [f64; 6],
@@ -525,39 +530,45 @@ fn placed_values(
     let half_points = |value: f64| (value * 2.0).round() as i64;
     let baseline_px =
         |text: &TextData| ((text.anchor_y + middle_anchor_drop(text)) * PX_PER_PT).round() as i64;
-    let mut rows: BTreeMap<(i64, i64, i64), Vec<(usize, usize)>> = BTreeMap::new();
+    /// A value run: its cell's height on paper, its cell and its run.
+    type RowRun = (f64, usize, usize);
+    // (top, type size) -> the runs of the cells with that top
+    let mut tops: BTreeMap<(i64, i64), Vec<RowRun>> = BTreeMap::new();
     for (cell_index, cell) in cells.iter().enumerate() {
         let top = half_points(matrix[3] * cell.cell.y + matrix[5]);
-        let height = half_points(matrix[3] * cell.cell.h);
+        let height = matrix[3] * cell.cell.h;
         for (run_index, text) in placed[cell_index].iter().enumerate() {
             if sits_on_pixel_grid(text) {
                 let size = (text.size * 100.0).round() as i64;
-                rows.entry((top, height, size))
+                tops.entry((top, size))
                     .or_default()
-                    .push((cell_index, run_index));
+                    .push((height, cell_index, run_index));
             }
         }
     }
-    for runs in rows.into_values() {
-        let mut cells_on: BTreeMap<i64, BTreeSet<usize>> = BTreeMap::new();
-        for &(cell_index, run_index) in &runs {
-            cells_on
-                .entry(baseline_px(&placed[cell_index][run_index]))
-                .or_default()
-                .insert(cell_index);
-        }
-        let Some(shared) = cells_on
-            .iter()
-            .max_by_key(|(baseline, cells)| (cells.len(), std::cmp::Reverse(**baseline)))
-            .map(|(baseline, _)| *baseline)
-        else {
-            continue;
-        };
-        for (cell_index, run_index) in runs {
-            let text = &mut placed[cell_index][run_index];
-            let step = shared - baseline_px(text);
-            if step != 0 && step.abs() <= ROW_BASELINE_REACH_PX {
-                text.anchor_y += step as f64 / PX_PER_PT;
+    for mut runs in tops.into_values() {
+        runs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for row in runs.chunk_by(|lower, taller| taller.0 - lower.0 <= ROW_HEIGHT_REACH_PT) {
+            let mut cells_on: BTreeMap<i64, BTreeSet<usize>> = BTreeMap::new();
+            for &(_, cell_index, run_index) in row {
+                cells_on
+                    .entry(baseline_px(&placed[cell_index][run_index]))
+                    .or_default()
+                    .insert(cell_index);
+            }
+            let Some(shared) = cells_on
+                .iter()
+                .max_by_key(|(baseline, cells)| (cells.len(), std::cmp::Reverse(**baseline)))
+                .map(|(baseline, _)| *baseline)
+            else {
+                continue;
+            };
+            for &(_, cell_index, run_index) in row {
+                let text = &mut placed[cell_index][run_index];
+                let step = shared - baseline_px(text);
+                if step != 0 && step.abs() <= ROW_BASELINE_REACH_PX {
+                    text.anchor_y += step as f64 / PX_PER_PT;
+                }
             }
         }
     }
@@ -2317,31 +2328,33 @@ mod row_baseline_tests {
     fn check(label: &str, filled: &FilledSheet, moved: &mut usize, failures: &mut Vec<String>) {
         for (frame, (cells, matrix, top)) in frames(filled).into_iter().enumerate() {
             let values = placed_values(cells, matrix, top);
-            // (row top, row height, type size) -> baseline -> cells
-            let mut rows: BTreeMap<(i64, i64, i64), BTreeMap<i64, Vec<&str>>> = BTreeMap::new();
+            // (row top, type size) -> (cell height, baseline, cell)
+            type RowValue<'a> = (f64, i64, &'a str);
+            let mut rows: BTreeMap<(i64, i64), Vec<RowValue<'_>>> = BTreeMap::new();
             for (cell, values) in cells.iter().zip(&values) {
                 let top = ((matrix[3] * cell.cell.y + matrix[5]) * 2.0).round() as i64;
-                let height = (matrix[3] * cell.cell.h * 2.0).round() as i64;
+                let height = matrix[3] * cell.cell.h;
                 for text in values.iter().filter(|text| sits_on_pixel_grid(text)) {
-                    rows.entry((top, height, (text.size * 100.0).round() as i64))
+                    rows.entry((top, (text.size * 100.0).round() as i64))
                         .or_default()
-                        .entry(baseline_px(text))
-                        .or_default()
-                        .push(&cell.cell.id);
+                        .push((height, baseline_px(text), &cell.cell.id));
                 }
             }
-            for ((row_top, _, size), baselines) in &rows {
-                let at: Vec<i64> = baselines.keys().copied().collect();
-                for pair in at.windows(2) {
-                    if pair[1] - pair[0] <= ROW_BASELINE_REACH_PX {
-                        failures.push(format!(
-                            "{label} frame {frame}, row at {:.1} pt, {:.2} pt values: {:?} sit {} px above {:?}",
-                            *row_top as f64 / 2.0,
-                            *size as f64 / 100.0,
-                            baselines[&pair[0]],
-                            pair[1] - pair[0],
-                            baselines[&pair[1]],
-                        ));
+            for ((row_top, size), values) in &rows {
+                for (index, one) in values.iter().enumerate() {
+                    for other in &values[index + 1..] {
+                        let apart = (one.1 - other.1).abs();
+                        if (one.0 - other.0).abs() <= ROW_HEIGHT_REACH_PT
+                            && (1..=ROW_BASELINE_REACH_PX).contains(&apart)
+                        {
+                            failures.push(format!(
+                                "{label} frame {frame}, row at {:.1} pt, {:.2} pt values: {} and {} sit {apart} px apart",
+                                *row_top as f64 / 2.0,
+                                *size as f64 / 100.0,
+                                one.2,
+                                other.2,
+                            ));
+                        }
                     }
                 }
             }
@@ -2377,6 +2390,74 @@ mod row_baseline_tests {
         assert!(
             moved > 0,
             "the samples hold rows whose cells round a pixel apart"
+        );
+    }
+
+    /// Whether a writer key names a TIN or one group of its digits.
+    fn names_a_tin(key: &str) -> bool {
+        let name = key.rsplit(':').next().unwrap_or(key);
+        name.contains("TIN")
+            || name.contains("Tin")
+            || name.starts_with("tin")
+            || name.contains("_tin")
+    }
+
+    /// The groups of digits a form draws for one TIN, each a comb of its own,
+    /// print on one baseline: on every form, through every print sample.
+    #[test]
+    fn the_digit_groups_of_a_tin_share_one_baseline() {
+        let mut forms: BTreeSet<&str> = BTreeSet::new();
+        let mut failures = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+            for (frame, (cells, matrix, top)) in frames(&filled).into_iter().enumerate() {
+                let values = placed_values(cells, matrix, top);
+                // (row top, type size) -> baseline -> the TIN's combs
+                type Combs<'a> = BTreeMap<i64, BTreeSet<&'a str>>;
+                let mut tins: BTreeMap<(i64, i64), Combs<'_>> = BTreeMap::new();
+                for (cell, values) in cells.iter().zip(&values) {
+                    let comb = cell.cell.comb.is_some() || !cell.cell.comb_slots.is_empty();
+                    if !comb || !names_a_tin(&cell.cell.writer_key) {
+                        continue;
+                    }
+                    let top = ((matrix[3] * cell.cell.y + matrix[5]) * 2.0).round() as i64;
+                    for text in values.iter().filter(|text| sits_on_pixel_grid(text)) {
+                        tins.entry((top, (text.size * 100.0).round() as i64))
+                            .or_default()
+                            .entry(baseline_px(text))
+                            .or_default()
+                            .insert(&cell.cell.id);
+                    }
+                }
+                for ((row_top, _), baselines) in &tins {
+                    if baselines.values().map(BTreeSet::len).sum::<usize>() > 1 {
+                        forms.insert(sample.slug);
+                    }
+                    if baselines.len() > 1 {
+                        failures.push(format!(
+                            "{} frame {frame}, TIN at {:.1} pt: baselines {baselines:?} px",
+                            sample.sample,
+                            *row_top as f64 / 2.0,
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} TINs:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+        assert!(
+            forms.contains("2550m-2007"),
+            "2550M prints its TIN in groups: {forms:?}"
+        );
+        assert_eq!(
+            forms.len(),
+            39,
+            "forms that print a TIN in groups: {forms:?}"
         );
     }
 
