@@ -2,7 +2,15 @@
 
 The owner moved all app work to the cloud machines. Store submission work (App Store, Google Play, Microsoft Store) is paused: the cloud machines have no access to the owner's accounts.
 
-## Team
+## Update 2026-12-18 03:03 UTC (read this first)
+- The Devin machines are out of usage. The work is now done by Claude sessions on the owner's Mac. workhorse owns html-removal/union-next (build, test, fix, version merge: tasks H1 to H4). buwiz-com does the native check and the owner picture pack (W4-5, W2-8). playstore runs the Android print e2e. appstore does the Mac App Store 1.0.2 build. The conductor moves the GitHub test branches, verifies and merges.
+- html-removal/union-next = 9e893557: every worker item of 2026-12-17 is merged (print-fidelity kinds 1 to 4, values in Arimo, macOS print fixes and gate, ci-win-disk, the final P5 deletions), plus 9e893557 (the macOS print gate tool joins the policy test's exempt list).
+- macOS print gate on ba07a898: green, 124/124 samples, 305/305 pages (run 50208434484). Windows gate on ba07a898: 124/124 (spin-win-4).
+- union-next contains main 5a459726 and feat/html-removal 99a76850 (ahead only), so both merges below are conflict-free while main stays there.
+- Left for 1.0.3: GitHub green on Linux, Windows and macOS for union-next (C1); merge html-removal/version-1.0.3 (H3); union-next into feat/html-removal by merge commit; ONE squash to main (C3); the owner's yes on the visible print changes (picture pack W2-8).
+- docs/handover/TASKS.md is the one task list. Push each finished item, then tick it there.
+
+## Team (2026-12-17, while the Devin machines ran)
 - Workers: spin-win-2, spin-win-4.
 - Verifiers: spin-win-1 checks spin-win-2; spin-win-3 checks spin-win-4.
 - A worker merges into html-removal/union-next (merge commit) only after its verifier says PASS.
