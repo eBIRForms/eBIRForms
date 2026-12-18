@@ -277,3 +277,81 @@ beside 7 to 8 pt values. 2200P page 2 "Others": the code suffix prints at 6.7 pt
   blank pages. `N-captions-in-value-cells-1.png` to `-3.png`
 - 1801 "1st": the raised "st" overlaps the italic "1" by design (4 "over text" hits).
 - "Line stops short of its join" (290 hits): every sampled hit was false, as before.
+
+## Recheck on union-next 45ebc9b0 (2026-12-18, task R8)
+
+Round 2 (R1 to R7, R10 to R13 and the 2200M names) is merged in `html-removal/union-next` at 45ebc9b0. Run as in
+"How to run the native check", every page of the 44 forms. Blank: 44 PDFs, 91 pages. Filled: the 80 samples, 213
+pages (2200AN-06302025 has 2 pages now: its "Others" code fits its box, so nothing of it continues on an
+additional sheet).
+
+Two checkers were run so that the numbers compare with the sections above. "Tree" is
+`scripts/print_sweep/native_check.py` as merged, with `BARE_DIR`. "Earlier" is the checker before the
+bare-form pass, which still counts the form's own printed digits as values on blank pages. "Before" is
+195fe43f, the head before R10, R13 and the 2200M names.
+
+### Counts per check
+
+| Check | Tree, blank | | Tree, filled | | Earlier, blank | | Earlier, filled | |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| | before | 45ebc9b0 | before | 45ebc9b0 | before | 45ebc9b0 | before | 45ebc9b0 |
+| caption crosses a thick rule | 23 | 0 | 66 | 0 | 23 | 0 | 66 | 0 |
+| caption over text | 1 | 1 | 3 | 3 | 1 | 1 | 3 | 3 |
+| values differ in one row | 0 | 0 | 6 | 4 | 9 | 9 | 9 | 7 |
+| baselines disagree in one comb | 0 | 0 | 3 | 3 | 119 | 119 | 3 | 3 |
+| value off-centre in its comb box | 0 | 0 | 0 | 0 | 122 | 122 | 0 | 0 |
+| value runs outside its box | 0 | 0 | 0 | 0 | 10 | 10 | 0 | 0 |
+| line stops short of its join | 86 | 86 | 204 | 204 | 86 | 86 | 204 | 204 |
+| total | 110 | 87 | 282 | 214 | 370 | 347 | 285 | 217 |
+
+No other check has a hit: caption or value crossing a line, value in a different face, amounts on different
+sides in one row are all 0, blank and filled.
+
+### Every remaining finding, judged by eye
+
+Pictures are on `proof-media/print-fidelity-native`, folder `round2/`.
+
+The form's own design (not defects):
+
+- "Line stops short of its join", 86 blank and 204 filled (2550M 84, 1600WP 75, 0605 20, 2553 16, 2550Q 3,
+  1801 2, 1701MS 2, 2551Q 1, 1706 1 in the filled run): white value boxes that stand 0.3 to 1.2 pt off the line
+  of their row, and the tick marks of divided boxes. The forms draw them so.
+  `R8-own-0605-p1-box-edges-600dpi.png`
+- "Caption over text", 1 blank and 3 filled, all 1801 page 1: the raised "st" of "1st" overlaps the italic "1"
+  by 0.45 pt. The form's own wording. `R8-own-1801-p1-1st-600dpi.png`
+- "Baselines disagree in one comb", 3 filled (1701A-122025-joint-many, -joint-more and -more, page 3, the TIN
+  in the heading of the continuation page): the last five digits "0 0 0 0 0" are the form's own bold branch
+  code and stand 0.70 pt off the typed digits. Page 2 of the form prints them the same.
+  `R8-own-1701A-p3-tin-last-digits-600dpi.png`
+- 1701MS page 1, item 18 (no checker hit, seen by eye): the description box is 113 pt wide and "MIXED INCOME-
+  GRADUATED IT RATES" needs 144 pt at the row's 7.5 pt, so it prints as "MIXED INCOME-..." and in full under
+  "Entries continued from the form". `R8-own-1701MS-p1-short-description-400dpi.png`
+- Carried over, unchanged: the bold "0.00" of 1702MX page 2 item 16, the three plain-P peso amounts without a
+  stroke (1701A page 2, 1701Q pages 1 and 2), the bold row numbers of 1600PT, the "XA" of 2200A, the lone "XG"
+  of an empty 2200AN "Others" row, and the 2200P "Others" code at the size of its prefix.
+
+For the owner (questions in the picture pack):
+
+- "Values differ in one row", 4 filled (1600PT-062025 and 1600VT-062025, page 2, two rows each): the 12-digit
+  TIN prints at 4.96 and 4.92 pt in its 34.6 pt column beside 7.06 and 7.90 pt values. A larger TIN needs the
+  form's column line moved. `R3-owner-question-1600PT-p2-tin-column-600dpi.png`,
+  `R3-owner-question-1600VT-p2-tin-column-600dpi.png`
+- The side of plain numbers that are not amounts (no checker hit). Right today: areas and number of shares
+  (1606, 1800, 1801, 2000-OT) and the 2550M "Number of sheets attached" (right-hand division). Left today: the
+  2200AN number of units, the 2550M page 2 life in months, the 2200M page 2 typed tax rate.
+  `R8-question-2200AN-p2-number-of-units-600dpi.png`, `R8-question-2550M-p2-life-in-months-600dpi.png`,
+  `R8-question-2200M-p2-tax-rate-600dpi.png`
+- Captions that print smaller since R10 so that they clear their lines; the smallest is the instruction line of
+  2550M page 1 at 5.13 pt.
+
+Defects (found by eye and by measure; the checker has no check for either; neither comes from round 2). Both
+are being fixed on `html-removal/print-fidelity-r8`:
+
+- **1701MS page 1, item 10 Contact Number, column A (cell p1c35).** The number prints on the right of its box.
+  The same item in column B (p1c36) and every other value of both columns print on the left. One cell, both
+  1701MS samples. `R8-defect-1701MS-p1-contact-number-side-600dpi.png`
+- **1801 continuation pages, Schedule 1 (real properties), sample 1801-09162025, pages 3, 5 and 7.** The rows
+  are 7.6 to 7.8 pt high and the amounts print at 7.5 pt, so they stand on the line under them: 258 digits on 46
+  text lines within 0.35 pt of that line (nearest 0.13 pt; 203, 36 and 19 digits per page), and the commas reach
+  into it. Samples 1801-09152025 and 1801-06052025 have no such row.
+  `R8-defect-1801-p3-amounts-on-row-line-600dpi.png`, `R8-defect-1801-p3-table-200dpi.png`
