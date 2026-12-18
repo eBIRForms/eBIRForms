@@ -15,6 +15,14 @@ export function lifecycleReturnLocks(before: LockLifecycle, now: LockLifecycle, 
   return before !== "active" && now === "active" && platform === "android";
 }
 
+/** The return-lock decision on one lifecycle edge, with the app's own print preview given one return: Android's
+ * inactive-to-active edge takes the preview's exception (takePreview clears it and says whether it was up), so a print
+ * framework that never reports the request's end cannot keep later edges from locking. Other edges never take it. */
+export function lifecycleReturnLocksOnce(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending: boolean, takePreview: () => boolean): boolean {
+  const previewReturn = before === "inactive" && now === "active" && platform === "android" && takePreview();
+  return lifecycleReturnLocks(before, now, platform, proofPending, previewReturn);
+}
+
 /** Any wake count change locks before account data can be shown again. The initial read is not a wake. */
 export function wakeLocks(before: number, now: number): boolean {
   return now !== before;
