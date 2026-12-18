@@ -96,6 +96,12 @@ Rules for every item: branch from html-removal/union-next; one commit per item; 
 - [x] R9 (workhorse) Merge html-removal/native-check-union-next (doc and checker) into union-next together with the first R item.
   - 2026-12-18 05:49 UTC (workhorse): union-next `7c5b8b663a` = f591861f41 + merge of R4 `51f5d6c0f7` (after buwiz-com's PASS; it carries the checker branch at afae75040) + merge of html-removal/native-check-union-next `e799910ad`. The merged tree equals the verified R4 tree plus scripts/print_sweep/native_check.py; the checker compiles. Later checker commits merge again with the next item.
 
+### Android print (from the early emulator pass; added 2026-12-18 06:49 UTC)
+- [~] A1 (playstore; verified by workhorse) Android: the room stays unlocked when the app's own system print preview closes (cancel or print). Today lifecycleReturnLocks (nsh/shell/lockEvents.ts) locks on every inactive -> active edge on Android, so every print ends on the PIN lock. The exception is as narrow as the one for the OS proof sheet: only while the app's own print request is up; a return from background still locks. Unit tests for each case; then the 12 Android print recipes pass on the emulator. Branch html-removal/android-print-no-relock.
+- [~] A2 (workhorse merges) The Android native print suite runs its test.* checks on the data plane and its window steps on the window plane: html-removal/android-print-recipe-planes `f9842352e6` (recipes only; 5 of 12 pass on the emulator, the 6th meets A1).
+- [~] A3 (playstore; verified by workhorse) justfile nsh-run-agent, Android branch: exports RANLIB_* as play-bundle does, so the Android agent build works on a Mac with NDK 29. Branch html-removal/android-agent-ranlib.
+- [ ] A4 (after 1.0.3) hexuria/nsh-gpui-agent crates/nsh-gpui-agent-android/build.rs: javac gets --release 17, then the plug pin moves. Until then a Mac with only JDK 25 needs a javac wrapper.
+
 ### Verifiers
 - [x] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands. (`ba07a89806`, 2026-12-17 UTC -- all W2-1..W2-7 and macos-print-fixes verified PASS)
   - macos-print-fixes d43d320c..8d5db42c: PASS (2026-12-17 UTC) -- print.rs clippy let-chain, print-mac-guards mock account + locked window-plane checks + $owner_pin unlock, runner.py --device-root/E2E_AGENTS_DIR confinement & default preservation.
