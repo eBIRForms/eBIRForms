@@ -24,8 +24,8 @@ Smallest size this commit prints: 5.59 pt ("Date"). No item number goes under 6.
 | Place | Measure | Picture |
 | --- | --- | --- |
 | 1600PT p1, 1600VT p1 "Attorney's Roll No." | 0.11 pt from the border on its left; the line continues with "(If applicable)" 0.86 pt after it, so it is not moved towards it | R10b-left-as-is-1600PT-p1-attorneys-roll-600dpi.png |
-| 1702MX p4 ")" at the end of the rounding note | 0.02 pt from the border on its right | R10b-left-as-is-1702MX-p4-paren-600dpi.png |
-| 1604E p1 "Tax Agent Accreditation No./" | 0.4 pt wider than its cell (T 0.77 pt in the border); fitted in the next commit on this branch | R10b-left-as-is-1604E-p1-tax-agent-600dpi.png |
+| 1702MX p4 ")" at the end of the rounding note | its ink reaches 0.02 pt into the border on its right (under a hair, 0.05 pt) | R10b-left-as-is-1702MX-p4-paren-600dpi.png |
+| 1604E p1 "Tax Agent Accreditation No./" | not changed by b4d37f06 (0.4 pt wider than its cell, T 0.77 pt in the border); fitted by the third commit, see below | R10b-left-as-is-1604E-p1-tax-agent-600dpi.png |
 | 2200A p2-3 "Unit of Measure" | 0.79 pt from its column line (2200T: 0.60 pt): nothing to do | |
 
 ## Checks
@@ -34,3 +34,16 @@ Smallest size this commit prints: 5.59 pt ("Date"). No item number goes under 6.
 - bir-sheet suite (--features convert): 33 targets, 369 passed, 0 failed. fmt clean, clippy clean with and without convert.
 - Native check, 44 blank and 80 filled forms, before -> after: corrected checker 114 -> 114 blank, 239 -> 239 filled; old checker 374 -> 374, 242 -> 242; every kind equal (the checker has no kind for an item number on a box edge; the tests above measure it).
 - Pages that change: 6 blank (0605 p1, 1800 p2, 1801 p2, 2550M p1, 2551Q p1, 2553 p1), 12 filled (the same pages of their samples). Lines moved: 26 blank, 44 filled; none is nearer to a rule or to other text than before.
+
+## Third commit 7408aa13: a caption wider than its room
+
+Before = b4d37f06, after = 7408aa13.
+
+| Place | Change | Picture |
+| --- | --- | --- |
+| 1604E p1 "Tax Agent Accreditation No./" and "Attorney's Roll No" under it (one heading) | 7.90 -> 7.83 pt; the first line stands in the middle of its room, 0.25 pt from the border on its left and the column line on its right | R10c-1604E-p1-tax-agent-accreditation-600dpi.png |
+
+- Test: ops::caption_fit_tests::no_caption_runs_into_a_line_beside_it, over all 44 forms (ink more than 0.05 pt into a line beside the caption). On b4d37f06 it fails with 1 (1604E, 0.77 pt); on 7408aa13 all seven tests of the module pass.
+- bir-sheet suite (--features convert): 33 targets, 370 passed, 0 failed. fmt clean, clippy clean with and without convert.
+- Native check before -> after equal on every kind (corrected 114 / 239, old 374 / 242).
+- Pages that change: 1604E p1 only (blank and its filled sample); 2 lines moved, none nearer to a rule or to other text than before.
