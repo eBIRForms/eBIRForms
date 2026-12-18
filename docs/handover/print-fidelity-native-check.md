@@ -219,6 +219,8 @@ page picture.
 | 2200M | filled | 2 | 4 | `A-2200M-filled-p2-page-150dpi.png`, `A-2200M-filled-p2-closeup-600dpi.png` |
 | 2200P | filled | 2 | 4 | `A-2200P-filled-p2-page-150dpi.png`, `A-2200P-filled-p2-closeup-600dpi.png` |
 | 2550M | filled | 2 | 3 | `A-2550M-filled-p2-page-150dpi.png`, `A-2550M-filled-p2-closeup-600dpi.png` |
+| 1801 | filled, second sample | 2 | 1 | `A-1801-filled-p2-second-sample-closeup-600dpi.png` |
+| 2200P | filled, second sample | 2 | 1 | `A-2200P-filled-p2-second-sample-closeup-600dpi.png` |
 
 Columns: 1604C "Adjustment"; 2200A and 2200T "Export/Exempt"; 2200C columns A, B, C, H, I; 2200S "Others" row;
 2550Q Schedule 1 columns F and G; 2550M Schedule 6 "Applied current mo."; 2200M "Export (B)"; 2200P rate and
