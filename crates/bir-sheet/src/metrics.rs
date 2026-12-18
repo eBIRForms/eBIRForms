@@ -479,12 +479,10 @@ const TINOS_ADVANCES: &[(u32, u16)] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Face {
     Arimo,
-    #[cfg_attr(not(test), allow(dead_code))]
     Tinos,
 }
 
 impl Face {
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn of_name(name: &str) -> Self {
         if name.to_ascii_lowercase().contains("tinos") {
             Self::Tinos
