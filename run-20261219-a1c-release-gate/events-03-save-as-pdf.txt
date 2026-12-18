@@ -1,0 +1,5 @@
+12-19 04:32:24.132 I/wm_create_activity(  540): [0,93196136,137,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,android.intent.action.CREATE_DO
+12-19 04:32:28.735 I/wm_finish_activity(  540): [0,93196136,137,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,app-request]
+12-19 04:32:29.090 I/wm_finish_activity(  540): [0,214410728,137,com.android.printspooler/.ui.PrintActivity,app-request]
+12-19 04:32:29.339 I/wm_destroy_activity(  540): [0,93196136,137,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,finish-imm:idle]
+12-19 04:32:29.614 I/wm_destroy_activity(  540): [0,214410728,137,com.android.printspooler/.ui.PrintActivity,finish-imm:idle]

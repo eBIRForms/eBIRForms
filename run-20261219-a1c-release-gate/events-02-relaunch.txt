@@ -1,0 +1,1 @@
+12-19 04:31:16.848 I/wm_create_activity(  540): [0,189534709,137,com.buwiz.ebirforms/com.longbridge.nsh.AppActivity,android.intent.action.MAIN,NULL,NULL,270532608]

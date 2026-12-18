@@ -1,0 +1,5 @@
+12-19 04:33:23.282 I/wm_on_stop_called( 7579): [189534709,com.longbridge.nsh.AppActivity,STOP_ACTIVITY_ITEM,0]
+12-19 04:33:23.326 I/wm_on_stop_called(29841): [232901676,com.android.printspooler.ui.PrintActivity,STOP_ACTIVITY_ITEM,0]
+12-19 04:33:23.422 I/wm_destroy_activity(  540): [0,189534709,137,com.buwiz.ebirforms/com.longbridge.nsh.AppActivity,finish-imm:finish-and-remove-task]
+12-19 04:33:23.423 I/wm_destroy_activity(  540): [0,232901676,137,com.android.printspooler/.ui.PrintActivity,finish-imm:finish-and-remove-task]
+12-19 04:33:23.500 I/wm_task_removed(  540): [137,137,0,removeChild, last child = ActivityRecord{b4c11f5 u0 com.buwiz.ebirforms/com.longbridge.nsh.AppActivity t-1 f}} in 
