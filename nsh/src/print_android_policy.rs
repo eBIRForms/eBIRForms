@@ -1,6 +1,7 @@
 //! Android print policy: which preview is dismissed (submitted jobs remain owned by the spooler), how long a preview kept
-//! through a background lock stays, and which paper the print attributes ask for.
+//! through a background lock stays, which paper the print attributes ask for, and what is cleared from the print cache.
 
+use std::path::Path;
 use std::time::Duration;
 
 /// `PrintJobInfo.STATE_CREATED`: the system print preview is up and nothing was sent to a printer yet.
@@ -79,10 +80,50 @@ pub(crate) fn media_for(width_pt: f64, height_pt: f64) -> Media {
     }
 }
 
+/// Deletes every file in the print cache folder except `keep` (the PDF of a preview that is still up). A folder that does
+/// not exist is already clear.
+pub(crate) fn clear_print_cache(folder: &Path, keep: Option<&Path>) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if Some(path.as_path()) != keep {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{KEPT_UNSUBMITTED_LIMIT, Media, job_ended, kept_preview_stays, lock_keeps_preview, media_for, should_dismiss};
+    use super::{
+        KEPT_UNSUBMITTED_LIMIT, Media, clear_print_cache, job_ended, kept_preview_stays, lock_keeps_preview, media_for,
+        should_dismiss,
+    };
     use std::time::Duration;
+
+    #[test]
+    fn clearing_the_print_cache_keeps_only_the_preview_still_up() {
+        let folder = std::env::temp_dir().join(format!("ebirforms-print-clear-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let left = folder.join("print-111-1.pdf");
+        let older = folder.join("print-111-2.pdf");
+        let up = folder.join("print-222-1.pdf");
+        for file in [&left, &older, &up] {
+            std::fs::write(file, b"%PDF-1.7").unwrap();
+        }
+        clear_print_cache(&folder, Some(&up));
+        assert!(!left.exists() && !older.exists());
+        assert!(up.exists());
+        // At app start nothing is up: the folder ends empty.
+        clear_print_cache(&folder, None);
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+        // No folder yet (the first print has not run): nothing to do.
+        std::fs::remove_dir_all(&folder).unwrap();
+        clear_print_cache(&folder, None);
+        assert!(!folder.exists());
+    }
 
     const JOB_STATES: [(&str, i32); 7] = [
         ("created", 1),

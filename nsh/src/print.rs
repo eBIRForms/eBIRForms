@@ -4674,6 +4674,9 @@ impl Print {
         if let Some(data_dir) = &_system.data_dir {
             sweep_stale(&data_dir.join("tmp"), process_alive);
         }
+        // Today's: a PDF a process that died left in cache/ebirforms-print.
+        #[cfg(target_os = "android")]
+        crate::print_android::clear_cache_at_start();
         #[cfg(all(
             not(target_os = "android"),
             any(unix, all(windows, target_env = "msvc"))

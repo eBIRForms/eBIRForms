@@ -22,7 +22,8 @@ use jni::{JNIEnv, JavaVM};
 use nsh_core::prelude::{blocking, run_on_main_thread};
 
 use crate::print_android_policy::{
-    KEPT_UNSUBMITTED_LIMIT, Media, job_ended, kept_preview_stays, lock_keeps_preview, media_for, should_dismiss,
+    KEPT_UNSUBMITTED_LIMIT, Media, clear_print_cache, job_ended, kept_preview_stays, lock_keeps_preview, media_for,
+    should_dismiss,
 };
 
 type Result<T> = std::result::Result<T, String>;
@@ -467,6 +468,40 @@ fn adapter_class<'a>(env: &mut JNIEnv<'a>, activity: &JObject<'a>) -> Result<JCl
 }
 
 /// The app's private cache folder for print PDFs (`Context.getCacheDir()/ebirforms-print`).
+/// App start: deletes what an earlier process left in the print cache folder (the PDF of a preview it never closed, when
+/// it died), as `write_pdf` does before the next print, so none of it waits in the private cache until then. Once per
+/// process; a preview already up keeps its PDF.
+pub(crate) fn clear_cache_at_start() {
+    static CLEARED: std::sync::Once = std::sync::Once::new();
+    CLEARED.call_once(|| {
+        if let Err(error) = clear_cache_now() {
+            tracing::warn!(%error, "Android print: could not clear the print cache at start");
+        }
+    });
+}
+
+fn clear_cache_now() -> Result<()> {
+    let mut env = java(vm()?.attach_current_thread())?;
+    let folder = java(env.with_local_frame(16, |env| {
+        // SAFETY: NSH initializes ndk-context with a global reference to the app's live Context before app code runs. This
+        // borrows it: a JObject deletes no reference when dropped.
+        let context = unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) };
+        Ok::<_, jni::errors::Error>(cache_folder(env, &context))
+    }))?;
+    if java(env.exception_check())? {
+        java(env.exception_clear())?;
+        return Err("Android print: the app's cache folder is unknown.".into());
+    }
+    let folder = folder?;
+    let keep = PREVIEW
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .map(|preview| preview.file.clone());
+    clear_print_cache(&folder, keep.as_deref());
+    Ok(())
+}
+
 fn cache_folder(env: &mut JNIEnv<'_>, activity: &JObject<'_>) -> Result<PathBuf> {
     let dir = java(env.call_method(activity, "getCacheDir", "()Ljava/io/File;", &[]))?
         .l()
@@ -487,12 +522,7 @@ fn write_pdf(
     keep: Option<&Path>,
 ) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(folder)?;
-    for entry in std::fs::read_dir(folder)?.flatten() {
-        let path = entry.path();
-        if Some(path.as_path()) != keep {
-            let _ = std::fs::remove_file(&path);
-        }
-    }
+    clear_print_cache(folder, keep);
     let file = folder.join(format!("print-{}-{generation}.pdf", std::process::id()));
     std::fs::write(&file, pdf)?;
     Ok(file)
