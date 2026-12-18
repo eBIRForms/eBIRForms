@@ -26,8 +26,58 @@
    "required": true
   },
   {
-   "name": "android-native-print",
-   "file": "android-native-print-proof.json",
+   "name": "android-native-print-open",
+   "file": "android-native-print-open.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-shown-cancel",
+   "file": "android-native-print-shown-cancel.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-cancel-ended",
+   "file": "android-native-print-cancel-ended.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-cancel-not-shown",
+   "file": "android-native-print-cancel-not-shown.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-open-again",
+   "file": "android-native-print-open-again.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-shown-again",
+   "file": "android-native-print-shown-again.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-replace",
+   "file": "android-native-print-replace.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-one-shown-leave",
+   "file": "android-native-print-one-shown-leave.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-leave-ended",
+   "file": "android-native-print-leave-ended.json",
+   "required": true
+  },
+  {
+   "name": "android-native-print-leave-not-shown",
+   "file": "android-native-print-leave-not-shown.json",
+   "plane": "data",
    "required": true
   }
  ]

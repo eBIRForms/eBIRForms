@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "android-native-print-open-again",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "print-again-ready",
+   "op": "wait_until",
+   "target": "fp-print",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "open-again",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "print-again-ready"
+   ]
+  },
+  {
+   "id": "preview-again",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "needs": [
+    "open-again"
+   ]
+  }
+ ]
+}
