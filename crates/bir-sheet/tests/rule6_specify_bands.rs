@@ -244,6 +244,41 @@ fn native_generated_boxes(
         .collect()
 }
 
+/// The page's rectangles are the oracle's. A peso sign's strike is the one
+/// exception: the sheet places it on its P as the P prints
+/// (`ops::place_peso_strikes`), so only its left edge and width differ.
+fn assert_rects_match_oracle(
+    native: &[(i64, i64, i64, i64, String)],
+    oracle: &[(i64, i64, i64, i64, String)],
+) {
+    let mut only_oracle = oracle.to_vec();
+    let mut only_native = Vec::new();
+    for rect in native {
+        match only_oracle.iter().position(|other| other == rect) {
+            Some(at) => {
+                only_oracle.remove(at);
+            }
+            None => only_native.push(rect.clone()),
+        }
+    }
+    let by_row = |rect: &(i64, i64, i64, i64, String)| (rect.1, rect.0);
+    only_native.sort_by_key(by_row);
+    only_oracle.sort_by_key(by_row);
+    let strikes = only_native.len() == only_oracle.len()
+        && only_native.iter().zip(&only_oracle).all(|(placed, drawn)| {
+            placed.1 == drawn.1
+                && placed.3 == drawn.3
+                && placed.4 == drawn.4
+                && placed.3 <= 100
+                && placed.2.max(drawn.2) <= 1200
+                && (placed.0 - drawn.0).abs() <= 700
+        });
+    assert!(
+        strikes,
+        "page rectangle geometry: only native {only_native:?}, only the oracle {only_oracle:?}"
+    );
+}
+
 fn assert_page_geometry_matches_oracle(
     html: &str,
     filled: &FilledSheet,
@@ -254,7 +289,7 @@ fn assert_page_geometry_matches_oracle(
 ) {
     let oracle = oracle_geometry(html, page_number, prefix);
     let native = native_geometry(&filled.papers[paper_index].pages[page_index]);
-    assert_eq!(native.rects, oracle.rects, "page 2 rectangle geometry");
+    assert_rects_match_oracle(&native.rects, &oracle.rects);
     assert_eq!(native.cells, oracle.cells, "page 2 cell geometry");
     for (id, position) in &oracle.captions {
         assert_eq!(
@@ -497,6 +532,20 @@ fn rule6_band_shifts_preprinted_branch_backing_with_its_digit() {
     close(backing.h, final_slot.h);
 }
 
+/// Rule 6 fields whose lines break at other words than the HTML oracle's:
+/// (slug, writer key, the lines the sheet prints for the test's long value,
+/// why). The words, their order and the text boxes still equal the oracle's.
+const NATIVE_LINE_BREAKS: &[(&str, &str, &[&str], &str)] = &[(
+    "1603q-2018",
+    "frm1603Q:txt16Other",
+    &[
+        "UNIT 1203 TWELFTH FLOOR CURVE",
+        "BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA UNIT 1203 TWELFTH",
+        "FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY",
+    ],
+    "values print in Arimo on all 44 forms (owner decision 2026-12-17); Arimo is wider than the oracle's face, so a line holds one word less",
+)];
+
 #[test]
 fn every_committed_rule6_field_matches_the_oracle_page() {
     let long = "UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY";
@@ -548,11 +597,33 @@ fn every_committed_rule6_field_matches_the_oracle_page() {
                         .unwrap();
                     let native_texts: Vec<&str> =
                         cell.runs.iter().map(|run| run.text.text.as_str()).collect();
-                    assert_eq!(
-                        native_texts, oracle_texts,
-                        "{slug} {} Rule 6 composed text",
-                        rule6.writer_key
-                    );
+                    let pinned = NATIVE_LINE_BREAKS.iter().find(|(pinned_slug, key, _, _)| {
+                        *pinned_slug == slug && *key == rule6.writer_key
+                    });
+                    if let Some((_, _, lines, reason)) = pinned {
+                        assert_eq!(
+                            native_texts, *lines,
+                            "{slug} {} Rule 6 composed text ({reason})",
+                            rule6.writer_key
+                        );
+                        assert_ne!(
+                            native_texts, oracle_texts,
+                            "{slug} {} breaks its lines where the oracle does: its NATIVE_LINE_BREAKS pin is stale",
+                            rule6.writer_key
+                        );
+                        assert_eq!(
+                            native_texts.join(" "),
+                            oracle_texts.join(" "),
+                            "{slug} {} prints the oracle's words in the oracle's order",
+                            rule6.writer_key
+                        );
+                    } else {
+                        assert_eq!(
+                            native_texts, oracle_texts,
+                            "{slug} {} Rule 6 composed text",
+                            rule6.writer_key
+                        );
+                    }
                     assert!(
                         cell.runs
                             .iter()
