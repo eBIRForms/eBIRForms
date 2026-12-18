@@ -6,14 +6,23 @@
 //! The Activity, adapter and PrintJob are retained until then. UI work runs in async native tasks; revocation
 //! happens in the synchronous call.
 //!
-//! One exception: a background lock while the app's own preview is up (the system print UI's own next screen covers the
-//! app: the file picker of Save as PDF, the printer list, or Home) keeps that preview for the print framework instead of
-//! dismissing it (`keep_through_lock`), so Save as PDF and printing still finish. The watcher disposes it once the
-//! framework is done with it, or as a close would once it stays unsubmitted for `KEPT_UNSUBMITTED_LIMIT`; any other
-//! lock (`release_kept`), a sign-out, a session change and a newer preview dispose it as before.
+//! Shell tells this module every lifecycle change (`lifecycle`). At the edge to the background a preview that is up is
+//! kept for the print framework when the system print UI's own next screen covers the app (Save as PDF's file picker,
+//! the printer list) or its job was submitted, so Save as PDF and printing still finish; when the person left the
+//! preview itself (Home, Recents, screen off) it ends there and the app's task is removed. The watcher disposes a kept
+//! preview once the framework is done with it, or as a close the first time the app is started again more than
+//! `KEPT_UNSUBMITTED_LIMIT` after the first keep (Android freezes an app soon after it goes to the background; meanwhile
+//! nothing of the form is on screen or in Recents, whose card shows the picker or the printer list, and the PDF stays in
+//! the app-private cache until that return or the next cold start's clear); any other lock
+//! (`release_kept`), a sign-out, a session change and a newer preview dispose it as before.
+//!
+//! How an unsubmitted preview ends depends on where the app is (`dispose_route`): `PrintJob.cancel()` does not end an
+//! unsubmitted job, so while the app is started its Activity comes forward with CLEAR_TOP (the spooler then cancels its
+//! own job); from the background, where Android refuses that launch, the PDF is deleted and the app's task is removed, so
+//! Recents keeps no picture of the form. If no task can be removed, the next start edge brings the app forward instead.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -22,8 +31,9 @@ use jni::{JNIEnv, JavaVM};
 use nsh_core::prelude::{blocking, run_on_main_thread};
 
 use crate::print_android_policy::{
-    KEPT_UNSUBMITTED_LIMIT, Media, clear_print_cache, job_ended, kept_preview_stays, lock_keeps_preview, media_for,
-    should_dismiss,
+    AppTaskSeen, AtBackground, AtStartEdge, DisposeRoute, KEPT_UNSUBMITTED_LIMIT, Media, at_background, at_start_edge,
+    clear_print_cache, dispose_route, job_ended, kept_preview_stays, late_close_waits, lock_keeps_preview, media_for,
+    should_dismiss, task_to_remove,
 };
 
 type Result<T> = std::result::Result<T, String>;
@@ -36,6 +46,12 @@ static SHOWN: Mutex<Option<String>> = Mutex::new(None);
 /// The request whose preview a background lock kept for the print framework, and when that lock came. Locked after
 /// `PREVIEW` wherever both are held.
 static KEPT: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+/// Whether the app is started (active, or inactive under the translucent print preview) as Shell last told; false in the
+/// background. Decides how an unsubmitted preview ends (`dispose_route`).
+static APP_STARTED: AtomicBool = AtomicBool::new(true);
+/// A preview whose task could not be removed from the background: its PDF is gone, its job may still be unsubmitted, and
+/// the next start edge ends it (`at_start_edge`).
+static RETURN_PENDING: Mutex<Option<Preview>> = Mutex::new(None);
 
 /// How often a shown preview asks its adapter whether the print framework has finished with it.
 const FINISH_POLL: Duration = Duration::from_millis(250);
@@ -51,23 +67,78 @@ struct Preview {
 }
 
 impl Preview {
-    /// Ends this preview: an unsubmitted job is cancelled and, with `bring_forward`, the app's Activity is brought back
-    /// over the spooler. The PDF file is deleted once nothing can read it any more (the job was cancelled or is over, or
-    /// the framework finished).
-    fn dispose(self, env: &mut JNIEnv<'_>, bring_forward: bool) {
+    /// Ends this preview as `dispose_route` says for its job and where the app is: a submitted job is left to finish (its
+    /// PDF deleted once nothing reads it); an unsubmitted one ends by bringing the app forward while it is started, or by
+    /// deleting the PDF and removing the app's task from the background.
+    fn dispose(self, env: &mut JNIEnv<'_>) {
+        let started = APP_STARTED.load(Ordering::SeqCst) || app_visible(env).unwrap_or(false);
+        self.end(env, started);
+    }
+
+    /// `dispose` with where the app is already known: `started` false for the preview the person left at the edge to
+    /// the background.
+    fn end(self, env: &mut JNIEnv<'_>, started: bool) {
         let finished = self.finished(env).unwrap_or(false);
-        let ended = job_ended(self.job_state(env).unwrap_or(None));
-        let dismissed = match self.dismiss_created_job(env, bring_forward) {
-            Ok(dismissed) => dismissed,
-            Err(error) => {
-                let _ = env.exception_clear();
-                tracing::warn!(%error, "Android print: could not dismiss preview");
-                false
+        let state = self.job_state(env).unwrap_or(None);
+        match dispose_route(state, started) {
+            DisposeRoute::LeaveToFinish => {
+                if finished || state.is_none() || job_ended(state) {
+                    remove_file(&self.file);
+                }
             }
-        };
-        if finished || ended || dismissed {
-            remove_file(&self.file);
+            DisposeRoute::BringForward => {
+                if let Err(error) = self.dismiss_created_job(env) {
+                    let _ = env.exception_clear();
+                    tracing::warn!(%error, "Android print: could not dismiss preview");
+                }
+                remove_file(&self.file);
+            }
+            DisposeRoute::RemoveTask => {
+                remove_file(&self.file);
+                if let Err(error) = self.remove_task(env) {
+                    let _ = env.exception_clear();
+                    tracing::warn!(%error, "Android print: could not remove the app's task; the next start edge ends the preview");
+                    *RETURN_PENDING
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(self);
+                }
+            }
         }
+    }
+
+    /// Removes the app's task that holds this preview (`task_to_remove`): its Activities finish and Recents drops it.
+    fn remove_task(&self, env: &mut JNIEnv<'_>) -> Result<()> {
+        let activity = self.activity.as_obj();
+        let activity_task = java(java(env.call_method(activity, "getTaskId", "()I", &[]))?.i())?;
+        let class = java(java(env.call_method(activity, "getClass", "()Ljava/lang/Class;", &[]))?.l())?;
+        let class = java(java(env.call_method(&class, "getName", "()Ljava/lang/String;", &[]))?.l())?;
+        let class: String = java(env.get_string(&class.into()))?.into();
+        let tasks = app_tasks(env, activity)?;
+        let seen: Vec<AppTaskSeen<'_>> = tasks
+            .iter()
+            .map(|task| AppTaskSeen {
+                id: task.id,
+                base: task.base.as_deref(),
+                top: task.top.as_ref().map(|(_, class)| class.as_str()),
+            })
+            .collect();
+        let Some(index) = task_to_remove(&seen, activity_task, &class) else {
+            return Err(format!("Android print: no task of the app holds the preview (task {activity_task})."));
+        };
+        java(env.call_method(&tasks[index].task, "finishAndRemoveTask", "()V", &[]))?;
+        Ok(())
+    }
+
+    /// The next start edge for a preview whose task could not be removed: still unsubmitted, the app comes forward now.
+    fn end_at_start(self, env: &mut JNIEnv<'_>) {
+        let state = self.job_state(env).unwrap_or(None);
+        if at_start_edge(state) == AtStartEdge::BringForward
+            && let Err(error) = self.dismiss_created_job(env)
+        {
+            let _ = env.exception_clear();
+            tracing::warn!(%error, "Android print: could not end the preview at the start edge");
+        }
+        remove_file(&self.file);
     }
 
     fn finished(&self, env: &mut JNIEnv<'_>) -> Result<bool> {
@@ -96,16 +167,17 @@ impl Preview {
         ))
     }
 
-    fn dismiss_created_job(&self, env: &mut JNIEnv<'_>, bring_forward: bool) -> Result<bool> {
+    /// An unsubmitted job: cancelled, and the app's Activity brought forward over the spooler (which ends it). Answers
+    /// whether the job was unsubmitted.
+    fn dismiss_created_job(&self, env: &mut JNIEnv<'_>) -> Result<bool> {
         if !should_dismiss(self.job_state(env)?) {
             return Ok(false);
         }
-        // Cancelling ends the job even when Android refuses the Activity launch below (the app is in the background,
-        // for example behind a screen lock).
+        // On Android 15 `cancel` does not end an unsubmitted job: the system only asks the job's print service, which an
+        // unsubmitted job does not have yet. Bringing the app forward below is what ends it: CLEAR_TOP finishes the
+        // spooler's PrintActivity, and the spooler cancels its own job. Android refuses that launch from the background,
+        // where `dispose` removes the app's task instead.
         java(env.call_method(self.job.as_obj(), "cancel", "()V", &[]))?;
-        if !bring_forward {
-            return Ok(true);
-        }
         if let Err(error) = self.bring_activity_forward(env) {
             let _ = env.exception_clear();
             tracing::warn!(%error, "Android print: the app could not come back over the cancelled preview");
@@ -193,7 +265,7 @@ pub(crate) fn cancel_shown() -> bool {
         .and_then(|vm| java(vm.attach_current_thread()))
         .and_then(|mut env| {
             let result = java(env.with_local_frame(32, |env| {
-                Ok::<_, jni::errors::Error>(preview.dismiss_created_job(env, true))
+                Ok::<_, jni::errors::Error>(preview.dismiss_created_job(env))
             }))
             .and_then(|result| result);
             if result.is_err() {
@@ -330,7 +402,7 @@ pub(crate) fn close() -> impl Future<Output = ()> {
             return;
         };
         if let Err(error) = ui(move |env| {
-            old.dispose(env, true);
+            old.dispose(env);
             Ok(())
         })
         .await
@@ -381,6 +453,203 @@ pub(crate) fn keep_through_lock(request_id: &str) -> bool {
     true
 }
 
+/// Shell's report of a lifecycle change (`active`, `inactive`, `background`), made before the lock it may cause. At the
+/// edge to the background it answers what happened to the app's preview (`at_background`): `kept` for the print framework
+/// (the lock then keeps it), `left` (ended: its PDF deleted now, the app's task removed by the returned work), or `none`.
+/// At the next start edge the returned work ends a preview whose task could not be removed. Any other change: `none`.
+pub(crate) fn lifecycle(now: &str) -> (&'static str, impl Future<Output = ()> + use<>) {
+    let started = now != "background";
+    let was_started = APP_STARTED.swap(started, Ordering::SeqCst);
+    let mut answer = "none";
+    let mut leaving = None;
+    if was_started && !started {
+        match background_edge() {
+            (AtBackground::Keep, _) => answer = "kept",
+            (AtBackground::Leave, preview) => {
+                answer = "left";
+                leaving = preview;
+            }
+            (AtBackground::Nothing, _) => {}
+        }
+    }
+    let returning = if !was_started && started {
+        RETURN_PENDING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+    } else {
+        None
+    };
+    let work = async move {
+        if let Some(preview) = leaving
+            && let Err(error) = ui(move |env| {
+                preview.end(env, false);
+                Ok(())
+            })
+            .await
+        {
+            tracing::warn!(%error, "Android print: could not end the preview the person left");
+        }
+        if let Some(preview) = returning
+            && let Err(error) = ui(move |env| {
+                preview.end_at_start(env);
+                Ok(())
+            })
+            .await
+        {
+            tracing::warn!(%error, "Android print: could not end the preview at the start edge");
+        }
+    };
+    (answer, work)
+}
+
+/// The edge to the background, on the caller's thread: decides from the preview's job and the top of the app's task.
+/// Keep: the preview stays (kept from now, or still kept from the first keep: the limit counts from there). Leave: the
+/// preview is taken, its markers cleared and its PDF deleted at once; the caller removes the app's task.
+fn background_edge() -> (AtBackground, Option<Preview>) {
+    let shown = SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    let mut guard = PREVIEW
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(preview) = guard.as_ref() else {
+        return (AtBackground::Nothing, None);
+    };
+    let kept = kept_since(&preview.request_id).is_some();
+    if !kept && shown.as_deref() != Some(preview.request_id.as_str()) {
+        return (AtBackground::Nothing, None);
+    }
+    let seen = (|| -> Result<(Option<i32>, Option<(String, String)>, String)> {
+        let mut env = java(vm()?.attach_current_thread())?;
+        let seen = java(env.with_local_frame(64, |env| {
+            Ok::<_, jni::errors::Error>((|| {
+                let state = preview.job_state(env)?;
+                let package = java(java(env.call_method(
+                    preview.activity.as_obj(),
+                    "getPackageName",
+                    "()Ljava/lang/String;",
+                    &[],
+                ))?
+                .l())?;
+                let package: String = java(env.get_string(&package.into()))?.into();
+                let top = app_task_top(env, preview.activity.as_obj()).unwrap_or(None);
+                Ok((state, top, package))
+            })())
+        }))?;
+        if java(env.exception_check())? {
+            java(env.exception_clear())?;
+        }
+        seen
+    })();
+    let (state, top, package) = match seen {
+        Ok(seen) => seen,
+        Err(error) => {
+            tracing::warn!(%error, "Android print: could not read the preview at the background edge");
+            (Some(1), None, String::new())
+        }
+    };
+    let top = top.as_ref().map(|(package, class)| (package.as_str(), class.as_str()));
+    let decision = at_background(true, state, top, &package);
+    match decision {
+        AtBackground::Keep => {
+            if !kept {
+                set_kept(Some((preview.request_id.clone(), Instant::now())));
+            }
+            invalidate();
+            set_shown(None);
+            (decision, None)
+        }
+        AtBackground::Leave => {
+            let preview = guard.take();
+            set_kept(None);
+            drop(guard);
+            invalidate();
+            set_shown(None);
+            if let Some(preview) = &preview {
+                remove_file(&preview.file);
+            }
+            (decision, preview)
+        }
+        AtBackground::Nothing => (decision, None),
+    }
+}
+
+/// One of the app's tasks: its `ActivityManager.AppTask` and what its `RecentTaskInfo` says.
+/// Whether Android counts the app's process as seen (foreground or visible): true already when the app comes back, before
+/// Shell's report of it reaches `lifecycle`.
+fn app_visible(env: &mut JNIEnv<'_>) -> Result<bool> {
+    let info = java(env.new_object("android/app/ActivityManager$RunningAppProcessInfo", "()V", &[]))?;
+    java(env.call_static_method(
+        "android/app/ActivityManager",
+        "getMyMemoryState",
+        "(Landroid/app/ActivityManager$RunningAppProcessInfo;)V",
+        &[(&info).into()],
+    ))?;
+    let importance = java(java(env.get_field(&info, "importance", "I"))?.i())?;
+    // RunningAppProcessInfo.IMPORTANCE_VISIBLE
+    Ok(importance <= 200)
+}
+
+struct AppTask<'a> {
+    task: JObject<'a>,
+    id: i32,
+    base: Option<String>,
+    top: Option<(String, String)>,
+}
+
+fn app_tasks<'a>(env: &mut JNIEnv<'a>, activity: &JObject<'_>) -> Result<Vec<AppTask<'a>>> {
+    let name = java(env.new_string("activity"))?;
+    let manager = java(java(env.call_method(
+        activity,
+        "getSystemService",
+        "(Ljava/lang/String;)Ljava/lang/Object;",
+        &[JValue::Object(&name)],
+    ))?
+    .l())?;
+    let list = java(java(env.call_method(&manager, "getAppTasks", "()Ljava/util/List;", &[]))?.l())?;
+    let size = java(java(env.call_method(&list, "size", "()I", &[]))?.i())?;
+    let mut tasks = Vec::new();
+    for index in 0..size {
+        let task = java(java(env.call_method(&list, "get", "(I)Ljava/lang/Object;", &[JValue::Int(index)]))?.l())?;
+        let info = java(java(env.call_method(
+            &task,
+            "getTaskInfo",
+            "()Landroid/app/ActivityManager$RecentTaskInfo;",
+            &[],
+        ))?
+        .l())?;
+        let id = java(java(env.get_field(&info, "taskId", "I"))?.i())?;
+        let base = component(env, &info, "baseActivity")?.map(|(_, class)| class);
+        let top = component(env, &info, "topActivity")?;
+        tasks.push(AppTask { task, id, base, top });
+    }
+    Ok(tasks)
+}
+
+/// A `ComponentName` field of a `TaskInfo` as (package, class).
+fn component(env: &mut JNIEnv<'_>, info: &JObject<'_>, field: &str) -> Result<Option<(String, String)>> {
+    let name = java(java(env.get_field(info, field, "Landroid/content/ComponentName;"))?.l())?;
+    if name.is_null() {
+        return Ok(None);
+    }
+    let package = java(java(env.call_method(&name, "getPackageName", "()Ljava/lang/String;", &[]))?.l())?;
+    let package: String = java(env.get_string(&package.into()))?.into();
+    let class = java(java(env.call_method(&name, "getClassName", "()Ljava/lang/String;", &[]))?.l())?;
+    let class: String = java(env.get_string(&class.into()))?.into();
+    Ok(Some((package, class)))
+}
+
+/// The top Activity of the app's task that holds `activity`, as (package, class).
+fn app_task_top(env: &mut JNIEnv<'_>, activity: &JObject<'_>) -> Result<Option<(String, String)>> {
+    let activity_task = java(java(env.call_method(activity, "getTaskId", "()I", &[]))?.i())?;
+    Ok(app_tasks(env, activity)?
+        .into_iter()
+        .find(|task| task.id == activity_task)
+        .and_then(|task| task.top))
+}
+
 /// The session's reset during a lock that kept a preview: revokes as `close` does but leaves the kept preview to the
 /// print framework. With nothing kept it is `close`.
 pub(crate) fn close_unkept() -> impl Future<Output = ()> {
@@ -408,16 +677,16 @@ pub(crate) fn close_unkept() -> impl Future<Output = ()> {
 /// Any other lock while a preview is kept: an unsubmitted one is disposed as a close disposes it, a submitted one is left
 /// to finish as any preview is (the keep ends either way).
 pub(crate) fn release_kept() -> impl Future<Output = ()> {
-    settle_kept(Duration::ZERO, true, true)
+    settle_kept(Duration::ZERO, true)
 }
 
 /// The way back in (the app unlocked again): a kept preview the print framework is done with, or that stayed
 /// unsubmitted past the limit, is disposed now if the watcher has not done it yet.
 pub(crate) fn sweep_kept() -> impl Future<Output = ()> {
-    settle_kept(KEPT_UNSUBMITTED_LIMIT, false, false)
+    settle_kept(KEPT_UNSUBMITTED_LIMIT, false)
 }
 
-fn settle_kept(limit: Duration, bring_forward: bool, end_keep: bool) -> impl Future<Output = ()> {
+fn settle_kept(limit: Duration, end_keep: bool) -> impl Future<Output = ()> {
     async move {
         if let Err(error) = ui(move |env| {
             let mut kept = PREVIEW.lock().map_err(|_| "Android print state is poisoned.")?;
@@ -435,7 +704,7 @@ fn settle_kept(limit: Duration, bring_forward: bool, end_keep: bool) -> impl Fut
             }
             set_kept(None);
             if let Some(preview) = kept.take() {
-                preview.dispose(env, bring_forward);
+                preview.dispose(env);
             }
             Ok(())
         })
@@ -611,7 +880,7 @@ pub(crate) async fn preview(
         }
         if let Some(old) = kept.take() {
             set_kept(None);
-            old.dispose(env, true);
+            old.dispose(env);
         }
         let activity = nsh::presenting_activity(env)
             .map_err(|error| error.to_string())?
@@ -703,41 +972,59 @@ pub(crate) async fn preview(
 /// Waits until the print framework has finished with this request's adapter, then releases the preview (its adapter,
 /// job and PDF). Returns at once when the preview was closed or replaced: whoever did that released it.
 async fn watch_until_finished(request_id: &str) {
+    enum Watch {
+        Done,
+        Stays,
+        Grace,
+    }
+    let mut grace: Option<Instant> = None;
     loop {
         if blocking(|| std::thread::sleep(FINISH_POLL)).await.is_err() {
             return;
         }
         let ours = request_id.to_owned();
+        let waited = grace.map(|since| since.elapsed());
         let done = ui(move |env| {
             let mut kept = PREVIEW
                 .lock()
                 .map_err(|_| "Android print state is poisoned.")?;
             let Some(preview) = kept.as_ref().filter(|preview| preview.request_id == ours) else {
-                return Ok(true);
+                return Ok(Watch::Done);
             };
+            let finished = preview.finished(env)?;
             let stays = match kept_since(&ours) {
-                // Kept through a lock: until the framework is done, or as a close once it stays unsubmitted too long.
-                Some(since) => kept_preview_stays(
-                    preview.finished(env)?,
-                    preview.job_state(env)?,
-                    since,
-                    KEPT_UNSUBMITTED_LIMIT,
-                ),
-                None => !preview.finished(env)?,
+                // Kept through a lock: until the framework is done, or as a close once it stays unsubmitted too long,
+                // after a short grace if the app is back and a Save or print just pressed may still be writing.
+                Some(since) => {
+                    let state = preview.job_state(env)?;
+                    if kept_preview_stays(finished, state, since, KEPT_UNSUBMITTED_LIMIT) {
+                        true
+                    } else {
+                        let started = APP_STARTED.load(Ordering::SeqCst) || app_visible(env).unwrap_or(false);
+                        if late_close_waits(started, finished, state, waited) {
+                            return Ok(Watch::Grace);
+                        }
+                        false
+                    }
+                }
+                None => !finished,
             };
             if stays {
-                return Ok(false);
+                return Ok(Watch::Stays);
             }
             set_kept(None);
             if let Some(preview) = kept.take() {
-                preview.dispose(env, false);
+                preview.dispose(env);
             }
-            Ok(true)
+            Ok(Watch::Done)
         })
         .await;
         match done {
-            Ok(true) => return,
-            Ok(false) => {}
+            Ok(Watch::Done) => return,
+            Ok(Watch::Stays) => grace = None,
+            Ok(Watch::Grace) => {
+                grace.get_or_insert_with(Instant::now);
+            }
             Err(error) => {
                 tracing::warn!(%error, "Android print: could not tell whether the preview finished");
                 return;

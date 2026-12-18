@@ -16,7 +16,9 @@ const STATE_FAILED: i32 = 6;
 const STATE_CANCELED: i32 = 7;
 
 /// How long a preview kept through a background lock may stay unsubmitted (the system print UI still open, nothing handed
-/// to a printer or to Save as PDF) before it is disposed as a close disposes it: cancelled, its PDF deleted.
+/// to a printer or to Save as PDF) before it is disposed as a close disposes it (`dispose_route`), counted from the first
+/// keep: it closes the first time the app is started again past the limit (Android freezes an app soon after it goes to
+/// the background, so nothing ends it there; Recents then shows the picker or the printer list, never the form).
 pub(crate) const KEPT_UNSUBMITTED_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 /// A preview that is closed or replaced is cancelled only while it is still the unsubmitted preview. A job the person
@@ -51,6 +53,19 @@ pub(crate) fn kept_preview_stays(finished: bool, job_state: Option<i32>, since_l
     }
 }
 
+/// How long the close of a kept preview past its limit waits, as the app comes back, for a Save as PDF or a print the
+/// person has just pressed in the system print UI: the spooler is then still writing while the job reads unsubmitted, and
+/// bringing the app forward would end its Activity mid-write.
+pub(crate) const LATE_CLOSE_GRACE: Duration = Duration::from_millis(1500);
+
+/// Whether the close of a kept preview past its limit (`kept_preview_stays` false) waits one more poll: only while the
+/// app is started again, its job still unsubmitted and the framework not done, for at most `LATE_CLOSE_GRACE`
+/// (`waited`: since the first such poll). A job that moves on is left to finish (`kept_preview_stays`); one still
+/// unsubmitted after the grace ends with the app brought forward. In the background nothing waits: the task is removed.
+pub(crate) fn late_close_waits(started: bool, finished: bool, job_state: Option<i32>, waited: Option<Duration>) -> bool {
+    started && !finished && job_state == Some(STATE_CREATED) && waited.is_none_or(|waited| waited < LATE_CLOSE_GRACE)
+}
+
 /// The paper Android's print attributes ask for, from the sheet's size in points.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Media {
@@ -80,6 +95,93 @@ pub(crate) fn media_for(width_pt: f64, height_pt: f64) -> Media {
     }
 }
 
+/// The spooler's print preview Activity: the top of the app's task while the preview itself is in front.
+pub(crate) const PRINT_ACTIVITY: &str = "com.android.printspooler.ui.PrintActivity";
+
+/// What the app's edge to the background does with its preview.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum AtBackground {
+    /// No preview of the app is up (or its job is over): the lock closes as before.
+    Nothing,
+    /// The system print UI's own next screen covers the app (Save as PDF's file picker, the printer list), or the job was
+    /// already submitted: the preview stays with the print framework.
+    Keep,
+    /// The person left the preview itself (Home, Recents, screen off): it ends, and the app's task is removed.
+    Leave,
+}
+
+/// `preview_up`: a preview of the app is shown or kept; `job_state`: its job's state; `top`: the top Activity of the
+/// app's task as (package, class), when it could be read; `app_package`: the app's own package.
+pub(crate) fn at_background(
+    preview_up: bool,
+    job_state: Option<i32>,
+    top: Option<(&str, &str)>,
+    app_package: &str,
+) -> AtBackground {
+    if !preview_up || job_state.is_none() || job_ended(job_state) {
+        return AtBackground::Nothing;
+    }
+    if !should_dismiss(job_state) {
+        return AtBackground::Keep;
+    }
+    match top {
+        Some((package, class)) if class != PRINT_ACTIVITY && package != app_package => AtBackground::Keep,
+        _ => AtBackground::Leave,
+    }
+}
+
+/// How a preview ends.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum DisposeRoute {
+    /// The job was submitted (or is over): the print framework finishes it; the PDF goes once nothing reads it.
+    LeaveToFinish,
+    /// Unsubmitted, the app started (in front, or under the translucent preview): the app's Activity comes forward with
+    /// CLEAR_TOP, which finishes the spooler's screens, and the spooler cancels its own job.
+    BringForward,
+    /// Unsubmitted, the app in the background (where Android refuses that launch): the PDF is deleted and the app's task
+    /// that holds the preview is removed, so nothing of it stays reachable from Recents.
+    RemoveTask,
+}
+
+pub(crate) fn dispose_route(job_state: Option<i32>, app_started: bool) -> DisposeRoute {
+    if !should_dismiss(job_state) {
+        DisposeRoute::LeaveToFinish
+    } else if app_started {
+        DisposeRoute::BringForward
+    } else {
+        DisposeRoute::RemoveTask
+    }
+}
+
+/// What the app's next start edge does with a preview whose task could not be removed from the background.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum AtStartEdge {
+    /// Still unsubmitted: bring the app forward now (the launch is allowed again), which ends the spooler's preview.
+    BringForward,
+    /// The job left the unsubmitted state (cancelled, finished, forgotten): nothing to end.
+    Drop,
+}
+
+pub(crate) fn at_start_edge(job_state: Option<i32>) -> AtStartEdge {
+    if should_dismiss(job_state) { AtStartEdge::BringForward } else { AtStartEdge::Drop }
+}
+
+/// One of the app's tasks as `ActivityManager.getAppTasks()` describes it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AppTaskSeen<'a> {
+    pub(crate) id: i32,
+    pub(crate) base: Option<&'a str>,
+    pub(crate) top: Option<&'a str>,
+}
+
+/// The task to remove for a preview: the one its presenting Activity is in (`activity_task`), holding that Activity as its
+/// base or the spooler's preview on top. Never another task of the app.
+pub(crate) fn task_to_remove(tasks: &[AppTaskSeen<'_>], activity_task: i32, activity_class: &str) -> Option<usize> {
+    tasks.iter().position(|task| {
+        task.id == activity_task && (task.base == Some(activity_class) || task.top == Some(PRINT_ACTIVITY))
+    })
+}
+
 /// Deletes every file in the print cache folder except `keep` (the PDF of a preview that is still up). A folder that does
 /// not exist is already clear.
 pub(crate) fn clear_print_cache(folder: &Path, keep: Option<&Path>) {
@@ -96,11 +198,103 @@ pub(crate) fn clear_print_cache(folder: &Path, keep: Option<&Path>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_late_close_waits_briefly_only_for_an_unsubmitted_job_while_the_app_is_back() {
+        let grace = LATE_CLOSE_GRACE;
+        let just = Duration::from_millis(250);
+        // The app is back and the job still reads unsubmitted: wait from the first poll until the grace is over.
+        assert!(late_close_waits(true, false, Some(STATE_CREATED), None));
+        assert!(late_close_waits(true, false, Some(STATE_CREATED), Some(just)));
+        assert!(late_close_waits(true, false, Some(STATE_CREATED), Some(grace - just)));
+        assert!(!late_close_waits(true, false, Some(STATE_CREATED), Some(grace)));
+        // Done, moved on, ended or unreadable: nothing to wait for.
+        assert!(!late_close_waits(true, true, Some(STATE_CREATED), None));
+        for state in [STATE_QUEUED, STATE_STARTED, STATE_BLOCKED, STATE_COMPLETED, STATE_FAILED, STATE_CANCELED] {
+            assert!(!late_close_waits(true, false, Some(state), None), "state {state}");
+        }
+        assert!(!late_close_waits(true, false, None, None));
+        // In the background the close does not wait: the task is removed.
+        assert!(!late_close_waits(false, false, Some(STATE_CREATED), None));
+    }
+
     use super::{
-        KEPT_UNSUBMITTED_LIMIT, Media, clear_print_cache, job_ended, kept_preview_stays, lock_keeps_preview, media_for,
-        should_dismiss,
+        AppTaskSeen, AtBackground, AtStartEdge, DisposeRoute, KEPT_UNSUBMITTED_LIMIT, Media, PRINT_ACTIVITY, at_background,
+        at_start_edge, clear_print_cache, dispose_route, job_ended, kept_preview_stays, lock_keeps_preview, media_for,
+        should_dismiss, task_to_remove,
+    };
+    use super::{
+        LATE_CLOSE_GRACE, STATE_BLOCKED, STATE_CANCELED, STATE_COMPLETED, STATE_CREATED, STATE_FAILED, STATE_QUEUED,
+        STATE_STARTED, late_close_waits,
     };
     use std::time::Duration;
+
+    const APP: &str = "com.longbridge.nsh.host";
+    const PICKER: (&str, &str) = ("com.google.android.documentsui", "com.android.documentsui.picker.PickActivity");
+    const PRINTERS: (&str, &str) = ("com.android.printspooler", "com.android.printspooler.ui.SelectPrinterActivity");
+    const PREVIEW: (&str, &str) = ("com.android.printspooler", PRINT_ACTIVITY);
+    const OURS: (&str, &str) = (APP, "com.longbridge.nsh.DevActivity");
+
+    #[test]
+    fn the_background_edge_keeps_only_what_the_print_ui_still_needs() {
+        // The print UI's own next screen covers the app: kept.
+        assert_eq!(at_background(true, Some(1), Some(PICKER), APP), AtBackground::Keep);
+        assert_eq!(at_background(true, Some(1), Some(PRINTERS), APP), AtBackground::Keep);
+        // The person left the preview itself (Home, Recents, screen off): it ends.
+        assert_eq!(at_background(true, Some(1), Some(PREVIEW), APP), AtBackground::Leave);
+        // Our own screen on top, or the top unreadable: nothing of the print UI to keep, so it ends too.
+        assert_eq!(at_background(true, Some(1), Some(OURS), APP), AtBackground::Leave);
+        assert_eq!(at_background(true, Some(1), None, APP), AtBackground::Leave);
+        // A submitted job is left to finish, whatever is on top.
+        for state in [2, 3, 4] {
+            assert_eq!(at_background(true, Some(state), Some(PREVIEW), APP), AtBackground::Keep);
+        }
+        // Nothing up, a job that is over, or one the spooler forgot: nothing to decide.
+        assert_eq!(at_background(false, Some(1), Some(PREVIEW), APP), AtBackground::Nothing);
+        for state in [5, 6, 7] {
+            assert_eq!(at_background(true, Some(state), Some(PREVIEW), APP), AtBackground::Nothing);
+        }
+        assert_eq!(at_background(true, None, Some(PREVIEW), APP), AtBackground::Nothing);
+    }
+
+    #[test]
+    fn an_unsubmitted_preview_ends_in_front_by_coming_forward_and_in_the_background_by_removing_the_task() {
+        assert_eq!(dispose_route(Some(1), true), DisposeRoute::BringForward);
+        assert_eq!(dispose_route(Some(1), false), DisposeRoute::RemoveTask);
+        for state in [Some(2), Some(3), Some(4), Some(5), Some(6), Some(7), None] {
+            assert_eq!(dispose_route(state, true), DisposeRoute::LeaveToFinish);
+            assert_eq!(dispose_route(state, false), DisposeRoute::LeaveToFinish);
+        }
+    }
+
+    #[test]
+    fn a_task_that_could_not_be_removed_comes_back_at_the_next_start_edge_only_while_unsubmitted() {
+        assert_eq!(at_start_edge(Some(1)), AtStartEdge::BringForward);
+        for state in [Some(2), Some(3), Some(4), Some(5), Some(6), Some(7), None] {
+            assert_eq!(at_start_edge(state), AtStartEdge::Drop);
+        }
+    }
+
+    #[test]
+    fn only_the_task_holding_the_preview_is_removed() {
+        let ours = OURS.1;
+        let tasks = [
+            AppTaskSeen { id: 41, base: Some(ours), top: Some(ours) },
+            AppTaskSeen { id: 42, base: Some(ours), top: Some(PRINT_ACTIVITY) },
+            AppTaskSeen { id: 43, base: Some(ours), top: Some(PICKER.1) },
+        ];
+        // The preview's Activity is in task 42: that one, never 41.
+        assert_eq!(task_to_remove(&tasks, 42, ours), Some(1));
+        // The picker on top of the preview's task (the deadline): matched by its base.
+        assert_eq!(task_to_remove(&tasks, 43, ours), Some(2));
+        // The Activity's task is not among the app's tasks: nothing is removed.
+        assert_eq!(task_to_remove(&tasks, 44, ours), None);
+        // Same id but neither our Activity at its base nor the preview on top: not ours to remove.
+        let other = [AppTaskSeen { id: 42, base: Some("com.example.Other"), top: Some(PICKER.1) }];
+        assert_eq!(task_to_remove(&other, 42, ours), None);
+        // The preview on top is enough when the base cannot be read.
+        let no_base = [AppTaskSeen { id: 42, base: None, top: Some(PRINT_ACTIVITY) }];
+        assert_eq!(task_to_remove(&no_base, 42, ours), Some(0));
+    }
 
     #[test]
     fn clearing_the_print_cache_keeps_only_the_preview_still_up() {

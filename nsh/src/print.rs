@@ -4749,6 +4749,24 @@ impl Print {
         forget(&key);
     }
 
+    /// Shell's report of an Android lifecycle change (`active`, `inactive`, `background`), made before the lock it may
+    /// cause. At the edge to the background: `kept` (the system print UI's own next screen covers the app, or its job was
+    /// submitted: the lock keeps it), `left` (the person left the preview: it ends and the app's task is removed), else
+    /// `none`. Always `none` off Android.
+    pub fn lifecycle_native(now: String, _cx: nsh_core::prelude::CallCx<'_>) -> String {
+        #[cfg(target_os = "android")]
+        {
+            let (answer, work) = crate::print_android::lifecycle(&now);
+            _cx.start(work);
+            answer.to_owned()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = now;
+            "none".to_owned()
+        }
+    }
+
     /// `reset` for the lock that kept a preview: revokes the session but leaves the kept preview to the print framework.
     pub fn reset_keeping_native(_cx: nsh_core::prelude::CallCx<'_>) {
         remove_all();

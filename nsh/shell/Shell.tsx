@@ -337,9 +337,9 @@ export function Shell(props: ShellProps) {
     wakeWas = wakeNow;
     const lifecycleNow = lifecycle();
     const proofPending = systemProofPending();
-    // Read before the edge drops the print preview's return token: a background lock while it is held, or while an earlier lock's
-    // kept preview is still the system print UI the person is in, keeps that system print UI.
-    const keepsPrintUi = untracked(() => lifecycleKeepsSystemPrintUi(lifecycleNow, platform.os, systemPrintUi));
+    // Android's print host hears each lifecycle change first: at the edge to the background it keeps the system print UI the
+    // person is still in (its file picker, its printer list), or ends a preview the person left and removes the app's task.
+    const keepsPrintUi = untracked(() => lifecycleKeepsSystemPrintUi(lifecycleWas, lifecycleNow, platform.os, systemPrintUi));
     const lifecycleLock = untracked(() => lifecycleEdgeLocks(lifecycleWas, lifecycleNow, platform.os, proofPending, nativePrintPreviewReturn));
     lifecycleWas = lifecycleNow;
     if (lockOnWake || lifecycleLock)

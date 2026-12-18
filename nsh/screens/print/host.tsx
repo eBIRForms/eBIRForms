@@ -15,7 +15,7 @@ import { effect, untracked } from "nsh";
 import { displays, isAvailable, Window } from "nsh/desktop";
 import { doorStatus } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { clearSystemPrintUiKept, dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewShown, onReleaseKeptSystemPrintUi, systemPrintUiKeptByThisLock } from "../../lib/nativePrintPreview";
+import { dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewShown, onReleaseKeptSystemPrintUi, onSystemPrintUiLifecycle, type SystemPrintUiAnswer, systemPrintUiKeptByThisLock } from "../../lib/nativePrintPreview";
 import { frequencyOf, type Frequency, periodLabel } from "../../lib/periods";
 import { app, store, toast } from "../../shell";
 import type { FormTarget } from "../form/FormPage";
@@ -105,15 +105,13 @@ effect(() => {
 
 // Nothing of a taxpayer stays up behind a lock: the frame going away (the account gate, the sign-in screen, a lock or a log out) ends every
 // preview, and so does any change of session (another taxpayer signing in, the account gate opening again). The frame going away also
-// drops the print preview's return token, so no later lifecycle edge skips the lock. Android's background lock while the app's own
-// preview is up keeps that system print UI for the print framework: every close that lock causes (its session reset, the frame,
-// the taxpayer) asks systemPrintUiKeptByThisLock. The frame coming back (unlocked) disposes a kept preview the framework is done with.
-const closeAll = () => {
-  const keepSystemPrintUi = systemPrintUiKeptByThisLock();
-  // A close outside a keeping lock's turn (a sign-out, a session change) ends the keep: what it closes is disposed as before.
-  if (!keepSystemPrintUi) clearSystemPrintUiKept();
-  host.closeAll({ keepSystemPrintUi });
-};
+// drops the print preview's return token, so no later lifecycle edge skips the lock. Android's background lock that keeps the system
+// print UI for the print framework (the host answered "kept", see Print.lifecycleNative): every close that lock causes (its session
+// reset, the frame, the taxpayer) asks systemPrintUiKeptByThisLock. The frame coming back (unlocked) disposes a kept preview the
+// framework is done with.
+const closeAll = () => host.closeAll({ keepSystemPrintUi: systemPrintUiKeptByThisLock() });
+// Android's print host hears every lifecycle change (Shell asks it before a background lock, see lifecycleKeepsSystemPrintUi).
+onSystemPrintUiLifecycle((now) => Print.lifecycleNative(now) as SystemPrintUiAnswer);
 effect(() => {
   if (!app.chromeVisible())
     untracked(() => {

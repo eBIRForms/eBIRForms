@@ -49,40 +49,44 @@ export function nativePrintPreviewReturnHeld(): boolean {
 /** The token as the lock decision takes it. */
 export const nativePrintPreviewReturn = { take: takeNativePrintPreviewReturn, drop: dropNativePrintPreviewReturn };
 
-// The keep for one lock: Shell sets it right before Android's background lock while the token is held (lockKeepsSystemPrintUi).
-// Every close that lock causes in the same turn (its session reset, the frame going away, the taxpayer leaving) then leaves the
-// system print UI and its job to the print framework (Save as PDF's file picker, the printer list) instead of dismissing it.
-// It is cleared once that turn is over, so a later sign-out or session change closes as before. Any other lock releases a
-// preview an earlier lock kept (releaseKeptSystemPrintUi).
+// What Android's print host answers when Shell tells it a lifecycle change. Only the edge to the background answers more than "none":
+// "kept": the system print UI's own next screen covers the app (Save as PDF's file picker, the printer list), or its job was
+//   already submitted; the lock keeps it for the print framework (the host decides from the top of the app's task);
+// "left": the person left the preview itself (Home, Recents, screen off: the preview is the top of the app's task): it ended, its
+//   PDF deleted, and the app's task removed, so Recents keeps nothing of it and the app opens on its lock;
+// "none": no preview of the app is up.
+export type SystemPrintUiAnswer = "kept" | "left" | "none";
+export type SystemPrintUiLifecycle = "active" | "inactive" | "background";
+
+// The keep for one lock: Shell sets it right before a background lock the host answered "kept" for. Every close that lock causes in
+// the same turn (its session reset, the frame going away, the taxpayer leaving) then leaves the system print UI and its job to the
+// print framework instead of dismissing it. It is cleared once that turn is over, so a later sign-out or session change closes as
+// before. Any other lock releases a preview an earlier lock kept (releaseKeptSystemPrintUi).
 let keepThroughThisLock = false;
-// A preview is kept and the app has not been active since: the person is still in that system print UI, which can send the
-// app to the background again (the printer list, then Save as PDF's file picker; or backing out of the picker and saving),
-// and that lock keeps it too. Cleared by the first switch to active, any lock that does not keep, and any close outside a
-// keeping lock's turn (a sign-out, a session change).
-let printUiKept = false;
 let releaseKept: () => void = () => {};
+let atLifecycle: (now: SystemPrintUiLifecycle) => SystemPrintUiAnswer = () => "none";
 
 /** Shell, right before a lock that keeps the system print UI: the closes of this turn keep it. */
 export function keepSystemPrintUiThroughThisLock(): void {
   keepThroughThisLock = true;
-  printUiKept = true;
   setTimeout(() => {
     keepThroughThisLock = false;
   }, 0);
 }
 
-/** Whether a preview is kept and the app has not been active since. */
-export function systemPrintUiKept(): boolean {
-  return printUiKept;
+/** The print host registers what it answers on a lifecycle change (Android's). */
+export function onSystemPrintUiLifecycle(answer: (now: SystemPrintUiLifecycle) => SystemPrintUiAnswer): void {
+  atLifecycle = answer;
 }
 
-/** The kept system print UI is behind the person: the app was active again, or a close did not keep it. */
-export function clearSystemPrintUiKept(): void {
-  printUiKept = false;
-}
-
-/** What Shell's keep decision reads and clears. */
-export const systemPrintUi = { returnHeld: nativePrintPreviewReturnHeld, kept: systemPrintUiKept, clearKept: clearSystemPrintUiKept };
+/** What Shell's keep decision asks, and what it forgets once no preview is up any more (the return token and the marker). */
+export const systemPrintUi = {
+  atLifecycle: (now: SystemPrintUiLifecycle): SystemPrintUiAnswer => atLifecycle(now),
+  forget: (): void => {
+    dropNativePrintPreviewReturn();
+    nativePrintPreviewShown.set(null);
+  },
+};
 
 /** The print host, on each close: whether it is caused by a lock that keeps the system print UI. */
 export function systemPrintUiKeptByThisLock(): boolean {
@@ -96,6 +100,5 @@ export function onReleaseKeptSystemPrintUi(release: () => void): void {
 
 /** Shell, on any lock that does not keep: a preview an earlier lock kept is released (disposed if still unsubmitted). */
 export function releaseKeptSystemPrintUi(): void {
-  printUiKept = false;
   releaseKept();
 }

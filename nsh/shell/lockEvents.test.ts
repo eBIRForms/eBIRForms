@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
-import { agentLockActive, desktopActionLocks, lifecycleLocks, lifecycleEdgeLocks, lifecycleReturnLocks, lifecycleKeepsSystemPrintUi, lifecycleReturnLocksOnce, lockKeepsSystemPrintUi, lockWithSessionReset, ownerGateForLockState, screenLockLocks, screenLockPoll, wakeLocks } from "./lockEvents";
-import { dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewReturn, nativePrintPreviewReturnHeld, keepSystemPrintUiThroughThisLock, nativePrintPreviewShown, nativePrintPreviewUp, releaseKeptSystemPrintUi, systemPrintUi, systemPrintUiKept, systemPrintUiKeptByThisLock, takeNativePrintPreviewReturn } from "../lib/nativePrintPreview";
+import { agentLockActive, desktopActionLocks, lifecycleLocks, lifecycleEdgeLocks, lifecycleReturnLocks, lifecycleKeepsSystemPrintUi, lifecycleReturnLocksOnce, lockWithSessionReset, ownerGateForLockState, screenLockLocks, screenLockPoll, wakeLocks } from "./lockEvents";
+import { dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewReturn, nativePrintPreviewReturnHeld, keepSystemPrintUiThroughThisLock, nativePrintPreviewShown, nativePrintPreviewUp, onSystemPrintUiLifecycle, systemPrintUi, systemPrintUiKeptByThisLock, takeNativePrintPreviewReturn } from "../lib/nativePrintPreview";
 import { createPreviewHost } from "../screens/print/controller";
 import type { PrintEvent } from "../screens/print/native";
 
@@ -311,14 +311,45 @@ test("the desktop screen-lock poll keeps the first count as baseline and calls t
   expect(locks).toEqual(["lock"]);
 });
 
-test("only Android's background lock while the print preview's return token is held keeps the system print UI", async () => {
-  // What covers the app then is that print UI's own next screen (Save as PDF's file picker, the printer list) or Home.
-  expect(lockKeepsSystemPrintUi("background", "android", true)).toBe(true);
-  expect(lockKeepsSystemPrintUi("background", "android", false)).toBe(false);
-  expect(lockKeepsSystemPrintUi("inactive", "android", true)).toBe(false);
-  expect(lockKeepsSystemPrintUi("active", "android", true)).toBe(false);
-  expect(lockKeepsSystemPrintUi("background", "ios", true)).toBe(false);
-  expect(lockKeepsSystemPrintUi("background", "macos", true)).toBe(false);
+test("Android's print host hears every lifecycle change, and only its kept answer at the edge to the background keeps", async () => {
+  const told: string[] = [];
+  let answer: "kept" | "left" | "none" = "none";
+  let forgotten = 0;
+  const printUi = { atLifecycle: (now: string) => (told.push(now), answer), forget: () => void forgotten++ };
+  // The system print UI's own next screen covers the app (file picker, printer list), or its job was submitted: kept.
+  answer = "kept";
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "android", printUi)).toBe(true);
+  expect(forgotten).toBe(0);
+  // The person left the preview (it ended, the app's task removed), or no preview was up: not kept, token and marker forgotten.
+  answer = "left";
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "android", printUi)).toBe(false);
+  answer = "none";
+  expect(lifecycleKeepsSystemPrintUi("active", "background", "android", printUi)).toBe(false);
+  expect(forgotten).toBe(2);
+  // Any other change is told (the host ends a preview it could not end from the background at the start edge) and never keeps.
+  answer = "kept";
+  expect(lifecycleKeepsSystemPrintUi("background", "inactive", "android", printUi)).toBe(false);
+  expect(lifecycleKeepsSystemPrintUi("inactive", "active", "android", printUi)).toBe(false);
+  expect(told).toEqual(["background", "background", "background", "inactive", "active"]);
+  expect(forgotten).toBe(2);
+  // No change (the effect ran for a wake) and other platforms: not asked, never kept.
+  expect(lifecycleKeepsSystemPrintUi("background", "background", "android", printUi)).toBe(false);
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "ios", printUi)).toBe(false);
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "macos", printUi)).toBe(false);
+  expect(told.length).toBe(5);
+  // The real hooks: the host's answer is what Shell's decision reads, and forgetting drops the token and the marker.
+  onSystemPrintUiLifecycle(() => "left");
+  nativePrintPreviewReported("2551Q");
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "android", systemPrintUi)).toBe(false);
+  expect(nativePrintPreviewReturnHeld()).toBe(false);
+  expect(nativePrintPreviewShown()).toBe(null);
+  onSystemPrintUiLifecycle(() => "kept");
+  nativePrintPreviewReported("2551Q");
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "android", systemPrintUi)).toBe(true);
+  expect(nativePrintPreviewShown()).toBe("2551Q");
+  onSystemPrintUiLifecycle(() => "none");
+  dropNativePrintPreviewReturn();
+  nativePrintPreviewShown.set(null);
   // The keep holds for every close the lock causes in its own turn, and is gone once that turn is over.
   expect(systemPrintUiKeptByThisLock()).toBe(false);
   keepSystemPrintUiThroughThisLock();
@@ -390,45 +421,6 @@ test("a lock that keeps the system print UI leaves the shown preview to the prin
   calls.length = 0;
   host.closeAll();
   expect(calls).toEqual(["closed 2551Q request-2", "dismiss", "reset"]);
-  dropNativePrintPreviewReturn();
-  nativePrintPreviewShown.set(null);
-});
-
-test("a preview kept through a lock stays kept through the system print UI's next screens until the app is active again", () => {
-  dropNativePrintPreviewReturn();
-  releaseKeptSystemPrintUi();
-  // Shell's round for one lifecycle change: decide, let the edge drop the token, keep when the lock keeps.
-  const round = (now: "active" | "inactive" | "background") => {
-    const keeps = lifecycleKeepsSystemPrintUi(now, "android", systemPrintUi);
-    if (now === "background") dropNativePrintPreviewReturn();
-    if (keeps) keepSystemPrintUiThroughThisLock();
-    return keeps;
-  };
-  // The preview is up (token held); the printer list sends the app to the background: kept.
-  nativePrintPreviewReported("2551Q");
-  expect(round("background")).toBe(true);
-  expect(systemPrintUiKept()).toBe(true);
-  // Back to the preview (Android reports inactive), then Save as PDF's file picker: still kept, though the token is gone.
-  expect(round("inactive")).toBe(false);
-  expect(nativePrintPreviewReturnHeld()).toBe(false);
-  expect(round("background")).toBe(true);
-  // Backing out of the picker and saving again: kept once more.
-  expect(round("inactive")).toBe(false);
-  expect(round("background")).toBe(true);
-  // The app active again ends it: the next background switch locks and closes as before.
-  expect(round("active")).toBe(false);
-  expect(systemPrintUiKept()).toBe(false);
-  expect(round("background")).toBe(false);
-  // A lock that does not keep (wake, screen lock) ends it as well.
-  nativePrintPreviewReported("2551Q");
-  expect(round("background")).toBe(true);
-  releaseKeptSystemPrintUi();
-  expect(systemPrintUiKept()).toBe(false);
-  expect(round("inactive")).toBe(false);
-  expect(round("background")).toBe(false);
-  // iOS never keeps.
-  nativePrintPreviewReported("2551Q");
-  expect(lifecycleKeepsSystemPrintUi("background", "ios", systemPrintUi)).toBe(false);
   dropNativePrintPreviewReturn();
   nativePrintPreviewShown.set(null);
 });

@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "Android native print proof: a real form opens the system print preview through the packaged PrintDocumentAdapter; cancelling it releases the preview, opening again works, a second request replaces the preview that is up, and leaving the return dismisses it. The adapter's byte-for-byte PDF write for every page range and its cache-file cleanup are proved separately on the emulator (nsh/android/test).",
+ "description": "Android native print proof: a real form opens the system print preview through the packaged PrintDocumentAdapter; cancelling it releases the preview, opening again works, a second request replaces the preview that is up, and leaving the return dismisses it. The adapter's byte-for-byte PDF write for every page range and its cache-file cleanup are proved separately on the emulator (nsh/android/test). No recipe presses Home, Recents or the screen lock over the preview and expects to continue: the app then ends the preview and removes its own task (Recents keeps no picture of the form), which also ends the e2e agent's connection to that task, so that path is proved with adb by hand. A preview kept for the print UI (the file picker or the printer list on top) closes the first time the app is started again more than 5 minutes after the first keep: Android freezes the app in the background, so nothing closes it there.",
  "params": {
   "tin": "00012345300000",
   "name": "Juana Santos",

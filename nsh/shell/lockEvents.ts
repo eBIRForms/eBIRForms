@@ -31,21 +31,21 @@ export function lifecycleEdgeLocks(before: LockLifecycle, now: LockLifecycle, pl
   return locks;
 }
 
-/** Whether the lock on this lifecycle change leaves the system print UI to the print framework instead of dismissing it:
- * only Android going to the background while the app's own print preview's return token is held (so what covers the app is
- * that print UI's own next screen: Save as PDF's file picker, the printer list, or Home). The room locks either way. */
-export function lockKeepsSystemPrintUi(now: LockLifecycle, platform: LockPlatform, previewReturnHeld: boolean): boolean {
-  return now === "background" && platform === "android" && previewReturnHeld;
-}
-
-/** Shell's keep decision on one lifecycle change: the lock keeps the system print UI while the app's own preview's return token is
- * held, or while a preview an earlier lock kept is still the system print UI the person is in (the app has not been active
- * since: Android reports the way back from the printer list or the file picker to that preview as inactive, not active). The
- * first switch to active ends that. */
-export function lifecycleKeepsSystemPrintUi(now: LockLifecycle, platform: LockPlatform, printUi: { returnHeld(): boolean; kept(): boolean; clearKept(): void }): boolean {
-  const keeps = lockKeepsSystemPrintUi(now, platform, printUi.returnHeld() || printUi.kept());
-  if (now === "active") printUi.clearKept();
-  return keeps;
+/** Shell's keep decision on one lifecycle change. On Android the print host is told every change and answers at the edge to the
+ * background (see SystemPrintUiAnswer): the lock keeps the system print UI only when it answers "kept"; on "left" or "none" no
+ * preview of the app is up any more, so its return token and marker go at once. Other platforms never keep, and are not asked. */
+export function lifecycleKeepsSystemPrintUi(
+  before: LockLifecycle,
+  now: LockLifecycle,
+  platform: LockPlatform,
+  printUi: { atLifecycle(now: LockLifecycle): "kept" | "left" | "none"; forget(): void },
+): boolean {
+  if (platform !== "android" || before === now) return false;
+  const answer = printUi.atLifecycle(now);
+  if (now !== "background") return false;
+  if (answer === "kept") return true;
+  printUi.forget();
+  return false;
 }
 
 /** Any wake count change locks before account data can be shown again. The initial read is not a wake. */
