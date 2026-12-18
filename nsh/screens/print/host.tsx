@@ -11,10 +11,11 @@
 // the main window. So do a lock, a log out, a sign-out (the session changes), a switch to another taxpayer, and whatever else takes the frame away (the Buwiz gate, the
 // sign-in screen): a preview shows a taxpayer's TIN and amounts, and Print and Save as PDF still work in it. The user closing the window
 // tells the Rust side, which forgets the preview.
-import { effect, signal, untracked } from "nsh";
+import { effect, untracked } from "nsh";
 import { displays, isAvailable, Window } from "nsh/desktop";
 import { doorStatus } from "../../bir";
 import { errorText } from "../../lib/errors";
+import { nativePrintPreviewShown } from "../../lib/nativePrintPreview";
 import { frequencyOf, type Frequency, periodLabel } from "../../lib/periods";
 import { app, store, toast } from "../../shell";
 import type { FormTarget } from "../form/FormPage";
@@ -27,8 +28,8 @@ import { formIdentity } from "./titles";
 
 export { UNAVAILABLE } from "./titles";
 
-/** The key of the preview whose phone print sheet is up, else null. iOS's sheet is UIKit's, outside the semantic tree; this signal backs the test-only markers in App.tsx. */
-export const nativePrintPreviewShown = signal<string | null>(null);
+/** The key of the preview whose phone print sheet is up, else null (nsh/lib/nativePrintPreview.ts). iOS's sheet is UIKit's, outside the semantic tree; this signal backs the test-only markers in App.tsx and Android's return lock. */
+export { nativePrintPreviewShown };
 
 /** The period of the return on screen, as the sidebar says it ("Q1 2026"); null for a Form library sample or no form page. */
 function periodNow(): string | null {

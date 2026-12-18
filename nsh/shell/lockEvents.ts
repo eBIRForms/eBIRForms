@@ -9,10 +9,18 @@ export function lifecycleLocks(state: LockLifecycle, platform: LockPlatform): bo
   return state === "background" && (platform === "ios" || platform === "android");
 }
 
-/** Android returning from any non-active state locks too: it can suspend before its stopped/background value reaches the shell, and a missed or dropped background callback never means the frame may be shown again unlocked. iOS uses inactive for its own sheets and pull-downs, so its return edge is not a lock proof. One exception: while the app's own OS proof sheet (owner/biometric) is still pending, a transient inactive-to-active edge is that sheet opening or answering, not a return from a hostile background — locking there wipes the proof's in-flight PIN so a correct PIN comes back "Wrong PIN". A return from real background locks either way. */
-export function lifecycleReturnLocks(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending = false): boolean {
-  if (before === "inactive" && now === "active" && proofPending) return false;
+/** Android returning from any non-active state locks too: it can suspend before its stopped/background value reaches the shell, and a missed or dropped background callback never means the frame may be shown again unlocked. iOS uses inactive for its own sheets and pull-downs, so its return edge is not a lock proof. One exception: while the app's own OS proof sheet (owner/biometric) is still pending, a transient inactive-to-active edge is that sheet opening or answering, not a return from a hostile background — locking there wipes the proof's in-flight PIN so a correct PIN comes back "Wrong PIN". The same holds for the app's own system print preview while it is up for a live request (Android shows it as a translucent activity over the app, so the app is only inactive): its inactive-to-active edge is that preview ending, cancelled or printed. A return from real background locks either way. */
+export function lifecycleReturnLocks(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending = false, printPreviewUp = false): boolean {
+  if (before === "inactive" && now === "active" && (proofPending || printPreviewUp)) return false;
   return before !== "active" && now === "active" && platform === "android";
+}
+
+/** The return-lock decision on one lifecycle edge, with the app's own print preview given one return: Android's
+ * inactive-to-active edge takes the preview's exception (takePreview clears it and says whether it was up), so a print
+ * framework that never reports the request's end cannot keep later edges from locking. Other edges never take it. */
+export function lifecycleReturnLocksOnce(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending: boolean, takePreview: () => boolean): boolean {
+  const previewReturn = before === "inactive" && now === "active" && platform === "android" && takePreview();
+  return lifecycleReturnLocks(before, now, platform, proofPending, previewReturn);
 }
 
 /** Any wake count change locks before account data can be shown again. The initial read is not a wake. */
