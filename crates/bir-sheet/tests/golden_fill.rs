@@ -829,6 +829,126 @@ fn with_printed_prefixes_dropped(
     expected
 }
 
+/// Cells where the taxpayer types a peso amount as a plain number and native
+/// prints it like the amounts beside it: grouped in thousands, with two
+/// decimals where the form prints centavos. The oracle HTML shows the digits
+/// as typed. Each entry names a sample, whether its form prints centavos, and
+/// the cells by id; a continuation row's clone of a cell (`cont_..._<id>`)
+/// counts as that cell.
+const TYPED_AMOUNT_CELLS: &[(&str, bool, &[&str])] = &[
+    ("1702MX-0625-fiscal", false, &["p3c51", "p3c53"]),
+    (
+        "1702MX-1225",
+        false,
+        &[
+            "p2c163", "p2c165", "p2c191", "p2c193", "p3c50", "p3c51", "p3c52", "p3c53", "p3c62",
+            "p3c63", "p3c148", "p3c149",
+        ],
+    ),
+    (
+        "1702MX-1225-sched6",
+        false,
+        &[
+            "p2c163", "p2c165", "p2c191", "p2c193", "p3c50", "p3c51", "p3c52", "p3c53", "p3c62",
+            "p3c63", "p3c148", "p3c149",
+        ],
+    ),
+    ("1800-03102025", true, &["p2c179", "p2c180"]),
+    (
+        "1800-03112025",
+        true,
+        &[
+            "p2c179", "p2c180", "p2c184", "p2c185", "p2c189", "p2c190", "p2c194", "p2c195",
+            "p2c199", "p2c200",
+        ],
+    ),
+    (
+        "1801-06052025",
+        true,
+        &["p2c115", "p2c116", "p2c142", "p2c143"],
+    ),
+    (
+        "1801-09152025",
+        true,
+        &["p2c115", "p2c116", "p2c119", "p2c120", "p2c142", "p2c143"],
+    ),
+    (
+        "1801-09162025",
+        true,
+        &[
+            "p2c115", "p2c116", "p2c119", "p2c120", "p2c142", "p2c143", "p2c151", "p2c152",
+        ],
+    ),
+];
+
+/// A number typed without separators, as native prints a peso amount.
+fn typed_amount_print(typed: &str, centavos: bool) -> Option<String> {
+    let (whole, cents) = typed.split_once('.').unwrap_or((typed, ""));
+    let digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    let plain = !whole.is_empty()
+        && digits(whole)
+        && digits(cents)
+        && cents.len() <= 2
+        && !typed.ends_with('.')
+        && (whole.len() == 1 || !whole.starts_with('0'))
+        && (centavos || cents.is_empty());
+    if !plain {
+        return None;
+    }
+    let mut print = String::new();
+    for (index, digit) in whole.chars().enumerate() {
+        if index > 0 && (whole.len() - index).is_multiple_of(3) {
+            print.push(',');
+        }
+        print.push(digit);
+    }
+    if centavos {
+        print.push_str(&format!(".{cents:0<2}"));
+    }
+    Some(print)
+}
+
+/// The oracle cells with each typed amount of this sample as native prints
+/// it, where native prints exactly that amount at the oracle's size.
+fn with_typed_amounts(
+    sample: &str,
+    mut expected: BTreeMap<String, GoldenCell>,
+    actual: &BTreeMap<String, GoldenCell>,
+    matched: &mut BTreeSet<(&'static str, &'static str)>,
+) -> BTreeMap<String, GoldenCell> {
+    for (name, centavos, cells) in TYPED_AMOUNT_CELLS
+        .iter()
+        .filter(|(name, ..)| *name == sample)
+    {
+        for cell in *cells {
+            let clone = format!("_{cell}");
+            let ids: Vec<String> = expected
+                .keys()
+                .filter(|id| *id == cell || (id.starts_with("cont_") && id.ends_with(&clone)))
+                .cloned()
+                .collect();
+            for id in ids {
+                let oracle = &expected[&id];
+                let (Some(print), Some(native)) =
+                    (typed_amount_print(&oracle.text, *centavos), actual.get(&id))
+                else {
+                    continue;
+                };
+                if print != oracle.text
+                    && native.text == print
+                    && native.font_size_pt == oracle.font_size_pt
+                    && native.slots.is_none()
+                    && oracle.slots.is_none()
+                {
+                    matched.insert((*name, *cell));
+                    expected.insert(id, native.clone());
+                }
+            }
+        }
+    }
+    expected
+}
+
 /// The oracle cells with each native departure for this sample put in,
 /// after checking native prints exactly the pinned text and size there
 /// and that the pinned cell has no comb slots.
@@ -889,6 +1009,7 @@ fn sheet_fill_matches_html_oracle_goldens() {
     let mut failures = Vec::new();
     let mut errors = Vec::new();
     let mut matched_departures = BTreeSet::new();
+    let mut matched_typed_amounts = BTreeSet::new();
     for sample in &samples {
         let path = golden_path(&root, sample.slug, &sample.sample);
         let expected_json = fs::read_to_string(&path)
@@ -931,6 +1052,12 @@ fn sheet_fill_matches_html_oracle_goldens() {
             &oracle_cells,
             &actual,
             &mut matched_departures,
+        );
+        let expected_cells = with_typed_amounts(
+            &sample.sample,
+            expected_cells,
+            &actual,
+            &mut matched_typed_amounts,
         );
         let cell_diff = diff_cells(&expected_cells, &actual);
         let unprinted = bir_sheet::fill::unprinted_keys(&data, &sample.fields)
@@ -976,6 +1103,12 @@ fn sheet_fill_matches_html_oracle_goldens() {
         unmatched_departures.is_empty(),
         "stale NATIVE_DEPARTURES entries matched no sample: {unmatched_departures:?}"
     );
+    let unmatched_typed_amounts: Vec<_> = TYPED_AMOUNT_CELLS
+        .iter()
+        .flat_map(|(sample, _, cells)| cells.iter().map(move |cell| (*sample, *cell)))
+        .filter(|entry| !matched_typed_amounts.contains(entry))
+        .map(|(sample, cell)| format!("{sample} {cell}"))
+        .collect();
     assert!(
         failures.is_empty(),
         "{} samples differ: {}",
@@ -984,5 +1117,9 @@ fn sheet_fill_matches_html_oracle_goldens() {
             "
 "
         )
+    );
+    assert!(
+        unmatched_typed_amounts.is_empty(),
+        "stale TYPED_AMOUNT_CELLS entries matched no cell: {unmatched_typed_amounts:?}"
     );
 }

@@ -86,17 +86,21 @@ fn band_amount_fit_entry_carries_the_whole_logical_amount() {
         entry.writer_key, "frm2000OT:sched1A:txtFMVSubTot5",
         "the entry names the exact overflow-row writer key"
     );
+    // The market value is typed without separators and prints like the
+    // amounts beside it, grouped in thousands.
     assert_eq!(
         entry.original_text,
-        "123456789012345678901234567890123456789012345678901234567890.00"
+        "123,456,789,012,345,678,901,234,567,890,123,456,789,012,345,678,901,234,567,890.00"
     );
     assert_eq!(
         entry.rendered_text,
-        "123456789012345678901234567890123456789012345678901234567890.00"
+        "123,456,789,012,345,678,901,234,567,890,123,456,789,012,345,678,901,234,567,890.00"
     );
     assert!(
         printed
-            .matches("123456789012345678901234567890123456789012345678901234567890.00")
+            .matches(
+                "123,456,789,012,345,678,901,234,567,890,123,456,789,012,345,678,901,234,567,890.00"
+            )
             .count()
             >= 2,
         "additional sheet repeats the whole fitted amount rather than a peso-run prefix"

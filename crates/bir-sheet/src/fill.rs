@@ -783,6 +783,9 @@ struct RowAmount {
     print: String,
     caption: Option<String>,
     right: bool,
+    /// A whole number typed without separators: it follows the amounts of
+    /// its column, never a figure that only shares its row.
+    column_only: bool,
 }
 
 impl fmt::Debug for CellWork {
@@ -823,6 +826,8 @@ struct FillPass<'a> {
     row_amounts: BTreeMap<String, RowAmount>,
     /// Cells whose amount prints on the right because its row's amounts do.
     right_cells: BTreeSet<String>,
+    /// Typed numbers that follow a column of amounts with centavos.
+    centavo_cells: BTreeSet<String>,
 }
 
 impl fmt::Debug for FillPass<'_> {
@@ -1151,6 +1156,7 @@ impl<'a> FillPass<'a> {
             recorded_fits: Vec::new(),
             row_amounts: BTreeMap::new(),
             right_cells: BTreeSet::new(),
+            centavo_cells: BTreeSet::new(),
         }
     }
 
@@ -1342,19 +1348,40 @@ impl<'a> FillPass<'a> {
         loop {
             let mut right_rows = BTreeSet::new();
             let mut right_columns = BTreeSet::new();
+            let mut centavo_columns = BTreeSet::new();
+            // Columns where a peso amount prints on the right: one with
+            // centavos, or any figure of a whole-peso form.
+            let mut amount_columns = BTreeSet::new();
             for work in self.cells.values() {
                 if let [run] = work.runs.as_slice()
                     && run.text.align == TextAlign::Right
                     && let Some((row, _)) = amount_row(work)
                 {
                     right_rows.insert(row);
+                    if is_formatted_money_amount(&run.text.text)
+                        || is_whole_peso_writer_key(&work.cell.writer_key)
+                    {
+                        amount_columns.insert(amount_column(work));
+                    }
                     right_columns.insert(amount_column(work));
+                    if is_formatted_money_amount(&run.text.text) {
+                        centavo_columns.insert(amount_column(work));
+                    }
                 }
             }
             let follows = |pass: &Self, cell_id: &str| {
+                // A typed number follows only a column of peso amounts; a
+                // count or a year beside other counts stays where it is.
                 pass.cell(cell_id).is_some_and(|work| {
-                    amount_row(work).is_some_and(|(row, _)| right_rows.contains(&row))
-                        || (work.plain_amount && right_columns.contains(&amount_column(work)))
+                    let column_only = amounts[cell_id].column_only;
+                    let columns = if column_only {
+                        &amount_columns
+                    } else {
+                        &right_columns
+                    };
+                    (!column_only
+                        && amount_row(work).is_some_and(|(row, _)| right_rows.contains(&row)))
+                        || (work.plain_amount && columns.contains(&amount_column(work)))
                 })
             };
             let (moving, staying): (Vec<&String>, Vec<&String>) = on_left
@@ -1366,6 +1393,13 @@ impl<'a> FillPass<'a> {
             }
             for cell_id in moving {
                 let amount = &amounts[cell_id];
+                if amount.column_only
+                    && self
+                        .cell(cell_id)
+                        .is_some_and(|work| centavo_columns.contains(&amount_column(work)))
+                {
+                    self.centavo_cells.insert(cell_id.clone());
+                }
                 self.clear_cell_runs(cell_id);
                 self.right_cells.insert(cell_id.clone());
                 self.fill_plain_cell(
@@ -2229,6 +2263,29 @@ impl<'a> FillPass<'a> {
         };
         let is_rate = via_cell && is_rate_cell(key, caption);
         let is_pct_rate = is_rate && is_percentage_rate_cell(key, caption);
+        // A market value typed without separators prints like the amounts
+        // beside it. So does any such number in a column of amounts (see
+        // `align_row_amounts`): with centavos where the column's amounts
+        // carry them, in grouped whole pesos on a whole-peso form.
+        let typed = print;
+        let typed_figure = via_cell
+            && !is_rate
+            && !is_identifier_cell(key, caption)
+            && !is_quantity_typed_key(key)
+            && bare_number(typed).is_some();
+        let style = self.data.negative_style;
+        let typed_amount = if !typed_figure {
+            None
+        } else if is_typed_market_value_key(key) {
+            typed_amount_print(key, typed, style)
+        } else if self.centavo_cells.contains(cell_id) {
+            typed_centavo_print(typed, style)
+        } else if self.right_cells.contains(cell_id) && is_whole_peso_writer_key(key) {
+            format_plain_whole_peso_with_commas(typed, style)
+        } else {
+            None
+        };
+        let print = typed_amount.as_deref().unwrap_or(typed);
         if !is_rate
             && via_cell
             && is_formatted_money_amount(print)
@@ -2335,10 +2392,11 @@ impl<'a> FillPass<'a> {
                 || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(print)));
         // A peso amount with centavos in a plain cell takes the side of the
         // other amounts in its table row (see `align_row_amounts`).
+        let centavo_amount = is_formatted_money_amount(print);
         let row_amount = !is_rate
             && !center_short_code
             && via_cell
-            && is_formatted_money_amount(print)
+            && (centavo_amount || typed_figure)
             && !is_identifier_cell(key, caption);
         let right_align_numeric =
             right_align_numeric || (row_amount && self.right_cells.contains(cell_id));
@@ -2347,9 +2405,10 @@ impl<'a> FillPass<'a> {
                 cell_id.to_string(),
                 RowAmount {
                     key: key.to_string(),
-                    print: print.to_string(),
+                    print: typed.to_string(),
                     caption: caption.map(str::to_string),
                     right: right_align_numeric,
+                    column_only: !centavo_amount,
                 },
             );
         }
@@ -3565,6 +3624,64 @@ fn group_thousands(digits: &str) -> String {
         out.push(ch);
     }
     out
+}
+
+/// A market value the taxpayer types as plain text beside computed amounts
+/// (1606, 1706, 1800, 1801: fair market value per tax declaration, zonal
+/// value, value per share).
+pub(crate) fn is_typed_market_value_key(key: &str) -> bool {
+    let key = key.split("__cont_").next().unwrap_or(key);
+    let name = key.rsplit(':').next().unwrap_or(key).to_ascii_lowercase();
+    let name = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_');
+    name.contains("fmv") || name.contains("zonal") || name == "txtftd"
+}
+
+/// A number typed without separators: an optional minus, whole digits with
+/// no leading zero, and at most two decimals. Returns its sign, whole digits
+/// and decimals.
+pub(crate) fn bare_number(text: &str) -> Option<(bool, &str, &str)> {
+    let text = text.trim();
+    let (negative, body) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let (whole, cents) = body.split_once('.').unwrap_or((body, ""));
+    let digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    (!whole.is_empty()
+        && digits(whole)
+        && (whole == "0" || !whole.starts_with('0'))
+        && cents.len() <= 2
+        && digits(cents)
+        && body.contains('.') != cents.is_empty())
+    .then_some((negative, whole, cents))
+}
+
+/// How a number typed without separators prints as a peso amount of its
+/// form: grouped in thousands, in whole pesos on a whole-peso form and with
+/// two decimals on every other. `None` leaves the text as typed.
+pub(crate) fn typed_amount_print(key: &str, text: &str, style: NegativeStyle) -> Option<String> {
+    bare_number(text)?;
+    if is_whole_peso_writer_key(key) {
+        format_plain_whole_peso_with_commas(text, style)
+    } else {
+        typed_centavo_print(text, style)
+    }
+}
+
+/// A number typed without separators as a peso amount with centavos:
+/// grouped in thousands, with two decimals.
+pub(crate) fn typed_centavo_print(text: &str, style: NegativeStyle) -> Option<String> {
+    let (negative, whole, cents) = bare_number(text)?;
+    let zero = whole == "0" && cents.bytes().all(|b| b == b'0');
+    let (prefix, suffix) = match (negative && !zero, style) {
+        (false, _) => ("", ""),
+        (true, NegativeStyle::Minus) => ("-", ""),
+        (true, NegativeStyle::Parentheses) => ("(", ")"),
+    };
+    Some(format!(
+        "{prefix}{}.{cents:0<2}{suffix}",
+        group_thousands(whole)
+    ))
 }
 
 pub(crate) fn is_formatted_money_amount(value: &str) -> bool {
@@ -5942,6 +6059,251 @@ mod row_amount_side_tests {
         assert!(
             problems.is_empty(),
             "{} continuation rows with amounts on both sides:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+}
+
+#[cfg(test)]
+mod typed_amount_tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::{NegativeStyle, bare_number, typed_amount_print, typed_centavo_print};
+    use crate::{FilledCell, FilledSheet, TextAlign};
+
+    #[test]
+    fn a_typed_number_prints_as_a_peso_amount_of_its_form() {
+        let minus = NegativeStyle::Minus;
+        for (typed, printed) in [
+            ("1500000", "1,500,000.00"),
+            ("1750000.50", "1,750,000.50"),
+            ("1234.5", "1,234.50"),
+            ("300.00", "300.00"),
+            ("0", "0.00"),
+            (" 900000 ", "900,000.00"),
+            ("-2500", "-2,500.00"),
+        ] {
+            assert_eq!(
+                typed_centavo_print(typed, minus).as_deref(),
+                Some(printed),
+                "{typed:?}"
+            );
+        }
+        assert_eq!(
+            typed_centavo_print("-2500", NegativeStyle::Parentheses).as_deref(),
+            Some("(2,500.00)")
+        );
+        // What is not a number typed without separators prints as typed.
+        for typed in [
+            "",
+            "1,500,000.00",
+            "0123456",
+            "12.345",
+            "5.",
+            ".5",
+            "1e6",
+            "T-12345",
+            "N/A",
+        ] {
+            assert_eq!(bare_number(typed), None, "{typed:?}");
+            assert_eq!(typed_centavo_print(typed, minus), None, "{typed:?}");
+        }
+        // A whole-peso form groups the pesos and adds no centavos.
+        assert_eq!(
+            typed_amount_print("frm1702MX:txtPg3Sc5Itm1B", "900000", minus).as_deref(),
+            Some("900,000")
+        );
+        assert_eq!(
+            typed_amount_print("frm1801v2018:sched1Fmv_3", "1500000", minus).as_deref(),
+            Some("1,500,000.00")
+        );
+    }
+
+    fn filled(sample_name: &str) -> (FilledSheet, Vec<crate::FlowStrip>) {
+        let sample = bir_sheet_test_fixtures::print_map_samples()
+            .into_iter()
+            .find(|sample| sample.sample == sample_name)
+            .unwrap_or_else(|| panic!("sample {sample_name}"));
+        let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+        let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+        let strips = crate::band_continuation::continuation_flow_strips(
+            &sheet,
+            &sample.fields,
+            &[],
+            612.0,
+            936.0,
+        )
+        .expect("continuation strips");
+        (filled, strips)
+    }
+
+    fn printed<'a>(cells: impl Iterator<Item = &'a FilledCell>, id: &str) -> (String, TextAlign) {
+        let cell = cells
+            .filter(|cell| cell.cell.id == id || cell.cell.id.ends_with(&format!("_{id}")))
+            .find(|cell| !cell.runs.is_empty())
+            .unwrap_or_else(|| panic!("no printed cell {id}"));
+        let [run] = cell.runs.as_slice() else {
+            panic!("{id} prints {} runs", cell.runs.len());
+        };
+        (run.text.text.clone(), run.text.align)
+    }
+
+    fn page_cells(filled: &FilledSheet) -> impl Iterator<Item = &FilledCell> {
+        filled
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells)
+    }
+
+    #[test]
+    fn typed_market_values_print_like_the_amounts_beside_them() {
+        let right = TextAlign::Right;
+        // 1801 Schedule 1: fair market value per TD and zonal value, on the
+        // form's page and on its continuation sheet.
+        let (form, strips) = filled("1801-09152025");
+        assert_eq!(
+            printed(page_cells(&form), "p2c115"),
+            ("1,000,000.00".into(), right)
+        );
+        assert_eq!(
+            printed(page_cells(&form), "p2c116"),
+            ("1,200,000.00".into(), right)
+        );
+        let continued = || strips.iter().flat_map(|strip| &strip.cells);
+        assert_eq!(
+            printed(continued(), "p2c115"),
+            ("1,500,000.00".into(), right)
+        );
+        assert_eq!(
+            printed(continued(), "p2c116"),
+            ("1,750,000.50".into(), right)
+        );
+        // 1800 Schedule B: the same two columns.
+        let (form, _) = filled("1800-03102025");
+        assert_eq!(
+            printed(page_cells(&form), "p2c179"),
+            ("900,000.00".into(), right)
+        );
+        assert_eq!(
+            printed(page_cells(&form), "p2c180"),
+            ("1,200,000.00".into(), right)
+        );
+    }
+
+    #[test]
+    fn a_typed_number_in_a_column_of_amounts_prints_like_them() {
+        let right = TextAlign::Right;
+        // 1702MX, a whole-peso form: Schedule 5 and Schedule 2 item 16.
+        let (form, _) = filled("1702MX-0625-fiscal");
+        assert_eq!(
+            printed(page_cells(&form), "p3c51"),
+            ("900,000".into(), right)
+        );
+        let (form, _) = filled("1702MX-1225-sched6");
+        assert_eq!(
+            printed(page_cells(&form), "p2c163"),
+            ("1,000".into(), right)
+        );
+        // 2200AN: a count of units is no peso amount. It prints as typed,
+        // where the form puts it, though another count in its column prints
+        // on the right.
+        let (form, _) = filled("2200AN-06302025");
+        assert_eq!(
+            printed(page_cells(&form), "p2c24"),
+            ("2".into(), TextAlign::Left)
+        );
+        // 1702MX: a year beside whole-peso amounts stays a year.
+        let (form, _) = filled("1702MX-0625-fiscal");
+        assert_eq!(
+            printed(page_cells(&form), "p4c84"),
+            ("2025".into(), TextAlign::Left)
+        );
+    }
+
+    /// Every sample page: in a column where a peso amount prints on the right
+    /// (one with centavos, or any figure of a whole-peso form), no typed
+    /// number stays on the left, and beside grouped amounts none prints four
+    /// or more digits without separators.
+    #[test]
+    fn no_typed_number_stands_apart_in_a_column_of_amounts() {
+        let mut problems = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for (page_index, page) in filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .enumerate()
+            {
+                let column = |cell: &FilledCell| {
+                    (
+                        (cell.cell.x * 2.0).round() as i64,
+                        (cell.cell.w * 2.0).round() as i64,
+                    )
+                };
+                let single = |cell: &'_ FilledCell| match cell.runs.as_slice() {
+                    [run] if run.slot_index.is_none() => {
+                        Some((run.text.text.clone(), run.text.align))
+                    }
+                    _ => None,
+                };
+                let mut right_columns = BTreeSet::new();
+                let mut grouped_columns = BTreeSet::new();
+                for cell in &page.cells {
+                    let Some((text, align)) = single(cell) else {
+                        continue;
+                    };
+                    let amount = super::is_formatted_money_amount(&text)
+                        || (super::is_formatted_whole_peso_amount(&text)
+                            && super::is_whole_peso_writer_key(&cell.cell.writer_key));
+                    if align == TextAlign::Right && amount {
+                        right_columns.insert(column(cell));
+                        if text.contains(',') {
+                            grouped_columns.insert(column(cell));
+                        }
+                    }
+                }
+                let mut by_column: BTreeMap<(i64, i64), Vec<String>> = BTreeMap::new();
+                for cell in &page.cells {
+                    let Some((text, align)) = single(cell) else {
+                        continue;
+                    };
+                    let key = cell.cell.writer_key.as_str();
+                    let Some((_, whole, _)) = bare_number(&text) else {
+                        continue;
+                    };
+                    if align == TextAlign::Center
+                        || super::is_identifier_cell(key, None)
+                        || super::is_quantity_typed_key(key)
+                    {
+                        continue;
+                    }
+                    let on_left =
+                        align != TextAlign::Right && right_columns.contains(&column(cell));
+                    let ungrouped = whole.len() > 3 && grouped_columns.contains(&column(cell));
+                    if on_left || ungrouped {
+                        by_column
+                            .entry(column(cell))
+                            .or_default()
+                            .push(format!("{} {text:?} {align:?}", cell.cell.id));
+                    }
+                }
+                for cells in by_column.values() {
+                    problems.push(format!(
+                        "{} p{}: {}",
+                        sample.sample,
+                        page_index + 1,
+                        cells.join(", ")
+                    ));
+                }
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "{} columns with a typed number standing apart:\n{}",
             problems.len(),
             problems.join("\n")
         );
