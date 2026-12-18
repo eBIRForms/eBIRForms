@@ -5,6 +5,7 @@ from multiprocessing import Pool
 
 DARK = 0.5          # every colour component below this counts as ink
 THIN = 1.3          # pt: a rect this thin across is a line
+THICK = 4.5         # pt: a dark rect up to this thick across is a rule
 SKIP_CROSS = set('_|-—–/\\()[]{}.,:;')
 
 def parse_trace(pdf, page):
@@ -71,6 +72,7 @@ def check_page(job):
         c['cell'] = None if c['caption'] else cell_of(c)
     lines = [r for r in rects if r['dark'] and min(r['x1'] - r['x0'], r['y1'] - r['y0']) <= THIN and max(r['x1'] - r['x0'], r['y1'] - r['y0']) > 1.0]
     hl = [r for r in lines if (r['x1'] - r['x0']) >= (r['y1'] - r['y0'])]; vl = [r for r in lines if (r['x1'] - r['x0']) < (r['y1'] - r['y0'])]
+    rules = [r for r in rects if r['dark'] and THIN < min(r['x1'] - r['x0'], r['y1'] - r['y0']) <= THICK and max(r['x1'] - r['x0'], r['y1'] - r['y0']) > 10.0]
     f = []
     # 1. text over text: ink boxes of glyphs from different text lines overlap
     cs = sorted(chars, key=lambda c: c['x0'])
@@ -92,6 +94,13 @@ def check_page(job):
             if w > 0.3 and h > 0.3:
                 f.append({'check': ('value' if c['cell'] else 'caption') + ' crosses a line', 'box': [c['x0'], c['y0'], c['x1'], c['y1']], 'what': f"'{c['c']}' ({c['size']:.1f} pt) runs {min(w, h):.2f} pt into a {'horizontal' if r in hl else 'vertical'} line"})
                 break
+        else:
+            # 2b. the same against a thick rule (a band border), by more than 0.5 pt
+            for r in rules:
+                w, h = inter(ink, r)
+                if w > 0.5 and h > 0.5:
+                    f.append({'check': ('value' if c['cell'] else 'caption') + ' crosses a thick rule', 'box': [c['x0'], c['y0'], c['x1'], c['y1']], 'what': f"'{c['c']}' ({c['size']:.1f} pt) runs {min(w, h):.2f} pt into a {(r['y1'] - r['y0']) if (r['x1'] - r['x0']) >= (r['y1'] - r['y0']) else (r['x1'] - r['x0']):.1f} pt rule"})
+                    break
     # 3. a value in a comb box: its advance box centred on its slot, one baseline per cell
     slots = []
     bycell = {}
@@ -196,7 +205,7 @@ def pages(pdf):
 if __name__ == '__main__':
     indir, out = sys.argv[1], sys.argv[2]
     jobs = [(p, i) for p in sorted(glob.glob(os.path.join(indir, '*.pdf'))) for i in range(1, pages(p) + 1)]
-    with Pool(6) as pool: res = pool.map(check_page, jobs)
+    with Pool(int(os.environ.get('NATIVE_CHECK_JOBS', '3'))) as pool: res = pool.map(check_page, jobs)
     json.dump(res, open(out, 'w'), indent=1)
     from collections import Counter
     c = Counter(x['check'] for r in res for x in r['findings'])
