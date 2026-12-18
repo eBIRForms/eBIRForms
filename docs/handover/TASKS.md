@@ -105,8 +105,11 @@ Rules for every item: branch from html-removal/union-next; one commit per item; 
   - 2026-12-18 02:56 UTC: run 50208434484 on ba07a898 is green: 124/124 samples (44 blank, 80 filled), 305/305 pages, 124/124 PDFs byte-equal, wrong-page controls 109/109 rejected, wrong-form controls 88/88 rejected; machine placement x=0.125 pt, top_gap=-11.250 pt. Run it once more on the final head (after H3).
 - [ ] C3 version-1.0.3 e4725c85 merges after C1; then the union PR into feat/html-removal; then ONE squash to main.
 
-## B. Paused (owner only: needs the owner's accounts or Mac)
-- [!] Mac App Store 1.0.2: build, TestFlight upload, walkthrough video, notes, reply (appstore; local notes).
-- [!] Google Play / Microsoft Store 1.0.2 submissions.
-- [!] Mac/iOS/Android device test runs (Mac sessions; handover docs on html-removal/handover-apple and html-removal/handover-android).
-- [!] Mail move to wasi-mailer (buwiz-com, queued).
+## B. Local Mac sessions: 1.0.2 store work and device runs (update 2026-12-18 05:32 UTC; no longer paused)
+- [x] Mac App Store 1.0.2: build 35 uploaded and in internal TestFlight (appstore, 2026-12-18 03:28 UTC).
+- [x] V1 Mac walkthrough video, first take (video-walkthru, 2026-12-18 05:02 UTC): the TestFlight build 1.0.2 (35) driven with cua, 5 min 57 s, joined from several takes; review notes (3,593 characters) and reply rewritten to its order. Local files (ops/stores/1.0.0/apple). Nothing submitted: the owner presses Submit.
+- [~] V2 (ms-store; owner 2026-12-18 05:12 UTC: build the app with gpui-agent so driving is faster and deterministic) The same walkthrough as a gpui-agent suite named `walkthrough` on a build of v1.0.2 with the agent planes on (`python3 scripts/e2e macos walkthrough`), recorded as one continuous take. One commit on branch walkthrough/gpui-agent-suite off main 5a459726; `scripts/e2e check walkthrough` passes; the list of visible differences from the store build goes to the conductor. No upload of an agent build.
+- [!] Google Play / Microsoft Store 1.0.2 submissions: the owner presses Submit.
+- [~] Android print e2e on the emulator (playstore; handover on html-removal/handover-android): an early pass on union-next f591861f41, then the evidence run on the final head.
+- [ ] macOS print evidence on the final head: H4 above (handover on html-removal/handover-apple).
+- [ ] Mail move to wasi-mailer (buwiz-com, after its print fixes R1 to R3): backup, import proof, then stop at the Cloudflare sign-in.
