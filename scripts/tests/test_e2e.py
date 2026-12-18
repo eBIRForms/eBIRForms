@@ -1179,7 +1179,7 @@ class SafetyTests(unittest.TestCase):
         self.assertIn('keep="$keep BUWIZ_TRUST_KEYS"', recipe)
         self.assertIn('keep="$keep BUWIZ_RELAY_SEND"', recipe)
         self.assertLess(recipe.index('keep="$keep BUWIZ_TRUST_KEYS"'), recipe.index("source scripts/dotenv-skip-guard.sh"))
-        launch = 'exec "${NSH_RUN[@]}" nsh run --target'
+        launch = 'exec ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh run --target'
         self.assertIn(launch, recipe)
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index(launch))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
@@ -1215,7 +1215,7 @@ class SafetyTests(unittest.TestCase):
         self.assertNotIn('nsh-run-agent: no $WRAPPER', recipe)
         # an empty NSH_RUN is the native path, and the launch line tolerates it
         self.assertIn('NSH_RUN=()', recipe)
-        self.assertIn('exec "${NSH_RUN[@]}" nsh run --target', recipe)
+        self.assertIn('exec ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh run --target', recipe)
 
     def test_the_windows_nsh_test_recipe_uses_the_emptied_environment_prologue(self):
         """The deny-list prologue is superseded for the test recipes by the emptied-environment design:
