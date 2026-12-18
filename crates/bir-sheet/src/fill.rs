@@ -1322,6 +1322,101 @@ fn cell_clear_of_row_number(captions: &[TextData], cell: &CellData) -> CellData 
     cleared
 }
 
+/// The top of the writing line the page draws inside the cell: a dark rule at
+/// most 1 pt thick, clear of the cell's top and bottom edges, under at least
+/// half the cell's width.
+fn writing_line(page: &crate::model::FormPageData, cell: &CellData) -> Option<f64> {
+    page.rules
+        .iter()
+        .filter_map(|rule| {
+            let RuleData::Rect(rect) = rule else {
+                return None;
+            };
+            let under = (rect.x + rect.w).min(cell.x + cell.w) - rect.x.max(cell.x);
+            (rect.h > 0.0
+                && rect.h <= 1.0
+                && is_dark_paint(&rect.fill)
+                && rect.y > cell.y + 2.0
+                && rect.y + rect.h < cell.y + cell.h - 1.5
+                && under >= 0.5 * cell.w)
+                .then_some(rect.y)
+        })
+        .min_by(f64::total_cmp)
+}
+
+/// The most the type sizes of the boxes of one table row differ and still
+/// count as one size.
+const ROW_TYPE_SIZE_REACH_PT: f64 = 0.05;
+
+/// The least a value typed on a writing line stays above that line when it
+/// takes the place of its row's values: one CSS pixel, the farthest the pixel
+/// grid moves a baseline.
+const WRITING_LINE_CLEAR_PT: f64 = 0.75;
+
+/// The input of a cell that holds one value on one line in a plain box.
+fn one_line_input(cell: &CellData) -> Option<&InputData> {
+    match cell.inputs.as_slice() {
+        [input] if !input.style.wrap && cell.comb.is_none() && cell.comb_slots.is_empty() => {
+            Some(input)
+        }
+        _ => None,
+    }
+}
+
+/// The cell with the value typed on its writing line standing where the other
+/// values of its table row stand. The boxes of the row (one top and one
+/// height, to half a point) that hold one value on one line in the cell's face
+/// and size, where they all agree, give the cell their top and bottom insets
+/// and their line height: a name typed after the row number prints on the
+/// baseline of the figures beside it. Where that baseline would not stay
+/// clear above the writing line, the cell stays as the form has it.
+fn cell_on_row_baseline(page: &crate::model::FormPageData, mut cell: CellData) -> CellData {
+    let Some(line_top) = writing_line(page, &cell) else {
+        return cell;
+    };
+    let Some(own) = one_line_input(&cell) else {
+        return cell;
+    };
+    let half_points = |value: f64| (value * 2.0).round() as i64;
+    let mut places = page
+        .cells
+        .iter()
+        .filter(|peer| {
+            peer.id != cell.id
+                && half_points(peer.y) == half_points(cell.y)
+                && half_points(peer.h) == half_points(cell.h)
+                && writing_line(page, peer).is_none()
+        })
+        .filter_map(one_line_input)
+        .filter(|peer| {
+            peer.style.face == own.style.face
+                && (peer.style.size - own.style.size).abs() <= ROW_TYPE_SIZE_REACH_PT
+        })
+        .map(|peer| (peer.inset[0], peer.inset[2], peer.style.line_height));
+    let Some((top, bottom, line_height)) = places.next() else {
+        return cell;
+    };
+    let same = |a: f64, b: f64| (a - b).abs() < 0.005;
+    if !places.all(|(t, b, l)| same(t, top) && same(b, bottom) && same(l, line_height)) {
+        return cell;
+    }
+    let baseline = crate::ops::value_baseline_before_rounding(
+        &own.style.face,
+        own.style.size,
+        line_height,
+        cell.y + top,
+        cell.h - top - bottom,
+    );
+    if line_top - baseline < WRITING_LINE_CLEAR_PT {
+        return cell;
+    }
+    let input = &mut cell.inputs[0];
+    input.inset[0] = top;
+    input.inset[2] = bottom;
+    input.style.line_height = line_height;
+    cell
+}
+
 impl<'a> FillPass<'a> {
     fn new(data: &'a SheetData, original_fields: &BTreeMap<String, String>) -> Self {
         let fields = rewritten_fields(data, original_fields);
@@ -1333,7 +1428,10 @@ impl<'a> FillPass<'a> {
                     cells.insert(
                         cell.id.clone(),
                         CellWork {
-                            cell: cell_clear_of_row_number(&page.captions, cell),
+                            cell: cell_on_row_baseline(
+                                page,
+                                cell_clear_of_row_number(&page.captions, cell),
+                            ),
                             paper: paper_index,
                             page: page_index,
                             runs: Vec::new(),
@@ -2969,24 +3067,9 @@ impl<'a> FillPass<'a> {
     /// most 1 pt thick, clear of the cell's top and bottom edges, under at
     /// least half the cell's width.
     fn writes_on_a_line(&self, cell: &CellData) -> bool {
-        let Some((paper, page_index)) = self.location(&cell.id) else {
-            return false;
-        };
-        self.data.papers[paper].pages[page_index]
-            .rules
-            .iter()
-            .any(|rule| {
-                let RuleData::Rect(rect) = rule else {
-                    return false;
-                };
-                let under = (rect.x + rect.w).min(cell.x + cell.w) - rect.x.max(cell.x);
-                rect.h > 0.0
-                    && rect.h <= 1.0
-                    && is_dark_paint(&rect.fill)
-                    && rect.y > cell.y + 2.0
-                    && rect.y + rect.h < cell.y + cell.h - 1.5
-                    && under >= 0.5 * cell.w
-            })
+        self.location(&cell.id).is_some_and(|(paper, page_index)| {
+            writing_line(&self.data.papers[paper].pages[page_index], cell).is_some()
+        })
     }
 
     fn preprinted_decimal_mark(&self, cell: &CellData) -> Option<(f64, f64)> {
@@ -7125,6 +7208,227 @@ mod typed_amount_tests {
             problems.len(),
             problems.join("\n")
         );
+    }
+}
+
+#[cfg(test)]
+mod writing_line_row_tests {
+    //! A value typed on a writing line after a row number prints on the
+    //! baseline of the other values of its table row.
+    use std::collections::BTreeMap;
+
+    use super::{cell_on_row_baseline, one_line_input, writing_line};
+    use crate::model::{CellData, FilledSheet, FormPageData, RuleData, baseline_y_for_middle};
+    use crate::{Op, TextAnchor, TextOp, embedded_sheet, embedded_slugs, fill_sheet, layout};
+
+    /// The 2200M "Others (specify)" names of Schedule 1, both tables.
+    const NAMES_2200M: [&str; 4] = ["p2c100", "p2c108", "p2c197", "p2c204"];
+
+    /// The printed baseline and type size of every cell that prints one run.
+    fn baselines(filled: &FilledSheet) -> BTreeMap<String, (f64, f64)> {
+        let pages = layout(filled).expect("layout");
+        let texts: Vec<&TextOp> = pages
+            .iter()
+            .flat_map(|page| &page.ops)
+            .filter_map(|op| match op {
+                Op::Text(text) => Some(text),
+                _ => None,
+            })
+            .collect();
+        let mut found = BTreeMap::new();
+        let cells = filled
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells);
+        for cell in cells {
+            let [run] = cell.runs.as_slice() else {
+                continue;
+            };
+            let value = &run.text;
+            let mut printed = texts.iter().filter(|op| {
+                op.text == value.text
+                    && op.box_x == value.x
+                    && op.box_y == value.y
+                    && op.w == value.w
+                    && op.h == value.h
+            });
+            let (Some(op), None) = (printed.next(), printed.next()) else {
+                continue;
+            };
+            let baseline = match op.anchor {
+                TextAnchor::Middle => baseline_y_for_middle(&op.face, op.size, op.anchor_y),
+                _ => op.anchor_y,
+            };
+            found.insert(cell.cell.id.clone(), (baseline, op.size));
+        }
+        found
+    }
+
+    /// The other one-line boxes of the cell's table row.
+    fn beside<'a>(
+        page: &'a FormPageData,
+        cell: &'a CellData,
+    ) -> impl Iterator<Item = &'a CellData> {
+        let half_points = |value: f64| (value * 2.0).round() as i64;
+        page.cells.iter().filter(move |peer| {
+            peer.id != cell.id
+                && half_points(peer.y) == half_points(cell.y)
+                && half_points(peer.h) == half_points(cell.h)
+                && writing_line(page, peer).is_none()
+                && one_line_input(peer).is_some()
+        })
+    }
+
+    #[test]
+    fn a_value_on_a_writing_line_prints_on_the_baseline_of_its_row() {
+        let mut compared = 0_usize;
+        let mut failures = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = embedded_sheet(sample.slug).expect("embedded sheet");
+            let pages = || sheet.papers.iter().flat_map(|paper| &paper.pages);
+            let on_a_line = |page: &FormPageData, cell: &CellData| {
+                writing_line(page, cell).is_some() && beside(page, cell).next().is_some()
+            };
+            if !pages().any(|page| page.cells.iter().any(|cell| on_a_line(page, cell))) {
+                continue;
+            }
+            let filled = fill_sheet(&sheet, &sample.fields).expect("sample fill");
+            let printed = baselines(&filled);
+            for page in pages() {
+                for cell in &page.cells {
+                    if !on_a_line(page, cell) {
+                        continue;
+                    }
+                    let Some(&(baseline, size)) = printed.get(&cell.id) else {
+                        continue;
+                    };
+                    for peer in beside(page, cell) {
+                        let Some(&(row_baseline, row_size)) = printed.get(&peer.id) else {
+                            continue;
+                        };
+                        if (row_size - size).abs() > 0.05 {
+                            continue;
+                        }
+                        compared += 1;
+                        if (row_baseline - baseline).abs() > 0.01 {
+                            failures.push(format!(
+                                "{} {}: baseline {baseline:.2}, {} beside it {row_baseline:.2}",
+                                sample.sample, cell.id, peer.id
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} values on a writing line stand off their row's baseline:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+        assert_eq!(compared, 34, "values compared with one beside them");
+    }
+
+    #[test]
+    fn the_2200m_names_print_on_their_rows_baseline_above_their_writing_lines() {
+        let sheet = embedded_sheet("2200m-2018").expect("embedded sheet");
+        let sample = bir_sheet_test_fixtures::print_map_samples()
+            .into_iter()
+            .find(|sample| sample.slug == "2200m-2018")
+            .expect("a 2200M sample");
+        let mut fields = sample.fields.clone();
+        let pages = || sheet.papers.iter().flat_map(|paper| &paper.pages);
+        for page in pages() {
+            for cell in page
+                .cells
+                .iter()
+                .filter(|cell| NAMES_2200M.contains(&cell.id.as_str()))
+            {
+                fields.insert(cell.writer_key.clone(), "MARL".to_string());
+                for peer in beside(page, cell).filter(|peer| !peer.writer_key.is_empty()) {
+                    fields.insert(peer.writer_key.clone(), "1.00".to_string());
+                }
+            }
+        }
+        let printed = baselines(&fill_sheet(&sheet, &fields).expect("fill"));
+        let mut rows = 0_usize;
+        for page in pages() {
+            for cell in page
+                .cells
+                .iter()
+                .filter(|cell| NAMES_2200M.contains(&cell.id.as_str()))
+            {
+                let (baseline, size) = printed[&cell.id];
+                let line_top = writing_line(page, cell).expect("a writing line");
+                assert!(baseline < line_top, "{}: {baseline} on {line_top}", cell.id);
+                let row: Vec<f64> = beside(page, cell)
+                    .filter_map(|peer| printed.get(&peer.id))
+                    .filter(|(_, row_size)| (row_size - size).abs() <= 0.05)
+                    .map(|(row_baseline, _)| *row_baseline)
+                    .collect();
+                assert!(
+                    row.len() >= 2,
+                    "{}: {} values beside it",
+                    cell.id,
+                    row.len()
+                );
+                for row_baseline in row {
+                    assert!(
+                        (row_baseline - baseline).abs() <= 0.01,
+                        "{}: baseline {baseline}, its row {row_baseline}",
+                        cell.id
+                    );
+                }
+                rows += 1;
+            }
+        }
+        assert_eq!(rows, NAMES_2200M.len());
+    }
+
+    #[test]
+    fn the_cells_that_take_their_rows_place_are_the_2200m_names() {
+        let mut moved = Vec::new();
+        for slug in embedded_slugs() {
+            let sheet = embedded_sheet(slug).expect("embedded sheet");
+            for page in sheet.papers.iter().flat_map(|paper| &paper.pages) {
+                for cell in &page.cells {
+                    if cell_on_row_baseline(page, cell.clone()) != *cell {
+                        moved.push(format!("{slug} {}", cell.id));
+                    }
+                }
+            }
+        }
+        let names: Vec<String> = NAMES_2200M
+            .iter()
+            .map(|id| format!("2200m-2018 {id}"))
+            .collect();
+        assert_eq!(moved, names);
+    }
+
+    #[test]
+    fn a_value_whose_rows_baseline_would_reach_its_writing_line_stays() {
+        let sheet = embedded_sheet("2200m-2018").expect("embedded sheet");
+        let (page, cell) = sheet
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .find_map(|page| {
+                let cell = page.cells.iter().find(|cell| cell.id == "p2c108")?;
+                Some((page, cell))
+            })
+            .expect("2200M p2c108");
+        let line_top = writing_line(page, cell).expect("a writing line");
+        let mut raised = page.clone();
+        for rule in &mut raised.rules {
+            if let RuleData::Rect(rect) = rule
+                && rect.y == line_top
+            {
+                rect.y -= 1.0;
+            }
+        }
+        assert!(cell_on_row_baseline(page, cell.clone()) != *cell);
+        assert!(cell_on_row_baseline(&raised, cell.clone()) == *cell);
     }
 }
 
