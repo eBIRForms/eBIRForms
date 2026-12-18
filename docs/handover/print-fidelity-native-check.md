@@ -76,14 +76,19 @@ Then run the whole bir-sheet suite (below) and commit kind 3.
 CARGO_BUILD_JOBS=6 cargo build --locked --release -p bir-pdf-compare --bins
 target/release/fidelity_gate_harness blank  scripts/fidelity_gate/blank-print-input        out/native-blank
 target/release/fidelity_gate_harness filled crates/bir-app-api/tests/v2-print-input        out/native-filled
-python3 -I scripts/print_sweep/native_check.py out/native-blank  out/blank.json
-BLANK_DIR=out/native-blank python3 -I scripts/print_sweep/native_check.py out/native-filled out/filled.json
+python3 -I scripts/print_sweep/bare_inputs.py scripts/fidelity_gate/blank-print-input     out/bare-input
+target/release/fidelity_gate_harness blank  out/bare-input                                 out/native-bare
+BARE_DIR=out/native-bare python3 -I scripts/print_sweep/native_check.py out/native-blank  out/blank.json
+BARE_DIR=out/native-bare BLANK_DIR=out/native-blank python3 -I scripts/print_sweep/native_check.py out/native-filled out/filled.json
 ```
 
 The harness writes `<stem>.pdf` and `<stem>.cells.json` (value cells and comb slots in page points).
 `native_check.py` needs `mutool` and `pdfinfo` (poppler). It reads glyphs (`mutool draw -F stext`) and
 filled rectangles (`mutool trace`). Any glyph that also prints on the same form's blank page counts as form
-text (`BLANK_DIR`); everything else counts as a value. Checks:
+text (`BLANK_DIR`). So does any glyph the form prints with every field empty (`BARE_DIR`, the inputs from
+`bare_inputs.py`): the form's own text inside a box (a row number, a code prefix such as "XA", a caption
+inside a comb box) is never a value, and a value typed after it is left out of its row's size comparison.
+Everything else counts as a value. Checks:
 - text over text
 - value or caption crossing a line
 - value off-centre in its comb box (drawn dividers only)

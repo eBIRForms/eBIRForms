@@ -67,9 +67,25 @@ def check_page(job):
         bpdf = os.path.join(bdir, (slug or '') + '.pdf')
         if slug and os.path.exists(bpdf) and page <= pages(bpdf):
             blank_keys = {(b['c'], round(b['ox'] * 2) / 2, round(b['base'] * 2) / 2) for b in parse_text(bpdf, page)}
+    # The form's own text inside a box (a row number, a code prefix such as "XA"): what a
+    # print with every field empty (BARE_DIR) still shows. It is no value, and the value
+    # typed after it follows its size.
+    bare_keys = set()
+    bare = os.environ.get('BARE_DIR')
+    if bare:
+        slug = json.load(open(pdf[:-4] + '.cells.json'))['slug'] if os.path.exists(pdf[:-4] + '.cells.json') else None
+        bpdf = os.path.join(bare, (slug or '') + '.pdf')
+        if slug and os.path.exists(bpdf) and page <= pages(bpdf):
+            bare_keys = {(b['c'], round(b['ox'] * 2) / 2, round(b['base'] * 2) / 2) for b in parse_text(bpdf, page)}
+    own_cells = set()
     for c in chars:
-        c['caption'] = (c['c'], round(c['ox'] * 2) / 2, round(c['base'] * 2) / 2) in blank_keys
+        key = (c['c'], round(c['ox'] * 2) / 2, round(c['base'] * 2) / 2)
+        own = key in bare_keys
+        c['caption'] = own or key in blank_keys
         c['cell'] = None if c['caption'] else cell_of(c)
+        if own:
+            cell = cell_of(c)
+            if cell: own_cells.add(cell['id'])
     lines = [r for r in rects if r['dark'] and min(r['x1'] - r['x0'], r['y1'] - r['y0']) <= THIN and max(r['x1'] - r['x0'], r['y1'] - r['y0']) > 1.0]
     hl = [r for r in lines if (r['x1'] - r['x0']) >= (r['y1'] - r['y0'])]; vl = [r for r in lines if (r['x1'] - r['x0']) < (r['y1'] - r['y0'])]
     rules = [r for r in rects if r['dark'] and THIN < min(r['x1'] - r['x0'], r['y1'] - r['y0']) <= THICK and max(r['x1'] - r['x0'], r['y1'] - r['y0']) > 10.0]
@@ -150,7 +166,8 @@ def check_page(job):
         rowsv.setdefault(key, []).append((cell, sizes[-1], base))
     for key, items in rowsv.items():
         if len(items) < 2: continue
-        smax = max(s for _, s, _ in items); smin = min(s for _, s, _ in items)
+        sized = [s for cell, s, _ in items if cell['id'] not in own_cells] or [s for _, s, _ in items]
+        smax = max(sized); smin = min(sized)
         bmax = max(b for _, _, b in items); bmin = min(b for _, _, b in items)
         if smax - smin > 0.3 or bmax - bmin > 0.5:
             x0 = min(c['x'] for c, _, _ in items); x1 = max(c['x'] + c['w'] for c, _, _ in items)
