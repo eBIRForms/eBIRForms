@@ -2179,7 +2179,8 @@ fn columns_beside(standing: &Standing, columns: &[LineRect]) -> (f64, f64) {
 /// farther apart than `TABLE_ROW_PITCH` sizes) are fitted together: when one
 /// of them is wider than the room between its lines, all of them print
 /// smaller by one share, each about its middle and on its baseline. Any
-/// other caption only moves, and stays where it is when no move clears it.
+/// other caption wider than its room prints smaller the same way, together
+/// with the other lines of its heading.
 /// A move that would bring a caption nearer to another caption than a space
 /// between two words (`WORD_GAP_EMS`), and nearer than it stood, is not made.
 fn fit_captions_between_columns(captions: &mut [Op], rules: &[LineRect]) {
@@ -2235,6 +2236,37 @@ fn fit_captions_between_columns(captions: &mut [Op], rules: &[LineRect]) {
         rows[first..=last].iter().map(|(_, other)| *other).collect()
     };
 
+    // The lines of the heading the caption `index` is a line of.
+    let heading_of = |index: usize, captions: &[Op]| -> Vec<usize> {
+        let mut lines = vec![index];
+        loop {
+            let found = (0..captions.len()).find(|other| {
+                if lines.contains(other) {
+                    return false;
+                }
+                let (Some(a), Op::Text(b)) = (&now[*other], &captions[*other]) else {
+                    return false;
+                };
+                lines.iter().any(|line| {
+                    let (Some(c), Op::Text(d)) = (&now[*line], &captions[*line]) else {
+                        return false;
+                    };
+                    let pitch = (a.base - c.base).abs();
+                    same_style(b, d)
+                        && pitch > SAME_LINE_PT
+                        && pitch <= 1.6 * c.size
+                        && a.ink[2].min(c.ink[2]) - a.ink[0].max(c.ink[0]) > OVERLAP_PT
+                        && same_band(a.band(rules), c.band(rules))
+                })
+            });
+            match found {
+                Some(other) => lines.push(other),
+                None => break,
+            }
+        }
+        lines
+    };
+
     let mut seen = vec![false; captions.len()];
     for index in 0..captions.len() {
         let Some(here) = &now[index] else {
@@ -2248,7 +2280,7 @@ fn fit_captions_between_columns(captions: &mut [Op], rules: &[LineRect]) {
         let family = if label {
             table_of(index, captions)
         } else {
-            vec![index]
+            heading_of(index, captions)
         };
         for member in &family {
             seen[*member] = true;
@@ -2262,7 +2294,7 @@ fn fit_captions_between_columns(captions: &mut [Op], rules: &[LineRect]) {
                 Some((right - left - 2.0 * clear) / (ink[2] - ink[0]))
             })
             .fold(1.0, f64::min);
-        if share < SMALLEST_FIT || (share < 1.0 && !label) {
+        if share < SMALLEST_FIT {
             continue;
         }
         for member in &family {
@@ -4286,6 +4318,43 @@ mod caption_fit_tests {
             }
         }
         fail(&found, "item labels touch or cross a line beside them");
+    }
+
+    #[test]
+    fn no_caption_runs_into_a_line_beside_it() {
+        let mut found = Vec::new();
+        for page in pages() {
+            let columns: Vec<&Bounds> = page.rules.iter().filter(|rule| !flat(rule)).collect();
+            for caption in page.laid.iter().flatten() {
+                let ink = caption.ink();
+                let mut nearest = f64::INFINITY;
+                for rule in &columns {
+                    // A line beside the caption: along more than half its
+                    // height, with every character on one side of it.
+                    if ink[3].min(rule[3]) - ink[1].max(rule[1]) <= (ink[3] - ink[1]) / 2.0 {
+                        continue;
+                    }
+                    let before = caption
+                        .glyphs
+                        .iter()
+                        .filter(|g| g[0] + g[2] <= rule[0] + rule[2])
+                        .count();
+                    if before == 0 {
+                        nearest = nearest.min(ink[0] - rule[2]);
+                    } else if before == caption.glyphs.len() {
+                        nearest = nearest.min(rule[0] - ink[2]);
+                    }
+                }
+                // Ink that meets a line by less than a hair does not show.
+                if nearest < -LINE_GAP_PT {
+                    found.push(format!(
+                        "{} {:?}: {:.2} pt into a line beside it",
+                        page.name, caption.run.text, -nearest
+                    ));
+                }
+            }
+        }
+        fail(&found, "captions run into a line beside them");
     }
 
     #[test]
