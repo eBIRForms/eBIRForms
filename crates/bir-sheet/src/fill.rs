@@ -4265,6 +4265,7 @@ pub(crate) fn is_amount_typed_cell(key: &str, caption: Option<&str>) -> bool {
             "address",
             "email",
             "phone",
+            "contact number",
             "title",
             "quantity",
             "volume",
@@ -6699,6 +6700,113 @@ mod row_amount_side_tests {
         assert!(
             problems.is_empty(),
             "{} continuation rows with amounts on both sides:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+}
+
+#[cfg(test)]
+mod sibling_column_tests {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use crate::TextAlign;
+
+    /// The item a label names and the letter of its column: "10 Contact
+    /// Number A. Taxpayer/Filer" is the item "10 Contact Number" in column A.
+    fn item_and_column(label: &str) -> Option<(&str, char)> {
+        let bytes = label.as_bytes();
+        (1..bytes.len().saturating_sub(2)).rev().find_map(|at| {
+            (bytes[at - 1] == b' '
+                && bytes[at].is_ascii_uppercase()
+                && matches!(bytes[at + 1], b'.' | b')')
+                && bytes[at + 2] == b' ')
+                .then(|| (label[..at].trim(), char::from(bytes[at])))
+        })
+    }
+
+    /// One item of one row: column letter, cell id, printed text and side.
+    type ItemValues<'a> = Vec<(char, &'a str, &'a str, TextAlign)>;
+
+    /// Every sample page: where the form asks one item in several lettered
+    /// columns of one row (A. Taxpayer/Filer, B. Spouse), its values print
+    /// on one side of their boxes.
+    #[test]
+    fn one_item_prints_on_one_side_in_every_column_of_its_row() {
+        let mut items_checked = 0usize;
+        let mut problems = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let labels: BTreeMap<&str, &str> = sheet
+                .writer_cells
+                .joins
+                .iter()
+                .filter_map(|join| Some((join, join.printed.as_deref()?)))
+                .flat_map(|(join, label)| join.html_ids.iter().map(move |id| (id.as_str(), label)))
+                .collect();
+            let mut columns_of: BTreeMap<&str, BTreeSet<char>> = BTreeMap::new();
+            for (item, column) in labels.values().filter_map(|label| item_and_column(label)) {
+                columns_of.entry(item).or_default().insert(column);
+            }
+            if columns_of.values().all(|columns| columns.len() < 2) {
+                continue;
+            }
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for (page_index, page) in filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .enumerate()
+            {
+                let mut rows: BTreeMap<(i64, i64, &str), ItemValues<'_>> = BTreeMap::new();
+                for cell in &page.cells {
+                    let [run] = cell.runs.as_slice() else {
+                        continue;
+                    };
+                    if run.slot_index.is_some() || run.text.text.trim().is_empty() {
+                        continue;
+                    }
+                    let Some((item, column)) = labels
+                        .get(cell.cell.id.as_str())
+                        .and_then(|label| item_and_column(label))
+                    else {
+                        continue;
+                    };
+                    let row = (
+                        (cell.cell.y * 2.0).round() as i64,
+                        (cell.cell.h * 2.0).round() as i64,
+                        item,
+                    );
+                    rows.entry(row).or_default().push((
+                        column,
+                        cell.cell.id.as_str(),
+                        run.text.text.as_str(),
+                        run.text.align,
+                    ));
+                }
+                for ((_, _, item), values) in rows {
+                    let columns: BTreeSet<char> = values.iter().map(|value| value.0).collect();
+                    if columns.len() < 2 {
+                        continue;
+                    }
+                    items_checked += 1;
+                    if values.iter().any(|value| value.3 != values[0].3) {
+                        problems.push(format!(
+                            "{} p{} \"{item}\": {values:?}",
+                            sample.sample,
+                            page_index + 1
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            items_checked > 0,
+            "the samples print items in lettered columns"
+        );
+        assert!(
+            problems.is_empty(),
+            "{} items printed on both sides:\n{}",
             problems.len(),
             problems.join("\n")
         );
