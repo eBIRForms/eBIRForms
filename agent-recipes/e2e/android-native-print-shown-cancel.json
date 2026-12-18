@@ -1,0 +1,23 @@
+{
+ "v": 1,
+ "name": "android-native-print-shown-cancel",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "shown",
+   "op": "invoke",
+   "name": "test.assert_print_panel",
+   "args": {
+    "shown": true
+   }
+  },
+  {
+   "id": "cancel",
+   "op": "invoke",
+   "name": "test.cancel_print_panel",
+   "needs": [
+    "shown"
+   ]
+  }
+ ]
+}

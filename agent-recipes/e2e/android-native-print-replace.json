@@ -1,0 +1,21 @@
+{
+ "v": 1,
+ "name": "android-native-print-replace",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "open-twice",
+   "op": "click",
+   "target": "fp-print"
+  },
+  {
+   "id": "preview-replaced",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 30000,
+   "needs": [
+    "open-twice"
+   ]
+  }
+ ]
+}
