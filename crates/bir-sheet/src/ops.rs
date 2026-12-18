@@ -513,6 +513,40 @@ pub(crate) fn value_baseline_before_rounding(
     line_box_baseline_px(face, size, line_height, y, h) / PX_PER_PT
 }
 
+/// The lowest place the baseline of a value run can print, in points of its
+/// frame: a value on the pixel grid lands less than one CSS pixel under its
+/// exact place, wherever its sheet starts in the printed document.
+pub(crate) fn lowest_value_baseline(text: &TextData) -> f64 {
+    if sits_on_pixel_grid(text) {
+        let exact = line_box_baseline_px(&text.face, text.size, text.line_height, text.y, text.h);
+        (exact + 1.0) / PX_PER_PT
+    } else {
+        value_baseline(text)
+    }
+}
+
+/// The baseline of a value run where it stands, in points of its frame.
+pub(crate) fn value_baseline(text: &TextData) -> f64 {
+    match text.anchor {
+        TextAnchor::Baseline => text.anchor_y,
+        TextAnchor::Middle => text.anchor_y + middle_anchor_drop(text),
+    }
+}
+
+/// How far the outline of the lowest of `marks` reaches under the baseline
+/// of `text`, in points of its frame.
+pub(crate) fn ink_under_baseline(text: &TextData, marks: &str) -> f64 {
+    let font = caption_font(&text.face, text.weight, text.italic);
+    let face = font.measures(text.size);
+    marks
+        .chars()
+        .filter_map(|mark| {
+            let bounds = face.glyphs.bounds(face.charmap.map(mark)?)?;
+            Some(-f64::from(bounds.y_min) * face.unit)
+        })
+        .fold(0.0, f64::max)
+}
+
 /// How far below a middle anchor painters put the run's baseline.
 fn middle_anchor_drop(text: &TextData) -> f64 {
     let (ascent, descent, units) = vertical_metrics(text);
@@ -2723,6 +2757,9 @@ pub fn paint<P: Painter + ?Sized>(pages: &[PageOps], painter: &mut P) -> Result<
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod continued_row_tests;
 
 #[cfg(test)]
 mod x_mark_tests;
