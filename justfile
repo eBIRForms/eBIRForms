@@ -1675,11 +1675,12 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # second background job relaunches the host with them once the first launch is up (android-handoff.sh plug).
         export BUWIZ_ANDROID_DEV=1
         # NSH's CLI sets CC and AR for Android but not RANLIB, which the vendored OpenSSL needs: the NDK has only llvm-ranlib
-        # (play-bundle sets the same; on Linux the image's wrapper passes its own, so a host with no NDK sets nothing here).
+        # (play-bundle sets the same; on Linux the image's wrapper passes its own, so a host with no NDK sets nothing here and
+        # goes on: the lookups end in || true, as the recipe runs under set -euo pipefail).
         case "$(uname -s)" in Darwin) android_default_sdk="$HOME/Library/Android/sdk" ;; *) android_default_sdk="$HOME/Android/Sdk" ;; esac
         android_sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$android_default_sdk}}"
-        android_ndk="${ANDROID_NDK_HOME:-$(ls -d "$android_sdk"/ndk/* 2>/dev/null | sort -V | tail -1)}"
-        android_ranlib="$(ls "$android_ndk"/toolchains/llvm/prebuilt/*/bin/llvm-ranlib 2>/dev/null | head -1)"
+        android_ndk="${ANDROID_NDK_HOME:-$(ls -d "$android_sdk"/ndk/* 2>/dev/null | sort -V | tail -1 || true)}"
+        android_ranlib="$(ls "$android_ndk"/toolchains/llvm/prebuilt/*/bin/llvm-ranlib 2>/dev/null | head -1 || true)"
         if [ -n "$android_ranlib" ]; then
             export RANLIB_aarch64_linux_android="${RANLIB_aarch64_linux_android:-$android_ranlib}"
             export RANLIB_armv7_linux_androideabi="${RANLIB_armv7_linux_androideabi:-$android_ranlib}"

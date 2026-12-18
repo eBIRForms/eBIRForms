@@ -1645,19 +1645,25 @@ class AccountsMockTests(unittest.TestCase):
             names = ("RANLIB_aarch64_linux_android", "RANLIB_armv7_linux_androideabi", "RANLIB_x86_64_linux_android")
             report = "".join(f'echo "{name}=${{{name}:-unset}}"\n' for name in names)
             env = {"PATH": os.environ["PATH"], "HOME": home}
-            found = subprocess.run(["bash", "-c", "set -u\n" + block + report],
+            found = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report],
                                    env={**env, "ANDROID_HOME": str(Path(home, "sdk"))},
                                    capture_output=True, text=True, check=True).stdout.split()
             self.assertEqual(found, [f"{name}={bin_dir / 'llvm-ranlib'}" for name in names])
-            kept = subprocess.run(["bash", "-c", "set -u\n" + block + report],
+            kept = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report],
                                   env={**env, "ANDROID_HOME": str(Path(home, "sdk")),
                                        "RANLIB_aarch64_linux_android": "/own/ranlib"},
                                   capture_output=True, text=True, check=True).stdout.split()
             self.assertEqual(kept[0], "RANLIB_aarch64_linux_android=/own/ranlib")
-            no_ndk = subprocess.run(["bash", "-c", "set -u\n" + block + report],
+            no_ndk = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report],
                                     env={**env, "ANDROID_HOME": str(Path(home, "none"))},
                                     capture_output=True, text=True, check=True).stdout.split()
             self.assertEqual(no_ndk, [f"{name}=unset" for name in names])
+            # An SDK whose NDK has no llvm-ranlib, and an ANDROID_NDK_HOME without one: nothing set, the recipe goes on.
+            Path(home, "bare", "ndk", "29.0.1").mkdir(parents=True)
+            for extra in ({"ANDROID_HOME": str(Path(home, "bare"))}, {"ANDROID_NDK_HOME": str(Path(home, "bare", "ndk", "29.0.1"))}):
+                bare = subprocess.run(["bash", "-c", "set -euo pipefail\n" + block + report], env={**env, **extra},
+                                      capture_output=True, text=True, check=True).stdout.split()
+                self.assertEqual(bare, [f"{name}=unset" for name in names])
 
     def test_nsh_run_agent_keeps_the_gate_on_for_accounts_mock(self):
         text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
