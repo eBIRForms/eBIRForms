@@ -47,7 +47,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [ ] W4-6 (moved to workhorse as H3) Once C1 is green: merge html-removal/version-1.0.3 e4725c85 into union-next (merge commit), resolve conflicts keeping 1.0.3, verify, push.
 
 ### workhorse (local Mac session; verified by GitHub runs and the conductor)
-- [ ] H1 Build and test union-next 9e893557 on macOS: first `cargo test --locked -p bir-core --lib logging::tests` (confirms the conductor's 9e893557 and reviews its 5-line change), then fmt, clippy, `cargo test --workspace --locked`, the nsh lib tests and `scripts/tests`. Report each failure with the test name and error.
+- [~] H1 Build and test union-next 9e893557 on macOS: first `cargo test --locked -p bir-core --lib logging::tests` (confirms the conductor's 9e893557 and reviews its 5-line change), then fmt, clippy, `cargo test --workspace --locked`, the nsh lib tests and `scripts/tests`. Report each failure with the test name and error.
 - [ ] H2 Fix real failures from H1 or from GitHub's runs: one small commit per fix on html-removal/union-next, pushed at once.
 - [ ] H3 (was W4-6) After C1 is green: merge html-removal/version-1.0.3 e4725c85 into union-next (merge commit), every version reads 1.0.3 (re-run scripts/set_release_version.py if mixed), verify, push.
 - [ ] H4 On the conductor's word: macOS print evidence on the final head (print-apple, print-apple-native, print-mac-guards): screenshots and a recording on branch proof-media/union-next-macos.
