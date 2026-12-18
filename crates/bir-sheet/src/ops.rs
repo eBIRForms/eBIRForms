@@ -451,17 +451,7 @@ fn value_on_pixel_grid(text: &TextData, document_top: f64) -> TextData {
     if !sits_on_pixel_grid(text) {
         return text.clone();
     }
-    let line_px = (text.line_height * PX_PER_PT).floor();
-    let (ascent, descent, units) = vertical_metrics(text);
-    let size_px = text.size * PX_PER_PT;
-    let ascent_px = (ascent / units * size_px).round();
-    let descent_px = (descent / units * size_px).round();
-    let top_px = text.y * PX_PER_PT;
-    let box_px = text.h * PX_PER_PT;
-    let baseline_px = top_px
-        + (box_px - line_px) / 2.0
-        + ((line_px - (ascent_px + descent_px)) / 2.0).floor()
-        + ascent_px;
+    let baseline_px = line_box_baseline_px(&text.face, text.size, text.line_height, text.y, text.h);
     let threshold = ((document_top * PX_PER_PT).fract() + VALUE_BASELINE_ROUNDING_PX).fract();
     let snapped_px = (baseline_px - threshold).ceil();
     // Painters put a middle anchor's baseline (ascent - descent) / 2 below it.
@@ -483,10 +473,44 @@ fn sits_on_pixel_grid(text: &TextData) -> bool {
 
 /// The face's ascent, descent and units per em.
 fn vertical_metrics(text: &TextData) -> (f64, f64, f64) {
-    match text.face.as_str() {
+    face_vertical_metrics(&text.face)
+}
+
+fn face_vertical_metrics(face: &str) -> (f64, f64, f64) {
+    match face {
         "Tinos" => (1825.0, 443.0, 2048.0),
         _ => (1854.0, 434.0, 2048.0),
     }
+}
+
+/// Where the print engine puts the baseline of a one-line value in the field
+/// box `y..y + h` before it rounds to a whole pixel, in CSS pixels: the line
+/// box is a whole number of pixels high and centred in the field box, and the
+/// baseline sits a whole number of pixels into it.
+fn line_box_baseline_px(face: &str, size: f64, line_height: f64, y: f64, h: f64) -> f64 {
+    let line_px = (line_height * PX_PER_PT).floor();
+    let (ascent, descent, units) = face_vertical_metrics(face);
+    let size_px = size * PX_PER_PT;
+    let ascent_px = (ascent / units * size_px).round();
+    let descent_px = (descent / units * size_px).round();
+    let top_px = y * PX_PER_PT;
+    let box_px = h * PX_PER_PT;
+    top_px
+        + (box_px - line_px) / 2.0
+        + ((line_px - (ascent_px + descent_px)) / 2.0).floor()
+        + ascent_px
+}
+
+/// The baseline of a one-line value in the field box `y..y + h`, in points,
+/// before the pixel grid moves it by less than one CSS pixel.
+pub(crate) fn value_baseline_before_rounding(
+    face: &str,
+    size: f64,
+    line_height: f64,
+    y: f64,
+    h: f64,
+) -> f64 {
+    line_box_baseline_px(face, size, line_height, y, h) / PX_PER_PT
 }
 
 /// How far below a middle anchor painters put the run's baseline.
