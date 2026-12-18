@@ -51,6 +51,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 
 ### Conductor (needs GitHub runs)
 - [~] C1 union-next green on Linux, Windows and macOS (test/all/union-next).
+  - 2026-12-18 02:40 UTC: the run on ba07a898 failed one test, bir-core logging::tests::tracing_macros_never_interpolate_a_raw_tin, on nsh/src/bin/macos-print-gate.rs lines 432 and 471 (stderr names the sample). Fix `9e893557` on union-next adds the gate tool to the policy's exempt list. Re-running on 9e893557: runs 50211174113, 50211174180.
 - [~] C2 Re-run the macOS print gate after W2-1 (test/macos-gate/union-next).
 - [ ] C3 version-1.0.3 e4725c85 merges after C1; then the union PR into feat/html-removal; then ONE squash to main.
 
