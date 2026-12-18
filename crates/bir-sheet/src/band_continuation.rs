@@ -1216,6 +1216,15 @@ fn filled_cell_on_side(
     {
         print = Cow::Owned(format!("{print:0>width$}", width = cell.comb_slots.len()));
     }
+    // A market value typed without separators prints like the amounts
+    // beside it, as on the form's own pages.
+    if cell.comb_slots.is_empty()
+        && crate::fill::is_typed_market_value_key(key)
+        && let Some(amount) =
+            crate::fill::typed_amount_print(key, print.as_ref(), data.negative_style)
+    {
+        print = Cow::Owned(amount);
+    }
     let value = print.as_ref();
     if !cell.comb_slots.is_empty() {
         let chars: Vec<String> = value.chars().map(|ch| ch.to_string()).collect();
