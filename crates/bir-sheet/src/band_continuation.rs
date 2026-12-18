@@ -1115,6 +1115,93 @@ fn filled_cell_with_format_key(
     format_key: Option<&str>,
     events: &mut Vec<BandFitEvent>,
 ) -> FilledCell {
+    filled_cell_on_side(
+        data,
+        cell,
+        value,
+        right_align_comb,
+        format_key,
+        false,
+        events,
+    )
+}
+
+/// In one continuation table every peso amount sits on the same side of its
+/// box: where a figure of its row or of its column prints on the right, the
+/// amount follows, and the amounts of its own row and column follow it in
+/// turn. A column runs through every sheet of the schedule, its total included.
+fn align_schedule_amounts(
+    data: &SheetData,
+    strips: &mut [FlowStrip],
+    events: &mut Vec<BandFitEvent>,
+) {
+    let half_points = |value: f64| (value * 2.0).round() as i64;
+    let figure_side = |cell: &FilledCell, with_centavos: bool| -> Option<TextAlign> {
+        let [run] = cell.runs.as_slice() else {
+            return None;
+        };
+        let text = &run.text.text;
+        (run.slot_index.is_none()
+            && run.text.align != TextAlign::Center
+            && (is_formatted_money_amount(text)
+                || (!with_centavos && is_formatted_whole_peso_amount(text)))
+            && !is_identifier_cell(&cell.cell.writer_key, None))
+        .then_some(run.text.align)
+    };
+    // Every pass moves at least one amount to the right for good.
+    let amounts: usize = strips.iter().map(|strip| strip.cells.len()).sum();
+    for _ in 0..amounts {
+        let mut right_rows = BTreeSet::new();
+        let mut right_columns = BTreeSet::new();
+        for (sheet, strip) in strips.iter().enumerate() {
+            for cell in &strip.cells {
+                if figure_side(cell, false) == Some(TextAlign::Right) {
+                    let cell = &cell.cell;
+                    right_rows.insert((sheet, half_points(cell.y), half_points(cell.h)));
+                    right_columns.insert((half_points(cell.x), half_points(cell.w)));
+                }
+            }
+        }
+        let mut moved = false;
+        for (sheet, strip) in strips.iter_mut().enumerate() {
+            for cell in strip.cells.iter_mut() {
+                let row = (sheet, half_points(cell.cell.y), half_points(cell.cell.h));
+                let column = (half_points(cell.cell.x), half_points(cell.cell.w));
+                if figure_side(cell, true).is_some_and(|side| side != TextAlign::Right)
+                    && (right_rows.contains(&row) || right_columns.contains(&column))
+                {
+                    let value = cell.runs[0].text.text.clone();
+                    *cell = filled_cell_on_side(
+                        data,
+                        cell.cell.clone(),
+                        &value,
+                        false,
+                        None,
+                        true,
+                        events,
+                    );
+                    moved = true;
+                }
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+}
+
+/// `amount_on_right`: a peso amount with centavos prints on the right of its
+/// box, whatever its field's own alignment.
+#[allow(clippy::too_many_arguments)]
+fn filled_cell_on_side(
+    data: &SheetData,
+    cell: CellData,
+    value: &str,
+    right_align_comb: bool,
+    format_key: Option<&str>,
+    amount_on_right: bool,
+    events: &mut Vec<BandFitEvent>,
+) -> FilledCell {
     let mut runs = Vec::new();
     let key = format_key.unwrap_or(&cell.writer_key);
     let mut print = Cow::Borrowed(value);
@@ -1234,20 +1321,33 @@ fn filled_cell_with_format_key(
             && !center_short_code
             && ((is_amount_typed_cell(key, caption)
                 && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
-                || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value)));
+                || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(value))
+                || (amount_on_right
+                    && is_formatted_money_amount(value)
+                    && !is_identifier_cell(key, caption)));
         let figure = right_align_numeric
             || (!is_rate
                 && (is_formatted_money_amount(value) || is_formatted_whole_peso_amount(value)))
             || is_identifier_cell(key, caption);
         let unpadded_input =
             input_without_encoded_writer_value_padding(data, key, caption, input, &cell);
-        let fitting_input = if right_align_numeric {
-            input
-        } else {
-            unpadded_input.as_ref().unwrap_or(input)
+        // An amount that follows its table to the right fits the box it is
+        // drawn in, 2 pt from the edge where the box has the room.
+        let follows_to_right =
+            right_align_numeric && !crate::fill::writer_statically_right_aligned(key, caption);
+        let padded_draw_input = right_align_numeric.then(|| {
+            let padded = input_with_writer_value_padding(data, key, caption, input, &cell);
+            if follows_to_right {
+                crate::fill::input_following_to_right(data, &cell, padded, display)
+            } else {
+                padded
+            }
+        });
+        let fitting_input = match &padded_draw_input {
+            Some(padded) if follows_to_right => padded,
+            Some(_) => input,
+            None => unpadded_input.as_ref().unwrap_or(input),
         };
-        let padded_draw_input = right_align_numeric
-            .then(|| input_with_writer_value_padding(data, key, caption, input, &cell));
         let draw_input = if right_align_numeric {
             padded_draw_input
                 .as_ref()
@@ -2406,6 +2506,7 @@ fn render_band_schedule_strips(
         row_offset = row_end;
         continuation_page_index += 1;
     }
+    align_schedule_amounts(data, &mut strips, events);
     Ok(strips)
 }
 

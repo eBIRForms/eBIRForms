@@ -776,6 +776,15 @@ struct CellWork {
     plain_amount: bool,
 }
 
+/// A peso amount with centavos as `fill_plain_cell` printed it: what it
+/// needs to print the amount again on the right of its box.
+struct RowAmount {
+    key: String,
+    print: String,
+    caption: Option<String>,
+    right: bool,
+}
+
 impl fmt::Debug for CellWork {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("CellWork")
@@ -810,6 +819,10 @@ struct FillPass<'a> {
     printed_labels: BTreeMap<String, String>,
     target_writer_keys: BTreeMap<String, Vec<String>>,
     recorded_fits: Vec<RecordedFit>,
+    /// Peso amounts in plain cells, by cell, as last printed.
+    row_amounts: BTreeMap<String, RowAmount>,
+    /// Cells whose amount prints on the right because its row's amounts do.
+    right_cells: BTreeSet<String>,
 }
 
 impl fmt::Debug for FillPass<'_> {
@@ -999,6 +1012,16 @@ pub(crate) fn preprinted_decimal_mark_in_sheet(
 /// A table row of amounts: one page, one row top and height (to 0.5 pt).
 type AmountRow = (usize, usize, i64, i64);
 
+/// The table column of a cell: one page, one left edge and width (to 0.5 pt).
+fn amount_column(work: &CellWork) -> AmountRow {
+    (
+        work.paper,
+        work.page,
+        (work.cell.x * 2.0).round() as i64,
+        (work.cell.w * 2.0).round() as i64,
+    )
+}
+
 /// The row and size of a cell printed as one single-line peso amount.
 fn amount_row(work: &CellWork) -> Option<(AmountRow, f64)> {
     let [run] = work.runs.as_slice() else {
@@ -1063,6 +1086,28 @@ pub(crate) fn input_with_writer_value_padding(
     padded
 }
 
+/// The drawing input of an amount that follows its table to the right: 2 pt
+/// from the box edge, like the amounts it follows, where that costs the
+/// amount no size; in a box too narrow for that, the input as it is.
+pub(crate) fn input_following_to_right(
+    data: &SheetData,
+    cell: &CellData,
+    input: InputData,
+    text: &str,
+) -> InputData {
+    let size = |input: &InputData| {
+        fit_plain_text_for_input(data, cell.w, cell.h, input, text, false, true)
+            .map(|fit| fit.font_size_pt)
+    };
+    let mut spaced = input.clone();
+    spaced.inset[1] += 2.0;
+    match (size(&spaced), size(&input)) {
+        (None, _) => spaced,
+        (Some(with), Some(without)) if with + FIT_EPSILON_PT >= without => spaced,
+        _ => input,
+    }
+}
+
 impl<'a> FillPass<'a> {
     fn new(data: &'a SheetData, original_fields: &BTreeMap<String, String>) -> Self {
         let fields = rewritten_fields(data, original_fields);
@@ -1104,6 +1149,8 @@ impl<'a> FillPass<'a> {
             printed_labels: printed_label_map(data),
             target_writer_keys: writer_keys_by_target(data),
             recorded_fits: Vec::new(),
+            row_amounts: BTreeMap::new(),
+            right_cells: BTreeSet::new(),
         }
     }
 
@@ -1230,6 +1277,7 @@ impl<'a> FillPass<'a> {
         self.split_single_character_cells();
         self.fill_preprinted_branch_combs();
         self.blank_empty_forced_cells(forced);
+        self.align_row_amounts();
         self.unify_group_font_sizes();
         self.continue_printed_prefixes();
         self
@@ -1277,6 +1325,56 @@ impl<'a> FillPass<'a> {
                         run.text.anchor_y = baseline;
                     }
                 }
+            }
+        }
+    }
+
+    /// In one table every peso amount sits on the same side of its box: where
+    /// a figure of its row or of its column prints on the right, the amount
+    /// follows, and the amounts of its own row and column follow it in turn.
+    fn align_row_amounts(&mut self) {
+        let amounts = std::mem::take(&mut self.row_amounts);
+        let mut on_left: Vec<&String> = amounts
+            .iter()
+            .filter(|(_, amount)| !amount.right)
+            .map(|(cell_id, _)| cell_id)
+            .collect();
+        loop {
+            let mut right_rows = BTreeSet::new();
+            let mut right_columns = BTreeSet::new();
+            for work in self.cells.values() {
+                if let [run] = work.runs.as_slice()
+                    && run.text.align == TextAlign::Right
+                    && let Some((row, _)) = amount_row(work)
+                {
+                    right_rows.insert(row);
+                    right_columns.insert(amount_column(work));
+                }
+            }
+            let follows = |pass: &Self, cell_id: &str| {
+                pass.cell(cell_id).is_some_and(|work| {
+                    amount_row(work).is_some_and(|(row, _)| right_rows.contains(&row))
+                        || (work.plain_amount && right_columns.contains(&amount_column(work)))
+                })
+            };
+            let (moving, staying): (Vec<&String>, Vec<&String>) = on_left
+                .into_iter()
+                .partition(|cell_id| follows(self, cell_id));
+            on_left = staying;
+            if moving.is_empty() {
+                break;
+            }
+            for cell_id in moving {
+                let amount = &amounts[cell_id];
+                self.clear_cell_runs(cell_id);
+                self.right_cells.insert(cell_id.clone());
+                self.fill_plain_cell(
+                    &amount.key,
+                    cell_id,
+                    &amount.print,
+                    true,
+                    amount.caption.as_deref(),
+                );
             }
         }
     }
@@ -2235,6 +2333,26 @@ impl<'a> FillPass<'a> {
             && ((is_amount_typed_cell(key, caption)
                 && (is_formatted_money_amount(print) || is_formatted_whole_peso_amount(print)))
                 || (is_quantity_typed_key(key) && is_formatted_numeric_quantity(print)));
+        // A peso amount with centavos in a plain cell takes the side of the
+        // other amounts in its table row (see `align_row_amounts`).
+        let row_amount = !is_rate
+            && !center_short_code
+            && via_cell
+            && is_formatted_money_amount(print)
+            && !is_identifier_cell(key, caption);
+        let right_align_numeric =
+            right_align_numeric || (row_amount && self.right_cells.contains(cell_id));
+        if row_amount {
+            self.row_amounts.insert(
+                cell_id.to_string(),
+                RowAmount {
+                    key: key.to_string(),
+                    print: print.to_string(),
+                    caption: caption.map(str::to_string),
+                    right: right_align_numeric,
+                },
+            );
+        }
         let figure = right_align_numeric
             || (!is_rate
                 && via_cell
@@ -2250,8 +2368,14 @@ impl<'a> FillPass<'a> {
                 .unwrap_or_else(|| input.clone());
         // An amount fits the box it is drawn in (with its right value padding),
         // so it never runs past its cell's left edge.
-        let drawn_amount_input = right_align_numeric
-            .then(|| input_with_writer_value_padding(self.data, key, caption, &input, &cell));
+        let drawn_amount_input = right_align_numeric.then(|| {
+            let padded = input_with_writer_value_padding(self.data, key, caption, &input, &cell);
+            if writer_statically_right_aligned(key, caption) {
+                padded
+            } else {
+                input_following_to_right(self.data, &cell, padded, display)
+            }
+        });
         let fit_input = drawn_amount_input.as_ref().unwrap_or(&unpadded_input);
         // A value written on the field's own line stays on that line: two
         // lines would run over the line and out of the cell.
@@ -5689,6 +5813,135 @@ mod amount_row_tests {
         assert!(
             problems.is_empty(),
             "{} amount problems:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+}
+
+#[cfg(test)]
+mod row_amount_side_tests {
+    use std::collections::BTreeMap;
+
+    use crate::{FilledCell, TextAlign};
+
+    /// One row's amounts: cell id, printed text and side.
+    type RowAmounts<'a> = Vec<(&'a str, &'a str, TextAlign)>;
+
+    /// The rows (one top and one height) and columns (one left edge and one
+    /// width) of peso amounts in `cells` that print some amounts on the right
+    /// of their boxes and others not.
+    fn rows_on_both_sides<'a>(
+        cells: impl Iterator<Item = &'a FilledCell>,
+        rows_checked: &mut usize,
+    ) -> Vec<String> {
+        let mut rows: BTreeMap<(bool, i64, i64), RowAmounts<'_>> = BTreeMap::new();
+        for cell in cells {
+            let [run] = cell.runs.as_slice() else {
+                continue;
+            };
+            let text = &run.text;
+            if run.slot_index.is_some()
+                || text.align == TextAlign::Center
+                || !super::is_formatted_money_amount(&text.text)
+                || super::is_identifier_cell(&cell.cell.writer_key, None)
+            {
+                continue;
+            }
+            for line in [
+                (
+                    true,
+                    (cell.cell.y * 2.0).round() as i64,
+                    (cell.cell.h * 2.0).round() as i64,
+                ),
+                (
+                    false,
+                    (cell.cell.x * 2.0).round() as i64,
+                    (cell.cell.w * 2.0).round() as i64,
+                ),
+            ] {
+                rows.entry(line).or_default().push((
+                    cell.cell.id.as_str(),
+                    text.text.as_str(),
+                    text.align,
+                ));
+            }
+        }
+        let mut problems = Vec::new();
+        for cells in rows.values().filter(|cells| cells.len() > 1) {
+            *rows_checked += 1;
+            let right = cells
+                .iter()
+                .filter(|(_, _, align)| *align == TextAlign::Right)
+                .count();
+            if right != 0 && right != cells.len() {
+                problems.push(format!(
+                    "{right} of {} amounts on the right: {cells:?}",
+                    cells.len()
+                ));
+            }
+        }
+        problems
+    }
+
+    /// Every sample page: the peso amounts of one table row sit on one side
+    /// of their boxes.
+    #[test]
+    fn amounts_in_one_table_row_sit_on_one_side_of_their_boxes() {
+        let mut rows_checked = 0usize;
+        let mut problems = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for (page_index, page) in filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .enumerate()
+            {
+                for problem in rows_on_both_sides(page.cells.iter(), &mut rows_checked) {
+                    problems.push(format!("{} p{}: {problem}", sample.sample, page_index + 1));
+                }
+            }
+        }
+        assert!(rows_checked > 0, "the samples print rows of amounts");
+        assert!(
+            problems.is_empty(),
+            "{} rows with amounts on both sides:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+
+    /// Every sample's continuation sheets: the peso amounts of one row sit on
+    /// one side of their boxes.
+    #[test]
+    fn amounts_in_one_continuation_row_sit_on_one_side_of_their_boxes() {
+        let mut rows_checked = 0usize;
+        let mut problems = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let strips = crate::band_continuation::continuation_flow_strips(
+                &sheet,
+                &sample.fields,
+                &[],
+                612.0,
+                936.0,
+            )
+            .expect("continuation strips");
+            for strip in &strips {
+                for problem in rows_on_both_sides(strip.cells.iter(), &mut rows_checked) {
+                    problems.push(format!("{} strip {}: {problem}", sample.sample, strip.id));
+                }
+            }
+        }
+        assert!(
+            rows_checked > 0,
+            "the samples print continuation rows of amounts"
+        );
+        assert!(
+            problems.is_empty(),
+            "{} continuation rows with amounts on both sides:\n{}",
             problems.len(),
             problems.join("\n")
         );
