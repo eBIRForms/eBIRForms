@@ -1,5 +1,9 @@
 # Print fidelity: native-only consistency check (handover)
 
+Status 2026-12-18: kinds 1 to 4, values in Arimo and the test hardenings are merged in `html-removal/union-next`
+(ba07a898). The latest check results and the list of remaining hits are in "Recheck on union-next ba07a898" at
+the end.
+
 Branch `html-removal/print-fidelity-k3-wip`, started from `html-removal/print-fidelity` at 6cbb374c5.
 This branch holds the unfinished kind 3 work as it stood when the Mac paused. Continue here.
 
@@ -87,6 +91,7 @@ text (`BLANK_DIR`); everything else counts as a value. Checks:
 - value running outside its box
 - values differing in size or baseline in one row
 - value in a different face from the page's other values
+- amounts on different sides of their boxes in one row
 - line stopping short of its join (every sampled hit was false; ignore it)
 
 Review hits by eye before reporting. The checker is a finder, not a judge.
@@ -107,3 +112,163 @@ Review hits by eye before reporting. The checker is a finder, not a judge.
 - Public text (commits, PRs) states only the new behaviour and its tests.
 - No live BIR, nothing to the production relay; app runs use `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1
   BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`.
+
+## Recheck on union-next ba07a898 (2026-12-18, task W4-5)
+
+Kinds 1 to 4, values in Arimo and the test hardenings are merged in `html-removal/union-next` at ba07a898. The
+sections above describe the work as it stood on 2026-12-17 and are kept for history.
+
+Run: both commits built with `fidelity_gate_harness`, all 44 forms, every page. Blank: 44 PDFs, 91 pages.
+Filled: the 80 samples in `crates/bir-app-api/tests/v2-print-input`, 214 pages. "Before" is 9ae5f8b8 (the commit
+before kind 1; its counts are the same as the first run on 2026-12-17). "After" is ba07a898.
+
+The checker gained one check in this commit, "amounts align differently in one row": in one table row, a
+formatted amount sits on the left of its box while the other amounts sit on the right, or the reverse.
+
+### Counts per check
+
+| Check | Blank before | Blank after | Filled before | Filled after |
+|---|---:|---:|---:|---:|
+| caption over text | 1 | 1 | 45 | 3 |
+| caption crosses a line | 51 | 6 | 106 | 17 |
+| value crosses a line | 2 | 2 | 20 | 6 |
+| value runs outside its box | 10 | 10 | 2 | 0 |
+| value off-centre in its comb box | 145 | 145 | 0 | 0 |
+| baselines disagree in one comb | 119 | 119 | 3 | 3 |
+| values differ in one row | 10 | 10 | 30 | 30 |
+| amounts align differently in one row | 162 | 162 | 27 | 29 |
+| value in a different face | 188 | 0 | 0 | 0 |
+| line stops short of its join | 86 | 86 | 204 | 204 |
+
+What the merged work removed: values in Tinos (188 to 0), form text on a line (157 to 23), text over text
+(46 to 4), values on a line (22 to 8), values outside their box in filled samples (2 to 0).
+The blank run has no blank page to subtract, so it counts the form's own printed digits as values. That is why
+"off-centre" and "comb baselines" stay at 145 and 119 there: see "Judged not defects" below.
+
+### Counts per form (every check except line joins)
+
+| Form | Blank before | Blank after | Filled before | Filled after | What is left (after) |
+|---|---:|---:|---:|---:|---|
+| 0605 | 21 | 0 | 0 | 0 | nothing |
+| 0619E | 0 | 0 | 0 | 0 | nothing |
+| 0619F | 0 | 0 | 0 | 0 | nothing |
+| 1600PT | 8 | 8 | 2 | 2 | blank: off-centre 2, comb baselines 1, row size/baseline 5; filled: row size/baseline 2 |
+| 1600VT | 1 | 1 | 2 | 2 | blank: comb baselines 1; filled: row size/baseline 2 |
+| 1600WP | 4 | 3 | 8 | 5 | blank: outside box 1, row size/baseline 2; filled: row size/baseline 5 |
+| 1601C | 4 | 0 | 0 | 0 | nothing |
+| 1601EQ | 0 | 0 | 0 | 0 | nothing |
+| 1601FQ | 0 | 0 | 0 | 0 | nothing |
+| 1602Q | 0 | 0 | 0 | 0 | nothing |
+| 1603Q | 3 | 0 | 0 | 0 | nothing |
+| 1604C | 13 | 13 | 0 | 0 | blank: comb baselines 1, row alignment 12 |
+| 1604E | 4 | 1 | 0 | 0 | blank: comb baselines 1 |
+| 1604F | 13 | 9 | 0 | 0 | blank: off-centre 9 |
+| 1606 | 0 | 0 | 0 | 0 | nothing |
+| 1700 | 19 | 19 | 0 | 0 | blank: off-centre 16, comb baselines 1, outside box 2 |
+| 1701 | 18 | 14 | 8 | 0 | blank: off-centre 10, comb baselines 3, outside box 1 |
+| 1701A | 6 | 4 | 23 | 13 | blank: caption on line 2, comb baselines 1, outside box 1; filled: caption on line 10, comb baselines 3 |
+| 1701MS | 3 | 1 | 6 | 2 | blank: comb baselines 1; filled: row size/baseline 2 |
+| 1701Q | 19 | 16 | 7 | 4 | blank: caption on line 4, off-centre 10, comb baselines 1, outside box 1; filled: caption on line 4 |
+| 1702EX | 16 | 16 | 0 | 0 | blank: off-centre 14, comb baselines 2 |
+| 1702MX | 18 | 18 | 3 | 3 | blank: off-centre 15, comb baselines 3; filled: row size/baseline 3 |
+| 1702Q | 13 | 13 | 0 | 0 | blank: off-centre 10, comb baselines 3 |
+| 1702RT | 18 | 18 | 0 | 0 | blank: off-centre 15, comb baselines 3 |
+| 1706 | 0 | 0 | 2 | 2 | filled: row size/baseline 2 |
+| 1707 | 1 | 1 | 0 | 0 | blank: outside box 1 |
+| 1707A | 1 | 1 | 0 | 0 | blank: off-centre 1 |
+| 1800 | 6 | 6 | 0 | 0 | blank: off-centre 5, comb baselines 1 |
+| 1801 | 9 | 9 | 22 | 22 | blank: over text 1, value on line 2, comb baselines 3, off-centre 1, outside box 2; filled: over text 3, value on line 6, caption on line 3, row alignment 10 |
+| 2000 | 12 | 12 | 42 | 0 | blank: comb baselines 12 |
+| 2000OT | 1 | 0 | 2 | 0 | nothing |
+| 2200A | 54 | 52 | 3 | 1 | blank: comb baselines 16, row alignment 33, row size/baseline 3; filled: row size/baseline 1 |
+| 2200AN | 0 | 0 | 1 | 1 | filled: row size/baseline 1 |
+| 2200C | 94 | 71 | 0 | 0 | blank: off-centre 5, comb baselines 16, row alignment 50 |
+| 2200M | 0 | 0 | 24 | 14 | filled: row size/baseline 6, row alignment 8 |
+| 2200P | 41 | 16 | 19 | 13 | blank: comb baselines 16; filled: row size/baseline 5, row alignment 8 |
+| 2200S | 17 | 17 | 0 | 0 | blank: comb baselines 16, row alignment 1 |
+| 2200T | 101 | 101 | 1 | 1 | blank: comb baselines 16, off-centre 23, row alignment 62; filled: row size/baseline 1 |
+| 2307 | 0 | 0 | 0 | 0 | nothing |
+| 2550M | 75 | 0 | 35 | 3 | filled: row alignment 3 |
+| 2550Q | 15 | 14 | 3 | 0 | blank: off-centre 9, comb baselines 1, row alignment 4 |
+| 2551Q | 1 | 1 | 0 | 0 | blank: outside box 1 |
+| 2552 | 0 | 0 | 0 | 0 | nothing |
+| 2553 | 59 | 0 | 20 | 0 | nothing |
+
+### Remaining real hits
+
+Pictures are on branch `proof-media/print-fidelity-native`, folder `remaining-ba07a898/`. Each one shows native
+print at ba07a898 with the spot boxed in red. Close-ups are 600 dpi (1200 dpi for single glyphs), whole pages 150 dpi.
+
+**A. Amounts on different sides in one table row (182 cells, 10 forms).** In these columns the amount starts at the
+left edge of its box; the other amount columns of the same table are right-aligned. Every cell is boxed on the
+page picture.
+
+| Form | Print | Page | Cells | Pictures |
+|---|---|---:|---:|---|
+| 1604C | blank | 1 | 12 | `A-1604C-blank-p1-page-150dpi.png`, `A-1604C-blank-p1-closeup-600dpi.png` |
+| 2200A | blank | 2 | 24 | `A-2200A-blank-p2-page-150dpi.png`, `A-2200A-blank-p2-closeup-600dpi.png` |
+| 2200A | blank | 3 | 9 | `A-2200A-blank-p3-page-150dpi.png`, `A-2200A-blank-p3-closeup-600dpi.png` |
+| 2200C | blank | 2 | 50 | `A-2200C-blank-p2-page-150dpi.png`, `A-2200C-blank-p2-closeup-600dpi.png` |
+| 2200S | blank | 2 | 1 | `A-2200S-blank-p2-page-150dpi.png`, `A-2200S-blank-p2-closeup-600dpi.png` |
+| 2200T | blank | 2 | 43 | `A-2200T-blank-p2-page-150dpi.png`, `A-2200T-blank-p2-closeup-600dpi.png` |
+| 2200T | blank | 3 | 19 | `A-2200T-blank-p3-page-150dpi.png`, `A-2200T-blank-p3-closeup-600dpi.png` |
+| 2550Q | blank | 2 | 4 | `A-2550Q-blank-p2-page-150dpi.png`, `A-2550Q-blank-p2-closeup-600dpi.png` |
+| 1801 | filled | 2 | 1 | `A-1801-filled-p2-page-150dpi.png`, `A-1801-filled-p2-closeup-600dpi.png` |
+| 1801 | filled | 3 | 1 | `A-1801-filled-p3-page-150dpi.png`, `A-1801-filled-p3-closeup-600dpi.png` |
+| 1801 | filled | 5 | 5 | `A-1801-filled-p5-page-150dpi.png`, `A-1801-filled-p5-closeup-600dpi.png` |
+| 2200M | filled | 2 | 4 | `A-2200M-filled-p2-page-150dpi.png`, `A-2200M-filled-p2-closeup-600dpi.png` |
+| 2200P | filled | 2 | 4 | `A-2200P-filled-p2-page-150dpi.png`, `A-2200P-filled-p2-closeup-600dpi.png` |
+| 2550M | filled | 2 | 3 | `A-2550M-filled-p2-page-150dpi.png`, `A-2550M-filled-p2-closeup-600dpi.png` |
+| 1801 | filled, second sample | 2 | 1 | `A-1801-filled-p2-second-sample-closeup-600dpi.png` |
+| 2200P | filled, second sample | 2 | 1 | `A-2200P-filled-p2-second-sample-closeup-600dpi.png` |
+
+Columns: 1604C "Adjustment"; 2200A and 2200T "Export/Exempt"; 2200C columns A, B, C, H, I; 2200S "Others" row;
+2550Q Schedule 1 columns F and G; 2550M Schedule 6 "Applied current mo."; 2200M "Export (B)"; 2200P rate and
+volume columns; 1801 Schedule 1 and 2 "Exclusive" and "Conjugal/Communal".
+
+**B. 2200AN page 2, "Others (specify)" tax code box.** The box after the printed "XG" prints the whole code again
+("XG" then "XG130", at 3.6 pt), and an empty row prints "XG" then "XG". `B-2200AN-p2-atc-box-600dpi.png`
+
+**C. 1702MX page 3, Schedule 6.** The row number runs straight into the typed description ("2FRINGE", "3RD COST",
+"4OTHERS"), and "Legal Basis" sits 0.66 pt lower than the description beside it (3 rows).
+`C-1702MX-p3-schedule6-600dpi.png`
+
+**D. 2200T page 1, contact number and e-mail boxes.** Each character sits 1.3 to 1.5 pt right of the middle of its
+box, next to the tick mark (23 boxes measured; the whole row looks the same).
+`D-2200T-p1-contact-email-600dpi.png`
+
+**E. Peso sign, 1701A pages 1 and 2, 1701Q pages 1 (three places) and 2.** The strike no longer touches the next
+character. It now starts at the middle of the P and ends to its right, so the sign reads like a P with a dash
+after it. `E-1701A-p1-peso-1-1200dpi.png`, `E-1701A-p2-peso-2-1200dpi.png`, `E-1701Q-p1-peso-3-1200dpi.png`,
+`E-1701Q-p1-peso-4-1200dpi.png`, `E-1701Q-p1-peso-5-1200dpi.png`, `E-1701Q-p2-peso-6-1200dpi.png`
+
+**F. 1801 page 1, X marks.** Three X marks touch the top or right edge of their check box by 0.3 to 0.6 pt.
+`F-1801-p1-check-marks-600dpi.png`
+
+**G. Small steps inside one row.**
+- 1600WP page 1: 15D prints 0.66 pt lower than 15A to 15C; the two period date boxes differ by 0.66 pt.
+  `G-1600WP-p1-row-1-600dpi.png`, `G-1600WP-p1-row-2-600dpi.png`
+- 2200M page 2: three rows, the first column sits 0.66 to 1.32 pt higher than the rest.
+  `G-2200M-p2-row-1-600dpi.png`, `G-2200M-p2-row-2-600dpi.png`, `G-2200M-p2-row-3-600dpi.png`
+- Text and codes 0.4 to 1.4 pt apart in size in one row: 1701MS page 1 (tax code beside its description), 1706
+  page 2 (description beside amounts), 2200P page 2 Schedule 1 (place name beside amounts), 1600PT blank page 2
+  (rate beside amounts). `G-1701MS-p1-row-600dpi.png`, `G-1706-p2-row-600dpi.png`,
+  `G-2200P-p2-schedule1-row-600dpi.png`, `G-1600PT-blank-p2-rate-vs-amount-600dpi.png`
+
+**H. Identifiers squeezed into narrow columns.** 1600PT and 1600VT page 2: the 12-digit TIN prints at about 5 pt
+beside 7 to 8 pt values. 2200P page 2 "Others": the code suffix prints at 6.7 pt, raised, beside 9.3 pt values.
+`H-1600PT-p2-tin-column-600dpi.png`, `H-1600VT-p2-tin-column-600dpi.png`, `H-2200P-p2-atc-suffix-600dpi.png`
+
+**I. 1801 continuation page 3.** Two amounts print without thousands separators ("1500000", "1750000.50") beside
+"1,750,000.51". `I-1801-p3-amounts-without-separators-600dpi.png`
+
+### Judged not defects
+
+- The form's own bold printed digits (year "20", branch "00000", form and tax codes, "0 %") and the decimal dot of
+  amount boxes: the 122 "off-centre" hits apart from D, and all 122 "comb baselines" hits. Every box is shown in
+  `N-form-digits-off-centre-1.png`, `N-form-digits-off-centre-2.png` and
+  `N-form-digits-and-decimal-dots-baselines.png`.
+- Captions that sit inside a value cell, such as "(specify)" beside its writing line: the 10 "outside box" hits on
+  blank pages. `N-captions-in-value-cells-1.png` to `-3.png`
+- 1801 "1st": the raised "st" overlaps the italic "1" by design (4 "over text" hits).
+- "Line stops short of its join" (290 hits): every sampled hit was false, as before.

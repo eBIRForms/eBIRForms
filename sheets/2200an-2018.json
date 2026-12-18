@@ -71319,7 +71319,22 @@
       }
     ],
     "derived_joins": [],
-    "rewrites": [],
+    "rewrites": [
+      {
+        "writer_key": "frm2200ANv2018:txtXGOthers1",
+        "rewrite": {
+          "type": "without_prefix",
+          "prefix": "XG"
+        }
+      },
+      {
+        "writer_key": "frm2200ANv2018:txtXGOthers2",
+        "rewrite": {
+          "type": "without_prefix",
+          "prefix": "XG"
+        }
+      }
+    ],
     "not_joined": [
       {
         "writer_keys": [

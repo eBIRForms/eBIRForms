@@ -1768,6 +1768,23 @@
               "minimum": 1
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "prefix"
+          ],
+          "properties": {
+            "type": {
+              "const": "without_prefix"
+            },
+            "prefix": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         }
       ]
     },

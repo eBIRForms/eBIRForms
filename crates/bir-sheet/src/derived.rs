@@ -77,6 +77,10 @@ pub enum WriterRewrite {
     Trim,
     /// Left-pad digits with zeroes to `width` characters.
     ZeroPad { width: u32 },
+    /// The form prints `prefix` itself in the cell: a value that starts with
+    /// it (ASCII case-insensitively) prints only what follows, so the prefix
+    /// alone prints blank. Any other value prints as it is.
+    WithoutPrefix { prefix: String },
 }
 
 /// The writer key one print rewrite applies to.

@@ -452,7 +452,21 @@ fn html_oracle_goldens_are_current() {
         let native_pages = bir_sheet::layout(&filled)
             .unwrap_or_else(|error| panic!("{} {} layout: {error}", sample.slug, sample.sample))
             .len();
-        if native_pages != capture.page_count {
+        let departure = NATIVE_PAGE_COUNTS
+            .iter()
+            .find(|(slug, name, ..)| *slug == sample.slug && *name == sample.sample);
+        if let Some((_, _, pages, why)) = departure {
+            assert_eq!(
+                native_pages, *pages,
+                "{} {}: {why}",
+                sample.slug, sample.sample
+            );
+            assert_ne!(
+                native_pages, capture.page_count,
+                "{} {}: stale NATIVE_PAGE_COUNTS entry ({why})",
+                sample.slug, sample.sample
+            );
+        } else if native_pages != capture.page_count {
             page_count_failures.push(format!(
                 "{} {}: native {native_pages}, oracle {}",
                 sample.slug, sample.sample, capture.page_count
@@ -575,6 +589,15 @@ fn sheet_cells(filled: &bir_sheet::FilledSheet) -> BTreeMap<String, GoldenCell> 
 /// print is wrong there (owner decision 2026-12-16: native is checked for
 /// its own consistency, not against the HTML). Each entry pins the exact
 /// text and size native prints: (sample, cell, native text, size pt, why).
+/// Samples whose native print has a different page count from the oracle's:
+/// form, sample, native pages, reason.
+const NATIVE_PAGE_COUNTS: &[(&str, &str, usize, &str)] = &[(
+    "2200an-2018",
+    "2200AN-06302025",
+    2,
+    "the Others tax code fits its box beside the form's own XG, so no additional sheet lists it",
+)];
+
 const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     (
         "2200M-03132025",
@@ -753,6 +776,59 @@ const NATIVE_DEPARTURES: &[(&str, &str, &str, f64, &str)] = &[
     ),
 ];
 
+/// The oracle cells with the sheet's `without_prefix` rewrites applied. The
+/// oracle printed the whole typed code in a box that prints the code's prefix
+/// itself; native prints what follows the prefix, at the box's own type size
+/// (the fit, the size and the blank box are pinned in
+/// `tests/printed_code_prefix.rs`).
+fn with_printed_prefixes_dropped(
+    data: &bir_sheet::SheetData,
+    expected: &BTreeMap<String, GoldenCell>,
+) -> BTreeMap<String, GoldenCell> {
+    let mut expected = expected.clone();
+    for rewrite in &data.writer_cells.rewrites {
+        let bir_sheet::derived::WriterRewrite::WithoutPrefix { prefix } = &rewrite.rewrite else {
+            continue;
+        };
+        let cells = data
+            .writer_cells
+            .joins
+            .iter()
+            .filter(|join| join.writer_key == rewrite.writer_key)
+            .flat_map(|join| &join.html_ids);
+        for cell in cells {
+            let Some(oracle) = expected.get(cell).cloned() else {
+                continue;
+            };
+            let rest = oracle
+                .text
+                .strip_prefix(prefix.as_str())
+                .unwrap_or(&oracle.text);
+            if rest.is_empty() {
+                expected.remove(cell);
+                continue;
+            }
+            let own_size = data
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .find(|candidate| candidate.id == *cell)
+                .and_then(|candidate| candidate.inputs.first())
+                .map(|input| input.style.size);
+            expected.insert(
+                cell.clone(),
+                GoldenCell {
+                    text: rest.to_string(),
+                    font_size_pt: own_size,
+                    slots: oracle.slots,
+                },
+            );
+        }
+    }
+    expected
+}
+
 /// The oracle cells with each native departure for this sample put in,
 /// after checking native prints exactly the pinned text and size there
 /// and that the pinned cell has no comb slots.
@@ -849,9 +925,10 @@ fn sheet_fill_matches_html_oracle_goldens() {
             sample.slug, sample.sample
         );
         let actual = sheet_cells(&filled);
+        let oracle_cells = with_printed_prefixes_dropped(&data, &expected.cells);
         let expected_cells = with_native_departures(
             &sample.sample,
-            &expected.cells,
+            &oracle_cells,
             &actual,
             &mut matched_departures,
         );
