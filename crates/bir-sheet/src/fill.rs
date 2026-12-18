@@ -5267,11 +5267,17 @@ fn plain_lines(
     (lines, size)
 }
 
+/// How far above or below a cell a rule may stand and still be one of its
+/// separators: the hairline between two rows.
+const SEPARATOR_REACH: f64 = 0.5;
+
 /// Interior separators of every cell whose value prints as one plain
 /// rectangle (`boxes`: x, y, w, h) leave the page: comb ticks, group marks,
 /// grey decimal blocks, preprinted dots and centavo dividers. Outer borders and
 /// the lines of neighbouring rows stay; a vertical line that runs on into the
-/// next row keeps the part outside the cell.
+/// next row keeps the part outside the cell. A rule that stands clear of the
+/// cell, further above or below it than `SEPARATOR_REACH`, belongs to another
+/// row and stays whole.
 fn strip_rect_separators(
     rules: &mut Vec<RuleData>,
     captions: &mut Vec<crate::model::TextData>,
@@ -5293,7 +5299,7 @@ fn strip_rect_separators(
                     }
                     let mut next = Vec::new();
                     for (y0, y1) in segments {
-                        if y1 <= t - 1.5 || y0 >= b + 2.5 {
+                        if y1 <= t - SEPARATOR_REACH || y0 >= b + SEPARATOR_REACH {
                             next.push((y0, y1));
                             continue;
                         }
@@ -6156,6 +6162,27 @@ mod rect_separator_tests {
     }
 
     #[test]
+    fn a_box_drawn_in_the_row_below_keeps_its_four_edges_and_its_fill() {
+        let mut boxed = vec![
+            rect(150.3, 218.8, 13.4, 12.4),
+            rect(150.0, 218.5, 14.0, 0.72),
+            rect(150.0, 218.5, 0.72, 13.0),
+            rect(163.28, 218.5, 0.72, 13.0),
+            rect(150.0, 230.78, 14.0, 0.72),
+        ];
+        let drawn = spans(&boxed);
+        strip_rect_separators(&mut boxed, &mut Vec::new(), &[BOX]);
+        assert_eq!(spans(&boxed), drawn);
+    }
+
+    #[test]
+    fn a_rule_a_hairline_under_the_cell_still_meets_it() {
+        let mut rules = vec![rect(150.0, 217.24, 0.24, 10.0)];
+        strip_rect_separators(&mut rules, &mut Vec::new(), &[BOX]);
+        assert_eq!(spans(&rules), vec![(150.0, 217.0, 0.24, 10.24)]);
+    }
+
+    #[test]
     fn preprinted_decimal_dots_inside_leave_and_those_outside_stay() {
         let mut rules = vec![dot(190.0, 214.0), dot(190.0, 260.0)];
         let mut captions = vec![
@@ -6198,6 +6225,188 @@ fn is_dark_paint(paint: &str) -> bool {
         _ => return false,
     };
     channels.len() == 3 && channels.iter().sum::<u32>() < 3 * 128
+}
+
+#[cfg(test)]
+mod check_box_tests {
+    //! On every print-map sample of every form, the box a sheet draws for a
+    //! check mark prints as the sheet draws it: its four lines and its fill,
+    //! each once, where the sheet has them, lower only by what its row moved.
+    use std::collections::BTreeSet;
+
+    use super::x_mark_boxes;
+    use crate::model::{CellData, InputData, RuleData};
+
+    /// How far around a check mark's own box the lines of its drawn box stand.
+    const BOX_REACH: f64 = 3.0;
+    /// The thickest line of a drawn box.
+    const BOX_LINE_MAX: f64 = 1.5;
+
+    /// A rectangle of a page in hundredths (x, y, w, h) with its fill.
+    type Drawn = (i64, i64, i64, i64, String);
+
+    fn hundredths(value: f64) -> i64 {
+        (value * 100.0).round() as i64
+    }
+
+    /// The box a check mark has on its sheet: its input's, or its cell's.
+    fn own_box(cell: &CellData, id: &str) -> Option<(f64, f64, f64, f64)> {
+        let inside = |input: &InputData| {
+            let [top, right, bottom, left] = input.inset;
+            (
+                cell.x + left,
+                cell.y + top,
+                cell.w - left - right,
+                cell.h - top - bottom,
+            )
+        };
+        if let Some(input) = cell.inputs.iter().find(|input| input.id == id) {
+            return Some(inside(input));
+        }
+        (cell.id == id).then(|| match cell.inputs.as_slice() {
+            [input] => inside(input),
+            _ => (cell.x, cell.y, cell.w, cell.h),
+        })
+    }
+
+    /// The rectangles that lie wholly within `BOX_REACH` of a box that stands
+    /// `dy` lower than on its sheet, as the sheet has them.
+    fn around(rules: &[RuleData], own: (f64, f64, f64, f64), dy: f64) -> Vec<Drawn> {
+        let (x, y, w, h) = own;
+        let mut found: Vec<Drawn> = rules
+            .iter()
+            .filter_map(|rule| match rule {
+                RuleData::Rect(r)
+                    if r.x >= x - BOX_REACH
+                        && r.x + r.w <= x + w + BOX_REACH
+                        && r.y - dy >= y - BOX_REACH
+                        && r.y - dy + r.h <= y + h + BOX_REACH =>
+                {
+                    Some((
+                        hundredths(r.x),
+                        hundredths(r.y - dy),
+                        hundredths(r.w),
+                        hundredths(r.h),
+                        r.fill.to_lowercase(),
+                    ))
+                }
+                _ => None,
+            })
+            .collect();
+        found.sort();
+        found
+    }
+
+    /// Whether a rectangle is a dark line no thicker than `BOX_LINE_MAX`.
+    fn is_line(drawn: &Drawn) -> bool {
+        let (_, _, w, h, fill) = drawn;
+        let channel = |at: usize| u8::from_str_radix(fill.get(at..at + 2)?, 16).ok();
+        fill.len() == 7
+            && [1, 3, 5]
+                .into_iter()
+                .all(|at| channel(at).is_some_and(|value| value < 128))
+            && *w.min(h) <= hundredths(BOX_LINE_MAX)
+    }
+
+    /// The outer edges of the box drawn around a check mark, where the
+    /// rectangles around it are one drawn box: one line above its middle, one
+    /// below, one to its left and one to its right.
+    fn outer_edges(drawn: &[Drawn], own: (f64, f64, f64, f64)) -> Option<[i64; 4]> {
+        let (cx, cy) = (
+            hundredths(own.0 + own.2 / 2.0),
+            hundredths(own.1 + own.3 / 2.0),
+        );
+        let lines: Vec<&Drawn> = drawn.iter().filter(|drawn| is_line(drawn)).collect();
+        let flat = |line: &&&Drawn| line.2 > line.3 && line.0 <= cx && cx <= line.0 + line.2;
+        let upright = |line: &&&Drawn| line.3 > line.2 && line.1 <= cy && cy <= line.1 + line.3;
+        let one = |found: Vec<&&Drawn>| match found.as_slice() {
+            [line] => Some((line.0, line.1, line.2, line.3)),
+            _ => None,
+        };
+        let top = one(lines
+            .iter()
+            .filter(flat)
+            .filter(|l| l.1 + l.3 <= cy)
+            .collect())?;
+        let bottom = one(lines.iter().filter(flat).filter(|l| l.1 >= cy).collect())?;
+        let left = one(lines
+            .iter()
+            .filter(upright)
+            .filter(|l| l.0 + l.2 <= cx)
+            .collect())?;
+        let right = one(lines.iter().filter(upright).filter(|l| l.0 >= cx).collect())?;
+        Some([left.0, top.1, right.0 + right.2, bottom.1 + bottom.3])
+    }
+
+    /// The parts of a drawn box among the rectangles around it: every line,
+    /// and whatever lies within its outer edges.
+    fn parts(drawn: &[Drawn], [x0, y0, x1, y1]: [i64; 4]) -> Vec<Drawn> {
+        drawn
+            .iter()
+            .filter(|drawn| {
+                let (x, y, w, h, _) = drawn;
+                is_line(drawn) || (*x >= x0 && *y >= y0 && x + w <= x1 && y + h <= y1)
+            })
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn every_check_box_prints_the_four_edges_its_sheet_draws_once_each() {
+        let mut boxes = 0_usize;
+        let mut forms: BTreeSet<&str> = BTreeSet::new();
+        let mut failures = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let marks = x_mark_boxes(&sheet);
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+            for (paper, filled_paper) in sheet.papers.iter().zip(&filled.papers) {
+                for (page, filled_page) in paper.pages.iter().zip(&filled_paper.pages) {
+                    for cell in &page.cells {
+                        let ids = std::iter::once(cell.id.as_str())
+                            .chain(cell.inputs.iter().map(|input| input.id.as_str()))
+                            .filter(|id| marks.contains(id));
+                        for id in ids {
+                            let Some(own) = own_box(cell, id) else {
+                                continue;
+                            };
+                            let around_it = around(&page.rules, own, 0.0);
+                            let Some(edges) = outer_edges(&around_it, own) else {
+                                continue;
+                            };
+                            let drawn = parts(&around_it, edges);
+                            let Some(printed) =
+                                filled_page.cells.iter().find(|c| c.cell.id == cell.id)
+                            else {
+                                continue;
+                            };
+                            boxes += 1;
+                            forms.insert(sample.slug);
+                            let moved = printed.cell.y - cell.y;
+                            let prints = parts(&around(&filled_page.rules, own, moved), edges);
+                            if prints != drawn {
+                                failures.push(format!(
+                                    "{} {id}: the sheet draws {drawn:?}, the page prints {prints:?}",
+                                    sample.sample
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} check boxes do not print as their sheet draws them:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+        assert_eq!(
+            (forms.len(), boxes),
+            (43, 1417),
+            "forms and check boxes seen"
+        );
+    }
 }
 
 #[cfg(test)]
