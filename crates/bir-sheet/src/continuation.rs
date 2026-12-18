@@ -673,6 +673,23 @@ fn wide_column_floor(sched: &OverflowSchedule, index: usize) -> f64 {
     (word_widest + WIDE_CELL_PADDING_PT).max(wide_column_numeric_floor(sched, index))
 }
 
+/// An amount column prints on the right of its cells, heading included. So
+/// does a column whose every entry is a figure with centavos, so one row's
+/// figures all sit on the same side.
+fn column_prints_on_right(sched: &OverflowSchedule, index: usize) -> bool {
+    if sched.columns[index].is_amount {
+        return true;
+    }
+    let mut entries = sched
+        .rows
+        .iter()
+        .filter_map(|row| row.values.get(index))
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty())
+        .peekable();
+    entries.peek().is_some() && entries.all(crate::fill::is_formatted_money_amount)
+}
+
 fn free_text_column(column: &OverflowColumn) -> bool {
     let heading = column.heading.to_lowercase();
     heading.contains("place of removal") || heading.contains("description")
@@ -2680,7 +2697,7 @@ fn emit_schedule_chunk(
             header_height,
             (widths[column_index] - horizontal_padding).max(0.1),
             font_size,
-            if column.is_amount {
+            if column_prints_on_right(sched, column_index) {
                 TextAlign::Right
             } else {
                 TextAlign::Left
@@ -2734,7 +2751,7 @@ fn emit_schedule_chunk(
                 font_size,
                 400,
                 "#000000",
-                if column.is_amount {
+                if column_prints_on_right(sched, column_index) {
                     TextAlign::Right
                 } else {
                     TextAlign::Left

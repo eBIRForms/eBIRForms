@@ -130,7 +130,7 @@ fn band_continuation_shrinks_wide_quantity_values_instead_of_clipping() {
     for (cell_fragment, expected) in [
         ("p2c115", TextAlign::Right),
         ("p2c116", TextAlign::Right),
-        ("p2c117", TextAlign::Left),
+        ("p2c117", TextAlign::Right),
     ] {
         let cell = output
             .strips
