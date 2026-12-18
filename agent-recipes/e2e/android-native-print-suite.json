@@ -61,6 +61,12 @@
   {
    "name": "android-native-print-replace",
    "file": "android-native-print-replace.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "android-native-print-replaced",
+   "file": "android-native-print-replaced.json",
    "required": true
   },
   {
