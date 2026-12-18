@@ -1127,19 +1127,395 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
     Ok(pages)
 }
 
-/// Keeps static form captions clear of dark rules and trims peso-sign strike
-/// bars so they do not extend into the character following `P`.
-fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
-    use skrifa::instance::{LocationRef, Size};
-    use skrifa::{FontRef, MetadataProvider};
+/// The vendored face a caption prints in.
+fn caption_font(face: &str, weight: u16, italic: bool) -> skrifa::FontRef<'static> {
+    let bytes = if face.eq_ignore_ascii_case("tinos") {
+        if weight >= 600 {
+            crate::pdf::TINOS_700
+        } else {
+            crate::pdf::TINOS_400
+        }
+    } else if italic {
+        crate::pdf::ARIMO_ITALIC
+    } else {
+        crate::pdf::ARIMO_NORMAL
+    };
+    skrifa::FontRef::new(bytes).expect("vendored font")
+}
 
+/// One character of an untransformed (scaled and moved only) text run, in
+/// page space.
+struct GlyphBox {
+    byte_idx: usize,
+    ch: char,
+    pen_x_local: f64,
+    #[cfg_attr(not(any(feature = "convert", test)), allow(dead_code))]
+    gx1: f64,
+    /// The advance box drawn in by 15% on each side: what the caption pass
+    /// keeps clear of lines.
+    ink_x0: f64,
+    ink_x1: f64,
+    /// The left and right edges of the glyph's outline.
+    #[cfg_attr(not(any(feature = "convert", test)), allow(dead_code))]
+    outline_x0: f64,
+    #[cfg_attr(not(any(feature = "convert", test)), allow(dead_code))]
+    outline_x1: f64,
+    y0: f64,
+    y1: f64,
+}
+
+/// The run's baseline and the box of each of its characters; `None` for a
+/// rotated or skewed run.
+fn glyph_boxes(t: &TextOp) -> Option<(f64, Vec<GlyphBox>)> {
+    use skrifa::MetadataProvider;
+    use skrifa::instance::{LocationRef, Size};
+
+    let m = t.matrix;
+    if m[1].abs() > 1e-3 || m[2].abs() > 1e-3 || m[0].abs() < 1e-6 || m[3].abs() < 1e-6 {
+        return None;
+    }
+    let (sx, sy, tx, ty) = (m[0], m[3], m[4], m[5]);
+    let font = caption_font(&t.face, t.weight, t.italic);
+    let charmap = font.charmap();
+    let gm = font.glyph_metrics(Size::new(t.size as f32), LocationRef::default());
+    let metrics = font.metrics(Size::new(t.size as f32), LocationRef::default());
+    let ascent = metrics.ascent as f64;
+    let descent = (-metrics.descent).max(0.0) as f64;
+    let base_y_local = match t.anchor {
+        TextAnchor::Baseline => t.anchor_y,
+        TextAnchor::Middle => t.anchor_y + (ascent - descent) / 2.0,
+    };
+    let base_y = sy * base_y_local + ty;
+    let mut pen_x = t.x;
+    let mut out = Vec::with_capacity(t.text.len());
+    for (byte_idx, ch) in t.text.char_indices() {
+        let adv = charmap
+            .map(ch)
+            .and_then(|gid| gm.advance_width(gid))
+            .map(|a| a as f64)
+            .unwrap_or(t.size * 0.5);
+        let extra = if ch == ' ' {
+            t.spacing.word + t.spacing.letter
+        } else {
+            t.spacing.letter
+        };
+        let gx0 = sx * pen_x + tx;
+        let gx1 = sx * (pen_x + adv) + tx;
+        let gw = (gx1 - gx0).abs();
+        let bounds = charmap.map(ch).and_then(|gid| gm.bounds(gid));
+        let (y0, y1) = bounds
+            .map(|b| (base_y - sy * b.y_max as f64, base_y - sy * b.y_min as f64))
+            .unwrap_or((base_y - sy * ascent, base_y + sy * descent));
+        let (outline_a, outline_b) = bounds
+            .map(|b| {
+                (
+                    sx * (pen_x + b.x_min as f64) + tx,
+                    sx * (pen_x + b.x_max as f64) + tx,
+                )
+            })
+            .unwrap_or((gx0, gx1));
+        out.push(GlyphBox {
+            byte_idx,
+            ch,
+            pen_x_local: pen_x,
+            gx1: gx0.max(gx1),
+            ink_x0: gx0.min(gx1) + 0.15 * gw,
+            ink_x1: gx0.max(gx1) - 0.15 * gw,
+            outline_x0: outline_a.min(outline_b),
+            outline_x1: outline_a.max(outline_b),
+            y0: y0.min(y1),
+            y1: y0.max(y1),
+        });
+        pen_x += adv + extra;
+    }
+    Some((base_y, out))
+}
+
+/// The widest and thickest dark rule that can be a peso sign's strike, in
+/// points.
+#[cfg(any(feature = "convert", test))]
+const PESO_STRIKE_MAX_PT: [f64; 2] = [12.0, 1.0];
+/// How far a peso strike reaches past each side of its P, in ems.
+#[cfg(feature = "convert")]
+const PESO_STRIKE_OVERHANG_EM: f64 = 0.04;
+/// The least room a peso strike leaves to the next character, in points.
+#[cfg(feature = "convert")]
+const PESO_STRIKE_CLEAR_PT: f64 = 0.15;
+
+/// A capital P that stands for the peso sign: the next printed character is a
+/// digit.
+#[cfg(any(feature = "convert", test))]
+fn is_peso_p(glyphs: &[GlyphBox], index: usize) -> bool {
+    glyphs[index].ch == 'P'
+        && glyphs[index + 1..]
+            .iter()
+            .find(|glyph| !glyph.ch.is_whitespace())
+            .is_some_and(|glyph| glyph.ch.is_ascii_digit())
+}
+
+/// Whether the bar `[x0, y0, x1, y1]` is drawn through the stem of `p`: a
+/// short thin rule between the P's baseline and its top, on or beside it.
+#[cfg(any(feature = "convert", test))]
+fn strikes_through(bar: Bounds, p: &GlyphBox) -> bool {
+    let [x0, y0, x1, y1] = bar;
+    x1 - x0 <= PESO_STRIKE_MAX_PT[0]
+        && y1 - y0 <= PESO_STRIKE_MAX_PT[1]
+        && x1 - x0 > y1 - y0
+        && y0 >= p.y0
+        && y1 <= p.y1
+        && x0 <= p.gx1 + 2.0
+        && x1 >= p.outline_x0 - 2.0
+}
+
+/// A single line of text that starts at its box's left edge, with the place
+/// of each of its characters on the page.
+#[cfg(any(feature = "convert", test))]
+struct PlacedRun {
+    run: TextOp,
+    baseline: f64,
+    glyphs: Vec<GlyphBox>,
+}
+
+#[cfg(any(feature = "convert", test))]
+fn placed_runs(runs: impl Iterator<Item = TextOp>) -> Vec<PlacedRun> {
+    runs.filter(|run| {
+        matches!(run.align, TextAlign::Left | TextAlign::Justify)
+            && !run.wrap
+            && !run.text.contains('\n')
+    })
+    .filter_map(|run| {
+        let (baseline, glyphs) = glyph_boxes(&run)?;
+        Some(PlacedRun {
+            run,
+            baseline,
+            glyphs,
+        })
+    })
+    .collect()
+}
+
+/// The left and right edges of the ink of one character between the page
+/// heights `y0` and `y1`; `None` when its outline has no ink on that row.
+#[cfg(any(feature = "convert", test))]
+fn row_extent(placed: &PlacedRun, glyph: &GlyphBox, y0: f64, y1: f64) -> Option<(f64, f64)> {
+    use skrifa::MetadataProvider;
+    use skrifa::instance::Size;
+    use skrifa::outline::OutlinePen;
+
+    /// Collects where an outline, flattened to short lines, crosses the row
+    /// `lo..=hi` (font space: y grows upwards).
+    struct Row {
+        lo: f32,
+        hi: f32,
+        at: (f32, f32),
+        start: (f32, f32),
+        extent: Option<(f32, f32)>,
+    }
+
+    impl Row {
+        fn line(&mut self, to: (f32, f32)) {
+            let from = std::mem::replace(&mut self.at, to);
+            let (bottom, top) = (from.1.min(to.1), from.1.max(to.1));
+            if top < self.lo || bottom > self.hi {
+                return;
+            }
+            let (a, b) = if (to.1 - from.1).abs() < f32::EPSILON {
+                (from.0, to.0)
+            } else {
+                let x_at = |y: f32| from.0 + (to.0 - from.0) * (y - from.1) / (to.1 - from.1);
+                (x_at(bottom.max(self.lo)), x_at(top.min(self.hi)))
+            };
+            let (left, right) = (a.min(b), a.max(b));
+            self.extent = Some(match self.extent {
+                Some((x0, x1)) => (x0.min(left), x1.max(right)),
+                None => (left, right),
+            });
+        }
+
+        fn curve(&mut self, point: impl Fn(f32) -> (f32, f32)) {
+            const STEPS: u8 = 8;
+            for step in 1..=STEPS {
+                self.line(point(f32::from(step) / f32::from(STEPS)));
+            }
+        }
+    }
+
+    impl OutlinePen for Row {
+        fn move_to(&mut self, x: f32, y: f32) {
+            self.at = (x, y);
+            self.start = (x, y);
+        }
+        fn line_to(&mut self, x: f32, y: f32) {
+            self.line((x, y));
+        }
+        fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+            let from = self.at;
+            self.curve(|t| {
+                let u = 1.0 - t;
+                (
+                    u * u * from.0 + 2.0 * u * t * cx0 + t * t * x,
+                    u * u * from.1 + 2.0 * u * t * cy0 + t * t * y,
+                )
+            });
+        }
+        fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+            let from = self.at;
+            self.curve(|t| {
+                let u = 1.0 - t;
+                (
+                    u * u * u * from.0
+                        + 3.0 * u * u * t * cx0
+                        + 3.0 * u * t * t * cx1
+                        + t * t * t * x,
+                    u * u * u * from.1
+                        + 3.0 * u * u * t * cy0
+                        + 3.0 * u * t * t * cy1
+                        + t * t * t * y,
+                )
+            });
+        }
+        fn close(&mut self) {
+            let start = self.start;
+            self.line(start);
+        }
+    }
+
+    let run = &placed.run;
+    let (sx, sy, tx) = (run.matrix[0], run.matrix[3], run.matrix[4]);
+    let font = caption_font(&run.face, run.weight, run.italic);
+    let outline = font.outline_glyphs().get(font.charmap().map(glyph.ch)?)?;
+    let rows = [(placed.baseline - y0) / sy, (placed.baseline - y1) / sy];
+    let mut row = Row {
+        lo: rows[0].min(rows[1]) as f32,
+        hi: rows[0].max(rows[1]) as f32,
+        at: (0.0, 0.0),
+        start: (0.0, 0.0),
+        extent: None,
+    };
+    outline.draw(Size::new(run.size as f32), &mut row).ok()?;
+    let (x0, x1) = row.extent?;
+    let page = |x: f32| sx * (glyph.pen_x_local + f64::from(x)) + tx;
+    Some((page(x0).min(page(x1)), page(x0).max(page(x1))))
+}
+
+/// The ink nearest to the middle of the P `runs[run_index].glyphs[index]`
+/// on the row `y0..y1`, among every other character: the right edge of what
+/// lies to its left and the left edge of what lies to its right. `None` when
+/// another character's ink lies across that middle.
+#[cfg(any(feature = "convert", test))]
+fn row_neighbours(
+    runs: &[PlacedRun],
+    run_index: usize,
+    index: usize,
+    y0: f64,
+    y1: f64,
+) -> Option<(f64, f64)> {
+    let p = &runs[run_index].glyphs[index];
+    let centre = (p.outline_x0 + p.outline_x1) / 2.0;
+    let mut neighbours = (f64::NEG_INFINITY, f64::INFINITY);
+    for (other_run, placed) in runs.iter().enumerate() {
+        for (other_index, other) in placed.glyphs.iter().enumerate() {
+            if (other_run == run_index && other_index == index)
+                || other.ch.is_whitespace()
+                || other.y1 <= y0
+                || other.y0 >= y1
+            {
+                continue;
+            }
+            let Some((x0, x1)) = row_extent(placed, other, y0, y1) else {
+                continue;
+            };
+            if x1 <= centre {
+                neighbours.0 = neighbours.0.max(x1);
+            } else if x0 >= centre {
+                neighbours.1 = neighbours.1.min(x0);
+            } else {
+                return None;
+            }
+        }
+    }
+    Some(neighbours)
+}
+
+/// The form draws its peso sign as a capital P with a short rule through the
+/// stem. Each such rule is centred on the outline of its P, reaching a little
+/// past both sides and keeping clear of every other character of the page's
+/// captions. A rule with no room to cross the stem that way stays where the
+/// form drew it.
+#[cfg(feature = "convert")]
+pub(crate) fn place_peso_strikes(rules: &mut [RuleData], captions: &[TextData]) {
+    let runs = placed_runs(captions.iter().filter_map(|caption| {
+        match text_op(caption, crate::model::IDENTITY_MATRIX) {
+            Op::Text(run) => Some(run),
+            _ => None,
+        }
+    }));
+    for (run_index, placed) in runs.iter().enumerate() {
+        for index in (0..placed.glyphs.len()).filter(|index| is_peso_p(&placed.glyphs, *index)) {
+            let p = &placed.glyphs[index];
+            for rule in rules.iter_mut() {
+                let RuleData::Rect(rect) = rule else {
+                    continue;
+                };
+                let m = rect.matrix;
+                if rgb(&rect.fill).is_none_or(|[r, g, b]| r >= 128 || g >= 128 || b >= 128)
+                    || paints(&rect.stroke)
+                    || m[1] != 0.0
+                    || m[2] != 0.0
+                    || m[0] <= 0.0
+                    || m[3] <= 0.0
+                {
+                    continue;
+                }
+                let bar = [
+                    m[0] * rect.x + m[4],
+                    m[3] * rect.y + m[5],
+                    m[0] * (rect.x + rect.w) + m[4],
+                    m[3] * (rect.y + rect.h) + m[5],
+                ];
+                if !strikes_through(bar, p) {
+                    continue;
+                }
+                let Some(stem) = row_extent(placed, p, bar[1], bar[3]) else {
+                    continue;
+                };
+                let Some((left, right)) = row_neighbours(
+                    &runs,
+                    run_index,
+                    index,
+                    bar[1] - PESO_STRIKE_CLEAR_PT,
+                    bar[3] + PESO_STRIKE_CLEAR_PT,
+                ) else {
+                    continue;
+                };
+                let centre = (p.outline_x0 + p.outline_x1) / 2.0;
+                let overhang =
+                    PESO_STRIKE_OVERHANG_EM * placed.run.size * placed.run.matrix[0].abs();
+                let half = ((p.outline_x1 - p.outline_x0) / 2.0 + overhang)
+                    .min(centre - left - PESO_STRIKE_CLEAR_PT)
+                    .min(right - centre - PESO_STRIKE_CLEAR_PT);
+                // Both ends of the strike show past the stem it crosses.
+                if centre - half >= stem.0 - PESO_STRIKE_CLEAR_PT
+                    || centre + half <= stem.1 + PESO_STRIKE_CLEAR_PT
+                {
+                    continue;
+                }
+                let round = |v: f64| (v * 100.0).round() / 100.0;
+                rect.x = round((centre - half - m[4]) / m[0]);
+                rect.w = round(2.0 * half / m[0]);
+            }
+        }
+    }
+}
+
+/// Keeps static form captions clear of dark rules.
+fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
     const THIN_PT: f64 = 1.3;
     const OVERLAP_PT: f64 = 0.25;
     const SKIP_CROSS: &str = "_|-—–/\\()[]{}.,:;●";
 
     #[derive(Clone, Copy)]
     struct LineRect {
-        op_idx: usize,
         x0: f64,
         y0: f64,
         x1: f64,
@@ -1164,85 +1540,6 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
         matches!((r, g, b), (Some(r), Some(g), Some(b)) if r < 128 && g < 128 && b < 128)
     }
 
-    fn font_for(face: &str, weight: u16, italic: bool) -> FontRef<'static> {
-        let bytes = if face.eq_ignore_ascii_case("tinos") {
-            if weight >= 600 {
-                crate::pdf::TINOS_700
-            } else {
-                crate::pdf::TINOS_400
-            }
-        } else if italic {
-            crate::pdf::ARIMO_ITALIC
-        } else {
-            crate::pdf::ARIMO_NORMAL
-        };
-        FontRef::new(bytes).expect("vendored font")
-    }
-
-    struct GlyphBox {
-        byte_idx: usize,
-        ch: char,
-        pen_x_local: f64,
-        gx1: f64,
-        ink_x0: f64,
-        ink_x1: f64,
-        y0: f64,
-        y1: f64,
-    }
-
-    fn glyph_boxes(t: &TextOp) -> Option<(f64, Vec<GlyphBox>)> {
-        let m = t.matrix;
-        if m[1].abs() > 1e-3 || m[2].abs() > 1e-3 || m[0].abs() < 1e-6 || m[3].abs() < 1e-6 {
-            return None;
-        }
-        let (sx, sy, tx, ty) = (m[0], m[3], m[4], m[5]);
-        let font = font_for(&t.face, t.weight, t.italic);
-        let charmap = font.charmap();
-        let gm = font.glyph_metrics(Size::new(t.size as f32), LocationRef::default());
-        let metrics = font.metrics(Size::new(t.size as f32), LocationRef::default());
-        let ascent = metrics.ascent as f64;
-        let descent = (-metrics.descent).max(0.0) as f64;
-        let base_y_local = match t.anchor {
-            TextAnchor::Baseline => t.anchor_y,
-            TextAnchor::Middle => t.anchor_y + (ascent - descent) / 2.0,
-        };
-        let base_y = sy * base_y_local + ty;
-        let mut pen_x = t.x;
-        let mut out = Vec::with_capacity(t.text.len());
-        for (byte_idx, ch) in t.text.char_indices() {
-            let adv = charmap
-                .map(ch)
-                .and_then(|gid| gm.advance_width(gid))
-                .map(|a| a as f64)
-                .unwrap_or(t.size * 0.5);
-            let extra = if ch == ' ' {
-                t.spacing.word + t.spacing.letter
-            } else {
-                t.spacing.letter
-            };
-            let gx0 = sx * pen_x + tx;
-            let gx1 = sx * (pen_x + adv) + tx;
-            let gw = (gx1 - gx0).abs();
-            let (y0, y1) = charmap
-                .map(ch)
-                .and_then(|gid| gm.bounds(gid))
-                .map(|b| (base_y - sy * b.y_max as f64, base_y - sy * b.y_min as f64))
-                .unwrap_or((base_y - sy * ascent, base_y + sy * descent));
-            out.push(GlyphBox {
-                byte_idx,
-                ch,
-                pen_x_local: pen_x,
-                gx1: gx0.max(gx1),
-                ink_x0: gx0.min(gx1) + 0.15 * gw,
-                ink_x1: gx0.max(gx1) - 0.15 * gw,
-                y0: y0.min(y1),
-                y1: y0.max(y1),
-            });
-            pen_x += adv + extra;
-        }
-        Some((base_y, out))
-    }
-
     fn inter(ax0: f64, ay0: f64, ax1: f64, ay1: f64, b: LineRect) -> (f64, f64) {
         (
             (ax1.min(b.x1) - ax0.max(b.x0)).max(0.0),
@@ -1251,7 +1548,7 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
     }
 
     let mut lines = Vec::new();
-    for (idx, op) in ops[..caption_start].iter().enumerate() {
+    for op in &ops[..caption_start] {
         if let Op::Rect(r) = op {
             if !is_dark_hex(&r.fill) {
                 continue;
@@ -1267,7 +1564,6 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
             let (w, h) = (x1 - x0, y1 - y0);
             if w.min(h) <= THIN_PT && w.max(h) > 1.0 {
                 lines.push(LineRect {
-                    op_idx: idx,
                     x0,
                     y0,
                     x1,
@@ -1279,63 +1575,6 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
     }
     if lines.is_empty() {
         return;
-    }
-
-    // Pass 1: trim short horizontal peso-sign strike bars that extend past 'P' into following glyphs.
-    let mut strike_trims: Vec<(usize, f64)> = Vec::new();
-    for op in &ops[caption_start..] {
-        let Op::Text(t) = op else {
-            continue;
-        };
-        let Some((_, glyphs)) = glyph_boxes(t) else {
-            continue;
-        };
-        for (i, p) in glyphs.iter().enumerate() {
-            if p.ch != 'P' {
-                continue;
-            }
-            let tail = &glyphs[i + 1..(i + 3).min(glyphs.len())];
-            for (li, lr) in lines.iter().enumerate() {
-                if !lr.horiz || (lr.x1 - lr.x0) > 12.0 || (lr.y1 - lr.y0) > 1.0 {
-                    continue;
-                }
-                let near_p_y = lr.y0 <= p.y1 && lr.y1 >= p.y0;
-                let near_p_x = lr.x0 <= p.gx1 + 2.0 && lr.x1 >= p.ink_x0;
-                if !near_p_y || !near_p_x {
-                    continue;
-                }
-                let hits_tail = tail.iter().any(|next| {
-                    !next.ch.is_whitespace() && !SKIP_CROSS.contains(next.ch) && {
-                        let (nw, nh) = inter(next.ink_x0, next.y0, next.ink_x1, next.y1, *lr);
-                        nw > OVERLAP_PT && nh > OVERLAP_PT
-                    }
-                });
-                if hits_tail && lr.x1 > p.gx1 {
-                    strike_trims.push((li, p.gx1));
-                }
-            }
-        }
-    }
-    for (li, max_x1) in strike_trims {
-        let lr = &mut lines[li];
-        if max_x1 < lr.x1
-            && let Op::Rect(r) = &mut ops[lr.op_idx]
-            && r.matrix[0] > 1e-6
-        {
-            let left = r.matrix[0] * r.x + r.matrix[4];
-            if max_x1 > left + 0.5 {
-                r.w = (max_x1 - left) / r.matrix[0];
-                lr.x1 = max_x1;
-            } else {
-                // Strike bar was placed entirely past 'P': shift it onto 'P' while keeping its width <= 4 pt.
-                let new_w = (lr.x1 - lr.x0).min(4.0);
-                let new_left = max_x1 - new_w;
-                r.x = (new_left - r.matrix[4]) / r.matrix[0];
-                r.w = new_w / r.matrix[0];
-                lr.x0 = new_left;
-                lr.x1 = max_x1;
-            }
-        }
     }
 
     // Pass 2: nudge captions vertically when glyphs cross a horizontal line.
@@ -2169,6 +2408,94 @@ mod form_paint_order_tests {
         );
         let (_, late) = faults(&[caption, op(rect(0.0, 4.0, 300.0, 0.5, "#000000"))]);
         assert_eq!(late.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod peso_strike_tests {
+    //! The form draws its peso sign as a capital P with a short rule through
+    //! the stem. On every printed page that rule is centred on its P, as wide
+    //! as the P or a little wider, and touches no other character.
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    /// Dark, unrotated rectangles of a page: `[x0, y0, x1, y1]`.
+    fn dark_bars(page: &PageOps) -> Vec<Bounds> {
+        page.ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::Rect(rect)
+                    if rgb(&rect.fill).is_some_and(|[r, g, b]| r < 128 && g < 128 && b < 128)
+                        && rect.matrix[1] == 0.0
+                        && rect.matrix[2] == 0.0 =>
+                {
+                    let m = rect.matrix;
+                    let (x0, x1) = (m[0] * rect.x + m[4], m[0] * (rect.x + rect.w) + m[4]);
+                    let (y0, y1) = (m[3] * rect.y + m[5], m[3] * (rect.y + rect.h) + m[5]);
+                    Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_peso_strike_is_centred_on_its_p_and_touches_no_other_character() {
+        let mut strikes: BTreeMap<&str, usize> = BTreeMap::new();
+        for slug in crate::embedded_slugs() {
+            let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &BTreeMap::new()).expect("blank fill");
+            for (page_index, page) in layout(&filled).expect("layout").iter().enumerate() {
+                let runs = placed_runs(page.ops.iter().filter_map(|op| match op {
+                    Op::Text(run) => Some(run.clone()),
+                    _ => None,
+                }));
+                let bars = dark_bars(page);
+                for (run_index, placed) in runs.iter().enumerate() {
+                    let glyphs = &placed.glyphs;
+                    for index in (0..glyphs.len()).filter(|index| is_peso_p(glyphs, *index)) {
+                        let p = &glyphs[index];
+                        for bar in bars.iter().filter(|bar| strikes_through(**bar, p)) {
+                            *strikes.entry(slug).or_default() += 1;
+                            let at = format!(
+                                "{slug} page {}: the strike {:.2}..{:.2} of the P at {:.2}..{:.2}",
+                                page_index + 1,
+                                bar[0],
+                                bar[2],
+                                p.outline_x0,
+                                p.outline_x1
+                            );
+                            let p_centre = (p.outline_x0 + p.outline_x1) / 2.0;
+                            assert!(
+                                ((bar[0] + bar[2]) / 2.0 - p_centre).abs() < 0.05,
+                                "{at} is not centred on it"
+                            );
+                            let stem = row_extent(placed, p, bar[1], bar[3])
+                                .unwrap_or_else(|| panic!("{at} is not on the P's stem"));
+                            assert!(
+                                bar[0] < stem.0 && bar[2] > stem.1,
+                                "{at} does not cross its stem at {:.2}..{:.2}",
+                                stem.0,
+                                stem.1
+                            );
+                            let (left, right) =
+                                row_neighbours(&runs, run_index, index, bar[1], bar[3])
+                                    .unwrap_or_else(|| panic!("{at} lies under another character"));
+                            assert!(
+                                left < bar[0] && bar[2] < right,
+                                "{at} touches the next character (ink ends at {left:.2}, starts at {right:.2})"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            strikes,
+            BTreeMap::from([("1701-2018", 2), ("1701a-2018", 2), ("1701q-2018", 4)]),
+            "the peso signs the forms print"
+        );
     }
 }
 

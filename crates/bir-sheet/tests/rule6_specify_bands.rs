@@ -244,6 +244,41 @@ fn native_generated_boxes(
         .collect()
 }
 
+/// The page's rectangles are the oracle's. A peso sign's strike is the one
+/// exception: the sheet places it on its P as the P prints
+/// (`ops::place_peso_strikes`), so only its left edge and width differ.
+fn assert_rects_match_oracle(
+    native: &[(i64, i64, i64, i64, String)],
+    oracle: &[(i64, i64, i64, i64, String)],
+) {
+    let mut only_oracle = oracle.to_vec();
+    let mut only_native = Vec::new();
+    for rect in native {
+        match only_oracle.iter().position(|other| other == rect) {
+            Some(at) => {
+                only_oracle.remove(at);
+            }
+            None => only_native.push(rect.clone()),
+        }
+    }
+    let by_row = |rect: &(i64, i64, i64, i64, String)| (rect.1, rect.0);
+    only_native.sort_by_key(by_row);
+    only_oracle.sort_by_key(by_row);
+    let strikes = only_native.len() == only_oracle.len()
+        && only_native.iter().zip(&only_oracle).all(|(placed, drawn)| {
+            placed.1 == drawn.1
+                && placed.3 == drawn.3
+                && placed.4 == drawn.4
+                && placed.3 <= 100
+                && placed.2.max(drawn.2) <= 1200
+                && (placed.0 - drawn.0).abs() <= 700
+        });
+    assert!(
+        strikes,
+        "page rectangle geometry: only native {only_native:?}, only the oracle {only_oracle:?}"
+    );
+}
+
 fn assert_page_geometry_matches_oracle(
     html: &str,
     filled: &FilledSheet,
@@ -254,7 +289,7 @@ fn assert_page_geometry_matches_oracle(
 ) {
     let oracle = oracle_geometry(html, page_number, prefix);
     let native = native_geometry(&filled.papers[paper_index].pages[page_index]);
-    assert_eq!(native.rects, oracle.rects, "page 2 rectangle geometry");
+    assert_rects_match_oracle(&native.rects, &oracle.rects);
     assert_eq!(native.cells, oracle.cells, "page 2 cell geometry");
     for (id, position) in &oracle.captions {
         assert_eq!(

@@ -356,6 +356,13 @@ pub fn convert(
                         .collect(),
                 });
             }
+            let mut rules: Vec<RuleData> = page.rules.iter().map(rule_data).collect();
+            let captions: Vec<TextData> = page
+                .texts
+                .iter()
+                .map(|text| text_data(text, &source_order))
+                .collect::<Result<_, _>>()?;
+            crate::ops::place_peso_strikes(&mut rules, &captions);
             pages.push(FormPageData {
                 width: page_sizes
                     .get(global_page.saturating_sub(1))
@@ -368,12 +375,8 @@ pub fn convert(
                     .filter(|h| *h > 0.0)
                     .unwrap_or_else(|| page_height(page)),
                 transform: page.transform,
-                rules: page.rules.iter().map(rule_data).collect(),
-                captions: page
-                    .texts
-                    .iter()
-                    .map(|text| text_data(text, &source_order))
-                    .collect::<Result<_, _>>()?,
+                rules,
+                captions,
                 cells,
                 bands: bands
                     .iter()

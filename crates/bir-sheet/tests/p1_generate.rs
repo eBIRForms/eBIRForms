@@ -1017,6 +1017,7 @@ fn one_form_structurally_matches_the_html_oracle() {
 #[test]
 fn every_form_structurally_matches_the_html_oracle() {
     let mut failures = Vec::new();
+    let mut peso_strikes: BTreeMap<String, usize> = BTreeMap::new();
     for slug in slugs() {
         let (data, oracle) = converted(&slug);
         let rebuilt = sheetdoc_from_data(&data);
@@ -1118,6 +1119,26 @@ fn every_form_structurally_matches_the_html_oracle() {
                         && left_rule.stroke_width == right_rule.stroke_width
                         && left_rule.fill_rule == right_rule.fill_rule
                         && left_rule.matrix == right_rule.matrix;
+                    // A peso sign's strike sits on its P as the sheet prints it
+                    // (`ops::place_peso_strikes`): only its left edge and
+                    // width differ from the oracle's.
+                    let placed_peso_strike = same_kind
+                        && !same_paint
+                        && !left_rule.image
+                        && left_rule.path.is_empty()
+                        && left_rule.y == right_rule.y
+                        && left_rule.h == right_rule.h
+                        && left_rule.h <= 1.0
+                        && left_rule.w.max(right_rule.w) <= 12.0
+                        && (left_rule.x - right_rule.x).abs() <= 7.0
+                        && left_rule.fill == right_rule.fill
+                        && left_rule.stroke == right_rule.stroke
+                        && left_rule.stroke_width == right_rule.stroke_width
+                        && left_rule.matrix == right_rule.matrix;
+                    if placed_peso_strike {
+                        *peso_strikes.entry(slug.clone()).or_default() += 1;
+                        continue;
+                    }
                     if !same_kind || (!same_paint && !same_path) {
                         failures.push(format!(
                             "{slug}: sheet {sheet_index} page {page_index} rule {rule_index}"
@@ -1140,6 +1161,15 @@ fn every_form_structurally_matches_the_html_oracle() {
             "
 "
         )
+    );
+    assert_eq!(
+        peso_strikes,
+        BTreeMap::from([
+            ("1701-2018".to_string(), 2),
+            ("1701a-2018".to_string(), 2),
+            ("1701q-2018".to_string(), 4),
+        ]),
+        "peso-sign strikes placed on their P"
     );
 }
 
