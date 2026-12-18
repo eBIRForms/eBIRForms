@@ -36,6 +36,8 @@ Row heights of continued rows, in points of the form's frame (the form's own row
 
 The other 53 tables keep the height of the form's row.
 
+The schedule's total row on a continuation page is the form's own row, copied as the form draws it, and keeps its height here; the row-height test and the ink test leave it out.
+
 Render of all 304 pages against the first commit: 12 filled pages differ, all continuation pages (1707-07152025 p3, 1707-08292025 p3, 1800-03112025 p3-4, 1801-09152025 p3-4, 1801-09162025 p3-8): rows and what follows them stand lower, no text and no type size changes. No sample changes its page count (1801-09162025 stays at 8 pages). No blank page differs. The page check gives the same findings per kind.
 
 | Picture | What it shows |
