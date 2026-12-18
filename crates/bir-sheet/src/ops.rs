@@ -1600,6 +1600,14 @@ const SMALLEST_FIT: f64 = 0.75;
 const CELL_EDGE_PT: f64 = 3.0;
 /// Characters that draw a line of their own and may cross a rule.
 const DRAWN_LINE_CHARS: &str = "_|";
+/// A caption whose ink is nearer than this to a thin line stands on it.
+const LINE_TOUCH_PT: f64 = 0.05;
+/// Rows of item numbers no farther apart than this many times their size
+/// belong to one table.
+const TABLE_ROW_PITCH: f64 = 4.0;
+/// The space between two words of a caption, in ems: a caption moved
+/// sideways keeps this far from the caption next to it.
+const WORD_GAP_EMS: f64 = 0.25;
 
 /// A dark rule of a page: a line, or a bar up to `RULE_MAX_PT` thick.
 #[derive(Clone, Copy)]
@@ -1688,12 +1696,12 @@ impl Standing {
     }
 
     /// How near the caption stands to the nearest thick rule above or below
-    /// it; negative when it runs into one.
-    fn thick_rule_gap(&self, rules: &[LineRect]) -> f64 {
+    /// it, or to the nearest thin line; negative when it runs into one.
+    fn rule_gap(&self, rules: &[LineRect], thick: bool) -> f64 {
         let mut nearest = f64::INFINITY;
         for rule in rules
             .iter()
-            .filter(|rule| rule.horiz && rule.thickness() > THIN_PT)
+            .filter(|rule| rule.horiz && (rule.thickness() > THIN_PT) == thick)
         {
             for g in &self.glyphs {
                 if g[2].min(rule.x1) - g[0].max(rule.x0) <= OVERLAP_PT {
@@ -1741,6 +1749,12 @@ fn same_band(a: (f64, f64), b: (f64, f64)) -> bool {
     same(a.0, b.0) && same(a.1, b.1)
 }
 
+/// Whether a caption between the rules `outer` has at least the room of one
+/// between the rules `inner`.
+fn band_holds(outer: (f64, f64), inner: (f64, f64)) -> bool {
+    outer.0 <= inner.0 + 0.1 && outer.1 >= inner.1 - 0.1
+}
+
 /// Whether two captions print in one face, weight and size.
 fn same_style(a: &TextOp, b: &TextOp) -> bool {
     a.face == b.face
@@ -1753,9 +1767,9 @@ fn same_style(a: &TextOp, b: &TextOp) -> bool {
 
 /// Fits captions between the rules above and below them.
 ///
-/// A caption that touches or runs into a thick rule moves off it by the
-/// least distance, together with the other captions of its line between the
-/// same two rules. Lines of one heading that stand one above the other keep
+/// A caption that touches or runs into a thick rule, or that stands on a thin
+/// line of a cell too low for it, moves off it by the least distance,
+/// together with the other captions of its line that have its room. Lines of one heading that stand one above the other keep
 /// the pitch the sheet gave them, or their size when that is less. What
 /// does not fit between its rules at its size prints smaller, each caption
 /// about the edge of its cell it starts or ends at, or else about its middle.
@@ -1770,10 +1784,7 @@ fn fit_captions_between_rules(captions: &mut [Op], sheet_rows: &[f64], rules: &[
         Op::Text(t) => t.matrix[5] != *row,
         _ => false,
     });
-    let thick = rules
-        .iter()
-        .any(|rule| rule.horiz && rule.thickness() > THIN_PT);
-    if !moved && !thick {
+    if !moved && !rules.iter().any(|rule| rule.horiz) {
         return;
     }
     let now: Vec<Option<Standing>> = captions
@@ -1842,7 +1853,11 @@ fn fit_captions_between_rules(captions: &mut [Op], sheet_rows: &[f64], rules: &[
         if seen[index] {
             continue;
         }
-        let touches = here.thick_rule_gap(rules) < CAPTION_TOUCH_PT;
+        let touches = here.rule_gap(rules, true) < CAPTION_TOUCH_PT || {
+            let (top, bottom) = here.band(rules);
+            here.rule_gap(rules, false) < LINE_TOUCH_PT
+                && here.ink[3] - here.ink[1] + 2.0 * CAPTION_CLEAR_PT > bottom - top
+        };
         if !touches && t.matrix[5] == sheet_rows[index] {
             continue;
         }
@@ -1914,7 +1929,7 @@ fn fit_captions_between_rules(captions: &mut [Op], sheet_rows: &[f64], rules: &[
                         || sheet[*other].as_ref().is_some_and(|mate| {
                             !seen[*other]
                                 && (mate.base - on_sheet.base).abs() <= SAME_LINE_PT
-                                && same_band(mate.band(rules), band)
+                                && band_holds(mate.band(rules), band)
                         })
                 })
                 .collect();
@@ -2035,7 +2050,7 @@ fn fit_captions_between_rules(captions: &mut [Op], sheet_rows: &[f64], rules: &[
 
 /// The first character of the word after a column line that stands in a
 /// space of the run, when a word of the run stands nearer to that line than
-/// `SIDE_TOUCH_PT`.
+/// `SIDE_TOUCH_PT` or reaches into it.
 fn word_beside_column_line(glyphs: &[GlyphBox], columns: &[LineRect]) -> Option<usize> {
     let inked = |g: &&GlyphBox| !g.ch.is_whitespace();
     let top = glyphs
@@ -2053,23 +2068,19 @@ fn word_beside_column_line(glyphs: &[GlyphBox], columns: &[LineRect]) -> Option<
         if rule.y1.min(bottom) - rule.y0.max(top) <= (bottom - top) / 2.0 {
             continue;
         }
-        if glyphs
-            .iter()
-            .filter(inked)
-            .any(|g| g.outline_x0 < rule.x1 && g.outline_x1 > rule.x0)
-        {
-            continue;
-        }
+        // The first character past the middle of the line, and the last
+        // one before it: a line through a word is no column line of the run.
+        let centre = (rule.x0 + rule.x1) / 2.0;
         let Some(after) = glyphs
             .iter()
-            .position(|g| !g.ch.is_whitespace() && g.outline_x0 >= rule.x1)
+            .position(|g| !g.ch.is_whitespace() && (g.outline_x0 + g.outline_x1) / 2.0 >= centre)
         else {
             continue;
         };
         let Some(before) = glyphs[..after].iter().rposition(|g| !g.ch.is_whitespace()) else {
             continue;
         };
-        if before + 1 == after || glyphs[before].outline_x1 > rule.x0 {
+        if before + 1 == after {
             continue;
         }
         let nearest = (rule.x0 - glyphs[before].outline_x1).min(glyphs[after].outline_x0 - rule.x1);
@@ -2112,6 +2123,195 @@ fn stand_clear_in_column(t: &mut TextOp, columns: &[LineRect]) {
         gap_right - SIDE_CLEAR_PT
     };
     t.matrix[4] += dx;
+}
+
+/// Whether a caption is the number of an item: up to three digits, with a
+/// capital letter or two after them ("14", "20A").
+fn is_item_label(text: &str) -> bool {
+    let text = text.trim();
+    let digits = text.chars().take_while(char::is_ascii_digit).count();
+    let letters = &text[digits..];
+    (1..=3).contains(&digits)
+        && letters.len() <= 2
+        && letters.chars().all(|c| c.is_ascii_uppercase())
+}
+
+/// Whether the number of an item carries a letter ("20A", not "20").
+fn is_lettered(text: &str) -> bool {
+    text.chars().any(|c| c.is_ascii_uppercase())
+}
+
+/// The column lines beside a caption: the right edge of the nearest one on
+/// its left and the left edge of the nearest one on its right. A line is
+/// beside a caption when it passes more than half the caption's height and
+/// every character of the caption has its middle on one side of it; a line
+/// between two characters is `word_beside_column_line`'s, and a line that
+/// only meets the top or the foot of the caption belongs to the row below or
+/// above it.
+fn columns_beside(standing: &Standing, columns: &[LineRect]) -> (f64, f64) {
+    let (top, bottom) = (standing.ink[1], standing.ink[3]);
+    let (mut left, mut right) = (f64::NEG_INFINITY, f64::INFINITY);
+    for rule in columns {
+        if bottom.min(rule.y1) - top.max(rule.y0) <= (bottom - top) / 2.0 {
+            continue;
+        }
+        let before = standing
+            .glyphs
+            .iter()
+            .filter(|g| g[0] + g[2] <= rule.x0 + rule.x1)
+            .count();
+        if before == 0 {
+            left = left.max(rule.x1);
+        } else if before == standing.glyphs.len() {
+            right = right.min(rule.x0);
+        }
+    }
+    (left, right)
+}
+
+/// Keeps captions off the column lines beside them.
+///
+/// A caption nearer than `CAPTION_TOUCH_PT` to a line beside it moves off it
+/// by the least distance that leaves `SIDE_CLEAR_PT` on both its sides, or
+/// to the middle of its room where the room is less, down to
+/// `CAPTION_CLEAR_PT` on both sides. The numbers of the items of one table
+/// (`is_item_label`, one style, all with a letter or all without, on rows no
+/// farther apart than `TABLE_ROW_PITCH` sizes) are fitted together: when one
+/// of them is wider than the room between its lines, all of them print
+/// smaller by one share, each about its middle and on its baseline. Any
+/// other caption only moves, and stays where it is when no move clears it.
+/// A move that would bring a caption nearer to another caption than a space
+/// between two words (`WORD_GAP_EMS`), and nearer than it stood, is not made.
+fn fit_captions_between_columns(captions: &mut [Op], rules: &[LineRect]) {
+    let columns: Vec<LineRect> = rules.iter().copied().filter(|rule| !rule.horiz).collect();
+    if columns.is_empty() {
+        return;
+    }
+    let clear = CAPTION_CLEAR_PT;
+    let now: Vec<Option<Standing>> = captions
+        .iter()
+        .map(|op| match op {
+            Op::Text(t) => Standing::of(t),
+            _ => None,
+        })
+        .collect();
+    let beside: Vec<(f64, f64)> = now
+        .iter()
+        .map(|standing| match standing {
+            Some(standing) => columns_beside(standing, &columns),
+            None => (f64::NEG_INFINITY, f64::INFINITY),
+        })
+        .collect();
+    // The numbers of the table of the item number `index`.
+    let table_of = |index: usize, captions: &[Op]| -> Vec<usize> {
+        let (Some(here), Op::Text(label)) = (&now[index], &captions[index]) else {
+            return vec![index];
+        };
+        let mut rows: Vec<(f64, usize)> = (0..captions.len())
+            .filter_map(|other| match (&now[other], &captions[other]) {
+                (Some(standing), Op::Text(t))
+                    if is_item_label(&t.text)
+                        && is_lettered(&t.text) == is_lettered(&label.text)
+                        && same_style(t, label) =>
+                {
+                    Some((standing.base, other))
+                }
+                _ => None,
+            })
+            .collect();
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let at = rows
+            .iter()
+            .position(|(_, other)| *other == index)
+            .unwrap_or(0);
+        let pitch = TABLE_ROW_PITCH * here.size;
+        let (mut first, mut last) = (at, at);
+        while first > 0 && rows[first].0 - rows[first - 1].0 <= pitch {
+            first -= 1;
+        }
+        while last + 1 < rows.len() && rows[last + 1].0 - rows[last].0 <= pitch {
+            last += 1;
+        }
+        rows[first..=last].iter().map(|(_, other)| *other).collect()
+    };
+
+    let mut seen = vec![false; captions.len()];
+    for index in 0..captions.len() {
+        let Some(here) = &now[index] else {
+            continue;
+        };
+        let (left, right) = beside[index];
+        if seen[index] || (here.ink[0] - left).min(right - here.ink[2]) >= CAPTION_TOUCH_PT {
+            continue;
+        }
+        let label = matches!(&captions[index], Op::Text(t) if is_item_label(&t.text));
+        let family = if label {
+            table_of(index, captions)
+        } else {
+            vec![index]
+        };
+        for member in &family {
+            seen[*member] = true;
+        }
+        // The largest share of its size at which every member has its room.
+        let share = family
+            .iter()
+            .filter_map(|member| {
+                let (left, right) = beside[*member];
+                let ink = now[*member].as_ref()?.ink;
+                Some((right - left - 2.0 * clear) / (ink[2] - ink[0]))
+            })
+            .fold(1.0, f64::min);
+        if share < SMALLEST_FIT || (share < 1.0 && !label) {
+            continue;
+        }
+        for member in &family {
+            let (Some(was), Op::Text(t)) = (&now[*member], &mut captions[*member]) else {
+                continue;
+            };
+            let (left, right) = beside[*member];
+            let middle = (was.ink[0] + was.ink[2]) / 2.0;
+            let half = share * (was.ink[2] - was.ink[0]) / 2.0;
+            if share < 1.0 {
+                let m = &mut t.matrix;
+                m[0] *= share;
+                m[3] *= share;
+                m[4] = share * m[4] + (1.0 - share) * middle;
+                m[5] = share * m[5] + (1.0 - share) * was.base;
+            }
+            let (gap_left, gap_right) = (middle - half - left, right - (middle + half));
+            let room = gap_left + gap_right;
+            // A number that stood on a line is moved off it even where the
+            // smaller size alone frees it.
+            let touched = (was.ink[0] - left).min(right - was.ink[2]) < CAPTION_TOUCH_PT;
+            if !touched || room < 2.0 * clear - 1e-6 {
+                continue;
+            }
+            let fitted = t.clone();
+            let word_gap = WORD_GAP_EMS * was.size;
+            for stand in [(room / 2.0).min(SIDE_CLEAR_PT), (room / 2.0).min(clear)] {
+                let dx = if gap_left < gap_right {
+                    stand - gap_left
+                } else {
+                    gap_right - stand
+                };
+                t.matrix[4] = fitted.matrix[4] + dx;
+                // Not nearer to another caption than it stood.
+                let sound = Standing::of(t).is_some_and(|is| {
+                    (0..now.len()).all(|other| {
+                        family.contains(&other)
+                            || now[other].as_ref().is_none_or(|other| {
+                                is.gap_to(other) >= was.gap_to(other).min(word_gap) - 0.01
+                            })
+                    })
+                });
+                if sound {
+                    break;
+                }
+                *t = fitted.clone();
+            }
+        }
+    }
 }
 
 /// Keeps static form captions clear of dark rules.
@@ -2325,6 +2525,7 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
             stand_clear_in_column(t, &columns);
         }
     }
+    fit_captions_between_columns(&mut ops[caption_start..], &rules);
 }
 
 /// A target-independent drawing sink. Implementations may be canvas, PDF or
@@ -3650,8 +3851,9 @@ mod shadow_ring_tests {
 #[cfg(test)]
 mod caption_fit_tests {
     //! On every page of the 44 forms, the captions as the caption pass leaves
-    //! them: clear of the thick rules above and below them, clear of the
-    //! column lines beside the parts the pass moved or cut, and with the
+    //! them: clear of the thick rules above and below them and of the lines
+    //! of a cell too low for them, clear of the column lines beside the
+    //! parts the pass moved or cut and beside the item labels, and with the
     //! lines of one heading as far apart as the sheet set them.
     use std::sync::OnceLock;
 
@@ -3668,6 +3870,10 @@ mod caption_fit_tests {
     const COLUMN_GAP_PT: f64 = 0.5;
     /// The room a part needs on both sides to be moved off a column line.
     const COLUMN_ROOM_PT: f64 = 0.6;
+    /// A caption nearer than this to a thin line stands on it.
+    const LINE_GAP_PT: f64 = 0.05;
+    /// The gap a fitted caption keeps from the rules of its cell.
+    const FIT_GAP_PT: f64 = 0.25;
 
     /// One caption: its run, its baseline and the box of each inked character.
     struct Caption {
@@ -3988,5 +4194,134 @@ mod caption_fit_tests {
         }
         assert!(headings > 0, "no heading of several lines was found");
         fail(&found, "headings have their lines pushed together");
+    }
+
+    fn item_label(text: &str) -> bool {
+        let text = text.trim();
+        let digits = text.chars().take_while(char::is_ascii_digit).count();
+        let letters = &text[digits..];
+        (1..=3).contains(&digits)
+            && letters.len() <= 2
+            && letters.chars().all(|c| c.is_ascii_uppercase())
+    }
+
+    #[test]
+    fn no_caption_too_tall_for_its_cell_stands_on_a_line_of_it() {
+        let mut found = Vec::new();
+        for page in pages() {
+            for caption in page.laid.iter().flatten() {
+                let ink = caption.ink();
+                let middle = (ink[1] + ink[3]) / 2.0;
+                let (mut top, mut bottom) = (f64::NEG_INFINITY, f64::INFINITY);
+                let mut nearest = f64::INFINITY;
+                for rule in page.rules.iter().filter(|rule| flat(rule)) {
+                    let under: Vec<&Bounds> = caption
+                        .glyphs
+                        .iter()
+                        .filter(|g| g[2].min(rule[2]) - g[0].max(rule[0]) > BESIDE_PT)
+                        .collect();
+                    if under.is_empty() {
+                        continue;
+                    }
+                    if rule[3] <= middle {
+                        top = top.max(rule[3]);
+                    } else if rule[1] >= middle {
+                        bottom = bottom.min(rule[1]);
+                    } else {
+                        continue;
+                    }
+                    if rule[3] - rule[1] <= LINE_PT {
+                        for g in under {
+                            nearest = nearest.min(if rule[3] <= middle {
+                                g[1] - rule[3]
+                            } else {
+                                rule[1] - g[3]
+                            });
+                        }
+                    }
+                }
+                if nearest < LINE_GAP_PT - 1e-6 && ink[3] - ink[1] + 2.0 * FIT_GAP_PT > bottom - top
+                {
+                    found.push(format!(
+                        "{} {:?}: {nearest:.2} pt from a line of its cell, {:.2} pt high in {:.2} pt",
+                        page.name,
+                        caption.run.text,
+                        ink[3] - ink[1],
+                        bottom - top
+                    ));
+                }
+            }
+        }
+        fail(
+            &found,
+            "captions too tall for their cell stand on a line of it",
+        );
+    }
+
+    #[test]
+    fn no_item_label_touches_a_line_beside_it() {
+        let mut found = Vec::new();
+        for page in pages() {
+            let columns: Vec<&Bounds> = page.rules.iter().filter(|rule| !flat(rule)).collect();
+            for caption in page.laid.iter().flatten() {
+                if !item_label(&caption.run.text) {
+                    continue;
+                }
+                let mut nearest = f64::INFINITY;
+                for rule in &columns {
+                    for g in caption
+                        .glyphs
+                        .iter()
+                        .filter(|g| g[3].min(rule[3]) - g[1].max(rule[1]) > BESIDE_PT)
+                    {
+                        nearest = nearest.min((g[0] - rule[2]).max(rule[0] - g[2]));
+                    }
+                }
+                if nearest < RULE_GAP_PT - 1e-6 {
+                    found.push(format!(
+                        "{} {:?}: {nearest:.2} pt from a line beside it",
+                        page.name, caption.run.text
+                    ));
+                }
+            }
+        }
+        fail(&found, "item labels touch or cross a line beside them");
+    }
+
+    #[test]
+    fn the_item_labels_of_one_row_print_at_one_size() {
+        let mut found = Vec::new();
+        for page in pages() {
+            let labels: Vec<(&Caption, &Caption)> = page
+                .sheet
+                .iter()
+                .zip(&page.laid)
+                .filter_map(|(sheet, laid)| Some((sheet.as_ref()?, laid.as_ref()?)))
+                .filter(|(sheet, laid)| {
+                    item_label(&sheet.run.text) && sheet.run.text == laid.run.text
+                })
+                .collect();
+            for (index, (sheet, laid)) in labels.iter().enumerate() {
+                for (other_sheet, other_laid) in &labels[index + 1..] {
+                    let (a, b) = (&sheet.run, &other_sheet.run);
+                    if (sheet.base - other_sheet.base).abs() <= 0.15
+                        && a.face == b.face
+                        && a.weight == b.weight
+                        && (sheet.size() - other_sheet.size()).abs() <= 0.01
+                        && (laid.size() - other_laid.size()).abs() > 0.01
+                    {
+                        found.push(format!(
+                            "{} {:?} at {:.2} pt beside {:?} at {:.2} pt",
+                            page.name,
+                            a.text,
+                            laid.size(),
+                            b.text,
+                            other_laid.size()
+                        ));
+                    }
+                }
+            }
+        }
+        fail(&found, "item labels of one row print at two sizes");
     }
 }
