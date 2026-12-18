@@ -1077,6 +1077,28 @@ pub(crate) fn input_with_writer_value_padding(
     padded
 }
 
+/// The drawing input of an amount that follows its table to the right: 2 pt
+/// from the box edge, like the amounts it follows, where that costs the
+/// amount no size; in a box too narrow for that, the input as it is.
+pub(crate) fn input_following_to_right(
+    data: &SheetData,
+    cell: &CellData,
+    input: InputData,
+    text: &str,
+) -> InputData {
+    let size = |input: &InputData| {
+        fit_plain_text_for_input(data, cell.w, cell.h, input, text, false, true)
+            .map(|fit| fit.font_size_pt)
+    };
+    let mut spaced = input.clone();
+    spaced.inset[1] += 2.0;
+    match (size(&spaced), size(&input)) {
+        (None, _) => spaced,
+        (Some(with), Some(without)) if with + FIT_EPSILON_PT >= without => spaced,
+        _ => input,
+    }
+}
+
 impl<'a> FillPass<'a> {
     fn new(data: &'a SheetData, original_fields: &BTreeMap<String, String>) -> Self {
         let fields = rewritten_fields(data, original_fields);
@@ -2291,14 +2313,12 @@ impl<'a> FillPass<'a> {
         // An amount fits the box it is drawn in (with its right value padding),
         // so it never runs past its cell's left edge.
         let drawn_amount_input = right_align_numeric.then(|| {
-            let mut padded =
-                input_with_writer_value_padding(self.data, key, caption, &input, &cell);
-            if !writer_statically_right_aligned(key, caption) {
-                // An amount that follows its table to the right keeps the
-                // same 2 pt from the box edge as the amounts it follows.
-                padded.inset[1] += 2.0;
+            let padded = input_with_writer_value_padding(self.data, key, caption, &input, &cell);
+            if writer_statically_right_aligned(key, caption) {
+                padded
+            } else {
+                input_following_to_right(self.data, &cell, padded, display)
             }
-            padded
         });
         let fit_input = drawn_amount_input.as_ref().unwrap_or(&unpadded_input);
         // A value written on the field's own line stays on that line: two

@@ -1331,16 +1331,17 @@ fn filled_cell_on_side(
             || is_identifier_cell(key, caption);
         let unpadded_input =
             input_without_encoded_writer_value_padding(data, key, caption, input, &cell);
-        // An amount that follows its table to the right keeps the same 2 pt
-        // from the box edge as the amounts it follows, and fits that box.
+        // An amount that follows its table to the right fits the box it is
+        // drawn in, 2 pt from the edge where the box has the room.
         let follows_to_right =
             right_align_numeric && !crate::fill::writer_statically_right_aligned(key, caption);
         let padded_draw_input = right_align_numeric.then(|| {
-            let mut padded = input_with_writer_value_padding(data, key, caption, input, &cell);
+            let padded = input_with_writer_value_padding(data, key, caption, input, &cell);
             if follows_to_right {
-                padded.inset[1] += 2.0;
+                crate::fill::input_following_to_right(data, &cell, padded, display)
+            } else {
+                padded
             }
-            padded
         });
         let fitting_input = match &padded_draw_input {
             Some(padded) if follows_to_right => padded,
