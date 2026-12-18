@@ -15,7 +15,10 @@ One file for every task. Read docs/handover/README-1.0.3.md once for context.
 
 Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 
-## Team
+## Team (update 2026-12-18 02:37 UTC)
+- The Devin machines spin-win-1..4 are out of usage. Open tasks move to the Mac sessions (buwiz-com, appstore, playstore), and the conductor verifies them.
+
+## Team (before)
 - Workers: spin-win-2, spin-win-4.
 - Verifiers: spin-win-1 checks spin-win-2; spin-win-3 checks spin-win-4.
 - A task is done only when its verifier has written PASS under it.
@@ -31,7 +34,7 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [x] W2-6 print-fidelity kind 4: form text touching or crossing lines (131 hits in 15 forms; see the native check). (`ad52148dbe9595d88bc5f19d589454e1e343731d`, 2026-12-17 UTC — pushed & verified PASS)
 - [x] W2-7 Merge each item that has a PASS into html-removal/union-next (merge commit), verify, push. (`ba07a89806bd42c9fade4b7e44710a60e2995938`, 2026-12-17 UTC — all W2-1..W2-6 merged & pushed)
 
-- [ ] W2-8 Owner picture pack for the print fixes (kinds 1-4 and Arimo values), from union-next ba07a898 vs 9ae5f8b8. For each kind: 2-3 spots, each a 600 dpi side-by-side before \| after close-up with the spot boxed, plus one 150 dpi full page with the spots boxed. Push to branch proof-media/print-fidelity-native with an index.md that lists form, page and what changed in plain words.
+- [~] W2-8 (moved to buwiz-com) Owner picture pack for the print fixes (kinds 1-4 and Arimo values), from union-next ba07a898 vs 9ae5f8b8. For each kind: 2-3 spots, each a 600 dpi side-by-side before \| after close-up with the spot boxed, plus one 150 dpi full page with the spots boxed. Push to branch proof-media/print-fidelity-native with an index.md that lists form, page and what changed in plain words.
 
 ### spin-win-4 (verified by spin-win-3)
 - [x] W4-1 Windows regression on union-next: windows-native-print-gate, the Windows print e2e recipes, and the installer named Buwiz Forms. (`9ae5f8b8b`, 2026-12-17 UTC — gate 124/124 PASS, `tour` 12/12 PASS, `canvas-2550m-suite` 3/3 PASS, `canvas-1701q-suite` recipe `may_scroll` guard only, installer `Buwiz Forms-setup.exe` / `Buwiz Forms 1.0.2` PASS)
@@ -39,8 +42,8 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [x] W4-3 After every union-next push: rerun the Windows gate and print e2e and record the result here. (`ba07a89806`, 2026-12-17 UTC — verified PASS across `2ffb1f221`, `dfe0e69dce`, `ba07a89806`)
 - [x] W4-4 html-removal/retire-oracle-1 (for after 1.0.3: push, don't merge). (`9a9ba510465d285096cdfd8d9f9a2099c5c28200`, 2026-12-17 UTC — pushed & verified PASS)
 
-- [ ] W4-5 Run scripts/print_sweep/native_check.py on union-next ba07a898 over all 44 forms, blank and filled samples, every page. Record the counts per check and per form next to the counts in docs/handover/print-fidelity-native-check.md. List every remaining real hit, with a picture of each.
-- [ ] W4-6 Once C1 is green: merge html-removal/version-1.0.3 e4725c85 into union-next (merge commit), resolve conflicts keeping 1.0.3, verify, push.
+- [~] W4-5 (moved to buwiz-com) Run scripts/print_sweep/native_check.py on union-next ba07a898 over all 44 forms, blank and filled samples, every page. Record the counts per check and per form next to the counts in docs/handover/print-fidelity-native-check.md. List every remaining real hit, with a picture of each.
+- [ ] W4-6 (conductor, or buwiz-com if there are conflicts) Once C1 is green: merge html-removal/version-1.0.3 e4725c85 into union-next (merge commit), resolve conflicts keeping 1.0.3, verify, push.
 
 ### Verifiers
 - [x] V1 spin-win-1: macos-print-fixes delta d43d320c..8d5db42c, then each W2 item as it lands. (`ba07a89806`, 2026-12-17 UTC -- all W2-1..W2-7 and macos-print-fixes verified PASS)
