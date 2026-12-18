@@ -253,12 +253,33 @@ class SetReleaseVersionTests(unittest.TestCase):
             manifest = root / "crates/bir-print/Cargo.toml"
             manifest.write_text(
                 manifest.read_text(encoding="utf-8")
-                + '[dev-dependencies]\nbir-core = { path = "../bir-core", version = "0.2.0" }\n',
+                + '[dev-dependencies]\n'
+                + 'bir-sheet = { path = "../bir-sheet", version = "1.0.1" }\n'
+                + 'bir-core = { path = "../bir-core", version = "0.2.0" }\n'
+                + 'serde = { version = "1.0.0", features = ["derive"] }\n',
+                encoding="utf-8",
+            )
+            extra = root / "crates/bir-extra/Cargo.toml"
+            extra.parent.mkdir(parents=True)
+            extra.write_text(
+                '[package]\nname = "bir-extra"\nversion.workspace = true\n'
+                '[dependencies]\n'
+                'bir-sheet = { version = "0.2.0", path = "../bir-sheet" }\n'
+                'bir-submit = { path = "../bir-submit" }\n'
+                'sha2 = { version = "0.10" }\n',
                 encoding="utf-8",
             )
             set_version(root, "1.2.3")
-            self.assertEqual(manifest.read_text(encoding="utf-8").count('version = "1.2.3"'), 3)
-            self.assertNotIn('version = "0.2.0"', manifest.read_text(encoding="utf-8"))
+            bir_print_text = manifest.read_text(encoding="utf-8")
+            self.assertEqual(bir_print_text.count('version = "1.2.3"'), 4)
+            self.assertIn('bir-sheet = { path = "../bir-sheet", version = "1.2.3" }', bir_print_text)
+            self.assertIn('serde = { version = "1.0.0", features = ["derive"] }', bir_print_text)
+            self.assertNotIn('version = "1.0.1"', bir_print_text)
+            self.assertNotIn('version = "0.2.0"', bir_print_text)
+            extra_text = extra.read_text(encoding="utf-8")
+            self.assertIn('bir-sheet = { version = "1.2.3", path = "../bir-sheet" }', extra_text)
+            self.assertIn('bir-submit = { path = "../bir-submit" }', extra_text)
+            self.assertIn('sha2 = { version = "0.10" }', extra_text)
 
 
     def test_update_version_rewrites_tests_that_name_the_old_version(self):

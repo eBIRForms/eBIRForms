@@ -1,6 +1,6 @@
 [package]
 name = "bir-print"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 license.workspace = true
 description = "Buwiz Forms print and frozen-HTML rendering."
@@ -57,7 +57,7 @@ name = "value_cells_on_drawn_boxes"
 required-features = ["print-oracle"]
 
 [dependencies]
-bir-core = { path = "../bir-core", version = "1.0.2", default-features = false }
+bir-core = { path = "../bir-core", version = "1.0.3", default-features = false }
 tempfile = "3.27.0"
 serde.workspace = true
 serde_json.workspace = true
@@ -70,7 +70,7 @@ sha2.workspace = true
 windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [dev-dependencies]
-bir-sheet = { path = "../bir-sheet", version = "1.0.1" }
+bir-sheet = { path = "../bir-sheet", version = "1.0.3" }
 # Tests keep out of the real data folder and keychain (bir-core's test-build rule).
-bir-core = { path = "../bir-core", version = "1.0.2", default-features = false, features = ["test-support"] }
+bir-core = { path = "../bir-core", version = "1.0.3", default-features = false, features = ["test-support"] }
 sha2 = "0.10"

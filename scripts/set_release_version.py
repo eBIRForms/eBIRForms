@@ -11,9 +11,10 @@ from pathlib import Path
 VERSION_RE = re.compile(r"\d+\.\d+\.\d+")
 CARGO_VERSION_RE = re.compile(r'(?m)^(version = ")[^"]+(")')
 NSH_JSON_VERSION_RE = re.compile(r'(?m)^(  "version": ")[^"]+(")')
-INTERNAL_DEPENDENCY_VERSION_RE = re.compile(
-    r'(?m)^(bir-(?:core|rules)\s*=\s*\{[^\n]*version = ")[^"]+(")'
+INTERNAL_PATH_DEPENDENCY_RE = re.compile(
+    r'(?m)^([A-Za-z0-9_-]+\s*=\s*\{[^\n]*path\s*=\s*"\.\./[^/"]+"[^\n]*\})'
 )
+INLINE_VERSION_RE = re.compile(r'(\bversion\s*=\s*")[^"]+(")')
 LOCKFILE_MANIFESTS = (
     Path("Cargo.toml"),
     Path("nsh/Cargo.toml"),
@@ -38,38 +39,78 @@ ROLLBACK_PATHS = (
 )
 
 
+def rewrite_internal_path_deps(text: str, version: str) -> tuple[str, int]:
+    count = 0
+
+    def replace_dep(match: re.Match[str]) -> str:
+        nonlocal count
+        dep = match.group(1)
+        updated, hits = INLINE_VERSION_RE.subn(
+            lambda m: f"{m.group(1)}{version}{m.group(2)}",
+            dep,
+            count=1,
+        )
+        count += hits
+        return updated
+
+    return INTERNAL_PATH_DEPENDENCY_RE.sub(replace_dep, text), count
+
+
+def crate_manifests(root: Path) -> list[Path]:
+    crates = root / "crates"
+    if not crates.is_dir():
+        return []
+    return sorted(crates.glob("*/Cargo.toml"))
+
+
 def set_version(root: Path, version: str) -> None:
     if VERSION_RE.fullmatch(version) is None:
         raise ValueError(f"release version must be MAJOR.MINOR.PATCH: {version}")
 
-    paths = [
-        (root / "Cargo.toml", CARGO_VERSION_RE),
-        (root / "crates/bir-core/Cargo.toml", INTERNAL_DEPENDENCY_VERSION_RE),
-        (root / "crates/bir-print/Cargo.toml", CARGO_VERSION_RE),
-        (root / "crates/bir-print/Cargo.toml", INTERNAL_DEPENDENCY_VERSION_RE),
-        (root / "nsh/Cargo.toml", CARGO_VERSION_RE),
-        (root / "nsh/nsh.json", NSH_JSON_VERSION_RE),
-    ]
+    required_patterns: dict[Path, re.Pattern[str]] = {
+        root / "Cargo.toml": CARGO_VERSION_RE,
+        root / "crates/bir-print/Cargo.toml": CARGO_VERSION_RE,
+        root / "nsh/Cargo.toml": CARGO_VERSION_RE,
+        root / "nsh/nsh.json": NSH_JSON_VERSION_RE,
+    }
+    required_internal_dep_manifests = {
+        root / "crates/bir-core/Cargo.toml",
+        root / "crates/bir-print/Cargo.toml",
+    }
 
-    # bir-print has two independent replacements in one file. Group their
-    # validation before any write so a failure leaves every file unchanged.
-    grouped: dict[Path, list[re.Pattern[str]]] = {}
-    for path, pattern in paths:
-        grouped.setdefault(path, []).append(pattern)
+    # Validate every file before writing so a failure leaves every file unchanged.
+    all_paths: list[Path] = []
+    for path in (
+        *required_patterns,
+        *sorted(required_internal_dep_manifests),
+        *crate_manifests(root),
+    ):
+        if path not in all_paths:
+            all_paths.append(path)
+
     updates = []
-    for path, patterns in grouped.items():
+    for path in all_paths:
         text = path.read_bytes().decode("utf-8")
-        for pattern in patterns:
+        changed = False
+        pattern = required_patterns.get(path)
+        if pattern is not None:
             matches = pattern.findall(text)
-            expected = 1 if pattern is CARGO_VERSION_RE or pattern is NSH_JSON_VERSION_RE else None
-            if (expected is not None and len(matches) != expected) or (expected is None and not matches):
+            if len(matches) != 1:
                 raise ValueError(f"{path}: expected exactly one release version")
             text = pattern.sub(
                 lambda match: f"{match.group(1)}{version}{match.group(2)}",
                 text,
-                count=expected or 0,
+                count=1,
             )
-        updates.append((path, text.encode("utf-8")))
+            changed = True
+        if path.parent.parent == root / "crates" and path.name == "Cargo.toml":
+            text, hits = rewrite_internal_path_deps(text, version)
+            if path in required_internal_dep_manifests and hits == 0:
+                raise ValueError(f"{path}: expected at least one internal dependency version")
+            if hits > 0:
+                changed = True
+        if changed:
+            updates.append((path, text.encode("utf-8")))
 
     for path, content in updates:
         path.write_bytes(content)
@@ -160,7 +201,12 @@ def tests_naming(root: Path, version: str) -> list[str]:
 
 def snapshot_files(root: Path) -> dict[Path, bytes | None]:
     snapshot = {}
-    for relative in ROLLBACK_PATHS:
+    relatives = list(ROLLBACK_PATHS)
+    for manifest in crate_manifests(root):
+        relative = manifest.relative_to(root)
+        if relative not in relatives:
+            relatives.append(relative)
+    for relative in relatives:
         path = root / relative
         snapshot[relative] = path.read_bytes() if path.exists() else None
     return snapshot
