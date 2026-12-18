@@ -194,6 +194,28 @@ pub(crate) fn put_combs_on_drawn_marks(
     moved
 }
 
+/// The middle of the advance of a run's one character, where the painters
+/// set it, in sheet units.
+#[cfg(test)]
+pub(crate) fn character_middle(text: &crate::model::TextData) -> f64 {
+    use crate::metrics::{Face, TextMeasure};
+    use crate::model::TextAlign;
+
+    let face = Face::of_name(&text.face);
+    let measure = TextMeasure {
+        face,
+        word_spacing_pt: text.word_spacing,
+        letter_spacing_pt: text.letter_spacing,
+    };
+    let width = measure.width(&text.text, text.size);
+    let start = match text.align {
+        TextAlign::Center => text.x + (text.w - width) / 2.0,
+        TextAlign::Right => text.x + text.w - width,
+        TextAlign::Left | TextAlign::Justify => text.x,
+    };
+    start + face.ems(&text.text) * text.size / 2.0
+}
+
 #[cfg(test)]
 mod tests {
     //! Every committed form: a comb the form marks at every boundary of its
@@ -202,30 +224,10 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
-    use crate::metrics::{Face, TextMeasure};
-    use crate::model::{TextAlign, TextData};
 
     /// The most the middle of a printed character may stand from the middle
     /// of its division, in points on paper.
     const CHARACTER_OFF_DIVISION_PT: f64 = 0.3;
-
-    /// The middle of the advance of a run's one character, where the painters
-    /// set it, in sheet units.
-    fn character_middle(text: &TextData) -> f64 {
-        let face = Face::of_name(&text.face);
-        let measure = TextMeasure {
-            face,
-            word_spacing_pt: text.word_spacing,
-            letter_spacing_pt: text.letter_spacing,
-        };
-        let width = measure.width(&text.text, text.size);
-        let start = match text.align {
-            TextAlign::Center => text.x + (text.w - width) / 2.0,
-            TextAlign::Right => text.x + text.w - width,
-            TextAlign::Left | TextAlign::Justify => text.x,
-        };
-        start + face.ems(&text.text) * text.size / 2.0
-    }
 
     #[test]
     fn every_marked_comb_stands_on_its_divisions() {

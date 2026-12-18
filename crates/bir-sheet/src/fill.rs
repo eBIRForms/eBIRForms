@@ -3370,12 +3370,16 @@ impl<'a> FillPass<'a> {
                     .unwrap_or_default();
                 let input = input.clone();
                 let size = self.default_size(&input);
-                self.add_input_run(
+                // Each input is one division of the box, between two of the
+                // marks the form draws: its character stands in the middle.
+                self.add_input_run_aligned(
                     cell_id,
                     &input,
                     (work.cell.x, work.cell.y, work.cell.w, work.cell.h),
                     &shown,
                     size,
+                    TextAlign::Center,
+                    input.style.line_height,
                     Some(offset as u32),
                 );
             }
@@ -6911,5 +6915,97 @@ mod row_number_tests {
             ]),
             "the boxes that start where a row number ends"
         );
+    }
+}
+
+#[cfg(test)]
+mod divided_box_tests {
+    //! A plain box the form divides with tick marks holds one character in
+    //! each division: through the print-map samples each character prints in
+    //! the middle of its division.
+    use std::collections::BTreeSet;
+
+    use crate::comb_marks::{character_middle, vertical_marks};
+
+    /// The divided boxes of the committed forms.
+    const BOXES: [(&str, &[&str]); 2] = [
+        (
+            "1600wp-2010",
+            &["p1c62", "p1c63", "p1c64", "p1c65", "p1c66", "p1c67"],
+        ),
+        ("2550m-2007", &["p1c3", "p1c130", "p1c21"]),
+    ];
+    /// The most the middle of a character may stand from the middle of its
+    /// division, in points on paper.
+    const OFF_DIVISION_PT: f64 = 0.3;
+
+    #[test]
+    fn each_character_of_a_divided_box_prints_in_the_middle_of_its_division() {
+        let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
+        let mut failures = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let Some((slug, boxes)) = BOXES.iter().find(|(slug, _)| *slug == sample.slug) else {
+                continue;
+            };
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+            for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
+                let marks = vertical_marks(&page.rules);
+                for cell in &page.cells {
+                    let Some(id) = boxes.iter().find(|id| **id == cell.cell.id) else {
+                        continue;
+                    };
+                    let (top, bottom) = (cell.cell.y, cell.cell.y + cell.cell.h);
+                    let beside: Vec<_> = marks
+                        .iter()
+                        .filter(|mark| mark[3].min(bottom) - mark[2].max(top) > 1.0)
+                        .collect();
+                    for run in &cell.runs {
+                        if run.text.text.trim().is_empty() || run.text.text.chars().count() != 1 {
+                            continue;
+                        }
+                        // The division: between the marks on either side of
+                        // the middle of the character's box.
+                        let middle = run.text.x + run.text.w / 2.0;
+                        let left = beside
+                            .iter()
+                            .filter(|mark| f64::midpoint(mark[0], mark[1]) <= middle)
+                            .map(|mark| mark[1])
+                            .fold(f64::NEG_INFINITY, f64::max);
+                        let right = beside
+                            .iter()
+                            .filter(|mark| f64::midpoint(mark[0], mark[1]) >= middle)
+                            .map(|mark| mark[0])
+                            .fold(f64::INFINITY, f64::min);
+                        assert!(
+                            left.is_finite() && right.is_finite(),
+                            "{} {id}: the form draws a mark on either side of {:?}",
+                            sample.sample,
+                            run.text.text
+                        );
+                        seen.insert((*slug, *id));
+                        let off = (character_middle(&run.text) - f64::midpoint(left, right))
+                            * page.transform[0];
+                        if off.abs() > OFF_DIVISION_PT {
+                            failures.push(format!(
+                                "{} {id} {:?}: {off:+.2} pt",
+                                sample.sample, run.text.text
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} characters print off the middle of their division:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+        let boxes: BTreeSet<(&str, &str)> = BOXES
+            .iter()
+            .flat_map(|(slug, ids)| ids.iter().map(move |id| (*slug, *id)))
+            .collect();
+        assert_eq!(seen, boxes, "the divided boxes a sample fills");
     }
 }
