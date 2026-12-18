@@ -1,0 +1,17 @@
+before: pid 11945 top com.android.printspooler/.ui.PrintActivity
+      * Task{ff0d13d #75 type=standard A=10207:com.longbridge.nsh.host U=0 visible=true 
+    * Hist  #0: com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t75}
+    * Hist  #1: com.android.printspooler/.ui.PrintActivity t75}
+  * Task{ff0d13d #75 type=standard A=10207:com.longbridge.nsh.host U=0 visible=true 
+print-11945-5.pdf
+home at 23:36:58.000
+after home: pid 11945 top com.google.android.apps.nexuslauncher/.NexusLauncherActivity
+cache: 
+        state=1
+          state=1
+after launcher: pid 11945 top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity
+      * Task{90063a1 #76 type=standard A=10207:com.longbridge.nsh.host U=0 visible=true 
+    * Hist  #0: com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t76}
+  * Task{90063a1 #76 type=standard A=10207:com.longbridge.nsh.host U=0 visible=true 
+android-print-manual-hold	fail at hold: connect 127.0.0.1:17421 failed: connection closed before challenge	304254ms
+exit 1

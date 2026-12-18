@@ -1,0 +1,66 @@
+picker up at 01:41:49: top com.google.android.documentsui/com.android.documentsui.picker.PickActivity pid 14661
+frozen? isFrozen=true
+save at 01:42:14.757: jobs  state=1  state=1  state=1  state=1  state=1  state=1  state=1 
+  +1s top com.android.printspooler/.ui.PrintActivity jobs  state=1  state=1  state=1  state=1  state=1  state=1  state=1 
+  +2s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+  +3s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+  +4s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+  +5s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+  +6s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+  +7s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+  +8s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+  +9s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+  +10s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+after: top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity pid 14661
+    * Hist  #0: com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t103}
+cache: 
+-rw-rw---- 1 u0_a197 media_rw 43633 2026-12-19 01:42 2307.pdf
+/sdcard/Download/2307.pdf: 1 file pulled, 0 skipped. 18.8 MB/s (43633 bytes in 0.002s)
+saved 43633 bytes, pages 1 eof True
+12-19 01:41:46.033 I/wm_create_activity(  540): [0,10967397,103,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,android.intent.action
+12-19 01:41:48.199 I/wm_on_stop_called(14661): [34011777,com.longbridge.nsh.DevActivity,STOP_ACTIVITY_ITEM,1]
+12-19 01:42:15.057 I/wm_finish_activity(  540): [0,10967397,103,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,app-request]
+12-19 01:42:15.457 I/wm_on_start_called(14661): [34011777,com.longbridge.nsh.DevActivity,handleStartActivity,38]
+12-19 01:42:16.287 I/wm_finish_activity(  540): [0,237230589,103,com.android.printspooler/.ui.PrintActivity,app-request]
+12-19 01:42:16.333 I/wm_on_resume_called(14661): [34011777,com.longbridge.nsh.DevActivity,RESUME_ACTIVITY,1]
+12-19 01:42:16.445 I/wm_destroy_activity(  540): [0,10967397,103,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,finish-imm:idle]
+12-19 01:42:16.708 I/wm_destroy_activity(  540): [0,237230589,103,com.android.printspooler/.ui.PrintActivity,finish-imm:idle]
+12-19 01:41:43.251 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+12-19 01:41:43.824 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+12-19 01:41:46.040 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+12-19 01:41:46.040 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+12-19 01:41:46.045 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+android-print-manual-hold	fail at hold: wait_until timed out: node `manual-hold-never-there` not found	302108ms
+exit 1
+=== back
+picker up at 01:54:15: top com.google.android.documentsui/com.android.documentsui.picker.PickActivity pid 28661
+frozen? isFrozen=true
+back at 01:54:41.212: jobs  state=1  state=1  state=1  state=1  state=1  state=1  state=1 
+  +1s top com.android.printspooler/.ui.PrintActivity jobs  state=1  state=1  state=1  state=1  state=1  state=1  state=1 
+  +2s top com.android.printspooler/.ui.PrintActivity jobs  state=1  state=1  state=1  state=1  state=1  state=1  state=1 
+  +3s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=7  state=1  state=1  state=1  state=1  state=1 
+  +4s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=7  state=1  state=1  state=1  state=1  state=1 
+  +5s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=7  state=1  state=1  state=1  state=1  state=1 
+  +6s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=7  state=1  state=1  state=1  state=1  state=1 
+  +7s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=7  state=1  state=1  state=1  state=1  state=1 
+  +8s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=7  state=1  state=1  state=1  state=1  state=1 
+  +9s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=7  state=1  state=1  state=1  state=1  state=1 
+  +10s top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=7  state=1  state=1  state=1  state=1  state=1 
+after: top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity pid 28661
+    * Hist  #0: com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t106}
+cache: 
+12-19 01:54:12.591 I/wm_create_activity(  540): [0,106723920,106,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,android.intent.actio
+12-19 01:54:13.993 I/wm_on_stop_called(28661): [15132729,com.longbridge.nsh.DevActivity,STOP_ACTIVITY_ITEM,2]
+12-19 01:54:41.358 I/wm_finish_activity(  540): [0,106723920,106,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,app-request]
+12-19 01:54:41.484 I/wm_on_start_called(28661): [15132729,com.longbridge.nsh.DevActivity,handleStartActivity,50]
+12-19 01:54:43.145 I/wm_destroy_activity(  540): [0,106723920,106,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,finish-imm:idle]
+12-19 01:54:44.535 I/wm_finish_activity(  540): [0,217225067,106,com.android.printspooler/.ui.PrintActivity,clear-task-stack]
+12-19 01:54:44.848 I/wm_on_resume_called(28661): [15132729,com.longbridge.nsh.DevActivity,RESUME_ACTIVITY,11]
+12-19 01:54:45.039 I/wm_destroy_activity(  540): [0,217225067,106,com.android.printspooler/.ui.PrintActivity,finish-imm:idle]
+12-19 01:54:11.708 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+12-19 01:54:11.708 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+12-19 01:54:11.708 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+12-19 01:54:11.708 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+12-19 01:54:11.708 W/IPCThreadState(  540): Sending oneway calls to frozen process.
+android-print-manual-hold	fail at hold: wait_until timed out: node `manual-hold-never-there` not found	302155ms
+exit 1

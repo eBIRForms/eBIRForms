@@ -1,0 +1,56 @@
+date: Max 1 argument (see "date --help")
+picker up at 00:32:58: top com.google.android.documentsui/com.android.documentsui.picker.PickActivity pid 4524
+    * Hist  #0: com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t89}
+    * Hist  #1: com.android.printspooler/.ui.PrintActivity t89}
+    * Hist  #2: com.google.android.documentsui/com.android.documentsui.picker.PickActivity t89}
+cache: print-4524-5.pdf
+after: top com.google.android.documentsui/com.android.documentsui.picker.PickActivity pid 4524
+    * Hist  #0: com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t89}
+    * Hist  #1: com.android.printspooler/.ui.PrintActivity t89}
+    * Hist  #2: com.google.android.documentsui/com.android.documentsui.picker.PickActivity t89}
+cache: print-4524-5.pdf
+app task still there: no relaunch
+          state=1
+          state=1
+12-19 00:00:54.027 I/wm_create_activity(  540): [0,182893685,81,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,NULL,NULL,NULL,268468224]
+12-19 00:00:54.539 I/wm_finish_activity(  540): [0,182893685,81,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,proc died without state saved]
+12-19 00:00:54.994 I/wm_create_activity(  540): [0,205985453,82,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,NULL,NULL,NULL,268435456]
+12-19 00:00:55.117 I/wm_task_removed(  540): [81,81,0,removeChild, last child = ActivityRecord{ae6bc75 u0 com.longbridge.nsh.host/com.longbridge.nsh.D
+12-19 00:00:57.078 I/wm_finish_activity(  540): [0,205985453,82,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,proc died without state saved]
+12-19 00:00:57.375 I/wm_create_activity(  540): [0,66371963,83,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,NULL,NULL,NULL,268435456]
+12-19 00:00:57.516 I/wm_task_removed(  540): [82,82,0,removeChild, last child = ActivityRecord{c4716ad u0 com.longbridge.nsh.host/com.longbridge.nsh.D
+12-19 00:01:55.920 I/wm_create_activity(  540): [0,193800982,83,com.android.printspooler/.ui.PrintActivity,android.print.PRINT_DIALOG,NULL,printjob:,0
+12-19 00:02:29.078 I/wm_create_activity(  540): [0,97075421,83,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,android.inte
+12-19 00:02:52.627 I/wm_create_activity(  540): [0,123804490,83,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,android.intent.action.MAIN,NULL
+12-19 00:02:52.800 I/wm_destroy_activity(  540): [0,66371963,83,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,finish-imm:finish-and-remove-ta
+12-19 00:02:52.800 I/wm_destroy_activity(  540): [0,193800982,83,com.android.printspooler/.ui.PrintActivity,finish-imm:finish-and-remove-task]
+12-19 00:02:52.801 I/wm_destroy_activity(  540): [0,97075421,83,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,finish-imm:
+12-19 00:02:52.803 I/wm_finish_activity(  540): [0,123804490,83,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,finish-and-remove-task]
+12-19 00:02:53.130 I/wm_destroy_activity(  540): [0,123804490,83,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,finish-imm:idle]
+12-19 00:02:53.271 I/wm_task_removed(  540): [83,83,0,removeChild, last child = ActivityRecord{7611b4a u0 com.longbridge.nsh.host/com.longbridge.nsh.D
+12-19 00:13:53.340 I/wm_create_activity(  540): [0,103607753,84,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,NULL,NULL,NULL,268468224]
+12-19 00:13:53.934 I/wm_task_removed(  540): [84,84,0,removeChild, last child = ActivityRecord{62cedc9 u0 com.longbridge.nsh.host/com.longbridge.nsh.D
+12-19 00:13:54.434 I/wm_create_activity(  540): [0,259365200,85,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,NULL,NULL,NULL,268435456]
+12-19 00:13:56.558 I/wm_finish_activity(  540): [0,259365200,85,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,proc died without state saved]
+12-19 00:13:57.017 I/wm_create_activity(  540): [0,255692614,86,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,NULL,NULL,NULL,268435456]
+12-19 00:13:57.400 I/wm_task_removed(  540): [85,85,0,removeChild, last child = ActivityRecord{f759950 u0 com.longbridge.nsh.host/com.longbridge.nsh.D
+12-19 00:14:55.849 I/wm_create_activity(  540): [0,193372941,86,com.android.printspooler/.ui.PrintActivity,android.print.PRINT_DIALOG,NULL,printjob:,0
+12-19 00:15:30.822 I/wm_create_activity(  540): [0,168903382,86,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,android.int
+12-19 00:16:09.249 I/wm_create_activity(  540): [0,242359751,86,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,android.intent.action.MAIN,NULL
+12-19 00:16:09.515 I/wm_destroy_activity(  540): [0,255692614,86,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,finish-imm:finish-and-remove-t
+12-19 00:16:09.516 I/wm_destroy_activity(  540): [0,193372941,86,com.android.printspooler/.ui.PrintActivity,finish-imm:finish-and-remove-task]
+12-19 00:16:09.518 I/wm_destroy_activity(  540): [0,168903382,86,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,finish-imm
+12-19 00:16:09.520 I/wm_finish_activity(  540): [0,242359751,86,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,finish-and-remove-task]
+12-19 00:16:09.904 I/wm_destroy_activity(  540): [0,242359751,86,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,finish-imm:idle]
+12-19 00:16:10.143 I/wm_task_removed(  540): [86,86,0,removeChild, last child = ActivityRecord{e721dc7 u0 com.longbridge.nsh.host/com.longbridge.nsh.D
+12-19 00:31:19.020 I/wm_create_activity(  540): [0,10440382,87,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,NULL,NULL,NULL,268468224]
+12-19 00:31:19.969 I/wm_finish_activity(  540): [0,10440382,87,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,proc died without state saved]
+12-19 00:31:20.501 I/wm_create_activity(  540): [0,218262553,88,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,NULL,NULL,NULL,268435456]
+12-19 00:31:20.726 I/wm_task_removed(  540): [87,87,0,removeChild, last child = ActivityRecord{9f4ebe u0 com.longbridge.nsh.host/com.longbridge.nsh.De
+12-19 00:31:22.674 I/wm_finish_activity(  540): [0,218262553,88,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,proc died without state saved]
+12-19 00:31:23.200 I/wm_create_activity(  540): [0,146402631,89,com.longbridge.nsh.host/com.longbridge.nsh.DevActivity,NULL,NULL,NULL,268435456]
+12-19 00:31:23.382 I/wm_task_removed(  540): [88,88,0,removeChild, last child = ActivityRecord{d026c19 u0 com.longbridge.nsh.host/com.longbridge.nsh.D
+12-19 00:32:22.785 I/wm_create_activity(  540): [0,247392385,89,com.android.printspooler/.ui.PrintActivity,android.print.PRINT_DIALOG,NULL,printjob:,0
+12-19 00:32:54.090 I/wm_create_activity(  540): [0,254796212,89,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,android.int
+android-print-manual-hold	fail at hold: connect 127.0.0.1:17421 failed: Resource temporarily unavailable (os error 35)	304178ms
+exit 1

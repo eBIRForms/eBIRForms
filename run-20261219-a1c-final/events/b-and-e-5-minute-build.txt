@@ -1,0 +1,41 @@
+picker up at 02:07:03: top com.google.android.documentsui/com.android.documentsui.picker.PickActivity pid 10743
+    * Hist  #0: com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t109}
+    * Hist  #1: com.android.printspooler/.ui.PrintActivity t109}
+    * Hist  #2: com.google.android.documentsui/com.android.documentsui.picker.PickActivity t109}
+cache: print-10743-5.pdf
+back from recents: top com.google.android.documentsui/com.android.documentsui.picker.PickActivity
+after: top com.android.printspooler/.ui.PrintActivity pid 10743
+    * Hist  #0: com.longbridge.nsh.host/com.longbridge.nsh.DevActivity t109}
+    * Hist  #1: com.android.printspooler/.ui.PrintActivity t109}
+cache: print-10743-5.pdf
+app task still there: no relaunch
+        state=1
+            state=1
+12-19 02:06:58.976 I/wm_create_activity(  540): [0,7069699,109,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,android.inte
+12-19 02:07:16.361 I/wm_finish_activity(  540): [0,7069699,109,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,app-request]
+12-19 02:07:17.522 I/wm_destroy_activity(  540): [0,7069699,109,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,finish-imm:
+android-print-manual-hold	fail at hold: wait_until timed out: node `manual-hold-never-there` not found	302188ms
+exit 1
+=== e
+1 all printers: top com.android.printspooler/.ui.SelectPrinterActivity
+2 back: top com.android.printspooler/.ui.PrintActivity
+3 picker: top com.google.android.documentsui/com.android.documentsui.picker.PickActivity
+4 back out of picker: top com.android.printspooler/.ui.PrintActivity jobs  state=1  state=1  state=1  state=1  state=1  state=1  state=1 
+5 picker again: top com.google.android.documentsui/com.android.documentsui.picker.PickActivity
+6 after save: top com.longbridge.nsh.host/com.longbridge.nsh.DevActivity jobs  state=5  state=1  state=1  state=1  state=1  state=1 
+cache: 
+/sdcard/Download/2307.pdf: 1 file pulled, 0 skipped. 17.6 MB/s (43633 bytes in 0.002s)
+saved 43633 bytes, pages 1 eof True
+12-19 02:19:33.924 I/wm_create_activity(  540): [0,245242746,112,com.android.printspooler/.ui.SelectPrinterActivity,NULL,NULL,NULL,0]
+12-19 02:19:37.913 I/wm_finish_activity(  540): [0,245242746,112,com.android.printspooler/.ui.SelectPrinterActivity,app-request]
+12-19 02:19:39.219 I/wm_destroy_activity(  540): [0,245242746,112,com.android.printspooler/.ui.SelectPrinterActivity,finish-imm:idle]
+12-19 02:19:47.304 I/wm_create_activity(  540): [0,171736718,112,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,android.in
+12-19 02:19:51.460 I/wm_finish_activity(  540): [0,171736718,112,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,app-reques
+12-19 02:19:52.401 I/wm_destroy_activity(  540): [0,171736718,112,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,finish-im
+12-19 02:19:56.117 I/wm_create_activity(  540): [0,170802034,112,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,android.in
+12-19 02:20:01.002 I/wm_finish_activity(  540): [0,170802034,112,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,app-reques
+12-19 02:20:02.079 I/wm_destroy_activity(  540): [0,170802034,112,com.google.android.documentsui/com.android.documentsui.picker.PickActivity,finish-im
+12-19 02:20:02.402 I/wm_finish_activity(  540): [0,84702671,112,com.android.printspooler/.ui.PrintActivity,app-request]
+12-19 02:20:02.968 I/wm_destroy_activity(  540): [0,84702671,112,com.android.printspooler/.ui.PrintActivity,finish-imm:idle]
+android-print-manual-hold	fail at hold: wait_until timed out: node `manual-hold-never-there` not found	302130ms
+exit 1
