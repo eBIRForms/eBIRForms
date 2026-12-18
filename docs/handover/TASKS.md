@@ -133,6 +133,7 @@ Rules for every item: branch from html-removal/union-next; one commit per item; 
   - 2026-12-18 07:45 UTC: the Mac's external drive disconnected at about 07:38 UTC; every local session stopped cleanly and waits for it. Pushed state is safe (union-next f86391c5f0, r2b 3edb1f852f). Uncommitted on the drive: R2 (buwiz-com, copies kept on the internal disk), R5 (workhorse).
   - 2026-12-18 07:49 UTC: NSH app 50235668530 on `3edb1f852f` = SUCCESS too (every Linux, Windows and macOS shard, the Windows build, plain SQLite). Both runs on this head are green on all three systems.
   - 2026-12-18 09:38 UTC: union-next = `96a09f8a7d` (R6, R2 and the checker update merged; local suite 357 passed, 0 failed). New runs on it: CI 50268002168, NSH app 50268002351 (test/all/union-next), macOS native print gate 50268005383 (test/macos-gate/union-next).
+  - 2026-12-18 10:18 UTC: macOS native print gate 50268005383 on `96a09f8a7d` = SUCCESS. union-next is now `6b62470687` (A3 merged: justfile + scripts test only).
 - [x] C2 Re-run the macOS print gate after W2-1 (test/macos-gate/union-next).
   - 2026-12-18 02:56 UTC: run 50208434484 on ba07a898 is green: 124/124 samples (44 blank, 80 filled), 305/305 pages, 124/124 PDFs byte-equal, wrong-page controls 109/109 rejected, wrong-form controls 88/88 rejected; machine placement x=0.125 pt, top_gap=-11.250 pt. Run it once more on the final head (after H3).
 - [ ] C3 version-1.0.3 e4725c85 merges after C1; then the union PR into feat/html-removal; then ONE squash to main.
