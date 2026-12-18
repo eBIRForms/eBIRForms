@@ -3,14 +3,15 @@
 use std::collections::BTreeMap;
 
 use bir_sheet::{Op, TextAnchor, embedded_sheet, embedded_slugs, fill_sheet, layout};
-use skrifa::FontRef;
-use skrifa::MetadataProvider;
-use skrifa::instance::{LocationRef, Size};
+use skrifa::instance::{LocationRef, NormalizedCoord, Size};
+use skrifa::{FontRef, MetadataProvider, Tag};
 
 const ARIMO_NORMAL: &[u8] = include_bytes!("../fonts/arimo-latin-wght-normal.ttf");
 const ARIMO_ITALIC: &[u8] = include_bytes!("../fonts/arimo-latin-wght-italic.ttf");
 const TINOS_400: &[u8] = include_bytes!("../fonts/tinos-latin-400-normal.ttf");
 const TINOS_700: &[u8] = include_bytes!("../fonts/tinos-latin-700-normal.ttf");
+const ARIMO_FALLBACK_NORMAL: &[u8] = include_bytes!("../fonts/arimo-symbols-fallback-normal.ttf");
+const ARIMO_FALLBACK_ITALIC: &[u8] = include_bytes!("../fonts/arimo-symbols-fallback-italic.ttf");
 
 const THIN_PT: f64 = 1.3;
 const OVERLAP_PT: f64 = 0.3;
@@ -48,7 +49,32 @@ fn inter(a: (f64, f64, f64, f64), b: Rect) -> (f64, f64) {
     (w, h)
 }
 
-fn font_for(face: &str, weight: u16, italic: bool) -> FontRef<'static> {
+/// A vendored face at the weight a run prints in.
+struct Face {
+    font: FontRef<'static>,
+    coords: Vec<NormalizedCoord>,
+}
+
+impl Face {
+    fn of(bytes: &'static [u8], weight: u16) -> Self {
+        let font = FontRef::new(bytes).expect("vendored font");
+        let weight = f32::from(weight.clamp(400, 700));
+        let coords = font
+            .axes()
+            .location([(Tag::new(b"wght"), weight)])
+            .coords()
+            .to_vec();
+        Face { font, coords }
+    }
+
+    fn location(&self) -> LocationRef<'_> {
+        LocationRef::new(&self.coords)
+    }
+}
+
+/// The face a run prints in, then the face that prints the characters the
+/// first one lacks.
+fn faces_for(face: &str, weight: u16, italic: bool) -> [Face; 2] {
     let bytes = if face.eq_ignore_ascii_case("tinos") {
         if weight >= 600 { TINOS_700 } else { TINOS_400 }
     } else if italic {
@@ -56,7 +82,12 @@ fn font_for(face: &str, weight: u16, italic: bool) -> FontRef<'static> {
     } else {
         ARIMO_NORMAL
     };
-    FontRef::new(bytes).expect("vendored font")
+    let fallback = if italic {
+        ARIMO_FALLBACK_ITALIC
+    } else {
+        ARIMO_FALLBACK_NORMAL
+    };
+    [Face::of(bytes, weight), Face::of(fallback, weight)]
 }
 
 #[test]
@@ -114,12 +145,21 @@ fn form_captions_do_not_cross_dark_lines() {
                 let tx = m[4];
                 let ty = m[5];
 
-                let font = font_for(&t.face, t.weight, t.italic);
-                let charmap = font.charmap();
-                let gm = font.glyph_metrics(Size::new(t.size as f32), LocationRef::default());
-                let metrics = font.metrics(Size::new(t.size as f32), LocationRef::default());
-                let ascent = metrics.ascent as f64;
-                let descent = (-metrics.descent).max(0.0) as f64;
+                // Each face's character map and glyph metrics in font units,
+                // with one font unit at the run's size: what the page prints.
+                let faces = faces_for(&t.face, t.weight, t.italic);
+                let measures = faces.each_ref().map(|face| {
+                    let metrics = face.font.metrics(Size::unscaled(), face.location());
+                    (
+                        face.font.charmap(),
+                        face.font.glyph_metrics(Size::unscaled(), face.location()),
+                        t.size / f64::from(metrics.units_per_em),
+                        metrics,
+                    )
+                });
+                let (_, _, unit, metrics) = &measures[0];
+                let ascent = f64::from(metrics.ascent) * unit;
+                let descent = f64::from(-metrics.descent).max(0.0) * unit;
 
                 let base_y_local = match t.anchor {
                     TextAnchor::Baseline => t.anchor_y,
@@ -130,12 +170,13 @@ fn form_captions_do_not_cross_dark_lines() {
 
                 let mut pen_x = t.x;
                 for ch in t.text.chars() {
-                    let adv = charmap
-                        .map(ch)
-                        .and_then(|gid| gm.advance_width(gid))
-                        .map(|a| a as f64)
+                    let glyph = measures
+                        .iter()
+                        .find_map(|(charmap, gm, unit, _)| Some((charmap.map(ch)?, gm, *unit)));
+                    let adv = glyph
+                        .and_then(|(gid, gm, unit)| Some(f64::from(gm.advance_width(gid)?) * unit))
                         .unwrap_or(t.size * 0.5);
-                    let extra = if ch == ' ' {
+                    let extra = if ch.is_whitespace() {
                         t.spacing.word + t.spacing.letter
                     } else {
                         t.spacing.letter
@@ -149,10 +190,14 @@ fn form_captions_do_not_cross_dark_lines() {
                     let gx1 = sx * (pen_x + adv) + tx;
                     let gw = (gx1 - gx0).abs();
                     // Use exact glyph outline bounds if available, else font ascent/descent
-                    let (gy0, gy1) = charmap
-                        .map(ch)
-                        .and_then(|gid| gm.bounds(gid))
-                        .map(|b| (base_y - sy * b.y_max as f64, base_y - sy * b.y_min as f64))
+                    let (gy0, gy1) = glyph
+                        .and_then(|(gid, gm, unit)| {
+                            let b = gm.bounds(gid)?;
+                            Some((
+                                base_y - sy * f64::from(b.y_max) * unit,
+                                base_y - sy * f64::from(b.y_min) * unit,
+                            ))
+                        })
                         .unwrap_or((base_y - sy * ascent, base_y + sy * descent));
                     let ink = (gx0 + 0.15 * gw, gy0, gx1 - 0.15 * gw, gy1);
 
