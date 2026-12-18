@@ -1221,9 +1221,7 @@ struct GlyphBox {
     ink_x0: f64,
     ink_x1: f64,
     /// The left and right edges of the glyph's outline.
-    #[cfg_attr(not(any(feature = "convert", test)), allow(dead_code))]
     outline_x0: f64,
-    #[cfg_attr(not(any(feature = "convert", test)), allow(dead_code))]
     outline_x1: f64,
     y0: f64,
     y1: f64,
@@ -1302,7 +1300,6 @@ fn glyph_boxes(t: &TextOp) -> Option<(f64, Vec<GlyphBox>)> {
 
 /// The widest and thickest dark rule that can be a peso sign's strike, in
 /// points.
-#[cfg(any(feature = "convert", test))]
 const PESO_STRIKE_MAX_PT: [f64; 2] = [12.0, 1.0];
 /// How far a peso strike reaches past each side of its P, in ems.
 #[cfg(feature = "convert")]
@@ -1580,20 +1577,546 @@ pub(crate) fn place_peso_strikes(rules: &mut [RuleData], captions: &[TextData]) 
     }
 }
 
+/// The thickest dark rectangle that is a line, in points.
+const THIN_PT: f64 = 1.3;
+/// The thickest dark rectangle that is a rule, in points.
+const RULE_MAX_PT: f64 = 4.5;
+/// How much of a character a rule has to pass, in points, to count as beside
+/// it.
+const OVERLAP_PT: f64 = 0.25;
+/// The gap a caption keeps from the rule above and the rule below it.
+const CAPTION_CLEAR_PT: f64 = 0.25;
+/// A caption nearer than this to a thick rule is fitted between its rules.
+const CAPTION_TOUCH_PT: f64 = 0.2;
+/// The gap a part of a caption keeps from the column lines beside it.
+const SIDE_CLEAR_PT: f64 = 0.6;
+/// A part of a caption nearer than this to a column line is moved off it.
+const SIDE_TOUCH_PT: f64 = 0.5;
+/// Captions whose baselines differ by no more than this stand on one line.
+const SAME_LINE_PT: f64 = 0.15;
+/// The smallest share of its size a caption is printed at to fit.
+const SMALLEST_FIT: f64 = 0.75;
+/// A caption nearer than this to an edge of its cell starts or ends there.
+const CELL_EDGE_PT: f64 = 3.0;
+/// Characters that draw a line of their own and may cross a rule.
+const DRAWN_LINE_CHARS: &str = "_|";
+
+/// A dark rule of a page: a line, or a bar up to `RULE_MAX_PT` thick.
+#[derive(Clone, Copy)]
+struct LineRect {
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    horiz: bool,
+}
+
+impl LineRect {
+    fn thickness(&self) -> f64 {
+        (self.x1 - self.x0).min(self.y1 - self.y0)
+    }
+}
+
+/// Where a caption stands: its baseline, its size on the page and the box of
+/// each of its characters that prints ink.
+#[derive(Clone)]
+struct Standing {
+    base: f64,
+    size: f64,
+    glyphs: Vec<Bounds>,
+    ink: Bounds,
+}
+
+impl Standing {
+    fn of(t: &TextOp) -> Option<Self> {
+        let (base, glyphs) = glyph_boxes(t)?;
+        let glyphs: Vec<Bounds> = glyphs
+            .iter()
+            .filter(|g| !g.ch.is_whitespace() && !DRAWN_LINE_CHARS.contains(g.ch))
+            .map(|g| [g.outline_x0, g.y0, g.outline_x1, g.y1])
+            .collect();
+        let ink = glyphs.iter().copied().reduce(|a, b| {
+            [
+                a[0].min(b[0]),
+                a[1].min(b[1]),
+                a[2].max(b[2]),
+                a[3].max(b[3]),
+            ]
+        })?;
+        Some(Standing {
+            base,
+            size: t.size * t.matrix[3].abs(),
+            glyphs,
+            ink,
+        })
+    }
+
+    /// The same caption `dy` further down the page.
+    fn lowered(&self, dy: f64) -> Self {
+        let lower = |b: &Bounds| [b[0], b[1] + dy, b[2], b[3] + dy];
+        Standing {
+            base: self.base + dy,
+            size: self.size,
+            glyphs: self.glyphs.iter().map(lower).collect(),
+            ink: lower(&self.ink),
+        }
+    }
+
+    /// The lower edge of the nearest rule above the caption and the upper
+    /// edge of the nearest rule below it. A short mark inside the text (a
+    /// peso sign's strike) is no such rule.
+    fn band(&self, rules: &[LineRect]) -> (f64, f64) {
+        let middle = (self.ink[1] + self.ink[3]) / 2.0;
+        let (mut top, mut bottom) = (f64::NEG_INFINITY, f64::INFINITY);
+        for rule in rules.iter().filter(|rule| rule.horiz) {
+            let inside = rule.y0 >= self.ink[1] && rule.y1 <= self.ink[3];
+            if (inside && rule.x1 - rule.x0 < PESO_STRIKE_MAX_PT[0])
+                || !self
+                    .glyphs
+                    .iter()
+                    .any(|g| g[2].min(rule.x1) - g[0].max(rule.x0) > OVERLAP_PT)
+            {
+                continue;
+            }
+            if rule.y1 <= middle {
+                top = top.max(rule.y1);
+            } else if rule.y0 >= middle {
+                bottom = bottom.min(rule.y0);
+            }
+        }
+        (top, bottom)
+    }
+
+    /// How near the caption stands to the nearest thick rule above or below
+    /// it; negative when it runs into one.
+    fn thick_rule_gap(&self, rules: &[LineRect]) -> f64 {
+        let mut nearest = f64::INFINITY;
+        for rule in rules
+            .iter()
+            .filter(|rule| rule.horiz && rule.thickness() > THIN_PT)
+        {
+            for g in &self.glyphs {
+                if g[2].min(rule.x1) - g[0].max(rule.x0) <= OVERLAP_PT {
+                    continue;
+                }
+                let gap = if g[1] + g[3] < rule.y0 + rule.y1 {
+                    rule.y0 - g[3]
+                } else {
+                    g[1] - rule.y1
+                };
+                nearest = nearest.min(gap);
+            }
+        }
+        nearest
+    }
+
+    /// How far the ink of two captions is apart; negative when their
+    /// characters' boxes overlap.
+    fn gap_to(&self, other: &Standing) -> f64 {
+        let apart = |a: &Bounds, b: &Bounds| {
+            let dx = (a[0] - b[2]).max(b[0] - a[2]);
+            let dy = (a[1] - b[3]).max(b[1] - a[3]);
+            if dx > 0.0 && dy > 0.0 {
+                dx.hypot(dy)
+            } else {
+                dx.max(dy)
+            }
+        };
+        if apart(&self.ink, &other.ink) > 2.0 * CELL_EDGE_PT {
+            return f64::INFINITY;
+        }
+        let mut nearest = f64::INFINITY;
+        for a in &self.glyphs {
+            for b in &other.glyphs {
+                nearest = nearest.min(apart(a, b));
+            }
+        }
+        nearest
+    }
+}
+
+/// Whether two captions stand between the same two rules.
+fn same_band(a: (f64, f64), b: (f64, f64)) -> bool {
+    let same = |a: f64, b: f64| a == b || (a - b).abs() < 0.1;
+    same(a.0, b.0) && same(a.1, b.1)
+}
+
+/// Whether two captions print in one face, weight and size.
+fn same_style(a: &TextOp, b: &TextOp) -> bool {
+    a.face == b.face
+        && a.weight == b.weight
+        && a.italic == b.italic
+        && (a.size - b.size).abs() < 0.01
+        && (a.matrix[0] - b.matrix[0]).abs() < 1e-6
+        && (a.matrix[3] - b.matrix[3]).abs() < 1e-6
+}
+
+/// Fits captions between the rules above and below them.
+///
+/// A caption that touches or runs into a thick rule moves off it by the
+/// least distance, together with the other captions of its line between the
+/// same two rules. Lines of one heading that stand one above the other keep
+/// the pitch the sheet gave them, or their size when that is less. What
+/// does not fit between its rules at its size prints smaller, each caption
+/// about the edge of its cell it starts or ends at, or else about its middle.
+/// A caption that would end up nearer to another caption than `CAPTION_CLEAR_PT`
+/// and nearer than it stood, or that would have to shrink below
+/// `SMALLEST_FIT`, stays where it was.
+///
+/// `sheet_rows` holds each caption's vertical place on the sheet, before any
+/// pass moved it.
+fn fit_captions_between_rules(captions: &mut [Op], sheet_rows: &[f64], rules: &[LineRect]) {
+    let moved = captions.iter().zip(sheet_rows).any(|(op, row)| match op {
+        Op::Text(t) => t.matrix[5] != *row,
+        _ => false,
+    });
+    let thick = rules
+        .iter()
+        .any(|rule| rule.horiz && rule.thickness() > THIN_PT);
+    if !moved && !thick {
+        return;
+    }
+    let now: Vec<Option<Standing>> = captions
+        .iter()
+        .map(|op| match op {
+            Op::Text(t) => Standing::of(t),
+            _ => None,
+        })
+        .collect();
+    let sheet: Vec<Option<Standing>> = captions
+        .iter()
+        .zip(&now)
+        .zip(sheet_rows)
+        .map(|((op, now), row)| match op {
+            Op::Text(t) => now.as_ref().map(|now| now.lowered(*row - t.matrix[5])),
+            _ => None,
+        })
+        .collect();
+    let text = |index: usize| match &captions[index] {
+        Op::Text(t) => Some(t),
+        _ => None,
+    };
+    // The lines of one heading around `index`, from the top one down.
+    let stack_of = |index: usize| -> Vec<usize> {
+        let mut stack = vec![index];
+        loop {
+            let found = (0..sheet.len()).find(|other| {
+                if stack.contains(other) {
+                    return false;
+                }
+                let (Some(a), Some(b)) = (&sheet[*other], text(*other)) else {
+                    return false;
+                };
+                stack.iter().any(|member| {
+                    let (Some(c), Some(d)) = (&sheet[*member], text(*member)) else {
+                        return false;
+                    };
+                    let pitch = (a.base - c.base).abs();
+                    same_style(b, d)
+                        && pitch > SAME_LINE_PT
+                        && pitch <= 1.6 * c.size
+                        && a.ink[2].min(c.ink[2]) - a.ink[0].max(c.ink[0]) > OVERLAP_PT
+                        && same_band(a.band(rules), c.band(rules))
+                })
+            });
+            match found {
+                Some(other) => stack.push(other),
+                None => break,
+            }
+        }
+        stack.sort_by(|a, b| {
+            let base = |index: &usize| sheet[*index].as_ref().map_or(0.0, |s| s.base);
+            base(a).total_cmp(&base(b))
+        });
+        stack
+    };
+
+    // Each fitted caption: its index, its share of its size and its baseline.
+    let mut fitted: Vec<Vec<(usize, f64, f64)>> = Vec::new();
+    let mut seen = vec![false; captions.len()];
+    for index in 0..captions.len() {
+        let (Some(here), Some(on_sheet), Some(t)) = (&now[index], &sheet[index], text(index))
+        else {
+            continue;
+        };
+        if seen[index] {
+            continue;
+        }
+        let touches = here.thick_rule_gap(rules) < CAPTION_TOUCH_PT;
+        if !touches && t.matrix[5] == sheet_rows[index] {
+            continue;
+        }
+        let stack = stack_of(index);
+        let pushed_together = stack.windows(2).any(|pair| {
+            let pitch =
+                |standings: &[Option<Standing>]| match (&standings[pair[0]], &standings[pair[1]]) {
+                    (Some(upper), Some(lower)) => lower.base - upper.base,
+                    _ => f64::INFINITY,
+                };
+            pitch(&now) < pitch(&sheet).min(on_sheet.size) - 0.05
+        });
+        if !touches && !pushed_together {
+            continue;
+        }
+        let clear = CAPTION_CLEAR_PT;
+        let plan: Option<Vec<(usize, f64, f64)>> = if stack.len() > 1 {
+            let standings: Vec<&Standing> =
+                stack.iter().filter_map(|i| sheet[*i].as_ref()).collect();
+            let (first, last) = (standings[0], standings[standings.len() - 1]);
+            let (top, bottom) = (first.band(rules).0, last.band(rules).1);
+            let (rise, fall) = (first.base - first.ink[1], last.ink[3] - last.base);
+            let closest: Vec<f64> = standings
+                .windows(2)
+                .map(|pair| (pair[1].base - pair[0].base).min(pair[0].size.max(pair[1].size)))
+                .collect();
+            let room = (bottom - clear) - (top + clear);
+            let mut bases: Vec<f64> = standings.iter().map(|s| s.base).collect();
+            let count = bases.len();
+            if rise + closest.iter().sum::<f64>() + fall <= room {
+                // Only the lines that have to move do.
+                bases[0] = bases[0].max(top + clear + rise);
+                bases[count - 1] = bases[count - 1].min(bottom - clear - fall);
+                for i in (0..count - 1).rev() {
+                    bases[i] = bases[i].min(bases[i + 1] - closest[i]);
+                }
+                if bases[0] < top + clear + rise {
+                    bases[0] = top + clear + rise;
+                    for i in 1..count {
+                        bases[i] = bases[i].max(bases[i - 1] + closest[i - 1]);
+                    }
+                }
+                Some(
+                    stack
+                        .iter()
+                        .zip(&bases)
+                        .map(|(i, base)| (*i, 1.0, *base))
+                        .collect(),
+                )
+            } else {
+                let share = room / (rise + closest.iter().sum::<f64>() + fall);
+                (share >= SMALLEST_FIT).then(|| {
+                    bases[0] = top + clear + share * rise;
+                    for i in 1..count {
+                        bases[i] = bases[i - 1] + share * closest[i - 1];
+                    }
+                    stack
+                        .iter()
+                        .zip(&bases)
+                        .map(|(i, base)| (*i, share, *base))
+                        .collect()
+                })
+            }
+        } else {
+            let band = on_sheet.band(rules);
+            let line: Vec<usize> = (0..sheet.len())
+                .filter(|other| {
+                    *other == index
+                        || sheet[*other].as_ref().is_some_and(|mate| {
+                            !seen[*other]
+                                && (mate.base - on_sheet.base).abs() <= SAME_LINE_PT
+                                && same_band(mate.band(rules), band)
+                        })
+                })
+                .collect();
+            // Where the line's baseline may stand when its captions print
+            // at `share` of their size.
+            let limits = |share: f64| {
+                let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+                for mate in line.iter().filter_map(|i| sheet[*i].as_ref()) {
+                    let offset = mate.base - on_sheet.base;
+                    lo = lo.max(band.0 + clear - share * (offset - (mate.base - mate.ink[1])));
+                    hi = hi.min(band.1 - clear - share * (offset + (mate.ink[3] - mate.base)));
+                }
+                (lo, hi)
+            };
+            let (lo, hi) = limits(1.0);
+            let placed = if lo <= hi {
+                Some((1.0, on_sheet.base.clamp(lo, hi)))
+            } else {
+                let (lo, hi) = limits(SMALLEST_FIT);
+                (lo <= hi).then(|| {
+                    let (mut small, mut large) = (SMALLEST_FIT, 1.0);
+                    for _ in 0..40 {
+                        let share = (small + large) / 2.0;
+                        let (lo, hi) = limits(share);
+                        if lo <= hi {
+                            small = share;
+                        } else {
+                            large = share;
+                        }
+                    }
+                    let (lo, hi) = limits(small);
+                    (small, (lo + hi) / 2.0)
+                })
+            };
+            placed.map(|(share, base)| {
+                line.iter()
+                    .filter_map(|i| {
+                        let mate = sheet[*i].as_ref()?;
+                        Some((*i, share, base + share * (mate.base - on_sheet.base)))
+                    })
+                    .collect()
+            })
+        };
+        for member in &stack {
+            seen[*member] = true;
+        }
+        if let Some(plan) = plan {
+            for (member, _, _) in &plan {
+                seen[*member] = true;
+            }
+            fitted.push(plan);
+        }
+    }
+
+    let columns: Vec<LineRect> = rules.iter().copied().filter(|rule| !rule.horiz).collect();
+    for plan in fitted {
+        let before: Vec<Op> = plan.iter().map(|(i, _, _)| captions[*i].clone()).collect();
+        for (member, share, base) in &plan {
+            let (Some(on_sheet), Op::Text(t)) = (&sheet[*member], &mut captions[*member]) else {
+                continue;
+            };
+            let m = &mut t.matrix;
+            m[5] = sheet_rows[*member];
+            if *share < 1.0 {
+                // The edge of its cell the caption starts or ends at, else
+                // its middle, keeps its place.
+                let beside = |edge: f64, left: bool| {
+                    columns.iter().any(|rule| {
+                        rule.y1.min(on_sheet.ink[3]) - rule.y0.max(on_sheet.ink[1])
+                            > (on_sheet.ink[3] - on_sheet.ink[1]) / 2.0
+                            && if left {
+                                rule.x1 <= edge && edge - rule.x1 <= CELL_EDGE_PT
+                            } else {
+                                rule.x0 >= edge && rule.x0 - edge <= CELL_EDGE_PT
+                            }
+                    })
+                };
+                let fixed = if beside(on_sheet.ink[0], true) {
+                    on_sheet.ink[0]
+                } else if beside(on_sheet.ink[2], false) {
+                    on_sheet.ink[2]
+                } else {
+                    (on_sheet.ink[0] + on_sheet.ink[2]) / 2.0
+                };
+                m[0] *= share;
+                m[3] *= share;
+                m[4] = share * m[4] + (1.0 - share) * fixed;
+                m[5] = share * m[5] + (1.0 - share) * on_sheet.base;
+            }
+            m[5] += base - on_sheet.base;
+        }
+        // Nothing fitted may end up in a rule or nearer to another caption.
+        let members: Vec<usize> = plan.iter().map(|(i, _, _)| *i).collect();
+        let sound = plan.iter().all(|(member, _, _)| {
+            let (Some(was), Op::Text(t)) = (&now[*member], &captions[*member]) else {
+                return true;
+            };
+            let Some(is) = Standing::of(t) else {
+                return false;
+            };
+            let band = is.band(rules);
+            is.ink[1] - band.0 >= CAPTION_CLEAR_PT - 0.01
+                && band.1 - is.ink[3] >= CAPTION_CLEAR_PT - 0.01
+                && (0..now.len()).all(|other| {
+                    members.contains(&other)
+                        || now[other].as_ref().is_none_or(|other| {
+                            is.gap_to(other) >= was.gap_to(other).min(CAPTION_CLEAR_PT) - 0.01
+                        })
+                })
+        });
+        if !sound {
+            for ((member, _, _), op) in plan.iter().zip(before) {
+                captions[*member] = op;
+            }
+        }
+    }
+}
+
+/// The first character of the word after a column line that stands in a
+/// space of the run, when a word of the run stands nearer to that line than
+/// `SIDE_TOUCH_PT`.
+fn word_beside_column_line(glyphs: &[GlyphBox], columns: &[LineRect]) -> Option<usize> {
+    let inked = |g: &&GlyphBox| !g.ch.is_whitespace();
+    let top = glyphs
+        .iter()
+        .filter(inked)
+        .map(|g| g.y0)
+        .fold(f64::INFINITY, f64::min);
+    let bottom = glyphs
+        .iter()
+        .filter(inked)
+        .map(|g| g.y1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let mut found: Option<(f64, usize)> = None;
+    for rule in columns {
+        if rule.y1.min(bottom) - rule.y0.max(top) <= (bottom - top) / 2.0 {
+            continue;
+        }
+        if glyphs
+            .iter()
+            .filter(inked)
+            .any(|g| g.outline_x0 < rule.x1 && g.outline_x1 > rule.x0)
+        {
+            continue;
+        }
+        let Some(after) = glyphs
+            .iter()
+            .position(|g| !g.ch.is_whitespace() && g.outline_x0 >= rule.x1)
+        else {
+            continue;
+        };
+        let Some(before) = glyphs[..after].iter().rposition(|g| !g.ch.is_whitespace()) else {
+            continue;
+        };
+        if before + 1 == after || glyphs[before].outline_x1 > rule.x0 {
+            continue;
+        }
+        let nearest = (rule.x0 - glyphs[before].outline_x1).min(glyphs[after].outline_x0 - rule.x1);
+        if nearest < SIDE_TOUCH_PT && found.is_none_or(|(x, _)| rule.x0 < x) {
+            found = Some((rule.x0, after));
+        }
+    }
+    found.map(|(_, after)| after)
+}
+
+/// Moves a part of a caption off a column line it stands nearer to than
+/// `SIDE_TOUCH_PT`, by the least distance that leaves `SIDE_CLEAR_PT` on both
+/// its sides. A part wider than its column allows stays where it is.
+fn stand_clear_in_column(t: &mut TextOp, columns: &[LineRect]) {
+    let Some(standing) = Standing::of(t) else {
+        return;
+    };
+    let ink = standing.ink;
+    let middle = (ink[0] + ink[2]) / 2.0;
+    let (mut left, mut right) = (f64::NEG_INFINITY, f64::INFINITY);
+    for rule in columns {
+        if rule.y1.min(ink[3]) - rule.y0.max(ink[1]) <= (ink[3] - ink[1]) / 2.0 {
+            continue;
+        }
+        if rule.x1 <= middle {
+            left = left.max(rule.x1);
+        } else if rule.x0 >= middle {
+            right = right.min(rule.x0);
+        }
+    }
+    let (gap_left, gap_right) = (ink[0] - left, right - ink[2]);
+    if gap_left.min(gap_right) >= SIDE_TOUCH_PT
+        || right - left < ink[2] - ink[0] + 2.0 * SIDE_CLEAR_PT
+    {
+        return;
+    }
+    let dx = if gap_left < gap_right {
+        SIDE_CLEAR_PT - gap_left
+    } else {
+        gap_right - SIDE_CLEAR_PT
+    };
+    t.matrix[4] += dx;
+}
+
 /// Keeps static form captions clear of dark rules.
 fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
-    const THIN_PT: f64 = 1.3;
-    const OVERLAP_PT: f64 = 0.25;
     const SKIP_CROSS: &str = "_|-—–/\\()[]{}.,:;●";
-
-    #[derive(Clone, Copy)]
-    struct LineRect {
-        x0: f64,
-        y0: f64,
-        x1: f64,
-        y1: f64,
-        horiz: bool,
-    }
 
     fn is_dark_hex(col: &str) -> bool {
         let Some(hex) = col.strip_prefix('#') else {
@@ -1619,7 +2142,7 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
         )
     }
 
-    let mut lines = Vec::new();
+    let mut rules = Vec::new();
     for op in &ops[..caption_start] {
         if let Op::Rect(r) = op {
             if !is_dark_hex(&r.fill) {
@@ -1634,8 +2157,8 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
             let y0 = (m[3] * r.y + m[5]).min(m[3] * (r.y + r.h) + m[5]);
             let y1 = (m[3] * r.y + m[5]).max(m[3] * (r.y + r.h) + m[5]);
             let (w, h) = (x1 - x0, y1 - y0);
-            if w.min(h) <= THIN_PT && w.max(h) > 1.0 {
-                lines.push(LineRect {
+            if w.min(h) <= RULE_MAX_PT && w.max(h) > 1.0 {
+                rules.push(LineRect {
                     x0,
                     y0,
                     x1,
@@ -1645,9 +2168,21 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
             }
         }
     }
-    if lines.is_empty() {
+    if rules.is_empty() {
         return;
     }
+    let lines: Vec<LineRect> = rules
+        .iter()
+        .copied()
+        .filter(|rule| rule.thickness() <= THIN_PT)
+        .collect();
+    let sheet_rows: Vec<f64> = ops[caption_start..]
+        .iter()
+        .map(|op| match op {
+            Op::Text(t) => t.matrix[5],
+            _ => 0.0,
+        })
+        .collect();
 
     // Pass 2: nudge captions vertically when glyphs cross a horizontal line.
     for op in &mut ops[caption_start..] {
@@ -1704,12 +2239,18 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
         }
     }
 
+    fit_captions_between_rules(&mut ops[caption_start..], &sheet_rows, &rules);
+
     // Pass 3: clear vertical line crossings (shift single-word captions or split multi-column captions).
+    let columns: Vec<LineRect> = rules.iter().copied().filter(|rule| !rule.horiz).collect();
     let mut extra_ops = Vec::new();
-    for op in &mut ops[caption_start..] {
+    // The captions this pass moved or cut into parts.
+    let mut parts = Vec::new();
+    for (index, op) in ops.iter_mut().enumerate().skip(caption_start) {
         let Op::Text(t) = op else {
             continue;
         };
+        let mut parted = false;
         while let Some((_, glyphs)) = glyph_boxes(t) {
             let mut hit: Option<(usize, LineRect)> = None;
             for (gi, g) in glyphs.iter().enumerate() {
@@ -1728,13 +2269,25 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
                 }
             }
             let Some((gi, lr)) = hit else {
-                break;
+                // A column line in a space of the run, with a word nearly on
+                // it: the run parts there, each part to its own column.
+                let Some(after) = word_beside_column_line(&glyphs, &columns) else {
+                    break;
+                };
+                let mut rest = t.clone();
+                rest.text = t.text[glyphs[after].byte_idx..].to_string();
+                rest.x = glyphs[after].pen_x_local;
+                t.text = t.text[..glyphs[after].byte_idx].trim_end().to_string();
+                extra_ops.push(Op::Text(std::mem::replace(t, rest)));
+                parted = true;
+                continue;
             };
             let g = &glyphs[gi];
             let dx = (lr.x1 - g.ink_x0 + 0.35).clamp(0.0, 4.0);
             if dx <= 0.0 {
                 break;
             }
+            parted = true;
             let has_prior_word = glyphs[..gi].iter().any(|p| !p.ch.is_whitespace());
             if !has_prior_word {
                 t.matrix[4] += dx;
@@ -1761,8 +2314,17 @@ fn clear_captions_from_lines(ops: &mut Vec<Op>, caption_start: usize) {
             let prefix_op = std::mem::replace(t, next_op);
             extra_ops.push(Op::Text(prefix_op));
         }
+        if parted {
+            parts.push(index);
+        }
     }
+    parts.extend(ops.len()..ops.len() + extra_ops.len());
     ops.extend(extra_ops);
+    for index in parts {
+        if let Op::Text(t) = &mut ops[index] {
+            stand_clear_in_column(t, &columns);
+        }
+    }
 }
 
 /// A target-independent drawing sink. Implementations may be canvas, PDF or
@@ -3082,5 +3644,349 @@ mod shadow_ring_tests {
                 ("2553-1999", 7),
             ])
         );
+    }
+}
+
+#[cfg(test)]
+mod caption_fit_tests {
+    //! On every page of the 44 forms, the captions as the caption pass leaves
+    //! them: clear of the thick rules above and below them, clear of the
+    //! column lines beside the parts the pass moved or cut, and with the
+    //! lines of one heading as far apart as the sheet set them.
+    use std::sync::OnceLock;
+
+    use super::*;
+
+    /// A rule thicker than this is a thick rule, up to `THICKEST_PT`.
+    const LINE_PT: f64 = 1.3;
+    const THICKEST_PT: f64 = 4.5;
+    /// How much of a character a rule has to pass to stand above or below it.
+    const BESIDE_PT: f64 = 0.25;
+    /// The least gap between a caption and a thick rule.
+    const RULE_GAP_PT: f64 = 0.2;
+    /// The least gap between a part of a caption and a column line.
+    const COLUMN_GAP_PT: f64 = 0.5;
+    /// The room a part needs on both sides to be moved off a column line.
+    const COLUMN_ROOM_PT: f64 = 0.6;
+
+    /// One caption: its run, its baseline and the box of each inked character.
+    struct Caption {
+        run: TextOp,
+        base: f64,
+        glyphs: Vec<Bounds>,
+        /// For each character box, whether a space comes before it.
+        after_space: Vec<bool>,
+    }
+
+    impl Caption {
+        fn of(run: &TextOp) -> Option<Self> {
+            let (base, boxes) = glyph_boxes(run)?;
+            let mut glyphs = Vec::new();
+            let mut after_space = Vec::new();
+            let mut space = false;
+            for g in &boxes {
+                if g.ch.is_whitespace() {
+                    space = true;
+                } else if !"_|".contains(g.ch) {
+                    glyphs.push([g.outline_x0, g.y0, g.outline_x1, g.y1]);
+                    after_space.push(space);
+                    space = false;
+                }
+            }
+            (!glyphs.is_empty()).then(|| Caption {
+                run: run.clone(),
+                base,
+                glyphs,
+                after_space,
+            })
+        }
+
+        fn ink(&self) -> Bounds {
+            self.glyphs.iter().fold(
+                [
+                    f64::INFINITY,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                ],
+                |a, b| {
+                    [
+                        a[0].min(b[0]),
+                        a[1].min(b[1]),
+                        a[2].max(b[2]),
+                        a[3].max(b[3]),
+                    ]
+                },
+            )
+        }
+
+        fn size(&self) -> f64 {
+            self.run.size * self.run.matrix[3].abs()
+        }
+
+        /// Whether a column line stands beside this caption's line of text.
+        fn beside(&self, rule: &Bounds) -> bool {
+            let ink = self.ink();
+            rule[3].min(ink[3]) - rule[1].max(ink[1]) > (ink[3] - ink[1]) / 2.0
+        }
+    }
+
+    struct Page {
+        name: String,
+        /// Dark rules up to `THICKEST_PT` thick: `[x0, y0, x1, y1]`.
+        rules: Vec<Bounds>,
+        /// The captions where the sheet has them, and as the pass leaves them:
+        /// the same index is the same caption, and the parts the pass cut off
+        /// follow.
+        sheet: Vec<Option<Caption>>,
+        laid: Vec<Option<Caption>>,
+    }
+
+    fn pages() -> &'static [Page] {
+        static PAGES: OnceLock<Vec<Page>> = OnceLock::new();
+        PAGES.get_or_init(|| {
+            let mut pages = Vec::new();
+            for slug in crate::embedded_slugs() {
+                let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+                let filled = crate::fill_sheet(&sheet, &std::collections::BTreeMap::new())
+                    .expect("blank fill");
+                let laid = layout(&filled).expect("layout");
+                let form_pages = filled.papers.iter().flat_map(|paper| &paper.pages);
+                for (number, (page, laid)) in form_pages.zip(&laid).enumerate() {
+                    let start = laid
+                        .ops
+                        .iter()
+                        .position(|op| matches!(op, Op::Text(_)))
+                        .unwrap_or(laid.ops.len());
+                    let mut ops = laid.ops[..start].to_vec();
+                    let rules = ops
+                        .iter()
+                        .filter_map(|op| match op {
+                            Op::Rect(rect)
+                                if rgb(&rect.fill)
+                                    .is_some_and(|[r, g, b]| r < 128 && g < 128 && b < 128)
+                                    && rect.matrix[1] == 0.0
+                                    && rect.matrix[2] == 0.0 =>
+                            {
+                                let m = rect.matrix;
+                                let (x0, x1) =
+                                    (m[0] * rect.x + m[4], m[0] * (rect.x + rect.w) + m[4]);
+                                let (y0, y1) =
+                                    (m[3] * rect.y + m[5], m[3] * (rect.y + rect.h) + m[5]);
+                                let b = [x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)];
+                                let (w, h) = (b[2] - b[0], b[3] - b[1]);
+                                (w.min(h) <= THICKEST_PT && w.max(h) > 1.0).then_some(b)
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    let runs = |ops: &[Op]| -> Vec<Option<Caption>> {
+                        ops.iter()
+                            .map(|op| match op {
+                                Op::Text(run) => Caption::of(run),
+                                _ => None,
+                            })
+                            .collect()
+                    };
+                    let on_sheet: Vec<Op> = page
+                        .captions
+                        .iter()
+                        .map(|caption| text_op(caption, page.transform))
+                        .collect();
+                    ops.extend(on_sheet.iter().cloned());
+                    clear_captions_from_lines(&mut ops, start);
+                    pages.push(Page {
+                        name: format!("{slug} p{}", number + 1),
+                        rules,
+                        sheet: runs(&on_sheet),
+                        laid: runs(&ops[start..]),
+                    });
+                }
+            }
+            pages
+        })
+    }
+
+    fn flat(rule: &Bounds) -> bool {
+        rule[2] - rule[0] >= rule[3] - rule[1]
+    }
+
+    fn fail(found: &[String], what: &str) {
+        assert!(
+            found.is_empty(),
+            "{} {what}:\n{}",
+            found.len(),
+            found.join("\n")
+        );
+    }
+
+    #[test]
+    fn no_caption_stands_on_or_in_a_thick_rule() {
+        let mut found = Vec::new();
+        for page in pages() {
+            let thick: Vec<&Bounds> = page
+                .rules
+                .iter()
+                .filter(|rule| flat(rule) && rule[3] - rule[1] > LINE_PT)
+                .collect();
+            for caption in page.laid.iter().flatten() {
+                let mut nearest: Option<(f64, f64)> = None;
+                for g in &caption.glyphs {
+                    for rule in thick
+                        .iter()
+                        .filter(|rule| g[2].min(rule[2]) - g[0].max(rule[0]) > BESIDE_PT)
+                    {
+                        let gap = if g[1] + g[3] < rule[1] + rule[3] {
+                            rule[1] - g[3]
+                        } else {
+                            g[1] - rule[3]
+                        };
+                        if nearest.is_none_or(|(least, _)| gap < least) {
+                            nearest = Some((gap, rule[3] - rule[1]));
+                        }
+                    }
+                }
+                if let Some((gap, rule)) = nearest.filter(|(gap, _)| *gap < RULE_GAP_PT - 1e-6) {
+                    found.push(format!(
+                        "{} {:?}: {gap:.2} pt from a {rule:.1} pt rule",
+                        page.name, caption.run.text
+                    ));
+                }
+            }
+        }
+        fail(&found, "captions touch or run into a thick rule");
+    }
+
+    #[test]
+    fn a_part_of_a_caption_keeps_a_gap_from_the_column_lines_beside_it() {
+        let mut found = Vec::new();
+        for page in pages() {
+            let columns: Vec<&Bounds> = page.rules.iter().filter(|rule| !flat(rule)).collect();
+            for (index, caption) in page.laid.iter().enumerate() {
+                let Some(caption) = caption else {
+                    continue;
+                };
+                let ink = caption.ink();
+                // A column line in a space of the run: the words on its two
+                // sides keep off it.
+                for rule in columns.iter().filter(|rule| caption.beside(rule)) {
+                    if caption
+                        .glyphs
+                        .iter()
+                        .any(|g| g[0] < rule[2] && g[2] > rule[0])
+                    {
+                        continue;
+                    }
+                    let Some(after) = caption.glyphs.iter().position(|g| g[0] >= rule[2]) else {
+                        continue;
+                    };
+                    if after == 0 || !caption.after_space[after] {
+                        continue;
+                    }
+                    let gap = (rule[0] - caption.glyphs[after - 1][2])
+                        .min(caption.glyphs[after][0] - rule[2]);
+                    if gap < COLUMN_GAP_PT - 1e-6 {
+                        found.push(format!(
+                            "{} {:?}: a word {gap:.2} pt from the column line at {:.1}",
+                            page.name, caption.run.text, rule[0]
+                        ));
+                    }
+                }
+                // A part the pass moved sideways or cut off keeps off the
+                // lines of its column, when the column has the room.
+                let on_sheet = page.sheet.get(index).and_then(Option::as_ref);
+                if on_sheet.is_some_and(|sheet| {
+                    sheet.run.text == caption.run.text
+                        && (sheet.run.matrix[4] - caption.run.matrix[4]).abs() < 1e-9
+                        && (sheet.run.matrix[0] - caption.run.matrix[0]).abs() < 1e-9
+                }) {
+                    continue;
+                }
+                let middle = (ink[0] + ink[2]) / 2.0;
+                let (mut left, mut right) = (f64::NEG_INFINITY, f64::INFINITY);
+                for rule in columns.iter().filter(|rule| caption.beside(rule)) {
+                    if rule[2] <= middle {
+                        left = left.max(rule[2]);
+                    } else if rule[0] >= middle {
+                        right = right.min(rule[0]);
+                    }
+                }
+                let gap = (ink[0] - left).min(right - ink[2]);
+                if gap < COLUMN_GAP_PT - 1e-6
+                    && right - left >= ink[2] - ink[0] + 2.0 * COLUMN_ROOM_PT
+                {
+                    found.push(format!(
+                        "{} {:?}: {gap:.2} pt from a line of its column, which is {:.1} pt wide for {:.1} pt of text",
+                        page.name,
+                        caption.run.text,
+                        right - left,
+                        ink[2] - ink[0]
+                    ));
+                }
+            }
+        }
+        fail(&found, "parts of captions stand on a column line");
+    }
+
+    #[test]
+    fn the_lines_of_one_heading_stay_as_far_apart_as_the_sheet_set_them() {
+        let mut found = Vec::new();
+        let mut headings = 0_usize;
+        for page in pages() {
+            let between = |a: &Caption, b: &Caption| {
+                let (ia, ib) = (a.ink(), b.ink());
+                page.rules.iter().any(|rule| {
+                    flat(rule)
+                        && rule[1] > a.base
+                        && rule[3] < b.base
+                        && rule[0] < ia[2].min(ib[2])
+                        && rule[2] > ia[0].max(ib[0])
+                })
+            };
+            for (upper_index, upper) in page.sheet.iter().enumerate() {
+                for (lower_index, lower) in page.sheet.iter().enumerate() {
+                    let (Some(upper), Some(lower)) = (upper, lower) else {
+                        continue;
+                    };
+                    let pitch = lower.base - upper.base;
+                    let (a, b) = (&upper.run, &lower.run);
+                    let (ia, ib) = (upper.ink(), lower.ink());
+                    if pitch <= 0.15
+                        || pitch > 1.6 * upper.size()
+                        || a.face != b.face
+                        || a.weight != b.weight
+                        || a.italic != b.italic
+                        || (upper.size() - lower.size()).abs() > 0.01
+                        || ia[2].min(ib[2]) - ia[0].max(ib[0]) <= BESIDE_PT
+                        || between(upper, lower)
+                    {
+                        continue;
+                    }
+                    headings += 1;
+                    let (Some(Some(upper_laid)), Some(Some(lower_laid))) =
+                        (page.laid.get(upper_index), page.laid.get(lower_index))
+                    else {
+                        continue;
+                    };
+                    if upper_laid.run.text != a.text || lower_laid.run.text != b.text {
+                        continue;
+                    }
+                    let share = upper_laid.size() / upper.size();
+                    let least = pitch.min(upper.size()) * share;
+                    let laid = lower_laid.base - upper_laid.base;
+                    if laid < least - 0.05 {
+                        found.push(format!(
+                            "{} {:?} over {:?}: {laid:.2} pt apart, the sheet has {pitch:.2} pt at {:.2} pt",
+                            page.name,
+                            a.text,
+                            b.text,
+                            upper.size()
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(headings > 0, "no heading of several lines was found");
+        fail(&found, "headings have their lines pushed together");
     }
 }
