@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
 use crate::SheetDataError;
@@ -446,20 +448,11 @@ const VALUE_BASELINE_ROUNDING_PX: f64 = 0.16;
 /// has more than one baseline), are transformed, or have no line height keep
 /// their exact placement.
 fn value_on_pixel_grid(text: &TextData, document_top: f64) -> TextData {
-    let line_px = (text.line_height * PX_PER_PT).floor();
-    if text.anchor != TextAnchor::Middle
-        || text.transform != crate::model::IDENTITY_MATRIX
-        || text.wrap
-        || text.text.contains('\n')
-        || line_px <= 0.0
-        || text.size <= 0.0
-    {
+    if !sits_on_pixel_grid(text) {
         return text.clone();
     }
-    let (ascent, descent, units) = match text.face.as_str() {
-        "Tinos" => (1825.0, 443.0, 2048.0),
-        _ => (1854.0, 434.0, 2048.0),
-    };
+    let line_px = (text.line_height * PX_PER_PT).floor();
+    let (ascent, descent, units) = vertical_metrics(text);
     let size_px = text.size * PX_PER_PT;
     let ascent_px = (ascent / units * size_px).round();
     let descent_px = (descent / units * size_px).round();
@@ -473,7 +466,112 @@ fn value_on_pixel_grid(text: &TextData, document_top: f64) -> TextData {
     let snapped_px = (baseline_px - threshold).ceil();
     // Painters put a middle anchor's baseline (ascent - descent) / 2 below it.
     let mut placed = text.clone();
-    placed.anchor_y = snapped_px / PX_PER_PT - text.size * (ascent - descent) / (2.0 * units);
+    placed.anchor_y = snapped_px / PX_PER_PT - middle_anchor_drop(text);
+    placed
+}
+
+/// Whether `value_on_pixel_grid` places the run: a middle-anchored single
+/// line with a line height, in its frame's own axes.
+fn sits_on_pixel_grid(text: &TextData) -> bool {
+    text.anchor == TextAnchor::Middle
+        && text.transform == crate::model::IDENTITY_MATRIX
+        && !text.wrap
+        && !text.text.contains('\n')
+        && (text.line_height * PX_PER_PT).floor() > 0.0
+        && text.size > 0.0
+}
+
+/// The face's ascent, descent and units per em.
+fn vertical_metrics(text: &TextData) -> (f64, f64, f64) {
+    match text.face.as_str() {
+        "Tinos" => (1825.0, 443.0, 2048.0),
+        _ => (1854.0, 434.0, 2048.0),
+    }
+}
+
+/// How far below a middle anchor painters put the run's baseline.
+fn middle_anchor_drop(text: &TextData) -> f64 {
+    let (ascent, descent, units) = vertical_metrics(text);
+    text.size * (ascent - descent) / (2.0 * units)
+}
+
+/// The farthest a value moves to share its row's baseline, in CSS pixels.
+const ROW_BASELINE_REACH_PX: i64 = 2;
+
+/// The most the boxes of one table row differ in height, in points on paper.
+const ROW_HEIGHT_REACH_PT: f64 = 1.0;
+
+/// The value runs of one form page or flow strip, cell by cell in paint
+/// order: each on the pixel grid (`value_on_pixel_grid`), and single-line
+/// values of one size in one table row on one baseline.
+///
+/// A table row is the cells that share one top on paper, to half a point,
+/// with heights within a point of each other: the boxes of one row are not
+/// always drawn to one height (2550M draws the first group of its TIN
+/// shorter than the other three). Each cell rounds its own value onto the
+/// grid from its own field box and line height, so neighbours can land a
+/// pixel or two apart; those within reach move to the baseline most cells of
+/// the row sit on (the upper one when cells split evenly). A value farther
+/// away sits in a different part of its cell and stays.
+fn placed_values(
+    cells: &[crate::model::FilledCell],
+    matrix: [f64; 6],
+    document_top: f64,
+) -> Vec<Vec<TextData>> {
+    let mut placed: Vec<Vec<TextData>> = cells
+        .iter()
+        .map(|cell| {
+            cell.runs
+                .iter()
+                .map(|run| value_on_pixel_grid(&run.text, document_top))
+                .collect()
+        })
+        .collect();
+    let half_points = |value: f64| (value * 2.0).round() as i64;
+    let baseline_px =
+        |text: &TextData| ((text.anchor_y + middle_anchor_drop(text)) * PX_PER_PT).round() as i64;
+    /// A value run: its cell's height on paper, its cell and its run.
+    type RowRun = (f64, usize, usize);
+    // (top, type size) -> the runs of the cells with that top
+    let mut tops: BTreeMap<(i64, i64), Vec<RowRun>> = BTreeMap::new();
+    for (cell_index, cell) in cells.iter().enumerate() {
+        let top = half_points(matrix[3] * cell.cell.y + matrix[5]);
+        let height = matrix[3] * cell.cell.h;
+        for (run_index, text) in placed[cell_index].iter().enumerate() {
+            if sits_on_pixel_grid(text) {
+                let size = (text.size * 100.0).round() as i64;
+                tops.entry((top, size))
+                    .or_default()
+                    .push((height, cell_index, run_index));
+            }
+        }
+    }
+    for mut runs in tops.into_values() {
+        runs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for row in runs.chunk_by(|lower, taller| taller.0 - lower.0 <= ROW_HEIGHT_REACH_PT) {
+            let mut cells_on: BTreeMap<i64, BTreeSet<usize>> = BTreeMap::new();
+            for &(_, cell_index, run_index) in row {
+                cells_on
+                    .entry(baseline_px(&placed[cell_index][run_index]))
+                    .or_default()
+                    .insert(cell_index);
+            }
+            let Some(shared) = cells_on
+                .iter()
+                .max_by_key(|(baseline, cells)| (cells.len(), std::cmp::Reverse(**baseline)))
+                .map(|(baseline, _)| *baseline)
+            else {
+                continue;
+            };
+            for &(_, cell_index, run_index) in row {
+                let text = &mut placed[cell_index][run_index];
+                let step = shared - baseline_px(text);
+                if step != 0 && step.abs() <= ROW_BASELINE_REACH_PX {
+                    text.anchor_y += step as f64 / PX_PER_PT;
+                }
+            }
+        }
+    }
     placed
 }
 
@@ -1041,8 +1139,9 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             let caption_start = ops.len();
             ops.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
             clear_captions_from_lines(&mut ops, caption_start);
-            for cell in &page.cells {
-                for run in &cell.runs {
+            let values = placed_values(&page.cells, page_matrix, top);
+            for (cell, values) in page.cells.iter().zip(&values) {
+                for (run, value) in cell.runs.iter().zip(values) {
                     if let Some(backing) = &run.backing {
                         ops.push(rule_op(&RuleData::Rect(backing.clone()), page_matrix));
                         ops.extend(
@@ -1050,7 +1149,7 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                                 .map(|rule| rule_op(&rule, page_matrix)),
                         );
                     }
-                    ops.push(text_op(&value_on_pixel_grid(&run.text, top), page_matrix));
+                    ops.push(text_op(value, page_matrix));
                 }
             }
             pages.push(PageOps {
@@ -1100,8 +1199,9 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                     .map(|rule| rule_op(rule, matrix)),
             );
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
-            for cell in &strip.cells {
-                for run in &cell.runs {
+            let values = placed_values(&strip.cells, matrix, top);
+            for (cell, values) in strip.cells.iter().zip(&values) {
+                for (run, value) in cell.runs.iter().zip(values) {
                     if let Some(backing) = &run.backing {
                         ops.push(rule_op(&RuleData::Rect(backing.clone()), matrix));
                         ops.extend(
@@ -1109,7 +1209,7 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                                 .map(|rule| rule_op(&rule, matrix)),
                         );
                     }
-                    ops.push(text_op(&value_on_pixel_grid(&run.text, top), matrix));
+                    ops.push(text_op(value, matrix));
                 }
             }
             if strip.clip.is_some() {
@@ -2240,6 +2340,261 @@ mod value_grid_tests {
         let mut turned = value("Arimo", 92.66, 16.56, 8.55, 16.56);
         turned.transform = [0.0, 1.0, -1.0, 0.0, 0.0, 0.0];
         assert_eq!(value_on_pixel_grid(&turned, 0.0), turned);
+    }
+}
+
+#[cfg(test)]
+mod row_baseline_tests {
+    //! Every committed form, blank and through the print-map samples, placed
+    //! by `placed_values`: single-line values of one size in one table row
+    //! sit on one baseline.
+    use std::collections::BTreeMap;
+
+    use super::*;
+    use crate::model::FilledCell;
+
+    fn baseline_px(text: &TextData) -> i64 {
+        ((text.anchor_y + middle_anchor_drop(text)) * PX_PER_PT).round() as i64
+    }
+
+    /// The cells, matrix and document top of every form page and flow strip,
+    /// as `layout` hands them to `placed_values`.
+    fn frames(filled: &FilledSheet) -> Vec<(&[FilledCell], [f64; 6], f64)> {
+        let mut frames = Vec::new();
+        let mut tops: Vec<f64> = Vec::new();
+        let mut next_top = 0.0;
+        for paper in &filled.papers {
+            let paper_base = tops.len();
+            for page in &paper.pages {
+                frames.push((page.cells.as_slice(), page.transform, next_top));
+                tops.push(next_top);
+                next_top += paper.height;
+            }
+            for strip in &paper.strips {
+                let top = match strip.placement {
+                    crate::FlowPlacement::Overlay { page_index } => tops[paper_base + page_index],
+                    _ => {
+                        tops.push(next_top);
+                        next_top += paper.height;
+                        tops[tops.len() - 1]
+                    }
+                };
+                frames.push((strip.cells.as_slice(), strip.transform, top));
+            }
+        }
+        frames
+    }
+
+    fn on_grid_alone(cells: &[FilledCell], top: f64) -> Vec<Vec<TextData>> {
+        cells
+            .iter()
+            .map(|cell| {
+                cell.runs
+                    .iter()
+                    .map(|run| value_on_pixel_grid(&run.text, top))
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn check(label: &str, filled: &FilledSheet, moved: &mut usize, failures: &mut Vec<String>) {
+        for (frame, (cells, matrix, top)) in frames(filled).into_iter().enumerate() {
+            let values = placed_values(cells, matrix, top);
+            // (row top, type size) -> (cell height, baseline, cell)
+            type RowValue<'a> = (f64, i64, &'a str);
+            let mut rows: BTreeMap<(i64, i64), Vec<RowValue<'_>>> = BTreeMap::new();
+            for (cell, values) in cells.iter().zip(&values) {
+                let top = ((matrix[3] * cell.cell.y + matrix[5]) * 2.0).round() as i64;
+                let height = matrix[3] * cell.cell.h;
+                for text in values.iter().filter(|text| sits_on_pixel_grid(text)) {
+                    rows.entry((top, (text.size * 100.0).round() as i64))
+                        .or_default()
+                        .push((height, baseline_px(text), &cell.cell.id));
+                }
+            }
+            for ((row_top, size), values) in &rows {
+                for (index, one) in values.iter().enumerate() {
+                    for other in &values[index + 1..] {
+                        let apart = (one.1 - other.1).abs();
+                        if (one.0 - other.0).abs() <= ROW_HEIGHT_REACH_PT
+                            && (1..=ROW_BASELINE_REACH_PX).contains(&apart)
+                        {
+                            failures.push(format!(
+                                "{label} frame {frame}, row at {:.1} pt, {:.2} pt values: {} and {} sit {apart} px apart",
+                                *row_top as f64 / 2.0,
+                                *size as f64 / 100.0,
+                                one.2,
+                                other.2,
+                            ));
+                        }
+                    }
+                }
+            }
+            *moved += values
+                .iter()
+                .flatten()
+                .zip(on_grid_alone(cells, top).iter().flatten())
+                .filter(|(shared, alone)| shared != alone)
+                .count();
+        }
+    }
+
+    #[test]
+    fn single_line_values_of_one_size_in_one_table_row_share_one_baseline() {
+        let mut moved = 0;
+        let mut failures = Vec::new();
+        for slug in crate::embedded_slugs() {
+            let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &BTreeMap::new()).expect("blank fill");
+            check(&format!("{slug} blank"), &filled, &mut moved, &mut failures);
+        }
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+            check(&sample.sample, &filled, &mut moved, &mut failures);
+        }
+        assert!(
+            failures.is_empty(),
+            "{} rows:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+        assert!(
+            moved > 0,
+            "the samples hold rows whose cells round a pixel apart"
+        );
+    }
+
+    /// Whether a writer key names a TIN or one group of its digits.
+    fn names_a_tin(key: &str) -> bool {
+        let name = key.rsplit(':').next().unwrap_or(key);
+        name.contains("TIN")
+            || name.contains("Tin")
+            || name.starts_with("tin")
+            || name.contains("_tin")
+    }
+
+    /// The groups of digits a form draws for one TIN, each a comb of its own,
+    /// print on one baseline: on every form, through every print sample.
+    #[test]
+    fn the_digit_groups_of_a_tin_share_one_baseline() {
+        let mut forms: BTreeSet<&str> = BTreeSet::new();
+        let mut failures = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+            for (frame, (cells, matrix, top)) in frames(&filled).into_iter().enumerate() {
+                let values = placed_values(cells, matrix, top);
+                // (row top, type size) -> baseline -> the TIN's combs
+                type Combs<'a> = BTreeMap<i64, BTreeSet<&'a str>>;
+                let mut tins: BTreeMap<(i64, i64), Combs<'_>> = BTreeMap::new();
+                for (cell, values) in cells.iter().zip(&values) {
+                    let comb = cell.cell.comb.is_some() || !cell.cell.comb_slots.is_empty();
+                    if !comb || !names_a_tin(&cell.cell.writer_key) {
+                        continue;
+                    }
+                    let top = ((matrix[3] * cell.cell.y + matrix[5]) * 2.0).round() as i64;
+                    for text in values.iter().filter(|text| sits_on_pixel_grid(text)) {
+                        tins.entry((top, (text.size * 100.0).round() as i64))
+                            .or_default()
+                            .entry(baseline_px(text))
+                            .or_default()
+                            .insert(&cell.cell.id);
+                    }
+                }
+                for ((row_top, _), baselines) in &tins {
+                    if baselines.values().map(BTreeSet::len).sum::<usize>() > 1 {
+                        forms.insert(sample.slug);
+                    }
+                    if baselines.len() > 1 {
+                        failures.push(format!(
+                            "{} frame {frame}, TIN at {:.1} pt: baselines {baselines:?} px",
+                            sample.sample,
+                            *row_top as f64 / 2.0,
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} TINs:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+        assert!(
+            forms.contains("2550m-2007"),
+            "2550M prints its TIN in groups: {forms:?}"
+        );
+        assert_eq!(
+            forms.len(),
+            39,
+            "forms that print a TIN in groups: {forms:?}"
+        );
+    }
+
+    /// Rows the native print check found a pixel or two apart.
+    const NAMED_ROWS: [(&str, &[&str]); 7] = [
+        ("1600wp-2010", &["p1c54", "p1c55", "p1c56", "p1c57"]),
+        (
+            "1600wp-2010",
+            &["p1c62", "p1c63", "p1c64", "p1c65", "p1c66", "p1c67"],
+        ),
+        ("1702mx-2018c", &["p3c193", "p3c194"]),
+        ("1702mx-2018c", &["p3c199", "p3c200"]),
+        ("1702mx-2018c", &["p3c205", "p3c206"]),
+        (
+            "2200a-2020",
+            &["p3c96", "p3c97", "p3c98", "p3c99", "p3c101", "p3c102"],
+        ),
+        (
+            "2200t-2020",
+            &["p3c132", "p3c133", "p3c134", "p3c135", "p3c137", "p3c138"],
+        ),
+    ];
+
+    #[test]
+    fn the_rows_the_print_check_named_sit_on_one_baseline() {
+        let samples = bir_sheet_test_fixtures::print_map_samples();
+        for (slug, row) in NAMED_ROWS {
+            let (mut printed, mut apart_alone) = (0, false);
+            for sample in samples.iter().filter(|sample| sample.slug == slug) {
+                let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+                let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+                for (cells, matrix, top) in frames(&filled) {
+                    let baselines = |values: Vec<Vec<TextData>>| -> Vec<i64> {
+                        let mut at: Vec<i64> = cells
+                            .iter()
+                            .zip(&values)
+                            .filter(|(cell, _)| row.contains(&cell.cell.id.as_str()))
+                            .flat_map(|(_, values)| values)
+                            .filter(|text| sits_on_pixel_grid(text))
+                            .map(baseline_px)
+                            .collect();
+                        at.sort_unstable();
+                        at.dedup();
+                        at
+                    };
+                    let shared = baselines(placed_values(cells, matrix, top));
+                    if shared.is_empty() {
+                        continue;
+                    }
+                    printed += 1;
+                    assert_eq!(
+                        shared.len(),
+                        1,
+                        "{} {row:?}: baselines {shared:?} px",
+                        sample.sample
+                    );
+                    apart_alone |= baselines(on_grid_alone(cells, top)).len() > 1;
+                }
+            }
+            assert!(printed > 0, "{slug} {row:?}: a sample prints the row");
+            assert!(
+                apart_alone,
+                "{slug} {row:?}: its cells round apart on their own"
+            );
+        }
     }
 }
 

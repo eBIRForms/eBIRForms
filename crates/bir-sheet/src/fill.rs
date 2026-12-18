@@ -1149,6 +1149,51 @@ pub(crate) fn input_following_to_right(
     }
 }
 
+/// The most a row number may run past the start of the value typed after it
+/// and still count as ending where the value starts.
+const ROW_NUMBER_OVERLAP_PT: f64 = 0.8;
+
+/// The cell with its typed value clear of a row number the form prints in the
+/// same box: where the number ends at the value's start (less than half a word
+/// space before it), the value starts one word space after the number.
+fn cell_clear_of_row_number(captions: &[TextData], cell: &CellData) -> CellData {
+    let mut cleared = cell.clone();
+    let [input] = cleared.inputs.as_mut_slice() else {
+        return cleared;
+    };
+    if input.style.align != TextAlign::Left || !cell.comb_slots.is_empty() {
+        return cleared;
+    }
+    let start = cell.x + input.inset[3];
+    let word_space = Face::of_name(&input.style.face).char_ems(' ') * input.style.size;
+    let number_end = captions
+        .iter()
+        .filter(|caption| {
+            let number = caption.text.trim();
+            let baseline = caption.anchor_y + caption.transform[5];
+            !number.is_empty()
+                && number.bytes().all(|byte| byte.is_ascii_digit())
+                && caption.anchor == TextAnchor::Baseline
+                && caption.transform[..4] == [1.0, 0.0, 0.0, 1.0]
+                && caption.x + caption.transform[4] >= cell.x - 0.5
+                && (cell.y..=cell.y + cell.h).contains(&baseline)
+        })
+        .map(|caption| {
+            let measure = TextMeasure {
+                face: Face::of_name(&caption.face),
+                word_spacing_pt: caption.word_spacing,
+                letter_spacing_pt: caption.letter_spacing,
+            };
+            caption.x + caption.transform[4] + measure.width(caption.text.trim_end(), caption.size)
+        })
+        .filter(|end| (-ROW_NUMBER_OVERLAP_PT..word_space / 2.0).contains(&(start - end)))
+        .fold(f64::NEG_INFINITY, f64::max);
+    if number_end.is_finite() {
+        input.inset[3] += number_end + word_space - start;
+    }
+    cleared
+}
+
 impl<'a> FillPass<'a> {
     fn new(data: &'a SheetData, original_fields: &BTreeMap<String, String>) -> Self {
         let fields = rewritten_fields(data, original_fields);
@@ -1160,7 +1205,7 @@ impl<'a> FillPass<'a> {
                     cells.insert(
                         cell.id.clone(),
                         CellWork {
-                            cell: cell.clone(),
+                            cell: cell_clear_of_row_number(&page.captions, cell),
                             paper: paper_index,
                             page: page_index,
                             runs: Vec::new(),
@@ -6738,6 +6783,133 @@ mod typed_amount_tests {
             "{} columns with counts on both sides:\n{}",
             problems.len(),
             problems.join("\n")
+        );
+    }
+}
+
+#[cfg(test)]
+mod row_number_tests {
+    //! A value typed after a row number the form prints in the same box
+    //! starts one word space after the number.
+    use std::collections::BTreeMap;
+
+    use super::*;
+
+    /// Where the digits-only captions on `cell`'s row inside `cell` end.
+    fn row_number_ends(captions: &[TextData], cell: &CellData) -> Vec<f64> {
+        captions
+            .iter()
+            .filter(|caption| {
+                let baseline = caption.anchor_y + caption.transform[5];
+                let number = caption.text.trim();
+                !number.is_empty()
+                    && number.bytes().all(|byte| byte.is_ascii_digit())
+                    && (cell.x - 0.5..cell.x + cell.w).contains(&(caption.x + caption.transform[4]))
+                    && (cell.y..=cell.y + cell.h).contains(&baseline)
+            })
+            .map(|caption| {
+                let measure = TextMeasure {
+                    face: Face::of_name(&caption.face),
+                    word_spacing_pt: caption.word_spacing,
+                    letter_spacing_pt: caption.letter_spacing,
+                };
+                caption.x
+                    + caption.transform[4]
+                    + measure.width(caption.text.trim_end(), caption.size)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_typed_description_starts_a_word_space_after_its_row_number() {
+        const ROWS: [(&str, &str); 4] = [
+            ("frm1702MX:txtPg6Sc6I1description", "p3c187"),
+            ("frm1702MX:txtPg6Sc6I2description", "p3c193"),
+            ("frm1702MX:txtPg6Sc6I3description", "p3c199"),
+            ("frm1702MX:txtPg3Sc6I4description", "p3c205"),
+        ];
+        let sheet = crate::embedded_sheet("1702mx-2018c").expect("embedded sheet");
+        let fields: BTreeMap<String, String> = ROWS
+            .iter()
+            .map(|(key, _)| (key.to_string(), "FRINGE BENEFITS".to_string()))
+            .collect();
+        let filled = crate::fill_sheet(&sheet, &fields).expect("filled sheet");
+        for (_, cell_id) in ROWS {
+            let (page, cell) = filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .find_map(|page| {
+                    let cell = page.cells.iter().find(|cell| cell.cell.id == cell_id)?;
+                    Some((page, cell))
+                })
+                .expect("the cell's page");
+            let [run] = cell.runs.as_slice() else {
+                panic!("{cell_id} prints one run, not {}", cell.runs.len());
+            };
+            assert_eq!(run.text.text, "FRINGE BENEFITS");
+            assert_eq!(run.text.align, TextAlign::Left);
+            let ends = row_number_ends(&page.captions, &cell.cell);
+            let [number_end] = ends.as_slice() else {
+                panic!("{cell_id} holds one row number, not {}", ends.len());
+            };
+            let word_space = Face::Arimo.char_ems(' ') * run.text.size;
+            let gap = run.text.x - number_end;
+            assert!(
+                (gap - word_space).abs() < 0.01,
+                "{cell_id}: the description starts {gap:.2} pt after its row number, a word space is {word_space:.2} pt"
+            );
+        }
+    }
+
+    #[test]
+    fn every_value_box_that_starts_at_a_row_number_stands_clear_of_it() {
+        let mut cleared: BTreeMap<&str, usize> = BTreeMap::new();
+        for slug in crate::embedded_slugs() {
+            let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+            for page in sheet.papers.iter().flat_map(|paper| &paper.pages) {
+                for cell in &page.cells {
+                    let clear = cell_clear_of_row_number(&page.captions, cell);
+                    let ([before], [after]) = (cell.inputs.as_slice(), clear.inputs.as_slice())
+                    else {
+                        assert_eq!(&clear, cell, "{slug} {}", cell.id);
+                        continue;
+                    };
+                    if before == after {
+                        continue;
+                    }
+                    *cleared.entry(slug).or_default() += 1;
+                    assert_eq!(before.inset[..3], after.inset[..3], "{slug} {}", cell.id);
+                    let word_space =
+                        Face::of_name(&after.style.face).char_ems(' ') * after.style.size;
+                    let start = cell.x + after.inset[3];
+                    let nearest = row_number_ends(&page.captions, cell)
+                        .into_iter()
+                        .filter(|end| *end <= start)
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    assert!(
+                        (start - nearest - word_space).abs() < 0.01,
+                        "{slug} {}: the value starts {:.2} pt after its row number",
+                        cell.id,
+                        start - nearest
+                    );
+                    assert!(
+                        after.inset[3] - before.inset[3] <= word_space + ROW_NUMBER_OVERLAP_PT,
+                        "{slug} {}: the value moved {:.2} pt",
+                        cell.id,
+                        after.inset[3] - before.inset[3]
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            cleared,
+            BTreeMap::from([
+                ("1600-pt-2018", 5),
+                ("1600-vt-2018", 5),
+                ("1702mx-2018c", 4)
+            ]),
+            "the boxes that start where a row number ends"
         );
     }
 }
