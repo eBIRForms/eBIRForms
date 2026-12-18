@@ -1674,6 +1674,17 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # adds one): forward both. The window plane reads its switch and address from the launch intent's extras, so a
         # second background job relaunches the host with them once the first launch is up (android-handoff.sh plug).
         export BUWIZ_ANDROID_DEV=1
+        # NSH's CLI sets CC and AR for Android but not RANLIB, which the vendored OpenSSL needs: the NDK has only llvm-ranlib
+        # (play-bundle sets the same; on Linux the image's wrapper passes its own, so a host with no NDK sets nothing here).
+        case "$(uname -s)" in Darwin) android_default_sdk="$HOME/Library/Android/sdk" ;; *) android_default_sdk="$HOME/Android/Sdk" ;; esac
+        android_sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$android_default_sdk}}"
+        android_ndk="${ANDROID_NDK_HOME:-$(ls -d "$android_sdk"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+        android_ranlib="$(ls "$android_ndk"/toolchains/llvm/prebuilt/*/bin/llvm-ranlib 2>/dev/null | head -1)"
+        if [ -n "$android_ranlib" ]; then
+            export RANLIB_aarch64_linux_android="${RANLIB_aarch64_linux_android:-$android_ranlib}"
+            export RANLIB_armv7_linux_androideabi="${RANLIB_armv7_linux_androideabi:-$android_ranlib}"
+            export RANLIB_x86_64_linux_android="${RANLIB_x86_64_linux_android:-$android_ranlib}"
+        fi
         android_dev_env="EBIR_TEST_ENV=1"
         if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env="$android_dev_env;BIR_AUTH_BYPASS=$BIR_AUTH_BYPASS"; fi
         android_dev_env="$android_dev_env;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1"

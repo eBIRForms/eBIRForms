@@ -1632,6 +1632,33 @@ class AccountsMockTests(unittest.TestCase):
             E2E.stop_mock_account(proc, log)
             proc.send_signal.assert_called_once_with(getattr(E2E.signal, "CTRL_BREAK_EVENT", E2E.signal.SIGTERM))
 
+    def test_nsh_run_agent_gives_the_android_build_the_ndk_ranlib(self):
+        text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
+        unix = text[text.index("[unix]\nnsh-run-agent"):text.index("[windows]\nnsh-run-agent")]
+        start = unix.index("# NSH's CLI sets CC and AR for Android but not RANLIB")
+        block = unix[start:unix.index('android_dev_env="EBIR_TEST_ENV=1"', start)]
+        self.assertGreater(start, unix.index('if [ "{{target}}" = android ]; then'))
+        with tempfile.TemporaryDirectory() as home:
+            bin_dir = Path(home, "sdk", "ndk", "29.0.1", "toolchains", "llvm", "prebuilt", "host", "bin")
+            bin_dir.mkdir(parents=True)
+            (bin_dir / "llvm-ranlib").write_text("")
+            names = ("RANLIB_aarch64_linux_android", "RANLIB_armv7_linux_androideabi", "RANLIB_x86_64_linux_android")
+            report = "".join(f'echo "{name}=${{{name}:-unset}}"\n' for name in names)
+            env = {"PATH": os.environ["PATH"], "HOME": home}
+            found = subprocess.run(["bash", "-c", "set -u\n" + block + report],
+                                   env={**env, "ANDROID_HOME": str(Path(home, "sdk"))},
+                                   capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(found, [f"{name}={bin_dir / 'llvm-ranlib'}" for name in names])
+            kept = subprocess.run(["bash", "-c", "set -u\n" + block + report],
+                                  env={**env, "ANDROID_HOME": str(Path(home, "sdk")),
+                                       "RANLIB_aarch64_linux_android": "/own/ranlib"},
+                                  capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(kept[0], "RANLIB_aarch64_linux_android=/own/ranlib")
+            no_ndk = subprocess.run(["bash", "-c", "set -u\n" + block + report],
+                                    env={**env, "ANDROID_HOME": str(Path(home, "none"))},
+                                    capture_output=True, text=True, check=True).stdout.split()
+            self.assertEqual(no_ndk, [f"{name}=unset" for name in names])
+
     def test_nsh_run_agent_keeps_the_gate_on_for_accounts_mock(self):
         text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
         unix_at = text.index("[unix]\nnsh-run-agent")
