@@ -144,6 +144,7 @@ Rules for every item: branch from html-removal/union-next; one commit per item; 
   - 2026-12-18 07:49 UTC: NSH app 50235668530 on `3edb1f852f` = SUCCESS too (every Linux, Windows and macOS shard, the Windows build, plain SQLite). Both runs on this head are green on all three systems.
   - 2026-12-18 09:38 UTC: union-next = `96a09f8a7d` (R6, R2 and the checker update merged; local suite 357 passed, 0 failed). New runs on it: CI 50268002168, NSH app 50268002351 (test/all/union-next), macOS native print gate 50268005383 (test/macos-gate/union-next).
   - 2026-12-18 10:18 UTC: macOS native print gate 50268005383 on `96a09f8a7d` = SUCCESS. union-next is now `6b62470687` (A3 merged: justfile + scripts test only).
+  - 2026-12-18 11:34 UTC: ALL GREEN on `96a09f8a7d`: CI 50268002168 (workspace tests on ubuntu-22.04, windows-latest, macos-15; Windows installer build), NSH app 50268002351 (every shard), macOS native print gate 50268005383. The final-head round repeats this with the Windows print gate and Linux print fidelity labels on the union PR.
 - [x] C2 Re-run the macOS print gate after W2-1 (test/macos-gate/union-next).
   - 2026-12-18 02:56 UTC: run 50208434484 on ba07a898 is green: 124/124 samples (44 blank, 80 filled), 305/305 pages, 124/124 PDFs byte-equal, wrong-page controls 109/109 rejected, wrong-form controls 88/88 rejected; machine placement x=0.125 pt, top_gap=-11.250 pt. Run it once more on the final head (after H3).
 - [ ] C3 version-1.0.3 e4725c85 merges after C1; then the union PR into feat/html-removal; then ONE squash to main.
