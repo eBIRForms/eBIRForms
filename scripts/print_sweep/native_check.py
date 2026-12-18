@@ -85,13 +85,21 @@ def check_page(job):
             sm = min((a['x1'] - a['x0']) * (a['y1'] - a['y0']), (b['x1'] - b['x0']) * (b['y1'] - b['y0']))
             if sm > 0 and w * h / sm > 0.2 and w > 0.4 and h > 0.4:
                 f.append({'check': ('value' if (a['cell'] or b['cell']) else 'caption') + ' over text', 'box': [min(a['x0'], b['x0']), min(a['y0'], b['y0']), max(a['x1'], b['x1']), max(a['y1'], b['y1'])], 'what': f"'{a['c']}' and '{b['c']}' overlap {w:.2f} x {h:.2f} pt"})
+    # A peso sign is a capital P before a digit with a short rule through its stem
+    # (at most 12 pt long and 1 pt thick, between the P's top and baseline): the
+    # strike is part of the sign, not a line the caption runs into.
+    def peso_strike(i, r):
+        c = chars[i]
+        if c['c'] != 'P' or r['x1'] - r['x0'] > 12.0 or r['y1'] - r['y0'] > 1.0 or r['y0'] < c['y0'] or r['y1'] > c['y1']: return False
+        nxt = chars[i + 1] if i + 1 < len(chars) and chars[i + 1]['line'] == c['line'] else None
+        return bool(nxt and nxt['c'].isdigit())
     # 2. text crossing a line: the glyph's ink box runs into a line by more than 0.3 pt
-    for c in chars:
+    for i, c in enumerate(chars):
         if c['c'] in SKIP_CROSS: continue
         ink = {'x0': c['x0'] + 0.15 * (c['x1'] - c['x0']), 'x1': c['x1'] - 0.15 * (c['x1'] - c['x0']), 'y0': c['y0'], 'y1': c['y1']}
         for r in lines:
             w, h = inter(ink, r)
-            if w > 0.3 and h > 0.3:
+            if w > 0.3 and h > 0.3 and not peso_strike(i, r):
                 f.append({'check': ('value' if c['cell'] else 'caption') + ' crosses a line', 'box': [c['x0'], c['y0'], c['x1'], c['y1']], 'what': f"'{c['c']}' ({c['size']:.1f} pt) runs {min(w, h):.2f} pt into a {'horizontal' if r in hl else 'vertical'} line"})
                 break
         else:
