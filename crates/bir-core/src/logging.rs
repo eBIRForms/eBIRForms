@@ -2203,6 +2203,11 @@ mod tests {
             // corpus, never taxpayer records; its stderr is CI command output
             // naming the sample file and the comparison problem.
             || path.ends_with("crates/bir-pdf-compare/src/bin/fidelity_pixel_batch.rs")
+            // The macOS print gate is a debug-only CI tool. It reads only the
+            // committed blank sheets and the synthetic print-input samples,
+            // never taxpayer records; its stderr is CI command output naming
+            // the sample being printed.
+            || path.ends_with("nsh/src/bin/macos-print-gate.rs")
     }
 
     fn crates_test_path(repo_root: &Path, path: &Path) -> bool {
