@@ -83,7 +83,8 @@ Rules for every item: branch from html-removal/union-next; one commit per item; 
 - [ ] R5 (workhorse; verified by buwiz-com) C: 1702MX Schedule 6: the row number stands clear of the typed description, and "Legal Basis" shares the description's baseline.
 - [ ] R6 (workhorse; verified by buwiz-com) E: the peso sign's strike crosses the stem of its P and touches no other character (1701A pages 1-2, 1701Q pages 1-2, six places; check every other form that prints the sign).
 - [ ] R7 (workhorse; verified by buwiz-com) F and D: 1801 page 1 X marks sit inside their boxes, centred; 2200T page 1 contact number and e-mail characters sit in the middle of their boxes.
-- [ ] R8 (buwiz-com) After R1 to R7 are merged: rerun the native check on the new union-next head and add the counts to the doc; then the owner picture pack W2-8 covers kinds 1-4, Arimo and R1 to R7 in one pack.
+- [ ] R10 (workhorse fixes; buwiz-com finds and verifies; added 2026-12-18 03:10 UTC) The caption pass of kind 4 (ops.rs, ad52148db) keeps captions clear of thick rules too (1.3 to 4.5 pt), not only thin lines. Known: 2550M page 1 "Part III Details of Payment" heading now runs into the thick rule above it and the "Drawee Bank/ Agency" lines are pushed together; 2200A page 2 "Export/Exempt" starts exactly on its column line. buwiz-com adds a thick-rule test to native_check.py, runs it on all 44 forms and lists every hit with pictures; workhorse fixes the pass (same code as R6) so that no caption moves into another line or caption.
+- [ ] R8 (buwiz-com) After R1 to R7 and R10 are merged: rerun the native check on the new union-next head and add the counts to the doc; then the owner picture pack W2-8 covers kinds 1-4, Arimo and R1 to R7 in one pack.
 - [ ] R9 (workhorse) Merge html-removal/native-check-union-next (doc and checker) into union-next together with the first R item.
 
 ### Verifiers
