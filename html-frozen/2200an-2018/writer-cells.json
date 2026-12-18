@@ -972,13 +972,13 @@
   {
    "writer_key": "frm2200ANv2018:txtXGOthers1Exempt1",
    "html_id": "p2c248",
-   "printed": "Others row 1, Exempt/Underbond",
+   "printed": "Others row 1, Number of Units, Exempt/Underbond",
    "reason": "column 1 of the Schedule 1B others row 1"
   },
   {
    "writer_key": "frm2200ANv2018:txtXGOthers1Taxable1",
    "html_id": "p2c249",
-   "printed": "Others row 1, Taxable",
+   "printed": "Others row 1, Number of Units, Taxable",
    "reason": "column 2 of the Schedule 1B others row 1"
   },
   {
@@ -1014,13 +1014,13 @@
   {
    "writer_key": "frm2200ANv2018:txtXGOthers2Exempt1",
    "html_id": "p2c256",
-   "printed": "Others row 2, Exempt/Underbond",
+   "printed": "Others row 2, Number of Units, Exempt/Underbond",
    "reason": "column 1 of the Schedule 1B others row 2"
   },
   {
    "writer_key": "frm2200ANv2018:txtXGOthers2Taxable1",
    "html_id": "p2c257",
-   "printed": "Others row 2, Taxable",
+   "printed": "Others row 2, Number of Units, Taxable",
    "reason": "column 2 of the Schedule 1B others row 2"
   },
   {
