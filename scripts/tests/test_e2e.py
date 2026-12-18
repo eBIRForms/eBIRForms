@@ -1632,6 +1632,7 @@ class AccountsMockTests(unittest.TestCase):
             E2E.stop_mock_account(proc, log)
             proc.send_signal.assert_called_once_with(getattr(E2E.signal, "CTRL_BREAK_EVENT", E2E.signal.SIGTERM))
 
+    @unittest.skipUnless(os.name == "posix", "the RANLIB block is in the [unix] nsh-run-agent; Windows runs the PowerShell recipe")
     def test_nsh_run_agent_gives_the_android_build_the_ndk_ranlib(self):
         text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
         unix = text[text.index("[unix]\nnsh-run-agent"):text.index("[windows]\nnsh-run-agent")]
