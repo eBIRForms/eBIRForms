@@ -97,6 +97,28 @@ pub(crate) fn media_for(width_pt: f64, height_pt: f64) -> Media {
 
 /// The spooler's print preview Activity: the top of the app's task while the preview itself is in front.
 pub(crate) const PRINT_ACTIVITY: &str = "com.android.printspooler.ui.PrintActivity";
+/// The print spooler's package, and its screens that are the print UI's next screen rather than the preview: the printer
+/// list and adding a printer (the spooler's other declared Activities).
+const PRINT_SPOOLER: &str = "com.android.printspooler";
+const PRINTER_SCREENS: [&str; 2] = [
+    "com.android.printspooler.ui.SelectPrinterActivity",
+    "com.android.printspooler.ui.AddPrinterActivity",
+];
+
+/// Whether `top` (package, class) is the print preview itself: `PRINT_ACTIVITY`, any of the spooler's screens but its
+/// printer screens, or the preview's own Activity as remembered (`preview_screen_to_remember`).
+fn is_preview_screen(top: (&str, &str), preview_screen: Option<(&str, &str)>) -> bool {
+    let (package, class) = top;
+    class == PRINT_ACTIVITY
+        || (package == PRINT_SPOOLER && !PRINTER_SCREENS.contains(&class))
+        || preview_screen == Some(top)
+}
+
+/// After a preview the person left was ended by bringing the app forward: whether the preview may still be what the
+/// app's task shows (its screen on top, or the top unreadable), so the task is removed after all.
+pub(crate) fn left_preview_still_up(top: Option<(&str, &str)>, preview_screen: Option<(&str, &str)>) -> bool {
+    top.is_none_or(|top| is_preview_screen(top, preview_screen))
+}
 
 /// What the app's edge to the background does with its preview.
 #[derive(Debug, PartialEq, Eq)]
@@ -111,12 +133,15 @@ pub(crate) enum AtBackground {
 }
 
 /// `preview_up`: a preview of the app is shown or kept; `job_state`: its job's state; `top`: the top Activity of the
-/// app's task as (package, class), when it could be read; `app_package`: the app's own package.
+/// app's task as (package, class), when it could be read; `app_package`: the app's own package; `preview_screen`: the
+/// preview's own Activity as remembered when the app first went inactive under it (`preview_screen_to_remember`), so a
+/// preview Activity of another name than `PRINT_ACTIVITY` is left too.
 pub(crate) fn at_background(
     preview_up: bool,
     job_state: Option<i32>,
     top: Option<(&str, &str)>,
     app_package: &str,
+    preview_screen: Option<(&str, &str)>,
 ) -> AtBackground {
     if !preview_up || job_state.is_none() || job_ended(job_state) {
         return AtBackground::Nothing;
@@ -125,9 +150,21 @@ pub(crate) fn at_background(
         return AtBackground::Keep;
     }
     match top {
-        Some((package, class)) if class != PRINT_ACTIVITY && package != app_package => AtBackground::Keep,
+        Some(seen @ (package, _)) if package != app_package && !is_preview_screen(seen, preview_screen) => {
+            AtBackground::Keep
+        }
         _ => AtBackground::Leave,
     }
+}
+
+/// What to remember as the preview's own Activity, from the top of the app's task at the app's first edge from active to
+/// inactive under a newly shown preview: only another app's Activity (the preview may not be up yet then, and the app's
+/// own screen is never remembered).
+pub(crate) fn preview_screen_to_remember<'a>(
+    top: Option<(&'a str, &'a str)>,
+    app_package: &str,
+) -> Option<(&'a str, &'a str)> {
+    top.filter(|(package, _)| *package != app_package)
 }
 
 /// How a preview ends.
@@ -223,7 +260,7 @@ mod tests {
         should_dismiss, task_to_remove,
     };
     use super::{
-        LATE_CLOSE_GRACE, STATE_BLOCKED, STATE_CANCELED, STATE_COMPLETED, STATE_CREATED, STATE_FAILED, STATE_QUEUED,
+        LATE_CLOSE_GRACE, left_preview_still_up, preview_screen_to_remember, STATE_BLOCKED, STATE_CANCELED, STATE_COMPLETED, STATE_CREATED, STATE_FAILED, STATE_QUEUED,
         STATE_STARTED, late_close_waits,
     };
     use std::time::Duration;
@@ -237,23 +274,77 @@ mod tests {
     #[test]
     fn the_background_edge_keeps_only_what_the_print_ui_still_needs() {
         // The print UI's own next screen covers the app: kept.
-        assert_eq!(at_background(true, Some(1), Some(PICKER), APP), AtBackground::Keep);
-        assert_eq!(at_background(true, Some(1), Some(PRINTERS), APP), AtBackground::Keep);
+        assert_eq!(at_background(true, Some(1), Some(PICKER), APP, None), AtBackground::Keep);
+        assert_eq!(at_background(true, Some(1), Some(PRINTERS), APP, None), AtBackground::Keep);
         // The person left the preview itself (Home, Recents, screen off): it ends.
-        assert_eq!(at_background(true, Some(1), Some(PREVIEW), APP), AtBackground::Leave);
+        assert_eq!(at_background(true, Some(1), Some(PREVIEW), APP, None), AtBackground::Leave);
         // Our own screen on top, or the top unreadable: nothing of the print UI to keep, so it ends too.
-        assert_eq!(at_background(true, Some(1), Some(OURS), APP), AtBackground::Leave);
-        assert_eq!(at_background(true, Some(1), None, APP), AtBackground::Leave);
+        assert_eq!(at_background(true, Some(1), Some(OURS), APP, None), AtBackground::Leave);
+        assert_eq!(at_background(true, Some(1), None, APP, None), AtBackground::Leave);
         // A submitted job is left to finish, whatever is on top.
         for state in [2, 3, 4] {
-            assert_eq!(at_background(true, Some(state), Some(PREVIEW), APP), AtBackground::Keep);
+            assert_eq!(at_background(true, Some(state), Some(PREVIEW), APP, None), AtBackground::Keep);
         }
         // Nothing up, a job that is over, or one the spooler forgot: nothing to decide.
-        assert_eq!(at_background(false, Some(1), Some(PREVIEW), APP), AtBackground::Nothing);
+        assert_eq!(at_background(false, Some(1), Some(PREVIEW), APP, None), AtBackground::Nothing);
         for state in [5, 6, 7] {
-            assert_eq!(at_background(true, Some(state), Some(PREVIEW), APP), AtBackground::Nothing);
+            assert_eq!(at_background(true, Some(state), Some(PREVIEW), APP, None), AtBackground::Nothing);
         }
-        assert_eq!(at_background(true, None, Some(PREVIEW), APP), AtBackground::Nothing);
+        assert_eq!(at_background(true, None, Some(PREVIEW), APP, None), AtBackground::Nothing);
+    }
+
+    #[test]
+    fn the_top_rule_leaves_the_preview_and_keeps_the_print_ui_s_next_screens() {
+        const ADD_PRINTER: (&str, &str) = ("com.android.printspooler", "com.android.printspooler.ui.AddPrinterActivity");
+        const SPOOLER_OTHER: (&str, &str) = ("com.android.printspooler", "com.android.printspooler.ui.PreviewV2Activity");
+        const SERVICE: (&str, &str) = ("com.android.bips", "com.android.bips.ui.AddPrintersActivity");
+        const REMEMBERED: (&str, &str) = ("com.vendor.print", "com.vendor.print.PreviewActivity");
+        let rows: [((&str, &str), Option<(&str, &str)>, AtBackground); 12] = [
+            (PREVIEW, None, AtBackground::Leave),
+            (SPOOLER_OTHER, None, AtBackground::Leave),
+            (PRINTERS, None, AtBackground::Keep),
+            (ADD_PRINTER, None, AtBackground::Keep),
+            (PICKER, None, AtBackground::Keep),
+            (SERVICE, None, AtBackground::Keep),
+            (REMEMBERED, None, AtBackground::Keep),
+            (REMEMBERED, Some(REMEMBERED), AtBackground::Leave),
+            (PICKER, Some(REMEMBERED), AtBackground::Keep),
+            (PRINTERS, Some(REMEMBERED), AtBackground::Keep),
+            (OURS, None, AtBackground::Leave),
+            (OURS, Some(REMEMBERED), AtBackground::Leave),
+        ];
+        for (top, remembered, answer) in rows {
+            assert_eq!(at_background(true, Some(1), Some(top), APP, remembered), answer, "top {top:?}, remembered {remembered:?}");
+        }
+        assert_eq!(at_background(true, Some(1), None, APP, Some(REMEMBERED)), AtBackground::Leave);
+        // After a bring-forward, the preview may still be up while its screen or an unreadable top shows.
+        assert!(left_preview_still_up(Some(PREVIEW), None));
+        assert!(left_preview_still_up(Some(SPOOLER_OTHER), None));
+        assert!(left_preview_still_up(Some(REMEMBERED), Some(REMEMBERED)));
+        assert!(left_preview_still_up(None, None));
+        assert!(!left_preview_still_up(Some(OURS), None));
+        assert!(!left_preview_still_up(Some(PRINTERS), None));
+        assert!(!left_preview_still_up(Some(PICKER), Some(REMEMBERED)));
+    }
+
+    #[test]
+    fn a_preview_activity_of_another_name_is_left_once_remembered() {
+        const OTHER_PREVIEW: (&str, &str) = ("com.vendor.printspooler", "com.vendor.printspooler.PreviewActivity");
+        // Remembered when the app went inactive under the preview: leaving it ends the preview.
+        assert_eq!(at_background(true, Some(1), Some(OTHER_PREVIEW), APP, Some(OTHER_PREVIEW)), AtBackground::Leave);
+        // Another foreign screen on top is still the print UI's next screen: kept.
+        assert_eq!(at_background(true, Some(1), Some(PICKER), APP, Some(OTHER_PREVIEW)), AtBackground::Keep);
+        assert_eq!(at_background(true, Some(1), Some(PRINTERS), APP, Some(OTHER_PREVIEW)), AtBackground::Keep);
+        // Nothing remembered: only PRINT_ACTIVITY counts as the preview.
+        assert_eq!(at_background(true, Some(1), Some(OTHER_PREVIEW), APP, None), AtBackground::Keep);
+        assert_eq!(at_background(true, Some(1), Some(PREVIEW), APP, None), AtBackground::Leave);
+        // A submitted job is still left to finish.
+        assert_eq!(at_background(true, Some(2), Some(OTHER_PREVIEW), APP, Some(OTHER_PREVIEW)), AtBackground::Keep);
+        // Only another app's Activity is remembered, never the app's own screen or an unreadable top.
+        assert_eq!(preview_screen_to_remember(Some(OTHER_PREVIEW), APP), Some(OTHER_PREVIEW));
+        assert_eq!(preview_screen_to_remember(Some(PREVIEW), APP), Some(PREVIEW));
+        assert_eq!(preview_screen_to_remember(Some(OURS), APP), None);
+        assert_eq!(preview_screen_to_remember(None, APP), None);
     }
 
     #[test]

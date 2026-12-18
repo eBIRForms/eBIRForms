@@ -33,7 +33,7 @@ use nsh_core::prelude::{blocking, run_on_main_thread};
 use crate::print_android_policy::{
     AppTaskSeen, AtBackground, AtStartEdge, DisposeRoute, KEPT_UNSUBMITTED_LIMIT, Media, at_background, at_start_edge,
     clear_print_cache, dispose_route, job_ended, kept_preview_stays, late_close_waits, lock_keeps_preview, media_for,
-    should_dismiss, task_to_remove,
+    left_preview_still_up, preview_screen_to_remember, should_dismiss, task_to_remove,
 };
 
 type Result<T> = std::result::Result<T, String>;
@@ -52,6 +52,12 @@ static APP_STARTED: AtomicBool = AtomicBool::new(true);
 /// A preview whose task could not be removed from the background: its PDF is gone, its job may still be unsubmitted, and
 /// the next start edge ends it (`at_start_edge`).
 static RETURN_PENDING: Mutex<Option<Preview>> = Mutex::new(None);
+/// Whether Shell last reported the app active: the first edge from active to inactive under a newly shown preview
+/// remembers the preview's own Activity (`remember_preview_screen`).
+static APP_ACTIVE: AtomicBool = AtomicBool::new(true);
+/// The preview's own Activity as (request id, package, class), remembered at that edge (`preview_screen_to_remember`)
+/// and forgotten with the preview.
+static PREVIEW_SCREEN: Mutex<Option<(String, String, String)>> = Mutex::new(None);
 
 /// How often a shown preview asks its adapter whether the print framework has finished with it.
 const FINISH_POLL: Duration = Duration::from_millis(250);
@@ -390,6 +396,7 @@ pub(crate) fn generation() -> u64 {
 pub(crate) fn close() -> impl Future<Output = ()> {
     invalidate();
     set_shown(None);
+    forget_preview_screen();
     let old = {
         let mut kept = PREVIEW
             .lock()
@@ -460,6 +467,9 @@ pub(crate) fn keep_through_lock(request_id: &str) -> bool {
 pub(crate) fn lifecycle(now: &str) -> (&'static str, impl Future<Output = ()> + use<>) {
     let started = now != "background";
     let was_started = APP_STARTED.swap(started, Ordering::SeqCst);
+    if APP_ACTIVE.swap(now == "active", Ordering::SeqCst) && now == "inactive" {
+        remember_preview_screen();
+    }
     let mut answer = "none";
     let mut leaving = None;
     if was_started && !started {
@@ -481,14 +491,8 @@ pub(crate) fn lifecycle(now: &str) -> (&'static str, impl Future<Output = ()> + 
         None
     };
     let work = async move {
-        if let Some(preview) = leaving
-            && let Err(error) = ui(move |env| {
-                preview.end(env, false);
-                Ok(())
-            })
-            .await
-        {
-            tracing::warn!(%error, "Android print: could not end the preview the person left");
+        if let Some((preview, screen)) = leaving {
+            end_left(preview, screen).await;
         }
         if let Some(preview) = returning
             && let Err(error) = ui(move |env| {
@@ -503,10 +507,146 @@ pub(crate) fn lifecycle(now: &str) -> (&'static str, impl Future<Output = ()> + 
     (answer, work)
 }
 
+/// How many times, `FINISH_POLL` apart, the task's top is checked after a preview the person left was ended by bringing
+/// the app forward.
+const LEFT_CHECKS: usize = 2;
+
+/// Ends the preview the person left (its PDF already deleted at the edge). Read as `dispose` reads it: a return already
+/// under way brings the app forward, otherwise the app's task is removed. Privacy wins on doubt: after a bring-forward
+/// (which Android refuses from the background) the task's top is checked again, and while the preview may still be up
+/// (`left_preview_still_up`) and Shell has reported no start since the edge, the task is removed after all.
+async fn end_left(preview: Preview, screen: Option<(String, String)>) {
+    let forward = ui(move |env| {
+        let started = APP_STARTED.load(Ordering::SeqCst) || app_visible(env).unwrap_or(false);
+        if !started {
+            preview.end(env, false);
+            return Ok(None);
+        }
+        if let Err(error) = preview.dismiss_created_job(env) {
+            let _ = env.exception_clear();
+            tracing::warn!(%error, "Android print: could not bring the app forward over the preview the person left");
+        }
+        Ok(Some(preview))
+    })
+    .await;
+    let mut preview = match forward {
+        Ok(Some(preview)) => preview,
+        Ok(None) => return,
+        Err(error) => {
+            tracing::warn!(%error, "Android print: could not end the preview the person left");
+            return;
+        }
+    };
+    let mut still_up = true;
+    for _ in 0..LEFT_CHECKS {
+        if blocking(|| std::thread::sleep(FINISH_POLL)).await.is_err() {
+            break;
+        }
+        let screen = screen.clone();
+        let checked = ui(move |env| {
+            if APP_STARTED.load(Ordering::SeqCst) {
+                return Ok((preview, false));
+            }
+            let top = app_task_top(env, preview.activity.as_obj()).unwrap_or(None);
+            let top = top.as_ref().map(|(package, class)| (package.as_str(), class.as_str()));
+            let screen = screen.as_ref().map(|(package, class)| (package.as_str(), class.as_str()));
+            Ok((preview, left_preview_still_up(top, screen)))
+        })
+        .await;
+        match checked {
+            Ok((back, up)) => {
+                preview = back;
+                still_up = up;
+                if !still_up {
+                    return;
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "Android print: could not check the task after bringing the app forward");
+                return;
+            }
+        }
+    }
+    if still_up
+        && let Err(error) = ui(move |env| {
+            if APP_STARTED.load(Ordering::SeqCst) {
+                return Ok(());
+            }
+            if let Err(error) = preview.remove_task(env) {
+                let _ = env.exception_clear();
+                tracing::warn!(%error, "Android print: could not remove the app's task; the next start edge ends the preview");
+                *RETURN_PENDING
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(preview);
+            }
+            Ok(())
+        })
+        .await
+    {
+        tracing::warn!(%error, "Android print: could not remove the task of the preview the person left");
+    }
+}
+
+/// The app's first edge from active to inactive under a newly shown preview, on the caller's thread: remembers the top of
+/// the app's task as the preview's own Activity when it is another app's (`preview_screen_to_remember`), once per preview.
+fn remember_preview_screen() {
+    let shown = SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    let guard = PREVIEW
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(preview) = guard.as_ref().filter(|preview| shown.as_deref() == Some(preview.request_id.as_str())) else {
+        return;
+    };
+    let mut screen = PREVIEW_SCREEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if screen.as_ref().is_some_and(|(request_id, _, _)| *request_id == preview.request_id) {
+        return;
+    }
+    let seen = (|| -> Result<(String, Option<(String, String)>)> {
+        let mut env = java(vm()?.attach_current_thread())?;
+        let seen = java(env.with_local_frame(64, |env| {
+            Ok::<_, jni::errors::Error>((|| {
+                let package = java(java(env.call_method(
+                    preview.activity.as_obj(),
+                    "getPackageName",
+                    "()Ljava/lang/String;",
+                    &[],
+                ))?
+                .l())?;
+                let package: String = java(env.get_string(&package.into()))?.into();
+                Ok((package, app_task_top(env, preview.activity.as_obj())?))
+            })())
+        }))?;
+        if java(env.exception_check())? {
+            java(env.exception_clear())?;
+        }
+        seen
+    })();
+    match seen {
+        Ok((package, top)) => {
+            let top = top.as_ref().map(|(package, class)| (package.as_str(), class.as_str()));
+            if let Some((top_package, class)) = preview_screen_to_remember(top, &package) {
+                *screen = Some((preview.request_id.clone(), top_package.to_owned(), class.to_owned()));
+            }
+        }
+        Err(error) => tracing::warn!(%error, "Android print: could not read the preview's own screen"),
+    }
+}
+
+fn forget_preview_screen() {
+    *PREVIEW_SCREEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
 /// The edge to the background, on the caller's thread: decides from the preview's job and the top of the app's task.
 /// Keep: the preview stays (kept from now, or still kept from the first keep: the limit counts from there). Leave: the
 /// preview is taken, its markers cleared and its PDF deleted at once; the caller removes the app's task.
-fn background_edge() -> (AtBackground, Option<Preview>) {
+fn background_edge() -> (AtBackground, Option<(Preview, Option<(String, String)>)>) {
     let shown = SHOWN
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -515,10 +655,12 @@ fn background_edge() -> (AtBackground, Option<Preview>) {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some(preview) = guard.as_ref() else {
+        forget_preview_screen();
         return (AtBackground::Nothing, None);
     };
     let kept = kept_since(&preview.request_id).is_some();
     if !kept && shown.as_deref() != Some(preview.request_id.as_str()) {
+        forget_preview_screen();
         return (AtBackground::Nothing, None);
     }
     let seen = (|| -> Result<(Option<i32>, Option<(String, String)>, String)> {
@@ -551,7 +693,14 @@ fn background_edge() -> (AtBackground, Option<Preview>) {
         }
     };
     let top = top.as_ref().map(|(package, class)| (package.as_str(), class.as_str()));
-    let decision = at_background(true, state, top, &package);
+    let remembered = PREVIEW_SCREEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+        .filter(|(request_id, _, _)| *request_id == preview.request_id)
+        .map(|(_, package, class)| (package, class));
+    let screen = remembered.as_ref().map(|(package, class)| (package.as_str(), class.as_str()));
+    let decision = at_background(true, state, top, &package, screen);
     match decision {
         AtBackground::Keep => {
             if !kept {
@@ -564,19 +713,22 @@ fn background_edge() -> (AtBackground, Option<Preview>) {
         AtBackground::Leave => {
             let preview = guard.take();
             set_kept(None);
+            forget_preview_screen();
             drop(guard);
             invalidate();
             set_shown(None);
             if let Some(preview) = &preview {
                 remove_file(&preview.file);
             }
-            (decision, preview)
+            (decision, preview.map(|preview| (preview, remembered)))
         }
-        AtBackground::Nothing => (decision, None),
+        AtBackground::Nothing => {
+            forget_preview_screen();
+            (decision, None)
+        }
     }
 }
 
-/// One of the app's tasks: its `ActivityManager.AppTask` and what its `RecentTaskInfo` says.
 /// Whether Android counts the app's process as seen (foreground or visible): true already when the app comes back, before
 /// Shell's report of it reaches `lifecycle`.
 fn app_visible(env: &mut JNIEnv<'_>) -> Result<bool> {
@@ -592,6 +744,7 @@ fn app_visible(env: &mut JNIEnv<'_>) -> Result<bool> {
     Ok(importance <= 200)
 }
 
+/// One of the app's tasks: its `ActivityManager.AppTask` and what its `RecentTaskInfo` says.
 struct AppTask<'a> {
     task: JObject<'a>,
     id: i32,
@@ -956,6 +1109,7 @@ pub(crate) async fn preview(
             adapter: adapter_global,
             file: path,
         });
+        forget_preview_screen();
         set_shown(Some(&shown_request));
         Ok(())
     })
