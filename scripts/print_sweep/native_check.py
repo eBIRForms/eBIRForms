@@ -1,4 +1,5 @@
 
+from collections import Counter
 import sys, os, re, json, subprocess, glob
 from multiprocessing import Pool
 
@@ -137,8 +138,24 @@ def check_page(job):
         if smax - smin > 0.3 or bmax - bmin > 0.5:
             x0 = min(c['x'] for c, _, _ in items); x1 = max(c['x'] + c['w'] for c, _, _ in items)
             f.append({'check': 'values differ in one row', 'box': [x0, key[0], x1, key[0] + key[1]], 'what': f"{len(items)} values: sizes {smin:.1f}-{smax:.1f} pt, baselines span {bmax - bmin:.2f} pt"})
+    # 8. one table row, amounts aligned to different sides of their boxes
+    AMOUNT = re.compile(r'^\(?-?[\d,]*\d\.\d{2}\)?$')
+    rowsa = {}
+    for cid, (cell, cs_) in bycell.items():
+        if cell['comb_slots'] or not cs_: continue
+        text = ''.join(c['c'] for c in sorted(cs_, key=lambda c: c['x0'])).replace(' ', '')
+        if not AMOUNT.match(text): continue
+        gl = min(c['x0'] for c in cs_) - cell['x']; gr = cell['x'] + cell['w'] - max(c['x1'] for c in cs_)
+        side = 'left' if gl < gr - 3 else 'right' if gr < gl - 3 else None
+        if side: rowsa.setdefault((round(cell['y'] * 2) / 2, round(cell['h'] * 2) / 2), []).append((cell, side, text))
+    for key, items in rowsa.items():
+        sides = Counter(s for _, s, _ in items)
+        if len(sides) < 2: continue
+        odd = min(sides, key=lambda s: (sides[s], s == 'right'))
+        for cell, side, text in items:
+            if side == odd:
+                f.append({'check': 'amounts align differently in one row', 'box': [cell['x'], cell['y'], cell['x'] + cell['w'], cell['y'] + cell['h']], 'what': f"{cell['id']} '{text}' is {side}-aligned; {sides[[s for s in sides if s != odd][0]]} other amount(s) in the row are not"})
     # 6. a value printed in a different face from the page's other values
-    from collections import Counter
     fam = lambda c: re.sub(r'[-,].*$', '', c['font'] or '')
     vf = Counter(fam(c) for c in chars if c['cell'])
     if vf:
