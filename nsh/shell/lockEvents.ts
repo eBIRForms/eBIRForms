@@ -31,6 +31,13 @@ export function lifecycleEdgeLocks(before: LockLifecycle, now: LockLifecycle, pl
   return locks;
 }
 
+/** Whether the lock on this lifecycle change leaves the system print UI to the print framework instead of dismissing it:
+ * only Android going to the background while the app's own print preview's return token is held (so what covers the app is
+ * that print UI's own next screen: Save as PDF's file picker, the printer list, or Home). The room locks either way. */
+export function lockKeepsSystemPrintUi(now: LockLifecycle, platform: LockPlatform, previewReturnHeld: boolean): boolean {
+  return now === "background" && platform === "android" && previewReturnHeld;
+}
+
 /** Any wake count change locks before account data can be shown again. The initial read is not a wake. */
 export function wakeLocks(before: number, now: number): boolean {
   return now !== before;

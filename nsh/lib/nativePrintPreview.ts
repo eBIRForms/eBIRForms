@@ -48,3 +48,34 @@ export function nativePrintPreviewReturnHeld(): boolean {
 
 /** The token as the lock decision takes it. */
 export const nativePrintPreviewReturn = { take: takeNativePrintPreviewReturn, drop: dropNativePrintPreviewReturn };
+
+// The keep for one lock: Shell sets it right before Android's background lock while the token is held (lockKeepsSystemPrintUi).
+// Every close that lock causes in the same turn (its session reset, the frame going away, the taxpayer leaving) then leaves the
+// system print UI and its job to the print framework (Save as PDF's file picker, the printer list) instead of dismissing it.
+// It is cleared once that turn is over, so a later sign-out or session change closes as before. Any other lock releases a
+// preview an earlier lock kept (releaseKeptSystemPrintUi).
+let keepThroughThisLock = false;
+let releaseKept: () => void = () => {};
+
+/** Shell, right before a lock that keeps the system print UI: the closes of this turn keep it. */
+export function keepSystemPrintUiThroughThisLock(): void {
+  keepThroughThisLock = true;
+  setTimeout(() => {
+    keepThroughThisLock = false;
+  }, 0);
+}
+
+/** The print host, on each close: whether it is caused by a lock that keeps the system print UI. */
+export function systemPrintUiKeptByThisLock(): boolean {
+  return keepThroughThisLock;
+}
+
+/** The print host registers how a kept preview is released. */
+export function onReleaseKeptSystemPrintUi(release: () => void): void {
+  releaseKept = release;
+}
+
+/** Shell, on any lock that does not keep: a preview an earlier lock kept is released (disposed if still unsubmitted). */
+export function releaseKeptSystemPrintUi(): void {
+  releaseKept();
+}

@@ -4730,6 +4730,43 @@ impl Print {
         _cx.start(crate::print_android::close());
     }
 
+    /// A background lock that keeps the system print UI over the app (Android): forgets the preview of `key` as `closed`
+    /// does, but this request's shown system preview stays with its job and PDF for the print framework, so Save as PDF
+    /// or a print the person is in the middle of still finishes. A request that is not the shown preview closes as before.
+    pub fn kept_through_lock(key: String, request_id: String, _cx: nsh_core::prelude::CallCx<'_>) {
+        if !Self::current(key.clone(), request_id.clone()) {
+            return;
+        }
+        #[cfg(target_os = "android")]
+        if !crate::print_android::keep_through_lock(&request_id) {
+            _cx.start(crate::print_android::close());
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = request_id;
+        forget(&key);
+    }
+
+    /// `reset` for the lock that kept a preview: revokes the session but leaves the kept preview to the print framework.
+    pub fn reset_keeping_native(_cx: nsh_core::prelude::CallCx<'_>) {
+        remove_all();
+        #[cfg(target_os = "android")]
+        _cx.start(crate::print_android::close_unkept());
+    }
+
+    /// Any other lock (Android): a preview kept by an earlier background lock is disposed as a close disposes it if it is
+    /// still unsubmitted, or left to finish if the person already sent it.
+    pub fn release_kept_native(_cx: nsh_core::prelude::CallCx<'_>) {
+        #[cfg(target_os = "android")]
+        _cx.start(crate::print_android::release_kept());
+    }
+
+    /// The app is unlocked again (Android): a kept preview the print framework is done with, or that stayed unsubmitted
+    /// past its limit, is disposed now.
+    pub fn sweep_kept_native(_cx: nsh_core::prelude::CallCx<'_>) {
+        #[cfg(target_os = "android")]
+        _cx.start(crate::print_android::sweep_kept());
+    }
+
     /// Prints this exact native-preview request, refusing a late event from a previous session.
     pub async fn print_request(key: String, request_id: String) -> Result<(), String> {
         if !Self::current(key.clone(), request_id) {

@@ -5,17 +5,25 @@
 //! when the print framework finishes with it (printed, cancelled or failed), and so does closing the preview.
 //! The Activity, adapter and PrintJob are retained until then. UI work runs in async native tasks; revocation
 //! happens in the synchronous call.
+//!
+//! One exception: a background lock while the app's own preview is up (the system print UI's own next screen covers the
+//! app: the file picker of Save as PDF, the printer list, or Home) keeps that preview for the print framework instead of
+//! dismissing it (`keep_through_lock`), so Save as PDF and printing still finish. The watcher disposes it once the
+//! framework is done with it, or as a close would once it stays unsubmitted for `KEPT_UNSUBMITTED_LIMIT`; any other
+//! lock (`release_kept`), a sign-out, a session change and a newer preview dispose it as before.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jni::objects::{GlobalRef, JClass, JObject, JValue};
 use jni::{JNIEnv, JavaVM};
 use nsh_core::prelude::{blocking, run_on_main_thread};
 
-use crate::print_android_policy::{Media, media_for, should_dismiss};
+use crate::print_android_policy::{
+    KEPT_UNSUBMITTED_LIMIT, Media, job_ended, kept_preview_stays, lock_keeps_preview, media_for, should_dismiss,
+};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -24,6 +32,9 @@ static GENERATION: AtomicU64 = AtomicU64::new(0);
 static PREVIEW: Mutex<Option<Preview>> = Mutex::new(None);
 /// The request whose system print preview is up, for the host's `Print.nativeShown`.
 static SHOWN: Mutex<Option<String>> = Mutex::new(None);
+/// The request whose preview a background lock kept for the print framework, and when that lock came. Locked after
+/// `PREVIEW` wherever both are held.
+static KEPT: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
 /// How often a shown preview asks its adapter whether the print framework has finished with it.
 const FINISH_POLL: Duration = Duration::from_millis(250);
@@ -39,11 +50,13 @@ struct Preview {
 }
 
 impl Preview {
-    /// Ends this preview: an unsubmitted job is cancelled and the app's Activity is brought back over the spooler.
-    /// The PDF file is deleted once nothing can read it any more (the job was cancelled, or the framework finished).
-    fn dispose(self, env: &mut JNIEnv<'_>) {
+    /// Ends this preview: an unsubmitted job is cancelled and, with `bring_forward`, the app's Activity is brought back
+    /// over the spooler. The PDF file is deleted once nothing can read it any more (the job was cancelled or is over, or
+    /// the framework finished).
+    fn dispose(self, env: &mut JNIEnv<'_>, bring_forward: bool) {
         let finished = self.finished(env).unwrap_or(false);
-        let dismissed = match self.dismiss_created_job(env) {
+        let ended = job_ended(self.job_state(env).unwrap_or(None));
+        let dismissed = match self.dismiss_created_job(env, bring_forward) {
             Ok(dismissed) => dismissed,
             Err(error) => {
                 let _ = env.exception_clear();
@@ -51,7 +64,7 @@ impl Preview {
                 false
             }
         };
-        if finished || dismissed {
+        if finished || ended || dismissed {
             remove_file(&self.file);
         }
     }
@@ -62,7 +75,8 @@ impl Preview {
             .map_err(|error| error.to_string())
     }
 
-    fn dismiss_created_job(&self, env: &mut JNIEnv<'_>) -> Result<bool> {
+    /// The job's `PrintJobInfo` state, or `None` once the spooler no longer knows the job.
+    fn job_state(&self, env: &mut JNIEnv<'_>) -> Result<Option<i32>> {
         let info = java(env.call_method(
             self.job.as_obj(),
             "getInfo",
@@ -71,21 +85,26 @@ impl Preview {
         ))?
         .l()
         .map_err(|error| error.to_string())?;
-        let state = if info.is_null() {
-            None
-        } else {
-            Some(
-                java(env.call_method(info, "getState", "()I", &[]))?
-                    .i()
-                    .map_err(|error| error.to_string())?,
-            )
-        };
-        if !should_dismiss(state) {
+        if info.is_null() {
+            return Ok(None);
+        }
+        Ok(Some(
+            java(env.call_method(info, "getState", "()I", &[]))?
+                .i()
+                .map_err(|error| error.to_string())?,
+        ))
+    }
+
+    fn dismiss_created_job(&self, env: &mut JNIEnv<'_>, bring_forward: bool) -> Result<bool> {
+        if !should_dismiss(self.job_state(env)?) {
             return Ok(false);
         }
         // Cancelling ends the job even when Android refuses the Activity launch below (the app is in the background,
         // for example behind a screen lock).
         java(env.call_method(self.job.as_obj(), "cancel", "()V", &[]))?;
+        if !bring_forward {
+            return Ok(true);
+        }
         if let Err(error) = self.bring_activity_forward(env) {
             let _ = env.exception_clear();
             tracing::warn!(%error, "Android print: the app could not come back over the cancelled preview");
@@ -173,7 +192,7 @@ pub(crate) fn cancel_shown() -> bool {
         .and_then(|vm| java(vm.attach_current_thread()))
         .and_then(|mut env| {
             let result = java(env.with_local_frame(32, |env| {
-                Ok::<_, jni::errors::Error>(preview.dismiss_created_job(env))
+                Ok::<_, jni::errors::Error>(preview.dismiss_created_job(env, true))
             }))
             .and_then(|result| result);
             if result.is_err() {
@@ -302,6 +321,7 @@ pub(crate) fn close() -> impl Future<Output = ()> {
         let mut kept = PREVIEW
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
+        set_kept(None);
         kept.take()
     };
     async move {
@@ -309,12 +329,114 @@ pub(crate) fn close() -> impl Future<Output = ()> {
             return;
         };
         if let Err(error) = ui(move |env| {
-            old.dispose(env);
+            old.dispose(env, true);
             Ok(())
         })
         .await
         {
             tracing::warn!(%error, "Android print: could not close preview");
+        }
+    }
+}
+
+fn set_kept(kept: Option<(String, Instant)>) {
+    *KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = kept;
+}
+
+/// How long ago the lock that kept `request_id`'s preview came, if that preview is the kept one.
+fn kept_since(request_id: &str) -> Option<Duration> {
+    KEPT.lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .filter(|(kept, _)| kept == request_id)
+        .map(|(_, since)| since.elapsed())
+}
+
+/// A background lock keeps the system print UI over the app: this request's preview, if it is the one shown, stays with
+/// its job, adapter and PDF for the print framework (no cancel, the app is not brought forward), and is no longer the
+/// shown preview. Answers false when it is not that preview; the caller then closes it as before.
+pub(crate) fn keep_through_lock(request_id: &str) -> bool {
+    let shown = SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    let kept = PREVIEW
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some(preview) = kept.as_ref() else {
+        return false;
+    };
+    if !lock_keeps_preview(request_id, &preview.request_id, shown.as_deref()) {
+        return false;
+    }
+    set_kept(Some((request_id.to_owned(), Instant::now())));
+    drop(kept);
+    invalidate();
+    set_shown(None);
+    true
+}
+
+/// The session's reset during a lock that kept a preview: revokes as `close` does but leaves the kept preview to the
+/// print framework. With nothing kept it is `close`.
+pub(crate) fn close_unkept() -> impl Future<Output = ()> {
+    let kept_is_up = {
+        let kept = PREVIEW
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        kept.as_ref()
+            .is_some_and(|preview| kept_since(&preview.request_id).is_some())
+    };
+    let closing = if kept_is_up {
+        invalidate();
+        set_shown(None);
+        None
+    } else {
+        Some(close())
+    };
+    async move {
+        if let Some(closing) = closing {
+            closing.await;
+        }
+    }
+}
+
+/// Any other lock while a preview is kept: an unsubmitted one is disposed as a close disposes it, a submitted one is left
+/// to finish as any preview is (the keep ends either way).
+pub(crate) fn release_kept() -> impl Future<Output = ()> {
+    settle_kept(Duration::ZERO, true, true)
+}
+
+/// The way back in (the app unlocked again): a kept preview the print framework is done with, or that stayed
+/// unsubmitted past the limit, is disposed now if the watcher has not done it yet.
+pub(crate) fn sweep_kept() -> impl Future<Output = ()> {
+    settle_kept(KEPT_UNSUBMITTED_LIMIT, false, false)
+}
+
+fn settle_kept(limit: Duration, bring_forward: bool, end_keep: bool) -> impl Future<Output = ()> {
+    async move {
+        if let Err(error) = ui(move |env| {
+            let mut kept = PREVIEW.lock().map_err(|_| "Android print state is poisoned.")?;
+            let Some(preview) = kept.as_ref() else {
+                return Ok(());
+            };
+            let Some(since) = kept_since(&preview.request_id) else {
+                return Ok(());
+            };
+            if kept_preview_stays(preview.finished(env)?, preview.job_state(env)?, since, limit) {
+                if end_keep {
+                    set_kept(None);
+                }
+                return Ok(());
+            }
+            set_kept(None);
+            if let Some(preview) = kept.take() {
+                preview.dispose(env, bring_forward);
+            }
+            Ok(())
+        })
+        .await
+        {
+            tracing::warn!(%error, "Android print: could not settle the kept preview");
         }
     }
 }
@@ -454,7 +576,8 @@ pub(crate) async fn preview(
             return Err("Android print preview was superseded or closed.".into());
         }
         if let Some(old) = kept.take() {
-            old.dispose(env);
+            set_kept(None);
+            old.dispose(env, true);
         }
         let activity = nsh::presenting_activity(env)
             .map_err(|error| error.to_string())?
@@ -558,11 +681,22 @@ async fn watch_until_finished(request_id: &str) {
             let Some(preview) = kept.as_ref().filter(|preview| preview.request_id == ours) else {
                 return Ok(true);
             };
-            if !preview.finished(env)? {
+            let stays = match kept_since(&ours) {
+                // Kept through a lock: until the framework is done, or as a close once it stays unsubmitted too long.
+                Some(since) => kept_preview_stays(
+                    preview.finished(env)?,
+                    preview.job_state(env)?,
+                    since,
+                    KEPT_UNSUBMITTED_LIMIT,
+                ),
+                None => !preview.finished(env)?,
+            };
+            if stays {
                 return Ok(false);
             }
+            set_kept(None);
             if let Some(preview) = kept.take() {
-                preview.dispose(env);
+                preview.dispose(env, false);
             }
             Ok(true)
         })

@@ -1,13 +1,52 @@
-//! Android print policy: which preview is dismissed (submitted jobs remain owned by the spooler), and which paper the
-//! print attributes ask for.
+//! Android print policy: which preview is dismissed (submitted jobs remain owned by the spooler), how long a preview kept
+//! through a background lock stays, and which paper the print attributes ask for.
+
+use std::time::Duration;
 
 /// `PrintJobInfo.STATE_CREATED`: the system print preview is up and nothing was sent to a printer yet.
 const STATE_CREATED: i32 = 1;
+/// `PrintJobInfo.STATE_QUEUED`, `STATE_STARTED` and `STATE_BLOCKED`: the job is with the spooler and not done.
+const STATE_QUEUED: i32 = 2;
+const STATE_STARTED: i32 = 3;
+const STATE_BLOCKED: i32 = 4;
+/// `PrintJobInfo.STATE_COMPLETED`, `STATE_FAILED` and `STATE_CANCELED`: nothing reads the job's document any more.
+const STATE_COMPLETED: i32 = 5;
+const STATE_FAILED: i32 = 6;
+const STATE_CANCELED: i32 = 7;
+
+/// How long a preview kept through a background lock may stay unsubmitted (the system print UI still open, nothing handed
+/// to a printer or to Save as PDF) before it is disposed as a close disposes it: cancelled, its PDF deleted.
+pub(crate) const KEPT_UNSUBMITTED_LIMIT: Duration = Duration::from_secs(5 * 60);
 
 /// A preview that is closed or replaced is cancelled only while it is still the unsubmitted preview. A job the person
 /// already sent (queued, started, blocked, done, failed or cancelled) stays with the spooler.
 pub(crate) fn should_dismiss(job_state: Option<i32>) -> bool {
     job_state == Some(STATE_CREATED)
+}
+
+/// Whether the job is over (completed, failed or cancelled), so nothing reads its PDF any more.
+pub(crate) fn job_ended(job_state: Option<i32>) -> bool {
+    matches!(job_state, Some(STATE_COMPLETED | STATE_FAILED | STATE_CANCELED))
+}
+
+/// Whether a lock that keeps the system print UI over the app keeps this preview: only the request the lock names, and
+/// only while that request's system preview is the one shown.
+pub(crate) fn lock_keeps_preview(named: &str, preview: &str, shown: Option<&str>) -> bool {
+    named == preview && shown == Some(named)
+}
+
+/// Whether a preview kept through a background lock stays for the print framework: it has not finished with the adapter,
+/// and the job is either with the spooler (queued, started, blocked) or still unsubmitted within `limit` of the lock. A
+/// finished, ended or unknown job goes. Any other lock asks with a zero limit: an unsubmitted kept preview goes at once.
+pub(crate) fn kept_preview_stays(finished: bool, job_state: Option<i32>, since_lock: Duration, limit: Duration) -> bool {
+    if finished {
+        return false;
+    }
+    match job_state {
+        Some(STATE_CREATED) => since_lock < limit,
+        Some(STATE_QUEUED | STATE_STARTED | STATE_BLOCKED) => true,
+        _ => false,
+    }
 }
 
 /// The paper Android's print attributes ask for, from the sheet's size in points.
@@ -41,7 +80,8 @@ pub(crate) fn media_for(width_pt: f64, height_pt: f64) -> Media {
 
 #[cfg(test)]
 mod tests {
-    use super::{Media, media_for, should_dismiss};
+    use super::{KEPT_UNSUBMITTED_LIMIT, Media, job_ended, kept_preview_stays, lock_keeps_preview, media_for, should_dismiss};
+    use std::time::Duration;
 
     const JOB_STATES: [(&str, i32); 7] = [
         ("created", 1),
@@ -58,6 +98,52 @@ mod tests {
         for (name, state) in JOB_STATES {
             assert_eq!(should_dismiss(Some(state)), state == 1, "{name}");
         }
+    }
+
+    #[test]
+    fn a_preview_kept_through_a_lock_stays_only_while_the_print_framework_needs_it() {
+        let limit = KEPT_UNSUBMITTED_LIMIT;
+        let within = limit - Duration::from_secs(1);
+        // Unsubmitted (the system print UI still open): kept within the limit, disposed once it is reached.
+        assert!(kept_preview_stays(false, Some(1), Duration::ZERO, limit));
+        assert!(kept_preview_stays(false, Some(1), within, limit));
+        assert!(!kept_preview_stays(false, Some(1), limit, limit));
+        // Handed to a printer or to Save as PDF: left to finish, however long it takes.
+        for state in [2, 3, 4] {
+            assert!(kept_preview_stays(false, Some(state), limit * 10, limit), "state={state}");
+        }
+        // Over, unknown, or the framework finished with it: disposed.
+        for state in [None, Some(5), Some(6), Some(7), Some(0), Some(8)] {
+            assert!(!kept_preview_stays(false, state, Duration::ZERO, limit), "state={state:?}");
+        }
+        for (name, state) in JOB_STATES {
+            assert!(!kept_preview_stays(true, Some(state), Duration::ZERO, limit), "{name}");
+        }
+        // Any other lock asks with a zero limit: an unsubmitted kept preview goes at once, a submitted one stays.
+        assert!(!kept_preview_stays(false, Some(1), Duration::ZERO, Duration::ZERO));
+        assert!(kept_preview_stays(false, Some(3), Duration::ZERO, Duration::ZERO));
+    }
+
+    #[test]
+    fn the_unsubmitted_limit_is_five_minutes() {
+        assert_eq!(KEPT_UNSUBMITTED_LIMIT, Duration::from_secs(300));
+    }
+
+    #[test]
+    fn a_lock_keeps_only_the_shown_preview_it_names() {
+        assert!(lock_keeps_preview("request-1", "request-1", Some("request-1")));
+        assert!(!lock_keeps_preview("request-1", "request-1", None));
+        assert!(!lock_keeps_preview("request-1", "request-2", Some("request-1")));
+        assert!(!lock_keeps_preview("request-1", "request-2", Some("request-2")));
+        assert!(!lock_keeps_preview("request-2", "request-1", Some("request-1")));
+    }
+
+    #[test]
+    fn only_completed_failed_or_cancelled_jobs_are_over() {
+        for (name, state) in JOB_STATES {
+            assert_eq!(job_ended(Some(state)), state >= 5, "{name}");
+        }
+        assert!(!job_ended(None));
     }
 
     #[test]
