@@ -1906,6 +1906,9 @@ pub fn paint<P: Painter + ?Sized>(pages: &[PageOps], painter: &mut P) -> Result<
 }
 
 #[cfg(test)]
+mod x_mark_tests;
+
+#[cfg(test)]
 mod paint_order_tests {
     use super::*;
     use crate::model::identity_matrix;
