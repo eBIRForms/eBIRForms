@@ -2,32 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use super::{PX_PER_PT, ink_under_baseline, placed_values, value_baseline};
-use crate::band_continuation::{CONTINUED_ROW_INK_CLEAR_PT, continuation_flow_strips};
-use crate::model::{CellData, FlowStrip, RuleData};
-
-/// The top and thickness of the dark line drawn under `cell`: the nearest
-/// one from the middle of the box down to 2 pt under it, under at least half
-/// of its width.
-fn line_under(rules: &[RuleData], cell: &CellData) -> Option<(f64, f64)> {
-    rules
-        .iter()
-        .filter_map(|rule| match rule {
-            RuleData::Rect(rect) => Some(rect),
-            _ => None,
-        })
-        .filter(|rect| {
-            let covered = (rect.x + rect.w).min(cell.x + cell.w) - rect.x.max(cell.x);
-            rect.fill.eq_ignore_ascii_case("#000000")
-                && rect.h <= 1.5
-                && rect.w > 4.0 * rect.h
-                && covered >= cell.w / 2.0
-                && rect.y >= cell.y + cell.h / 2.0
-                && rect.y <= cell.y + cell.h + 2.0
-        })
-        .map(|rect| (rect.y, rect.h))
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-}
+use super::{
+    PX_PER_PT, VALUE_INK_CLEAR_PT, ink_under_baseline, line_under, placed_values, row_lines,
+    value_baseline,
+};
+use crate::band_continuation::continuation_flow_strips;
+use crate::model::FlowStrip;
 
 /// The continuation strips of every print sample, with the sample's name.
 fn sample_strips() -> Vec<(String, Vec<FlowStrip>)> {
@@ -45,8 +25,8 @@ fn sample_strips() -> Vec<(String, Vec<FlowStrip>)> {
 /// Every continuation page of every sample, wherever it starts in the printed
 /// document (sixteen places within one pixel): the lowest ink of a one-line
 /// value, descenders and commas included, stays the floor above the line
-/// drawn under its row. The schedule's total is the form's own row, copied
-/// as the form draws it, and is no continued row.
+/// drawn under its row: the continued rows and the schedule's total copied
+/// under them.
 #[test]
 fn no_continued_value_comes_nearer_than_the_floor_to_the_line_under_its_row() {
     let mut values_checked = 0_usize;
@@ -54,14 +34,12 @@ fn no_continued_value_comes_nearer_than_the_floor_to_the_line_under_its_row() {
     let mut near: BTreeMap<String, (usize, f64, String)> = BTreeMap::new();
     for (sample, strips) in sample_strips() {
         for strip in &strips {
+            let lines = row_lines(&strip.rules);
             for place in 0..16 {
                 let top = f64::from(place) / 16.0 / PX_PER_PT;
-                let values = placed_values(&strip.cells, strip.transform, top);
+                let values = placed_values(&strip.cells, &strip.rules, strip.transform, top);
                 for (cell, runs) in strip.cells.iter().zip(&values) {
-                    if cell.cell.id.contains("-total-") {
-                        continue;
-                    }
-                    let Some((line, _)) = line_under(&strip.rules, &cell.cell) else {
+                    let Some((line, _)) = line_under(&lines, &cell.cell) else {
                         continue;
                     };
                     for text in runs {
@@ -71,7 +49,7 @@ fn no_continued_value_comes_nearer_than_the_floor_to_the_line_under_its_row() {
                         values_checked += 1;
                         let ink = value_baseline(text) + ink_under_baseline(text, &text.text);
                         let gap = line - ink;
-                        if gap < CONTINUED_ROW_INK_CLEAR_PT - 1e-6 {
+                        if gap < VALUE_INK_CLEAR_PT - 1e-6 {
                             let entry = near.entry(sample.clone()).or_insert((
                                 0,
                                 f64::INFINITY,
@@ -97,7 +75,7 @@ fn no_continued_value_comes_nearer_than_the_floor_to_the_line_under_its_row() {
         .collect();
     assert!(
         report.is_empty(),
-        "values nearer than {CONTINUED_ROW_INK_CLEAR_PT} pt to the line under their row, of {values_checked} placements:\n{}",
+        "values nearer than {VALUE_INK_CLEAR_PT} pt to the line under their row, of {values_checked} placements:\n{}",
         report.join("\n")
     );
 }
@@ -114,12 +92,13 @@ fn the_1801_continued_rows_are_ruled_with_the_forms_own_row_line() {
             continue;
         }
         for strip in &strips {
+            let lines = row_lines(&strip.rules);
             for cell in strip
                 .cells
                 .iter()
                 .filter(|cell| cell.cell.id.starts_with("cont_"))
             {
-                let Some((_, thickness)) = line_under(&strip.rules, &cell.cell) else {
+                let Some((_, thickness)) = line_under(&lines, &cell.cell) else {
                     continue;
                 };
                 rows_checked += 1;

@@ -43,7 +43,7 @@ fn every_x_mark_stands_in_the_middle_of_its_drawn_box() {
         let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
         for (page, top) in pages(&filled) {
             let scale = page.transform[0];
-            let values = placed_values(&page.cells, page.transform, top);
+            let values = placed_values(&page.cells, &page.rules, page.transform, top);
             for (cell, values) in page.cells.iter().zip(&values) {
                 assert_eq!(cell.runs.len(), values.len(), "{}", cell.cell.id);
                 for (run, text) in cell.runs.iter().zip(values) {

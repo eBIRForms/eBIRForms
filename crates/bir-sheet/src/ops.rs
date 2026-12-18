@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::SheetDataError;
-use crate::model::{ClipRect, FilledSheet, RectRule, RuleData, TextAlign, TextAnchor, TextData};
+use crate::model::{
+    CellData, ClipRect, FilledSheet, RectRule, RuleData, TextAlign, TextAnchor, TextData,
+};
 
 /// The self-contained raster image types both print painters support.
 pub(crate) fn supported_image_mime(mime: &str) -> bool {
@@ -547,6 +549,175 @@ pub(crate) fn ink_under_baseline(text: &TextData, marks: &str) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// How far the outline of the tallest character of `text` reaches over its
+/// baseline, in points of its frame.
+pub(crate) fn ink_over_baseline(text: &TextData) -> f64 {
+    let font = caption_font(&text.face, text.weight, text.italic);
+    let face = font.measures(text.size);
+    text.text
+        .chars()
+        .filter_map(|mark| {
+            let bounds = face.glyphs.bounds(face.charmap.map(mark)?)?;
+            Some(f64::from(bounds.y_max) * face.unit)
+        })
+        .fold(0.0, f64::max)
+}
+
+/// The least white between the ink of a one-line value and the line drawn
+/// under its box, in points of its frame.
+pub(crate) const VALUE_INK_CLEAR_PT: f64 = 0.25;
+/// The thickest line a form rules a row with.
+const ROW_LINE_MAX_PT: f64 = 1.5;
+/// How far from the edge of a box its line is drawn at most, outside it or
+/// (the heavy rule along the foot of a box) inside it.
+const ROW_LINE_REACH_PT: f64 = 2.0;
+/// No character of a value reaches deeper under its baseline than this part
+/// of its type size.
+const DEEPEST_INK_EMS: f64 = 0.3;
+
+/// The black horizontal lines among the rules of one page or strip.
+pub(crate) fn row_lines(rules: &[RuleData]) -> Vec<&RectRule> {
+    rules
+        .iter()
+        .filter_map(|rule| match rule {
+            RuleData::Rect(rect) => Some(rect),
+            _ => None,
+        })
+        .filter(|rect| {
+            rect.fill.eq_ignore_ascii_case("#000000")
+                && rect.h > 0.0
+                && rect.h <= ROW_LINE_MAX_PT
+                && rect.w > 4.0 * rect.h
+                && rect.matrix == crate::model::IDENTITY_MATRIX
+        })
+        .collect()
+}
+
+/// Whether `line` runs along at least half the width of `cell`.
+fn runs_along(line: &RectRule, cell: &CellData) -> bool {
+    (line.x + line.w).min(cell.x + cell.w) - line.x.max(cell.x) >= cell.w / 2.0
+}
+
+/// The top and thickness of the line drawn under `cell`: the nearest of
+/// `lines` from the middle of the box down to just under it.
+pub(crate) fn line_under(lines: &[&RectRule], cell: &CellData) -> Option<(f64, f64)> {
+    lines
+        .iter()
+        .filter(|line| {
+            runs_along(line, cell)
+                && line.y >= cell.y + cell.h / 2.0
+                && line.y <= cell.y + cell.h + ROW_LINE_REACH_PT
+        })
+        .map(|line| (line.y, line.h))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+/// The top of the line `cell` stands on: the line under it (`line_under`)
+/// where that is drawn along the foot of the box. A line higher in the box
+/// is a writing line inside it.
+pub(crate) fn line_under_box(lines: &[&RectRule], cell: &CellData) -> Option<f64> {
+    line_under(lines, cell)
+        .filter(|(top, thickness)| top + thickness >= cell.y + cell.h - ROW_LINE_REACH_PT)
+        .map(|(top, _)| top)
+}
+
+/// The lower edge of the line drawn over `cell`: the nearest of `lines`
+/// from just over the box down to its middle.
+pub(crate) fn line_over(lines: &[&RectRule], cell: &CellData) -> Option<f64> {
+    lines
+        .iter()
+        .filter(|line| {
+            runs_along(line, cell)
+                && line.y + line.h <= cell.y + cell.h / 2.0
+                && line.y + line.h >= cell.y - ROW_LINE_REACH_PT
+        })
+        .map(|line| line.y + line.h)
+        .max_by(f64::total_cmp)
+}
+
+/// How far `text` can rise in `cell`: its top ink stays inside the box and
+/// `VALUE_INK_CLEAR_PT` under the line over it.
+fn room_over(lines: &[&RectRule], cell: &CellData, text: &TextData) -> f64 {
+    let ceiling =
+        line_over(lines, cell).map_or(cell.y, |line| (line + VALUE_INK_CLEAR_PT).max(cell.y));
+    (value_baseline(text) - ink_over_baseline(text) - ceiling).max(0.0)
+}
+
+/// Raises the values of a table row whose ink would come nearer than
+/// `VALUE_INK_CLEAR_PT` to the line under its box: the one-line values of
+/// the row rise together by what the row lacks, so they keep one baseline,
+/// and no further than the top ink of each stays in its box and the same
+/// distance under the line over it. No box, line or type size changes. A
+/// value over a writing line inside its box stands where the fill put it.
+fn raise_rows_clear_of_their_lines(
+    placed: &mut [Vec<TextData>],
+    cells: &[crate::model::FilledCell],
+    rules: &[RuleData],
+    matrix: [f64; 6],
+) {
+    let lines = row_lines(rules);
+    if lines.is_empty() {
+        return;
+    }
+    // row top -> (the cell's height on paper, the cell)
+    let mut tops: BTreeMap<i64, Vec<(f64, usize)>> = BTreeMap::new();
+    for (cell_index, cell) in cells.iter().enumerate() {
+        if placed[cell_index].iter().any(sits_on_pixel_grid) {
+            let top = ((matrix[3] * cell.cell.y + matrix[5]) * 2.0).round() as i64;
+            tops.entry(top)
+                .or_default()
+                .push((matrix[3] * cell.cell.h, cell_index));
+        }
+    }
+    for mut row_cells in tops.into_values() {
+        row_cells.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for row in row_cells.chunk_by(|lower, taller| taller.0 - lower.0 <= ROW_HEIGHT_REACH_PT) {
+            let mut lack = 0.0_f64;
+            for &(_, cell_index) in row {
+                let cell = &cells[cell_index].cell;
+                let Some(line) = line_under_box(&lines, cell) else {
+                    continue;
+                };
+                for text in placed[cell_index]
+                    .iter()
+                    .filter(|text| sits_on_pixel_grid(text))
+                {
+                    let white = line - value_baseline(text);
+                    if white < VALUE_INK_CLEAR_PT + DEEPEST_INK_EMS * text.size {
+                        let ink = ink_under_baseline(text, &text.text);
+                        lack = lack.max(VALUE_INK_CLEAR_PT - (white - ink));
+                    }
+                }
+            }
+            if lack <= 0.0 {
+                continue;
+            }
+            let room = row
+                .iter()
+                .flat_map(|&(_, cell_index)| {
+                    let cell = &cells[cell_index].cell;
+                    let lines = &lines;
+                    placed[cell_index]
+                        .iter()
+                        .filter(|text| sits_on_pixel_grid(text))
+                        .map(move |text| room_over(lines, cell, text))
+                })
+                .fold(f64::INFINITY, f64::min);
+            let raise = lack.min(room);
+            if raise <= 0.0 {
+                continue;
+            }
+            for &(_, cell_index) in row {
+                for text in &mut placed[cell_index] {
+                    if sits_on_pixel_grid(text) {
+                        text.anchor_y -= raise;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// How far below a middle anchor painters put the run's baseline.
 fn middle_anchor_drop(text: &TextData) -> f64 {
     let (ascent, descent, units) = vertical_metrics(text);
@@ -571,8 +742,13 @@ const ROW_HEIGHT_REACH_PT: f64 = 1.0;
 /// pixel or two apart; those within reach move to the baseline most cells of
 /// the row sit on (the upper one when cells split evenly). A value farther
 /// away sits in a different part of its cell and stays.
+///
+/// Last, a row whose ink would come nearer than `VALUE_INK_CLEAR_PT` to the
+/// line drawn under its boxes (among `rules`) rises by what it lacks
+/// (`raise_rows_clear_of_their_lines`): less than one pixel, off the grid.
 fn placed_values(
     cells: &[crate::model::FilledCell],
+    rules: &[RuleData],
     matrix: [f64; 6],
     document_top: f64,
 ) -> Vec<Vec<TextData>> {
@@ -630,6 +806,7 @@ fn placed_values(
             }
         }
     }
+    raise_rows_clear_of_their_lines(&mut placed, cells, rules, matrix);
     placed
 }
 
@@ -1197,7 +1374,7 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             let caption_start = ops.len();
             ops.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
             clear_captions_from_lines(&mut ops, caption_start);
-            let values = placed_values(&page.cells, page_matrix, top);
+            let values = placed_values(&page.cells, &page.rules, page_matrix, top);
             for (cell, values) in page.cells.iter().zip(&values) {
                 for (run, value) in cell.runs.iter().zip(values) {
                     if let Some(backing) = &run.backing {
@@ -1257,7 +1434,7 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
                     .map(|rule| rule_op(rule, matrix)),
             );
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
-            let values = placed_values(&strip.cells, matrix, top);
+            let values = placed_values(&strip.cells, &strip.rules, matrix, top);
             for (cell, values) in strip.cells.iter().zip(&values) {
                 for (run, value) in cell.runs.iter().zip(values) {
                     if let Some(backing) = &run.backing {
@@ -2762,6 +2939,9 @@ pub fn paint<P: Painter + ?Sized>(pages: &[PageOps], painter: &mut P) -> Result<
 mod continued_row_tests;
 
 #[cfg(test)]
+mod row_line_clearance_tests;
+
+#[cfg(test)]
 mod x_mark_tests;
 
 #[cfg(test)]
@@ -3216,16 +3396,25 @@ mod row_baseline_tests {
         ((text.anchor_y + middle_anchor_drop(text)) * PX_PER_PT).round() as i64
     }
 
-    /// The cells, matrix and document top of every form page and flow strip,
-    /// as `layout` hands them to `placed_values`.
-    fn frames(filled: &FilledSheet) -> Vec<(&[FilledCell], [f64; 6], f64)> {
+    /// The cells, rules, matrix and document top of one form page or flow
+    /// strip.
+    type Frame<'a> = (&'a [FilledCell], &'a [RuleData], [f64; 6], f64);
+
+    /// Every form page and flow strip, as `layout` hands them to
+    /// `placed_values`.
+    fn frames(filled: &FilledSheet) -> Vec<Frame<'_>> {
         let mut frames = Vec::new();
         let mut tops: Vec<f64> = Vec::new();
         let mut next_top = 0.0;
         for paper in &filled.papers {
             let paper_base = tops.len();
             for page in &paper.pages {
-                frames.push((page.cells.as_slice(), page.transform, next_top));
+                frames.push((
+                    page.cells.as_slice(),
+                    page.rules.as_slice(),
+                    page.transform,
+                    next_top,
+                ));
                 tops.push(next_top);
                 next_top += paper.height;
             }
@@ -3238,7 +3427,12 @@ mod row_baseline_tests {
                         tops[tops.len() - 1]
                     }
                 };
-                frames.push((strip.cells.as_slice(), strip.transform, top));
+                frames.push((
+                    strip.cells.as_slice(),
+                    strip.rules.as_slice(),
+                    strip.transform,
+                    top,
+                ));
             }
         }
         frames
@@ -3257,8 +3451,8 @@ mod row_baseline_tests {
     }
 
     fn check(label: &str, filled: &FilledSheet, moved: &mut usize, failures: &mut Vec<String>) {
-        for (frame, (cells, matrix, top)) in frames(filled).into_iter().enumerate() {
-            let values = placed_values(cells, matrix, top);
+        for (frame, (cells, rules, matrix, top)) in frames(filled).into_iter().enumerate() {
+            let values = placed_values(cells, rules, matrix, top);
             // (row top, type size) -> (cell height, baseline, cell)
             type RowValue<'a> = (f64, i64, &'a str);
             let mut rows: BTreeMap<(i64, i64), Vec<RowValue<'_>>> = BTreeMap::new();
@@ -3342,8 +3536,8 @@ mod row_baseline_tests {
         for sample in bir_sheet_test_fixtures::print_map_samples() {
             let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
             let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
-            for (frame, (cells, matrix, top)) in frames(&filled).into_iter().enumerate() {
-                let values = placed_values(cells, matrix, top);
+            for (frame, (cells, rules, matrix, top)) in frames(&filled).into_iter().enumerate() {
+                let values = placed_values(cells, rules, matrix, top);
                 // (row top, type size) -> baseline -> the TIN's combs
                 type Combs<'a> = BTreeMap<i64, BTreeSet<&'a str>>;
                 let mut tins: BTreeMap<(i64, i64), Combs<'_>> = BTreeMap::new();
@@ -3420,7 +3614,7 @@ mod row_baseline_tests {
             for sample in samples.iter().filter(|sample| sample.slug == slug) {
                 let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
                 let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
-                for (cells, matrix, top) in frames(&filled) {
+                for (cells, rules, matrix, top) in frames(&filled) {
                     let baselines = |values: Vec<Vec<TextData>>| -> Vec<i64> {
                         let mut at: Vec<i64> = cells
                             .iter()
@@ -3434,7 +3628,7 @@ mod row_baseline_tests {
                         at.dedup();
                         at
                     };
-                    let shared = baselines(placed_values(cells, matrix, top));
+                    let shared = baselines(placed_values(cells, rules, matrix, top));
                     if shared.is_empty() {
                         continue;
                     }

@@ -23,16 +23,12 @@ use crate::fill::{
 use crate::metrics::{Face, TextMeasure};
 use crate::model::*;
 use crate::ops::{
-    PAPER_HEIGHT_PT, PAPER_WIDTH_PT, ink_under_baseline, lowest_value_baseline, page_fit_transform,
-    writer_visible_clip_rect,
+    PAPER_HEIGHT_PT, PAPER_WIDTH_PT, VALUE_INK_CLEAR_PT, ink_under_baseline, lowest_value_baseline,
+    page_fit_transform, writer_visible_clip_rect,
 };
 
 const PAGE_BOTTOM_MARGIN_PT: f64 = 36.0;
 const SECTION_GAP_PT: f64 = 10.0;
-/// The least room between the lowest ink of an amount in a continued row and
-/// the line under the row, in points of the form's frame: what the caption
-/// pass keeps between a caption and a line.
-pub(crate) const CONTINUED_ROW_INK_CLEAR_PT: f64 = 0.25;
 
 /// Output of band continuation production. Schedules whose columns cannot all
 /// be matched to committed bands remain for the plain continuation renderer.
@@ -2020,7 +2016,7 @@ fn row_line(band: &BandTemplateData) -> (&[BandRectData], f64) {
 /// The height of a continued row of `band`: that of the form's row it is
 /// cloned from, never the band's shortest row, and tall enough that the
 /// lowest ink of an amount at the row's size (its comma, or the bracket of a
-/// negative amount) stays `CONTINUED_ROW_INK_CLEAR_PT` above the line under
+/// negative amount) stays `VALUE_INK_CLEAR_PT` above the line under
 /// the row wherever the pixel grid puts its baseline.
 fn continued_row_pitch(data: &SheetData, page: &FormPageData, band: &BandTemplateData) -> f64 {
     let template = band.template_row as usize;
@@ -2059,7 +2055,7 @@ fn continued_row_pitch(data: &SheetData, page: &FormPageData, band: &BandTemplat
         };
         let lowest_ink =
             lowest_value_baseline(&run.text) + ink_under_baseline(&run.text, amount_marks);
-        pitch = pitch.max(lowest_ink - row_top + CONTINUED_ROW_INK_CLEAR_PT - line_drop);
+        pitch = pitch.max(lowest_ink - row_top + VALUE_INK_CLEAR_PT - line_drop);
     }
     // Sheet geometry is kept to a hundredth of a point.
     (pitch * 100.0 - 1e-6).ceil() / 100.0
