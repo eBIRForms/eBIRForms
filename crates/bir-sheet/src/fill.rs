@@ -6575,13 +6575,22 @@ mod typed_amount_tests {
             ("1,000".into(), right)
         );
         // 2200AN: a count of units is no peso amount. It prints as typed,
-        // where the form puts it, though another count in its column prints
-        // on the right.
+        // where the form puts it, in the fixed rows as in the "Others
+        // (specify)" row.
         let (form, _) = filled("2200AN-06302025");
-        assert_eq!(
-            printed(page_cells(&form), "p2c24"),
-            ("2".into(), TextAlign::Left)
-        );
+        for (cell, units) in [
+            ("p2c24", "2"),
+            ("p2c72", "1"),
+            ("p2c73", "3"),
+            ("p2c226", "10"),
+            ("p2c249", "1"),
+        ] {
+            assert_eq!(
+                printed(page_cells(&form), cell),
+                (units.into(), TextAlign::Left),
+                "{cell}"
+            );
+        }
         // 1702MX: a year beside whole-peso amounts stays a year.
         let (form, _) = filled("1702MX-0625-fiscal");
         assert_eq!(
@@ -6672,6 +6681,61 @@ mod typed_amount_tests {
         assert!(
             problems.is_empty(),
             "{} columns with a typed number standing apart:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+    }
+
+    /// A count as printed: its cell, its text and its side.
+    type Count<'a> = (&'a str, &'a str, TextAlign);
+
+    /// Every sample page: the counts typed in one table column (whole numbers
+    /// without sign, separators or decimals) print on one side.
+    #[test]
+    fn the_counts_of_one_column_print_on_one_side() {
+        let mut problems = Vec::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for (page_index, page) in filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .enumerate()
+            {
+                let mut by_column: BTreeMap<(i64, i64), Vec<Count<'_>>> = BTreeMap::new();
+                for cell in &page.cells {
+                    let [run] = cell.runs.as_slice() else {
+                        continue;
+                    };
+                    let count = bare_number(&run.text.text)
+                        .is_some_and(|(negative, _, cents)| !negative && cents.is_empty());
+                    if !count
+                        || run.slot_index.is_some()
+                        || !cell.cell.comb_slots.is_empty()
+                        || run.text.align == TextAlign::Center
+                        || super::is_identifier_cell(&cell.cell.writer_key, None)
+                    {
+                        continue;
+                    }
+                    by_column
+                        .entry((
+                            (cell.cell.x * 2.0).round() as i64,
+                            (cell.cell.w * 2.0).round() as i64,
+                        ))
+                        .or_default()
+                        .push((&cell.cell.id, &run.text.text, run.text.align));
+                }
+                for counts in by_column.values() {
+                    if counts.iter().any(|count| count.2 != counts[0].2) {
+                        problems.push(format!("{} p{}: {counts:?}", sample.sample, page_index + 1));
+                    }
+                }
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "{} columns with counts on both sides:\n{}",
             problems.len(),
             problems.join("\n")
         );
