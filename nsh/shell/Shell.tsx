@@ -12,12 +12,12 @@ import { refreshAccessRequests } from "../screens/home/requests";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
 import { systemProofPending } from "../lib/systemProof";
-import { keepSystemPrintUiThroughThisLock, nativePrintPreviewReturn, nativePrintPreviewReturnHeld, releaseKeptSystemPrintUi } from "../lib/nativePrintPreview";
+import { keepSystemPrintUiThroughThisLock, nativePrintPreviewReturn, releaseKeptSystemPrintUi, systemPrintUi } from "../lib/nativePrintPreview";
 import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
 import { app, boot, startAccountValidationWatch, startPolling, startServerEndedNoticeWatch, startQueuedWatch, validateCloudAccountOnFocus, warmLibrary } from "./app";
-import { lifecycleEdgeLocks, lockKeepsSystemPrintUi, wakeLocks } from "./lockEvents";
+import { lifecycleEdgeLocks, lifecycleKeepsSystemPrintUi, wakeLocks } from "./lockEvents";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
 import { NarrowBar, PanelSheets, TabBar } from "./Narrow";
@@ -337,8 +337,9 @@ export function Shell(props: ShellProps) {
     wakeWas = wakeNow;
     const lifecycleNow = lifecycle();
     const proofPending = systemProofPending();
-    // Read before the edge drops the print preview's return token: a background lock while it is held keeps the system print UI.
-    const keepsPrintUi = untracked(() => lockKeepsSystemPrintUi(lifecycleNow, platform.os, nativePrintPreviewReturnHeld()));
+    // Read before the edge drops the print preview's return token: a background lock while it is held, or while an earlier lock's
+    // kept preview is still the system print UI the person is in, keeps that system print UI.
+    const keepsPrintUi = untracked(() => lifecycleKeepsSystemPrintUi(lifecycleNow, platform.os, systemPrintUi));
     const lifecycleLock = untracked(() => lifecycleEdgeLocks(lifecycleWas, lifecycleNow, platform.os, proofPending, nativePrintPreviewReturn));
     lifecycleWas = lifecycleNow;
     if (lockOnWake || lifecycleLock)

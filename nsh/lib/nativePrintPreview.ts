@@ -55,15 +55,34 @@ export const nativePrintPreviewReturn = { take: takeNativePrintPreviewReturn, dr
 // It is cleared once that turn is over, so a later sign-out or session change closes as before. Any other lock releases a
 // preview an earlier lock kept (releaseKeptSystemPrintUi).
 let keepThroughThisLock = false;
+// A preview is kept and the app has not been active since: the person is still in that system print UI, which can send the
+// app to the background again (the printer list, then Save as PDF's file picker; or backing out of the picker and saving),
+// and that lock keeps it too. Cleared by the first switch to active, any lock that does not keep, and any close outside a
+// keeping lock's turn (a sign-out, a session change).
+let printUiKept = false;
 let releaseKept: () => void = () => {};
 
 /** Shell, right before a lock that keeps the system print UI: the closes of this turn keep it. */
 export function keepSystemPrintUiThroughThisLock(): void {
   keepThroughThisLock = true;
+  printUiKept = true;
   setTimeout(() => {
     keepThroughThisLock = false;
   }, 0);
 }
+
+/** Whether a preview is kept and the app has not been active since. */
+export function systemPrintUiKept(): boolean {
+  return printUiKept;
+}
+
+/** The kept system print UI is behind the person: the app was active again, or a close did not keep it. */
+export function clearSystemPrintUiKept(): void {
+  printUiKept = false;
+}
+
+/** What Shell's keep decision reads and clears. */
+export const systemPrintUi = { returnHeld: nativePrintPreviewReturnHeld, kept: systemPrintUiKept, clearKept: clearSystemPrintUiKept };
 
 /** The print host, on each close: whether it is caused by a lock that keeps the system print UI. */
 export function systemPrintUiKeptByThisLock(): boolean {
@@ -77,5 +96,6 @@ export function onReleaseKeptSystemPrintUi(release: () => void): void {
 
 /** Shell, on any lock that does not keep: a preview an earlier lock kept is released (disposed if still unsubmitted). */
 export function releaseKeptSystemPrintUi(): void {
+  printUiKept = false;
   releaseKept();
 }

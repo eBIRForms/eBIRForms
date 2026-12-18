@@ -354,7 +354,8 @@ fn kept_since(request_id: &str) -> Option<Duration> {
 
 /// A background lock keeps the system print UI over the app: this request's preview, if it is the one shown, stays with
 /// its job, adapter and PDF for the print framework (no cancel, the app is not brought forward), and is no longer the
-/// shown preview. Answers false when it is not that preview; the caller then closes it as before.
+/// shown preview. Asked again for the preview already kept, it stays with its first lock's time (the limit counts from
+/// there). Answers false when it is neither; the caller then closes it as before.
 pub(crate) fn keep_through_lock(request_id: &str) -> bool {
     let shown = SHOWN
         .lock()
@@ -366,10 +367,13 @@ pub(crate) fn keep_through_lock(request_id: &str) -> bool {
     let Some(preview) = kept.as_ref() else {
         return false;
     };
-    if !lock_keeps_preview(request_id, &preview.request_id, shown.as_deref()) {
+    let already_kept = kept_since(request_id).is_some();
+    if !lock_keeps_preview(request_id, &preview.request_id, shown.as_deref(), already_kept) {
         return false;
     }
-    set_kept(Some((request_id.to_owned(), Instant::now())));
+    if !already_kept {
+        set_kept(Some((request_id.to_owned(), Instant::now())));
+    }
     drop(kept);
     invalidate();
     set_shown(None);

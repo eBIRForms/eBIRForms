@@ -38,6 +38,16 @@ export function lockKeepsSystemPrintUi(now: LockLifecycle, platform: LockPlatfor
   return now === "background" && platform === "android" && previewReturnHeld;
 }
 
+/** Shell's keep decision on one lifecycle change: the lock keeps the system print UI while the app's own preview's return token is
+ * held, or while a preview an earlier lock kept is still the system print UI the person is in (the app has not been active
+ * since: Android reports the way back from the printer list or the file picker to that preview as inactive, not active). The
+ * first switch to active ends that. */
+export function lifecycleKeepsSystemPrintUi(now: LockLifecycle, platform: LockPlatform, printUi: { returnHeld(): boolean; kept(): boolean; clearKept(): void }): boolean {
+  const keeps = lockKeepsSystemPrintUi(now, platform, printUi.returnHeld() || printUi.kept());
+  if (now === "active") printUi.clearKept();
+  return keeps;
+}
+
 /** Any wake count change locks before account data can be shown again. The initial read is not a wake. */
 export function wakeLocks(before: number, now: number): boolean {
   return now !== before;

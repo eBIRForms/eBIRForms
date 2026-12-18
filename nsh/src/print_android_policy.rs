@@ -30,9 +30,10 @@ pub(crate) fn job_ended(job_state: Option<i32>) -> bool {
 }
 
 /// Whether a lock that keeps the system print UI over the app keeps this preview: only the request the lock names, and
-/// only while that request's system preview is the one shown.
-pub(crate) fn lock_keeps_preview(named: &str, preview: &str, shown: Option<&str>) -> bool {
-    named == preview && shown == Some(named)
+/// only while that request's system preview is the one shown, or is already the kept one (a second background switch from
+/// the same system print UI keeps it as it is).
+pub(crate) fn lock_keeps_preview(named: &str, preview: &str, shown: Option<&str>, already_kept: bool) -> bool {
+    named == preview && (already_kept || shown == Some(named))
 }
 
 /// Whether a preview kept through a background lock stays for the print framework: it has not finished with the adapter,
@@ -130,12 +131,15 @@ mod tests {
     }
 
     #[test]
-    fn a_lock_keeps_only_the_shown_preview_it_names() {
-        assert!(lock_keeps_preview("request-1", "request-1", Some("request-1")));
-        assert!(!lock_keeps_preview("request-1", "request-1", None));
-        assert!(!lock_keeps_preview("request-1", "request-2", Some("request-1")));
-        assert!(!lock_keeps_preview("request-1", "request-2", Some("request-2")));
-        assert!(!lock_keeps_preview("request-2", "request-1", Some("request-1")));
+    fn a_lock_keeps_only_the_shown_or_already_kept_preview_it_names() {
+        assert!(lock_keeps_preview("request-1", "request-1", Some("request-1"), false));
+        assert!(!lock_keeps_preview("request-1", "request-1", None, false));
+        assert!(!lock_keeps_preview("request-1", "request-2", Some("request-1"), false));
+        assert!(!lock_keeps_preview("request-1", "request-2", Some("request-2"), false));
+        assert!(!lock_keeps_preview("request-2", "request-1", Some("request-1"), false));
+        // Asked again for the kept preview (no longer the shown one): it stays.
+        assert!(lock_keeps_preview("request-1", "request-1", None, true));
+        assert!(!lock_keeps_preview("request-2", "request-1", None, true));
     }
 
     #[test]
