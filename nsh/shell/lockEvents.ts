@@ -31,6 +31,23 @@ export function lifecycleEdgeLocks(before: LockLifecycle, now: LockLifecycle, pl
   return locks;
 }
 
+/** Shell's keep decision on one lifecycle change. On Android the print host is told every change and answers at the edge to the
+ * background (see SystemPrintUiAnswer): the lock keeps the system print UI only when it answers "kept"; on "left" or "none" no
+ * preview of the app is up any more, so its return token and marker go at once. Other platforms never keep, and are not asked. */
+export function lifecycleKeepsSystemPrintUi(
+  before: LockLifecycle,
+  now: LockLifecycle,
+  platform: LockPlatform,
+  printUi: { atLifecycle(now: LockLifecycle): "kept" | "left" | "none"; forget(): void },
+): boolean {
+  if (platform !== "android" || before === now) return false;
+  const answer = printUi.atLifecycle(now);
+  if (now !== "background") return false;
+  if (answer === "kept") return true;
+  printUi.forget();
+  return false;
+}
+
 /** Any wake count change locks before account data can be shown again. The initial read is not a wake. */
 export function wakeLocks(before: number, now: number): boolean {
   return now !== before;

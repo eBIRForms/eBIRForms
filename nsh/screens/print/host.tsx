@@ -15,7 +15,7 @@ import { effect, untracked } from "nsh";
 import { displays, isAvailable, Window } from "nsh/desktop";
 import { doorStatus } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewShown } from "../../lib/nativePrintPreview";
+import { dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewShown, onReleaseKeptSystemPrintUi, onSystemPrintUiLifecycle, type SystemPrintUiAnswer, systemPrintUiKeptByThisLock } from "../../lib/nativePrintPreview";
 import { frequencyOf, type Frequency, periodLabel } from "../../lib/periods";
 import { app, store, toast } from "../../shell";
 import type { FormTarget } from "../form/FormPage";
@@ -84,6 +84,8 @@ const host = createPreviewHost({
     closed: (key, requestId) => requestId ? Print.closedRequest(key, requestId) : Print.closed(key),
     current: (key, requestId) => Print.current(key, requestId),
     reset: () => Print.reset(),
+    keptThroughLock: (key, requestId) => Print.keptThroughLock(key, requestId),
+    resetKeepingNative: () => Print.resetKeepingNative(),
   },
   previews,
   route: () => untracked(() => app.route()),
@@ -103,15 +105,23 @@ effect(() => {
 
 // Nothing of a taxpayer stays up behind a lock: the frame going away (the account gate, the sign-in screen, a lock or a log out) ends every
 // preview, and so does any change of session (another taxpayer signing in, the account gate opening again). The frame going away also
-// drops the print preview's return token, so no later lifecycle edge skips the lock.
+// drops the print preview's return token, so no later lifecycle edge skips the lock. Android's background lock that keeps the system
+// print UI for the print framework (the host answered "kept", see Print.lifecycleNative): every close that lock causes (its session
+// reset, the frame, the taxpayer) asks systemPrintUiKeptByThisLock. The frame coming back (unlocked) disposes a kept preview the
+// framework is done with.
+const closeAll = () => host.closeAll({ keepSystemPrintUi: systemPrintUiKeptByThisLock() });
+// Android's print host hears every lifecycle change (Shell asks it before a background lock, see lifecycleKeepsSystemPrintUi).
+onSystemPrintUiLifecycle((now) => Print.lifecycleNative(now) as SystemPrintUiAnswer);
 effect(() => {
   if (!app.chromeVisible())
     untracked(() => {
       dropNativePrintPreviewReturn();
-      host.closeAll();
+      closeAll();
     });
+  else untracked(() => Print.sweepKeptNative());
 });
-app.onSessionChange(() => host.closeAll());
+onReleaseKeptSystemPrintUi(() => Print.releaseKeptNative());
+app.onSessionChange(closeAll);
 
 // A preview shows one taxpayer's TIN and amounts, so switching the frame to another taxpayer ends every preview, the one being prepared too
 // (help desk: the return on screen can stay while the frame is on someone else).
@@ -121,6 +131,6 @@ effect(() => {
   untracked(() => {
     if (root === shownRoot) return;
     shownRoot = root;
-    host.closeAll();
+    closeAll();
   });
 });

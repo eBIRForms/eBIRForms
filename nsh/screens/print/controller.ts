@@ -40,7 +40,15 @@ export interface HostDeps {
   /** The key of the preview whose system print sheet is really up, or null once it has ended: host.tsx mirrors this for the e2e tree. */
   nativePreviewShown?(key: string | null): void;
   /** The Rust side: the window of `key` is gone (it deletes the files). */
-  print: { closed(key: string, requestId?: string): void; current?(key: string, requestId: string): boolean; reset?(): void };
+  print: {
+    closed(key: string, requestId?: string): void;
+    current?(key: string, requestId: string): boolean;
+    reset?(): void;
+    /** A lock that keeps the system print UI (Android): forget this request but leave its shown system preview to the print framework. */
+    keptThroughLock?(key: string, requestId: string): void;
+    /** `reset` for that lock: the kept preview stays. */
+    resetKeepingNative?(): void;
+  };
   previews: { apply(event: PrintEvent, title?: string): void; get(key: string): unknown; remove(key: string): void };
   /** The route on screen now (not a tracked read). */
   route(): RouteLike;
@@ -146,15 +154,17 @@ export function createPreviewHost(deps: HostDeps) {
     );
   }
 
-  /** Every system print sheet ends: the ones being prepared never show, the one up is taken down. */
-  function endNative(): void {
+  /** Every system print sheet ends: the ones being prepared never show, the one up is taken down. With `keep` (a lock that keeps
+   * the system print UI) the one up is left to the print framework instead; the app forgets every one either way. */
+  function endNative(keep = false): void {
     deps.nativePreviewShown?.(null);
     if (!deps.nativePreview || natives.size === 0) return;
     for (const [key, owner] of [...natives]) {
       natives.delete(key);
-      deps.print.closed(key, owner.requestId);
+      if (keep && deps.print.keptThroughLock) deps.print.keptThroughLock(key, owner.requestId);
+      else deps.print.closed(key, owner.requestId);
     }
-    deps.dismissNative?.();
+    if (!keep) deps.dismissNative?.();
   }
 
   function open(event: PrintEvent): void {
@@ -216,13 +226,16 @@ export function createPreviewHost(deps: HostDeps) {
       else if (event.kind === "open") open(event);
       else if (deps.previews.get(event.key)) deps.previews.apply(event);
     },
-    /** Every preview ends: a lock, a sign-out, the main window closing. */
-    closeAll(): void {
+    /** Every preview ends: a lock, a sign-out, the main window closing. `keepSystemPrintUi`: a background lock on Android while
+     * the app's own preview is up leaves that system print UI and its job to the print framework (Save as PDF, a printer). */
+    closeAll(options: { keepSystemPrintUi?: boolean } = {}): void {
+      const keep = options.keepSystemPrintUi === true && deps.print.keptThroughLock !== undefined;
       generation++;
       deps.nativePreviewShown?.(null);
       for (const key of [...owners.keys()]) end(key);
-      endNative();
-      deps.print.reset?.();
+      endNative(keep);
+      if (keep && deps.print.resetKeepingNative) deps.print.resetKeepingNative();
+      else deps.print.reset?.();
     },
     /** The page on screen is now `here` (a return's identity, or null): the previews of other returns end. */
     leftReturn(here: string | null): void {

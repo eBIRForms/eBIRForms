@@ -4674,6 +4674,9 @@ impl Print {
         if let Some(data_dir) = &_system.data_dir {
             sweep_stale(&data_dir.join("tmp"), process_alive);
         }
+        // Today's: a PDF a process that died left in cache/ebirforms-print.
+        #[cfg(target_os = "android")]
+        crate::print_android::clear_cache_at_start();
         #[cfg(all(
             not(target_os = "android"),
             any(unix, all(windows, target_env = "msvc"))
@@ -4728,6 +4731,61 @@ impl Print {
         remove_all();
         #[cfg(target_os = "android")]
         _cx.start(crate::print_android::close());
+    }
+
+    /// A background lock that keeps the system print UI over the app (Android): forgets the preview of `key` as `closed`
+    /// does, but this request's shown system preview stays with its job and PDF for the print framework, so Save as PDF
+    /// or a print the person is in the middle of still finishes. A request that is not the shown preview closes as before.
+    pub fn kept_through_lock(key: String, request_id: String, _cx: nsh_core::prelude::CallCx<'_>) {
+        if !Self::current(key.clone(), request_id.clone()) {
+            return;
+        }
+        #[cfg(target_os = "android")]
+        if !crate::print_android::keep_through_lock(&request_id) {
+            _cx.start(crate::print_android::close());
+        }
+        #[cfg(not(target_os = "android"))]
+        let _ = request_id;
+        forget(&key);
+    }
+
+    /// Shell's report of an Android lifecycle change (`active`, `inactive`, `background`), made before the lock it may
+    /// cause. At the edge to the background: `kept` (the system print UI's own next screen covers the app, or its job was
+    /// submitted: the lock keeps it), `left` (the person left the preview: it ends and the app's task is removed), else
+    /// `none`. Always `none` off Android.
+    pub fn lifecycle_native(now: String, _cx: nsh_core::prelude::CallCx<'_>) -> String {
+        #[cfg(target_os = "android")]
+        {
+            let (answer, work) = crate::print_android::lifecycle(&now);
+            _cx.start(work);
+            answer.to_owned()
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            let _ = now;
+            "none".to_owned()
+        }
+    }
+
+    /// `reset` for the lock that kept a preview: revokes the session but leaves the kept preview to the print framework.
+    pub fn reset_keeping_native(_cx: nsh_core::prelude::CallCx<'_>) {
+        remove_all();
+        #[cfg(target_os = "android")]
+        _cx.start(crate::print_android::close_unkept());
+    }
+
+    /// Any other lock (Android): a preview kept by an earlier background lock is disposed as a close disposes it if it is
+    /// still unsubmitted, or left to finish if the person already sent it.
+    pub fn release_kept_native(_cx: nsh_core::prelude::CallCx<'_>) {
+        #[cfg(target_os = "android")]
+        _cx.start(crate::print_android::release_kept());
+    }
+
+    /// The app is unlocked again (Android): a kept preview the print framework is done with, or that stayed unsubmitted
+    /// past its limit, is disposed now.
+    pub fn sweep_kept_native(_cx: nsh_core::prelude::CallCx<'_>) {
+        #[cfg(target_os = "android")]
+        _cx.start(crate::print_android::sweep_kept());
     }
 
     /// Prints this exact native-preview request, refusing a late event from a previous session.

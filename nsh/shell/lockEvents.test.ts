@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
-import { agentLockActive, desktopActionLocks, lifecycleLocks, lifecycleEdgeLocks, lifecycleReturnLocks, lifecycleReturnLocksOnce, lockWithSessionReset, ownerGateForLockState, screenLockLocks, screenLockPoll, wakeLocks } from "./lockEvents";
-import { dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewReturn, nativePrintPreviewReturnHeld, nativePrintPreviewShown, nativePrintPreviewUp, takeNativePrintPreviewReturn } from "../lib/nativePrintPreview";
+import { agentLockActive, desktopActionLocks, lifecycleLocks, lifecycleEdgeLocks, lifecycleReturnLocks, lifecycleKeepsSystemPrintUi, lifecycleReturnLocksOnce, lockWithSessionReset, ownerGateForLockState, screenLockLocks, screenLockPoll, wakeLocks } from "./lockEvents";
+import { dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewReturn, nativePrintPreviewReturnHeld, keepSystemPrintUiThroughThisLock, nativePrintPreviewShown, nativePrintPreviewUp, onSystemPrintUiLifecycle, systemPrintUi, systemPrintUiKeptByThisLock, takeNativePrintPreviewReturn } from "../lib/nativePrintPreview";
 import { createPreviewHost } from "../screens/print/controller";
 import type { PrintEvent } from "../screens/print/native";
 
@@ -309,4 +309,118 @@ test("the desktop screen-lock poll keeps the first count as baseline and calls t
   expect(locks).toEqual([]);
   expect(screenLockPoll(4, 5, lock)).toBe(5);
   expect(locks).toEqual(["lock"]);
+});
+
+test("Android's print host hears every lifecycle change, and only its kept answer at the edge to the background keeps", async () => {
+  const told: string[] = [];
+  let answer: "kept" | "left" | "none" = "none";
+  let forgotten = 0;
+  const printUi = { atLifecycle: (now: string) => (told.push(now), answer), forget: () => void forgotten++ };
+  // The system print UI's own next screen covers the app (file picker, printer list), or its job was submitted: kept.
+  answer = "kept";
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "android", printUi)).toBe(true);
+  expect(forgotten).toBe(0);
+  // The person left the preview (it ended, the app's task removed), or no preview was up: not kept, token and marker forgotten.
+  answer = "left";
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "android", printUi)).toBe(false);
+  answer = "none";
+  expect(lifecycleKeepsSystemPrintUi("active", "background", "android", printUi)).toBe(false);
+  expect(forgotten).toBe(2);
+  // Any other change is told (the host ends a preview it could not end from the background at the start edge) and never keeps.
+  answer = "kept";
+  expect(lifecycleKeepsSystemPrintUi("background", "inactive", "android", printUi)).toBe(false);
+  expect(lifecycleKeepsSystemPrintUi("inactive", "active", "android", printUi)).toBe(false);
+  expect(told).toEqual(["background", "background", "background", "inactive", "active"]);
+  expect(forgotten).toBe(2);
+  // No change (the effect ran for a wake) and other platforms: not asked, never kept.
+  expect(lifecycleKeepsSystemPrintUi("background", "background", "android", printUi)).toBe(false);
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "ios", printUi)).toBe(false);
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "macos", printUi)).toBe(false);
+  expect(told.length).toBe(5);
+  // The real hooks: the host's answer is what Shell's decision reads, and forgetting drops the token and the marker.
+  onSystemPrintUiLifecycle(() => "left");
+  nativePrintPreviewReported("2551Q");
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "android", systemPrintUi)).toBe(false);
+  expect(nativePrintPreviewReturnHeld()).toBe(false);
+  expect(nativePrintPreviewShown()).toBe(null);
+  onSystemPrintUiLifecycle(() => "kept");
+  nativePrintPreviewReported("2551Q");
+  expect(lifecycleKeepsSystemPrintUi("inactive", "background", "android", systemPrintUi)).toBe(true);
+  expect(nativePrintPreviewShown()).toBe("2551Q");
+  onSystemPrintUiLifecycle(() => "none");
+  dropNativePrintPreviewReturn();
+  nativePrintPreviewShown.set(null);
+  // The keep holds for every close the lock causes in its own turn, and is gone once that turn is over.
+  expect(systemPrintUiKeptByThisLock()).toBe(false);
+  keepSystemPrintUiThroughThisLock();
+  expect(systemPrintUiKeptByThisLock()).toBe(true);
+  expect(systemPrintUiKeptByThisLock()).toBe(true);
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  expect(systemPrintUiKeptByThisLock()).toBe(false);
+});
+
+test("a lock that keeps the system print UI leaves the shown preview to the print framework; every other close dismisses", async () => {
+  nativePrintPreviewShown.set(null);
+  dropNativePrintPreviewReturn();
+  const shown = new Set<string>();
+  const settles = new Map<string, () => void>();
+  const calls: string[] = [];
+  let toasts = 0;
+  const host = createPreviewHost({
+    available: false,
+    windows: { get: () => null, open: () => { throw new Error("no window on a phone"); } },
+    nativePreview: (_key, requestId) => new Promise<void>((resolve) => void settles.set(requestId, () => {
+      shown.delete(requestId);
+      resolve();
+    })),
+    dismissNative: () => void calls.push("dismiss"),
+    nativeShown: (requestId) => shown.has(requestId),
+    nativePreviewShown: nativePrintPreviewReported,
+    print: {
+      closed: (key, requestId) => void calls.push(`closed ${key} ${requestId}`),
+      current: () => true,
+      reset: () => void calls.push("reset"),
+      keptThroughLock: (key, requestId) => void calls.push(`kept ${key} ${requestId}`),
+      resetKeepingNative: () => void calls.push("reset keeping native"),
+    },
+    previews: { apply: () => {}, get: () => undefined, remove: () => {} },
+    route: () => returnOf(3),
+    period: () => null,
+    chromeVisible: () => true,
+    toast: () => void toasts++,
+    errorText: (error) => String(error),
+  });
+  const open = (key: string, requestId: string) =>
+    host.hear({ kind: "open", key, requestId, title: `BIR Form ${key}`, renderKey: "print-state-v1:test", revision: 1, pages: 1, paper: "A4", paperWidth: 595.28, sheet: "Folio", zoom: 1, message: null } as PrintEvent);
+  const poll = () => new Promise<void>((resolve) => setTimeout(resolve, 150));
+
+  // The keeping lock: the shown request is handed to keptThroughLock, the session reset keeps it, nothing is dismissed, and the
+  // app forgets it (no marker).
+  open("2551Q", "request-1");
+  shown.add("request-1");
+  await poll();
+  const toastsBefore = toasts;
+  calls.length = 0;
+  host.closeAll({ keepSystemPrintUi: true });
+  expect(calls).toEqual(["kept 2551Q request-1", "reset keeping native"]);
+  expect(nativePrintPreviewUp()).toBe(false);
+  // The same lock's next close in that turn (its session reset, then the frame going away) keeps it as well.
+  host.closeAll({ keepSystemPrintUi: true });
+  expect(calls).toEqual(["kept 2551Q request-1", "reset keeping native", "reset keeping native"]);
+  calls.length = 2;
+  // The print framework finishes later (Save as PDF written, or the job cancelled): its end leaves nothing behind in the app.
+  settles.get("request-1")!();
+  await poll();
+  expect(nativePrintPreviewShown()).toBe(null);
+  expect(toasts).toBe(toastsBefore);
+  expect(calls).toEqual(["kept 2551Q request-1", "reset keeping native"]);
+  // Any other close dismisses as before.
+  open("2551Q", "request-2");
+  shown.add("request-2");
+  await poll();
+  calls.length = 0;
+  host.closeAll();
+  expect(calls).toEqual(["closed 2551Q request-2", "dismiss", "reset"]);
+  dropNativePrintPreviewReturn();
+  nativePrintPreviewShown.set(null);
 });
