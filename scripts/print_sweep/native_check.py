@@ -156,14 +156,19 @@ def check_page(job):
         if not AMOUNT.match(text): continue
         gl = min(c['x0'] for c in cs_) - cell['x']; gr = cell['x'] + cell['w'] - max(c['x1'] for c in cs_)
         side = 'left' if gl < gr - 3 else 'right' if gr < gl - 3 else None
-        if side: rowsa.setdefault((round(cell['y'] * 2) / 2, round(cell['h'] * 2) / 2), []).append((cell, side, text))
-    for key, items in rowsa.items():
+        if side:
+            rowsa.setdefault(('row', round(cell['y'] * 2) / 2, round(cell['h'] * 2) / 2), []).append((cell, side, text))
+            rowsa.setdefault(('column', round(cell['x'] * 2) / 2, round(cell['w'] * 2) / 2), []).append((cell, side, text))
+    flagged = set()
+    for key in sorted(rowsa, key=lambda k: k[0] != 'row'):     # rows first: a cell is reported once
+        items = rowsa[key]
         sides = Counter(s for _, s, _ in items)
         if len(sides) < 2: continue
         odd = min(sides, key=lambda s: (sides[s], s == 'right'))
         for cell, side, text in items:
-            if side == odd:
-                f.append({'check': 'amounts align differently in one row', 'box': [cell['x'], cell['y'], cell['x'] + cell['w'], cell['y'] + cell['h']], 'what': f"{cell['id']} '{text}' is {side}-aligned; {sides[[s for s in sides if s != odd][0]]} other amount(s) in the row are not"})
+            if side == odd and cell['id'] not in flagged:
+                flagged.add(cell['id'])
+                f.append({'check': f'amounts align differently in one {key[0]}', 'box': [cell['x'], cell['y'], cell['x'] + cell['w'], cell['y'] + cell['h']], 'what': f"{cell['id']} '{text}' is {side}-aligned; {sides[[s for s in sides if s != odd][0]]} other amount(s) in the {key[0]} are not"})
     # 6. a value printed in a different face from the page's other values
     fam = lambda c: re.sub(r'[-,].*$', '', c['font'] or '')
     vf = Counter(fam(c) for c in chars if c['cell'])
