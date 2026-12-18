@@ -12,6 +12,7 @@ import { refreshAccessRequests } from "../screens/home/requests";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
 import { systemProofPending } from "../lib/systemProof";
+import { nativePrintPreviewUp } from "../lib/nativePrintPreview";
 import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
@@ -335,7 +336,7 @@ export function Shell(props: ShellProps) {
     const lockOnWake = wakeLocks(wakeWas, wakeNow);
     wakeWas = wakeNow;
     const lifecycleNow = lifecycle();
-    const returnLock = lifecycleReturnLocks(lifecycleWas, lifecycleNow, platform.os, systemProofPending());
+    const returnLock = lifecycleReturnLocks(lifecycleWas, lifecycleNow, platform.os, systemProofPending(), untracked(nativePrintPreviewUp));
     lifecycleWas = lifecycleNow;
     if (lockOnWake || returnLock || lifecycleLocks(lifecycleNow, platform.os)) untracked(() => app.lockOwnerNow());
   });

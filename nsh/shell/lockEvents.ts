@@ -9,9 +9,9 @@ export function lifecycleLocks(state: LockLifecycle, platform: LockPlatform): bo
   return state === "background" && (platform === "ios" || platform === "android");
 }
 
-/** Android returning from any non-active state locks too: it can suspend before its stopped/background value reaches the shell, and a missed or dropped background callback never means the frame may be shown again unlocked. iOS uses inactive for its own sheets and pull-downs, so its return edge is not a lock proof. One exception: while the app's own OS proof sheet (owner/biometric) is still pending, a transient inactive-to-active edge is that sheet opening or answering, not a return from a hostile background — locking there wipes the proof's in-flight PIN so a correct PIN comes back "Wrong PIN". A return from real background locks either way. */
-export function lifecycleReturnLocks(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending = false): boolean {
-  if (before === "inactive" && now === "active" && proofPending) return false;
+/** Android returning from any non-active state locks too: it can suspend before its stopped/background value reaches the shell, and a missed or dropped background callback never means the frame may be shown again unlocked. iOS uses inactive for its own sheets and pull-downs, so its return edge is not a lock proof. One exception: while the app's own OS proof sheet (owner/biometric) is still pending, a transient inactive-to-active edge is that sheet opening or answering, not a return from a hostile background — locking there wipes the proof's in-flight PIN so a correct PIN comes back "Wrong PIN". The same holds for the app's own system print preview while it is up for a live request (Android shows it as a translucent activity over the app, so the app is only inactive): its inactive-to-active edge is that preview ending, cancelled or printed. A return from real background locks either way. */
+export function lifecycleReturnLocks(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform, proofPending = false, printPreviewUp = false): boolean {
+  if (before === "inactive" && now === "active" && (proofPending || printPreviewUp)) return false;
   return before !== "active" && now === "active" && platform === "android";
 }
 
