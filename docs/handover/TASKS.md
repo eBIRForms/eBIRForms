@@ -68,8 +68,9 @@ Status marks: [ ] not started · [~] in progress · [x] done · [!] blocked
 - [ ] W4-6 (moved to workhorse as H3) Once C1 is green: merge html-removal/version-1.0.3 e4725c85 into union-next (merge commit), resolve conflicts keeping 1.0.3, verify, push.
 
 ### workhorse (local Mac session; verified by GitHub runs and the conductor)
-- [~] H1 Build and test union-next 9e893557 on macOS: first `cargo test --locked -p bir-core --lib logging::tests` (confirms the conductor's 9e893557 and reviews its 5-line change), then fmt, clippy, `cargo test --workspace --locked`, the nsh lib tests and `scripts/tests`. Report each failure with the test name and error.
-- [ ] H2 Fix real failures from H1 or from GitHub's runs: one small commit per fix on html-removal/union-next, pushed at once.
+- [x] H1 Build and test union-next 9e893557 on macOS: first `cargo test --locked -p bir-core --lib logging::tests` (confirms the conductor's 9e893557 and reviews its 5-line change), then fmt, clippy, `cargo test --workspace --locked`, the nsh lib tests and `scripts/tests`. Report each failure with the test name and error. (`9e893557b0`, 2026-12-18 UTC — macOS, rustup cargo 1.99.0: logging::tests 45/45 PASS and the exemption reviewed (agreed); `cargo fmt --all --check` clean; `scripts/tests` 1490 run, 2 failures, both fixed in H2 `f591861f41`. The workspace tests, clippy and the nsh lib tests were stopped at the conductor's word (Mac overloaded): GitHub's macOS job covers them on 9e893557, run 50211174113.)
+- [~] H2 Fix real failures from H1 or from GitHub's runs: one small commit per fix on html-removal/union-next, pushed at once.
+  - `f591861f41` (2026-12-18 UTC): test_e2e.SafetyTests asserts the launch line the nsh-run-agent recipe has since 03308f049 (`exec ${NSH_RUN[@]+"${NSH_RUN[@]}"} nsh run --target`); SafetyTests 30/30 PASS. Pushed to union-next.
 - [ ] H3 (was W4-6) After C1 is green: merge html-removal/version-1.0.3 e4725c85 into union-next (merge commit), every version reads 1.0.3 (re-run scripts/set_release_version.py if mixed), verify, push.
 - [ ] H4 On the conductor's word: macOS print evidence on the final head (print-apple, print-apple-native, print-mac-guards): screenshots and a recording on branch proof-media/union-next-macos.
 
