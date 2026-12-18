@@ -467,7 +467,6 @@ fn adapter_class<'a>(env: &mut JNIEnv<'a>, activity: &JObject<'a>) -> Result<JCl
     Ok(JClass::from(class))
 }
 
-/// The app's private cache folder for print PDFs (`Context.getCacheDir()/ebirforms-print`).
 /// App start: deletes what an earlier process left in the print cache folder (the PDF of a preview it never closed, when
 /// it died), as `write_pdf` does before the next print, so none of it waits in the private cache until then. Once per
 /// process; a preview already up keeps its PDF.
@@ -502,6 +501,7 @@ fn clear_cache_now() -> Result<()> {
     Ok(())
 }
 
+/// The app's private cache folder for print PDFs (`Context.getCacheDir()/ebirforms-print`).
 fn cache_folder(env: &mut JNIEnv<'_>, activity: &JObject<'_>) -> Result<PathBuf> {
     let dir = java(env.call_method(activity, "getCacheDir", "()Ljava/io/File;", &[]))?
         .l()
