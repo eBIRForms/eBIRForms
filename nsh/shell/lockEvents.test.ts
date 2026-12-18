@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
-import { agentLockActive, desktopActionLocks, lifecycleLocks, lifecycleReturnLocks, lifecycleReturnLocksOnce, lockWithSessionReset, ownerGateForLockState, screenLockLocks, screenLockPoll, wakeLocks } from "./lockEvents";
-import { nativePrintPreviewShown, nativePrintPreviewUp, takeNativePrintPreviewReturn } from "../lib/nativePrintPreview";
+import { agentLockActive, desktopActionLocks, lifecycleLocks, lifecycleEdgeLocks, lifecycleReturnLocks, lifecycleReturnLocksOnce, lockWithSessionReset, ownerGateForLockState, screenLockLocks, screenLockPoll, wakeLocks } from "./lockEvents";
+import { dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewReturn, nativePrintPreviewReturnHeld, nativePrintPreviewShown, nativePrintPreviewUp, takeNativePrintPreviewReturn } from "../lib/nativePrintPreview";
 import { createPreviewHost } from "../screens/print/controller";
 import type { PrintEvent } from "../screens/print/native";
 
@@ -117,13 +117,14 @@ test("the print preview's return is let through once, even when the print framew
   // The same call Shell.tsx makes on each lifecycle edge, with the real print host and a request that never settles
   // (the spooler or the print activity died before onFinish).
   nativePrintPreviewShown.set(null);
+  dropNativePrintPreviewReturn();
   const shown = new Set<string>();
   const host = createPreviewHost({
     available: false,
     windows: { get: () => null, open: () => { throw new Error("no window on a phone"); } },
     nativePreview: () => new Promise<void>(() => {}),
     nativeShown: (requestId) => shown.has(requestId),
-    nativePreviewShown: (key) => nativePrintPreviewShown.set(key),
+    nativePreviewShown: nativePrintPreviewReported,
     print: { closed: () => {}, current: () => true, reset: () => {} },
     previews: { apply: () => {}, get: () => undefined, remove: () => {} },
     route: () => returnOf(3),
@@ -168,6 +169,86 @@ test("the print preview's return is let through once, even when the print framew
   expect(edge("inactive")).toBe(false);
   expect(edge("inactive")).toBe(true);
   host.closeAll();
+  nativePrintPreviewShown.set(null);
+});
+
+test("the print preview's return token survives the app ending its own request, and only its first edge passes", async () => {
+  // The real print host wired as host.tsx wires it, and the decision Shell.tsx makes on each lifecycle change. The app ending
+  // a shown request itself (replaced, the return left) dismisses its own preview: that dismissal's edge is the return.
+  nativePrintPreviewShown.set(null);
+  dropNativePrintPreviewReturn();
+  const shown = new Set<string>();
+  const settles = new Map<string, () => void>();
+  let dismissed = 0;
+  const host = createPreviewHost({
+    available: false,
+    windows: { get: () => null, open: () => { throw new Error("no window on a phone"); } },
+    nativePreview: (_key, requestId) => new Promise<void>((resolve) => void settles.set(requestId, resolve)),
+    dismissNative: () => void dismissed++,
+    nativeShown: (requestId) => shown.has(requestId),
+    nativePreviewShown: nativePrintPreviewReported,
+    print: { closed: () => {}, current: () => true, reset: () => {} },
+    previews: { apply: () => {}, get: () => undefined, remove: () => {} },
+    route: () => returnOf(3),
+    period: () => null,
+    chromeVisible: () => true,
+    toast: () => {},
+    errorText: (error) => String(error),
+  });
+  const open = (key: string, requestId: string) =>
+    host.hear({ kind: "open", key, requestId, title: `BIR Form ${key}`, renderKey: "print-state-v1:test", revision: 1, pages: 1, paper: "A4", paperWidth: 595.28, sheet: "Folio", zoom: 1, message: null } as PrintEvent);
+  const poll = () => new Promise<void>((resolve) => setTimeout(resolve, 150));
+  const edge = (before: "active" | "inactive" | "background", now: "active" | "inactive" | "background" = "active", platform: "android" | "ios" = "android") =>
+    lifecycleEdgeLocks(before, now, platform, false, nativePrintPreviewReturn);
+
+  // Replace of a SHOWN preview: the newer request ends it and the app dismisses it; that edge does not lock, and the
+  // replacing request is still live (its own preview comes up afterwards and gives its own return).
+  open("2551Q", "request-1");
+  shown.add("request-1");
+  await poll();
+  expect(edge("active", "inactive")).toBe(false);
+  open("1601C", "request-2");
+  expect(dismissed).toBe(1);
+  expect(nativePrintPreviewUp()).toBe(false);
+  expect(nativePrintPreviewReturnHeld()).toBe(true);
+  expect(edge("inactive")).toBe(false);
+  expect(nativePrintPreviewReturnHeld()).toBe(false);
+  shown.add("request-2");
+  await poll();
+  expect(nativePrintPreviewShown()).toBe("1601C");
+  expect(nativePrintPreviewReturnHeld()).toBe(true);
+  // Leaving the return with a shown preview: the app dismisses it; that edge does not lock, the next one does.
+  host.leftReturn(null);
+  expect(dismissed).toBe(2);
+  expect(nativePrintPreviewUp()).toBe(false);
+  expect(edge("inactive")).toBe(false);
+  expect(edge("inactive")).toBe(true);
+  // A background return with the token set locks and drops it: the return from background locks too.
+  open("2551Q", "request-3");
+  shown.add("request-3");
+  await poll();
+  expect(nativePrintPreviewReturnHeld()).toBe(true);
+  expect(edge("inactive", "background")).toBe(true);
+  expect(nativePrintPreviewReturnHeld()).toBe(false);
+  expect(edge("background")).toBe(true);
+  expect(edge("inactive")).toBe(true);
+  // A preview that was never shown leaves no token: the app ending it (replaced, the return left) gives no free edge.
+  host.closeAll();
+  open("2551Q", "request-4");
+  await poll();
+  open("1601C", "request-5");
+  expect(edge("inactive")).toBe(true);
+  host.leftReturn(null);
+  expect(nativePrintPreviewReturnHeld()).toBe(false);
+  expect(edge("inactive")).toBe(true);
+  // iOS never reads it: its edges never lock and leave the token alone.
+  open("2551Q", "request-6");
+  shown.add("request-6");
+  await poll();
+  expect(edge("inactive", "active", "ios")).toBe(false);
+  expect(nativePrintPreviewReturnHeld()).toBe(true);
+  host.closeAll();
+  dropNativePrintPreviewReturn();
   nativePrintPreviewShown.set(null);
 });
 

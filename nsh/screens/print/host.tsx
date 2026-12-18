@@ -15,7 +15,7 @@ import { effect, untracked } from "nsh";
 import { displays, isAvailable, Window } from "nsh/desktop";
 import { doorStatus } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { nativePrintPreviewShown } from "../../lib/nativePrintPreview";
+import { dropNativePrintPreviewReturn, nativePrintPreviewReported, nativePrintPreviewShown } from "../../lib/nativePrintPreview";
 import { frequencyOf, type Frequency, periodLabel } from "../../lib/periods";
 import { app, store, toast } from "../../shell";
 import type { FormTarget } from "../form/FormPage";
@@ -51,7 +51,7 @@ function startSize(): { width: number; height: number } {
 const host = createPreviewHost({
   // Android previews in the system's print UI, never in a second window.
   available: isAvailable && !hasNativePreview,
-  nativePreviewShown: (key: string | null) => nativePrintPreviewShown.set(key),
+  nativePreviewShown: (key: string | null) => nativePrintPreviewReported(key),
   windows: {
     get: (id) => Window.get(id),
     open: (id, title, key) =>
@@ -102,9 +102,14 @@ effect(() => {
 });
 
 // Nothing of a taxpayer stays up behind a lock: the frame going away (the account gate, the sign-in screen, a lock or a log out) ends every
-// preview, and so does any change of session (another taxpayer signing in, the account gate opening again).
+// preview, and so does any change of session (another taxpayer signing in, the account gate opening again). The frame going away also
+// drops the print preview's return token, so no later lifecycle edge skips the lock.
 effect(() => {
-  if (!app.chromeVisible()) untracked(() => host.closeAll());
+  if (!app.chromeVisible())
+    untracked(() => {
+      dropNativePrintPreviewReturn();
+      host.closeAll();
+    });
 });
 app.onSessionChange(() => host.closeAll());
 

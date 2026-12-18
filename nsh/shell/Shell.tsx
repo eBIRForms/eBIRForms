@@ -12,12 +12,12 @@ import { refreshAccessRequests } from "../screens/home/requests";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
 import { systemProofPending } from "../lib/systemProof";
-import { takeNativePrintPreviewReturn } from "../lib/nativePrintPreview";
+import { nativePrintPreviewReturn } from "../lib/nativePrintPreview";
 import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
 import { app, boot, startAccountValidationWatch, startPolling, startServerEndedNoticeWatch, startQueuedWatch, validateCloudAccountOnFocus, warmLibrary } from "./app";
-import { lifecycleLocks, lifecycleReturnLocksOnce, wakeLocks } from "./lockEvents";
+import { lifecycleEdgeLocks, wakeLocks } from "./lockEvents";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
 import { NarrowBar, PanelSheets, TabBar } from "./Narrow";
@@ -336,9 +336,10 @@ export function Shell(props: ShellProps) {
     const lockOnWake = wakeLocks(wakeWas, wakeNow);
     wakeWas = wakeNow;
     const lifecycleNow = lifecycle();
-    const returnLock = lifecycleReturnLocksOnce(lifecycleWas, lifecycleNow, platform.os, systemProofPending(), () => untracked(takeNativePrintPreviewReturn));
+    const proofPending = systemProofPending();
+    const lifecycleLock = untracked(() => lifecycleEdgeLocks(lifecycleWas, lifecycleNow, platform.os, proofPending, nativePrintPreviewReturn));
     lifecycleWas = lifecycleNow;
-    if (lockOnWake || returnLock || lifecycleLocks(lifecycleNow, platform.os)) untracked(() => app.lockOwnerNow());
+    if (lockOnWake || lifecycleLock) untracked(() => app.lockOwnerNow());
   });
   // The app draws its own 40-point title bar where the platform has windows (the traffic lights and caption buttons stay).
   // Two rows (Windows, Linux without a Global Menu): the title bar is the 32-point menu row, whose end holds the window's buttons.
