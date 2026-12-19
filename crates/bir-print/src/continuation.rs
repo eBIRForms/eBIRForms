@@ -1840,6 +1840,19 @@ fn parse_schedule_row_and_column(printed: &str) -> Option<(String, usize, String
         }
     }
 
+    // Shape 3: "<column>, <part> row <N>", with at most a note in
+    // parentheses after the row ("ATC, Part II row 1 (item 13)",
+    // "Tax Base, Part II row 1"): the column comes before the comma.
+    if let Some((before, row_num, after_row)) = extract_schedule_row_and_after(trimmed) {
+        let note_only =
+            after_row.is_empty() || (after_row.starts_with('(') && after_row.ends_with(')'));
+        if let Some((col, sched)) = before.rsplit_once(", ").filter(|_| note_only) {
+            if !col.trim().is_empty() && !sched.trim().is_empty() {
+                return Some((sched.trim().to_string(), row_num, col.trim().to_string()));
+            }
+        }
+    }
+
     // Shape 2: "Schedule <X> [continuation] row <N> <column>"
     if let Some((sched, row_num, after_row)) = extract_schedule_row_and_after(trimmed) {
         let col = after_row
