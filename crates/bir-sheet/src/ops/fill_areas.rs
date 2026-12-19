@@ -867,6 +867,9 @@ fn join_run(
 }
 
 #[cfg(test)]
+mod form_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -1,0 +1,849 @@
+//! Every page of all 44 forms, blank and with each print sample, as `layout`
+//! hands it to the painters: no edge and no hairline shows inside an area of
+//! one fill, in the drawing operations and in the raster painter's pixels at
+//! screen sizes, and but for those places the same paint is on top at every
+//! point of the page as with every stored rectangle drawn on its own.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use super::{
+    BLACK, Bounds, HAIR, THINNEST_LINE, WHITE, join_fill_areas, page_bounds, path_bounds, scale,
+};
+use crate::model::FilledSheet;
+use crate::ops::{Op, PageOps, layout, layout_pieces, paints, rgb};
+
+/// Each form blank, then each print sample: the form, the sample's name and
+/// the filled sheet.
+fn for_each_document(mut check: impl FnMut(&str, &str, &FilledSheet)) {
+    for slug in crate::embedded_slugs() {
+        let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+        let filled = crate::fill_sheet(&sheet, &BTreeMap::new()).expect("blank fill");
+        check(slug, "blank", &filled);
+    }
+    for sample in bir_sheet_test_fixtures::print_map_samples() {
+        let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+        let filled = crate::fill_sheet(&sheet, &sample.fields).expect("sample fill");
+        check(sample.slug, &sample.sample.to_string(), &filled);
+    }
+}
+
+/// What an operation paints, as these checks see it.
+enum Shape {
+    /// An opaque, unstroked, upright rectangle: its colour, its page bounds
+    /// and the length of one of its own units on the page.
+    Fill([u8; 3], Bounds, f64),
+    /// Anything else of known page bounds, with its colour when it paints
+    /// one opaque colour.
+    Other(Bounds, Option<[u8; 3]>),
+    /// A rectangle whose fill is not known to be opaque.
+    NotOpaque(Bounds),
+    Text,
+    Clip(Bounds),
+    PopClip,
+}
+
+fn shape(op: &Op) -> Shape {
+    match op {
+        Op::Rect(rect) => {
+            let stroked = paints(&rect.stroke) && rect.stroke_width > 0.0;
+            let m = &rect.matrix;
+            let grow = if stroked { rect.stroke_width } else { 0.0 };
+            let bounds =
+                page_bounds(rect.x, rect.y, rect.w, rect.h, m, grow).expect("a finite rectangle");
+            match rgb(&rect.fill) {
+                Some(colour) if !stroked && m[1] == 0.0 && m[2] == 0.0 => {
+                    Shape::Fill(colour, bounds, scale(m))
+                }
+                None if paints(&rect.fill) => Shape::NotOpaque(bounds),
+                _ => Shape::Other(bounds, None),
+            }
+        }
+        Op::Image(image) => Shape::Other(
+            page_bounds(image.x, image.y, image.w, image.h, &image.matrix, 0.0)
+                .expect("a finite image"),
+            None,
+        ),
+        Op::Path(path) => Shape::Other(
+            path_bounds(path).expect("a path of absolute moves, lines, curves and closes"),
+            match (paints(&path.fill), paints(&path.stroke)) {
+                (true, false) => rgb(&path.fill),
+                (false, true) => rgb(&path.stroke),
+                _ => None,
+            },
+        ),
+        Op::Text(_) => Shape::Text,
+        Op::Clip(clip) => Shape::Clip(
+            page_bounds(clip.x, clip.y, clip.w, clip.h, &clip.matrix, 0.0).expect("a finite clip"),
+        ),
+        Op::PopClip => Shape::PopClip,
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Fill {
+    index: usize,
+    colour: [u8; 3],
+    b: Bounds,
+    scale: f64,
+}
+
+impl Fill {
+    fn holds(&self, x: f64, y: f64) -> bool {
+        self.b[0] <= x && x <= self.b[2] && self.b[1] <= y && y <= self.b[3]
+    }
+}
+
+fn fills(ops: &[Op]) -> Vec<Fill> {
+    ops.iter()
+        .enumerate()
+        .filter_map(|(index, op)| match shape(op) {
+            Shape::Fill(colour, b, scale) => Some(Fill {
+                index,
+                colour,
+                b,
+                scale,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+fn light(colour: [u8; 3]) -> u32 {
+    colour.iter().map(|value| u32::from(*value)).sum()
+}
+
+fn place(b: &Bounds) -> String {
+    format!("{:.2} {:.2} {:.2} {:.2}", b[0], b[1], b[2], b[3])
+}
+
+/// The fills of a page by the 24 pt cell they lie in.
+struct ByPlace<'a> {
+    fills: &'a [Fill],
+    cells: HashMap<(i64, i64), Vec<usize>>,
+}
+
+fn cell(at: f64) -> i64 {
+    (at / 24.0).floor() as i64
+}
+
+impl<'a> ByPlace<'a> {
+    fn new(fills: &'a [Fill]) -> Self {
+        let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        for (at, fill) in fills.iter().enumerate() {
+            for across in cell(fill.b[0])..=cell(fill.b[2]) {
+                for down in cell(fill.b[1])..=cell(fill.b[3]) {
+                    cells.entry((across, down)).or_default().push(at);
+                }
+            }
+        }
+        Self { fills, cells }
+    }
+
+    fn near(&self, x: f64, y: f64) -> impl Iterator<Item = &'a Fill> + '_ {
+        self.cells
+            .get(&(cell(x), cell(y)))
+            .into_iter()
+            .flatten()
+            .map(|at| &self.fills[*at])
+    }
+
+    /// The fill on top at a point.
+    fn top(&self, x: f64, y: f64) -> Option<&'a Fill> {
+        self.near(x, y)
+            .filter(|fill| fill.holds(x, y))
+            .max_by_key(|fill| fill.index)
+    }
+}
+
+/// The places where an edge shows inside an area of one fill: two rectangles
+/// of one colour that meet along an edge, overlap by a hair or stand a hair
+/// apart, with nothing of their colour and nothing drawn after them over the
+/// place, and another colour under it. Black rectangles are lines and their
+/// pieces and are not looked at. A fill not known to be opaque is listed too.
+fn edges_inside_areas(ops: &[Op]) -> Vec<String> {
+    const SAME: f64 = 0.011;
+    const SHORTEST: f64 = 0.05;
+    const MARGIN: f64 = 0.02;
+    let all = fills(ops);
+    let placed = ByPlace::new(&all);
+    let mut found = Vec::new();
+    for op in ops {
+        if let Shape::NotOpaque(b) = shape(op) {
+            found.push(format!("fill not known to be opaque at {}", place(&b)));
+        }
+    }
+    let mut by_colour: BTreeMap<[u8; 3], Vec<&Fill>> = BTreeMap::new();
+    for fill in all.iter().filter(|fill| fill.colour != BLACK) {
+        by_colour.entry(fill.colour).or_default().push(fill);
+    }
+    for (colour, mut list) in by_colour {
+        list.sort_by(|a, b| a.b[0].total_cmp(&b.b[0]));
+        for (at, first) in list.iter().enumerate() {
+            let hair = HAIR * first.scale;
+            for second in &list[at + 1..] {
+                let (a, b) = (&first.b, &second.b);
+                if b[0] > a[2] + hair {
+                    break;
+                }
+                let across = a[2].min(b[2]) - a[0].max(b[0]);
+                let down = a[3].min(b[3]) - a[1].max(b[1]);
+                let spans = |outer: &Bounds, inner: &Bounds, lo: usize| {
+                    outer[lo] <= inner[lo] + 1e-9 && outer[lo + 2] >= inner[lo + 2] - 1e-9
+                };
+                if spans(a, b, 0) && spans(a, b, 1) || spans(b, a, 0) && spans(b, a, 1) {
+                    continue;
+                }
+                let a_hair = |lap: f64| lap >= -hair && lap < hair;
+                let (runs_down, lap, edge, from, to) = if down >= SHORTEST
+                    && a_hair(across)
+                    && !spans(a, b, 0)
+                    && !spans(b, a, 0)
+                {
+                    (
+                        true,
+                        across,
+                        (a[2].min(b[2]) + a[0].max(b[0])) / 2.0,
+                        a[1].max(b[1]),
+                        a[3].min(b[3]),
+                    )
+                } else if across >= SHORTEST && a_hair(down) && !spans(a, b, 1) && !spans(b, a, 1) {
+                    (
+                        false,
+                        down,
+                        (a[3].min(b[3]) + a[1].max(b[1])) / 2.0,
+                        a[0].max(b[0]),
+                        a[2].min(b[2]),
+                    )
+                } else {
+                    continue;
+                };
+                let last = first.index.max(second.index);
+                let shows = [0.2, 0.5, 0.8].iter().any(|part| {
+                    let along = from + (to - from) * part;
+                    let (x, y) = if runs_down {
+                        (edge, along)
+                    } else {
+                        (along, edge)
+                    };
+                    if lap < -1e-6 {
+                        // A hair apart: something lighter, or the page, shows
+                        // in it where the fill is on top on both sides.
+                        let off = lap.abs() / 2.0 + 0.05;
+                        let sides = if runs_down {
+                            [(x - off, y), (x + off, y)]
+                        } else {
+                            [(x, y - off), (x, y + off)]
+                        };
+                        let shown = placed
+                            .top(x, y)
+                            .map_or(light(WHITE), |top| light(top.colour));
+                        shown > light(colour)
+                            && sides.iter().all(|(x, y)| {
+                                placed.top(*x, *y).is_some_and(|side| side.colour == colour)
+                            })
+                    } else {
+                        let half = lap.max(0.0) / 2.0 + MARGIN;
+                        let over_it = |other: &Fill| {
+                            let b = &other.b;
+                            if runs_down {
+                                b[0] <= x - half && b[2] >= x + half && b[1] <= y && b[3] >= y
+                            } else {
+                                b[1] <= y - half && b[3] >= y + half && b[0] <= x && b[2] >= x
+                            }
+                        };
+                        let others: Vec<&Fill> = placed
+                            .near(x, y)
+                            .filter(|other| {
+                                other.index != first.index && other.index != second.index
+                            })
+                            .collect();
+                        let covered = others.iter().any(|other| {
+                            over_it(other) && (other.colour == colour || other.index > last)
+                        });
+                        // A white edge on the bare page shows nothing.
+                        let on_bare_page =
+                            colour == WHITE && !others.iter().any(|other| other.holds(x, y));
+                        !covered && !on_bare_page
+                    }
+                });
+                if shows {
+                    let cause = if lap.abs() < SAME {
+                        "edge shared by"
+                    } else if lap > 0.0 {
+                        "hair overlap of"
+                    } else {
+                        "hair between"
+                    };
+                    found.push(format!(
+                        "{cause} two #{:02x}{:02x}{:02x} fills, running {} at {edge:.2} from {from:.2} to {to:.2}",
+                        colour[0],
+                        colour[1],
+                        colour[2],
+                        if runs_down { "down" } else { "across" },
+                    ));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The fills no wider than the thinnest ruled line that show on a darker
+/// fill wider or higher than they are: their page bounds.
+fn thin_rules_on_darker_fills(ops: &[Op]) -> Vec<Bounds> {
+    let all = fills(ops);
+    let placed = ByPlace::new(&all);
+    all.iter()
+        .filter(|fill| fill.colour != BLACK)
+        .filter(|fill| {
+            let b = &fill.b;
+            let (across, down) = (b[2] - b[0], b[3] - b[1]);
+            if across.min(down) > (THINNEST_LINE + 1e-6) * fill.scale || across.max(down) < 0.05 {
+                return false;
+            }
+            let (x, y) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+            let at_centre = || {
+                placed
+                    .near(x, y)
+                    .filter(|other| other.index != fill.index && other.holds(x, y))
+            };
+            if at_centre().any(|other| other.index > fill.index) {
+                return false;
+            }
+            at_centre()
+                .max_by_key(|other| other.index)
+                .is_some_and(|under| {
+                    under.colour != fill.colour
+                        && under.colour != BLACK
+                        && light(fill.colour) > light(under.colour)
+                        && (across < under.b[2] - under.b[0] || down < under.b[3] - under.b[1])
+                })
+        })
+        .map(|fill| fill.b)
+        .collect()
+}
+
+/// The thin white pieces that are parts of something drawn and stay: form,
+/// page, page bounds.
+const PIECES_OF_LINES: &[(&str, usize, &str)] = &[
+    // The parts of white lines of ordinary weight that show beside the
+    // edges of the Yes and No boxes.
+    ("2200a-2020", 1, "208.26 316.91 208.43 322.39"),
+    ("2200a-2020", 1, "348.36 111.30 348.42 116.46"),
+    ("2200a-2020", 1, "373.50 110.88 373.65 116.46"),
+    ("2200c-2018", 1, "233.93 120.26 234.08 126.16"),
+    ("2200p-2020", 1, "208.26 315.54 208.43 321.02"),
+    ("2200p-2020", 1, "348.36 109.93 348.42 115.09"),
+    ("2200p-2020", 1, "373.50 109.51 373.65 115.09"),
+    ("2200t-2020", 1, "208.26 316.91 208.43 322.39"),
+    ("2200t-2020", 1, "348.36 111.30 348.42 116.46"),
+    ("2200t-2020", 1, "373.50 110.88 373.65 116.46"),
+    // The white piece inside the line under the heading.
+    ("2553-1999", 1, "240.37 161.59 273.05 161.79"),
+];
+
+#[test]
+fn no_edge_and_no_hairline_shows_inside_an_area_of_one_fill_on_any_page() {
+    let mut forms = BTreeSet::new();
+    let (mut documents, mut pages) = (0_usize, 0_usize);
+    let mut found = Vec::new();
+    let mut thin: BTreeSet<(String, usize, String)> = BTreeSet::new();
+    for_each_document(|slug, sample, filled| {
+        forms.insert(slug.to_owned());
+        documents += 1;
+        for (index, page) in layout(filled).expect("layout").iter().enumerate() {
+            pages += 1;
+            for edge in edges_inside_areas(&page.ops) {
+                found.push(format!("{slug} {sample} p{}: {edge}", index + 1));
+            }
+            for rule in thin_rules_on_darker_fills(&page.ops) {
+                thin.insert((slug.to_owned(), index + 1, place(&rule)));
+            }
+        }
+    });
+    assert_eq!(forms.len(), 44);
+    assert!(
+        documents > 360 && pages > 600,
+        "{documents} documents, {pages} pages"
+    );
+    assert!(
+        found.is_empty(),
+        "{} places on {pages} pages:\n{}",
+        found.len(),
+        found
+            .iter()
+            .take(80)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let kept: BTreeSet<(String, usize, String)> = PIECES_OF_LINES
+        .iter()
+        .map(|(slug, page, at)| ((*slug).to_owned(), *page, (*at).to_owned()))
+        .collect();
+    assert!(
+        thin == kept,
+        "thin rules on darker fills:\n{}",
+        thin.iter()
+            .map(|(slug, page, at)| format!("    (\"{slug}\", {page}, \"{at}\"),"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+/// The check sees the stored pieces: with every stored rectangle drawn on
+/// its own, the decimal cells of 1602Q page 1 are full of shared edges.
+#[test]
+fn the_check_finds_the_edges_between_stored_rectangles_drawn_on_their_own() {
+    let sheet = crate::embedded_sheet("1602q-2019").expect("embedded sheet");
+    let filled = crate::fill_sheet(&sheet, &BTreeMap::new()).expect("blank fill");
+    let pieces = layout_pieces(&filled).expect("layout");
+    let edges = edges_inside_areas(&pieces[0].ops);
+    assert!(edges.len() > 200, "{} edges", edges.len());
+}
+
+const GRID_PT: f64 = 0.5;
+
+fn clipped(b: Bounds, clips: &[Bounds]) -> Bounds {
+    match clips.last() {
+        Some(clip) => [
+            b[0].max(clip[0]),
+            b[1].max(clip[1]),
+            b[2].min(clip[2]),
+            b[3].min(clip[3]),
+        ],
+        None => b,
+    }
+}
+
+/// What is on top at each point of a grid over the page: the colour of the
+/// top fill, how many captions and values were drawn before it, and which
+/// other operations were drawn over it since (one that paints the fill's own
+/// colour changes nothing). Returns the points across and the points.
+fn on_top(page: &PageOps) -> (usize, Vec<u64>) {
+    const SINCE: u64 = 0xF_FFFF;
+    let cols = (page.size_pt[0] / GRID_PT).ceil() as usize;
+    let rows = (page.size_pt[1] / GRID_PT).ceil() as usize;
+    let pack = |colour: [u8; 3], texts: u64| {
+        (u64::from(colour[0]) << 56)
+            | (u64::from(colour[1]) << 48)
+            | (u64::from(colour[2]) << 40)
+            | ((texts & SINCE) << 20)
+    };
+    let mut cells = vec![pack(WHITE, 0); cols * rows];
+    let points = |from: f64, to: f64, count: usize| {
+        let first = ((from / GRID_PT - 0.5).ceil().max(0.0) as usize).min(count);
+        let end = ((to / GRID_PT - 0.5).ceil().max(0.0) as usize).min(count);
+        first..end.max(first)
+    };
+    let (mut texts, mut others) = (0_u64, 0_u64);
+    let mut clips: Vec<Bounds> = Vec::new();
+    for op in &page.ops {
+        let (b, colour) = match shape(op) {
+            Shape::Fill(colour, b, _) => {
+                let b = clipped(b, &clips);
+                let across = points(b[0], b[2], cols);
+                for row in points(b[1], b[3], rows) {
+                    cells[row * cols + across.start..row * cols + across.end]
+                        .fill(pack(colour, texts));
+                }
+                continue;
+            }
+            Shape::Text => {
+                texts += 1;
+                continue;
+            }
+            Shape::Clip(b) => {
+                clips.push(clipped(b, &clips));
+                continue;
+            }
+            Shape::PopClip => {
+                clips.pop();
+                continue;
+            }
+            Shape::Other(b, colour) => (b, colour),
+            Shape::NotOpaque(b) => (b, None),
+        };
+        others += 1;
+        let b = clipped(b, &clips);
+        let across = points(b[0], b[2], cols);
+        for row in points(b[1], b[3], rows) {
+            for cell in &mut cells[row * cols + across.start..row * cols + across.end] {
+                if colour.is_some_and(|colour| *cell >> 40 == pack(colour, 0) >> 40) {
+                    continue;
+                }
+                *cell = (*cell & !SINCE) | (((*cell & SINCE) * 33 + others) & SINCE);
+            }
+        }
+    }
+    (cols, cells)
+}
+
+/// The point lies in a hair between two fills of the colour, or where two
+/// such hairs meet.
+fn in_a_hair(placed: &ByPlace<'_>, colour: [u8; 3], x: f64, y: f64) -> bool {
+    // Left, right, over, under.
+    let mut sides = [false; 4];
+    for (dx, dy) in [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)] {
+        for fill in placed
+            .near(x + dx, y + dy)
+            .filter(|fill| fill.colour == colour)
+        {
+            let (b, hair) = (&fill.b, HAIR * fill.scale + 1e-6);
+            let beside = b[1] - hair <= y && y <= b[3] + hair;
+            let in_line = b[0] - hair <= x && x <= b[2] + hair;
+            sides[0] |= beside && b[2] <= x + 1e-9 && b[2] >= x - hair;
+            sides[1] |= beside && b[0] >= x - 1e-9 && b[0] <= x + hair;
+            sides[2] |= in_line && b[3] <= y + 1e-9 && b[3] >= y - hair;
+            sides[3] |= in_line && b[1] >= y - 1e-9 && b[1] <= y + hair;
+        }
+    }
+    sides[0] && sides[1] || sides[2] && sides[3]
+}
+
+/// The thin white rules that are not drawn: form, page, page bounds.
+const RULES_NOT_DRAWN: &[(&str, usize, &str)] = &[
+    // Between the item number and its caption, items 14 to 24.
+    ("1600-pt-2018", 1, "66.81 387.40 67.02 400.78"),
+    ("1600-pt-2018", 1, "66.81 401.20 67.02 414.60"),
+    ("1600-pt-2018", 1, "66.81 415.03 67.02 428.41"),
+    ("1600-pt-2018", 1, "66.81 428.83 67.02 442.21"),
+    ("1600-pt-2018", 1, "66.81 442.63 67.02 456.02"),
+    ("1600-pt-2018", 1, "66.81 456.44 67.02 469.71"),
+    ("1600-pt-2018", 1, "66.81 470.14 67.02 483.52"),
+    ("1600-pt-2018", 1, "66.81 483.94 67.02 497.32"),
+    ("1600-pt-2018", 1, "66.81 497.74 67.02 511.12"),
+    ("1600-pt-2018", 1, "66.81 511.55 67.02 524.93"),
+    ("1600-pt-2018", 1, "66.81 525.35 67.02 533.46"),
+];
+
+/// With every stored rectangle drawn on its own (`layout_pieces`) and with
+/// the fills joined (`layout`), the same paint is on top at every point of
+/// a half-point grid over every page, but in the hairs that now belong to an
+/// area and on the thin rules that are not drawn. Nothing but fills differs
+/// between the two, and no fill wider than the thinnest ruled line goes.
+#[test]
+fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_not_drawn() {
+    let mut not_drawn: BTreeSet<(String, usize, String)> = BTreeSet::new();
+    let mut changed = Vec::new();
+    let (mut points, mut in_hairs, mut on_rules) = (0_usize, 0_usize, 0_usize);
+    let mut next_white_width = f64::INFINITY;
+    for_each_document(|slug, sample, filled| {
+        let pieces = layout_pieces(filled).expect("layout");
+        // As `layout` joins them.
+        let mut joined = pieces.clone();
+        for page in &mut joined {
+            join_fill_areas(&mut page.ops);
+        }
+        for (index, (before, after)) in pieces.iter().zip(&joined).enumerate() {
+            let name = format!("{slug} {sample} p{}", index + 1);
+            let rest = |page: &'_ PageOps| -> Vec<Op> {
+                page.ops
+                    .iter()
+                    .filter(|op| !matches!(shape(op), Shape::Fill(colour, ..) if colour != BLACK))
+                    .cloned()
+                    .collect()
+            };
+            assert!(
+                rest(before) == rest(after),
+                "{name}: more than fills differ"
+            );
+            let (old, new) = (fills(&before.ops), fills(&after.ops));
+            let (old_placed, new_placed) = (ByPlace::new(&old), ByPlace::new(&new));
+            let mut rules: Vec<Bounds> = Vec::new();
+            for fill in old.iter().filter(|fill| fill.colour != BLACK) {
+                let b = &fill.b;
+                let width = (b[2] - b[0]).min(b[3] - b[1]) / fill.scale;
+                let (x, y) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+                let shows = |placed: &ByPlace<'_>| {
+                    placed
+                        .top(x, y)
+                        .is_some_and(|top| top.colour == fill.colour)
+                };
+                if fill.colour == WHITE && width > THINNEST_LINE + 1e-6 {
+                    next_white_width = next_white_width.min(width);
+                }
+                if shows(&old_placed) && !shows(&new_placed) {
+                    assert!(
+                        width <= THINNEST_LINE + 1e-6,
+                        "{name}: a fill {width:.2} wide at {} is not drawn",
+                        place(b)
+                    );
+                    rules.push(*b);
+                    not_drawn.insert((slug.to_owned(), index + 1, place(b)));
+                }
+            }
+            let (cols, was) = on_top(before);
+            let (_, is) = on_top(after);
+            for (at, (old_cell, new_cell)) in was.iter().zip(&is).enumerate() {
+                points += 1;
+                if old_cell == new_cell {
+                    continue;
+                }
+                let x = ((at % cols) as f64 + 0.5) * GRID_PT;
+                let y = ((at / cols) as f64 + 0.5) * GRID_PT;
+                let colour = [
+                    (new_cell >> 56) as u8,
+                    (new_cell >> 48) as u8,
+                    (new_cell >> 40) as u8,
+                ];
+                if rules
+                    .iter()
+                    .any(|b| b[0] <= x && x <= b[2] && b[1] <= y && y <= b[3])
+                {
+                    on_rules += 1;
+                } else if in_a_hair(&old_placed, colour, x, y) {
+                    in_hairs += 1;
+                } else {
+                    changed.push(format!(
+                        "{name} at {x:.2} {y:.2}: {old_cell:016x} -> {new_cell:016x}"
+                    ));
+                }
+            }
+        }
+    });
+    assert!(points > 1_000_000_000, "{points} points");
+    assert!(
+        changed.is_empty(),
+        "{} of {points} points changed ({in_hairs} in hairs, {on_rules} on rules):\n{}",
+        changed.len(),
+        changed
+            .iter()
+            .take(60)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    let named: BTreeSet<(String, usize, String)> = RULES_NOT_DRAWN
+        .iter()
+        .map(|(slug, page, at)| ((*slug).to_owned(), *page, (*at).to_owned()))
+        .collect();
+    assert!(
+        not_drawn == named,
+        "rules not drawn ({in_hairs} points in hairs, {on_rules} on rules):\n{}",
+        not_drawn
+            .iter()
+            .map(|(slug, page, at)| format!("    (\"{slug}\", {page}, \"{at}\"),"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    // The nearest white fill above the limit: a piece of a white line of
+    // ordinary weight. Every white box and backing is wider still.
+    assert!(
+        next_white_width > THINNEST_LINE * 1.25,
+        "{next_white_width}"
+    );
+}
+
+/// Screen sizes: 110, 144 and 220 dpi, and a zoom between them.
+const SCREEN_DPI: [f64; 4] = [110.0, 144.0, 157.3, 220.0];
+
+const NO_COLOUR: u64 = u64::MAX;
+const EVERY_POINT: u64 = (1 << 25) - 1;
+
+/// Per pixel of a raster at `dpi`, the colour it must have by the operations
+/// alone, or `NO_COLOUR`: each of 25 points spread over the pixel, its
+/// corners and edges included, lies in fills of one colour drawn after
+/// everything else that touches the pixel. Text is not looked at.
+fn pixels_of_one_colour(page: &PageOps, width: usize, height: usize, dpi: f64) -> Vec<u64> {
+    let px = 72.0 / dpi;
+    let key = |colour: [u8; 3]| {
+        (u64::from(colour[0]) << 16) | (u64::from(colour[1]) << 8) | u64::from(colour[2])
+    };
+    let mut pixels = vec![(key(WHITE) << 32) | EVERY_POINT; width * height];
+    // Which of the five points across a pixel lie within from..=to.
+    let bits = |pixel: usize, from: f64, to: f64| -> u64 {
+        (0..5_u32)
+            .filter(|point| {
+                let at = (pixel as f64 + f64::from(*point) / 4.0) * px;
+                at >= from - 1e-6 && at <= to + 1e-6
+            })
+            .fold(0, |bits, point| bits | (1 << point))
+    };
+    let touched = |from: f64, to: f64, count: usize, margin: f64| {
+        let first = (((from - margin) / px).floor().max(0.0) as usize).min(count);
+        let end = (((to + margin) / px).ceil().max(0.0) as usize).min(count);
+        first..end.max(first)
+    };
+    let mut clips: Vec<Bounds> = Vec::new();
+    for op in &page.ops {
+        match shape(op) {
+            Shape::Fill(colour, b, _) => {
+                let b = clipped(b, &clips);
+                if b[2] - b[0] <= 1e-6 || b[3] - b[1] <= 1e-6 {
+                    continue;
+                }
+                let colour = key(colour);
+                let whole = (colour << 32) | EVERY_POINT;
+                let across: Vec<(usize, u64)> = touched(b[0], b[2], width, -1e-6)
+                    .map(|pixel| (pixel, bits(pixel, b[0], b[2]) * 0x10_8421))
+                    .collect();
+                let inner = across.iter().position(|(_, bits)| *bits == EVERY_POINT);
+                let inner_end = across.iter().rposition(|(_, bits)| *bits == EVERY_POINT);
+                for row in touched(b[1], b[3], height, -1e-6) {
+                    let down = (0..5_u32)
+                        .filter(|point| (bits(row, b[1], b[3]) >> point) & 1 == 1)
+                        .fold(0_u64, |mask, point| mask | (0x1F << (5 * point)));
+                    let all_down = down == EVERY_POINT;
+                    for (at, (pixel, bits)) in across.iter().enumerate() {
+                        if all_down
+                            && inner.is_some_and(|inner| at >= inner)
+                            && inner_end.is_some_and(|end| at <= end)
+                        {
+                            continue;
+                        }
+                        let cell = &mut pixels[row * width + pixel];
+                        let mask = down & bits;
+                        *cell = if *cell != NO_COLOUR && *cell >> 32 == colour {
+                            *cell | mask
+                        } else {
+                            (colour << 32) | mask
+                        };
+                    }
+                    if let (true, Some(inner), Some(end)) = (all_down, inner, inner_end) {
+                        pixels[row * width + across[inner].0..=row * width + across[end].0]
+                            .fill(whole);
+                    }
+                }
+            }
+            Shape::Other(b, _) | Shape::NotOpaque(b) => {
+                let b = clipped(b, &clips);
+                if b[2] < b[0] || b[3] < b[1] {
+                    continue;
+                }
+                let across = touched(b[0], b[2], width, 0.05);
+                for row in touched(b[1], b[3], height, 0.05) {
+                    pixels[row * width + across.start..row * width + across.end].fill(NO_COLOUR);
+                }
+            }
+            Shape::Text => {}
+            Shape::Clip(b) => clips.push(clipped(b, &clips)),
+            Shape::PopClip => {
+                clips.pop();
+            }
+        }
+    }
+    pixels
+}
+
+/// The pixels the raster painter gives another colour than the one the
+/// operations give them (`pixels_of_one_colour`): how many pixels have one
+/// colour by the operations, and where the painter differs, grey and white
+/// apart from black.
+fn off_colour_pixels(page: &PageOps, dpi: f64) -> (usize, Vec<String>, usize) {
+    let page = PageOps {
+        size_pt: page.size_pt,
+        ops: page
+            .ops
+            .iter()
+            .filter(|op| !matches!(op, Op::Text(_)))
+            .cloned()
+            .collect(),
+    };
+    let raster = crate::raster::rasterize_page(&page, dpi).expect("raster");
+    let (width, height) = (raster.width_px as usize, raster.height_px as usize);
+    let expected = pixels_of_one_colour(&page, width, height, dpi);
+    let (mut of_one_colour, mut off, mut off_black) = (0, Vec::new(), 0);
+    for (at, (cell, got)) in expected
+        .iter()
+        .zip(raster.rgba.as_chunks::<4>().0)
+        .enumerate()
+    {
+        if *cell == NO_COLOUR || cell & EVERY_POINT != EVERY_POINT {
+            continue;
+        }
+        of_one_colour += 1;
+        let want = [(cell >> 48) as u8, (cell >> 40) as u8, (cell >> 32) as u8];
+        if want
+            .iter()
+            .zip(got)
+            .all(|(want, got)| want.abs_diff(*got) <= 1)
+        {
+            continue;
+        }
+        if want == BLACK {
+            off_black += 1;
+        } else {
+            off.push(format!(
+                "pixel {} {} (at {:.1} {:.1} pt): #{:02x}{:02x}{:02x} by the operations, #{:02x}{:02x}{:02x} painted",
+                at % width,
+                at / width,
+                (at % width) as f64 * 72.0 / dpi,
+                (at / width) as f64 * 72.0 / dpi,
+                want[0],
+                want[1],
+                want[2],
+                got[0],
+                got[1],
+                got[2],
+            ));
+        }
+    }
+    (of_one_colour, off, off_black)
+}
+
+/// The raster painter smooths edges as a screen does. At screen sizes, on
+/// every page of every form, blank and with each print sample, each pixel
+/// that lies wholly in fills of one colour has exactly that colour: no
+/// lighter line crosses an area. A page whose operations but for its text
+/// are those of a page already looked at is not painted again.
+#[test]
+fn at_screen_sizes_every_pixel_inside_fills_of_one_colour_has_that_colour() {
+    use std::hash::{Hash, Hasher};
+
+    let mut found = Vec::new();
+    let mut seen = BTreeSet::new();
+    let (mut pages, mut pixels, mut black) = (0_usize, 0_usize, 0_usize);
+    for_each_document(|slug, sample, filled| {
+        for (index, page) in layout(filled).expect("layout").iter().enumerate() {
+            let drawn: Vec<&Op> = page
+                .ops
+                .iter()
+                .filter(|op| !matches!(op, Op::Text(_)))
+                .collect();
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            serde_json::to_vec(&(page.size_pt, drawn))
+                .expect("operations as JSON")
+                .hash(&mut hasher);
+            if !seen.insert(hasher.finish()) {
+                continue;
+            }
+            pages += 1;
+            for dpi in SCREEN_DPI {
+                let (of_one_colour, off, off_black) = off_colour_pixels(page, dpi);
+                pixels += of_one_colour;
+                black += off_black;
+                if let Some(first) = off.first() {
+                    found.push(format!(
+                        "{slug} {sample} p{} at {dpi} dpi: {} pixels, the first {first}",
+                        index + 1,
+                        off.len()
+                    ));
+                }
+            }
+        }
+    });
+    assert!(
+        pages > 90 && pixels > 800_000_000,
+        "{pages} pages, {pixels} pixels"
+    );
+    assert!(
+        found.is_empty(),
+        "{pages} pages, {pixels} pixels of one colour ({black} black ones are left to the lines):\n{}",
+        found.join("\n")
+    );
+}
+
+/// The check sees the stored pieces: with every stored rectangle drawn on
+/// its own, the raster painter draws lighter lines through the grey areas of
+/// 1602Q page 1 at every screen size.
+#[test]
+fn the_raster_check_finds_the_lines_between_stored_rectangles_drawn_on_their_own() {
+    let sheet = crate::embedded_sheet("1602q-2019").expect("embedded sheet");
+    let filled = crate::fill_sheet(&sheet, &BTreeMap::new()).expect("blank fill");
+    let pieces = layout_pieces(&filled).expect("layout");
+    for dpi in SCREEN_DPI {
+        let (_, off, _) = off_colour_pixels(&pieces[0], dpi);
+        assert!(off.len() > 1_000, "{} pixels at {dpi} dpi", off.len());
+    }
+}
