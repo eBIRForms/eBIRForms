@@ -1341,7 +1341,20 @@ fn split_shadow_rings(rules: &[RuleData], page_matrix: [f64; 6]) -> (Vec<RuleDat
 /// The result is an error rather than a panic when committed or filled data
 /// is invalid. In particular an overlay index is checked against the owning
 /// paper's form-page list before it is added to that paper's output-page base.
+///
+/// On every page the fills of one colour that touch are joined into one area
+/// (`fill_areas`), so no painter shows an edge inside it.
 pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
+    let mut pages = layout_pieces(filled)?;
+    for page in &mut pages {
+        fill_areas::join_fill_areas(&mut page.ops);
+    }
+    Ok(pages)
+}
+
+/// `layout` with every stored rectangle as its own operation, before the
+/// fills that touch are joined.
+pub(crate) fn layout_pieces(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
     filled.validate()?;
     let mut pages: Vec<PageOps> = Vec::new();
     let document_top = |pages: &[PageOps]| pages.iter().map(|page| page.size_pt[1]).sum::<f64>();
@@ -2934,6 +2947,8 @@ pub fn paint<P: Painter + ?Sized>(pages: &[PageOps], painter: &mut P) -> Result<
     }
     Ok(())
 }
+
+mod fill_areas;
 
 #[cfg(test)]
 mod continued_row_tests;
