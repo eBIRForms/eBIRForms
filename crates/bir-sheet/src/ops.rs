@@ -1579,6 +1579,9 @@ pub(crate) fn layout_pieces(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetD
             })
             .collect::<Vec<_>>(),
     );
+    for page_lines in form_lines.iter_mut().flatten() {
+        double_edges::edges_once(&mut page_lines.lines, &mut page_lines.areas);
+    }
     for (paper_index, (paper, paper_lines)) in filled.papers.iter().zip(form_lines).enumerate() {
         if !positive_finite(paper.width) || !positive_finite(paper.height) {
             return Err(invalid_geometry(format!(
@@ -1661,7 +1664,11 @@ pub(crate) fn layout_pieces(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetD
                 ops.push(clip_op(clip, matrix));
             }
             let strip_rules = rings_as_lines(&strip.rules);
-            let (rules, first_line) = rule_paint_order(&strip_rules, &backings_of(&strip.cells));
+            let (mut rules, first_line) =
+                rule_paint_order(&strip_rules, &backings_of(&strip.cells));
+            let mut strip_lines = rules.split_off(first_line);
+            double_edges::edges_once(&mut strip_lines, &mut rules);
+            rules.extend(strip_lines);
             ops.extend(rules.iter().map(|rule| rule_op(rule, matrix)));
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
             let values = placed_values(&strip.cells, &strip.rules, matrix, top);
@@ -3183,6 +3190,11 @@ mod comb_lines;
 #[cfg(test)]
 mod comb_line_tests;
 
+mod double_edges;
+
+#[cfg(test)]
+mod double_edge_tests;
+
 #[cfg(test)]
 mod line_presence_tests;
 
@@ -4655,10 +4667,12 @@ mod raster_invariance_tests {
     //! mark or end brought to its form's weight keeps its middle: inside a
     //! stored line there is ink at the pixel or within one line width of it
     //! (or, where a mark was brought to the height of its comb, a little
-    //! further along the line). Past a stored line's end only ink is new: a
-    //! gap closed between two stretches of one line, a mark brought to its
-    //! comb's height. No fill, and nothing else outside a stored ink line,
-    //! differs.
+    //! further along the line; where two lines a hair apart are drawn once,
+    //! within a point across). Past a stored line's end only ink is new: a gap
+    //! closed between two stretches of one line, a mark brought to its comb's
+    //! height or to the line it rises from, and between two lines a hair apart
+    //! the one line drawn for both. No fill, and nothing else outside a stored
+    //! ink line, differs.
     use std::collections::BTreeMap;
 
     use super::*;
@@ -4670,6 +4684,9 @@ mod raster_invariance_tests {
     /// How far across a stored line, in device pixels, the ink of a line
     /// brought to another weight reaches past it.
     const ACROSS_PX: f64 = 2.0;
+    /// How far from a stored line, in device pixels, the line it is drawn
+    /// into lies when two lines a hair apart are drawn once: under a point.
+    const ONE_EDGE_PX: f64 = double_edges::APART * DPI / 72.0;
 
     fn sheet_order(filled: &FilledSheet, index: usize, laid: &PageOps) -> PageOps {
         assert!(filled.papers.iter().all(|paper| paper.strips.is_empty()));
@@ -4828,10 +4845,11 @@ mod raster_invariance_tests {
                     // one line width of it, or a little further along the line.
                     let (wide_x, wide_y) = (line[2] - line[0], line[3] - line[1]);
                     let width = wide_x.min(wide_y).max(1.0);
+                    let across = width + ONE_EDGE_PX;
                     let reach = if wide_y > wide_x {
-                        [width, ALONG_PX]
+                        [across, ALONG_PX]
                     } else {
-                        [ALONG_PX, width]
+                        [ALONG_PX, across]
                     };
                     whole_lines += 1;
                     if !ink_near(px, py, reach) {
@@ -4840,10 +4858,11 @@ mod raster_invariance_tests {
                 } else {
                     // Past the end of a stored ink line, on that line, and ink.
                     let on_a_line = lines.iter().any(|line| {
+                        let across = ACROSS_PX.max(ONE_EDGE_PX / 2.0);
                         let (reach_x, reach_y) = if line[3] - line[1] > line[2] - line[0] {
-                            (ACROSS_PX, ALONG_PX)
+                            (across, ALONG_PX)
                         } else {
-                            (ALONG_PX, ACROSS_PX)
+                            (ALONG_PX, across)
                         };
                         px + reach_x >= line[0]
                             && px <= line[2] + reach_x
