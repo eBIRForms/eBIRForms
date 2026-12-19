@@ -1135,11 +1135,13 @@ pub struct SheetOpsPage {
     pub cells: Vec<SheetCell>,
 }
 
-/// One drawing operation. `kind` is `rect`, `path`, `image` or `text`; fields of the other kinds
-/// are empty or zero. Keeping one flat object preserves the operation order without a JS enum.
+/// One drawing operation. `kind` is `rect`, `path`, `image`, `text`, `clip` or `pop_clip`; fields
+/// of the other kinds are empty or zero. Keeping one flat object preserves the operation order
+/// without a JS enum. A `clip` (its `x`, `y`, `w`, `h` rectangle under `matrix`) clips every
+/// operation up to its paired `pop_clip`, exactly as the PDF painter's group clip does.
 #[derive(Clone, PartialEq, JsObject)]
 pub struct SheetOp {
-    /// `rect`, `path`, `image` or `text`.
+    /// `rect`, `path`, `image`, `text`, `clip` or `pop_clip`.
     pub kind: String,
     pub x: f64,
     pub y: f64,
@@ -1327,6 +1329,17 @@ fn flat_op(op: &bir_sheet::Op) -> Result<SheetOp, String> {
             flat.text = op.text.clone();
             flat.matrix = op.matrix.to_vec();
         }
+        bir_sheet::Op::Clip(op) => {
+            flat.kind = "clip".to_owned();
+            flat.x = op.x;
+            flat.y = op.y;
+            flat.w = op.w;
+            flat.h = op.h;
+            flat.matrix = op.matrix.to_vec();
+        }
+        bir_sheet::Op::PopClip => {
+            flat.kind = "pop_clip".to_owned();
+        }
         _ => {
             return Err(
                 "The committed sheet used a drawing operation this preview does not know."
@@ -1439,7 +1452,16 @@ fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocu
     let filled = filled_sheet_for(input)?;
     let pages = bir_sheet::layout(&filled)
         .map_err(|error| format!("The committed sheet did not lay out: {error}"))?;
-    let metas = page_metas(&filled)?;
+    sheet_ops_document_from(&filled, &pages, form)
+}
+
+/// The canvas document of one filled sheet and its laid-out pages.
+fn sheet_ops_document_from(
+    filled: &bir_sheet::FilledSheet,
+    pages: &[bir_sheet::PageOps],
+    form: &str,
+) -> Result<SheetOpsDocument, String> {
+    let metas = page_metas(filled)?;
     if pages.len() != metas.len() {
         return Err(format!(
             "The committed sheet laid out {} pages for {} page descriptions.",
@@ -1453,7 +1475,7 @@ fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocu
             label: meta.label,
             width: page.size_pt[0],
             height: page.size_pt[1],
-            ops: page.ops.iter().map(flat_op).collect::<Result<_, _>>()?,
+            ops: page_ops(&page.ops)?,
             cells: meta.cells,
         });
     }
@@ -1461,6 +1483,30 @@ fn sheet_ops_document_for(input: &PrintState, form: &str) -> Result<SheetOpsDocu
         pages: out,
         form: form.to_owned(),
     })
+}
+
+/// One page's operations for the canvas, in paint order. Every `clip` is closed by its own
+/// `pop_clip` on the same page; a pop without a clip, or a clip left open, is an error.
+fn page_ops(ops: &[bir_sheet::Op]) -> Result<Vec<SheetOp>, String> {
+    let mut depth = 0usize;
+    let mut out = Vec::with_capacity(ops.len());
+    for op in ops {
+        let flat = flat_op(op)?;
+        match flat.kind.as_str() {
+            "clip" => depth += 1,
+            "pop_clip" => {
+                depth = depth.checked_sub(1).ok_or_else(|| {
+                    "The committed sheet closed a clip it never opened.".to_owned()
+                })?;
+            }
+            _ => {}
+        }
+        out.push(flat);
+    }
+    if depth != 0 {
+        return Err("The committed sheet left a clip open at the end of a page.".to_owned());
+    }
+    Ok(out)
 }
 
 /// The laid-out pages of the same committed-sheet fill the canvas draws.
@@ -6833,6 +6879,162 @@ mod print_state_tests {
         };
         let shown = format!("{document:?}");
         assert!(!shown.contains("123-456-789"), "{shown}");
+    }
+
+    /// Every committed sample's print input: the 44 blank sheets and the filled print inputs,
+    /// as (name, print state).
+    fn committed_sample_states() -> Vec<(String, PrintState)> {
+        let mut states = Vec::new();
+        for slug in bir_sheet::embedded_slugs() {
+            let input =
+                PrintState::new(slug, 1, BTreeMap::new(), None, false).expect("blank print state");
+            states.push((format!("blank {slug}"), input));
+        }
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../crates/bir-app-api/tests/v2-print-input");
+        let mut files = std::fs::read_dir(&folder)
+            .expect("the filled print inputs")
+            .map(|entry| entry.expect("entry").path())
+            .filter(|path| path.to_string_lossy().ends_with(".print-input.json"))
+            .collect::<Vec<_>>();
+        files.sort();
+        for path in files {
+            let sample: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&path).expect("read")).expect("json");
+            let fields = sample["print_map_fields"]
+                .as_object()
+                .expect("print_map_fields")
+                .iter()
+                .map(|(key, value)| {
+                    let value = value
+                        .as_str()
+                        .unwrap_or_else(|| panic!("{key} is a string"));
+                    (key.clone(), value.to_owned())
+                })
+                .collect::<BTreeMap<_, _>>();
+            // As the print gates read them: the print map alone, no receipt page, not a test send.
+            let input = PrintState::new(
+                sample["slug"].as_str().expect("slug"),
+                1,
+                fields,
+                None,
+                false,
+            )
+            .expect("filled print state");
+            states.push((sample["stem"].as_str().expect("stem").to_owned(), input));
+        }
+        states
+    }
+
+    #[test]
+    fn every_committed_sample_builds_its_canvas_operations() {
+        let states = committed_sample_states();
+        assert_eq!(
+            states.len(),
+            44 + 80,
+            "the 44 blank sheets and the 80 filled inputs"
+        );
+        let mut failed = Vec::new();
+        let mut clipped = Vec::new();
+        for (name, input) in &states {
+            let filled = filled_sheet_for(input).expect("filled sheet");
+            let pages = bir_sheet::layout(&filled).expect("laid-out pages");
+            if pages
+                .iter()
+                .any(|page| page.ops.iter().any(|op| matches!(op, bir_sheet::Op::Clip(_))))
+            {
+                clipped.push(name.clone());
+            }
+            match sheet_ops_document_from(&filled, &pages, "TEST") {
+                Ok(document) => {
+                    assert_eq!(
+                        document.pages.len(),
+                        pages.len(),
+                        "{name}: the preview shows every printed page"
+                    );
+                    for (page, ops) in document.pages.iter().zip(&pages) {
+                        assert_eq!(page.ops.len(), ops.ops.len(), "{name}: no operation is dropped");
+                    }
+                }
+                Err(error) => failed.push(format!("{name}: {error}")),
+            }
+        }
+        eprintln!("{} samples carry clipped strips: {clipped:?}", clipped.len());
+        assert!(
+            failed.is_empty(),
+            "{} of {} samples cannot be drawn by the preview:\n{}",
+            failed.len(),
+            states.len(),
+            failed.join("\n")
+        );
+        assert!(
+            clipped.iter().any(|name| name == "1702Q-2025Q2"),
+            "the samples with clipped strips are among those drawn: {clipped:?}"
+        );
+    }
+
+    #[test]
+    fn a_group_clip_reaches_the_canvas_with_its_rectangle_and_matrix() {
+        let clip: bir_sheet::Op = serde_json::from_value(serde_json::json!({
+            "type": "clip",
+            "x": 12.5,
+            "y": 40.0,
+            "w": 300.0,
+            "h": 18.25,
+            "matrix": [1.0, 0.0, 0.0, 1.0, 7.0, -3.5]
+        }))
+        .expect("clip operation");
+        let pop: bir_sheet::Op =
+            serde_json::from_value(serde_json::json!({"type": "pop_clip"})).expect("pop");
+        let flat = flat_op(&clip).expect("clip is drawn");
+        assert_eq!(flat.kind, "clip");
+        assert_eq!((flat.x, flat.y, flat.w, flat.h), (12.5, 40.0, 300.0, 18.25));
+        assert_eq!(flat.matrix, vec![1.0, 0.0, 0.0, 1.0, 7.0, -3.5]);
+        assert_eq!(flat_op(&pop).expect("pop is drawn").kind, "pop_clip");
+    }
+
+    #[test]
+    fn clip_operations_must_pair_up_on_each_page() {
+        let op = |value: serde_json::Value| -> bir_sheet::Op {
+            serde_json::from_value(value).expect("operation")
+        };
+        let clip = op(serde_json::json!({
+            "type": "clip", "x": 0.0, "y": 0.0, "w": 10.0, "h": 10.0,
+            "matrix": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        }));
+        let pop = op(serde_json::json!({"type": "pop_clip"}));
+        let rect = op(serde_json::json!({
+            "type": "rect", "x": 1.0, "y": 1.0, "w": 2.0, "h": 2.0, "fill": "#000000",
+            "stroke": "none", "stroke_width": 0.0, "matrix": [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+        }));
+        let kinds = page_ops(&[
+            clip.clone(),
+            clip.clone(),
+            rect.clone(),
+            pop.clone(),
+            pop.clone(),
+            rect.clone(),
+        ])
+        .expect("nested pairs")
+        .into_iter()
+        .map(|op| op.kind)
+        .collect::<Vec<_>>();
+        assert_eq!(
+            kinds,
+            ["clip", "clip", "rect", "pop_clip", "pop_clip", "rect"]
+        );
+        assert!(
+            page_ops(&[pop.clone(), rect.clone()]).is_err(),
+            "a pop without a clip"
+        );
+        assert!(
+            page_ops(&[clip.clone(), rect.clone()]).is_err(),
+            "a clip left open"
+        );
+        assert!(
+            page_ops(&[clip, pop.clone(), pop]).is_err(),
+            "one pop too many"
+        );
     }
 
     #[test]

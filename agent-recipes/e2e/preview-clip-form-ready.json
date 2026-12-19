@@ -1,0 +1,13 @@
+{
+ "v": 1,
+ "name": "preview-clip-form-ready",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "form",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  }
+ ]
+}
