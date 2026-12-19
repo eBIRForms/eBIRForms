@@ -12,8 +12,8 @@ use serde_json::Value;
 
 use crate::derived::DerivedJoinOp;
 use crate::model::{
-    CellData, FilledCell, FilledTextRun, FlowPlacement, FlowStrip, FlowStripKind, IDENTITY_MATRIX,
-    RectRule, RuleData, SheetData, TextAlign, TextAnchor, TextData,
+    CellData, FilledCell, FilledSheet, FilledTextRun, FlowPlacement, FlowStrip, FlowStripKind,
+    IDENTITY_MATRIX, RectRule, RuleData, SheetData, TextAlign, TextAnchor, TextData,
 };
 use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, page_fit_transform, writer_visible_clip_rect};
 
@@ -677,21 +677,142 @@ fn wide_column_floor(sched: &OverflowSchedule, index: usize) -> f64 {
     (word_widest + WIDE_CELL_PADDING_PT).max(wide_column_numeric_floor(sched, index))
 }
 
-/// An amount column prints on the right of its cells, heading included. So
-/// does a column whose every entry is a figure with centavos, so one row's
-/// figures all sit on the same side.
-fn column_prints_on_right(sched: &OverflowSchedule, index: usize) -> bool {
-    if sched.columns[index].is_amount {
-        return true;
+/// The side on which a box of the form's page prints its entry: the side of
+/// its one plain value, or the end from which its comb is written. `None`
+/// for an empty box and for a comb filled from end to end.
+fn printed_side(cell: &FilledCell) -> Option<TextAlign> {
+    let written: Vec<&FilledTextRun> = cell
+        .runs
+        .iter()
+        .filter(|run| !run.text.text.trim().is_empty())
+        .collect();
+    if let [run] = written.as_slice()
+        && run.slot_index.is_none()
+    {
+        return Some(match run.text.align {
+            TextAlign::Justify => TextAlign::Left,
+            side => side,
+        });
     }
-    let mut entries = sched
+    let slots = written.iter().filter_map(|run| run.slot_index);
+    let (first, last) = (slots.clone().min()?, slots.max()?);
+    let at_start = first == 0;
+    let at_end = last as usize + 1 == cell.cell.comb_slots.len();
+    match (at_start, at_end) {
+        (true, false) => Some(TextAlign::Left),
+        (false, true) => Some(TextAlign::Right),
+        _ => None,
+    }
+}
+
+/// A column of a schedule on the form's page: its heading and its side; no
+/// side where the page prints no entry in the column, or prints its entries
+/// on more than one side.
+type PageColumn = (String, Option<TextAlign>);
+
+/// The side on which each column of a schedule stands on the form's own
+/// page, read from the rows the page prints. An extra sheet continues every
+/// column on that side.
+#[derive(Debug, Default)]
+pub(crate) struct PageColumnSides {
+    /// A schedule's heading with its columns in order.
+    schedules: Vec<(String, Vec<PageColumn>)>,
+}
+
+impl PageColumnSides {
+    pub(crate) fn read(data: &SheetData, pages: &FilledSheet) -> Self {
+        let Ok(parsed) = serde_json::to_value(&data.writer_cells) else {
+            return Self::default();
+        };
+        let mut printed: BTreeMap<&str, TextAlign> = BTreeMap::new();
+        for cell in pages
+            .papers
+            .iter()
+            .flat_map(|paper| &paper.pages)
+            .flat_map(|page| &page.cells)
+        {
+            if let Some(side) = printed_side(cell) {
+                printed.insert(cell.cell.writer_key.as_str(), side);
+            }
+        }
+        let schedules = discover_schedules(&parsed)
+            .into_iter()
+            .map(|spec| {
+                let columns = spec
+                    .columns
+                    .iter()
+                    .map(|column| {
+                        let mut sides = (column.start_idx..=column.end_idx).filter_map(|row| {
+                            printed
+                                .get(format!("{}{row}", column.stem).as_str())
+                                .copied()
+                        });
+                        let side = sides
+                            .next()
+                            .filter(|side| sides.all(|other| other == *side));
+                        (column.heading.clone(), side)
+                    })
+                    .collect();
+                (spec.heading, columns)
+            })
+            .collect();
+        Self { schedules }
+    }
+
+    /// The side of column `index` of `sched` on the form's page: the column
+    /// of the page's schedule with the same heading, at the same place or,
+    /// where the extra sheet lists other columns, the only one so headed.
+    fn of(&self, sched: &OverflowSchedule, index: usize) -> Option<TextAlign> {
+        let heading = sched.columns[index].heading.as_str();
+        let (_, columns) = self
+            .schedules
+            .iter()
+            .find(|(schedule, _)| schedule.eq_ignore_ascii_case(&sched.heading))?;
+        let same = |(column, _): &&PageColumn| column.eq_ignore_ascii_case(heading);
+        if let Some(column) = columns.get(index).filter(same) {
+            return column.1;
+        }
+        let mut headed = columns.iter().filter(same);
+        let column = headed.next()?;
+        headed.next().is_none().then_some(column.1).flatten()
+    }
+}
+
+/// The side of a column of an extra sheet, heading included. An amount column
+/// prints on the right. Any other column stands on the side on which the
+/// form's own page prints it. Where the page prints no entry in it to read
+/// the side from, a column whose every entry is a figure with centavos or a
+/// typed quantity (a number of shares, an area) prints on the right, so one
+/// row's figures all sit on the same side, and any other column on the left.
+fn column_side(sched: &OverflowSchedule, index: usize, page: &PageColumnSides) -> TextAlign {
+    if sched.columns[index].is_amount {
+        return TextAlign::Right;
+    }
+    if let Some(side) = page.of(sched, index) {
+        return side;
+    }
+    let entries: Vec<(&str, &str)> = sched
         .rows
         .iter()
-        .filter_map(|row| row.values.get(index))
-        .map(|value| value.trim())
-        .filter(|value| !value.is_empty())
-        .peekable();
-    entries.peek().is_some() && entries.all(crate::fill::is_formatted_money_amount)
+        .filter_map(|row| {
+            let key = row.keys.get(index).map_or("", String::as_str);
+            Some((key, row.values.get(index)?.trim()))
+        })
+        .filter(|(_, value)| !value.is_empty())
+        .collect();
+    let figures = !entries.is_empty()
+        && (entries
+            .iter()
+            .all(|(_, value)| crate::fill::is_formatted_money_amount(value))
+            || entries.iter().all(|(key, value)| {
+                crate::fill::is_quantity_typed_key(key)
+                    && crate::fill::is_formatted_numeric_quantity(value)
+            }));
+    if figures {
+        TextAlign::Right
+    } else {
+        TextAlign::Left
+    }
 }
 
 fn free_text_column(column: &OverflowColumn) -> bool {
@@ -2613,6 +2734,7 @@ fn emit_schedule_chunk(
     slug: &str,
     y: &mut f64,
     schedule_index: usize,
+    page: &PageColumnSides,
 ) {
     let sched = chunk.schedule;
     let rows = chunk.rows;
@@ -2701,11 +2823,7 @@ fn emit_schedule_chunk(
             header_height,
             (widths[column_index] - horizontal_padding).max(0.1),
             font_size,
-            if column_prints_on_right(sched, column_index) {
-                TextAlign::Right
-            } else {
-                TextAlign::Left
-            },
+            column_side(sched, column_index, page),
             heading_lines,
         ));
         col_x += widths[column_index];
@@ -2755,11 +2873,7 @@ fn emit_schedule_chunk(
                 font_size,
                 400,
                 "#000000",
-                if column_prints_on_right(sched, column_index) {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Left
-                },
+                column_side(sched, column_index, page),
             );
             cell.cell.writer_key = row.keys.get(column_index).cloned().unwrap_or_default();
             strip.cells.push(cell);
@@ -2858,6 +2972,33 @@ pub fn plain_continuation_strips(
     truncated_entries: &[TruncatedEntry],
     width: f64,
     height: f64,
+) -> Result<Vec<FlowStrip>, String> {
+    let page_sides = if report.schedules.is_empty() {
+        PageColumnSides::default()
+    } else {
+        crate::fill::page_column_sides(data, fields)
+    };
+    plain_continuation_strips_beside(
+        data,
+        fields,
+        report,
+        truncated_entries,
+        width,
+        height,
+        &page_sides,
+    )
+}
+
+/// The plain extra sheets of a draft, each schedule column on the side
+/// `page_sides` read for it from the form's own filled pages.
+pub(crate) fn plain_continuation_strips_beside(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+    report: &OverflowReport,
+    truncated_entries: &[TruncatedEntry],
+    width: f64,
+    height: f64,
+    page_sides: &PageColumnSides,
 ) -> Result<Vec<FlowStrip>, String> {
     let truncated_entries = truncated_entries
         .iter()
@@ -3065,7 +3206,7 @@ pub fn plain_continuation_strips(
         // WebKit leaves one device pixel after the header rule in print.
         let mut y = metadata_top + metadata_table_height + 8.0 + 1.5 + 12.0 + 0.75;
         for (schedule_index, chunk) in page.schedule_chunks.iter().enumerate() {
-            emit_schedule_chunk(&mut strip, chunk, slug, &mut y, schedule_index);
+            emit_schedule_chunk(&mut strip, chunk, slug, &mut y, schedule_index, page_sides);
         }
 
         if !page.truncated_entries.is_empty() {
@@ -3977,7 +4118,14 @@ mod tests {
             cells: Vec::new(),
         };
         let mut y = 20.0;
-        emit_schedule_chunk(&mut strip, &chunk, "2200m-2018", &mut y, 0);
+        emit_schedule_chunk(
+            &mut strip,
+            &chunk,
+            "2200m-2018",
+            &mut y,
+            0,
+            &PageColumnSides::default(),
+        );
         let label = strip
             .captions
             .iter()
@@ -4512,5 +4660,338 @@ mod tests {
             "the retained text must have ink beyond the clip bottom"
         );
         assert_strips_layout(&data, strips);
+    }
+}
+
+#[cfg(test)]
+mod page_side_tests {
+    //! A column of an extra sheet stands on the side on which the form's own
+    //! page prints it.
+    use std::collections::BTreeSet;
+
+    use super::{
+        POPUP_SCHEDULES, discover_schedules, match_stem_index, match_template_index, printed_side,
+    };
+    use crate::model::FilledCell;
+
+    /// A continued column: its sample, schedule and heading, its side on the
+    /// extra sheet and its side on the form's page ("-" where the page
+    /// prints no entry in it, or prints its entries on more than one side).
+    type Column = (String, String, String, String, String);
+
+    /// The continued columns of every sample for which the form's page gives
+    /// no side, named by the headings of the extra sheet: rows added in a
+    /// popup whose schedule the page lists under other headings (1700,
+    /// 1702-EX), and the dates of 1707A. An amount column prints on the
+    /// right, any other by what it holds.
+    const UNREAD: &[(&str, &str, &str, &str)] = &[
+        (
+            "1700-2025-others",
+            "Schedule 1 (continued)",
+            "Branch Code",
+            "Left",
+        ),
+        (
+            "1700-2025-others",
+            "Schedule 1 (continued)",
+            "Compensation Income (Subject to Final/Other)",
+            "Right",
+        ),
+        (
+            "1700-2025-others",
+            "Schedule 1 (continued)",
+            "Gross Compensation Income (Regular)",
+            "Right",
+        ),
+        (
+            "1700-2025-others",
+            "Schedule 1 (continued)",
+            "Name of Employer",
+            "Left",
+        ),
+        (
+            "1700-2025-others",
+            "Schedule 1 (continued)",
+            "TIN (1)",
+            "Left",
+        ),
+        (
+            "1700-2025-others",
+            "Schedule 1 (continued)",
+            "TIN (2)",
+            "Left",
+        ),
+        (
+            "1700-2025-others",
+            "Schedule 1 (continued)",
+            "TIN (3)",
+            "Left",
+        ),
+        (
+            "1700-2025-others",
+            "Schedule 1 (continued)",
+            "Tax Withheld",
+            "Right",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 1 Item 17 (continued)",
+            "Amount",
+            "Right",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 1 Item 17 (continued)",
+            "Description",
+            "Left",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 2 (continued)",
+            "Amount",
+            "Right",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 2 (continued)",
+            "Description",
+            "Left",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 2 (continued)",
+            "Legal Basis",
+            "Left",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 3 Item 3 (continued)",
+            "Amount",
+            "Right",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 3 Item 3 (continued)",
+            "Description",
+            "Left",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 3 Item 6 (continued)",
+            "Amount",
+            "Right",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 3 Item 6 (continued)",
+            "Description",
+            "Left",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 3 Item 8 (continued)",
+            "Amount",
+            "Right",
+        ),
+        (
+            "1702EX-122025-popups",
+            "Schedule 3 Item 8 (continued)",
+            "Description",
+            "Left",
+        ),
+        (
+            "1707A-12312023",
+            "Schedule 1 (continued)",
+            "(A) Date of Transaction (MM/DD/YYYY)",
+            "Left",
+        ),
+        (
+            "1707A-12312023",
+            "Schedule 2 (continued)",
+            "(A) Date of Transaction (MM/DD/YYYY)",
+            "Left",
+        ),
+        (
+            "1707A-12312024",
+            "Schedule 1 (continued)",
+            "(A) Date of Transaction (MM/DD/YYYY)",
+            "Left",
+        ),
+        (
+            "1707A-12312024",
+            "Schedule 2 (continued)",
+            "(A) Date of Transaction (MM/DD/YYYY)",
+            "Left",
+        ),
+    ];
+
+    fn column(sample: &str, schedule: &str, heading: &str, sheet: &str, page: &str) -> Column {
+        (
+            sample.into(),
+            schedule.into(),
+            heading.into(),
+            sheet.into(),
+            page.into(),
+        )
+    }
+
+    #[test]
+    fn a_column_of_an_extra_sheet_stands_as_on_the_page_of_the_form() {
+        let mut columns: BTreeSet<Column> = BTreeSet::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            let parsed = serde_json::to_value(&sheet.writer_cells).expect("writer cells");
+            let specs = discover_schedules(&parsed);
+            let page_cells: Vec<&FilledCell> = filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .flat_map(|page| &page.cells)
+                .collect();
+            for (strip, cell) in filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.strips)
+                .flat_map(|strip| strip.cells.iter().map(move |cell| (strip, cell)))
+            {
+                // A value of a schedule row: "continuation-s0-r2-c1".
+                let number = |part: &str, letter: char| {
+                    part.strip_prefix(letter)
+                        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                        .map(str::to_string)
+                };
+                let parts: Vec<&str> = cell.cell.id.split('-').collect();
+                let ["continuation", schedule, row, value] = parts.as_slice() else {
+                    continue;
+                };
+                let (Some(schedule), Some(_), Some(value)) =
+                    (number(schedule, 's'), number(row, 'r'), number(value, 'c'))
+                else {
+                    continue;
+                };
+                let Some(sheet_side) = printed_side(cell) else {
+                    continue;
+                };
+                let caption = |id: String| {
+                    strip
+                        .captions
+                        .iter()
+                        .find(|caption| caption.id == id)
+                        .map_or("", |caption| caption.text.as_str())
+                };
+                // The column of the form's page that the value continues: the
+                // one of its own field, or the one headed as the popup's.
+                let key = cell.cell.writer_key.as_str();
+                let all = || {
+                    specs
+                        .iter()
+                        .flat_map(|spec| spec.columns.iter().map(move |column| (spec, column)))
+                };
+                let popup = || {
+                    let (def, popup) = POPUP_SCHEDULES
+                        .iter()
+                        .filter(|def| def.slug == sample.slug)
+                        .flat_map(|def| def.columns.iter().map(move |column| (def, column)))
+                        .find(|(_, column)| {
+                            match_template_index(key, column.key_template).is_some()
+                        })?;
+                    all().find(|(spec, column)| {
+                        spec.heading.eq_ignore_ascii_case(def.heading)
+                            && column.heading.eq_ignore_ascii_case(popup.heading)
+                    })
+                };
+                let Some((spec, continued)) = all()
+                    .find(|(_, column)| match_stem_index(key, &column.stem).is_some())
+                    .or_else(popup)
+                else {
+                    // No column of the form's page is found for it: named
+                    // by the headings of the extra sheet.
+                    columns.insert(column(
+                        &sample.sample,
+                        caption(format!("continuation-schedule-{schedule}-heading")),
+                        caption(format!("continuation-schedule-{schedule}-column-{value}")),
+                        &format!("{sheet_side:?}"),
+                        "-",
+                    ));
+                    continue;
+                };
+                let on_page: BTreeSet<String> = (continued.start_idx..=continued.end_idx)
+                    .flat_map(|row| {
+                        let key = format!("{}{row}", continued.stem);
+                        page_cells
+                            .iter()
+                            .filter(move |cell| cell.cell.writer_key == key)
+                    })
+                    .filter_map(|cell| printed_side(cell))
+                    .map(|side| format!("{side:?}"))
+                    .collect();
+                let page_side = match on_page.len() {
+                    1 => on_page.into_iter().next().unwrap_or_default(),
+                    _ => "-".to_string(),
+                };
+                columns.insert(column(
+                    &sample.sample,
+                    &spec.heading,
+                    &continued.heading,
+                    &format!("{sheet_side:?}"),
+                    &page_side,
+                ));
+            }
+        }
+        let apart: Vec<&Column> = columns
+            .iter()
+            .filter(|(_, _, _, sheet, page)| page != "-" && sheet != page)
+            .collect();
+        assert!(
+            apart.is_empty(),
+            "{} columns of an extra sheet stand on another side than on the form's page:\n{apart:#?}",
+            apart.len()
+        );
+        // The shares of 2000-OT stand on the right as on its page; the
+        // shares and the certificate numbers of 1707, written from the left
+        // on its page, on the left.
+        for named in [
+            column(
+                "2000OT-06162025",
+                "Schedule 1.B",
+                "Number of Shares Sold (b)",
+                "Right",
+                "Right",
+            ),
+            column(
+                "1707-08292025",
+                "Schedule 2",
+                "No. of Shares",
+                "Left",
+                "Left",
+            ),
+            column(
+                "1707-08292025",
+                "Schedule 2",
+                "Stock Certificate Number",
+                "Left",
+                "Left",
+            ),
+        ] {
+            assert!(columns.contains(&named), "{named:?} in\n{columns:#?}");
+        }
+        let unread: BTreeSet<(&str, &str, &str, &str)> = columns
+            .iter()
+            .filter(|column| column.4 == "-")
+            .map(|(sample, schedule, heading, sheet, _)| {
+                (
+                    sample.as_str(),
+                    schedule.as_str(),
+                    heading.as_str(),
+                    sheet.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            unread,
+            UNREAD.iter().copied().collect(),
+            "all: {columns:#?}"
+        );
     }
 }

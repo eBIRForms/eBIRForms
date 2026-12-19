@@ -390,14 +390,16 @@ fn append_continuation_strips(
         schedules: band_output.fallback_schedules,
     };
     let mut strips = band_output.strips;
+    let page_sides = crate::continuation::PageColumnSides::read(data, filled);
     strips.extend(
-        crate::continuation::plain_continuation_strips(
+        crate::continuation::plain_continuation_strips_beside(
             data,
             fields,
             &fallback_report,
             &truncated_entries,
             first_page.width,
             first_page.height,
+            &page_sides,
         )
         .map_err(SheetDataError::Validation)?,
     );
@@ -422,6 +424,17 @@ fn append_continuation_strips(
         paper.strips.extend(strips);
     }
     Ok(())
+}
+
+/// The side of every schedule column on the form's own filled pages, for an
+/// extra sheet that is built apart from a fill.
+pub(crate) fn page_column_sides(
+    data: &SheetData,
+    fields: &BTreeMap<String, String>,
+) -> crate::continuation::PageColumnSides {
+    fill_pages(data, fields)
+        .map(|pages| crate::continuation::PageColumnSides::read(data, &pages.sheet))
+        .unwrap_or_default()
 }
 
 pub(crate) fn fill_pages(
@@ -911,9 +924,12 @@ struct RowAmount {
     print: String,
     caption: Option<String>,
     right: bool,
-    /// A whole number typed without separators: it follows the amounts of
-    /// its column, never a figure that only shares its row.
+    /// A number typed without separators: it follows the amounts of its
+    /// column, and those of its row only where it is a quantity.
     column_only: bool,
+    /// A typed number that counts or measures (units, months), by the name
+    /// of its field: it stands on the side of the amounts of its row.
+    quantity: bool,
 }
 
 /// A text value that `fill_plain_cell` shortened to fit its box on one
@@ -1794,19 +1810,30 @@ impl<'a> FillPass<'a> {
                     }
                 }
             }
+            // Columns where a typed quantity prints on the right.
+            let quantity_columns: BTreeSet<AmountRow> = amounts
+                .iter()
+                .filter(|(cell_id, amount)| {
+                    amount.quantity && (amount.right || self.right_cells.contains(*cell_id))
+                })
+                .filter_map(|(cell_id, _)| self.cell(cell_id).map(amount_column))
+                .collect();
             let follows = |pass: &Self, cell_id: &str| {
-                // A typed number follows only a column of peso amounts; a
-                // count or a year beside other counts stays where it is.
+                // A typed number follows a column of peso amounts. One that
+                // counts or measures also follows the amounts of its row and
+                // the quantities of its column; a year or a sequence number
+                // stays where it is.
                 pass.cell(cell_id).is_some_and(|work| {
-                    let column_only = amounts[cell_id].column_only;
-                    let columns = if column_only {
+                    let amount = &amounts[cell_id];
+                    let columns = if amount.column_only {
                         &amount_columns
                     } else {
                         &right_columns
                     };
-                    (!column_only
-                        && amount_row(work).is_some_and(|(row, _)| right_rows.contains(&row)))
+                    let in_row = !amount.column_only || amount.quantity;
+                    (in_row && amount_row(work).is_some_and(|(row, _)| right_rows.contains(&row)))
                         || (work.plain_amount && columns.contains(&amount_column(work)))
+                        || (amount.quantity && quantity_columns.contains(&amount_column(work)))
                 })
             };
             let (moving, staying): (Vec<&String>, Vec<&String>) = on_left
@@ -2694,6 +2721,16 @@ impl<'a> FillPass<'a> {
         // `align_row_amounts`): with centavos where the column's amounts
         // carry them, in grouped whole pesos on a whole-peso form.
         let typed = print;
+        // A typed number stands as the figures the form itself prints in the
+        // other boxes of its column stand, before any rule of its row.
+        let column_side =
+            (via_cell && !is_identifier_cell(key, caption) && is_formatted_numeric_quantity(typed))
+                .then(|| self.column_figure_side(&cell))
+                .flatten();
+        if column_side == Some(TextAlign::Right) {
+            self.right_cells.insert(cell_id.to_string());
+        }
+        let stands_with_column = matches!(column_side, Some(TextAlign::Center | TextAlign::Left));
         let typed_figure = via_cell
             && !is_rate
             && !is_identifier_cell(key, caption)
@@ -2812,6 +2849,7 @@ impl<'a> FillPass<'a> {
             .unwrap_or(print);
         let right_align_numeric = !is_rate
             && !center_short_code
+            && !stands_with_column
             && via_cell
             && ((is_amount_typed_cell(key, caption)
                 && (is_formatted_money_amount(print) || is_formatted_whole_peso_amount(print)))
@@ -2821,6 +2859,7 @@ impl<'a> FillPass<'a> {
         let centavo_amount = is_formatted_money_amount(print);
         let row_amount = !is_rate
             && !center_short_code
+            && !stands_with_column
             && via_cell
             && (centavo_amount || typed_figure)
             && !is_identifier_cell(key, caption);
@@ -2835,6 +2874,7 @@ impl<'a> FillPass<'a> {
                     caption: caption.map(str::to_string),
                     right: right_align_numeric,
                     column_only: !centavo_amount,
+                    quantity: typed_figure && !names_no_quantity(key),
                 },
             );
         }
@@ -2917,10 +2957,14 @@ impl<'a> FillPass<'a> {
         } else {
             raw_size
         };
-        let align = if (is_rate || center_short_code) && !display.is_empty() {
+        let align = if ((is_rate || center_short_code) && !display.is_empty())
+            || column_side == Some(TextAlign::Center)
+        {
             TextAlign::Center
         } else if right_align_numeric {
             TextAlign::Right
+        } else if column_side == Some(TextAlign::Left) {
+            TextAlign::Left
         } else {
             input.style.align
         };
@@ -3128,6 +3172,21 @@ impl<'a> FillPass<'a> {
                     && caption.x >= cell.x
                     && caption.x <= cell.x + cell.w + 22.0
             })
+    }
+
+    /// The side on which the form itself prints its figures in the column of
+    /// `cell`: what it prints (as "4%", "26.43" or "P 6.00") in the boxes of
+    /// that column that take no entry. `None` where it prints none there, or
+    /// prints them on more than one side.
+    fn column_figure_side(&self, cell: &CellData) -> Option<TextAlign> {
+        let (paper, page) = self.location(&cell.id)?;
+        let page = &self.data.papers[paper].pages[page];
+        let boxes: Vec<&CellData> = page
+            .cells
+            .iter()
+            .filter(|peer| peer.writer_key.is_empty() && in_one_column(peer, cell))
+            .collect();
+        figure_side(&boxes, &page.captions)
     }
 
     fn location(&self, cell_id: &str) -> Option<(usize, usize)> {
@@ -4515,10 +4574,12 @@ pub(crate) fn is_formatted_numeric_quantity(value: &str) -> bool {
     true
 }
 
-pub(crate) fn is_quantity_typed_key(key: &str) -> bool {
+/// A field whose name says its number is no quantity: a rate, an identifier,
+/// a date, a sequence or reference number, or text.
+pub(crate) fn names_no_quantity(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
     let tail = lower.rsplit(':').next().unwrap_or(&lower);
-    for excluded in [
+    [
         "rate",
         "percent",
         "pct",
@@ -4567,11 +4628,17 @@ pub(crate) fn is_quantity_typed_key(key: &str) -> bool {
         "status",
         "remarks",
         "cert",
-    ] {
-        if tail.contains(excluded) {
-            return false;
-        }
+    ]
+    .iter()
+    .any(|excluded| tail.contains(excluded))
+}
+
+pub(crate) fn is_quantity_typed_key(key: &str) -> bool {
+    if names_no_quantity(key) {
+        return false;
     }
+    let lower = key.to_ascii_lowercase();
+    let tail = lower.rsplit(':').next().unwrap_or(&lower);
     for qty_token in [
         "area",
         "share",
@@ -4591,6 +4658,86 @@ pub(crate) fn is_quantity_typed_key(key: &str) -> bool {
         }
     }
     false
+}
+
+/// How far the middle of a figure the form prints may stand from the middle
+/// of its box and still be centred there, in sheet units.
+const COLUMN_FIGURE_CENTRE_PT: f64 = 2.5;
+
+/// Two boxes of one table column: one left edge and width (to 0.5 pt).
+fn in_one_column(first: &CellData, second: &CellData) -> bool {
+    let half_points = |value: f64| (value * 2.0).round() as i64;
+    first.id != second.id
+        && half_points(first.x) == half_points(second.x)
+        && half_points(first.w) == half_points(second.w)
+}
+
+/// Where a figure the form prints stands on its sheet: its left edge, its
+/// width and its baseline. A figure is a rate or an amount: a number with a
+/// peso sign before it, a percent sign after it or decimals ("4%", "26.43",
+/// "P 6.00"), printed upright. A bare whole number in a box is an item
+/// number or a year, not a figure.
+fn printed_figure_extent(caption: &TextData) -> Option<(f64, f64, f64)> {
+    let text = caption.text.trim();
+    let number = text.strip_prefix('P').map_or(text, str::trim_start);
+    let number = number.strip_suffix('%').unwrap_or(number);
+    let marked = number.len() != text.len() || number.contains('.');
+    let [scale_x, shear_y, shear_x, scale_y, move_x, move_y] = caption.transform;
+    if !marked || !is_formatted_numeric_quantity(number) || shear_y != 0.0 || shear_x != 0.0 {
+        return None;
+    }
+    let measure = TextMeasure {
+        face: Face::of_name(&caption.face),
+        word_spacing_pt: caption.word_spacing,
+        letter_spacing_pt: caption.letter_spacing,
+    };
+    let width = measure.width(text, caption.size);
+    let left = match caption.align {
+        TextAlign::Left | TextAlign::Justify => caption.x,
+        TextAlign::Center => caption.x + (caption.w - width) / 2.0,
+        TextAlign::Right => caption.x + caption.w - width,
+    };
+    let (pivot_x, pivot_y) = (caption.x + caption.pivot[0], caption.y + caption.pivot[1]);
+    Some((
+        pivot_x + scale_x * (left - pivot_x) + move_x,
+        scale_x * width,
+        pivot_y + scale_y * (caption.anchor_y - pivot_y) + move_y,
+    ))
+}
+
+/// The one side on which the figures among `captions` stand in `boxes`, the
+/// boxes of one table column: `None` where none stands in them, or they
+/// stand on more than one side.
+fn figure_side(boxes: &[&CellData], captions: &[TextData]) -> Option<TextAlign> {
+    if boxes.is_empty() {
+        return None;
+    }
+    let mut side = None;
+    for caption in captions {
+        let Some((left, width, baseline)) = printed_figure_extent(caption) else {
+            continue;
+        };
+        let middle = left + width / 2.0;
+        let Some(holder) = boxes.iter().find(|holder| {
+            (holder.x..=holder.x + holder.w).contains(&middle)
+                && (holder.y..=holder.y + holder.h).contains(&baseline)
+        }) else {
+            continue;
+        };
+        let offset = middle - (holder.x + holder.w / 2.0);
+        let stands = if offset.abs() <= COLUMN_FIGURE_CENTRE_PT {
+            TextAlign::Center
+        } else if offset < 0.0 {
+            TextAlign::Left
+        } else {
+            TextAlign::Right
+        };
+        if side.is_some_and(|found| found != stands) {
+            return None;
+        }
+        side = Some(stands);
+    }
+    side
 }
 
 pub(crate) fn is_rate_cell(writer_key: &str, caption: Option<&str>) -> bool {
@@ -7044,8 +7191,8 @@ mod typed_amount_tests {
             ("1,000".into(), right)
         );
         // 2200AN: a count of units is no peso amount. It prints as typed,
-        // where the form puts it, in the fixed rows as in the "Others
-        // (specify)" row.
+        // on the side of the amounts of its row, in the fixed rows as in the
+        // "Others (specify)" row.
         let (form, _) = filled("2200AN-06302025");
         for (cell, units) in [
             ("p2c24", "2"),
@@ -7056,7 +7203,7 @@ mod typed_amount_tests {
         ] {
             assert_eq!(
                 printed(page_cells(&form), cell),
-                (units.into(), TextAlign::Left),
+                (units.into(), right),
                 "{cell}"
             );
         }
@@ -7648,5 +7795,256 @@ mod divided_box_tests {
             .flat_map(|(slug, ids)| ids.iter().map(move |id| (*slug, *id)))
             .collect();
         assert_eq!(seen, boxes, "the divided boxes a sample fills");
+    }
+}
+
+#[cfg(test)]
+mod typed_number_side_tests {
+    //! A typed plain number stands where the numbers around it stand: as the
+    //! figures the form itself prints in its column, or else on the side of
+    //! the amounts of its table row.
+    use std::collections::BTreeSet;
+
+    use super::{
+        bare_number, figure_side, in_one_column, is_formatted_money_amount,
+        is_formatted_numeric_quantity, is_formatted_whole_peso_amount, is_identifier_cell,
+        is_quantity_typed_key, is_whole_peso_writer_key, names_no_quantity,
+    };
+    use crate::model::CellData;
+    use crate::{FilledCell, TextAlign};
+
+    /// A typed number as printed: its sample, cell, text and side.
+    type Printed = (String, String, String, String);
+
+    /// A typed number off the right: its cell, text, side and field name.
+    type Apart = (String, String, String, String);
+
+    /// The typed numbers that stay on the left beside the amounts of their
+    /// row, because the name of their field says they are no quantity:
+    /// sequence numbers and the years of a schedule.
+    const IDENTIFIERS: &[(&str, &str, &str)] = &[
+        ("1600WP-06152025", "p1c94", "1"),
+        ("1600WP-06152025", "p1c102", "2"),
+        ("1701-122025-joint", "p4c17", "2023"),
+        ("1702MX-0625-fiscal", "p4c84", "2025"),
+        ("1702MX-1225", "p4c16", "2022"),
+        ("1702MX-1225-sched6", "p4c16", "2022"),
+    ];
+
+    /// Every typed number that stands in a column where the form prints its
+    /// own figures off the right: the typed rates of the excise forms, all
+    /// centred under the form's centred rates.
+    const RATES: &[(&str, &str, &str, &str)] = &[
+        ("2200A-03142025", "p3c99", "5.5", "Center"),
+        ("2200M-03132025", "p2c106", "4.00", "Center"),
+        ("2200M-03132025", "p2c200", "2.50", "Center"),
+        ("2200M-03142025", "p2c106", "4.00", "Center"),
+        ("2200M-03142025", "p2c200", "2.50", "Center"),
+        ("2200P-03132025", "p2c379", "2.50", "Center"),
+        ("2200P-03132025", "p2c393", "3.00", "Center"),
+        ("2200P-03142025", "p2c379", "2.50", "Center"),
+        ("2200S-06292025", "p2c103", "3.50", "Center"),
+        ("2200S-06292025", "p2c110", "1.25", "Center"),
+        ("2200S-06302025", "p2c103", "3.50", "Center"),
+        ("2200T-03142025", "p3c135", "5.00", "Center"),
+    ];
+
+    /// The one plain value a cell prints: its text and side.
+    fn plain(cell: &FilledCell) -> Option<(&str, TextAlign)> {
+        let [run] = cell.runs.as_slice() else {
+            return None;
+        };
+        let text = run.text.text.trim();
+        (run.slot_index.is_none()
+            && cell.cell.comb.is_none()
+            && cell.cell.comb_slots.is_empty()
+            && !text.is_empty())
+        .then_some((text, run.text.align))
+    }
+
+    fn one_row(first: &CellData, second: &CellData) -> bool {
+        let half_points = |value: f64| (value * 2.0).round() as i64;
+        first.id != second.id
+            && half_points(first.y) == half_points(second.y)
+            && half_points(first.h) == half_points(second.h)
+    }
+
+    /// The typed numbers of `cells` (one page, or one continuation sheet)
+    /// that stand beside a peso amount on the right of their table row:
+    /// how many there are, those on another side as (cell, text, side, key),
+    /// split in those a name keeps there and the others.
+    ///
+    /// `named_only`: on an extra sheet a column stands as one, by its
+    /// heading and its field, so only a field that names a quantity counts
+    /// there (a certificate number stays where the form's page writes it).
+    fn beside_amounts(cells: &[FilledCell], named_only: bool) -> (usize, Vec<Apart>, Vec<Apart>) {
+        let (mut count, mut kept, mut apart) = (0, Vec::new(), Vec::new());
+        for cell in cells {
+            let Some((text, side)) = plain(cell) else {
+                continue;
+            };
+            let key = cell.cell.writer_key.as_str();
+            if bare_number(text).is_none()
+                || is_identifier_cell(key, None)
+                || side == TextAlign::Center
+                || (named_only && !is_quantity_typed_key(key))
+            {
+                continue;
+            }
+            // A peso amount on the right: with centavos, or in whole pesos on
+            // a whole-peso form.
+            let beside_an_amount = cells.iter().any(|peer| {
+                let peer_key = peer.cell.writer_key.as_str();
+                one_row(&peer.cell, &cell.cell)
+                    && !is_identifier_cell(peer_key, None)
+                    && plain(peer).is_some_and(|(amount, side)| {
+                        side == TextAlign::Right
+                            && (is_formatted_money_amount(amount)
+                                || (is_formatted_whole_peso_amount(amount)
+                                    && is_whole_peso_writer_key(peer_key)))
+                    })
+            });
+            if !beside_an_amount {
+                continue;
+            }
+            count += 1;
+            if side != TextAlign::Right {
+                let found = (
+                    cell.cell.id.clone(),
+                    text.to_string(),
+                    format!("{side:?}"),
+                    key.to_string(),
+                );
+                if names_no_quantity(key) {
+                    kept.push(found);
+                } else {
+                    apart.push(found);
+                }
+            }
+        }
+        (count, kept, apart)
+    }
+
+    #[test]
+    fn a_typed_quantity_stands_on_the_side_of_the_amounts_of_its_row() {
+        let mut problems = Vec::new();
+        let mut kept: BTreeSet<(String, String, String)> = BTreeSet::new();
+        let mut beside = 0_usize;
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            let strips = crate::band_continuation::continuation_flow_strips(
+                &sheet,
+                &sample.fields,
+                &[],
+                612.0,
+                936.0,
+            )
+            .expect("continuation strips");
+            let pages = filled
+                .papers
+                .iter()
+                .flat_map(|paper| &paper.pages)
+                .map(|page| ("", false, page.cells.as_slice()));
+            let sheets = strips
+                .iter()
+                .map(|strip| (" (extra sheet)", true, strip.cells.as_slice()));
+            for (place, named_only, cells) in pages.chain(sheets) {
+                let (count, named, apart) = beside_amounts(cells, named_only);
+                beside += count;
+                for (cell, text, _, _) in named {
+                    kept.insert((format!("{}{place}", sample.sample), cell, text));
+                }
+                for (cell, text, side, key) in apart {
+                    problems.push(format!(
+                        "{}{place} {cell} {text:?} {side} ({key})",
+                        sample.sample
+                    ));
+                }
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "{} typed quantities stand apart from the amounts of their row:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+        assert!(beside > 1000, "{beside} typed numbers beside amounts");
+        let named: BTreeSet<(String, String, String)> = IDENTIFIERS
+            .iter()
+            .map(|(sample, cell, text)| ((*sample).into(), (*cell).into(), (*text).into()))
+            .collect();
+        assert_eq!(
+            kept, named,
+            "the identifiers that stay on the left beside amounts"
+        );
+    }
+
+    #[test]
+    fn a_typed_number_stands_as_the_figures_the_form_prints_in_its_column() {
+        let mut problems = Vec::new();
+        let mut off_the_right: BTreeSet<Printed> = BTreeSet::new();
+        let mut on_the_right = 0_usize;
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
+                for cell in &page.cells {
+                    let Some((text, side)) = plain(cell) else {
+                        continue;
+                    };
+                    let key = cell.cell.writer_key.as_str();
+                    if !is_formatted_numeric_quantity(text) || is_identifier_cell(key, None) {
+                        continue;
+                    }
+                    let boxes: Vec<&CellData> = page
+                        .cells
+                        .iter()
+                        .map(|peer| &peer.cell)
+                        .filter(|peer| {
+                            peer.writer_key.is_empty() && in_one_column(peer, &cell.cell)
+                        })
+                        .collect();
+                    let Some(stands) = figure_side(&boxes, &page.captions) else {
+                        continue;
+                    };
+                    if side != stands {
+                        problems.push(format!(
+                            "{} {} {text:?} {side:?}, the form's figures {stands:?} ({key})",
+                            sample.sample, cell.cell.id
+                        ));
+                    }
+                    if stands == TextAlign::Right {
+                        on_the_right += 1;
+                    } else {
+                        off_the_right.insert((
+                            sample.sample.to_string(),
+                            cell.cell.id.clone(),
+                            text.into(),
+                            format!("{stands:?}"),
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "{} typed numbers stand apart from the figures the form prints in their column:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+        assert!(on_the_right > 0, "typed amounts under figures on the right");
+        let named: BTreeSet<Printed> = RATES
+            .iter()
+            .map(|(sample, cell, text, side)| {
+                (
+                    (*sample).into(),
+                    (*cell).into(),
+                    (*text).into(),
+                    (*side).into(),
+                )
+            })
+            .collect();
+        assert_eq!(off_the_right, named, "the typed rates and their sides");
     }
 }
