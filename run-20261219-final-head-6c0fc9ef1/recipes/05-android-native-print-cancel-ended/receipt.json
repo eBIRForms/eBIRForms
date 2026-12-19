@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "recipe": "android-native-print-cancel-ended",
+  "fingerprint": "2c6dff3189053e8a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "cancel-ended",
+      "ok": true,
+      "elapsed_ms": 187
+    }
+  ],
+  "elapsed_ms": 187
+}

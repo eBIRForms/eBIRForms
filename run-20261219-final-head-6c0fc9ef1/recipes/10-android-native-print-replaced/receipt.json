@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "recipe": "android-native-print-replaced",
+  "fingerprint": "6203d01be6ab64cf",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "preview-replaced",
+      "ok": true,
+      "elapsed_ms": 1169
+    }
+  ],
+  "elapsed_ms": 1169
+}

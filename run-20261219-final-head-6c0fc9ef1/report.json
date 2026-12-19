@@ -1,0 +1,164 @@
+{
+ "suite": "android-native-print-suite",
+ "target": "android",
+ "started": "20261219-110150",
+ "out": ".",
+ "cli_version": "unknown",
+ "app_commit": "6c0fc9ef",
+ "platform": "mobile",
+ "os": "android",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.rotate",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "system.background",
+  "system.foreground",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261219-110150-8e5341e4",
+ "database_path": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261219-110150-8e5341e4/rooms/3374da945ac73bc67085cc5a35a966cf/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 24008,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "evidence_folder": "01-sign-in-mock-fresh",
+   "video": "./01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-2307",
+   "status": "pass",
+   "ms": 3284,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json",
+   "evidence_folder": "02-setup-2307",
+   "video": "./02-setup-2307/recording.mp4"
+  },
+  {
+   "name": "android-native-print-open",
+   "status": "pass",
+   "ms": 7684,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-open.json",
+   "evidence_folder": "03-android-native-print-open",
+   "video": "./03-android-native-print-open/recording.mp4",
+   "capture_warnings": [
+    {
+     "step": "native-preview",
+     "capture": "03-android-native-print-open/004-native-preview.png",
+     "warning": "./03-android-native-print-open/004-native-preview.png: capture is missing, unreadable, or not a PNG"
+    }
+   ]
+  },
+  {
+   "name": "android-native-print-shown-cancel",
+   "status": "pass",
+   "ms": 2830,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-shown-cancel.json",
+   "evidence_folder": "04-android-native-print-shown-cancel",
+   "video": "./04-android-native-print-shown-cancel/recording.mp4"
+  },
+  {
+   "name": "android-native-print-cancel-ended",
+   "status": "pass",
+   "ms": 2339,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-cancel-ended.json",
+   "evidence_folder": "05-android-native-print-cancel-ended",
+   "video": "./05-android-native-print-cancel-ended/recording.mp4"
+  },
+  {
+   "name": "android-native-print-cancel-not-shown",
+   "status": "pass",
+   "ms": 2214,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-cancel-not-shown.json",
+   "evidence_folder": "06-android-native-print-cancel-not-shown",
+   "video": "./06-android-native-print-cancel-not-shown/recording.mp4"
+  },
+  {
+   "name": "android-native-print-open-again",
+   "status": "pass",
+   "ms": 4482,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-open-again.json",
+   "evidence_folder": "07-android-native-print-open-again",
+   "video": "./07-android-native-print-open-again/recording.mp4"
+  },
+  {
+   "name": "android-native-print-shown-again",
+   "status": "pass",
+   "ms": 2337,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-shown-again.json",
+   "evidence_folder": "08-android-native-print-shown-again",
+   "video": "./08-android-native-print-shown-again/recording.mp4"
+  },
+  {
+   "name": "android-native-print-replace",
+   "status": "pass",
+   "ms": 3124,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-replace.json",
+   "evidence_folder": "09-android-native-print-replace",
+   "video": "./09-android-native-print-replace/recording.mp4"
+  },
+  {
+   "name": "android-native-print-replaced",
+   "status": "pass",
+   "ms": 3574,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-replaced.json",
+   "evidence_folder": "10-android-native-print-replaced",
+   "video": "./10-android-native-print-replaced/recording.mp4"
+  },
+  {
+   "name": "android-native-print-one-shown-leave",
+   "status": "pass",
+   "ms": 2263,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-one-shown-leave.json",
+   "evidence_folder": "11-android-native-print-one-shown-leave",
+   "video": "./11-android-native-print-one-shown-leave/recording.mp4"
+  },
+  {
+   "name": "android-native-print-leave-ended",
+   "status": "pass",
+   "ms": 2349,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-leave-ended.json",
+   "evidence_folder": "12-android-native-print-leave-ended",
+   "video": "./12-android-native-print-leave-ended/recording.mp4"
+  },
+  {
+   "name": "android-native-print-leave-not-shown",
+   "status": "pass",
+   "ms": 2249,
+   "note": null,
+   "file": "agent-recipes/e2e/android-native-print-leave-not-shown.json",
+   "evidence_folder": "13-android-native-print-leave-not-shown",
+   "video": "./13-android-native-print-leave-not-shown/recording.mp4"
+  }
+ ]
+}

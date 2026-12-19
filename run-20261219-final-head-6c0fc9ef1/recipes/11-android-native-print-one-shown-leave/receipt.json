@@ -1,0 +1,25 @@
+{
+  "ok": true,
+  "recipe": "android-native-print-one-shown-leave",
+  "fingerprint": "db6e9121461e57c9",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "one-shown",
+      "ok": true,
+      "elapsed_ms": 35,
+      "result": {
+        "shown": true
+      }
+    },
+    {
+      "id": "leave",
+      "ok": true,
+      "elapsed_ms": 35,
+      "result": {
+        "view": "home"
+      }
+    }
+  ],
+  "elapsed_ms": 70
+}

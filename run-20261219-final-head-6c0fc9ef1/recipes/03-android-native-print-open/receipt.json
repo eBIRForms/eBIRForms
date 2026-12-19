@@ -1,0 +1,39 @@
+{
+  "ok": true,
+  "recipe": "android-native-print-open",
+  "fingerprint": "7dd01b7a782525dc",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "form-page",
+      "ok": true,
+      "elapsed_ms": 993
+    },
+    {
+      "id": "print-button",
+      "ok": true,
+      "elapsed_ms": 64
+    },
+    {
+      "id": "open-print",
+      "ok": true,
+      "elapsed_ms": 422
+    },
+    {
+      "id": "native-preview",
+      "ok": true,
+      "elapsed_ms": 3645,
+      "screenshot": {
+        "path": "./03-android-native-print-open/004-native-preview.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "./03-android-native-print-open/004-native-preview.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5126
+}

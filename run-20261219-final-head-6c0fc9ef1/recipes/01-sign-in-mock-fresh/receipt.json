@@ -1,0 +1,69 @@
+{
+  "ok": true,
+  "recipe": "sign-in-mock-fresh",
+  "fingerprint": "eb5244715e2dce87",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 33
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 594
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 222
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 4980
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 1070
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 3473
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 2020
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 1487
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 1256
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 3818
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 1248
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 761
+    }
+  ],
+  "elapsed_ms": 20967
+}

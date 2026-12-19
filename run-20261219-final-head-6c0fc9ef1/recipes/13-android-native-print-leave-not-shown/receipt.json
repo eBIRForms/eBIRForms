@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "recipe": "android-native-print-leave-not-shown",
+  "fingerprint": "41ca19fd05f13e8e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "leave-not-shown",
+      "ok": true,
+      "elapsed_ms": 43,
+      "result": {
+        "shown": false
+      }
+    }
+  ],
+  "elapsed_ms": 43
+}

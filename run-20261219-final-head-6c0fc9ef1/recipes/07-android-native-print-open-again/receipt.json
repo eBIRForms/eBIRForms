@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "recipe": "android-native-print-open-again",
+  "fingerprint": "cb016f2d33da4e08",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "print-again-ready",
+      "ok": true,
+      "elapsed_ms": 74
+    },
+    {
+      "id": "open-again",
+      "ok": true,
+      "elapsed_ms": 1023
+    },
+    {
+      "id": "preview-again",
+      "ok": true,
+      "elapsed_ms": 1235
+    }
+  ],
+  "elapsed_ms": 2332
+}

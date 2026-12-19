@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "recipe": "android-native-print-replace",
+  "fingerprint": "3eb9cb5268687060",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "open-second",
+      "ok": true,
+      "elapsed_ms": 823,
+      "result": {
+        "key": "android-native-print-replace",
+        "render_key": "print-state-v1:04a61663ba0932c084c9a252477885172ba478c80a054235241b390d317f1e0a",
+        "revision": 3
+      }
+    }
+  ],
+  "elapsed_ms": 823
+}
