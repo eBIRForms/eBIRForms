@@ -2,19 +2,22 @@
 //!
 //! A committed sheet stores an area of one colour as the rectangles its table
 //! cells were made of. Rectangles of one opaque fill that touch are painted
-//! as the largest rectangles that fit inside their joined area. Those overlap
-//! one another, so every edge two stored rectangles share lies inside a
-//! painted rectangle, and a painter that smooths edges shows one even area.
+//! as the largest rectangles that fit inside their joined area (but for one
+//! no wider than a line that adds nothing to the others). Those overlap one
+//! another, so every edge two stored rectangles share lies inside a painted
+//! rectangle, and a painter that smooths edges shows one even area.
 //! A hair between two such rectangles belongs to the area wherever nothing
 //! drawn before it would be covered. The outer edges keep the stored numbers,
 //! and nothing drawn between the stored rectangles changes place with a fill
-//! it overlaps.
+//! it overlaps. A fill no wider than a line stays after every area of another
+//! colour it meets, as the paint order of rules puts it, so no area is drawn
+//! over a line's edge.
 //!
 //! A lighter rule no wider than the thinnest line a sheet rules, lying alone
 //! on one darker fill, is no line of the form: it is not drawn, and the area
 //! under it shows whole.
 
-use super::{Op, PathOp, RectOp, paints, rgb};
+use super::{LINE_MAX_PT, Op, PathOp, RectOp, paints, rgb};
 
 /// Stored numbers carry two decimals: edges nearer than this are one edge.
 const SAME_EDGE: f64 = 1e-6;
@@ -29,11 +32,14 @@ const INK_BELOW: u32 = 384;
 /// A hair no wider than the rounding of stored numbers is an edge the two
 /// rectangles share.
 const ROUNDING: f64 = 0.011;
-/// How much of an earlier fill's edge a later group paints again where the
-/// two meet, in the fills' own units: more than a device pixel on a screen.
+/// How far past the edge two fills of different groups share one group
+/// paints, in the fills' own units: more than a device pixel on a screen.
 const EDGE_AGAIN: f64 = 1.5;
 /// The least overlap, in page points, that puts one operation over another.
 const OVER: f64 = 1e-9;
+/// An area this near a line, in the fills' own units, can wipe the line's
+/// edge in a painter that rounds fills outwards.
+const MEETS: f64 = 0.02;
 /// The thinnest line a sheet rules, in the sheet's own units. The smallest
 /// white box of any form is twice as wide.
 const THINNEST_LINE: f64 = 0.24;
@@ -252,6 +258,19 @@ fn path_bounds(path: &PathOp) -> Option<Bounds> {
 
 fn over(a: &Bounds, b: &Bounds) -> bool {
     a[2].min(b[2]) - a[0].max(b[0]) > OVER && a[3].min(b[3]) - a[1].max(b[1]) > OVER
+}
+
+/// Two page bounds that overlap, or whose edges run within `reach` of each
+/// other (a corner alone meets nothing).
+fn meet(a: &Bounds, b: &Bounds, reach: f64) -> bool {
+    let across = a[2].min(b[2]) - a[0].max(b[0]);
+    let down = a[3].min(b[3]) - a[1].max(b[1]);
+    across >= -reach && down >= -reach && (across > OVER || down > OVER)
+}
+
+/// Page bounds no wider than a line, `unit` being a sheet unit on the page.
+fn slim(page: &Bounds, unit: f64) -> bool {
+    (page[2] - page[0]).min(page[3] - page[1]) <= LINE_MAX_PT * unit
 }
 
 /// Two rectangles of one frame that share part of an edge or overlap (a
@@ -484,6 +503,48 @@ fn largest_rectangles(
     Some(out)
 }
 
+/// Whether a thin rectangle adds nothing to `others`: every square that fits
+/// inside it lies inside one of them, so no pixel of any size is inside the
+/// thin rectangle alone.
+fn adds_nothing(thin: &Bounds, others: &[Bounds]) -> bool {
+    let upright = thin[2] - thin[0] < thin[3] - thin[1];
+    // Across the thin rectangle, then along it.
+    let axes = |bounds: &Bounds| {
+        if upright {
+            [bounds[0], bounds[2], bounds[1], bounds[3]]
+        } else {
+            [bounds[1], bounds[3], bounds[0], bounds[2]]
+        }
+    };
+    let [near, far, from, to] = axes(thin);
+    let width = far - near;
+    // The stretches along it that one other rectangle covers across its
+    // whole width.
+    let spans: Vec<(f64, f64)> = others
+        .iter()
+        .map(axes)
+        .filter(|other| other[0] <= near + SAME_EDGE && other[1] >= far - SAME_EDGE)
+        .map(|other| (other[2], other[3]))
+        .collect();
+    // Every square of its width, from one end to the other, lies in one
+    // stretch.
+    let mut at = from;
+    loop {
+        let reach = spans
+            .iter()
+            .filter(|(start, _)| *start <= at + SAME_EDGE)
+            .map(|(_, end)| *end)
+            .fold(f64::NEG_INFINITY, f64::max);
+        if reach >= to - SAME_EDGE {
+            return true;
+        }
+        if reach < at + width - SAME_EDGE || reach - width <= at + SAME_EDGE {
+            return false;
+        }
+        at = reach - width;
+    }
+}
+
 /// Two bounds that overlap by more than an edge.
 fn laps(a: &Bounds, b: &Bounds) -> bool {
     a[2].min(b[2]) - a[0].max(b[0]) > SAME_EDGE && a[3].min(b[3]) - a[1].max(b[1]) > SAME_EDGE
@@ -676,6 +737,8 @@ fn join_run(
         if fills.len() < 2 {
             continue;
         }
+        let m = key.matrix.map(f64::from_bits);
+        let unit = scale(&m);
         // The fills that touch or stand a hair apart, directly or through
         // others; each such pair with the hair between them, if any.
         let mut order: Vec<usize> = (0..fills.len()).collect();
@@ -709,17 +772,33 @@ fn join_run(
                 member[index] = true;
             }
             // Something of another colour drawn between `from` and `to` that
-            // lies over or under the fill `of`.
-            let between = |from: usize, to: usize, of: usize| {
+            // keeps the fill `of` from being drawn `earlier` (at `from`) or
+            // later (at `to`): it lies over or under the fill, or the two
+            // are a line and the rectangle of an area that meet, and the
+            // line would come to be drawn before the area.
+            let between = |from: usize, to: usize, of: usize, earlier: bool| {
                 let bounds = page(of);
+                let line = slim(&bounds, unit);
+                let meets = |other: &Bounds| {
+                    meet(other, &bounds, MEETS * unit)
+                        && if earlier {
+                            line && !slim(other, unit)
+                        } else {
+                            !line && slim(other, unit)
+                        }
+                };
                 (from + 1..to).any(|index| {
                     !member[index]
                         && match &painted[index] {
                             Painted::Fill {
                                 key: other, page, ..
-                            } => other.colour != key.colour && over(page, &bounds),
+                            } => other.colour != key.colour && (over(page, &bounds) || meets(page)),
                             Painted::Other { page, colour } => {
-                                *colour != Some(key.colour) && over(page, &bounds)
+                                *colour != Some(key.colour)
+                                    && (over(page, &bounds)
+                                        || colour.is_some()
+                                            && matches!(ops[index], Op::Rect(_))
+                                            && meets(page))
                             }
                             Painted::Everywhere => true,
                         }
@@ -732,14 +811,18 @@ fn join_run(
             let mut early: Vec<(usize, Vec<usize>)> = Vec::new();
             for &fill in area {
                 match early.last_mut() {
-                    Some((first, fills)) if !between(*first, fill, fill) => fills.push(fill),
+                    Some((first, fills)) if !between(*first, fill, fill, true) => {
+                        fills.push(fill);
+                    }
                     _ => early.push((fill, vec![fill])),
                 }
             }
             let mut late: Vec<(usize, Vec<usize>)> = Vec::new();
             for &fill in area.iter().rev() {
                 match late.last_mut() {
-                    Some((last, fills)) if !between(fill, *last, fill) => fills.push(fill),
+                    Some((last, fills)) if !between(fill, *last, fill, false) => {
+                        fills.push(fill);
+                    }
                     _ => late.push((fill, vec![fill])),
                 }
             }
@@ -760,10 +843,13 @@ fn join_run(
                 groups.push(group);
             }
         }
-        // What each group paints besides its fills: where it meets a fill of
-        // a group drawn before it, the edge of that earlier fill again, so
-        // the edge they share lies inside a rectangle of the later group.
-        let m = key.matrix.map(f64::from_bits);
+        // What each group paints besides its fills, so that the edge two
+        // fills of different groups share lies inside one rectangle. Where
+        // the two meet along more than a line's width, the earlier group
+        // also paints under the edge of the later fill, which is drawn over
+        // that in its own place. Where they meet along less (a line that
+        // ends at an area), the later group paints the edge of the earlier
+        // fill again.
         let mut more: Vec<Vec<Bounds>> = vec![Vec::new(); groups.len()];
         // In the fills' frame: what another colour paints, by place.
         let others: Vec<(usize, Bounds)> = painted
@@ -791,6 +877,29 @@ fn join_run(
             };
             let (from, place) = (groups[group_of[early]].0, groups[group_of[late]].0);
             let (edge, by) = (local(early), local(late));
+            let across = edge[2].min(by[2]) - edge[0].max(by[0]);
+            let down = edge[3].min(by[3]) - edge[1].max(by[1]);
+            if across.max(down) > LINE_MAX_PT {
+                let under = if across >= down {
+                    [
+                        edge[0].max(by[0]),
+                        by[1].max(edge[1] - EDGE_AGAIN),
+                        edge[2].min(by[2]),
+                        by[3].min(edge[3] + EDGE_AGAIN),
+                    ]
+                } else {
+                    [
+                        by[0].max(edge[0] - EDGE_AGAIN),
+                        edge[1].max(by[1]),
+                        by[2].min(edge[2] + EDGE_AGAIN),
+                        edge[3].min(by[3]),
+                    ]
+                };
+                if under[2] - under[0] > SAME_EDGE && under[3] - under[1] > SAME_EDGE {
+                    more[group_of[early]].push(under);
+                }
+                continue;
+            }
             let again = [
                 edge[0].max(by[0] - EDGE_AGAIN),
                 edge[1].max(by[1] - EDGE_AGAIN),
@@ -823,9 +932,29 @@ fn join_run(
                 .filter(|(index, _)| index < place)
                 .map(|(_, bounds)| *bounds)
                 .collect();
-            let Some(rectangles) = largest_rectangles(&pieces, &covered) else {
+            let Some(mut rectangles) = largest_rectangles(&pieces, &covered) else {
                 continue;
             };
+            // A rectangle no wider than a line that adds nothing to the
+            // others is left out, the thinnest first.
+            let width = |bounds: &Bounds| (bounds[2] - bounds[0]).min(bounds[3] - bounds[1]);
+            let mut thin: Vec<usize> = (0..rectangles.len())
+                .filter(|&at| width(&rectangles[at].0) <= LINE_MAX_PT)
+                .collect();
+            thin.sort_by(|a, b| width(&rectangles[*a].0).total_cmp(&width(&rectangles[*b].0)));
+            let mut kept = vec![true; rectangles.len()];
+            for at in thin {
+                let others: Vec<Bounds> = (0..rectangles.len())
+                    .filter(|&other| other != at && kept[other])
+                    .map(|other| rectangles[other].0)
+                    .collect();
+                kept[at] = !adds_nothing(&rectangles[at].0, &others);
+            }
+            let mut at = 0;
+            rectangles.retain(|_| {
+                at += 1;
+                kept[at - 1]
+            });
             let Op::Rect(first) = &ops[fills[0]] else {
                 unreachable!("a fill is a rectangle");
             };
@@ -1031,7 +1160,8 @@ mod tests {
     fn a_box_drawn_between_two_pieces_stays_over_the_first_and_under_the_second() {
         // Grey, a white box over part of it, then a grey piece over part of
         // the white box: neither grey can be drawn with the other, so the
-        // later one paints the edge of the first again beside the box.
+        // first one also paints under the edge of the later one, which
+        // stays as stored in its own place.
         let stored = vec![
             fill("#d9d9d9", 0.0, 0.0, 10.0, 10.0),
             fill("#ffffff", 5.0, 2.0, 10.0, 6.0),
@@ -1040,7 +1170,14 @@ mod tests {
         let mut ops = stored.clone();
         join_fill_areas(&mut ops);
         assert_same_on_top(&stored, &ops);
-        assert!(ops[..2] == stored[..2], "{:?}", rects(&ops));
+        assert_eq!(
+            rects(&ops),
+            vec![
+                ("#d9d9d9", [0.0, 0.0, 10.0 + EDGE_AGAIN, 10.0]),
+                ("#ffffff", [5.0, 2.0, 10.0, 6.0]),
+                ("#d9d9d9", [10.0, 0.0, 10.0, 10.0]),
+            ]
+        );
         assert!(inside_one(&ops, "#d9d9d9", 10.0, 1.0) && inside_one(&ops, "#d9d9d9", 10.0, 9.0));
 
         // The white box lies over the first piece only: the second piece is
@@ -1166,7 +1303,7 @@ mod tests {
         assert!(ops[1] == path);
 
         // A path over the second piece and a box on the first: the path
-        // stays between them.
+        // stays between them, and the first piece reaches under the second.
         let across = Op::Path(PathOp {
             d: "M12 2L18 8".to_owned(),
             fill: "none".to_owned(),
@@ -1184,8 +1321,8 @@ mod tests {
         ];
         let mut ops = stored.clone();
         join_fill_areas(&mut ops);
-        assert!(ops[..3] == stored[..3]);
-        assert!(*ops.last().expect("ops") == stored[4]);
+        assert!(ops[0] == fill("#d9d9d9", 0.0, 0.0, 10.0 + EDGE_AGAIN, 10.0));
+        assert!(ops[1..] == stored[1..]);
         let rectangles: Vec<Op> = ops
             .iter()
             .filter(|op| matches!(op, Op::Rect(_)))
@@ -1201,12 +1338,12 @@ mod tests {
     }
 
     #[test]
-    fn a_piece_that_cannot_change_place_paints_the_edge_it_shares_again() {
+    fn a_piece_that_cannot_change_place_has_the_edge_it_shares_painted_under_it() {
         // Grey with a white box on it, a black line along its foot, then a
         // grey piece over that line: the first cannot be drawn after the
-        // box, the last cannot be drawn before the line. The last one also
-        // paints the edge of the first again, so nothing shows between
-        // them, and it paints over nothing drawn since the first.
+        // box, the last cannot be drawn before the line. The first one also
+        // paints under the last, so nothing shows between them; the box,
+        // the line and the last piece stay as stored.
         let stored = vec![
             fill("#d9d9d9", 0.0, 0.0, 40.0, 10.0),
             fill("#ffffff", 12.0, 4.0, 4.0, 5.5),
@@ -1215,13 +1352,126 @@ mod tests {
         ];
         let mut ops = stored.clone();
         join_fill_areas(&mut ops);
-        assert!(ops[..3] == stored[..3], "{:?}", rects(&ops));
         assert_same_on_top(&stored, &ops);
-        let again = &ops[3..];
-        assert!(
-            inside_one(again, "#d9d9d9", 11.0, 10.0) && inside_one(again, "#d9d9d9", 20.0, 10.0)
+        assert_eq!(
+            rects(&ops),
+            vec![
+                ("#d9d9d9", [0.0, 0.0, 40.0, 10.0]),
+                ("#d9d9d9", [10.0, 0.0, 12.0, 10.48]),
+                ("#ffffff", [12.0, 4.0, 4.0, 5.5]),
+                ("#000000", [0.0, 10.0, 40.0, 0.48]),
+                ("#d9d9d9", [10.0, 10.0, 12.0, 0.48]),
+            ]
         );
-        assert!(!inside_one(again, "#d9d9d9", 14.0, 9.0));
+    }
+
+    #[test]
+    fn a_line_that_ends_at_an_area_drawn_before_it_paints_the_edge_of_that_area_again() {
+        // A grey cell under a black line, a white cell beside it, and under
+        // the white cell a grey rule that ends at the grey cell. The grey
+        // cell stays before the line along it and the rule stays after the
+        // white cell along it: the rule reaches into the grey cell.
+        let stored = vec![
+            fill("#d9d9d9", 0.0, 1.0, 20.0, 10.0),
+            fill("#ffffff", 20.0, 1.0, 60.0, 9.52),
+            fill("#000000", 0.0, 0.52, 80.0, 0.48),
+            fill("#d9d9d9", 20.0, 10.52, 60.0, 0.48),
+        ];
+        let mut ops = stored.clone();
+        join_fill_areas(&mut ops);
+        assert_same_on_top(&stored, &ops);
+        assert!(ops[..3] == stored[..3], "{:?}", rects(&ops));
+        assert!(inside_one(&ops[3..], "#d9d9d9", 20.0, 10.76));
+        for op in &ops[3..] {
+            let Op::Rect(rect) = op else {
+                panic!("a rectangle")
+            };
+            assert!(rect.w.min(rect.h) <= LINE_MAX_PT, "{:?}", rects(&ops));
+        }
+    }
+
+    #[test]
+    fn a_line_stays_after_the_area_of_another_colour_it_runs_along() {
+        // A grey cell under a black line, a white cell under the grey one,
+        // and a grey rule along the foot of the grey cell that the white
+        // cell meets. The grey cell stays before the line along it; the
+        // rule is drawn after the white cell, as stored, and the grey cell
+        // reaches under it.
+        let stored = vec![
+            fill("#d9d9d9", 0.0, 1.0, 60.0, 10.0),
+            fill("#ffffff", 0.0, 11.48, 60.0, 9.0),
+            fill("#000000", 0.0, 0.52, 60.0, 0.48),
+            fill("#d9d9d9", 0.0, 11.0, 60.0, 0.48),
+        ];
+        let mut ops = stored.clone();
+        join_fill_areas(&mut ops);
+        assert_same_on_top(&stored, &ops);
+        assert_eq!(
+            rects(&ops),
+            vec![
+                ("#d9d9d9", [0.0, 1.0, 60.0, 10.48]),
+                ("#ffffff", [0.0, 11.48, 60.0, 9.0]),
+                ("#000000", [0.0, 0.52, 60.0, 0.48]),
+                ("#d9d9d9", [0.0, 11.0, 60.0, 0.48]),
+            ]
+        );
+
+        // With no line along the grey cell, the cell is drawn with the
+        // rule, after the white cell.
+        let stored = vec![
+            fill("#d9d9d9", 0.0, 1.0, 60.0, 10.0),
+            fill("#ffffff", 0.0, 11.48, 60.0, 9.0),
+            fill("#d9d9d9", 0.0, 11.0, 60.0, 0.48),
+        ];
+        let mut ops = stored.clone();
+        join_fill_areas(&mut ops);
+        assert_eq!(
+            rects(&ops),
+            vec![
+                ("#ffffff", [0.0, 11.48, 60.0, 9.0]),
+                ("#d9d9d9", [0.0, 1.0, 60.0, 10.48]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_thin_rectangle_that_adds_nothing_to_the_others_is_not_drawn() {
+        assert!(adds_nothing(
+            &[10.0, 0.0, 10.24, 30.0],
+            &[[0.0, 0.0, 10.24, 12.0], [10.0, 11.76, 40.0, 30.0]]
+        ));
+        // Two rectangles that only share an edge inside it: a square across
+        // that edge lies in the thin rectangle alone.
+        assert!(!adds_nothing(
+            &[10.0, 0.0, 10.24, 30.0],
+            &[[0.0, 0.0, 10.24, 12.0], [10.0, 12.0, 40.0, 30.0]]
+        ));
+        assert!(!adds_nothing(
+            &[10.0, 0.0, 10.24, 30.0],
+            &[[0.0, 0.0, 10.24, 12.0], [10.1, 11.0, 40.0, 30.0]]
+        ));
+        assert!(!adds_nothing(
+            &[10.0, 0.0, 10.24, 30.0],
+            &[[0.0, 0.0, 10.24, 12.0]]
+        ));
+
+        // 2550Q, the grey beside items 2 and 3: an area and the pieces of a
+        // rule under it that overlap it by a hundredth.
+        let stored = vec![
+            fill("#d9d9d9", 318.95, 136.83, 128.03, 10.40),
+            fill("#d9d9d9", 318.85, 147.22, 27.85, 0.50),
+            fill("#d9d9d9", 361.00, 147.22, 28.00, 0.50),
+        ];
+        let mut ops = stored.clone();
+        join_fill_areas(&mut ops);
+        assert_same_on_top(&stored, &ops);
+        for op in &ops {
+            let Op::Rect(rect) = op else {
+                panic!("a rectangle")
+            };
+            assert!(rect.w.min(rect.h) > ROUNDING, "{:?}", rects(&ops));
+        }
+        assert!(inside_one(&ops, "#d9d9d9", 330.0, 147.225));
     }
 
     #[test]

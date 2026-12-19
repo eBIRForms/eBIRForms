@@ -195,7 +195,10 @@ fn edges_inside_areas(ops: &[Op]) -> Vec<String> {
                     continue;
                 }
                 let a_hair = |lap: f64| lap >= -hair && lap < hair;
+                // Two fills that overlap as deep as the overlap is long meet in
+                // a corner: every square inside the two lies inside one.
                 let (runs_down, lap, edge, from, to) = if down >= SHORTEST
+                    && down > across + 1e-6
                     && a_hair(across)
                     && !spans(a, b, 0)
                     && !spans(b, a, 0)
@@ -207,7 +210,12 @@ fn edges_inside_areas(ops: &[Op]) -> Vec<String> {
                         a[1].max(b[1]),
                         a[3].min(b[3]),
                     )
-                } else if across >= SHORTEST && a_hair(down) && !spans(a, b, 1) && !spans(b, a, 1) {
+                } else if across >= SHORTEST
+                    && across > down + 1e-6
+                    && a_hair(down)
+                    && !spans(a, b, 1)
+                    && !spans(b, a, 1)
+                {
                     (
                         false,
                         down,
