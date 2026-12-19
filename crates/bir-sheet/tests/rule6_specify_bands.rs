@@ -443,20 +443,25 @@ fn a_too_long_rule6_band_truncates_whole_words_and_carries_the_full_value() {
         "the ellipsis follows a whole printed word"
     );
 
-    let strip = filled.papers[1]
+    // The table may run over more than one additional sheet.
+    let sheets: Vec<_> = filled.papers[1]
         .strips
         .iter()
-        .find(|strip| {
+        .filter(|strip| {
             strip
                 .captions
                 .iter()
-                .any(|caption| caption.text == "Entries continued from the form")
+                .any(|caption| caption.text.starts_with("Entries continued from the form"))
         })
-        .expect("truncated Rule 6 entry continuation strip");
+        .collect();
     assert!(
-        strip
-            .cells
+        !sheets.is_empty(),
+        "truncated Rule 6 entry continuation strip"
+    );
+    assert!(
+        sheets
             .iter()
+            .flat_map(|strip| &strip.cells)
             .any(|cell| { cell.runs.iter().any(|run| run.text.text == full.trim()) }),
         "the full untruncated Rule 6 value reaches the additional sheet"
     );

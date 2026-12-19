@@ -496,6 +496,9 @@ const CONTINUATION_HEADER_HEIGHT_PT: f64 = 86.0;
 const CONTINUATION_BOTTOM_SAFETY_PT: f64 = 24.0;
 const TRUNCATED_ENTRY_FONT_PT: f64 = 8.6;
 const TRUNCATED_FULL_ENTRY_COLUMN_PT: f64 = 322.48;
+const TRUNCATED_PAGE_COLUMN_PT: f64 = 55.6;
+const TRUNCATED_LABEL_COLUMN_PT: f64 = 177.92;
+const TRUNCATED_LABEL_WEIGHT: u16 = 600;
 const TRUNCATED_CELL_HORIZONTAL_PADDING_PT: f64 = 8.0;
 
 /// The width of one character in Arimo, in em. Arimo is metrically compatible
@@ -1335,8 +1338,25 @@ fn truncated_entry_line_count(entry: &TruncatedEntry) -> usize {
     )
 }
 
+/// The lines the "Item / Field" label of `entry` needs in its column.
+fn truncated_label_line_count(entry: &TruncatedEntry) -> usize {
+    estimated_wrapped_lines(
+        &entry.label,
+        TRUNCATED_LABEL_COLUMN_PT,
+        TRUNCATED_ENTRY_FONT_PT,
+        TRUNCATED_CELL_HORIZONTAL_PADDING_PT,
+        TRUNCATED_LABEL_WEIGHT,
+    )
+}
+
+/// The lines a row of the table takes: the most any of its cells needs, the
+/// label or the full entry.
+fn truncated_entry_row_lines(entry: &TruncatedEntry) -> usize {
+    truncated_entry_line_count(entry).max(truncated_label_line_count(entry))
+}
+
 fn truncated_entry_row_height(entry: &TruncatedEntry) -> f64 {
-    truncated_entry_line_count(entry) as f64 * print_line_height(TRUNCATED_ENTRY_FONT_PT) + 6.75
+    truncated_entry_row_lines(entry) as f64 * print_line_height(TRUNCATED_ENTRY_FONT_PT) + 6.75
 }
 
 fn truncated_section_header_height() -> f64 {
@@ -1561,7 +1581,7 @@ fn paginate_plain_pages<'a>(
     let mut current_is_cont = false;
 
     for entry in truncated_entries {
-        let entry_lines = truncated_entry_line_count(&entry);
+        let entry_lines = truncated_entry_row_lines(&entry);
         let entry_cost = entry_lines.max(1);
         let entry_height = truncated_entry_row_height(&entry);
         let header_rows = if current_truncated.is_empty() { 2 } else { 0 };
@@ -3238,7 +3258,11 @@ pub(crate) fn plain_continuation_strips_beside(
                 TextAlign::Right,
             ));
             y += 16.35;
-            let widths = [55.6, 177.92, TRUNCATED_FULL_ENTRY_COLUMN_PT];
+            let widths = [
+                TRUNCATED_PAGE_COLUMN_PT,
+                TRUNCATED_LABEL_COLUMN_PT,
+                TRUNCATED_FULL_ENTRY_COLUMN_PT,
+            ];
             let headings = ["Page", "Item / Field", "Full Entry"];
             let header_height = print_line_height(TRUNCATED_ENTRY_FONT_PT) + 6.75;
             let mut x = 28.0;
@@ -3282,7 +3306,11 @@ pub(crate) fn plain_continuation_strips_beside(
                         width - 8.0,
                         row_height - 3.0,
                         TRUNCATED_ENTRY_FONT_PT,
-                        if column_index == 1 { 600 } else { 400 },
+                        if column_index == 1 {
+                            TRUNCATED_LABEL_WEIGHT
+                        } else {
+                            400
+                        },
                         if column_index == 0 {
                             "#333333"
                         } else {
@@ -4993,5 +5021,151 @@ mod page_side_tests {
             UNREAD.iter().copied().collect(),
             "all: {columns:#?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod entries_table_tests {
+    //! The table "Entries continued from the form" of an extra sheet: a row
+    //! is as tall as the most lines any of its cells needs, and every line of
+    //! a label or an entry stands inside its row.
+    use std::collections::BTreeMap;
+
+    use crate::model::{IDENTITY_MATRIX, TextAlign, TextData};
+    use crate::pdf::{Face, Fonts, TextMeasure, layout_text_lines};
+    use crate::{TextOp, TextSpacing};
+
+    /// The samples whose table holds rows that a label makes taller than the
+    /// entry beside it, with the number of those rows.
+    const TALLER: &[(&str, usize)] = &[
+        ("1701MS-122025", 1),
+        ("1701MS-122025-special", 2),
+        ("2200M-03132025", 2),
+        ("2200M-03142025", 2),
+        ("2200P-03132025", 2),
+        ("2200P-03142025", 2),
+    ];
+
+    /// The baselines of the lines `text` is painted in.
+    fn baselines(fonts: &mut Fonts, text: &TextData) -> Vec<f64> {
+        let face = Face {
+            family: text.face.clone(),
+            weight: text.weight,
+            italic: text.italic,
+        };
+        let loaded = fonts.load(&face).expect("face");
+        let measure = TextMeasure::new(loaded, loaded, text.size as f32).expect("measure");
+        let op = TextOp {
+            face: text.face.clone(),
+            size: text.size,
+            weight: text.weight,
+            italic: text.italic,
+            x: match text.align {
+                TextAlign::Left | TextAlign::Justify => text.x,
+                TextAlign::Center => text.x + text.w / 2.0,
+                TextAlign::Right => text.x + text.w,
+            },
+            box_x: text.x,
+            box_y: text.y,
+            anchor_y: text.anchor_y,
+            anchor: text.anchor,
+            pivot: [text.x + text.pivot[0], text.y + text.pivot[1]],
+            w: text.w,
+            h: text.h,
+            align: text.align,
+            matrix: IDENTITY_MATRIX,
+            spacing: TextSpacing {
+                letter: text.letter_spacing,
+                word: text.word_spacing,
+            },
+            line_height: text.line_height,
+            wrap: text.wrap,
+            clip: text.clip,
+            font_fallback: text.font_fallback,
+            colour: text.colour.clone(),
+            text: text.text.clone(),
+        };
+        layout_text_lines(&op, &measure)
+            .into_iter()
+            .map(|(_, baseline)| baseline)
+            .collect()
+    }
+
+    #[test]
+    fn every_line_of_a_label_or_an_entry_stands_inside_its_row() {
+        // Arimo: how far its ink reaches over and under the baseline, in ems.
+        const OVER: f64 = 0.74;
+        const UNDER: f64 = 0.22;
+        let mut fonts = Fonts::default();
+        let mut problems = Vec::new();
+        let mut rows = 0_usize;
+        let mut taller: BTreeMap<String, usize> = BTreeMap::new();
+        for sample in bir_sheet_test_fixtures::print_map_samples() {
+            let sheet = crate::embedded_sheet(sample.slug).expect("embedded sheet");
+            let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
+            for strip in filled.papers.iter().flat_map(|paper| &paper.strips) {
+                // (page, row) -> the lines of its label and of its entry
+                let mut lines_of: BTreeMap<(String, String), (usize, usize)> = BTreeMap::new();
+                for cell in &strip.cells {
+                    // "continuation-p1-truncated-r0-c1"
+                    let parts: Vec<&str> = cell.cell.id.split('-').collect();
+                    let ["continuation", page, "truncated", row, column] = parts.as_slice() else {
+                        continue;
+                    };
+                    let [run] = cell.runs.as_slice() else {
+                        panic!(
+                            "{} {}: {} runs",
+                            sample.sample,
+                            cell.cell.id,
+                            cell.runs.len()
+                        );
+                    };
+                    // The row's lines: 3 pt over the cell, and its bottom.
+                    let (top, bottom) = (cell.cell.y - 3.0, cell.cell.y + cell.cell.h);
+                    let lines = baselines(&mut fonts, &run.text);
+                    for (index, baseline) in lines.iter().enumerate() {
+                        let over = baseline - OVER * run.text.size;
+                        let under = baseline + UNDER * run.text.size;
+                        if over < top || under > bottom {
+                            problems.push(format!(
+                                "{} {} line {} of {}: ink {over:.2} to {under:.2}, row {top:.2} to {bottom:.2}",
+                                sample.sample,
+                                cell.cell.id,
+                                index + 1,
+                                lines.len()
+                            ));
+                        }
+                    }
+                    let row = lines_of
+                        .entry(((*page).to_string(), (*row).to_string()))
+                        .or_default();
+                    match *column {
+                        "c1" => row.0 = lines.len(),
+                        "c2" => row.1 = lines.len(),
+                        _ => {}
+                    }
+                }
+                rows += lines_of.len();
+                let grew = lines_of
+                    .values()
+                    .filter(|(label, entry)| label > entry)
+                    .count();
+                if grew > 0 {
+                    *taller.entry(sample.sample.to_string()).or_default() += grew;
+                }
+            }
+        }
+        assert!(
+            problems.is_empty(),
+            "{} lines outside their row, of {rows} rows:\n{}",
+            problems.len(),
+            problems.join("\n")
+        );
+        assert!(rows > 0, "the samples print entries on an extra sheet");
+        let named: BTreeMap<String, usize> = TALLER
+            .iter()
+            .map(|(sample, rows)| ((*sample).to_string(), *rows))
+            .collect();
+        assert_eq!(taller, named, "of {rows} rows");
     }
 }
