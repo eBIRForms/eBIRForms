@@ -1,0 +1,60 @@
+{
+ "v": 1,
+ "name": "e2e-form-guide-2200a-fill",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "fill",
+   "op": "invoke",
+   "name": "form.fill",
+   "args": {
+    "fields": {
+     "frm2200Av2020:prodRegion": "130000000",
+     "frm2200Av2020:prodProvince": "137400000",
+     "frm2200Av2020:prodCity": "137403000",
+     "frm2200Av2020:remRegion": "040000000",
+     "frm2200Av2020:remProvince": "042100000",
+     "frm2200Av2020:remCity": "042103000"
+    }
+   }
+  },
+  {
+   "id": "save",
+   "op": "invoke",
+   "name": "form.save_draft",
+   "args": {},
+   "needs": [
+    "fill"
+   ]
+  },
+  {
+   "id": "dismiss",
+   "op": "invoke",
+   "name": "form.dismiss",
+   "args": {},
+   "needs": [
+    "save"
+   ]
+  },
+  {
+   "id": "reopen",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "$code",
+    "year": "$year",
+    "period": "$period",
+    "tin": "$tin"
+   },
+   "needs": [
+    "dismiss"
+   ]
+  }
+ ],
+ "params": [
+  "tin",
+  "year",
+  "period",
+  "code"
+ ]
+}

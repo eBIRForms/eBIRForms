@@ -1,0 +1,116 @@
+{
+ "v": 1,
+ "name": "e2e-form-guide-2200a-guide",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "open-print",
+   "op": "click",
+   "target": "fp-print",
+   "needs": [
+    "ready"
+   ]
+  },
+  {
+   "id": "window",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 15000,
+   "needs": [
+    "open-print"
+   ]
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-loaded",
+   "timeout_ms": 25000,
+   "needs": [
+    "window"
+   ]
+  },
+  {
+   "id": "zoom-100",
+   "op": "click",
+   "target": "print-zoom-100",
+   "needs": [
+    "sheet"
+   ]
+  },
+  {
+   "id": "guide-on",
+   "op": "click",
+   "target": "print-form-guide",
+   "needs": [
+    "zoom-100"
+   ]
+  },
+  {
+   "id": "focus-production-city",
+   "op": "click",
+   "target": "fp-frm2200Av2020:prodCity",
+   "needs": [
+    "guide-on"
+   ]
+  },
+  {
+   "id": "lit-production-city-p1c39",
+   "op": "wait_until",
+   "target": "print-guide-p1c39",
+   "timeout_ms": 8000,
+   "needs": [
+    "focus-production-city"
+   ]
+  },
+  {
+   "id": "removal-not-lit",
+   "op": "assert",
+   "target": "print-guide-p1c44",
+   "exists": false,
+   "needs": [
+    "lit-production-city-p1c39"
+   ]
+  },
+  {
+   "id": "shot-1-production-city",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "removal-not-lit"
+   ]
+  },
+  {
+   "id": "focus-removal-region",
+   "op": "click",
+   "target": "fp-frm2200Av2020:remRegion",
+   "needs": [
+    "shot-1-production-city"
+   ]
+  },
+  {
+   "id": "lit-removal-region-p1c44",
+   "op": "wait_until",
+   "target": "print-guide-p1c44",
+   "timeout_ms": 8000,
+   "needs": [
+    "focus-removal-region"
+   ]
+  },
+  {
+   "id": "shot-2-removal-region",
+   "op": "assert",
+   "target": "print-window",
+   "screenshot": true,
+   "needs": [
+    "lit-removal-region-p1c44"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "description": "Form guide on BIR Form 1701MS: Part IV item 19 (8% sales) lights its own Part IV comb, not Part II's item 19.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1,
+  "code": "1701MS"
+ },
+ "recipes": [
+  {
+   "name": "setup-1701ms",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "guide-1701ms",
+   "file": "form-guide-1701ms-guide.json",
+   "required": true,
+   "needs_cli": "0.5.0",
+   "may_scroll": [
+    "set-regime",
+    "set-src"
+   ]
+  }
+ ]
+}

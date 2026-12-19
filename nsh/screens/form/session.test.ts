@@ -890,6 +890,10 @@ test("preview click mapping: a field of a multi-field row resolves to its own co
   expect(yes!.rowId).toBe("1:6");
   expect(yes!.focusKey).toBe("radio:1:6");
   expect(no!.focusKey).toBe("radio:1:6");
+  // 12A's box is drawn once item 12 is Yes (while No the page shuts it and the preview outlines nothing).
+  expect(s.resolvePreviewCell("p1c42", "derived:line:tax_relief_specify")).toBe(null);
+  s.pickRadio("frm2551Qv2018:taxTreaty_1");
+  await s.idle();
   const specify = s.resolvePreviewCell("p1c42", "derived:line:tax_relief_specify");
   expect(specify).not.toBe(null);
   expect(specify!.rowId).toBe("1:6");

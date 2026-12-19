@@ -1,0 +1,35 @@
+{
+ "v": 1,
+ "description": "Form guide on BIR Form 1602Q, the owner's cases: item 9's address and item 13A light their boxes; item 28's choices have no box while item 28 is not negative and one once it is; item 8 lights its page 2 header copy; Schedule 2 with one row prints only that row and Schedule 3 with none prints no 0.00.",
+ "linux_window": "wide",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Sample Dummy Corporation",
+  "rdo": "039",
+  "address": "123 Sample Street, Barangay Example, Quezon City",
+  "zip": "1100",
+  "year": 2025,
+  "period": 3,
+  "code": "1602Q"
+ },
+ "recipes": [
+  {
+   "name": "setup-1602q",
+   "file": "p716-other-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "fill-1602q",
+   "file": "form-guide-1602q-fill.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "guide-1602q",
+   "file": "form-guide-1602q-guide.json",
+   "required": true,
+   "needs_cli": "0.5.0"
+  }
+ ]
+}
