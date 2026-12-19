@@ -601,7 +601,8 @@ fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_
                     .any(|b| b[0] <= x && x <= b[2] && b[1] <= y && y <= b[3])
                 {
                     on_rules += 1;
-                } else if in_a_hair(&old_placed, colour, x, y) {
+                } else if old_cell >> 40 == 0xFF_FFFF && in_a_hair(&old_placed, colour, x, y) {
+                    // What showed in the hair was bare or white paper.
                     in_hairs += 1;
                 } else {
                     changed.push(format!(
