@@ -22,8 +22,10 @@ const SAME_EDGE: f64 = 1e-6;
 /// area, in the fills' own units. The lines a sheet rules between two cells
 /// of one fill are wider.
 const HAIR: f64 = 0.3;
-/// Black rectangles are lines and their pieces; they keep their own order.
-const BLACK: [u8; 3] = [0, 0, 0];
+/// A rectangle whose red, green and blue add up to less than this is ink: a
+/// line or a piece of one. Lines keep their own order and are not joined
+/// here.
+const INK_BELOW: u32 = 384;
 /// A hair no wider than the rounding of stored numbers is an edge the two
 /// rectangles share.
 const ROUNDING: f64 = 0.011;
@@ -48,7 +50,7 @@ struct FillKey {
 }
 
 enum Painted {
-    /// An opaque, unstroked, upright rectangle that is not black: its bounds
+    /// An opaque, unstroked, upright rectangle that is not ink: its bounds
     /// in its own frame and on the page.
     Fill {
         key: FillKey,
@@ -128,6 +130,10 @@ fn without(part: &Bounds, cut: &Bounds) -> Vec<Bounds> {
     .collect()
 }
 
+fn ink(colour: [u8; 3]) -> bool {
+    colour.iter().map(|value| u32::from(*value)).sum::<u32>() < INK_BELOW
+}
+
 fn painted(op: &Op) -> Painted {
     match op {
         Op::Rect(rect) => {
@@ -141,7 +147,7 @@ fn painted(op: &Op) -> Painted {
             let upright = m[1] == 0.0 && m[2] == 0.0 && m[0] != 0.0 && m[3] != 0.0;
             match colour {
                 Some(colour)
-                    if colour != BLACK && !stroked && upright && rect.w > 0.0 && rect.h > 0.0 =>
+                    if !ink(colour) && !stroked && upright && rect.w > 0.0 && rect.h > 0.0 =>
                 {
                     Painted::Fill {
                         key: FillKey {
@@ -987,12 +993,16 @@ mod tests {
     }
 
     #[test]
-    fn fills_of_different_colours_and_black_pieces_stay_as_stored() {
+    fn fills_of_different_colours_and_pieces_of_ink_stay_as_stored() {
+        // Black line pieces end to end, and the dark grey of a tick box.
         let stored = vec![
             fill("#d9d9d9", 0.0, 0.0, 10.0, 10.0),
             fill("#a6a6a6", 10.0, 0.0, 10.0, 10.0),
             fill("#000000", 0.0, 10.0, 10.0, 0.5),
             fill("#000000", 10.0, 10.0, 10.0, 0.5),
+            fill("#404040", 0.0, 12.0, 10.0, 0.36),
+            fill("#404040", 10.0, 12.0, 10.0, 0.36),
+            fill("#404040", 10.0, 12.0, 0.36, 8.0),
         ];
         let mut ops = stored.clone();
         join_fill_areas(&mut ops);

@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{
-    BLACK, Bounds, HAIR, THINNEST_LINE, WHITE, join_fill_areas, page_bounds, path_bounds, scale,
+    Bounds, HAIR, THINNEST_LINE, WHITE, ink, join_fill_areas, page_bounds, path_bounds, scale,
 };
 use crate::model::FilledSheet;
 use crate::ops::{Op, PageOps, layout, layout_pieces, paints, rgb};
@@ -158,8 +158,9 @@ impl<'a> ByPlace<'a> {
 /// The places where an edge shows inside an area of one fill: two rectangles
 /// of one colour that meet along an edge, overlap by a hair or stand a hair
 /// apart, with nothing of their colour and nothing drawn after them over the
-/// place, and another colour under it. Black rectangles are lines and their
-/// pieces and are not looked at. A fill not known to be opaque is listed too.
+/// place, and another colour under it. Rectangles of ink (black, and the dark
+/// grey of tick boxes) are lines and their pieces and are not looked at. A
+/// fill not known to be opaque is listed too.
 fn edges_inside_areas(ops: &[Op]) -> Vec<String> {
     const SAME: f64 = 0.011;
     const SHORTEST: f64 = 0.05;
@@ -173,7 +174,7 @@ fn edges_inside_areas(ops: &[Op]) -> Vec<String> {
         }
     }
     let mut by_colour: BTreeMap<[u8; 3], Vec<&Fill>> = BTreeMap::new();
-    for fill in all.iter().filter(|fill| fill.colour != BLACK) {
+    for fill in all.iter().filter(|fill| !ink(fill.colour)) {
         by_colour.entry(fill.colour).or_default().push(fill);
     }
     for (colour, mut list) in by_colour {
@@ -294,7 +295,7 @@ fn thin_rules_on_darker_fills(ops: &[Op]) -> Vec<Bounds> {
     let all = fills(ops);
     let placed = ByPlace::new(&all);
     all.iter()
-        .filter(|fill| fill.colour != BLACK)
+        .filter(|fill| !ink(fill.colour))
         .filter(|fill| {
             let b = &fill.b;
             let (across, down) = (b[2] - b[0], b[3] - b[1]);
@@ -314,7 +315,7 @@ fn thin_rules_on_darker_fills(ops: &[Op]) -> Vec<Bounds> {
                 .max_by_key(|other| other.index)
                 .is_some_and(|under| {
                     under.colour != fill.colour
-                        && under.colour != BLACK
+                        && !ink(under.colour)
                         && light(fill.colour) > light(under.colour)
                         && (across < under.b[2] - under.b[0] || down < under.b[3] - under.b[1])
                 })
@@ -540,7 +541,7 @@ fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_
             let rest = |page: &'_ PageOps| -> Vec<Op> {
                 page.ops
                     .iter()
-                    .filter(|op| !matches!(shape(op), Shape::Fill(colour, ..) if colour != BLACK))
+                    .filter(|op| !matches!(shape(op), Shape::Fill(colour, ..) if !ink(colour)))
                     .cloned()
                     .collect()
             };
@@ -551,7 +552,7 @@ fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_
             let (old, new) = (fills(&before.ops), fills(&after.ops));
             let (old_placed, new_placed) = (ByPlace::new(&old), ByPlace::new(&new));
             let mut rules: Vec<Bounds> = Vec::new();
-            for fill in old.iter().filter(|fill| fill.colour != BLACK) {
+            for fill in old.iter().filter(|fill| !ink(fill.colour)) {
                 let b = &fill.b;
                 let width = (b[2] - b[0]).min(b[3] - b[1]) / fill.scale;
                 let (x, y) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
@@ -728,8 +729,8 @@ fn pixels_of_one_colour(page: &PageOps, width: usize, height: usize, dpi: f64) -
 
 /// The pixels the raster painter gives another colour than the one the
 /// operations give them (`pixels_of_one_colour`): how many pixels have one
-/// colour by the operations, and where the painter differs, grey and white
-/// apart from black.
+/// colour by the operations, where the painter differs, and how many pixels of
+/// ink differ (lines and their pieces, counted apart).
 fn off_colour_pixels(page: &PageOps, dpi: f64) -> (usize, Vec<String>, usize) {
     let page = PageOps {
         size_pt: page.size_pt,
@@ -743,7 +744,7 @@ fn off_colour_pixels(page: &PageOps, dpi: f64) -> (usize, Vec<String>, usize) {
     let raster = crate::raster::rasterize_page(&page, dpi).expect("raster");
     let (width, height) = (raster.width_px as usize, raster.height_px as usize);
     let expected = pixels_of_one_colour(&page, width, height, dpi);
-    let (mut of_one_colour, mut off, mut off_black) = (0, Vec::new(), 0);
+    let (mut of_one_colour, mut off, mut off_ink) = (0, Vec::new(), 0);
     for (at, (cell, got)) in expected
         .iter()
         .zip(raster.rgba.as_chunks::<4>().0)
@@ -761,8 +762,8 @@ fn off_colour_pixels(page: &PageOps, dpi: f64) -> (usize, Vec<String>, usize) {
         {
             continue;
         }
-        if want == BLACK {
-            off_black += 1;
+        if ink(want) {
+            off_ink += 1;
         } else {
             off.push(format!(
                 "pixel {} {} (at {:.1} {:.1} pt): #{:02x}{:02x}{:02x} by the operations, #{:02x}{:02x}{:02x} painted",
@@ -779,7 +780,7 @@ fn off_colour_pixels(page: &PageOps, dpi: f64) -> (usize, Vec<String>, usize) {
             ));
         }
     }
-    (of_one_colour, off, off_black)
+    (of_one_colour, off, off_ink)
 }
 
 /// The raster painter smooths edges as a screen does. At screen sizes, on
@@ -793,7 +794,7 @@ fn at_screen_sizes_every_pixel_inside_fills_of_one_colour_has_that_colour() {
 
     let mut found = Vec::new();
     let mut seen = BTreeSet::new();
-    let (mut pages, mut pixels, mut black) = (0_usize, 0_usize, 0_usize);
+    let (mut pages, mut pixels, mut ink_pixels) = (0_usize, 0_usize, 0_usize);
     for_each_document(|slug, sample, filled| {
         for (index, page) in layout(filled).expect("layout").iter().enumerate() {
             let drawn: Vec<&Op> = page
@@ -810,9 +811,9 @@ fn at_screen_sizes_every_pixel_inside_fills_of_one_colour_has_that_colour() {
             }
             pages += 1;
             for dpi in SCREEN_DPI {
-                let (of_one_colour, off, off_black) = off_colour_pixels(page, dpi);
+                let (of_one_colour, off, off_ink) = off_colour_pixels(page, dpi);
                 pixels += of_one_colour;
-                black += off_black;
+                ink_pixels += off_ink;
                 if let Some(first) = off.first() {
                     found.push(format!(
                         "{slug} {sample} p{} at {dpi} dpi: {} pixels, the first {first}",
@@ -829,7 +830,7 @@ fn at_screen_sizes_every_pixel_inside_fills_of_one_colour_has_that_colour() {
     );
     assert!(
         found.is_empty(),
-        "{pages} pages, {pixels} pixels of one colour ({black} black ones are left to the lines):\n{}",
+        "{pages} pages, {pixels} pixels of one colour ({ink_pixels} of ink are left to the lines):\n{}",
         found.join("\n")
     );
 }
