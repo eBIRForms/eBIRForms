@@ -571,6 +571,26 @@ jobs:
           path: ~/BuwizNsh/evidence/e2e
           if-no-files-found: ignore
 
+      # A filled return whose continuation strips are clipped opens its print preview in a real window: the sheet
+      # loads, every page shows and the error bar stays empty (preview-clip-suite). Same build, same warm host as
+      # the sign-in above; the account bypass of the job env opens the app without the gate, nothing is signed in.
+      - name: Clipped print preview through the test driver
+        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        working-directory: buwiz-forms
+        run: |
+          . scripts/lib/prebuilt.sh
+          install_pinned_prebuilt_tool gpui-agent-cli "$(prebuilt_pin GPUI_AGENT_CLI_VERSION)"
+          dbus-run-session -- xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo \
+            python3 scripts/e2e linux preview-clip-suite
+
+      - name: Keep the clipped print preview evidence
+        if: failure() && env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsh-linux-e2e-preview-clip
+          path: ~/BuwizNsh/evidence/e2e
+          if-no-files-found: ignore
+
       - name: Headless TSX tests, file by file
         if: env.SUITE_SCREENS == 'true'
         working-directory: buwiz-forms/nsh

@@ -7,7 +7,7 @@ import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
 import { printFlush, type PrintActions, REAL_ACTIONS, type SheetOpsDocument } from "./native";
-import { SHEET_PT, SheetCanvas } from "./SheetCanvas";
+import { SHEET_PT, SheetCanvas, sheetOpsProblem } from "./SheetCanvas";
 import { previews } from "./store";
 import { baseName, pageSummary } from "./titles";
 
@@ -64,6 +64,8 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     void drawOps(props.previewKey)
       .then((parsed) => {
         if (mine !== askedDoc) return;
+        const problem = sheetOpsProblem(parsed);
+        if (problem) throw new Error(problem);
         const first = opsDoc() === null;
         opsDoc.set(parsed);
         loadedRevision.set(revision);
