@@ -62,3 +62,8 @@ No finding gone, none new, per kind and per place. Page counts unchanged (blank 
 ## Pages whose text moved
 
 Filled: 2000OT-06162025 p3; 2200AN-06302025 p2; 2200M-03132025 and -03142025 p2, p3; 2200P-03132025 p2, p3; 2200P-03142025 p2; 2200S-06292025 and -06302025 p2; 2550M-082022 p2. Blank: 2200S p2. Nothing else.
+
+## Also seen by the second verifier (workhorse, own render)
+
+- The blank 2200S page 2 changes too: the "0.00" in the typed-rate box stands in the centre (rule B; listed under "Pages whose text moved").
+- On the 2200M extra sheet the headings of the empty columns (C), (D), (H) and (I) stand in the centre along with (E): those columns are centred on page 2 of the form, and the sheet follows its page (rule C).
