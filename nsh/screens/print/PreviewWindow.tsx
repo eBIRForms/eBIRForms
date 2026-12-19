@@ -2,12 +2,12 @@
 // (no sidebar, no frame chrome); the toolbar follows the theme, the sheet stays white (drawn on native SheetCanvas from
 // bir-sheet's committed PageOps). Nothing here prints: Print and Save as PDF ask the Rust side (native.ts), which
 // renders from the same PrintState for both.
-import { cleanup, effect, keymap, platform, Scroll, signal, View } from "nsh";
+import { cleanup, effect, keymap, pixelRatio, platform, Scroll, signal, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
 import { printFlush, type PrintActions, REAL_ACTIONS, type SheetOpsDocument } from "./native";
-import { SHEET_PT, SheetCanvas, sheetOpsProblem } from "./SheetCanvas";
+import { SHEET_PT, SheetCanvas, sheetOpsProblem, windowPixelRatio } from "./SheetCanvas";
 import { previews } from "./store";
 import { baseName, pageSummary } from "./titles";
 
@@ -339,6 +339,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
                     height={shownSheet(page()).height}
                     previewKey={props.previewKey}
                     interactive={interactive}
+                    pixelRatio={() => windowPixelRatio(win.state()?.scaleFactor, pixelRatio())}
                   />
                 </View>
               )}

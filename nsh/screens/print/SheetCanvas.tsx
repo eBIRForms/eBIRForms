@@ -257,21 +257,57 @@ function deviceRect(op: Pick<SheetOp, "x" | "y" | "w" | "h" | "matrix">, k: numb
 export interface PageEdges {
   x: Map<number, number>;
   y: Map<number, number>;
+  /** Each line's thin-side edges, sorted per axis (see LineEdge). */
+  lines: { x: LineEdge[]; y: LineEdge[] };
 }
 
-/** Area edges this close (device pixels) to the one before share its boundary; an area edge this close to a line's edge takes the line's boundary. */
+/**
+ * A line's thin-side edge (device pixels): where it is as drawn, where it lands, the line's span across, which side of
+ * the line it is (0 its start, 1 its end), and where the line's other side is as drawn.
+ */
+type LineEdge = [number, number, number, number, 0 | 1, number];
+
+/**
+ * The line edge nearest `v` within LINE_REACH_PX among sorted `lines` whose line runs past `[a, b]` on the other axis,
+ * or null: never a line in another row that happens to sit at nearly the same place. Past means, with `whole`, along
+ * all of `[a, b]`; without it, anywhere along it or meeting it end to end, to a pixel (line pieces meet at corners).
+ * With `side`, only edges on that side of a line that lies outside `v`: a line's end (1) for a line that starts before
+ * `v`, a line's start (0) for one that ends after it.
+ */
+function nearLine(lines: readonly LineEdge[], v: number, a: number, b: number, whole: boolean, side?: 0 | 1): LineEdge | null {
+  let lo = 0;
+  let hi = lines.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid][0] < v - LINE_REACH_PX) lo = mid + 1;
+    else hi = mid;
+  }
+  let best: LineEdge | null = null;
+  for (let i = lo; i < lines.length && lines[i][0] <= v + LINE_REACH_PX; i++) {
+    const l = lines[i];
+    if (side !== undefined && (l[4] !== side || (side === 1 ? l[5] > v - 0.01 : l[5] < v + 0.01))) continue;
+    if (whole ? l[2] > a + 0.01 || l[3] < b - 0.01 : l[3] < a - 1 || l[2] > b + 1) continue;
+    if (!best || Math.abs(l[0] - v) < Math.abs(best[0] - v)) best = l;
+  }
+  return best;
+}
+
+/** Area edges this close (device pixels) to the one before share its boundary (pageEdges). */
 const WELD_PX = 0.5;
+/** How far (device pixels) an edge looks for a line's edge to meet. */
 const LINE_REACH_PX = 1;
 
 /**
- * The page's area edges on whole device pixels. Lines go first: the thin side of each ink rectangle is placed as
- * snapSpan places it (whole pixels, its centre kept), and those boundaries are anchors. Then the area edges of each axis,
- * sorted, form runs: each next edge within WELD_PX of the one before, the whole run under one pixel. A run within LINE_REACH_PX of an anchor takes the anchor's boundary
- * (the area meets the line, with no light pixel between them and the line keeping its weight); any other run takes the
- * nearest boundary to its first edge.
+ * The page's edges on whole device pixels. Lines first: the thin side of each ink rectangle is placed as snapSpan places
+ * it (whole pixels, its centre kept); those edges, with where they land and the line's span across, are kept per axis
+ * for snapRect (a piece ending at a crossing line, or an area with a line along its side, takes that line's boundary).
+ * Then the area edges of each axis, sorted, form runs (each next edge within WELD_PX of the one before, the whole run
+ * under one pixel) that share one boundary: that of the line edge within LINE_REACH_PX of one of them unless it moves
+ * one a pixel or more, else the one nearest the run's middle. Areas that touch, or that the sheet leaves a sub-pixel
+ * gap or overlap between, so meet on one boundary, and no edge moves a pixel or more.
  */
 export function pageEdges(ops: readonly SheetOp[], k: number): PageEdges {
-  const anchors = { x: [] as [number, number][], y: [] as [number, number][] };
+  const lines = { x: [] as LineEdge[], y: [] as LineEdge[] };
   const areas = { x: [] as number[], y: [] as number[] };
   for (const op of ops) {
     if (op.kind !== "rect" || !op.fill || op.fill === "none") continue;
@@ -279,65 +315,74 @@ export function pageEdges(ops: readonly SheetOp[], k: number): PageEdges {
     if (!r) continue;
     if (r.ink) {
       const horizontal = r.y1 - r.y0 <= r.x1 - r.x0;
-      const [lo, hi, axis] = horizontal ? [r.y0, r.y1, anchors.y] : [r.x0, r.x1, anchors.x];
-      const [s, e] = snapSpan(lo, hi, true);
-      axis.push([lo, s], [hi, e]);
+      if (horizontal) {
+        const [s0, e0] = snapSpan(r.y0, r.y1, true);
+        lines.y.push([r.y0, s0, r.x0, r.x1, 0, r.y1], [r.y1, e0, r.x0, r.x1, 1, r.y0]);
+      } else {
+        const [s0, e0] = snapSpan(r.x0, r.x1, true);
+        lines.x.push([r.x0, s0, r.y0, r.y1, 0, r.x1], [r.x1, e0, r.y0, r.y1, 1, r.x0]);
+      }
     } else {
       areas.x.push(r.x0, r.x1);
       areas.y.push(r.y0, r.y1);
     }
   }
-  const weld = (values: number[], lines: [number, number][]) => {
+  lines.x.sort((p, q) => p[0] - q[0]);
+  lines.y.sort((p, q) => p[0] - q[0]);
+  const weld = (values: number[], lines: LineEdge[]) => {
     const out = new Map<number, number>();
-    lines.sort((p, q) => p[0] - q[0]);
-    const near = (v: number) => {
-      // Binary search for the line edge closest to v.
-      let lo = 0;
-      let hi = lines.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (lines[mid][0] < v) lo = mid + 1;
-        else hi = mid;
-      }
-      let best: [number, number] | null = null;
-      for (const i of [lo - 1, lo]) {
-        const l = lines[i];
-        if (l && Math.abs(l[0] - v) <= LINE_REACH_PX && (!best || Math.abs(l[0] - v) < Math.abs(best[0] - v))) best = l;
-      }
-      return best;
-    };
     const sorted = [...new Set(values)].sort((p, q) => p - q);
     for (let i = 0; i < sorted.length; ) {
       let j = i + 1;
       while (j < sorted.length && sorted[j] - sorted[j - 1] < WELD_PX && sorted[j] - sorted[i] < 1) j++;
-      const run = sorted.slice(i, j);
-      const anchor = run.map(near).find((l) => l !== null) ?? null;
-      const target = anchor ? anchor[1] : Math.round(run[0]);
-      for (const v of run) out.set(v, target);
+      // One boundary for the run: the line edge nearest any of its edges (lines anywhere on the page sit on the grid the
+      // rows share) unless that moves one of them a pixel or more, else the boundary nearest its middle.
+      let anchor: LineEdge | null = null;
+      let from = 0;
+      for (let n = i; n < j; n++) {
+        const l = nearLine(lines, sorted[n], -Infinity, Infinity, false);
+        if (l && (!anchor || Math.abs(l[0] - sorted[n]) < Math.abs(anchor[0] - from))) [anchor, from] = [l, sorted[n]];
+      }
+      const target = anchor && Math.abs(anchor[1] - sorted[i]) < 1 && Math.abs(anchor[1] - sorted[j - 1]) < 1 ? anchor[1] : Math.round((sorted[i] + sorted[j - 1]) / 2);
+      for (let n = i; n < j; n++) out.set(sorted[n], target);
       i = j;
     }
     return out;
   };
-  return { x: weld(areas.x, anchors.x), y: weld(areas.y, anchors.y) };
+  return { x: weld(areas.x, lines.x), y: weld(areas.y, lines.y), lines };
 }
 
 /**
  * A filled rectangle op on whole device pixels, or null when its matrix rotates or shears it, or when its area welds to
  * nothing (a sliver between neighbours, which cover it): it is then drawn as it is. `k` maps sheet points to device
- * pixels; the op's matrix maps its own units to sheet points. The thin side of ink snaps as a line (snapSpan); its length,
- * and every edge of an area, take the page's welded boundary (`edges`, from pageEdges) or, without one, the nearest.
+ * pixels; the op's matrix maps its own units to sheet points. The thin side of ink snaps as a line (snapSpan); an end of
+ * its length that meets a crossing line takes that line's boundary; every edge of an area takes the page's welded
+ * boundary (`edges`, from pageEdges); without `edges`, the nearest.
  */
 export function snapRect(op: Pick<SheetOp, "x" | "y" | "w" | "h" | "matrix">, k: number, ink: boolean, edges?: PageEdges): { x: number; y: number; w: number; h: number } | null {
   const r = deviceRect(op, k, ink);
   if (!r) return null;
   const horizontal = r.y1 - r.y0 <= r.x1 - r.x0;
-  const area = (a: number, b: number, map?: Map<number, number>): [number, number] => {
-    const s = map?.get(a) ?? Math.round(a);
-    const e = map?.get(b) ?? Math.round(b);
-    return [s, e];
+  // An end of a line piece that meets a line running past it (within a pixel) takes that line's boundary, so a piece
+  // ending at a crossing line leaves no notch (T, cross, corners); other ends round to the nearest. An end prefers the
+  // line it ends on (one reaching past it) to one that ends at the same place.
+  const meet = (v: number, lines: readonly LineEdge[], a: number, b: number, side: 0 | 1) =>
+    (nearLine(lines, v, a, b, false, side) ?? nearLine(lines, v, a, b, false))?.[1] ?? Math.round(v);
+  // An area edge with a line outside it (reaching past the edge) along its whole side takes that line's boundary: the
+  // area meets the line with no light pixel and does not paint over it, and a neighbour on the line's other side meets
+  // it too. Its start meets a line's end, its end a line's start. Any other edge takes its run's boundary (pageEdges).
+  const area = (a: number, b: number, map: Map<number, number> | undefined, lines: readonly LineEdge[] | undefined, c: number, d: number): [number, number] => [
+    (lines ? nearLine(lines, a, c, d, true, 1)?.[1] : undefined) ?? map?.get(a) ?? Math.round(a),
+    (lines ? nearLine(lines, b, c, d, true, 0)?.[1] : undefined) ?? map?.get(b) ?? Math.round(b),
+  ];
+  const length = (a: number, b: number, lines: readonly LineEdge[] | undefined, c: number, d: number): [number, number] => {
+    if (!lines) return snapSpan(a, b, false);
+    const s0 = meet(a, lines, c, d, 1);
+    const e0 = meet(b, lines, c, d, 0);
+    return e0 > s0 ? [s0, e0] : [s0, s0 + 1];
   };
-  const [sx0, sx1] = ink && !horizontal ? snapSpan(r.x0, r.x1, true) : ink ? snapSpan(r.x0, r.x1, false) : area(r.x0, r.x1, edges?.x);
-  const [sy0, sy1] = ink && horizontal ? snapSpan(r.y0, r.y1, true) : ink ? snapSpan(r.y0, r.y1, false) : area(r.y0, r.y1, edges?.y);
+  const [sx0, sx1] = ink && !horizontal ? snapSpan(r.x0, r.x1, true) : ink ? length(r.x0, r.x1, edges?.lines.x, r.y0, r.y1) : area(r.x0, r.x1, edges?.x, edges?.lines.x, r.y0, r.y1);
+  const [sy0, sy1] = ink && horizontal ? snapSpan(r.y0, r.y1, true) : ink ? length(r.y0, r.y1, edges?.lines.y, r.x0, r.x1) : area(r.y0, r.y1, edges?.y, edges?.lines.y, r.x0, r.x1);
   if (sx1 <= sx0 || sy1 <= sy0) return null;
   return { x: sx0, y: sy0, w: sx1 - sx0, h: sy1 - sy0 };
 }
@@ -500,8 +545,8 @@ export function clipCorners(op: Pick<SheetOp, "x" | "y" | "w" | "h" | "matrix">)
   return [point(op.x, op.y), point(op.x + op.w, op.y), point(op.x + op.w, op.y + op.h), point(op.x, op.y + op.h)];
 }
 
-function pushClip(cx: CanvasRenderingContext2D, op: SheetOp) {
-  cx.save();
+/** Clips to a clip op's rectangle (mapped through its matrix); drawPage saves before and counts that save. */
+function applyClip(cx: CanvasRenderingContext2D, op: SheetOp) {
   const corners = clipCorners(op);
   cx.beginPath();
   cx.moveTo(corners[0][0], corners[0][1]);
@@ -511,7 +556,7 @@ function pushClip(cx: CanvasRenderingContext2D, op: SheetOp) {
 }
 
 /**
- * Draws one page. With `ratio` (device pixels per canvas unit, the screen's `pixelRatio()` on a live canvas), filled
+ * Draws one page. With `ratio` (device pixels per canvas unit: the scale of the window the canvas is in), filled
  * rectangles land on whole device pixels (snapRect); without it every op is drawn at its exact geometry, as the
  * rendered-parity shots compare it with the PDF.
  */
@@ -520,19 +565,23 @@ export function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size:
   const problem = sheetPageProblem(page);
   if (problem) throw new Error(problem);
   const ops = page.ops as SheetOp[];
-  cx.save();
   // Scale from paper points (1/72in) to canvas display units (window points).
   const scale = size.width / page.width;
+  // Worked out before the first save: nothing to undo if it throws.
+  const pixelGrid = ratio && ratio > 0 ? { k: scale * ratio, ratio, edges: edgesFor(page, scale * ratio) } : null;
+  cx.save();
   cx.scale(scale, scale);
   let open = 0;
-  grid = ratio && ratio > 0 ? { k: scale * ratio, ratio, edges: edgesFor(page, scale * ratio) } : null;
+  grid = pixelGrid;
   try {
     cx.fillStyle = paper;
     cx.fillRect(0, 0, page.width, page.height);
     for (const op of ops) {
       if (op.kind === "clip") {
-        pushClip(cx, op);
+        // Counted as soon as it is made, so a clip that fails is still undone.
+        cx.save();
         open++;
+        applyClip(cx, op);
       } else if (op.kind === "pop_clip") {
         cx.restore();
         open--;
@@ -606,12 +655,23 @@ export function computeHit(
 }
 
 /**
+ * Device pixels per point for a canvas in a window of its own (the print preview): that window's scale, which follows it
+ * to a screen of another density; `pixelRatio()` (the main window's screen) where the window reports none (off the
+ * desktops, before it shows).
+ */
+export function windowPixelRatio(windowScale: number | null | undefined, fallback: number): number {
+  return windowScale !== null && windowScale !== undefined && windowScale > 0 ? windowScale : fallback;
+}
+
+/**
  * A printed page of the preview as a canvas. `page` is the row's accessor (it re-reads when the document changes);
  * `width`/`height` are the shown size in window points. `interactive` (the desktop's Field links toggle) turns on
  * the hover bounding boxes and the click-to-focus.
  */
 export function SheetCanvas(props: {
   page: () => SheetOpsPage;
+  /** Device pixels per point of the window the canvas is in (reactive); `pixelRatio()` without it. */
+  pixelRatio?: () => number;
   width: number;
   height: number;
   testID?: string;
@@ -645,7 +705,7 @@ export function SheetCanvas(props: {
         testID={props.testID}
         class="bg-paper shadow-md"
         style={{ width: props.width, height: props.height }}
-        draw={(cx, size) => drawPage(cx, props.page(), size, token("paper"), pixelRatio())}
+        draw={(cx, size) => drawPage(cx, props.page(), size, token("paper"), props.pixelRatio?.() ?? pixelRatio())}
         onMouseMove={move}
         onMouseLeave={() => hovered.set(null)}
         onPress={press}
