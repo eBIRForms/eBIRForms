@@ -8401,6 +8401,8 @@ fn print_map_detailed(
     // A schedule row the return does not hold prints nothing, its zero
     // defaults included; the filed XML keeps the official layout's rows.
     printed_rows::blank_rows_not_held(kind.form_code(), &mut fields);
+    #[cfg(feature = "print-oracle")]
+    zero_default_keys.retain(|key| fields.get(key).is_some_and(|value| !value.is_empty()));
     Ok(PrintMapOutput {
         fields,
         receipt: page,

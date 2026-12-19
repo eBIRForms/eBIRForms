@@ -152,7 +152,8 @@ fn the_1602q_sample_prints_schedules_2_and_3_line_2_blank_and_files_the_official
 
 /// Rewrites what the print chain builds into the committed print-input
 /// fixtures (`tests/v2-print-input` `print_map_fields`, and the blank
-/// corpus's `print_map_fields` and `print_state` apart from its revision),
+/// corpus's `print_map_fields`, `print_zero_default_keys` and
+/// `print_state` apart from its revision),
 /// key order and layout kept. Run it after a change to what prints, then
 /// read the diff: `v2_print_input_identity` and
 /// `blank_print_input_fixtures_match_production_print_state` hold them to it.
@@ -194,6 +195,14 @@ fn write_print_input_fixtures() {
             }
             for (key, value) in fields {
                 map.entry(key.clone()).or_insert_with(|| json!(value));
+            }
+            // A zero default in a row the return does not hold no longer prints.
+            if let Some(keys) = fixture["print_zero_default_keys"].as_array().cloned() {
+                fixture["print_zero_default_keys"] = Value::Array(
+                    keys.into_iter()
+                        .filter(|key| key.as_str().and_then(|key| map.get(key)).is_some_and(|value| value != ""))
+                        .collect(),
+                );
             }
             fixture["print_map_fields"] = Value::Object(map);
             if blank {
