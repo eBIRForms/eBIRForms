@@ -10,7 +10,7 @@ import { FieldControl, RadioGroupControl, ScheduleControl } from "./controls";
 import { choiceLabel, controlGroups, controlWidth, dateParts, dateRanges, emptyCell, isTinItem, needsText, oneDates, onePeriods, radioGroups, tinWeights, type ControlGroup, type DateRange, type OneDate } from "./schema";
 import { rowHead, tinSegment } from "./controls/model";
 import { PeriodField, RangeField } from "./periodField";
-import type { AskCard, ElectionCard, FormSession, RowInfo } from "./session";
+import type { AskCard, ElectionCard, FormSession, RowFill, RowInfo } from "./session";
 import { dateRange, periodDay, splitDay } from "./dateRules";
 export { dateRange, splitDay } from "./dateRules";
 
@@ -116,21 +116,41 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
   });
   // A return that keeps its rows in a code's order (1601EQ's ATCs in popup order) re-sorts them when a row's code is written; the
   // boxes are bound by row number, so the open drawer follows its row to its new number (in this table, or the schedule's other
-  // table, which opens it) and the next box typed lands on the same row, as the official page rebuilds its rows by code.
-  effect(() => {
-    const move = s.rowMove();
-    if (!move) return;
-    untracked(() => {
-      const cur = openRow();
-      if (cur === null) return;
-      const to = keys[cur].map((k) => move.moved[k]).find(Boolean);
-      if (!to) return;
+  // table, which opens it) and the next box typed lands on the same row, as the official page rebuilds its rows by code. When the
+  // fill cannot say which row it wrote but the rows changed order, or the open row's code changed under the drawer without the
+  // drawer writing it, the drawer closes: the filer opens the row again by its code, and no box is typed onto another code.
+  // A refused box keeps the drawer open over it, as every way out does.
+  const codeCol = cols.findIndex((col) => col.t === "sel");
+  const refusedAt = (r: number) => columns.some((c) => Boolean(s.refusalOf(keys[r][c.index])));
+  let seenFill = untracked(() => s.rowFill()?.seq ?? 0);
+  const take = (fill: RowFill) => {
+    const cur = openRow();
+    if (cur === null || !keys[cur]) return;
+    if (refusedAt(cur)) return;
+    const to = keys[cur].map((k) => fill.moved[k]).find(Boolean);
+    if (to) {
       const r = keys.findIndex((row) => row.includes(to));
       if (r >= 0) openRow.set(r);
       else {
         openRow.set(null);
         s.followRow(to);
       }
+      return;
+    }
+    const codeKey = codeCol >= 0 ? keys[cur][codeCol] : undefined;
+    const wroteHere = fill.written.some((k) => keys.some((row) => row.includes(k)));
+    const codeChangedUnder = codeKey !== undefined && !fill.written.includes(codeKey) && fill.changed.includes(codeKey);
+    if ((fill.resorted && wroteHere) || codeChangedUnder) {
+      s.touch(id);
+      openRow.set(null);
+    }
+  };
+  effect(() => {
+    const latest = s.rowFill();
+    if (!latest) return;
+    untracked(() => {
+      for (const fill of s.rowFillsAfter(seenFill)) take(fill);
+      seenFill = latest.seq;
     });
   });
   const filled = (r: number) =>

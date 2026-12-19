@@ -12,8 +12,11 @@
 //!
 //! The row is found by elimination: every other row is the same before and
 //! after the fill, so each is matched to an equal row, and the one row left
-//! over is the row the fill wrote. Nothing is answered when that is not
-//! certain (several rows changed, or one row matches nothing).
+//! over is the row the fill wrote. When that is not certain (several rows
+//! changed, or one row matches nothing) and the rows changed order, the fill
+//! answers `rows_resorted` instead: the drawer closes, and the filer opens the
+//! row again by its code. A fill that clears a box (a row's code taken away)
+//! answers neither: the drawer stays where it is.
 
 use bir_core::forms::agent::AgentFormDef;
 use serde_json::{Map, Value};
@@ -30,7 +33,7 @@ fn numbered(key: &str) -> Option<(&str, usize)> {
 /// amount is compared to the cent, text trimmed.
 fn same_value(value: Option<&Value>) -> String {
     match value {
-        None | Some(Value::Null) => String::new(),
+        None | Some(Value::Null) | Some(Value::Bool(false)) => String::new(),
         Some(Value::Number(number)) => {
             let amount = number.as_f64().unwrap_or(0.0);
             if amount.abs() < 0.005 { String::new() } else { format!("{amount:.2}") }
@@ -107,47 +110,69 @@ fn new_place(before: &[Value], after: &[Value], row: usize) -> Option<usize> {
     left.next().is_none().then_some(place)
 }
 
-/// For the one row `edits` wrote, numbered by its boxes (`txtAtcCd7` is the
-/// seventh row), when the fill moved it: every box `edits` wrote, to the box
-/// with the same stem at the row's new number.
-pub(super) fn moved_rows(
-    def: &AgentFormDef,
-    edits: &Map<String, Value>,
-    before: &Value,
-    after: &Value,
-) -> Map<String, Value> {
-    let mut moved = Map::new();
+/// A row with nothing in it.
+fn blank(row: &Value) -> bool {
+    row.as_object().is_some_and(|fields| fields.values().all(|value| same_value(Some(value)).is_empty()))
+}
+
+/// Whether a row that is the same before and after the fill stands at
+/// another number now: the rows changed order.
+fn reordered(before: &[Value], after: &[Value]) -> bool {
+    before.iter().enumerate().any(|(index, old)| {
+        !blank(old)
+            && !after.get(index).is_some_and(|new| same_row(old, new))
+            && after.iter().enumerate().any(|(at, new)| at != index && same_row(old, new))
+    })
+}
+
+/// What a fill answers about its rows' order.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct RowMoves {
+    /// For the one row `edits` wrote, numbered by its boxes (`txtAtcCd7` is
+    /// the seventh row), when the fill moved it: every box `edits` wrote, to
+    /// the box with the same stem at the row's new number.
+    pub moved: Map<String, Value>,
+    /// The rows changed order and no row is certain to be the one written.
+    pub resorted: bool,
+}
+
+pub(super) fn row_moves(def: &AgentFormDef, edits: &Map<String, Value>, before: &Value, after: &Value) -> RowMoves {
+    let mut answer = RowMoves::default();
+    let mut lists = Vec::new();
+    changed_lists(before, after, &mut lists);
+    let [(rows_before, rows_after)] = lists.as_slice() else {
+        return answer;
+    };
+    // A box cleared (a row's code taken away): the drawer stays at its number.
+    if edits.values().any(|value| value.as_str().is_some_and(|text| text.trim().is_empty())) {
+        return answer;
+    }
     let numbered_keys: Vec<(&str, &str, usize)> = edits
         .keys()
         .filter(|key| def.box_def(key).is_some())
         .filter_map(|key| numbered(key).map(|(stem, number)| (key.as_str(), stem, number)))
         .collect();
-    let Some(&(_, _, number)) = numbered_keys.first() else {
-        return moved;
-    };
     // One row: every numbered box of the fill names the same row.
-    if number == 0 || numbered_keys.iter().any(|(_, _, other)| *other != number) {
-        return moved;
-    }
-    let mut lists = Vec::new();
-    changed_lists(before, after, &mut lists);
-    let [(rows_before, rows_after)] = lists.as_slice() else {
-        return moved;
-    };
-    let row = number - 1;
-    let Some(place) = new_place(rows_before, rows_after, row) else {
-        return moved;
-    };
-    if place == row {
-        return moved;
-    }
-    for (key, stem, _) in numbered_keys {
-        let to = format!("{stem}{}", place + 1);
-        if def.box_def(&to).is_some() {
-            moved.insert(key.to_string(), Value::String(to));
+    let row = numbered_keys
+        .first()
+        .map(|&(_, _, number)| number)
+        .filter(|&number| number > 0 && numbered_keys.iter().all(|(_, _, other)| *other == number))
+        .map(|number| number - 1);
+    let place = row.and_then(|row| new_place(rows_before, rows_after, row));
+    match (row, place) {
+        (Some(row), Some(place)) => {
+            if place != row {
+                for (key, stem, _) in numbered_keys {
+                    let to = format!("{stem}{}", place + 1);
+                    if def.box_def(&to).is_some() {
+                        answer.moved.insert(key.to_string(), Value::String(to));
+                    }
+                }
+            }
         }
+        _ => answer.resorted = reordered(rows_before, rows_after),
     }
-    moved
+    answer
 }
 
 #[cfg(test)]
@@ -181,5 +206,11 @@ mod tests {
         let mut other = after.clone();
         other[1]["tax_base"] = json!(1.0);
         assert_eq!(new_place(&before, &other, 2), None);
+        // ...and the rows changed order: the fill says so.
+        assert!(reordered(&before, &other));
+        // A row changed where it stands: no order changed.
+        let mut in_place = before.clone();
+        in_place[1]["tax_base"] = json!(1.0);
+        assert!(!reordered(&before, &in_place));
     }
 }

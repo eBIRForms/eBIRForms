@@ -1044,6 +1044,8 @@ export interface ScreenFormFilled {
     relock_notes?: Record<string, string | null>;
     /** The row this fill wrote, when the return re-sorted its rows (rows kept in a code's order): each box the fill wrote, to the same box of the row's new number. The row's drawer follows it there. */
     moved_rows?: Record<string, string>;
+    /** The rows changed order and no row is certain to be the one this fill wrote: the open row drawer closes, and the filer opens the row again by its code. */
+    rows_resorted?: boolean;
 }
 export interface ScreenFormValidated {
     draft: object;

@@ -36,6 +36,17 @@ const OPENS_ROWS: &[(&str, &[(&str, &str)])] = &[
 /// form found re-sorting that is not listed fails the sweep, so a new one is
 /// looked at; a listed one that no longer re-sorts fails too.
 const SORTED: &[&str] = &["1600PT", "1600VT", "1600WP", "1601EQ", "1601FQ", "2550M"];
+/// Schedules with a code list and an amount the sweep cannot drive from a
+/// new return: their rows are shut behind an answer `OPENS_ROWS` does not
+/// give, or come filled. A sorting form gated like that would otherwise
+/// drop out of the sweep without a word, so the list is pinned.
+const SKIPPED: &[&str] = &[
+    "2551Q drpATC / txtATCAmt",
+    "2553 frm2553:txt14B / frm2553:txt14C",
+    "1601FQ drpTreatyCode / txtAmtIncomePay",
+    "1801 frm1801v2018:sched4Rdo_ / frm1801v2018:sched4Exc_",
+    "2000 drpATCCode / frm2000:sched1:txtTaxBase",
+];
 
 fn open_any(code: &str) -> Value {
     [1i64, 3, 0, 6, 7, 12]
@@ -190,6 +201,8 @@ struct Drawer<'a> {
     table: &'a Table,
     draft: Value,
     follow: bool,
+    /// The last fill said the rows changed order with no row certain.
+    resorted: bool,
 }
 
 impl Drawer<'_> {
@@ -199,26 +212,31 @@ impl Drawer<'_> {
             return Err(format!("{key} = {value} was refused: {}", Value::Object(refused.clone())));
         }
         self.draft = answer["draft"].clone();
+        self.resorted = answer["rows_resorted"] == json!(true);
         Ok(answer["moved_rows"].as_object().cloned().unwrap_or_default())
     }
 
     /// The row's number after a fill: where the fill says its box went.
-    fn follow(&self, row: usize, key: &str, moved: &Map<String, Value>) -> usize {
+    fn follow(&self, row: usize, key: &str, moved: &Map<String, Value>) -> Result<usize, String> {
         if !self.follow {
-            return row;
+            return Ok(row);
         }
-        moved
+        // A fill of one row's box always knows where that row went.
+        if self.resorted {
+            return Err(format!("the fill of {key} lost track of its row"));
+        }
+        Ok(moved
             .get(key)
             .and_then(Value::as_str)
             .and_then(|to| self.table.rows.iter().position(|keys| keys.iter().any(|k| k == to)))
-            .unwrap_or(row)
+            .unwrap_or(row))
     }
 
     /// One row: its code, then its amount, as two fills.
     fn enter(&mut self, row: usize, code: &str, amount: &str) -> Result<(), String> {
         let key = self.table.code[row].clone();
         let moved = self.write(&key, code)?;
-        let row = self.follow(row, &key, &moved);
+        let row = self.follow(row, &key, &moved)?;
         self.write(&self.table.amount[row].clone(), amount)?;
         Ok(())
     }
@@ -250,7 +268,7 @@ fn shown_code(code: &str, kind: AgentFormKind, table: &Table, start: &Value, opt
 /// row deleted and added again. After each step the page shows, and the
 /// upload files, every amount with the code it was typed with.
 fn run(code: &str, kind: AgentFormKind, table: &Table, start: &Value, list: &[String], follow: bool) -> Result<(), String> {
-    let mut drawer = Drawer { code, kind, table, draft: start.clone(), follow };
+    let mut drawer = Drawer { code, kind, table, draft: start.clone(), follow, resorted: false };
     let mut expected: Vec<(String, f64)> = Vec::new();
     let check = |drawer: &Drawer, expected: &[(String, f64)], step: &str| -> Result<(), String> {
         let mut want = expected.to_vec();
@@ -278,7 +296,7 @@ fn run(code: &str, kind: AgentFormKind, table: &Table, start: &Value, list: &[St
         let row = drawer.row_of(&first, 100.0).ok_or("the first row is gone")?;
         let key = table.code[row].clone();
         let moved = drawer.write(&key, other)?;
-        let row = drawer.follow(row, &key, &moved);
+        let row = drawer.follow(row, &key, &moved)?;
         drawer.write(&table.amount[row].clone(), "400")?;
         let at = expected.iter().position(|(shown, amount)| *shown == first && *amount == 100.0).unwrap();
         expected.remove(at);
@@ -306,6 +324,8 @@ fn every_re_sorting_schedule_keeps_each_amount_with_its_code() {
     let mut found_sorting: BTreeSet<String> = BTreeSet::new();
     let mut lines = Vec::new();
     let mut failures = Vec::new();
+    let mut skipped: Vec<String> = Vec::new();
+    let mut lost_before = 0;
     for kind in AgentFormKind::all() {
         let code = kind.form_code();
         let opened = open_any(code);
@@ -320,16 +340,25 @@ fn every_re_sorting_schedule_keeps_each_amount_with_its_code() {
         for table in tables(code, &options) {
             let list = codes(&options, &table.code[0]);
             if list.len() < 2 || shown(kind, &draft, &table).len() > 0 {
+                skipped.push(format!("{code} {}", table.name));
                 continue;
             }
             // Does it re-sort? Two rows in reverse list order, one fill each.
-            let mut probe = Drawer { code, kind, table: &table, draft: draft.clone(), follow: false };
-            if probe.write(&table.code[0], &list[1]).is_err() || probe.write(&table.code[1], &list[0]).is_err() {
+            let mut probe = Drawer { code, kind, table: &table, draft: draft.clone(), follow: false, resorted: false };
+            let first_move = probe.write(&table.code[0], &list[1]);
+            let first_resorted = probe.resorted;
+            let second_move = if first_move.is_ok() { probe.write(&table.code[1], &list[0]) } else { Err(String::new()) };
+            let (Ok(first_move), Ok(second_move)) = (first_move, second_move) else {
+                skipped.push(format!("{code} {}", table.name));
                 continue;
-            }
+            };
             let values = values_json(kind, &probe.draft).unwrap();
             let first = values[&table.code[0]].as_str().unwrap_or_default().trim().to_string();
             if first.is_empty() || first != shown_code(code, kind, &table, &draft, &list[0]) {
+                // Rows that stay where they are written move nothing.
+                if !first_move.is_empty() || !second_move.is_empty() || first_resorted || probe.resorted {
+                    failures.push(format!("{code} {}: rows that keep their places answered a move", table.name));
+                }
                 continue;
             }
             found_sorting.insert(code.to_string());
@@ -341,6 +370,9 @@ fn every_re_sorting_schedule_keeps_each_amount_with_its_code() {
                 before.as_ref().map_or_else(|why| format!("LOSES DATA ({why})"), |()| "kept every amount".into()),
                 after.as_ref().map_or_else(|why| format!("LOSES DATA ({why})"), |()| "keeps every amount".into()),
             ));
+            if before.is_err() {
+                lost_before += 1;
+            }
             if let Err(why) = after {
                 failures.push(format!("{code} {}: {why}", table.name));
             }
@@ -350,6 +382,11 @@ fn every_re_sorting_schedule_keeps_each_amount_with_its_code() {
     let listed: BTreeSet<String> = SORTED.iter().map(|form| (*form).to_string()).collect();
     assert_eq!(found_sorting, listed, "the re-sorting schedules changed; per schedule:\n{}", lines.join("\n"));
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    // The control: a drawer that stays at its number loses data, so the
+    // sweep drives the case the fix is for.
+    assert!(lost_before > 0, "the drawer at its old number kept every amount; per schedule:\n{}", lines.join("\n"));
+    let pinned: Vec<String> = SKIPPED.iter().map(|name| (*name).to_string()).collect();
+    assert_eq!(skipped, pinned, "the schedules the sweep cannot drive changed ({} now)", skipped.len());
 }
 
 /// The owner's case: 1601EQ, six ATC rows, then a 7th whose ATC sorts
@@ -503,4 +540,54 @@ fn a_second_row_with_an_atc_already_on_the_return_is_refused() {
     let answer = fill("1601EQ", &draft, json!({"frm1601EQ:txtAtcCd3": "WI060"}));
     assert_eq!(answer["rejected"], json!({"frm1601EQ:txtAtcCd3": "WI060 is already selected."}));
     assert_eq!(answer["draft"]["schedule"], draft["schedule"]);
+}
+
+/// A fill that writes two rows' codes at once, so that no row is certain to
+/// be the one written, and re-sorts: it says the rows changed order, the
+/// drawer closes, and the tax base typed on the row opened again by its ATC
+/// goes on that ATC, every other row keeping what it held.
+#[test]
+fn a_fill_that_changes_two_rows_and_re_sorts_closes_the_drawer() {
+    setup();
+    let (draft, _) = drawer_1601eq(&[(1, "WI010", "10000"), (2, "WI020", "20000"), (3, "WI030", "30000")]);
+    let answer = fill("1601EQ", &draft, json!({"frm1601EQ:txtAtcCd1": "WI060", "frm1601EQ:txtAtcCd2": "WI050"}));
+    assert_eq!(answer["rejected"], json!({}));
+    assert_eq!(answer["moved_rows"], json!({}));
+    assert_eq!(answer["rows_resorted"], json!(true));
+    let kind = AgentFormKind::from_code("1601EQ").unwrap();
+    let rows_of = |draft: &Value| -> Vec<(String, f64)> {
+        let values = values_json(kind, draft).unwrap();
+        let mut rows: Vec<(String, f64)> = (1..=3)
+            .map(|n| {
+                (
+                    values[format!("frm1601EQ:txtAtcCd{n}")].as_str().unwrap().to_string(),
+                    amount_of(values[format!("frm1601EQ:txtTaxBase{n}")].as_str().unwrap()),
+                )
+            })
+            .collect();
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        rows
+    };
+    let draft = answer["draft"].clone();
+    let held = rows_of(&draft);
+    let values = values_json(kind, &draft).unwrap();
+    let row = (1..=30).find(|n| values[format!("frm1601EQ:txtAtcCd{n}")] == json!("WI060")).expect("WI060 is on a row");
+    let draft = fill("1601EQ", &draft, json!({ format!("frm1601EQ:txtTaxBase{row}"): "60000" }))["draft"].clone();
+    let want: Vec<(String, f64)> =
+        held.iter().map(|(atc, base)| (atc.clone(), if atc == "WI060" { 60000.0 } else { *base })).collect();
+    let filed = rows_of(&draft);
+    assert_eq!(filed, want);
+    files_pairs(kind, &draft, &filed).unwrap();
+}
+
+/// A row's ATC taken away: nothing moves and nothing says the rows changed
+/// order, so the drawer stays where it is.
+#[test]
+fn clearing_a_rows_code_moves_no_drawer() {
+    setup();
+    let (draft, _) = drawer_1601eq(&[(1, "WI010", "10000"), (2, "WI020", "20000"), (3, "WI030", "30000")]);
+    let answer = fill("1601EQ", &draft, json!({"frm1601EQ:txtAtcCd2": ""}));
+    assert_eq!(answer["rejected"], json!({}));
+    assert_eq!(answer["moved_rows"], json!({}));
+    assert_eq!(answer["rows_resorted"], json!(false));
 }

@@ -257,6 +257,8 @@ export interface ScreenFormFilled {
     relock_notes?: Record<string, string | null>;
     /** The row this fill wrote, when the return re-sorted its rows (rows kept in a code's order): each box the fill wrote, to the same box of the row's new number. The row's drawer follows it there. */
     moved_rows?: Record<string, string>;
+    /** The rows changed order and no row is certain to be the one this fill wrote: the open row drawer closes, and the filer opens the row again by its code. */
+    rows_resorted?: boolean;
 }
 export interface ScreenFormValidated {
     draft: object;
@@ -5836,7 +5838,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
             }
         }
     }
-    let moved_rows = row_moves::moved_rows(kind.definition(), &edits, &before, &draft);
+    let row_moves = row_moves::row_moves(kind.definition(), &edits, &before, &draft);
     let inline_clearances = inline_clearances_between(kind, &before, &draft);
     let clearance_generation = remember_inline_clearances(clearance_report_id, &inline_clearances);
     if let (Some(removal), Some(generation)) = (
@@ -5861,8 +5863,10 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         "relocks": relocks,
         "relock_notes": relock_notes,
         // The row this fill wrote, when the return re-sorted its rows: its
-        // boxes, to the boxes it shows in now, so its drawer follows it.
-        "moved_rows": moved_rows,
+        // boxes, to the boxes it shows in now, so its drawer follows it; or,
+        // when no row is certain, that the rows changed order.
+        "moved_rows": row_moves.moved,
+        "rows_resorted": row_moves.resorted,
         "notes_always": noted,
         "profile_prerequisites": profile_prerequisites::of(kind, &draft).map_err(host_error)?,
     })))
