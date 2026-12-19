@@ -680,9 +680,13 @@ test("Form guide: 1602Q's printed name, address and relief lead to their fields,
   // Item 8 on page 1 and its copy in page 2's header both lead to the one name field.
   expect(s.resolvePreviewCell("p1c37", name)?.focusKey).toBe(name);
   expect(s.resolvePreviewCell("p2c6", "frm1602Q:txtPage2Agent")?.focusKey).toBe(name);
-  // Item 9's two printed lines lead to the address field; item 13A's printed words to the relief choice.
+  // Item 9's two printed lines lead to the address field.
   expect(s.resolvePreviewCell("p1c39", "derived:address_line1")?.focusKey).toBe("frm1602Q:txtAddress");
   expect(s.resolvePreviewCell("p1c40", "derived:line:address_line2")?.focusKey).toBe("frm1602Q:txtAddress");
+  // Item 13A's printed words lead to the relief choice once item 13 is Yes; while it is No the page draws no choice.
+  expect(s.resolvePreviewCell("p1c52", "derived:line:tax_relief_specify")).toBe(null);
+  s.pickRadio("frm1602Q:OptSpecialTax1");
+  await s.idle();
   expect(s.resolvePreviewCell("p1c52", "derived:line:tax_relief_specify")?.focusKey).toBe("frm1602Q:lstSpecialTax");
   // Page to preview: nothing lights before a field is focused; then every box of that field, on every page.
   expect(s.guideCell("p1c37", name)).toBe(false);

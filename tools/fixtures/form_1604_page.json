@@ -622,7 +622,8 @@
         "derived:overremittance": "frm1604c:txt12",
         "derived:refund_dd": "frm1604c:txtRefDate",
         "derived:refund_mm": "frm1604c:txtRefMonth",
-        "derived:refund_yyyy": "frm1604c:txtRefYear"
+        "derived:refund_yyyy": "frm1604c:txtRefYear",
+        "derived:crediting_month": "frm1604c:txtRefMonth"
       }
     },
     "locks": {

@@ -3835,7 +3835,11 @@ export class FormSession {
    *  fields with no form-page box never show a bounding box on the preview. */
   resolvePreviewCell(cellId: string, writerKey: string): PreviewTarget | null {
     if (!this.schema || this.disposed) return null;
-    const resolvedKey = this.editorKeyOf(writerKey);
+    // The first field the box prints that the page shows now (a place comb whose city is open while its region is not).
+    const resolvedKey = this.editorKeysOf(writerKey).find((key) => {
+      const row = this.keyIndex.get(key);
+      return row !== undefined && !this.row(row)().hidden && !this.hiddenBox(key);
+    }) ?? null;
     if (resolvedKey === null) return null;
     const rowId = this.keyIndex.get(resolvedKey);
     if (!rowId) return null;
@@ -3894,14 +3898,22 @@ export class FormSession {
   }
 
   /**
-   * The editor key a printed box shows: its own key, or the field the schema's `print_keys` names for a print-only
-   * `derived:` key or a later page's copy of a header field; null when the page has no such field.
+   * Every drawn field a printed box shows: its own key, or the fields its `print_keys` join names whose `when` holds
+   * now (a place comb prints its region, province and city pickers; 1600WP's WB191 line prints the row that picked
+   * WB191).
    */
-  private editorKeyOf(writerKey: string): string | null {
-    const formKey = this.schema?.print_keys?.[writerKey] ?? writerKey;
-    if (this.keyIndex.has(formKey)) return formKey;
-    if (this.keyIndex.has(`${formKey}#occurrence-1`)) return `${formKey}#occurrence-1`;
-    return null;
+  private editorKeysOf(writerKey: string): string[] {
+    const join = this.schema?.print_keys?.[writerKey] ?? writerKey;
+    const entries = typeof join === "string" ? [join] : join;
+    const keys: string[] = [];
+    for (const entry of entries) {
+      const key = typeof entry === "string" ? entry : entry.k;
+      if (typeof entry !== "string" && entry.when
+        && !Object.entries(entry.when).every(([box, value]) => this.box(box).value() === value)) continue;
+      if (this.keyIndex.has(key)) keys.push(key);
+      else if (this.keyIndex.has(`${key}#occurrence-1`)) keys.push(`${key}#occurrence-1`);
+    }
+    return keys;
   }
 
   /**
@@ -3913,13 +3925,15 @@ export class FormSession {
     if (!focused) return false;
     const target = this.resolvePreviewCell(cellId, writerKey);
     if (!target) return false;
+    // A box that prints several fields lights for each of them, whichever row each sits on.
+    if (this.editorKeysOf(writerKey).includes(focused)) return true;
     const rowId = this.keyIndex.get(focused) ?? this.keyIndex.get(`${focused}#occurrence-1`);
     if (!rowId || target.rowId !== rowId) return false;
     const item = this.items.get(rowId);
     if (!item) return false;
     if (target.scheduleRow !== undefined) return (item.keys?.[target.scheduleRow] ?? []).includes(focused);
     if (isTinItem(item) || target.groupId.startsWith("period:")) return true;
-    return target.focusKey === focused || this.editorKeyOf(writerKey) === focused;
+    return target.focusKey === focused || this.editorKeysOf(writerKey).includes(focused);
   }
 
   /** The preview-click highlight pulse: 5 seconds of fading border on the row, or on the one

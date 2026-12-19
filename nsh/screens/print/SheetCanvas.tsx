@@ -743,7 +743,7 @@ export function SheetCanvas(props: {
           <Each of={guided()} key={(r) => r.key}>
             {(r) => (
               <View
-                testID="print-guide-box"
+                testID={`print-${r().key}`}
                 class="rounded-[3px] border-2 border-accent-blue"
                 style={{ position: "absolute", left: r().x, top: r().y, width: r().w, height: r().h, pointerEvents: "none" }}
               />

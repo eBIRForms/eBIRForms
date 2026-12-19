@@ -301,10 +301,23 @@ fn write_print_key_sources() {
             }
         }
         let in_xml = official_xml_keys(code);
-        let mut map = Map::new();
+        // The joins (forms/print-key-joins.json) settle their keys first: the form's own print writer names them.
+        let joined = print_keys::joined(code);
+        let no_field = &print_keys::joins()["no_field"][code];
+        let mut map = joined.clone();
+        let mut exceptions = Map::new();
         let mut left: Vec<(&String, Evidence)> = Vec::new();
         for key in &unexplained {
             let here = evidence.remove(*key).unwrap_or_default();
+            if joined.contains_key(*key) {
+                continue;
+            }
+            if no_field["keys"].as_array().is_some_and(|keys| keys.iter().any(|k| k == *key)) {
+                let reason = no_field["why"].as_str().expect("a no_field reason").to_string();
+                report.push((code.to_string(), reason.clone(), format!("  {key} (boxes {})", cells[*key].join(", "))));
+                exceptions.insert((*key).clone(), json!(reason));
+                continue;
+            }
             match source_of(key, &here, &shown) {
                 Some(source) => {
                     map.insert((*key).clone(), json!(source));
@@ -315,7 +328,6 @@ fn write_print_key_sources() {
         // Boxes with no evidence of their own (an empty sample row, a spouse column on a single return) follow their
         // mapped siblings: `derived:sched1_atc1` shows `drpATC1`, so `derived:sched1_atc3` shows `drpATC3`; the
         // taxpayer's `derived:tp_p4_8` shows `…No8a`, so the spouse's `derived:sp_p4_8` shows `…No8b`.
-        let mut exceptions = Map::new();
         for (key, here) in left {
             if let Some(target) = sibling_of(key, &map, &shown) {
                 map.insert(key.clone(), json!(target));
@@ -343,6 +355,8 @@ fn write_print_key_sources() {
             report.push((code.to_string(), reason.clone(), line));
             exceptions.insert(key.clone(), json!(reason));
         }
+        // The sources file keeps only what the evidence found; the joins file holds the rest.
+        map.retain(|key, _| !joined.contains_key(key));
         if !map.is_empty() {
             sources.insert(code.to_string(), Value::Object(map));
         }
@@ -358,7 +372,7 @@ fn write_print_key_sources() {
     // The person's view: the sheet boxes no editor field fills, the official XML's first, then the rest.
     report.sort();
     let mut text = String::new();
-    for heading in ["no editor field; the official XML carries it", "no editor field; paper only", "computed from", "unproven"] {
+    for heading in ["no editor field; the official XML carries it", "no editor field; paper only", "fixed by the form", "computed from", "unproven"] {
         let lines: Vec<String> = report
             .iter()
             .filter(|(_, reason, _)| reason.starts_with(heading))
@@ -410,44 +424,7 @@ fn source_of(key: &String, here: &Evidence, shown: &BTreeMap<String, Value>) -> 
         let named_and_equal: Vec<&String> = named.iter().filter(|key| here.equal_to.contains(*key)).collect();
         (named_and_equal.len() == 1).then(|| named_and_equal[0])
     };
-    source.cloned().or_else(|| {
-        // A column comb (`derived:tp_p4_12`: Part IV item 12, the taxpayer's column) is the printed form of the field
-        // its item number names in that column (`…No12a`): among the equal values, or alone when nothing moved it.
-        let items = item_named(key, shown);
-        let equal: Vec<&String> = items.iter().filter(|field| here.equal_to.contains(*field)).collect();
-        if equal.len() == 1 {
-            Some(equal[0].clone())
-        } else if here.equal_to.is_empty() && here.moved_by.is_empty() && items.len() == 1 {
-            Some(items[0].clone())
-        } else {
-            None
-        }
-    })
-}
-
-/// The drawn fields named by a column comb's item number and column: `derived:tp_p4_12` -> `…No12a`,
-/// `derived:sp_p2_28c` -> `…No28cb`, else `…28cb`.
-fn item_named(key: &str, shown: &BTreeMap<String, Value>) -> Vec<String> {
-    let (column, rest) = if let Some(rest) = key.strip_prefix("derived:tp_p") {
-        ('a', rest)
-    } else if let Some(rest) = key.strip_prefix("derived:sp_p") {
-        ('b', rest)
-    } else {
-        return Vec::new();
-    };
-    let Some((_, item)) = rest.split_once('_') else {
-        return Vec::new();
-    };
-    let item = item.to_ascii_lowercase();
-    let by = |suffix: String| -> Vec<String> {
-        shown
-            .keys()
-            .filter(|field| field.rsplit(':').next().is_some_and(|name| name.to_ascii_lowercase().ends_with(&suffix)))
-            .cloned()
-            .collect()
-    };
-    let with_no = by(format!("no{item}{column}"));
-    if with_no.is_empty() { by(format!("{item}{column}")) } else { with_no }
+    source.cloned()
 }
 
 /// A mapped sibling's field, carried over to a box with no evidence of its own: a numbered row's twin, or the
@@ -491,31 +468,118 @@ fn official_xml_keys(code: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// The editor keys a join names, and the boxes its `when` conditions read.
+fn join_parts(join: &Value) -> (Vec<String>, Vec<String>) {
+    let mut keys = Vec::new();
+    let mut conditions = Vec::new();
+    let entries: Vec<&Value> = match join {
+        Value::Array(entries) => entries.iter().collect(),
+        other => vec![other],
+    };
+    for entry in entries {
+        if let Some(key) = entry.as_str() {
+            keys.push(key.to_string());
+        } else {
+            keys.push(entry["k"].as_str().expect("a join entry's k").to_string());
+            conditions.extend(entry["when"].as_object().into_iter().flatten().map(|(key, _)| key.clone()));
+        }
+    }
+    (keys, conditions)
+}
+
+/// The keys a join names whose `when` holds on these editor values.
+fn join_holds(join: &Value, values: &BTreeMap<String, String>) -> Vec<String> {
+    let entries: Vec<&Value> = match join {
+        Value::Array(entries) => entries.iter().collect(),
+        other => vec![other],
+    };
+    entries
+        .into_iter()
+        .filter_map(|entry| match entry.as_str() {
+            Some(key) => Some(key.to_string()),
+            None => entry["when"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .all(|(key, value)| values.get(key).map(String::as_str) == value.as_str())
+                .then(|| entry["k"].as_str().unwrap_or_default().to_string()),
+        })
+        .collect()
+}
+
 #[test]
 fn print_key_sources_name_printed_keys_and_drawn_fields() {
-    let sources = print_keys::sources().as_object().expect("an object by form");
+    let mut codes: BTreeSet<String> = print_keys::sources().as_object().expect("an object by form").keys().cloned().collect();
+    codes.extend(print_keys::joins()["forms"].as_object().expect("joins by form").keys().cloned());
     let mut wrong = Vec::new();
-    for (code, map) in sources {
-        let Some(form) = schema_entry(code) else {
+    for code in codes {
+        let Some(form) = schema_entry(&code) else {
             wrong.push(format!("{code}: no such form"));
             continue;
         };
         let shown = shown_fields(form);
-        let cells = printed_cells(code);
-        for (printed, field) in map.as_object().expect("printed key -> field") {
-            let field = field.as_str().unwrap_or_default();
+        let cells = printed_cells(&code);
+        let map = print_keys::print_keys(&code);
+        for (printed, join) in &map {
             if !cells.contains_key(printed) {
                 wrong.push(format!("{code}: {printed} is printed in no box"));
             }
             if drawn(&shown, printed) {
                 wrong.push(format!("{code}: {printed} is a drawn field itself"));
             }
-            if !drawn(&shown, field) {
-                wrong.push(format!("{code}: {printed} -> {field}, a field the page does not draw"));
+            let (keys, conditions) = join_parts(join);
+            for field in keys.iter().chain(&conditions) {
+                if !drawn(&shown, field) {
+                    wrong.push(format!("{code}: {printed} -> {field}, a field the page does not draw"));
+                }
             }
         }
-        assert_eq!(form["print_keys"], *map, "{code}: the built schema carries its print keys");
+        assert_eq!(form["print_keys"], Value::Object(map), "{code}: the built schema carries its print keys");
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Every join shows its field's data: on every committed sample, a joined box that prints a value has a joined field
+/// that holds one (a year's digits come from the year box, a place comb from its pickers, a column amount from its
+/// column's box).
+#[test]
+fn every_join_prints_from_a_field_that_holds_a_value() {
+    setup();
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    for kind in AgentFormKind::all() {
+        let code = kind.form_code();
+        let joined = print_keys::joined(code);
+        if joined.is_empty() {
+            continue;
+        }
+        for draft in sample_drafts(code) {
+            let Some(printed) = print_of(kind, &draft) else {
+                continue;
+            };
+            let values: BTreeMap<String, String> = values_json(kind, &draft)
+                .ok()
+                .and_then(|values| values.as_object().cloned())
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|(key, value)| Some((key, value.as_str()?.to_string())))
+                .collect();
+            for (key, join) in &joined {
+                let shown = printed.get(key).map(|value| value.trim()).unwrap_or_default();
+                if shown.is_empty() || shown == "false" || shown.chars().all(|c| matches!(c, '0' | '.' | ',' | ' ')) {
+                    continue;
+                }
+                checked += 1;
+                let holding = join_holds(join, &values)
+                    .into_iter()
+                    .any(|field| values.get(&field).is_some_and(|value| !value.trim().is_empty() && value != "false"));
+                if !holding {
+                    wrong.push(format!("{code}: {key} prints {shown:?} but none of {join} holds a value"));
+                }
+            }
+        }
+    }
+    assert!(checked >= 100, "only {checked} joined boxes printed a value on the samples");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -535,7 +599,8 @@ fn the_1602q_page_resolves_its_address_relief_and_page_2_name() {
 fn every_printed_box_leads_to_a_drawn_field_or_is_an_exception() {
     let exceptions: Value = serde_json::from_str(include_str!("../../../../../forms/print-key-exceptions.json"))
         .expect("forms/print-key-exceptions.json");
-    let reasons = ["no editor field; the official XML carries it", "no editor field; paper only", "unproven"];
+    let mut reasons = vec!["no editor field; the official XML carries it", "no editor field; paper only"];
+    reasons.extend(print_keys::joins()["no_field"].as_object().into_iter().flatten().filter_map(|(_, family)| family["why"].as_str()));
     let mut wrong = Vec::new();
     let mut forms = 0;
     for kind in AgentFormKind::all() {
@@ -548,7 +613,7 @@ fn every_printed_box_leads_to_a_drawn_field_or_is_an_exception() {
         let keys = &form["print_keys"];
         let excepted = &exceptions[code];
         for (key, boxes) in printed_cells(code) {
-            let mapped = keys[&key].as_str().is_some_and(|field| drawn(&shown, field));
+            let mapped = keys.get(&key).is_some_and(|join| join_parts(join).0.iter().any(|field| drawn(&shown, field)));
             let reason = excepted[&key].as_str();
             match (drawn(&shown, &key) || mapped, reason) {
                 (true, Some(reason)) => wrong.push(format!("{code}: {key} leads to a field yet is excepted ({reason})")),
