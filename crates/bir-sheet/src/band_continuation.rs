@@ -22,7 +22,10 @@ use crate::fill::{
 };
 use crate::metrics::{Face, TextMeasure};
 use crate::model::*;
-use crate::ops::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, page_fit_transform, writer_visible_clip_rect};
+use crate::ops::{
+    PAPER_HEIGHT_PT, PAPER_WIDTH_PT, VALUE_INK_CLEAR_PT, ink_under_baseline, lowest_value_baseline,
+    page_fit_transform, writer_visible_clip_rect,
+};
 
 const PAGE_BOTTOM_MARGIN_PT: f64 = 36.0;
 const SECTION_GAP_PT: f64 = 10.0;
@@ -1990,6 +1993,74 @@ fn copy_header(
     }
 }
 
+/// The line the form draws under the rows of `band`, and the row top it is
+/// drawn at: the band's template line where that stands between two rows,
+/// else the line under the row continued rows are cloned from. A band's first
+/// line can be the heavier line under its heading, its last the table's
+/// bottom edge.
+fn row_line(band: &BandTemplateData) -> (&[BandRectData], f64) {
+    let at = |index: usize| {
+        let rects = band.boundaries.get(index)?;
+        (!rects.is_empty()).then_some((rects.as_slice(), *band.row_y.get(index)?))
+    };
+    let template = band.template_boundary as usize;
+    let between_rows = template > 0 && template + 1 < band.boundaries.len();
+    between_rows
+        .then(|| at(template))
+        .flatten()
+        .or_else(|| at(band.template_row as usize + 1))
+        .or_else(|| at(template))
+        .unwrap_or((&[], 0.0))
+}
+
+/// The height of a continued row of `band`: that of the form's row it is
+/// cloned from, never the band's shortest row, and tall enough that the
+/// lowest ink of an amount at the row's size (its comma, or the bracket of a
+/// negative amount) stays `VALUE_INK_CLEAR_PT` above the line under
+/// the row wherever the pixel grid puts its baseline.
+fn continued_row_pitch(data: &SheetData, page: &FormPageData, band: &BandTemplateData) -> f64 {
+    let template = band.template_row as usize;
+    let (Some(&row_top), Some(row)) = (band.row_y.get(template), band.rows.get(template)) else {
+        return band.row_pitch;
+    };
+    let own_height = band
+        .row_y
+        .get(template + 1)
+        .map_or(band.row_pitch, |bottom| bottom - row_top);
+    let (line, line_row_top) = row_line(band);
+    let amount_marks = match data.negative_style {
+        NegativeStyle::Minus => "0123456789,.-",
+        NegativeStyle::Parentheses => "0123456789,.()",
+    };
+    let mut pitch = band.row_pitch.max(own_height);
+    for cell_ref in &row.cells {
+        let Some(cell) = page.cells.iter().find(|cell| cell.id == cell_ref.id) else {
+            continue;
+        };
+        if !cell.comb_slots.is_empty() {
+            continue;
+        }
+        // How far under its row's top the form draws the line under this box.
+        let Some(line_drop) = line
+            .iter()
+            .filter(|rect| rect.x < cell.x + cell.w && rect.x + rect.w > cell.x)
+            .map(|rect| rect.y - line_row_top)
+            .min_by(f64::total_cmp)
+        else {
+            continue;
+        };
+        let amount = filled_cell(data, cell.clone(), "0.00", false, &mut Vec::new());
+        let [run] = amount.runs.as_slice() else {
+            continue;
+        };
+        let lowest_ink =
+            lowest_value_baseline(&run.text) + ink_under_baseline(&run.text, amount_marks);
+        pitch = pitch.max(lowest_ink - row_top + VALUE_INK_CLEAR_PT - line_drop);
+    }
+    // Sheet geometry is kept to a hundredth of a point.
+    (pitch * 100.0 - 1e-6).ceil() / 100.0
+}
+
 #[allow(clippy::too_many_arguments)]
 fn emit_band_rows(
     strip: &mut FlowStrip,
@@ -1998,6 +2069,7 @@ fn emit_band_rows(
     matched: &MatchedBand<'_>,
     rows: &[crate::continuation::OverflowRow],
     band_top_y: f64,
+    pitch: f64,
     band_index: usize,
     schedule_index: usize,
     continuation_page_index: usize,
@@ -2020,7 +2092,6 @@ fn emit_band_rows(
             band.row_y.len()
         ));
     };
-    let pitch = band.row_pitch;
     let row_count = rows.len();
     let band_bottom_y = band_top_y + row_count as f64 * pitch;
 
@@ -2034,9 +2105,17 @@ fn emit_band_rows(
         .get(band.template_boundary as usize)
         .copied()
         .unwrap_or(template_y);
+    // The table's top line is the band's template line; every row is ruled
+    // off with the line the form draws under its own rows.
+    let (row_rule, row_rule_base_y) = row_line(band);
     for index in 0..=row_count {
-        let dy = (band_top_y + index as f64 * pitch) - boundary_base_y;
-        for rect in &template_boundary {
+        let (rects, base_y) = if index == 0 {
+            (template_boundary.as_slice(), boundary_base_y)
+        } else {
+            (row_rule, row_rule_base_y)
+        };
+        let dy = (band_top_y + index as f64 * pitch) - base_y;
+        for rect in rects {
             strip.rules.push(band_rect_rule(rect, dy));
         }
     }
@@ -2396,7 +2475,12 @@ fn render_band_schedule_strips(
                 .map(|cell| cell.h + 6.0)
         })
         .unwrap_or(0.0);
-    let per_row_height: f64 = plan.bands.iter().map(|band| band.band.row_pitch).sum();
+    let pitches: Vec<f64> = plan
+        .bands
+        .iter()
+        .map(|matched| continued_row_pitch(data, page, matched.band))
+        .collect();
+    let per_row_height: f64 = pitches.iter().sum();
     let max_rows_per_page = if per_row_height > 0.1 {
         ((usable_height - fixed_headers_height - total_height) / per_row_height)
             .floor()
@@ -2430,8 +2514,8 @@ fn render_band_schedule_strips(
         if !header_has_identity {
             cursor_y = emit_identity_strip(&mut strip, data, fields, cursor_y);
         }
-        for (band_index, (matched, (header_top, header_bottom))) in
-            plan.bands.iter().zip(&ranges).enumerate()
+        for (band_index, ((matched, (header_top, header_bottom)), pitch)) in
+            plan.bands.iter().zip(&ranges).zip(&pitches).enumerate()
         {
             let header_height = (header_bottom - header_top).max(0.0);
             let dy_header = cursor_y - header_top;
@@ -2492,12 +2576,13 @@ fn render_band_schedule_strips(
                 matched,
                 rows,
                 band_top_y,
+                *pitch,
                 band_index,
                 schedule_index,
                 continuation_page_index,
                 events,
             )?;
-            cursor_y = band_top_y + rows.len() as f64 * matched.band.row_pitch + SECTION_GAP_PT;
+            cursor_y = band_top_y + rows.len() as f64 * pitch + SECTION_GAP_PT;
         }
         if is_last_page && let Some(total) = &total_join {
             copy_total_strip(
@@ -2724,6 +2809,74 @@ pub fn build_band_continuation_strips(
         fallback_schedules,
         truncated_entries,
     })
+}
+
+#[cfg(test)]
+mod continued_row_height_tests {
+    use super::{continued_row_pitch, form_pages};
+
+    /// Every band of the 44 forms: a continued row is at least as tall as the
+    /// form's row it is cloned from and as the band's own pitch; the bands
+    /// the ink floor makes taller than that are the tightest tables, on page
+    /// 2 of 1801, 2550M, 2550Q and 2552 (height in points of the form's
+    /// frame, before and after).
+    #[test]
+    fn the_ink_floor_makes_only_the_tightest_tables_taller_than_the_forms_row() {
+        let mut bands = 0_usize;
+        let mut taller = Vec::new();
+        for slug in crate::embedded_slugs() {
+            let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+            for (_, page) in form_pages(&sheet) {
+                for band in &page.bands {
+                    bands += 1;
+                    let template = band.template_row as usize;
+                    let own = band
+                        .row_y
+                        .get(template + 1)
+                        .map_or(band.row_pitch, |bottom| bottom - band.row_y[template])
+                        .max(band.row_pitch);
+                    let pitch = continued_row_pitch(&sheet, page, band);
+                    assert!(
+                        pitch > own - 0.005,
+                        "{slug} {}: {pitch} under {own}",
+                        band.id
+                    );
+                    if pitch > own + 0.005 {
+                        taller.push(format!("{slug} {} {own:.2} -> {pitch:.2}", band.id));
+                    }
+                }
+            }
+        }
+        assert_eq!(bands, 76);
+        assert_eq!(
+            taller,
+            [
+                "1801-2018 p2g0 8.88 -> 9.64",
+                "1801-2018 p2g1 8.88 -> 9.64",
+                "1801-2018 p2g2 8.76 -> 9.58",
+                "1801-2018 p2g3 8.76 -> 9.58",
+                "1801-2018 p2g4 8.76 -> 9.58",
+                "1801-2018 p2g5 8.88 -> 9.64",
+                "1801-2018 p2g6 9.12 -> 10.00",
+                "2550m-2007 p2g0 10.08 -> 10.81",
+                "2550m-2007 p2g1 10.08 -> 10.81",
+                "2550m-2007 p2g2 10.08 -> 10.81",
+                "2550m-2007 p2g3 10.08 -> 10.81",
+                "2550m-2007 p2g4 10.08 -> 10.81",
+                "2550m-2007 p2g5 10.08 -> 10.81",
+                "2550m-2007 p2g6 10.08 -> 10.81",
+                "2550q-2024 p2g0 8.50 -> 9.68",
+                "2550q-2024 p2g1 9.21 -> 10.04",
+                "2550q-2024 p2g2 8.50 -> 9.68",
+                "2552-2018 p2g0 10.80 -> 11.15",
+                "2552-2018 p2g1 10.80 -> 11.15",
+                "2552-2018 p2g2 10.80 -> 11.15",
+                "2552-2018 p2g4 10.80 -> 11.15",
+                "2552-2018 p2g5 10.80 -> 11.15",
+                "2552-2018 p2g6 10.80 -> 11.15",
+            ]
+        );
+    }
 }
 
 #[cfg(test)]

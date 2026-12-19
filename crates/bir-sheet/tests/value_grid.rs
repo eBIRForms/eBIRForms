@@ -1,9 +1,10 @@
 //! Filled forms, through `fill_sheet` and `layout`: every single-line,
 //! middle-anchored value (on form pages and on flow strips alike) prints on a
 //! whole CSS pixel of its frame, and a two-line or wrapped value keeps the
-//! place the fill gave it.
+//! place the fill gave it. A row raised clear of the line under its boxes
+//! stands less than a pixel above its place on the grid.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use bir_sheet::{FilledTextRun, Op, TextAnchor, TextOp};
 
@@ -34,6 +35,7 @@ fn values_on_pages_and_strips_print_on_whole_pixels_and_two_line_values_keep_the
     let mut strip_values = 0usize;
     let mut page_values = 0usize;
     let mut two_line = 0usize;
+    let mut forms_with_raised_rows: BTreeSet<&str> = BTreeSet::new();
     for sample in bir_sheet_test_fixtures::print_map_samples() {
         let sheet = bir_sheet::embedded_sheet(sample.slug).expect("embedded sheet");
         let filled = bir_sheet::fill_sheet(&sheet, &sample.fields).expect("sample fill");
@@ -69,12 +71,9 @@ fn values_on_pages_and_strips_print_on_whole_pixels_and_two_line_values_keep_the
             if on_grid_kind(text.anchor, text.wrap, &text.text, text.line_height) {
                 for op in same {
                     let px = baseline_px(op);
-                    assert!(
-                        (px - px.round()).abs() < 1e-6,
-                        "{}: value {:?} baseline {px} px is off the pixel grid",
-                        sample.sample,
-                        text.id
-                    );
+                    if (px - px.round()).abs() >= 1e-6 {
+                        forms_with_raised_rows.insert(sample.slug);
+                    }
                     // The print engine centres the line box with rounded font
                     // metrics (up to a pixel from geometric centring), then
                     // the grid rounds to a whole pixel (less than one more).
@@ -111,6 +110,13 @@ fn values_on_pages_and_strips_print_on_whole_pixels_and_two_line_values_keep_the
             }
         }
     }
+    // Off the grid stand only the rows raised clear of the line under them
+    // (`ops::row_line_clearance_tests` names each with its raise).
+    assert_eq!(
+        forms_with_raised_rows.into_iter().collect::<Vec<_>>(),
+        ["1801-2018", "2307-2018", "2550m-2007", "2550q-2024"],
+        "forms with a value off the pixel grid"
+    );
     assert!(page_values > 1000, "{page_values}");
     assert!(strip_values > 0, "no sample prints a value on a flow strip");
     assert!(two_line > 0, "no sample prints a two-line value");
