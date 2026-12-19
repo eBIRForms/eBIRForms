@@ -7,6 +7,7 @@ Captured from a debug build of `fix/preview-clip-ops` (23bbe6cc9) with the test 
   whose strip the sheet clips (its group clip), preview beside the native PDF of the same draft (the preview's own
   Save as PDF). Top: both pages, the strip region marked. Bottom: that region at full resolution, preview above PDF.
   Preview at 85% zoom on a 2x screen, scaled to the PDF render (192 dpi).
+- `strip-<sample>-preview.png` and `strip-<sample>-pdf.png`: that region alone, from the preview and from the PDF.
 - `previews-opening.mp4`: six drafts whose strips are clipped (1702Q, 1801, 2550Q schedules, 1706, 2000, 1701MS)
   open their print preview and scroll through every page; the preview window alone, about 3 frames a second,
   played at 6.
