@@ -214,7 +214,7 @@ fn path_bounds(path: &PathOp) -> Option<Bounds> {
             number.push(ch);
         }
     }
-    if numbers.is_empty() || numbers.len() % 2 != 0 {
+    if numbers.is_empty() || !numbers.len().is_multiple_of(2) {
         return None;
     }
     let m = &path.matrix;
@@ -224,7 +224,7 @@ fn path_bounds(path: &PathOp) -> Option<Bounds> {
         f64::NEG_INFINITY,
         f64::NEG_INFINITY,
     ];
-    for point in numbers.chunks_exact(2) {
+    for point in numbers.as_chunks::<2>().0 {
         let (x, y) = (
             m[0] * point[0] + m[2] * point[1] + m[4],
             m[1] * point[0] + m[3] * point[1] + m[5],
@@ -285,7 +285,7 @@ fn touch(a: &Bounds, b: &Bounds) -> bool {
 fn hair_apart(a: &Bounds, b: &Bounds) -> bool {
     let across = a[2].min(b[2]) - a[0].max(b[0]);
     let down = a[3].min(b[3]) - a[1].max(b[1]);
-    let hair = |gap: f64| gap < -SAME_EDGE && gap >= -HAIR;
+    let hair = |gap: f64| (-HAIR..-SAME_EDGE).contains(&gap);
     hair(across) && down > SAME_EDGE || hair(down) && across > SAME_EDGE
 }
 
@@ -760,9 +760,9 @@ fn join_run(
             }
         }
         let mut areas: Vec<Vec<usize>> = vec![Vec::new(); fills.len()];
-        for at in 0..fills.len() {
+        for (at, &fill) in fills.iter().enumerate() {
             let area = root(&mut parents, at);
-            areas[area].push(fills[at]);
+            areas[area].push(fill);
         }
         // The groups of fills drawn together, each at the place of one of
         // its fills.
