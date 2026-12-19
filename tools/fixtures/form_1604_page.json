@@ -617,13 +617,12 @@
       },
       "q": 0.94,
       "print_keys": {
-        "derived:crediting_month": "frm1604c:releasedOfFunds_1",
         "derived:line:address1": "frm1604c:registeredAddress",
         "derived:line:address2": "frm1604c:registeredAddress",
         "derived:overremittance": "frm1604c:txt12",
         "derived:refund_dd": "frm1604c:txtRefDate",
         "derived:refund_mm": "frm1604c:txtRefMonth",
-        "derived:refund_yyyy": "frm1604c:releasedOfFunds_1"
+        "derived:refund_yyyy": "frm1604c:txtRefYear"
       }
     },
     "locks": {
