@@ -442,13 +442,6 @@ fn near_colours_touching(ops: &[Op]) -> Vec<String> {
     found
 }
 
-/// The thin white pieces that are parts of something drawn and stay: form,
-/// page, page bounds.
-const PIECES_OF_LINES: &[(&str, usize, &str)] = &[
-    // The white piece inside the line under the heading.
-    ("2553-1999", 1, "240.37 161.59 273.05 161.79"),
-];
-
 #[test]
 fn no_edge_and_no_hairline_shows_inside_an_area_of_one_fill_on_any_page() {
     let mut forms = BTreeSet::new();
@@ -488,12 +481,8 @@ fn no_edge_and_no_hairline_shows_inside_an_area_of_one_fill_on_any_page() {
             .collect::<Vec<_>>()
             .join("\n")
     );
-    let kept: BTreeSet<(String, usize, String)> = PIECES_OF_LINES
-        .iter()
-        .map(|(slug, page, at)| ((*slug).to_owned(), *page, (*at).to_owned()))
-        .collect();
     assert!(
-        thin == kept,
+        thin.is_empty(),
         "thin rules on darker fills:\n{}",
         thin.iter()
             .map(|(slug, page, at)| format!("    (\"{slug}\", {page}, \"{at}\"),"))
