@@ -3,7 +3,7 @@
 // form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
 import { expect, test } from "nsh/test";
-import { canvasFamily, computeHit, drawPage, layoutFieldLines, spacedTextWidth, wrapLineByWidth } from "./SheetCanvas";
+import { canvasFamily, clipCorners, computeHit, drawPage, layoutFieldLines, sheetOpsProblem, spacedTextWidth, wrapLineByWidth } from "./SheetCanvas";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
@@ -335,4 +335,107 @@ test("sheet font metrics expose the fractional advances the PDF painter uses", (
   expect(Math.abs((sheetGlyphAdvance("Arimo", 700, false, "i", 10) ?? 0) - 5690 / 2048) < 1e-8).toBe(true);
   expect(Math.abs((sheetGlyphAdvance("Tinos", 400, false, "i", 10) ?? 0) - 5690 / 2048) < 1e-8).toBe(true);
   expect(sheetGlyphAdvance("Arimo", 400, false, "\u2603", 10)).toBe(undefined);
+});
+
+// A group clip (bir-sheet's Clip / PopClip around a continuation strip) on the canvas: a recording context.
+type ClipCall = [string, ...unknown[]];
+function recordingContext(calls: ClipCall[]) {
+  return {
+    save: () => calls.push(["save"]),
+    restore: () => calls.push(["restore"]),
+    scale: (x: number, y: number) => calls.push(["scale", x, y]),
+    transform: (...matrix: number[]) => calls.push(["transform", ...matrix]),
+    beginPath: () => calls.push(["beginPath"]),
+    moveTo: (x: number, y: number) => calls.push(["moveTo", x, y]),
+    lineTo: (x: number, y: number) => calls.push(["lineTo", x, y]),
+    closePath: () => calls.push(["closePath"]),
+    rect: (x: number, y: number, w: number, h: number) => calls.push(["rect", x, y, w, h]),
+    clip: () => calls.push(["clip"]),
+    fillRect: (x: number, y: number, w: number, h: number) => calls.push(["fillRect", x, y, w, h]),
+    strokeRect: (x: number, y: number, w: number, h: number) => calls.push(["strokeRect", x, y, w, h]),
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+  };
+}
+
+function flatOp(kind: string, x = 0, y = 0, w = 0, h = 0, matrix = [1, 0, 0, 1, 0, 0]): SheetOp {
+  return {
+    kind, x, y, w, h, fill: kind === "rect" ? "#000000" : "", stroke: "", strokeWidth: 0, fillRule: "", href: "", path: "",
+    matrix, face: "", size: 0, weight: 0, italic: false, boxX: 0, boxY: 0, anchorY: 0, anchor: 0, align: 0,
+    letterSpacing: 0, wordSpacing: 0, lineHeight: 0, wrap: false, clip: false, colour: "", text: "",
+  };
+}
+
+function page(ops: SheetOp[]): SheetOpsPage {
+  return { label: "Page 1 of 1", width: 600, height: 800, ops, cells: [] };
+}
+
+test("a group clip clips the strip's draws and is removed at its pop, as the PDF painter's push_clip/pop_clip", () => {
+  const calls: ClipCall[] = [];
+  drawPage(recordingContext(calls) as never, page([
+    flatOp("clip", 10, 20, 100, 30, [1, 0, 0, 1, 5, 6]),
+    flatOp("rect", 0, 0, 500, 500),
+    flatOp("pop_clip"),
+    flatOp("rect", 1, 2, 3, 4),
+  ]), { width: 600, height: 800 }, "#ffffff");
+  const names = calls.map((call) => call[0]);
+  // Page save, scale, paper; the clip's own save and quadrilateral; the clipped rect in its own save; the pop's restore;
+  // then the later rect, drawn after the clip's state is gone; the page restore.
+  expect(names).toEqual([
+    "save", "scale", "fillRect",
+    "save", "beginPath", "moveTo", "lineTo", "lineTo", "lineTo", "closePath", "clip",
+    "save", "transform", "fillRect", "restore",
+    "restore",
+    "save", "transform", "fillRect", "restore",
+    "restore",
+  ]);
+  // The clip path is the clip rectangle mapped through the clip's matrix, in paper points.
+  expect(calls.slice(5, 9)).toEqual([["moveTo", 15, 26], ["lineTo", 115, 26], ["lineTo", 115, 56], ["lineTo", 15, 56]]);
+});
+
+test("clips nest: each pop restores only its own clip", () => {
+  const calls: ClipCall[] = [];
+  drawPage(recordingContext(calls) as never, page([
+    flatOp("clip", 0, 0, 100, 100),
+    flatOp("clip", 10, 10, 20, 20),
+    flatOp("rect", 0, 0, 50, 50),
+    flatOp("pop_clip"),
+    flatOp("rect", 60, 60, 5, 5),
+    flatOp("pop_clip"),
+  ]), { width: 600, height: 800 }, "#ffffff");
+  // A stack of the open saves, each marked when a clip was applied inside it: a draw's clip depth is how many are marked.
+  const stack: boolean[] = [];
+  const atDraw: number[] = [];
+  for (const call of calls) {
+    if (call[0] === "save") stack.push(false);
+    if (call[0] === "clip") stack[stack.length - 1] = true;
+    if (call[0] === "restore") stack.pop();
+    if (call[0] === "fillRect" && call[3] !== 600) atDraw.push(stack.filter(Boolean).length);
+  }
+  // The first rect is inside both clips; the second, after the inner pop, inside the outer one only.
+  expect(atDraw).toEqual([2, 1]);
+  expect(calls.filter((call) => call[0] === "save").length).toBe(calls.filter((call) => call[0] === "restore").length);
+});
+
+test("an unbalanced clip or an operation the preview does not know is an error, never a silent drop", () => {
+  const draw = (ops: SheetOp[]) => () => drawPage(recordingContext([]) as never, page(ops), { width: 600, height: 800 }, "#ffffff");
+  expect(draw([flatOp("pop_clip")])).toThrow();
+  expect(draw([flatOp("clip", 0, 0, 1, 1)])).toThrow();
+  expect(draw([flatOp("clip", 0, 0, 1, 1), flatOp("pop_clip"), flatOp("pop_clip")])).toThrow();
+  expect(draw([flatOp("gradient")])).toThrow();
+});
+
+test("a sheared clip keeps its true quadrilateral", () => {
+  expect(clipCorners({ x: 0, y: 0, w: 10, h: 20, matrix: [2, 0, 0.5, 1, 100, 200] })).toEqual([
+    [100, 200], [120, 200], [130, 220], [110, 220],
+  ]);
+});
+
+test("the preview names what it cannot draw before it mounts a page, so the error bar shows it", () => {
+  const doc = (ops: SheetOp[]) => ({ pages: [page([flatOp("rect", 0, 0, 1, 1)]), page(ops)] });
+  expect(sheetOpsProblem(doc([flatOp("clip", 0, 0, 1, 1), flatOp("rect", 0, 0, 1, 1), flatOp("pop_clip")]))).toBe(null);
+  expect(sheetOpsProblem(doc([flatOp("pop_clip")]))).toBe("The sheet closes a clip it never opened.");
+  expect(sheetOpsProblem(doc([flatOp("clip", 0, 0, 1, 1)]))).toBe("The sheet leaves a clip open at the end of a page.");
+  expect(sheetOpsProblem(doc([flatOp("gradient")]))).toBe("The sheet has a drawing operation this preview does not know: gradient.");
 });

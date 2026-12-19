@@ -2223,6 +2223,9 @@ fn test_print_state_args(args: &Value) -> Result<(bir_sheet::PrintState, String,
                 "0619E-062025" => {
                     include_str!("../../tests/v2-print-input/0619E-062025.print-input.json")
                 }
+                "1702Q-2025Q2" => {
+                    include_str!("../../tests/v2-print-input/1702Q-2025Q2.print-input.json")
+                }
                 _ => return Err(format!("unknown print fixture `{fixture}`")),
             };
             serde_json::from_str::<Value>(text)
@@ -3408,6 +3411,19 @@ mod tests {
             !state.print_map().is_empty(),
             "the fixture carries the independent print-input fields"
         );
+        for (fixture, form_code) in [
+            ("1702RT-122025-more", "1702RT"),
+            ("0619E-062025", "0619E"),
+            ("1702Q-2025Q2", "1702Q"),
+        ] {
+            let (state, _, form) = test_print_state_args(&json!({ "fixture": fixture }))
+                .unwrap_or_else(|error| panic!("{fixture}: {error}"));
+            assert_eq!(form, form_code, "{fixture}");
+            assert!(
+                !state.print_map().is_empty(),
+                "{fixture}: print-input fields"
+            );
+        }
     }
 
     #[test]

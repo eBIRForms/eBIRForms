@@ -276,6 +276,32 @@ function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   }
 }
 
+const DRAWN_KINDS = new Set(["rect", "path", "image", "text"]);
+
+/**
+ * What this preview cannot draw on a page, in words, or null when it draws all of it: an operation of a kind it does
+ * not know, a `pop_clip` with no open `clip`, or a `clip` still open at the page's end. Never a silent drop.
+ */
+export function sheetPageProblem(page: SheetOpsPage): string | null {
+  let depth = 0;
+  for (const op of page.ops as SheetOp[]) {
+    if (op.kind === "clip") depth++;
+    else if (op.kind === "pop_clip") {
+      if (--depth < 0) return "The sheet closes a clip it never opened.";
+    } else if (!DRAWN_KINDS.has(op.kind)) return `The sheet has a drawing operation this preview does not know: ${op.kind}.`;
+  }
+  return depth === 0 ? null : "The sheet leaves a clip open at the end of a page.";
+}
+
+/** The first page problem of a document (see sheetPageProblem), or null. */
+export function sheetOpsProblem(doc: { pages: SheetOpsPage[] }): string | null {
+  for (const page of doc.pages) {
+    const problem = sheetPageProblem(page);
+    if (problem) return problem;
+  }
+  return null;
+}
+
 function drawOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   cx.save();
   const [a, b, c, d, e, f] = AFFINE(op.matrix);
@@ -285,14 +311,43 @@ function drawOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   cx.restore();
 }
 
+/**
+ * A group clip's rectangle as its four corners in paper points: the clip's `x`/`y`/`w`/`h` mapped through its own
+ * matrix, exactly as the PDF painter builds the clip path (`push_group_clip`), so a rotated or sheared strip clips
+ * to its true quadrilateral.
+ */
+export function clipCorners(op: Pick<SheetOp, "x" | "y" | "w" | "h" | "matrix">): [number, number][] {
+  const [a, b, c, d, e, f] = AFFINE(op.matrix);
+  const point = (x: number, y: number): [number, number] => [a * x + c * y + e, b * x + d * y + f];
+  return [point(op.x, op.y), point(op.x + op.w, op.y), point(op.x + op.w, op.y + op.h), point(op.x, op.y + op.h)];
+}
+
+function pushClip(cx: CanvasRenderingContext2D, op: SheetOp) {
+  cx.save();
+  const corners = clipCorners(op);
+  cx.beginPath();
+  cx.moveTo(corners[0][0], corners[0][1]);
+  for (const [x, y] of corners.slice(1)) cx.lineTo(x, y);
+  cx.closePath();
+  cx.clip();
+}
+
 export function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size: { width: number; height: number }, paper: string) {
+  // Checked before anything is drawn: the save each clip pushes is undone only by its own pop.
+  const problem = sheetPageProblem(page);
+  if (problem) throw new Error(problem);
+  const ops = page.ops as SheetOp[];
   cx.save();
   // Scale from paper points (1/72in) to canvas display units (window points).
   const scale = size.width / page.width;
   cx.scale(scale, scale);
   cx.fillStyle = paper;
   cx.fillRect(0, 0, page.width, page.height);
-  for (const op of page.ops) drawOp(cx, op as SheetOp);
+  for (const op of ops) {
+    if (op.kind === "clip") pushClip(cx, op);
+    else if (op.kind === "pop_clip") cx.restore();
+    else drawOp(cx, op);
+  }
   cx.restore();
 }
 
