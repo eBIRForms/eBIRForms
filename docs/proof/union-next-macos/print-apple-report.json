@@ -1,0 +1,85 @@
+{
+ "suite": "print-apple",
+ "target": "macos",
+ "started": "20261219-105513",
+ "cli_version": "0.5.0",
+ "app_commit": "6c0fc9ef",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "status": "pass",
+   "ms": 194,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json",
+   "evidence_folder": "01-setup-2551q"
+  },
+  {
+   "name": "fill-2551q",
+   "status": "pass",
+   "ms": 338,
+   "note": null,
+   "file": "agent-recipes/e2e/print-apple-fill.json",
+   "evidence_folder": "02-fill-2551q"
+  },
+  {
+   "name": "print-mac-save",
+   "status": "pass",
+   "ms": 38244,
+   "note": null,
+   "file": "agent-recipes/e2e/print-mac-save.json",
+   "evidence_folder": "03-print-mac-save"
+  },
+  {
+   "name": "print-mac-panel",
+   "status": "pass",
+   "ms": 3024,
+   "note": null,
+   "file": "agent-recipes/e2e/print-mac-panel.json",
+   "evidence_folder": "04-print-mac-panel"
+  },
+  {
+   "name": "print-mac-cancel",
+   "status": "pass",
+   "ms": 95,
+   "note": null,
+   "file": "agent-recipes/e2e/print-mac-cancel.json",
+   "evidence_folder": "05-print-mac-cancel"
+  },
+  {
+   "name": "print-mac-cancelled",
+   "status": "pass",
+   "ms": 962,
+   "note": null,
+   "file": "agent-recipes/e2e/print-mac-cancelled.json",
+   "evidence_folder": "06-print-mac-cancelled"
+  },
+  {
+   "name": "print-ios-sheet",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null,
+   "evidence_folder": "07-print-ios-sheet"
+  }
+ ]
+}

@@ -1,0 +1,94 @@
+{
+ "suite": "print-mac-guards",
+ "target": "macos",
+ "started": "20261219-105801",
+ "cli_version": "0.5.0",
+ "app_commit": "6c0fc9ef",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "rooms_mode": true,
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 5244,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "evidence_folder": "01-sign-in-mock-fresh"
+  },
+  {
+   "name": "setup-2551q",
+   "status": "pass",
+   "ms": 198,
+   "note": null,
+   "file": "agent-recipes/e2e/p716-other-setup.json",
+   "evidence_folder": "02-setup-2551q"
+  },
+  {
+   "name": "fill-2551q",
+   "status": "pass",
+   "ms": 292,
+   "note": null,
+   "file": "agent-recipes/e2e/print-apple-fill.json",
+   "evidence_folder": "03-fill-2551q"
+  },
+  {
+   "name": "print-mac-double-present",
+   "status": "pass",
+   "ms": 4217,
+   "note": null,
+   "file": "agent-recipes/e2e/print-mac-double-present.json",
+   "evidence_folder": "04-print-mac-double-present"
+  },
+  {
+   "name": "print-mac-cancel",
+   "status": "pass",
+   "ms": 120,
+   "note": null,
+   "file": "agent-recipes/e2e/print-mac-cancel.json",
+   "evidence_folder": "05-print-mac-cancel"
+  },
+  {
+   "name": "print-mac-panel-absent-after-cancel",
+   "status": "pass",
+   "ms": 109,
+   "note": null,
+   "file": "agent-recipes/e2e/print-mac-panel-absent.json",
+   "evidence_folder": "06-print-mac-panel-absent-after-cancel"
+  },
+  {
+   "name": "print-mac-lock-dismiss",
+   "status": "pass",
+   "ms": 3046,
+   "note": null,
+   "file": "agent-recipes/e2e/print-mac-lock-dismiss.json",
+   "evidence_folder": "07-print-mac-lock-dismiss"
+  },
+  {
+   "name": "print-mac-panel-absent-after-lock",
+   "status": "pass",
+   "ms": 77,
+   "note": null,
+   "file": "agent-recipes/e2e/print-mac-panel-absent.json",
+   "evidence_folder": "08-print-mac-panel-absent-after-lock"
+  }
+ ]
+}

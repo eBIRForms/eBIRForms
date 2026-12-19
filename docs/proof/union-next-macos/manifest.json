@@ -1,0 +1,192 @@
+{
+ "source_branch": "html-removal/union-next",
+ "source_sha": "6c0fc9ef12",
+ "platform": "macOS 26.5.2, Apple silicon",
+ "app": "a build of the 1.0.3 code with the test driver on (just nsh-run-agent macos, agent and test-support features), not the store binary",
+ "safety_env": [
+  "BUWIZ_NO_KEYCHAIN=1",
+  "EBIR_TEST_ENV=1",
+  "BIR_SFTP_DRY_RUN=1",
+  "BIR_AUTH_BYPASS as the runner sets it",
+  "print-mac-guards: --accounts mock (local mock account server)"
+ ],
+ "suites": [
+  {
+   "suite": "print-apple",
+   "counts": {
+    "pass": 6,
+    "skipped": 1
+   },
+   "recipes": [
+    {
+     "name": "setup-2551q",
+     "status": "pass"
+    },
+    {
+     "name": "fill-2551q",
+     "status": "pass"
+    },
+    {
+     "name": "print-mac-save",
+     "status": "pass"
+    },
+    {
+     "name": "print-mac-panel",
+     "status": "pass"
+    },
+    {
+     "name": "print-mac-cancel",
+     "status": "pass"
+    },
+    {
+     "name": "print-mac-cancelled",
+     "status": "pass"
+    },
+    {
+     "name": "print-ios-sheet",
+     "status": "skipped",
+     "note": "no desktop variant"
+    }
+   ],
+   "png_redactions": 1,
+   "recording_sightings_covered": 4
+  },
+  {
+   "suite": "print-apple-native",
+   "counts": {
+    "pass": 21
+   },
+   "recipes": [
+    {
+     "name": "setup-2551q",
+     "status": "pass"
+    },
+    {
+     "name": "fill-2551q",
+     "status": "pass"
+    },
+    {
+     "name": "real-open-2551q",
+     "status": "pass"
+    },
+    {
+     "name": "open-1701q_2025q2",
+     "status": "pass"
+    },
+    {
+     "name": "print-1701q_2025q2",
+     "status": "pass"
+    },
+    {
+     "name": "panel-1701q_2025q2",
+     "status": "pass"
+    },
+    {
+     "name": "pages-1701q_2025q2",
+     "status": "pass"
+    },
+    {
+     "name": "save-1701q_2025q2",
+     "status": "pass"
+    },
+    {
+     "name": "assert-1701q_2025q2",
+     "status": "pass"
+    },
+    {
+     "name": "open-1702rt_122025_more",
+     "status": "pass"
+    },
+    {
+     "name": "print-1702rt_122025_more",
+     "status": "pass"
+    },
+    {
+     "name": "panel-1702rt_122025_more",
+     "status": "pass"
+    },
+    {
+     "name": "pages-1702rt_122025_more",
+     "status": "pass"
+    },
+    {
+     "name": "save-1702rt_122025_more",
+     "status": "pass"
+    },
+    {
+     "name": "assert-1702rt_122025_more",
+     "status": "pass"
+    },
+    {
+     "name": "open-0619e_062025",
+     "status": "pass"
+    },
+    {
+     "name": "print-0619e_062025",
+     "status": "pass"
+    },
+    {
+     "name": "panel-0619e_062025",
+     "status": "pass"
+    },
+    {
+     "name": "pages-0619e_062025",
+     "status": "pass"
+    },
+    {
+     "name": "save-0619e_062025",
+     "status": "pass"
+    },
+    {
+     "name": "assert-0619e_062025",
+     "status": "pass"
+    }
+   ],
+   "png_redactions": 0,
+   "recording_sightings_covered": 4
+  },
+  {
+   "suite": "print-mac-guards",
+   "counts": {
+    "pass": 8
+   },
+   "recipes": [
+    {
+     "name": "sign-in-mock-fresh",
+     "status": "pass"
+    },
+    {
+     "name": "setup-2551q",
+     "status": "pass"
+    },
+    {
+     "name": "fill-2551q",
+     "status": "pass"
+    },
+    {
+     "name": "print-mac-double-present",
+     "status": "pass"
+    },
+    {
+     "name": "print-mac-cancel",
+     "status": "pass"
+    },
+    {
+     "name": "print-mac-panel-absent-after-cancel",
+     "status": "pass"
+    },
+    {
+     "name": "print-mac-lock-dismiss",
+     "status": "pass"
+    },
+    {
+     "name": "print-mac-panel-absent-after-lock",
+     "status": "pass"
+    }
+   ],
+   "png_redactions": 1,
+   "recording_sightings_covered": 8
+  }
+ ],
+ "redaction": "the system print panel's printer and computer names are covered in screenshots and recordings; every image and recording was rescanned with OCR afterwards"
+}

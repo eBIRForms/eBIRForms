@@ -1,0 +1,197 @@
+{
+ "suite": "print-apple-native",
+ "target": "macos",
+ "started": "20261219-105626",
+ "cli_version": "0.5.0",
+ "app_commit": "6c0fc9ef",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "paste",
+  "viewport",
+  "secondary_press",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "status": "pass",
+   "ms": 257,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-setup-2551q.json",
+   "evidence_folder": "01-setup-2551q"
+  },
+  {
+   "name": "fill-2551q",
+   "status": "pass",
+   "ms": 406,
+   "note": null,
+   "file": "agent-recipes/e2e/print-apple-fill.json",
+   "evidence_folder": "02-fill-2551q"
+  },
+  {
+   "name": "real-open-2551q",
+   "status": "pass",
+   "ms": 3100,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-real-open.json",
+   "evidence_folder": "03-real-open-2551q"
+  },
+  {
+   "name": "open-1701q_2025q2",
+   "status": "pass",
+   "ms": 429,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-open-1701q_2025q2.json",
+   "evidence_folder": "04-open-1701q_2025q2"
+  },
+  {
+   "name": "print-1701q_2025q2",
+   "status": "pass",
+   "ms": 3659,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-print-1701q_2025q2.json",
+   "evidence_folder": "05-print-1701q_2025q2"
+  },
+  {
+   "name": "panel-1701q_2025q2",
+   "status": "pass",
+   "ms": 218,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-panel-1701q_2025q2.json",
+   "evidence_folder": "06-panel-1701q_2025q2"
+  },
+  {
+   "name": "pages-1701q_2025q2",
+   "status": "pass",
+   "ms": 5337,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-pages-1701q_2025q2.json",
+   "evidence_folder": "07-pages-1701q_2025q2"
+  },
+  {
+   "name": "save-1701q_2025q2",
+   "status": "pass",
+   "ms": 1239,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-save-1701q_2025q2.json",
+   "evidence_folder": "08-save-1701q_2025q2"
+  },
+  {
+   "name": "assert-1701q_2025q2",
+   "status": "pass",
+   "ms": 439,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-assert-1701q_2025q2.json",
+   "evidence_folder": "09-assert-1701q_2025q2"
+  },
+  {
+   "name": "open-1702rt_122025_more",
+   "status": "pass",
+   "ms": 427,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-open-1702rt_122025_more.json",
+   "evidence_folder": "10-open-1702rt_122025_more"
+  },
+  {
+   "name": "print-1702rt_122025_more",
+   "status": "pass",
+   "ms": 1585,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-print-1702rt_122025_more.json",
+   "evidence_folder": "11-print-1702rt_122025_more"
+  },
+  {
+   "name": "panel-1702rt_122025_more",
+   "status": "pass",
+   "ms": 201,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-panel-1702rt_122025_more.json",
+   "evidence_folder": "12-panel-1702rt_122025_more"
+  },
+  {
+   "name": "pages-1702rt_122025_more",
+   "status": "pass",
+   "ms": 9662,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-pages-1702rt_122025_more.json",
+   "evidence_folder": "13-pages-1702rt_122025_more"
+  },
+  {
+   "name": "save-1702rt_122025_more",
+   "status": "pass",
+   "ms": 1328,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-save-1702rt_122025_more.json",
+   "evidence_folder": "14-save-1702rt_122025_more"
+  },
+  {
+   "name": "assert-1702rt_122025_more",
+   "status": "pass",
+   "ms": 443,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-assert-1702rt_122025_more.json",
+   "evidence_folder": "15-assert-1702rt_122025_more"
+  },
+  {
+   "name": "open-0619e_062025",
+   "status": "pass",
+   "ms": 121,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-open-0619e_062025.json",
+   "evidence_folder": "16-open-0619e_062025"
+  },
+  {
+   "name": "print-0619e_062025",
+   "status": "pass",
+   "ms": 1053,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-print-0619e_062025.json",
+   "evidence_folder": "17-print-0619e_062025"
+  },
+  {
+   "name": "panel-0619e_062025",
+   "status": "pass",
+   "ms": 232,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-panel-0619e_062025.json",
+   "evidence_folder": "18-panel-0619e_062025"
+  },
+  {
+   "name": "pages-0619e_062025",
+   "status": "pass",
+   "ms": 4349,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-pages-0619e_062025.json",
+   "evidence_folder": "19-pages-0619e_062025"
+  },
+  {
+   "name": "save-0619e_062025",
+   "status": "pass",
+   "ms": 543,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-save-0619e_062025.json",
+   "evidence_folder": "20-save-0619e_062025"
+  },
+  {
+   "name": "assert-0619e_062025",
+   "status": "pass",
+   "ms": 149,
+   "note": null,
+   "file": "agent-recipes/e2e/print-native-assert-0619e_062025.json",
+   "evidence_folder": "21-assert-0619e_062025"
+  }
+ ]
+}
