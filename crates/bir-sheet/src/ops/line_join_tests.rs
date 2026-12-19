@@ -52,8 +52,10 @@ fn every_ink_line_is_drawn_once_on_every_form_and_sample() {
     for (name, filled) in &documents() {
         for (frame, rules, cells) in frames(filled) {
             let frame_rules = rings_as_lines(rules);
-            let (ordered, first_line) = rule_paint_order(&frame_rules, &backings_of(cells));
-            let ink: Vec<&RectRule> = ordered[first_line..].iter().filter_map(ink_rect).collect();
+            // Every ink rectangle of the frame: the line pieces painted after
+            // the fills, and the ink that keeps its place among them.
+            let (ordered, _) = rule_paint_order(&frame_rules, &backings_of(cells));
+            let ink: Vec<&RectRule> = ordered.iter().filter_map(ink_rect).collect();
             pieces += ink.len();
             for upright in [false, true] {
                 // The pieces that run this way, by where they lie across it.
