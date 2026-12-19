@@ -1,0 +1,631 @@
+//! Every edge is drawn once. Two parallel ink lines less than a point apart
+//! (edge to edge, in the form's own points), side by side over at least two
+//! points with no ink line between them, print as one line:
+//!
+//! - two box edges of one length side by side (stacked or neighbouring
+//!   boxes) are one shared edge at the middle of the gap, at the heavier
+//!   weight;
+//! - a box edge beside a line that runs its whole length and is at least as
+//!   heavy (a section rule, a row line, a frame) is not drawn: that line is
+//!   its edge;
+//! - a box edge beside such a line that is lighter moves onto the line,
+//!   centred on it, at the box's weight, and the line is not drawn along it,
+//!   so the line stays straight and reads heavier only where the box sits;
+//!   a heavier line with no sides beside a lighter one (an underline on a row
+//!   line) is one line of the heavier weight along its whole length.
+//!
+//! The lines that end on a moved or dropped edge from the box's side (its
+//! sides, the marks of a comb) reach the edge as it is drawn, so every box
+//! stays closed and filled to its edges (a fill that ends at a moved edge,
+//! within its length, follows it), and a line that ends less than a point short of a line
+//! across it, touching nothing, reaches that line (a comb's marks reach the
+//! box line they rise from). Lines crossing both are left as they are, and
+//! so is every caption and value.
+
+use super::{is_ink, is_line};
+use crate::model::{RectRule, RuleData, identity_matrix};
+
+/// Two lines nearer than this, edge to edge, print as one.
+pub(super) const APART: f64 = 1.0;
+/// The shortest stretch two lines must run side by side.
+pub(super) const BESIDE: f64 = 2.0;
+/// Ends of two lines no further apart than this are one end.
+const SAME_END: f64 = 0.5;
+/// Weights within this are one weight.
+const SAME_WEIGHT: f64 = 0.05;
+/// How far past an edge's thickness a line may end and still end on it.
+const ENDS_ON: f64 = 0.15;
+/// How long a stretch of a line between two others must be to part them.
+const BETWEEN: f64 = 0.5;
+const FIT: f64 = 1e-6;
+
+/// What two lines side by side print as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// Two box edges of one length: one edge at the middle.
+    Shared,
+    /// A box edge beside a line at least as heavy: the line.
+    IntoLine,
+    /// A box edge beside a lighter line: the box edge on the line.
+    OnLighterLine,
+    /// Side by side over part of their lengths only: left as they are.
+    Partial,
+}
+
+/// A line by its extent along its way and across it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Line {
+    pub(super) from: f64,
+    pub(super) to: f64,
+    pub(super) near: f64,
+    pub(super) far: f64,
+}
+
+impl Line {
+    fn of(area: [f64; 4], upright: bool) -> Self {
+        let [x0, y0, x1, y1] = area;
+        let ((from, to), (near, far)) = if upright {
+            ((y0, y1), (x0, x1))
+        } else {
+            ((x0, x1), (y0, y1))
+        };
+        Self {
+            from,
+            to,
+            near,
+            far,
+        }
+    }
+
+    fn weight(&self) -> f64 {
+        self.far - self.near
+    }
+
+    fn middle(&self) -> f64 {
+        (self.near + self.far) / 2.0
+    }
+
+    fn area(&self, upright: bool) -> [f64; 4] {
+        if upright {
+            [self.near, self.from, self.far, self.to]
+        } else {
+            [self.from, self.near, self.to, self.far]
+        }
+    }
+
+    /// Whether this line runs along the whole of `other`.
+    fn runs_along(&self, other: &Line) -> bool {
+        self.from <= other.from + SAME_END && self.to >= other.to - SAME_END
+    }
+}
+
+/// Two parallel lines side by side: `first` lies before `second` across their way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Beside {
+    pub(super) upright: bool,
+    pub(super) kind: Kind,
+    pub(super) gap: f64,
+    /// Indices into the areas the pair was found in.
+    pub(super) first: usize,
+    pub(super) second: usize,
+}
+
+/// Whether an area (left, top, right, bottom) is a line, and which way.
+fn way(area: &[f64; 4]) -> Option<bool> {
+    let (w, h) = (area[2] - area[0], area[3] - area[1]);
+    let (thin, long) = (w.min(h), w.max(h));
+    (thin > 0.0 && thin <= super::LINE_MAX_PT && long >= 2.0 * thin).then_some(w < h)
+}
+
+/// Every pair of parallel ink lines among `areas` less than [`APART`] apart,
+/// side by side over [`BESIDE`] or more, with no line of their way between them.
+pub(super) fn side_by_side(areas: &[[f64; 4]]) -> Vec<Beside> {
+    let mut found = Vec::new();
+    for upright in [false, true] {
+        let mut lines: Vec<(usize, Line)> = areas
+            .iter()
+            .enumerate()
+            .filter(|(_, area)| way(area) == Some(upright))
+            .map(|(index, area)| (index, Line::of(*area, upright)))
+            .collect();
+        lines.sort_by(|a, b| a.1.near.total_cmp(&b.1.near));
+        for (at, (i, a)) in lines.iter().enumerate() {
+            for (j, b) in &lines[at + 1..] {
+                if b.near > a.far + APART {
+                    break;
+                }
+                let gap = b.near - a.far;
+                let (from, to) = (a.from.max(b.from), a.to.min(b.to));
+                if gap <= FIT || gap >= APART || to - from < BESIDE {
+                    continue;
+                }
+                let parted = lines.iter().any(|(k, line)| {
+                    k != i
+                        && k != j
+                        && line.near >= a.far - FIT
+                        && line.far <= b.near + FIT
+                        && line.to.min(to) - line.from.max(from) > BETWEEN
+                });
+                if parted {
+                    continue;
+                }
+                let kind = match (a.runs_along(b), b.runs_along(a)) {
+                    (true, true) => Kind::Shared,
+                    (true, false) | (false, true) => {
+                        let (line, edge) = if a.runs_along(b) { (a, b) } else { (b, a) };
+                        if line.weight() >= edge.weight() - SAME_WEIGHT {
+                            Kind::IntoLine
+                        } else {
+                            Kind::OnLighterLine
+                        }
+                    }
+                    (false, false) => Kind::Partial,
+                };
+                found.push(Beside {
+                    upright,
+                    kind,
+                    gap,
+                    first: *i,
+                    second: *j,
+                });
+            }
+        }
+    }
+    found
+}
+
+fn ink_area(rule: &RuleData) -> Option<[f64; 4]> {
+    match rule {
+        RuleData::Rect(rect)
+            if is_ink(&rect.fill) && is_line(rect) && rect.matrix == identity_matrix() =>
+        {
+            Some([rect.x, rect.y, rect.x + rect.w, rect.y + rect.h])
+        }
+        _ => None,
+    }
+}
+
+fn set(rect: &mut RectRule, area: [f64; 4]) {
+    (rect.x, rect.y, rect.w, rect.h) = (area[0], area[1], area[2] - area[0], area[3] - area[1]);
+}
+
+/// Brings the ends of the lines across `edge` that end on it from the side
+/// away from its neighbour (`before`: the side with the smaller numbers) to
+/// `at`, across `edge`'s way. Returns how many it brought.
+fn ends_to(lines: &mut [RuleData], edge: &Line, upright: bool, before: bool, at: f64) -> usize {
+    let mut moved = 0;
+    for rule in lines.iter_mut() {
+        let Some(area) = ink_area(rule) else {
+            continue;
+        };
+        if way(&area) != Some(!upright) {
+            continue;
+        }
+        let mut side = Line::of(area, !upright);
+        // The side's way is across the edge: its extent along runs across
+        // the edge, and its thickness lies along the edge.
+        if side.far < edge.from - ENDS_ON || side.near > edge.to + ENDS_ON {
+            continue;
+        }
+        let on = |end: f64| end >= edge.near - ENDS_ON && end <= edge.far + ENDS_ON;
+        if before && on(side.to) && side.from < edge.near - ENDS_ON && at > side.to {
+            side.to = at;
+        } else if !before && on(side.from) && side.to > edge.far + ENDS_ON && at < side.from {
+            side.from = at;
+        } else {
+            continue;
+        }
+        if let RuleData::Rect(rect) = rule {
+            set(rect, side.area(!upright));
+            moved += 1;
+        }
+    }
+    moved
+}
+
+/// Brings the fills of the box on `edge`'s away side (`before`: the side
+/// with the smaller numbers) that end at it to `at`, so a box whose edge
+/// moved or was dropped stays filled to its edge as drawn. Only a fill that
+/// lies within the edge's length follows: a fill wider than the box (a
+/// section's grey) stays.
+fn fills_to(areas: &mut [RuleData], edge: &Line, upright: bool, before: bool, at: f64) {
+    for rule in areas.iter_mut() {
+        let RuleData::Rect(rect) = rule else {
+            continue;
+        };
+        if is_ink(&rect.fill) || rect.matrix != identity_matrix() {
+            continue;
+        }
+        let mut fill = Line::of([rect.x, rect.y, rect.x + rect.w, rect.y + rect.h], upright);
+        if fill.from < edge.from - ENDS_ON || fill.to > edge.to + ENDS_ON {
+            continue;
+        }
+        let at_edge = |end: f64| end >= edge.near - ENDS_ON && end <= edge.far + ENDS_ON;
+        if before && at_edge(fill.far) && fill.near < edge.near && at > fill.far {
+            fill.far = at;
+        } else if !before && at_edge(fill.near) && fill.far > edge.far && at < fill.near {
+            fill.near = at;
+        } else {
+            continue;
+        }
+        set(rect, fill.area(upright));
+    }
+}
+
+/// Brings every ink line end that touches nothing and stops less than
+/// [`APART`] short of an ink line across it onto that line's middle: a comb's
+/// marks reach the box line they rise from, a side reaches the edge it meets.
+fn close_joints(lines: &mut [RuleData]) {
+    let areas: Vec<Option<[f64; 4]>> = lines.iter().map(ink_area).collect();
+    let mut moves: Vec<(usize, bool, f64)> = Vec::new();
+    for (index, area) in areas.iter().enumerate() {
+        let Some(area) = area else {
+            continue;
+        };
+        let Some(upright) = way(area) else {
+            continue;
+        };
+        let line = Line::of(*area, upright);
+        for (end, ahead) in [(line.from, false), (line.to, true)] {
+            let touches = areas.iter().enumerate().any(|(other, other_area)| {
+                let Some(other_area) = other_area else {
+                    return false;
+                };
+                let o = Line::of(*other_area, upright);
+                other != index
+                    && o.near < line.far - FIT
+                    && o.far > line.near + FIT
+                    && o.from <= end + FIT
+                    && o.to >= end - FIT
+            });
+            if touches {
+                continue;
+            }
+            let reach = areas
+                .iter()
+                .flatten()
+                .filter(|other| way(other) == Some(!upright))
+                .filter_map(|other| {
+                    let across = Line::of(*other, !upright);
+                    let covers = across.from <= line.near + FIT && across.to >= line.far - FIT;
+                    let short = if ahead {
+                        across.near - end
+                    } else {
+                        end - across.far
+                    };
+                    (covers && short > FIT && short < APART).then_some((short, across.middle()))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, middle)) = reach {
+                moves.push((index, ahead, middle));
+            }
+        }
+    }
+    for (index, ahead, middle) in moves {
+        let Some(area) = lines.get(index).and_then(ink_area) else {
+            continue;
+        };
+        let upright = way(&area) == Some(true);
+        let mut line = Line::of(area, upright);
+        if ahead {
+            line.to = line.to.max(middle);
+        } else {
+            line.from = line.from.min(middle);
+        }
+        if let RuleData::Rect(rect) = &mut lines[index] {
+            set(rect, line.area(upright));
+        }
+    }
+}
+
+/// The ink line pieces of a page with every edge drawn once and every joint
+/// closed; `areas`, the page's fills, follow the box edges that move.
+pub(super) fn edges_once(lines: &mut Vec<RuleData>, areas: &mut [RuleData]) {
+    pairs_once(lines, areas);
+    close_joints(lines);
+}
+
+/// The ink line pieces of a page with every pair of lines side by side
+/// drawn as one.
+fn pairs_once(lines: &mut Vec<RuleData>, fills: &mut [RuleData]) {
+    // Each round settles one pair; a pair settled leaves no pair behind it,
+    // so the rounds end with the pairs.
+    for _ in 0..lines.len() {
+        let areas: Vec<[f64; 4]> = lines
+            .iter()
+            .map(|rule| ink_area(rule).unwrap_or([0.0; 4]))
+            .collect();
+        let Some(pair) = side_by_side(&areas)
+            .into_iter()
+            .find(|pair| pair.kind != Kind::Partial)
+        else {
+            return;
+        };
+        let upright = pair.upright;
+        let (a, b) = (
+            Line::of(areas[pair.first], upright),
+            Line::of(areas[pair.second], upright),
+        );
+        let mut gone = None;
+        match pair.kind {
+            Kind::Shared => {
+                let weight = a.weight().max(b.weight());
+                let middle = (a.far + b.near) / 2.0;
+                let one = Line {
+                    from: a.from.min(b.from),
+                    to: a.to.max(b.to),
+                    near: middle - weight / 2.0,
+                    far: middle + weight / 2.0,
+                };
+                ends_to(lines, &a, upright, true, middle);
+                ends_to(lines, &b, upright, false, middle);
+                fills_to(fills, &a, upright, true, middle);
+                fills_to(fills, &b, upright, false, middle);
+                if let RuleData::Rect(rect) = &mut lines[pair.first] {
+                    set(rect, one.area(upright));
+                }
+                gone = Some(pair.second);
+            }
+            Kind::IntoLine => {
+                let (line, edge, edge_index, before) = if a.runs_along(&b) {
+                    (a, b, pair.second, false)
+                } else {
+                    (b, a, pair.first, true)
+                };
+                ends_to(lines, &edge, upright, before, line.middle());
+                fills_to(fills, &edge, upright, before, line.middle());
+                gone = Some(edge_index);
+            }
+            Kind::OnLighterLine => {
+                let (line, line_index, edge, edge_index, before) = if a.runs_along(&b) {
+                    (a, pair.first, b, pair.second, false)
+                } else {
+                    (b, pair.second, a, pair.first, true)
+                };
+                let middle = line.middle();
+                if ends_to(lines, &edge, upright, before, middle) == 0 {
+                    // A heavier line with no sides beside a lighter one (an
+                    // underline on a row line) is one line, of the heavier
+                    // weight along its whole length.
+                    let one = Line {
+                        near: middle - edge.weight() / 2.0,
+                        far: middle + edge.weight() / 2.0,
+                        ..line
+                    };
+                    if let RuleData::Rect(rect) = &mut lines[line_index] {
+                        set(rect, one.area(upright));
+                    }
+                    lines.remove(edge_index);
+                    continue;
+                }
+                fills_to(fills, &edge, upright, before, middle);
+                let on = Line {
+                    near: middle - edge.weight() / 2.0,
+                    far: middle + edge.weight() / 2.0,
+                    ..edge
+                };
+                if let RuleData::Rect(rect) = &mut lines[edge_index] {
+                    set(rect, on.area(upright));
+                }
+                // The line before and after the box.
+                let (head, tail) = (
+                    Line {
+                        to: edge.from,
+                        ..line
+                    },
+                    Line {
+                        from: edge.to,
+                        ..line
+                    },
+                );
+                let RuleData::Rect(rect) = &lines[line_index] else {
+                    return;
+                };
+                let mut tail_rule = rect.clone();
+                let keep_head = head.to - head.from > FIT;
+                let keep_tail = tail.to - tail.from > FIT;
+                if keep_tail {
+                    set(&mut tail_rule, tail.area(upright));
+                }
+                if keep_head {
+                    if let RuleData::Rect(rect) = &mut lines[line_index] {
+                        set(rect, head.area(upright));
+                    }
+                } else {
+                    gone = Some(line_index);
+                }
+                if keep_tail {
+                    lines.push(RuleData::Rect(tail_rule));
+                }
+            }
+            Kind::Partial => return,
+        }
+        if let Some(index) = gone {
+            lines.remove(index);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(x: f64, y: f64, w: f64, h: f64) -> RuleData {
+        RuleData::Rect(RectRule {
+            x,
+            y,
+            w,
+            h,
+            fill: "#000000".to_owned(),
+            stroke: String::new(),
+            stroke_width: 0.0,
+            matrix: identity_matrix(),
+        })
+    }
+
+    /// Left, top, right and bottom of every ink line, in hundredths, sorted.
+    fn drawn(mut lines: Vec<RuleData>) -> Vec<[i64; 4]> {
+        edges_once(&mut lines, &mut []);
+        let mut found: Vec<[i64; 4]> = lines
+            .iter()
+            .filter_map(ink_area)
+            .map(|area| area.map(|v| (v * 100.0).round() as i64))
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
+    /// A box from (x, y), w wide and h high, its four sides `t` heavy.
+    fn boxed(x: f64, y: f64, w: f64, h: f64, t: f64) -> Vec<RuleData> {
+        vec![
+            line(x, y, w, t),
+            line(x, y + h - t, w, t),
+            line(x, y, t, h),
+            line(x + w - t, y, t, h),
+        ]
+    }
+
+    #[test]
+    fn two_stacked_boxes_a_hair_apart_share_one_edge_at_the_middle_of_the_gap() {
+        // Boxes 0..10 and 10.5..20.5 high, 0.5 weight: edges 9.5..10 and
+        // 10.5..11, 0.5 apart.
+        let mut lines = boxed(0.0, 0.0, 20.0, 10.0, 0.5);
+        lines.extend(boxed(0.0, 10.5, 20.0, 10.0, 0.5));
+        assert_eq!(
+            drawn(lines),
+            vec![
+                [0, 0, 50, 1025],
+                [0, 0, 2000, 50],
+                [0, 1000, 2000, 1050],
+                [0, 1025, 50, 2050],
+                [0, 2000, 2000, 2050],
+                [1950, 0, 2000, 1025],
+                [1950, 1025, 2000, 2050],
+            ],
+            "one edge 10..10.5, both boxes' sides reach its middle"
+        );
+    }
+
+    #[test]
+    fn a_box_edge_beside_a_heavier_rule_is_that_rule_and_the_box_stays_closed() {
+        // A rule 2 heavy at 0..2 over a page, a box below it whose top edge
+        // (0.5 heavy) lies 0.4 under the rule, a mark rising from its bottom.
+        let mut lines = vec![line(-50.0, 0.0, 200.0, 2.0)];
+        lines.extend(boxed(10.0, 2.4, 20.0, 10.0, 0.5));
+        lines.push(line(19.9, 9.0, 0.2, 2.9));
+        assert_eq!(
+            drawn(lines),
+            vec![
+                [-5000, 0, 15000, 200],
+                [1000, 100, 1050, 1240],
+                [1000, 1190, 3000, 1240],
+                [1990, 900, 2010, 1190],
+                [2950, 100, 3000, 1240],
+            ],
+            "the box top is the rule; its sides reach the rule's middle; the mark is untouched"
+        );
+    }
+
+    #[test]
+    fn a_box_edge_beside_an_equal_row_line_is_that_line() {
+        let mut lines = vec![line(-50.0, 20.0, 200.0, 0.5)];
+        lines.extend(boxed(10.0, 10.0, 20.0, 9.8, 0.5));
+        let out = drawn(lines);
+        assert!(
+            !out.contains(&[1000, 1930, 3000, 1980]),
+            "the box bottom is not drawn: {out:?}"
+        );
+        assert!(out.contains(&[-5000, 2000, 15000, 2050]), "{out:?}");
+        assert!(
+            out.contains(&[1000, 1000, 1050, 2025]),
+            "the left side reaches the line: {out:?}"
+        );
+    }
+
+    #[test]
+    fn a_box_beside_a_lighter_line_sits_on_it_and_the_line_stays_straight() {
+        // A row line 0.48 heavy at 20..20.48; a box above it whose bottom
+        // edge (0.72 heavy) lies 0.6 above the line.
+        let mut lines = vec![line(-50.0, 20.0, 200.0, 0.48)];
+        lines.extend(boxed(10.0, 10.0, 20.0, 9.4, 0.72));
+        assert_eq!(
+            drawn(lines),
+            vec![
+                [-5000, 2000, 1000, 2048],
+                [1000, 1000, 1072, 2024],
+                [1000, 1000, 3000, 1072],
+                [1000, 1988, 3000, 2060],
+                [2928, 1000, 3000, 2024],
+                [3000, 2000, 15000, 2048],
+            ],
+            "the box bottom is on the line's middle at the box's weight; the line is drawn before and after it"
+        );
+    }
+
+    #[test]
+    fn a_mark_that_stops_a_hair_short_of_its_box_line_reaches_it() {
+        let lines = vec![line(0.0, 10.0, 50.0, 0.75), line(10.0, 4.0, 0.72, 5.62)];
+        assert_eq!(
+            drawn(lines),
+            vec![[0, 1000, 5000, 1075], [1000, 400, 1072, 1038]],
+            "the mark reaches the middle of the box line; its top stays"
+        );
+    }
+
+    #[test]
+    fn a_designed_double_rule_more_than_a_point_apart_stays_two_lines() {
+        let lines = vec![line(0.0, 0.0, 500.0, 1.44), line(0.0, 2.64, 500.0, 1.44)];
+        assert_eq!(drawn(lines), vec![[0, 0, 50000, 144], [0, 264, 50000, 408]]);
+    }
+
+    #[test]
+    fn lines_with_a_line_between_them_or_side_by_side_over_part_only_stay() {
+        let between = vec![
+            line(0.0, 0.0, 50.0, 0.5),
+            line(20.0, 0.7, 1.5, 0.2),
+            line(0.0, 1.1, 50.0, 0.5),
+        ];
+        assert_eq!(drawn(between).len(), 3, "a short line between parts them");
+        let offset = vec![line(0.0, 0.0, 50.0, 0.5), line(30.0, 0.9, 50.0, 0.5)];
+        assert_eq!(
+            drawn(offset),
+            vec![[0, 0, 5000, 50], [3000, 90, 8000, 140]],
+            "lines side by side over part of their lengths stay"
+        );
+    }
+
+    #[test]
+    fn a_box_fill_reaches_its_edge_where_the_edge_moved_and_a_section_fill_stays() {
+        // A rule 2 heavy at 0..2, a box below it 0.4 under the rule, its white
+        // fill from its top edge's far side, and a grey section fill wider
+        // than the box from the same height.
+        let fill = |x: f64, y: f64, w: f64, h: f64, colour: &str| {
+            RuleData::Rect(RectRule {
+                fill: colour.to_owned(),
+                ..match line(x, y, w, h) {
+                    RuleData::Rect(rect) => rect,
+                    _ => unreachable!(),
+                }
+            })
+        };
+        let mut lines = vec![line(-50.0, 0.0, 200.0, 2.0)];
+        lines.extend(boxed(10.0, 2.4, 20.0, 10.0, 0.5));
+        let mut areas = vec![
+            fill(-50.0, 2.4, 200.0, 20.0, "#d9d9d9"),
+            fill(10.0, 2.4, 20.0, 10.0, "#ffffff"),
+        ];
+        edges_once(&mut lines, &mut areas);
+        let tops: Vec<i64> = areas
+            .iter()
+            .map(|rule| match rule {
+                RuleData::Rect(rect) => (rect.y * 100.0).round() as i64,
+                _ => unreachable!(),
+            })
+            .collect();
+        assert_eq!(
+            tops,
+            vec![240, 100],
+            "the box's fill reaches the rule's middle; the section's stays"
+        );
+    }
+}

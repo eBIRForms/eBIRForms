@@ -2,8 +2,8 @@
 //! lost and none is gained. Every stretch of a stored ink line that shows in
 //! sheet order (the page's rules, then the backings of its values) has ink
 //! along it in the operations `layout` hands to the painters (itself, or the
-//! heavier line it is drawn into), and no ink line is drawn along a stretch
-//! where sheet order shows none.
+//! line at least as heavy it is drawn into, a hair beside it), and no ink line
+//! is drawn along a stretch where sheet order shows none.
 //!
 //! Sheet order is read here from the rules alone: a line shows where no
 //! later rectangle of another colour lies over it, a lighter line crossing it
@@ -29,10 +29,15 @@ const THIN: f64 = 0.05;
 /// (across the 1.56 pt band some sheets leave white between a box's caption
 /// row and its slots).
 const BESIDE_SHOWN: f64 = 2.0;
-/// How far beside a stored line the heavier line it is drawn into may lie: a
-/// hairline drawn against a box's edge, a double rule whose gap no screen can
-/// show, print as that one heavier line.
-const INTO_HEAVIER: f64 = 0.48;
+/// How far beside a stored line the line at least as heavy it is drawn into
+/// may lie, edge to edge: a hairline drawn against a box's edge, a box edge a
+/// hair from the line beside it, two box edges a hair apart, print as one
+/// line (a hairline drawn into a box edge that is drawn into the line beside
+/// it lies up to a thin line's width further).
+const INTO_HEAVIER: f64 = super::double_edges::APART + 0.48;
+/// How far from a stored line that shows a line drawn once for two may lie:
+/// the shared edge of two boxes under a point apart, at the middle of the gap.
+const BETWEEN_TWO: f64 = super::double_edges::APART / 2.0;
 /// How far across a line its ink may lie from where the stored line showed:
 /// a line brought to another weight keeps its middle.
 const ACROSS: f64 = 0.12;
@@ -145,7 +150,7 @@ fn along(line: &Area, upright: bool, others: &[Area], reach: f64) -> Vec<(f64, f
 }
 
 /// Each form page of a filled sheet with the page `layout` made of it.
-fn form_pages<'a>(
+pub(super) fn form_pages<'a>(
     filled: &'a FilledSheet,
     pages: &'a [PageOps],
 ) -> Vec<(&'a FilledPage, &'a PageOps)> {
@@ -211,6 +216,7 @@ fn no_line_is_lost_and_none_is_gained_on_any_form_or_sample() {
                 }
                 pieces += 1;
                 let mut covered = along(piece, upright, &shown, ACROSS);
+                covered.extend(along(piece, upright, &shown, BETWEEN_TWO));
                 covered.extend(along(piece, upright, &unknown, 0.0));
                 for (start, end) in open(from, to, covered, BESIDE_SHOWN) {
                     gained.push(format!(

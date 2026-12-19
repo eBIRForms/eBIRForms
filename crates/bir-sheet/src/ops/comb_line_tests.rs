@@ -316,8 +316,35 @@ fn find() -> Found {
                         _ => {}
                     }
                 }
+                // What shows of each mark: an end that reaches into a level line
+                // stops at that line's edge (inside the ink no length shows).
+                let shown: Vec<Piece> = comb_marks
+                    .iter()
+                    .map(|mark| {
+                        let mut seen = *mark;
+                        for line in near(&level, mark.to, 2.5)
+                            .iter()
+                            .chain(near(&level, mark.from, 2.5))
+                        {
+                            if line.from > mark.middle || mark.middle > line.to {
+                                continue;
+                            }
+                            let (edge_top, edge_bottom) = (
+                                line.middle - line.weight / 2.0,
+                                line.middle + line.weight / 2.0,
+                            );
+                            if seen.to > edge_top && seen.to <= edge_bottom + 0.01 {
+                                seen.to = edge_top;
+                            }
+                            if seen.from < edge_bottom && seen.from >= edge_top - 0.01 {
+                                seen.from = edge_bottom;
+                            }
+                        }
+                        seen
+                    })
+                    .collect();
                 let extent = |of: fn(&Piece) -> f64| {
-                    let all = comb_marks.iter().map(of);
+                    let all = shown.iter().map(of);
                     all.clone().fold(f64::NEG_INFINITY, f64::max)
                         - all.fold(f64::INFINITY, f64::min)
                 };
