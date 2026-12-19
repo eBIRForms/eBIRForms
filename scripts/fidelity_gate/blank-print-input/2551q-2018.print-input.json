@@ -3,18 +3,7 @@
   "form_code": "2551Q",
   "slug": "2551q-2018",
   "writer": "screen_form_module::print_map + PrintState",
-  "print_zero_default_keys": [
-    "txtATCAmt2",
-    "txtATCAmt3",
-    "txtATCAmt4",
-    "txtATCAmt5",
-    "txtATCAmt6",
-    "txtATCDue2",
-    "txtATCDue3",
-    "txtATCDue4",
-    "txtATCDue5",
-    "txtATCDue6"
-  ],
+  "print_zero_default_keys": [],
   "print_state": {
     "schema_version": 1,
     "slug": "2551q-2018",

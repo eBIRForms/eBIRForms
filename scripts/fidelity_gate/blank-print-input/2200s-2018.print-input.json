@@ -33,11 +33,7 @@
     "frm2200S:txtVolumeRemovals6",
     "frm2200S:txtVolumeRemovals7",
     "frm2200S:txtVolumeRemovals8",
-    "frm2200S:txtVolumeRemovals9",
-    "frm2200S:txtsched1AppTaxRate0",
-    "frm2200S:txtsched1BasicTaxDue0",
-    "frm2200S:txtsched1SalesValue0",
-    "frm2200S:txtsched1VolumeRemovals0"
+    "frm2200S:txtVolumeRemovals9"
   ],
   "print_state": {
     "schema_version": 1,

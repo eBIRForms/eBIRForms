@@ -3,17 +3,7 @@
   "form_code": "1601C",
   "slug": "1601c-2018",
   "writer": "screen_form_module::print_map + PrintState",
-  "print_zero_default_keys": [
-    "frm1601c:sched1:txtAdjustments0",
-    "frm1601c:sched1:txtAdjustments1",
-    "frm1601c:sched1:txtAdjustments2",
-    "frm1601c:sched1:txtShouldTaxDue0",
-    "frm1601c:sched1:txtShouldTaxDue1",
-    "frm1601c:sched1:txtShouldTaxDue2",
-    "frm1601c:sched1:txtTaxPaid0",
-    "frm1601c:sched1:txtTaxPaid1",
-    "frm1601c:sched1:txtTaxPaid2"
-  ],
+  "print_zero_default_keys": [],
   "print_state": {
     "schema_version": 1,
     "slug": "1601c-2018",
