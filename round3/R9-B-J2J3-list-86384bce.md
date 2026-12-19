@@ -1,0 +1,86 @@
+# R9-B J2/J3 list on 86384bce (blank forms, every page; parallel ink lines under 1 pt apart over at least 2 pt, nothing in the gap; weights and gaps in the form's own points)
+Proposed by class, for the conductor's decision (pictures round3/R9-B-J23-*.png):
+- J2 (<0.48 one line / wider stays): by geometry only 2200A/T p3 (below); by eye those are a box bottom over the row line, so they fall under the box-beside-a-line class. The 2200A/C/P/T double heavy rule under the Yes/No rows is 1.44 + 1.44 pt with a 1.2 pt gap along the whole width on every page: under J2 it stays two, and already has one weight and one gap.
+- J3 box beside box: one shared edge at the middle of the gap, at the box weight (as decided).
+- Box edge beside a heavier free line (section or row rule), under 1 pt: proposal: the box edge is not drawn there and the heavier line is its edge (box contents and values do not move). Needs your yes; it moves a box edge by more than half the gap.
+## J2 drawn double rule, gap under 0.48 pt: one line of the heavier weight (4 places)
+- 2200a-2020 p3 horizontal weights 0.41/0.48 gap 0.38 pt, 2 place(s), lengths 18.1,18.1, at 298.6,307.1
+- 2200t-2020 p3 horizontal weights 0.41/0.48 gap 0.38 pt, 2 place(s), lengths 18.2,18.2, at 360.9,369.4
+## J2 drawn double rule, gap 0.48 pt or more: stays two lines, one weight and one gap along the length (2 places)
+- 2200a-2020 p3 horizontal weights 0.41/0.48 gap 0.50 pt, 1 place(s), lengths 18.1, at 315.6
+- 2200t-2020 p3 horizontal weights 0.41/0.48 gap 0.50 pt, 1 place(s), lengths 18.2, at 377.9
+## J3 two boxes, edges under 1 pt apart, nothing between: one shared edge at the middle of the gap, at the box weight (74 places)
+- 0605-1999 p1 horizontal weights 1.92/0.75 gap 0.32 pt, 2 place(s), lengths 13.3,13.4, at 130.1
+- 0605-1999 p1 horizontal weights 0.75/0.75 gap 0.69 pt, 3 place(s), lengths 12.6,13.4,12.6, at 342.8,353.6
+- 0605-1999 p1 horizontal weights 0.96/0.75 gap 0.04 pt, 1 place(s), lengths 172.6, at 408.0
+- 0605-1999 p1 horizontal weights 0.96/0.75 gap 0.73 pt, 1 place(s), lengths 178.9, at 625.3
+- 1604c-2018 p1 horizontal weights 0.48/0.48 gap 0.77 pt, 2 place(s), lengths 9.0,9.1, at 296.9
+- 1606-2018 p1 horizontal weights 0.48/0.48 gap 0.79 pt, 2 place(s), lengths 14.3,14.3, at 278.7
+- 1606-2018 p1 horizontal weights 0.48/0.48 gap 0.91 pt, 2 place(s), lengths 14.3,14.3, at 278.7
+- 1606-2018 p1 horizontal weights 0.48/0.48 gap 0.72 pt, 4 place(s), lengths 14.0,14.3,14.3,14.3, at 290.9
+- 1606-2018 p1 horizontal weights 0.48/0.48 gap 0.89 pt, 4 place(s), lengths 14.3,14.3,14.3,14.3, at 303.2
+- 1701-2018 p1 horizontal weights 0.48/0.24 gap 0.79 pt, 3 place(s), lengths 13.0,13.0,13.1, at 319.5,332.2
+- 1701-2018 p1 horizontal weights 0.48/0.24 gap 0.91 pt, 1 place(s), lengths 13.0, at 319.5
+- 1701-2018 p1 horizontal weights 0.48/0.48 gap 0.50 pt, 1 place(s), lengths 13.9, at 592.2
+- 1701-2018 p1 horizontal weights 0.48/0.48 gap 0.62 pt, 2 place(s), lengths 13.9,13.9, at 592.2
+- 1701-2018 p2 horizontal weights 0.48/0.24 gap 0.82 pt, 1 place(s), lengths 13.0, at 120.1
+- 1701-2018 p2 horizontal weights 0.48/0.24 gap 0.70 pt, 1 place(s), lengths 13.1, at 210.9
+- 1701a-2018 p1 horizontal weights 0.48/0.48 gap 0.50 pt, 1 place(s), lengths 13.9, at 575.0
+- 1701a-2018 p1 horizontal weights 0.48/0.48 gap 0.62 pt, 2 place(s), lengths 13.9,13.9, at 575.1
+- 1701ms-2024 p1 horizontal weights 0.50/0.50 gap 0.29 pt, 1 place(s), lengths 11.3, at 206.3
+- 1701ms-2024 p1 horizontal weights 0.50/0.50 gap 0.69 pt, 1 place(s), lengths 11.3, at 206.4
+- 1701ms-2024 p1 horizontal weights 0.50/0.50 gap 0.95 pt, 2 place(s), lengths 41.5,129.0, at 351.5
+- 1701ms-2024 p1 horizontal weights 0.50/0.50 gap 0.55 pt, 1 place(s), lengths 9.0, at 642.4
+- 1701q-2018 p1 horizontal weights 0.24/0.24 gap 0.96 pt, 1 place(s), lengths 11.5, at 392.0
+- 1702ex-2018 p1 horizontal weights 0.48/0.48 gap 0.77 pt, 2 place(s), lengths 13.8,13.8, at 524.7
+- 1702ex-2018 p1 horizontal weights 0.48/0.48 gap 0.89 pt, 1 place(s), lengths 13.9, at 524.8
+- 1702mx-2018c p1 horizontal weights 0.48/0.48 gap 0.77 pt, 1 place(s), lengths 13.8, at 532.9
+- 1702mx-2018c p1 horizontal weights 0.48/0.48 gap 0.89 pt, 1 place(s), lengths 13.8, at 532.9
+- 1702mx-2018c p2 horizontal weights 1.44/0.48 gap 0.82 pt, 1 place(s), lengths 11.3, at 121.7
+- 1702rt-2018c p1 horizontal weights 0.48/0.48 gap 0.77 pt, 1 place(s), lengths 13.8, at 526.6
+- 1702rt-2018c p1 horizontal weights 0.48/0.48 gap 0.89 pt, 1 place(s), lengths 13.8, at 526.7
+- 1706-2018 p1 horizontal weights 0.48/0.48 gap 0.89 pt, 1 place(s), lengths 8.6, at 323.6
+- 1706-2018 p1 horizontal weights 0.24/0.48 gap 0.24 pt, 1 place(s), lengths 169.2, at 539.1
+- 2200a-2020 p1 horizontal weights 0.72/0.48 gap 0.53 pt, 1 place(s), lengths 14.0, at 348.8
+- 2200a-2020 p1 horizontal weights 0.72/0.48 gap 0.29 pt, 1 place(s), lengths 14.2, at 348.9
+- 2200c-2018 p1 horizontal weights 0.72/1.44 gap 0.86 pt, 1 place(s), lengths 14.2, at 125.8
+- 2200c-2018 p1 horizontal weights 1.44/0.72 gap 0.43 pt, 2 place(s), lengths 14.2,14.2, at 314.8
+- 2200p-2020 p1 horizontal weights 1.44/0.72 gap 0.31 pt, 1 place(s), lengths 14.2, at 335.2
+- 2200p-2020 p1 horizontal weights 1.44/0.72 gap 0.55 pt, 1 place(s), lengths 14.0, at 335.3
+- 2200t-2020 p1 horizontal weights 0.72/0.48 gap 0.89 pt, 1 place(s), lengths 14.0, at 348.6
+- 2200t-2020 p1 horizontal weights 0.72/0.48 gap 0.53 pt, 1 place(s), lengths 14.2, at 348.8
+- 2550m-2007 p1 horizontal weights 0.72/0.72 gap 0.72 pt, 6 place(s), lengths 68.4,99.4,123.6,68.4,99.4,123.6, at 697.2,709.4
+- 2551q-2018 p1 horizontal weights 0.72/0.48 gap 0.86 pt, 1 place(s), lengths 14.0, at 120.6
+- 2551q-2018 p1 horizontal weights 0.48/0.72 gap 0.65 pt, 2 place(s), lengths 14.0,14.2, at 525.1
+- 2551q-2018 p1 horizontal weights 0.72/1.44 gap 0.91 pt, 1 place(s), lengths 14.0, at 537.0
+- 2553-1999 p1 horizontal weights 0.72/0.72 gap 0.48 pt, 6 place(s), lengths 70.3,87.6,177.4,70.3,87.6,177.4, at 660.7,676.4
+## one side is a box edge, the other a free line (rule decides: J3 if the free line is the neighbour row line, else stays) (39 places)
+- 1600wp-2010 p1 horizontal weights 1.92/0.75 gap 0.32 pt, 2 place(s), lengths 223.7,46.5, at 131.9
+- 1600wp-2010 p1 horizontal weights 0.96/0.75 gap 0.78 pt, 1 place(s), lengths 252.7, at 205.7
+- 1600wp-2010 p1 horizontal weights 1.92/0.75 gap 0.94 pt, 1 place(s), lengths 117.5, at 674.7
+- 1701ms-2024 p1 horizontal weights 0.50/1.00 gap 0.92 pt, 1 place(s), lengths 11.2, at 105.7
+- 1701ms-2024 p1 upright weights 1.50/0.50 gap 0.27 pt, 1 place(s), lengths 10.5, at 211.5
+- 1701ms-2024 p1 upright weights 1.50/0.50 gap 0.57 pt, 1 place(s), lengths 10.6, at 211.6
+- 1702mx-2018c p2 horizontal weights 0.60/0.48 gap 0.24 pt, 2 place(s), lengths 28.4,18.5, at 503.0
+- 1702mx-2018c p2 horizontal weights 0.43/0.48 gap 0.90 pt, 1 place(s), lengths 179.7, at 753.9
+- 2200an-2018 p1 horizontal weights 1.44/0.72 gap 0.94 pt, 2 place(s), lengths 14.2,14.2, at 109.4
+- 2200an-2018 p1 horizontal weights 1.44/0.72 gap 0.67 pt, 2 place(s), lengths 14.2,14.2, at 322.9
+- 2200an-2018 p1 horizontal weights 0.48/0.72 gap 0.55 pt, 1 place(s), lengths 14.2, at 335.9
+- 2200m-2018 p1 horizontal weights 0.72/1.44 gap 0.98 pt, 1 place(s), lengths 14.2, at 111.4
+- 2200m-2018 p1 horizontal weights 0.72/1.44 gap 0.86 pt, 1 place(s), lengths 14.0, at 111.5
+- 2200m-2018 p1 horizontal weights 1.44/0.72 gap 0.31 pt, 1 place(s), lengths 14.0, at 317.9
+- 2200m-2018 p1 horizontal weights 1.44/0.72 gap 0.55 pt, 1 place(s), lengths 14.2, at 318.0
+- 2200m-2018 p1 horizontal weights 0.48/0.72 gap 0.43 pt, 1 place(s), lengths 14.2, at 331.0
+- 2307-2018 p1 horizontal weights 1.80/0.47 gap 0.69 pt, 1 place(s), lengths 105.9, at 102.4
+- 2307-2018 p1 horizontal weights 0.47/1.80 gap 0.94 pt, 1 place(s), lengths 105.9, at 118.0
+- 2307-2018 p1 horizontal weights 0.47/1.80 gap 0.86 pt, 1 place(s), lengths 105.7, at 118.1
+- 2550m-2007 p1 horizontal weights 1.92/0.72 gap 0.36 pt, 1 place(s), lengths 85.0, at 83.1
+- 2550m-2007 p1 horizontal weights 1.92/0.24 gap 0.60 pt, 1 place(s), lengths 50.4, at 83.2
+- 2550m-2007 p1 horizontal weights 0.96/0.72 gap 0.84 pt, 1 place(s), lengths 147.1, at 106.4
+- 2550m-2007 p1 horizontal weights 0.96/0.72 gap 0.12 pt, 3 place(s), lengths 55.0,68.4,99.4, at 672.0
+- 2550m-2007 p1 upright weights 0.72/1.92 gap 0.60 pt, 4 place(s), lengths 13.4,13.0,13.4,13.0, at 443.3
+- 2550q-2024 p1 horizontal weights 1.50/0.80 gap 1.00 pt, 1 place(s), lengths 14.5, at 98.9
+- 2551q-2018 p1 horizontal weights 0.48/0.72 gap 0.70 pt, 1 place(s), lengths 14.2, at 108.8
+- 2551q-2018 p1 horizontal weights 0.48/0.72 gap 0.82 pt, 1 place(s), lengths 14.0, at 108.8
+- 2553-1999 p1 horizontal weights 1.92/0.72 gap 0.36 pt, 2 place(s), lengths 13.4,13.7, at 118.5
+- 2553-1999 p1 horizontal weights 0.72/0.96 gap 0.84 pt, 1 place(s), lengths 148.3, at 181.0
