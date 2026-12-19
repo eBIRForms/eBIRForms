@@ -2,8 +2,9 @@
 // and nothing for a cell with no counterpart on the form page. A fake bridge stands in for the
 // form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
+import { effect, signal } from "nsh";
 import { expect, test } from "nsh/test";
-import { canvasFamily, computeHit, drawPage, layoutFieldLines, spacedTextWidth, wrapLineByWidth } from "./SheetCanvas";
+import { canvasFamily, clipCorners, computeHit, drawPage, isInk, layoutFieldLines, pageEdges, sheetOpsProblem, snapRect, snapSpan, spacedTextWidth, windowPixelRatio, windowScale, wrapLineByWidth } from "./SheetCanvas";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
@@ -335,4 +336,454 @@ test("sheet font metrics expose the fractional advances the PDF painter uses", (
   expect(Math.abs((sheetGlyphAdvance("Arimo", 700, false, "i", 10) ?? 0) - 5690 / 2048) < 1e-8).toBe(true);
   expect(Math.abs((sheetGlyphAdvance("Tinos", 400, false, "i", 10) ?? 0) - 5690 / 2048) < 1e-8).toBe(true);
   expect(sheetGlyphAdvance("Arimo", 400, false, "\u2603", 10)).toBe(undefined);
+});
+
+// A group clip (bir-sheet's Clip / PopClip around a continuation strip) on the canvas: a recording context.
+type ClipCall = [string, ...unknown[]];
+function recordingContext(calls: ClipCall[]) {
+  return {
+    save: () => calls.push(["save"]),
+    restore: () => calls.push(["restore"]),
+    scale: (x: number, y: number) => calls.push(["scale", x, y]),
+    transform: (...matrix: number[]) => calls.push(["transform", ...matrix]),
+    beginPath: () => calls.push(["beginPath"]),
+    moveTo: (x: number, y: number) => calls.push(["moveTo", x, y]),
+    lineTo: (x: number, y: number) => calls.push(["lineTo", x, y]),
+    closePath: () => calls.push(["closePath"]),
+    rect: (x: number, y: number, w: number, h: number) => calls.push(["rect", x, y, w, h]),
+    clip: () => calls.push(["clip"]),
+    fillRect: (x: number, y: number, w: number, h: number) => calls.push(["fillRect", x, y, w, h]),
+    strokeRect: (x: number, y: number, w: number, h: number) => calls.push(["strokeRect", x, y, w, h]),
+    fillStyle: "",
+    strokeStyle: "",
+    lineWidth: 1,
+  };
+}
+
+function flatOp(kind: string, x = 0, y = 0, w = 0, h = 0, matrix = [1, 0, 0, 1, 0, 0]): SheetOp {
+  return {
+    kind, x, y, w, h, fill: kind === "rect" ? "#000000" : "", stroke: "", strokeWidth: 0, fillRule: "", href: "", path: "",
+    matrix, face: "", size: 0, weight: 0, italic: false, boxX: 0, boxY: 0, anchorY: 0, anchor: 0, align: 0,
+    letterSpacing: 0, wordSpacing: 0, lineHeight: 0, wrap: false, clip: false, colour: "", text: "",
+  };
+}
+
+function page(ops: SheetOp[]): SheetOpsPage {
+  return { label: "Page 1 of 1", width: 600, height: 800, ops, cells: [] };
+}
+
+test("a group clip clips the strip's draws and is removed at its pop, as the PDF painter's push_clip/pop_clip", () => {
+  const calls: ClipCall[] = [];
+  drawPage(recordingContext(calls) as never, page([
+    flatOp("clip", 10, 20, 100, 30, [1, 0, 0, 1, 5, 6]),
+    flatOp("rect", 0, 0, 500, 500),
+    flatOp("pop_clip"),
+    flatOp("rect", 1, 2, 3, 4),
+  ]), { width: 600, height: 800 }, "#ffffff");
+  const names = calls.map((call) => call[0]);
+  // Page save, scale, paper; the clip's own save and quadrilateral; the clipped rect in its own save; the pop's restore;
+  // then the later rect, drawn after the clip's state is gone; the page restore.
+  expect(names).toEqual([
+    "save", "scale", "fillRect",
+    "save", "beginPath", "moveTo", "lineTo", "lineTo", "lineTo", "closePath", "clip",
+    "save", "transform", "fillRect", "restore",
+    "restore",
+    "save", "transform", "fillRect", "restore",
+    "restore",
+  ]);
+  // The clip path is the clip rectangle mapped through the clip's matrix, in paper points.
+  expect(calls.slice(5, 9)).toEqual([["moveTo", 15, 26], ["lineTo", 115, 26], ["lineTo", 115, 56], ["lineTo", 15, 56]]);
+});
+
+test("clips nest: each pop restores only its own clip", () => {
+  const calls: ClipCall[] = [];
+  drawPage(recordingContext(calls) as never, page([
+    flatOp("clip", 0, 0, 100, 100),
+    flatOp("clip", 10, 10, 20, 20),
+    flatOp("rect", 0, 0, 50, 50),
+    flatOp("pop_clip"),
+    flatOp("rect", 60, 60, 5, 5),
+    flatOp("pop_clip"),
+  ]), { width: 600, height: 800 }, "#ffffff");
+  // A stack of the open saves, each marked when a clip was applied inside it: a draw's clip depth is how many are marked.
+  const stack: boolean[] = [];
+  const atDraw: number[] = [];
+  for (const call of calls) {
+    if (call[0] === "save") stack.push(false);
+    if (call[0] === "clip") stack[stack.length - 1] = true;
+    if (call[0] === "restore") stack.pop();
+    if (call[0] === "fillRect" && call[3] !== 600) atDraw.push(stack.filter(Boolean).length);
+  }
+  // The first rect is inside both clips; the second, after the inner pop, inside the outer one only.
+  expect(atDraw).toEqual([2, 1]);
+  expect(calls.filter((call) => call[0] === "save").length).toBe(calls.filter((call) => call[0] === "restore").length);
+});
+
+test("an unbalanced clip or an operation the preview does not know is an error, never a silent drop", () => {
+  const draw = (ops: SheetOp[]) => () => drawPage(recordingContext([]) as never, page(ops), { width: 600, height: 800 }, "#ffffff");
+  expect(draw([flatOp("pop_clip")])).toThrow();
+  expect(draw([flatOp("clip", 0, 0, 1, 1)])).toThrow();
+  expect(draw([flatOp("clip", 0, 0, 1, 1), flatOp("pop_clip"), flatOp("pop_clip")])).toThrow();
+  expect(draw([flatOp("gradient")])).toThrow();
+});
+
+test("a sheared clip keeps its true quadrilateral", () => {
+  expect(clipCorners({ x: 0, y: 0, w: 10, h: 20, matrix: [2, 0, 0.5, 1, 100, 200] })).toEqual([
+    [100, 200], [120, 200], [130, 220], [110, 220],
+  ]);
+});
+
+test("the preview names what it cannot draw before it mounts a page, so the error bar shows it", () => {
+  const doc = (ops: SheetOp[]) => ({ pages: [page([flatOp("rect", 0, 0, 1, 1)]), page(ops)] });
+  expect(sheetOpsProblem(doc([flatOp("clip", 0, 0, 1, 1), flatOp("rect", 0, 0, 1, 1), flatOp("pop_clip")]))).toBe(null);
+  expect(sheetOpsProblem(doc([flatOp("pop_clip")]))).toBe("The sheet closes a clip it never opened.");
+  expect(sheetOpsProblem(doc([flatOp("clip", 0, 0, 1, 1)]))).toBe("The sheet leaves a clip open at the end of a page.");
+  expect(sheetOpsProblem(doc([flatOp("gradient")]))).toBe("The sheet has a drawing operation this preview does not know: gradient.");
+});
+
+// Crisp drawing on the device-pixel grid. A rasterizing context: it follows save/restore/scale/transform/resetTransform,
+// and paints each fillRect's device-pixel coverage (canvas units x ratio) into a coverage map, so a test reads the pixel
+// rows a line covers and whether any pixel between two touching fills is left partly uncovered.
+function rasterContext(ratio: number, width: number, height: number, region?: { x0: number; y0: number; x1: number; y1: number }) {
+  type M = [number, number, number, number, number, number];
+  const mul = (m: M, n: M): M => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+    m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
+  let m: M = [1, 0, 0, 1, 0, 0];
+  const stack: M[] = [];
+  // Coverage only inside `region` (device pixels), where the test reads it; the page itself can be millions of pixels.
+  const RX = Math.floor(region?.x0 ?? 0), RY = Math.floor(region?.y0 ?? 0);
+  const W = Math.ceil(region ? region.x1 - RX : 0);
+  const H = Math.ceil(region ? region.y1 - RY : 0);
+  const cover = new Float64Array(W * H); // per pixel, coverage by the fills (paper fill excluded)
+  const paints: { fill: string; x0: number; y0: number; x1: number; y1: number }[] = [];
+  let painted = 0;
+  const cx = {
+    fillStyle: "",
+    save: () => stack.push(m),
+    restore: () => { m = stack.pop() ?? [1, 0, 0, 1, 0, 0]; },
+    scale: (x: number, y: number) => { m = mul(m, [x, 0, 0, y, 0, 0]); },
+    transform: (a: number, b: number, c: number, d: number, e: number, f: number) => { m = mul(m, [a, b, c, d, e, f]); },
+    resetTransform: () => { m = [1, 0, 0, 1, 0, 0]; },
+    fillRect: (x: number, y: number, w: number, h: number) => {
+      painted++;
+      if (painted === 1) return; // the paper
+      const x0 = (m[0] * x + m[4]) * ratio, x1 = (m[0] * (x + w) + m[4]) * ratio;
+      const y0 = (m[3] * y + m[5]) * ratio, y1 = (m[3] * (y + h) + m[5]) * ratio;
+      const r = { fill: String(cx.fillStyle), x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) };
+      paints.push(r);
+      for (let py = Math.max(RY, Math.floor(r.y0)); py < Math.min(RY + H, Math.ceil(r.y1)); py++) {
+        const fy = Math.min(py + 1, r.y1) - Math.max(py, r.y0);
+        for (let px = Math.max(RX, Math.floor(r.x0)); px < Math.min(RX + W, Math.ceil(r.x1)); px++) {
+          const fx = Math.min(px + 1, r.x1) - Math.max(px, r.x0);
+          // A smoothing painter composites each shape alone: coverage a over coverage b leaves 1-(1-a)(1-b).
+          const at = (py - RY) * W + (px - RX);
+          cover[at] = 1 - (1 - cover[at]) * (1 - fx * fy);
+        }
+      }
+    },
+  };
+  const covered = (px: number, py: number) => cover[(py - RY) * W + (px - RX)];
+  return { cx, paints, covered };
+}
+
+function rectOp(x: number, y: number, w: number, h: number, fill: string, matrix = [1, 0, 0, 1, 0, 0]): SheetOp {
+  return { ...flatOp("rect", x, y, w, h, matrix), fill };
+}
+
+// The preview's zoom steps (10% to 400% by 5) and two fit widths, on a 1x and a 2x screen.
+const ZOOMS = [...Array.from({ length: 79 }, (_, i) => 10 + 5 * i), 87.3, 131.7];
+// Screens from 1x to 3x, the fractional scales of Windows and Linux included.
+const RATIOS = [1, 1.25, 1.5, 1.75, 2, 2.625, 3];
+const SHEET = { width: 595.28, height: 841.89 };
+const sheetPage = (ops: SheetOp[]): SheetOpsPage => ({ ...page(ops), width: SHEET.width, height: SHEET.height });
+const sizeAt = (pct: number) => ({ width: SHEET.width * (4 / 3) * (pct / 100), height: SHEET.height * (4 / 3) * (pct / 100) });
+
+for (const ratio of RATIOS) {
+  test(`lines of one weight cover the same number of device pixel rows wherever they fall, at every zoom, on a ${ratio}x screen`, () => {
+    // The sheets' own weights in sheet points (0.211 hairline to 1.264), each at 23 positions with different phases,
+    // horizontal and vertical; a 0.8781 matrix as the sheets carry.
+    const weights = [0.24, 0.48, 0.72, 1.44];
+    const scale = 0.8781;
+    const failures: string[] = [];
+    {
+      for (const pct of ZOOMS) {
+        const ops: SheetOp[] = [];
+        weights.forEach((w, wi) => {
+          for (let i = 0; i < 23; i++) ops.push(rectOp(40 + wi * 120, 60 + i * 31.37 + wi * 0.173, 100, w, "#000000", [scale, 0, 0, scale, 0, 0]));
+        });
+        weights.forEach((w, wi) => {
+          for (let i = 0; i < 23; i++) ops.push(rectOp(30 + i * 23.13 + wi * 0.211, 800 + wi * 60, w, 50, "#000000", [scale, 0, 0, scale, 0, 0]));
+        });
+        const size = sizeAt(pct);
+        const r = rasterContext(ratio, size.width, size.height);
+        drawPage(r.cx as never, sheetPage(ops), size, "#ffffff", ratio);
+        const check = (from: number, side: (p: (typeof r.paints)[number]) => number, label: string) => {
+          weights.forEach((_, wi) => {
+            const px = r.paints.slice(from + wi * 23, from + wi * 23 + 23).map((p) => {
+              // every edge on a whole pixel, and the line at least one pixel thick
+              if (![p.x0, p.x1, p.y0, p.y1].every((v) => Math.abs(v - Math.round(v)) < 1e-6)) failures.push(`${label} ${pct}% ${ratio}x: off the pixel grid`);
+              return Math.round(side(p));
+            });
+            if (Math.min(...px) < 1) failures.push(`${label} ${pct}% ${ratio}x w${wi}: thinner than a pixel`);
+            const counts = [...new Set(px)];
+            if (counts.length !== 1) failures.push(`${label} ${pct}% ${ratio}x w${wi}: ${counts.join(",")} pixels`);
+          });
+        };
+        check(0, (p) => p.y1 - p.y0, "horizontal");
+        check(weights.length * 23, (p) => p.x1 - p.x0, "vertical");
+      }
+    }
+    expect(failures.slice(0, 6)).toEqual([]);
+  });
+}
+
+for (const ratio of RATIOS) {
+  test(`line pieces that meet a crossing line (T, cross, corners, or lines laid over each other) leave no pixel between them, every weight pair, every zoom, on a ${ratio}x screen`, () => {
+    // bir-sheet ends a piece exactly at the crossing line's edge (or, joined, lays one line over the other).
+    const weights = [0.211, 0.421, 0.632, 1.264, 1.354];
+    const failures: string[] = [];
+    for (const pct of ZOOMS) {
+      const ops: SheetOp[] = [];
+      // piece and line by op index; the axis the piece runs along; the ops of its cell (the cells lie apart)
+      const checks: { label: string; piece: number; line: number; along: "x" | "y"; cell: [number, number] }[] = [];
+      let cell = 0;
+      for (const wv of weights) {
+        for (const wh of weights) {
+          for (const kind of ["T", "cross", "corner", "L", "over"]) {
+            const cx = 40 + (cell % 12) * 44 + 0.137 * (cell % 7);
+            const cy = 40 + Math.floor(cell / 12) * 38 + 0.291 * (cell % 5);
+            cell++;
+            const vx = cx + 13.37;
+            const hy = cy + 15.123;
+            const label = `${kind} v${wv} h${wh}`;
+            const add = (op: SheetOp) => ops.push(op) - 1;
+            const first = ops.length;
+            const before = checks.length;
+            if (kind === "T" || kind === "cross") {
+              const v = add(rectOp(vx, cy, wv, 30, "#000000"));
+              checks.push({ label, piece: add(rectOp(vx - 12, hy, 12, wh, "#000000")), line: v, along: "x", cell: [0, 0] });
+              if (kind === "cross") checks.push({ label, piece: add(rectOp(vx + wv, hy, 12, wh, "#000000")), line: v, along: "x", cell: [0, 0] });
+            } else if (kind === "corner") {
+              // ┌ with both pieces starting at the corner, over each other there
+              const v = add(rectOp(vx, hy, wv, 20, "#000000"));
+              const h = add(rectOp(vx, hy, 12, wh, "#000000"));
+              checks.push({ label, piece: h, line: v, along: "x", cell: [0, 0] }, { label, piece: v, line: h, along: "y", cell: [0, 0] });
+            } else if (kind === "L") {
+              // ┌ with the upright starting under the bar: it ends at the bar's edge, the corner pixel must be ink
+              const h = add(rectOp(vx, hy, 12, wh, "#000000"));
+              checks.push({ label, piece: add(rectOp(vx, hy + wh, wv, 20, "#000000")), line: h, along: "y", cell: [0, 0] });
+            } else {
+              const v = add(rectOp(vx, cy, wv, 30, "#000000"));
+              checks.push({ label, piece: add(rectOp(vx - 12, hy, 24 + wv, wh, "#000000")), line: v, along: "x", cell: [0, 0] });
+            }
+            for (const c of checks.slice(before)) c.cell = [first, ops.length];
+          }
+        }
+      }
+      const size = sizeAt(pct);
+      const r = rasterContext(ratio, size.width, size.height);
+      drawPage(r.cx as never, sheetPage(ops), size, "#ffffff", ratio);
+      // One paint per op, in op order (the paper is not recorded), on whole pixels up to float noise.
+      const painted = r.paints.map((p) => ({ x0: Math.round(p.x0), x1: Math.round(p.x1), y0: Math.round(p.y0), y1: Math.round(p.y1) }));
+      // [start, end) of a painted rect along an axis
+      const span = (p: (typeof painted)[number], axis: "x" | "y") => (axis === "x" ? [p.x0, p.x1] : [p.y0, p.y1]);
+      for (const c of checks) {
+        const P = painted[c.piece];
+        const L = painted[c.line];
+        const across = c.along === "x" ? "y" : "x";
+        const [lo, hi] = [Math.min(span(P, c.along)[0], span(L, c.along)[0]), Math.max(span(P, c.along)[1], span(L, c.along)[1])];
+        // The painted rects sit on whole pixels, so a row (column) is covered where their spans join without a gap:
+        // every row of the piece, from its far end across the line, is one unbroken span.
+        const [a0, a1] = span(P, across);
+        const near = painted.slice(c.cell[0], c.cell[1]);
+        // Rows differ only where a rect's edge falls: one row per band between those edges.
+        const bands = [...new Set([a0, ...near.flatMap((p) => span(p, across)).filter((v) => v > a0 && v < a1)])].sort((m, n) => m - n);
+        for (const q of bands) {
+          const spans = near.filter((p) => span(p, across)[0] <= q && q + 1 <= span(p, across)[1]).map((p) => span(p, c.along)).sort((m, n) => m[0] - n[0]);
+          let reach = lo;
+          for (const [m, n] of spans) if (m <= reach) reach = Math.max(reach, n);
+          if (reach < hi) {
+            failures.push(`${c.label} ${pct}% ${ratio}x: ${across} ${q} open at ${reach}`);
+            break;
+          }
+        }
+      }
+    }
+    expect(failures.slice(0, 6)).toEqual([]);
+  });
+}
+
+for (const ratio of RATIOS) {
+  test(`areas of one fill that touch leave no light pixel between them, at every zoom, on a ${ratio}x screen`, () => {
+    // The 1602Q decimal column: one grey cell drawn as a 9.062 pt cell, a 0.421 pt strip and a 6.428 pt cell, edge to
+    // edge, row after row; and side by side cells meeting on fractional vertical edges.
+    const scale = 0.8781;
+    const failures: string[] = [];
+    {
+      for (const pct of ZOOMS) {
+        const ops: SheetOp[] = [];
+        let y = 304.262 / scale;
+        for (let row = 0; row < 15; row++) {
+          for (const h of [9.062, 0.421, 6.428]) {
+            ops.push(rectOp(511.25 / scale, y, 12.75 / scale, h / scale, "#a6a6a6", [scale, 0, 0, scale, 0, 0]));
+            y += h / scale;
+          }
+        }
+        for (let i = 0; i < 6; i++) ops.push(rectOp(100.37 + i * 13.413, 500.2, 13.413, 15.7, "#d9d9d9"));
+        const size = sizeAt(pct);
+        const k = (size.width / SHEET.width) * ratio;
+        // A seam runs across the whole fill, so one pixel column down the grey column and one pixel row across the
+        // cells meet every seam; each is painted on its own (a whole page at 400% on 2x is tens of millions of pixels).
+        const inside = (x0: number, y0: number, x1: number, y1: number) => {
+          const r = rasterContext(ratio, size.width, size.height, { x0, y0, x1, y1 });
+          drawPage(r.cx as never, sheetPage(ops), size, "#ffffff", ratio);
+          for (let py = Math.floor(y0); py < Math.ceil(y1); py++)
+            for (let px = Math.floor(x0); px < Math.ceil(x1); px++)
+              if (r.covered(px, py) < 1 - 1e-9) return `${pct}% at ${ratio}x: pixel ${px},${py} covered ${r.covered(px, py).toFixed(3)}`;
+          return null;
+        };
+        const mid = (lo: number, hi: number) => Math.floor(((lo + hi) / 2) * k);
+        // Inside the outer edges by a pixel, so only the shared edges are read.
+        const cx0 = mid(511.25, 524);
+        const a = inside(cx0, Math.ceil(304.262 * k) + 1, cx0 + 1, Math.floor(y * scale * k) - 1);
+        const ry = mid(500.2, 515.9);
+        const b = inside(Math.ceil(100.37 * k) + 1, ry, Math.floor((100.37 + 6 * 13.413) * k) - 1, ry + 1);
+        if (a) failures.push(`column ${a}`);
+        if (b) failures.push(`cells ${b}`);
+      }
+    }
+    expect(failures.slice(0, 6)).toEqual([]);
+  });
+}
+
+for (const ratio of RATIOS) {
+  test(`a sub-pixel gap the sheet leaves inside one fill, and a sliver between a line and an area, show no light pixel, on a ${ratio}x screen`, () => {
+    // From 1601FQ page 1: a decimal cell, its 0.42 pt strip, then the next cell 0.105 pt further down (#808080); and a
+    // 1.26 pt black rule, a 0.105 pt grey sliver under it, then a grey cell (#bfbfbf).
+    const ops: SheetOp[] = [
+      rectOp(271.485, 309.32, 12.223, 9.062, "#808080"),
+      rectOp(271.485, 318.382, 12.223, 0.4215, "#808080"),
+      rectOp(271.485, 318.9089, 12.223, 6.0062, "#808080"),
+      rectOp(44.997, 689.23, 87.792, 0.1053, "#bfbfbf"),
+      rectOp(44.997, 689.3353, 87.792, 9.062, "#bfbfbf"),
+      rectOp(44.997, 687.9655, 505.259, 1.2645, "#000000"),
+    ];
+    const failures: string[] = [];
+    {
+      for (const pct of ZOOMS) {
+        const size = sizeAt(pct);
+        const k = (size.width / SHEET.width) * ratio;
+        // Welded while the gap is under half a device pixel; past that the gap is the sheet's own, drawn as it is.
+        const column = (x: number, top: number, bottom: number, label: string) => {
+          const px = Math.floor(x * k);
+          const y0 = Math.ceil(top * k) + 1;
+          const y1 = Math.floor(bottom * k) - 1;
+          if (y1 <= y0) return;
+          const r = rasterContext(ratio, size.width, size.height, { x0: px, y0, x1: px + 1, y1 });
+          drawPage(r.cx as never, sheetPage(ops), size, "#ffffff", ratio);
+          for (let py = y0; py < y1; py++) if (r.covered(px, py) < 1 - 1e-9) return failures.push(`${label} ${pct}% at ${ratio}x: pixel row ${py}`);
+        };
+        if (0.1054 * k < 0.5) column(277.6, 309.32, 324.9151, "gap");
+        column(88.9, 687.9655, 698.3973, "sliver");
+      }
+    }
+    expect(failures.slice(0, 6)).toEqual([]);
+  });
+}
+
+test("snapping: a hairline never thins below a pixel, areas keep their shared edges, the thin side of ink is the line", () => {
+  expect(snapSpan(10.31, 10.59, true)).toEqual([10, 11]); // a 0.28 px hairline (0.21 pt at 1x)
+  expect(snapSpan(10.6, 11.72, true)).toEqual([11, 12]); // 1.12 px -> 1 px, wherever it falls
+  expect(snapSpan(10.2, 11.32, true)).toEqual([10, 11]);
+  expect(snapSpan(3.2, 7.7, false)).toEqual([3, 8]); // an area rounds each edge
+  expect(snapSpan(7.7, 9.1, false)).toEqual([8, 9]); // its neighbour starts where it ended
+  expect(snapSpan(5.2, 5.4, false)).toEqual([5, 6]); // a sliver of an area keeps one pixel
+  expect(isInk("#000000")).toBe(true);
+  expect(isInk("#666")).toBe(true);
+  expect(isInk("#a6a6a6")).toBe(false);
+  expect(isInk("#d9d9d9")).toBe(false);
+});
+
+test("without a pixel ratio the page keeps its exact geometry (the rendered-parity shots compare it with the PDF)", () => {
+  const r = rasterContext(1, 600, 800);
+  drawPage(r.cx as never, { ...page([rectOp(10.3, 20.7, 100.2, 0.24, "#000000")]), width: 600, height: 800 }, { width: 600, height: 800 }, "#ffffff");
+  expect(r.paints[0]).toEqual({ fill: "#000000", x0: 10.3, y0: 20.7, x1: 10.3 + 100.2, y1: 20.7 + 0.24 });
+});
+
+test("an area meets the line along its side; the other edges of a run land together, none moved a pixel or more", () => {
+  const ops = [
+    // A: a 0.33 px line from 10.45 to 10.78 (drawn on pixel 10), an area ending at its start, one starting at its end.
+    rectOp(10.45, 0, 0.33, 50, "#000000"),
+    rectOp(0, 0, 10.45, 40, "#d9d9d9"),
+    rectOp(10.78, 0, 20, 40, "#d9d9d9"),
+    // E: a line from 18.05 to 19 (pixel 18), then areas from 19.9, 20.35 and 20.8: one run 0.9 px from the line.
+    rectOp(18.05, 60, 0.95, 50, "#000000"),
+    rectOp(19.9, 60, 0.45, 10, "#bfbfbf"),
+    rectOp(20.35, 60, 0.45, 10, "#bfbfbf"),
+    rectOp(20.8, 60, 5, 10, "#bfbfbf"),
+  ];
+  const edges = pageEdges(ops, 1);
+  const at = (i: number) => snapRect(ops[i], 1, false, edges);
+  const end = (i: number) => (at(i)?.x ?? 0) + (at(i)?.w ?? 0);
+  // A: each meets the line on its own side, the line keeps its pixel.
+  expect([end(1), at(2)?.x]).toEqual([10, 11]);
+  // E: the area beside the line meets it (moved 0.9 px); the run's other edges land on the boundary nearest its middle,
+  // never on the line's (1.8 px away); the 0.45 px sliver between welds to nothing and is drawn as it is.
+  expect([at(4)?.x, end(4), at(5), at(6)?.x]).toEqual([19, 20, null, 20]);
+  // An area that a line only touches at a corner meets its neighbour, not the line: the 1602Q cell at 133 pt beside a
+  // rule ending at the cell's top.
+  const corner = [rectOp(132.789, 669.31, 0.422, 41.627, "#000000"), rectOp(44.997, 710.937, 88.003, 15.612, "#d9d9d9"), rectOp(133, 720.42, 12.539, 6.129, "#d9d9d9")];
+  const e3 = pageEdges(corner, 2.6667);
+  const [left, right] = [snapRect(corner[1], 2.6667, false, e3), snapRect(corner[2], 2.6667, false, e3)];
+  expect((left?.x ?? 0) + (left?.w ?? 0)).toBe(right?.x);
+  // A line along only part of an area's side (0619E): the area meets its neighbour, not the line.
+  const part = [rectOp(268.89, 136.1, 0.42, 11.4, "#000000"), rectOp(255.51, 132.98, 13.54, 9.7, "#d9d9d9"), rectOp(269.05, 132.98, 13.53, 9.7, "#d9d9d9")];
+  const e4 = pageEdges(part, 3.3333);
+  const [p1, p2] = [snapRect(part[1], 3.3333, false, e4), snapRect(part[2], 3.3333, false, e4)];
+  expect((p1?.x ?? 0) + (p1?.w ?? 0)).toBe(p2?.x);
+});
+
+test("the preview draws on its own window's pixel grid, falling back to the main screen's where the window reports none", () => {
+  expect(windowPixelRatio(2, 1)).toBe(2); // the preview moved to a 2x screen while the main window is on a 1x one
+  expect(windowPixelRatio(1.5, 2)).toBe(1.5);
+  expect(windowPixelRatio(null, 2)).toBe(2); // off the desktops, or before the window shows
+  expect(windowPixelRatio(undefined, 1.25)).toBe(1.25);
+  expect(windowPixelRatio(0, 3)).toBe(3);
+});
+
+test("the window's scale changes the canvases only when the scale itself does, not on a move, resize or focus change", () => {
+  const state = signal<{ scaleFactor: number; x: number; focused: boolean } | null>({ scaleFactor: 2, x: 0, focused: true });
+  const main = signal(1);
+  const scale = windowScale(() => state(), () => main());
+  const seen: number[] = [];
+  effect(() => { seen.push(scale()); });
+  state.set({ scaleFactor: 2, x: 140, focused: true }); // moved
+  state.set({ scaleFactor: 2, x: 140, focused: false }); // lost focus
+  main.set(2); // the main window's screen: not this window's
+  expect(seen).toEqual([2]);
+  state.set({ scaleFactor: 1.5, x: 140, focused: false }); // moved to another screen
+  expect(seen).toEqual([2, 1.5]);
+  state.set(null); // closed or not yet shown: the main screen's
+  expect(seen).toEqual([2, 1.5, 2]);
+});
+
+test("a clip that fails while it is being made is undone too, and a failing pixel grid leaves nothing saved", () => {
+  const calls: ClipCall[] = [];
+  const cx = { ...recordingContext(calls), clip: () => { throw new Error("clip failed"); }, resetTransform: () => calls.push(["resetTransform"]) };
+  expect(() => drawPage(cx as never, page([flatOp("clip", 0, 0, 100, 100), flatOp("pop_clip")]), { width: 600, height: 800 }, "#ffffff", 2)).toThrow();
+  expect(calls.filter((c) => c[0] === "save").length).toBe(calls.filter((c) => c[0] === "restore").length);
+  const before: ClipCall[] = [];
+  // A rect without a matrix: working out the pixel grid fails, before anything is saved.
+  const bad = page([{ ...rectOp(0, 0, 10, 10, "#000000"), matrix: null as never }]);
+  expect(() => drawPage(recordingContext(before) as never, bad, { width: 600, height: 800 }, "#ffffff", 2)).toThrow();
+  expect(before.filter((c) => c[0] === "save").length).toBe(0);
+});
+
+test("a draw that throws mid-page restores the clips it opened before the error leaves drawPage", () => {
+  const calls: ClipCall[] = [];
+  const cx = { ...recordingContext(calls), drawImage: () => { throw new Error("image failed"); }, resetTransform: () => calls.push(["resetTransform"]) };
+  const img = { ...flatOp("image", 0, 0, 10, 10), href: "x.png" };
+  expect(() => drawPage(cx as never, page([flatOp("clip", 0, 0, 100, 100), flatOp("clip", 5, 5, 50, 50), img, flatOp("pop_clip"), flatOp("pop_clip")]),
+    { width: 600, height: 800 }, "#ffffff")).toThrow();
+  expect(calls.filter((c) => c[0] === "save").length).toBe(calls.filter((c) => c[0] === "restore").length);
 });

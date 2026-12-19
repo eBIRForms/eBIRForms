@@ -72,6 +72,16 @@ class StoreTextTests(unittest.TestCase):
         self.assertIn("follows your edits live", microsoft)
         self.assertNotIn("follows your edits live", ios)
 
+    def test_google_full_description_has_the_disclaimer_and_official_sources(self):
+        google_full = text("docs/stores/google/listing.md").split("## Full description", 1)[1].strip()
+        disclaimer = ("Disclaimer: Buwiz Forms is an independent app. It is not a government app and does not represent "
+                      "the Bureau of Internal Revenue (BIR) or any government entity.")
+        self.assertEqual(google_full.split("\n", 1)[0], disclaimer)
+        sources = google_full.split("Source of government information\n", 1)[1].split("\n\nPrivacy policy:", 1)[0]
+        links = [line.rsplit(" ", 1)[1] for line in sources.splitlines() if line.startswith("• ")]
+        self.assertEqual(links, ["https://www.bir.gov.ph", "https://www.bir.gov.ph/bir-forms",
+                                 "https://www.bir.gov.ph/ebirforms", "https://www.bir.gov.ph/tax-code"])
+
     def test_store_texts_describe_the_102_account_features(self):
         google = text("docs/stores/google/listing.md")
         google_full = google.split("## Full description", 1)[1]

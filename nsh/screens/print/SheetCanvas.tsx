@@ -1,6 +1,6 @@
 // One preview page drawn natively from bir-sheet `PageOps`: committed sheet data laid out by Rust,
 // painted with a canvas instead of a web view or an HTML-derived raster.
-import { Canvas, effect, Path2D, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
+import { Canvas, computed, effect, Path2D, pixelRatio, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
@@ -172,7 +172,16 @@ function drawRuleOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   }
   if (op.fill && op.fill !== "none") {
     cx.fillStyle = op.fill;
-    cx.fillRect(op.x, op.y, op.w, op.h);
+    const snapped = grid ? snapRect(op, grid.k, isInk(op.fill), grid.edges) : null;
+    if (snapped) {
+      // On whole device pixels, in the canvas's own units (the page scale and the op's matrix are already in it).
+      cx.save();
+      cx.resetTransform();
+      cx.fillRect(snapped.x / grid!.ratio, snapped.y / grid!.ratio, snapped.w / grid!.ratio, snapped.h / grid!.ratio);
+      cx.restore();
+    } else {
+      cx.fillRect(op.x, op.y, op.w, op.h);
+    }
   }
   if (op.stroke && op.stroke !== "none") {
     cx.strokeStyle = op.stroke;
@@ -180,6 +189,220 @@ function drawRuleOp(cx: CanvasRenderingContext2D, op: SheetOp) {
     cx.strokeRect(op.x, op.y, op.w, op.h);
   }
 }
+
+/** The device-pixel grid a page is drawn on: `k` device pixels per sheet point, `ratio` device pixels per canvas unit. */
+interface PixelGrid {
+  k: number;
+  ratio: number;
+  edges: PageEdges;
+}
+
+/**
+ * Ink: black and the dark greys of lines and tick boxes (red, green and blue adding up to less than 384). A filled
+ * rectangle of ink is a ruled line or a piece of one; lighter fills are areas.
+ */
+export function isInk(fill: string): boolean {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(fill.trim());
+  if (!m) return false;
+  const hex = m[1].length === 3 ? m[1].replace(/./g, (c) => c + c) : m[1];
+  const sum = parseInt(hex.slice(0, 2), 16) + parseInt(hex.slice(2, 4), 16) + parseInt(hex.slice(4, 6), 16);
+  return sum < 384;
+}
+
+/**
+ * One edge-to-edge span on whole device pixels. Areas round each edge to the nearest pixel boundary, so two areas
+ * that touch share one boundary and nothing shows between them. A line (the thin side of ink) keeps its
+ * centre and takes `max(1, round(thickness))` pixels, so lines of one weight are the same number of pixels wherever
+ * they fall, and a hairline never thins below a pixel or vanishes. Answers [start, end) in device pixels.
+ */
+export function snapSpan(a: number, b: number, line: boolean): [number, number] {
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  if (line) {
+    // To 1e-4 px first: one weight at one scale must not split on float noise at a half pixel.
+    const n = Math.max(1, Math.round(Math.round((hi - lo) * 1e4) / 1e4));
+    const start = Math.floor((lo + hi) / 2 - n / 2 + 0.5);
+    return [start, start + n];
+  }
+  let start = Math.round(lo);
+  let end = Math.round(hi);
+  if (end === start && hi > lo) end = start + 1;
+  return [start, end];
+}
+
+/** A filled rectangle in device pixels: its edges, whether it is ink, and which side is a line's thickness. */
+interface DeviceRect {
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  ink: boolean;
+}
+
+function deviceRect(op: Pick<SheetOp, "x" | "y" | "w" | "h" | "matrix">, k: number, ink: boolean): DeviceRect | null {
+  const [a, b, c, d, e, f] = AFFINE(op.matrix);
+  if (Math.abs(b) > 1e-9 || Math.abs(c) > 1e-9 || !(k > 0)) return null;
+  const xa = (a * op.x + e) * k;
+  const xb = (a * (op.x + op.w) + e) * k;
+  const ya = (d * op.y + f) * k;
+  const yb = (d * (op.y + op.h) + f) * k;
+  return { x0: Math.min(xa, xb), x1: Math.max(xa, xb), y0: Math.min(ya, yb), y1: Math.max(ya, yb), ink };
+}
+
+/**
+ * Where a page's area edges land, per axis: each edge position (device pixels, as drawn) to the pixel boundary it takes.
+ * Built once per page and scale (pageEdges), so areas that touch, or that the sheet leaves a sub-pixel gap or overlap
+ * between, meet on one boundary, and an area that meets a line meets the pixel the line is drawn on.
+ */
+export interface PageEdges {
+  x: Map<number, number>;
+  y: Map<number, number>;
+  /** Each line's thin-side edges, sorted per axis (see LineEdge). */
+  lines: { x: LineEdge[]; y: LineEdge[] };
+}
+
+/**
+ * A line's thin-side edge (device pixels): where it is as drawn, where it lands, the line's span across, which side of
+ * the line it is (0 its start, 1 its end), and where the line's other side is as drawn.
+ */
+type LineEdge = [number, number, number, number, 0 | 1, number];
+
+/**
+ * The line edge nearest `v` within LINE_REACH_PX among sorted `lines` whose line runs past `[a, b]` on the other axis,
+ * or null: never a line in another row that happens to sit at nearly the same place. Past means, with `whole`, along
+ * all of `[a, b]`; without it, anywhere along it or meeting it end to end, to a pixel (line pieces meet at corners).
+ * With `side`, only edges on that side of a line that lies outside `v`: a line's end (1) for a line that starts before
+ * `v`, a line's start (0) for one that ends after it.
+ */
+function nearLine(lines: readonly LineEdge[], v: number, a: number, b: number, whole: boolean, side?: 0 | 1): LineEdge | null {
+  let lo = 0;
+  let hi = lines.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid][0] < v - LINE_REACH_PX) lo = mid + 1;
+    else hi = mid;
+  }
+  let best: LineEdge | null = null;
+  for (let i = lo; i < lines.length && lines[i][0] <= v + LINE_REACH_PX; i++) {
+    const l = lines[i];
+    if (side !== undefined && (l[4] !== side || (side === 1 ? l[5] > v - 0.01 : l[5] < v + 0.01))) continue;
+    if (whole ? l[2] > a + 0.01 || l[3] < b - 0.01 : l[3] < a - 1 || l[2] > b + 1) continue;
+    if (!best || Math.abs(l[0] - v) < Math.abs(best[0] - v)) best = l;
+  }
+  return best;
+}
+
+/** Area edges this close (device pixels) to the one before share its boundary (pageEdges). */
+const WELD_PX = 0.5;
+/** How far (device pixels) an edge looks for a line's edge to meet. */
+const LINE_REACH_PX = 1;
+
+/**
+ * The page's edges on whole device pixels. Lines first: the thin side of each ink rectangle is placed as snapSpan places
+ * it (whole pixels, its centre kept); those edges, with where they land and the line's span across, are kept per axis
+ * for snapRect (a piece ending at a crossing line, or an area with a line along its side, takes that line's boundary).
+ * Then the area edges of each axis, sorted, form runs (each next edge within WELD_PX of the one before, the whole run
+ * under one pixel) that share one boundary: that of the line edge within LINE_REACH_PX of one of them unless it moves
+ * one a pixel or more, else the one nearest the run's middle. Areas that touch, or that the sheet leaves a sub-pixel
+ * gap or overlap between, so meet on one boundary, and no edge moves a pixel or more.
+ */
+export function pageEdges(ops: readonly SheetOp[], k: number): PageEdges {
+  const lines = { x: [] as LineEdge[], y: [] as LineEdge[] };
+  const areas = { x: [] as number[], y: [] as number[] };
+  for (const op of ops) {
+    if (op.kind !== "rect" || !op.fill || op.fill === "none") continue;
+    const r = deviceRect(op, k, isInk(op.fill));
+    if (!r) continue;
+    if (r.ink) {
+      const horizontal = r.y1 - r.y0 <= r.x1 - r.x0;
+      if (horizontal) {
+        const [s0, e0] = snapSpan(r.y0, r.y1, true);
+        lines.y.push([r.y0, s0, r.x0, r.x1, 0, r.y1], [r.y1, e0, r.x0, r.x1, 1, r.y0]);
+      } else {
+        const [s0, e0] = snapSpan(r.x0, r.x1, true);
+        lines.x.push([r.x0, s0, r.y0, r.y1, 0, r.x1], [r.x1, e0, r.y0, r.y1, 1, r.x0]);
+      }
+    } else {
+      areas.x.push(r.x0, r.x1);
+      areas.y.push(r.y0, r.y1);
+    }
+  }
+  lines.x.sort((p, q) => p[0] - q[0]);
+  lines.y.sort((p, q) => p[0] - q[0]);
+  const weld = (values: number[], lines: LineEdge[]) => {
+    const out = new Map<number, number>();
+    const sorted = [...new Set(values)].sort((p, q) => p - q);
+    for (let i = 0; i < sorted.length; ) {
+      let j = i + 1;
+      while (j < sorted.length && sorted[j] - sorted[j - 1] < WELD_PX && sorted[j] - sorted[i] < 1) j++;
+      // One boundary for the run: the line edge nearest any of its edges (lines anywhere on the page sit on the grid the
+      // rows share) unless that moves one of them a pixel or more, else the boundary nearest its middle. So an area edge
+      // beside a line that runs along only part of its side may take that line's start and reach under the line: that
+      // relies on bir-sheet painting line pieces after the areas they meet (ops.rs `rule_paint_order`), so the line
+      // stays on top.
+      let anchor: LineEdge | null = null;
+      let from = 0;
+      for (let n = i; n < j; n++) {
+        const l = nearLine(lines, sorted[n], -Infinity, Infinity, false);
+        if (l && (!anchor || Math.abs(l[0] - sorted[n]) < Math.abs(anchor[0] - from))) [anchor, from] = [l, sorted[n]];
+      }
+      const target = anchor && Math.abs(anchor[1] - sorted[i]) < 1 && Math.abs(anchor[1] - sorted[j - 1]) < 1 ? anchor[1] : Math.round((sorted[i] + sorted[j - 1]) / 2);
+      for (let n = i; n < j; n++) out.set(sorted[n], target);
+      i = j;
+    }
+    return out;
+  };
+  return { x: weld(areas.x, lines.x), y: weld(areas.y, lines.y), lines };
+}
+
+/**
+ * A filled rectangle op on whole device pixels, or null when its matrix rotates or shears it, or when its area welds to
+ * nothing (a sliver between neighbours, which cover it): it is then drawn as it is. `k` maps sheet points to device
+ * pixels; the op's matrix maps its own units to sheet points. The thin side of ink snaps as a line (snapSpan); an end of
+ * its length that meets a crossing line takes that line's boundary; every edge of an area takes the page's welded
+ * boundary (`edges`, from pageEdges); without `edges`, the nearest.
+ */
+export function snapRect(op: Pick<SheetOp, "x" | "y" | "w" | "h" | "matrix">, k: number, ink: boolean, edges?: PageEdges): { x: number; y: number; w: number; h: number } | null {
+  const r = deviceRect(op, k, ink);
+  if (!r) return null;
+  const horizontal = r.y1 - r.y0 <= r.x1 - r.x0;
+  // An end of a line piece that meets a line running past it (within a pixel) takes that line's boundary, so a piece
+  // ending at a crossing line leaves no notch (T, cross, corners); other ends round to the nearest. An end prefers the
+  // line it ends on (one reaching past it) to one that ends at the same place.
+  const meet = (v: number, lines: readonly LineEdge[], a: number, b: number, side: 0 | 1) =>
+    (nearLine(lines, v, a, b, false, side) ?? nearLine(lines, v, a, b, false))?.[1] ?? Math.round(v);
+  // An area edge with a line outside it (reaching past the edge) along its whole side takes that line's boundary: the
+  // area meets the line with no light pixel and does not paint over it, and a neighbour on the line's other side meets
+  // it too. Its start meets a line's end, its end a line's start. Any other edge takes its run's boundary (pageEdges).
+  const area = (a: number, b: number, map: Map<number, number> | undefined, lines: readonly LineEdge[] | undefined, c: number, d: number): [number, number] => [
+    (lines ? nearLine(lines, a, c, d, true, 1)?.[1] : undefined) ?? map?.get(a) ?? Math.round(a),
+    (lines ? nearLine(lines, b, c, d, true, 0)?.[1] : undefined) ?? map?.get(b) ?? Math.round(b),
+  ];
+  const length = (a: number, b: number, lines: readonly LineEdge[] | undefined, c: number, d: number): [number, number] => {
+    if (!lines) return snapSpan(a, b, false);
+    const s0 = meet(a, lines, c, d, 1);
+    const e0 = meet(b, lines, c, d, 0);
+    return e0 > s0 ? [s0, e0] : [s0, s0 + 1];
+  };
+  const [sx0, sx1] = ink && !horizontal ? snapSpan(r.x0, r.x1, true) : ink ? length(r.x0, r.x1, edges?.lines.x, r.y0, r.y1) : area(r.x0, r.x1, edges?.x, edges?.lines.x, r.y0, r.y1);
+  const [sy0, sy1] = ink && horizontal ? snapSpan(r.y0, r.y1, true) : ink ? length(r.y0, r.y1, edges?.lines.y, r.x0, r.x1) : area(r.y0, r.y1, edges?.y, edges?.lines.y, r.x0, r.x1);
+  if (sx1 <= sx0 || sy1 <= sy0) return null;
+  return { x: sx0, y: sy0, w: sx1 - sx0, h: sy1 - sy0 };
+}
+
+/** pageEdges of the page last drawn, per scale: a page redraws on every scroll and zoom frame. */
+const edgesCache = new WeakMap<object, { k: number; edges: PageEdges }>();
+
+function edgesFor(page: SheetOpsPage, k: number): PageEdges {
+  const hit = edgesCache.get(page);
+  if (hit && hit.k === k) return hit.edges;
+  const edges = pageEdges(page.ops as SheetOp[], k);
+  edgesCache.set(page, { k, edges });
+  return edges;
+}
+
+/** Set while a page is drawn on the device-pixel grid (drawPage with a pixel ratio). */
+let grid: PixelGrid | null = null;
 
 function drawSpacedText(
   cx: CanvasRenderingContext2D,
@@ -276,24 +499,103 @@ function drawTextOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   }
 }
 
-function drawOp(cx: CanvasRenderingContext2D, op: SheetOp) {
-  cx.save();
-  const [a, b, c, d, e, f] = AFFINE(op.matrix);
-  cx.transform(a, b, c, d, e, f);
-  if (op.kind === "text") drawTextOp(cx, op);
-  else drawRuleOp(cx, op);
-  cx.restore();
+const DRAWN_KINDS = new Set(["rect", "path", "image", "text"]);
+
+/**
+ * What this preview cannot draw on a page, in words, or null when it draws all of it: an operation of a kind it does
+ * not know, a `pop_clip` with no open `clip`, or a `clip` still open at the page's end. Never a silent drop.
+ */
+export function sheetPageProblem(page: SheetOpsPage): string | null {
+  let depth = 0;
+  for (const op of page.ops as SheetOp[]) {
+    if (op.kind === "clip") depth++;
+    else if (op.kind === "pop_clip") {
+      if (--depth < 0) return "The sheet closes a clip it never opened.";
+    } else if (!DRAWN_KINDS.has(op.kind)) return `The sheet has a drawing operation this preview does not know: ${op.kind}.`;
+  }
+  return depth === 0 ? null : "The sheet leaves a clip open at the end of a page.";
 }
 
-export function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size: { width: number; height: number }, paper: string) {
+/** The first page problem of a document (see sheetPageProblem), or null. */
+export function sheetOpsProblem(doc: { pages: SheetOpsPage[] }): string | null {
+  for (const page of doc.pages) {
+    const problem = sheetPageProblem(page);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+function drawOp(cx: CanvasRenderingContext2D, op: SheetOp) {
   cx.save();
+  try {
+    const [a, b, c, d, e, f] = AFFINE(op.matrix);
+    cx.transform(a, b, c, d, e, f);
+    if (op.kind === "text") drawTextOp(cx, op);
+    else drawRuleOp(cx, op);
+  } finally {
+    cx.restore();
+  }
+}
+
+/**
+ * A group clip's rectangle as its four corners in paper points: the clip's `x`/`y`/`w`/`h` mapped through its own
+ * matrix, exactly as the PDF painter builds the clip path (`push_group_clip`), so a rotated or sheared strip clips
+ * to its true quadrilateral.
+ */
+export function clipCorners(op: Pick<SheetOp, "x" | "y" | "w" | "h" | "matrix">): [number, number][] {
+  const [a, b, c, d, e, f] = AFFINE(op.matrix);
+  const point = (x: number, y: number): [number, number] => [a * x + c * y + e, b * x + d * y + f];
+  return [point(op.x, op.y), point(op.x + op.w, op.y), point(op.x + op.w, op.y + op.h), point(op.x, op.y + op.h)];
+}
+
+/** Clips to a clip op's rectangle (mapped through its matrix); drawPage saves before and counts that save. */
+function applyClip(cx: CanvasRenderingContext2D, op: SheetOp) {
+  const corners = clipCorners(op);
+  cx.beginPath();
+  cx.moveTo(corners[0][0], corners[0][1]);
+  for (const [x, y] of corners.slice(1)) cx.lineTo(x, y);
+  cx.closePath();
+  cx.clip();
+}
+
+/**
+ * Draws one page. With `ratio` (device pixels per canvas unit: the scale of the window the canvas is in), filled
+ * rectangles land on whole device pixels (snapRect); without it every op is drawn at its exact geometry, as the
+ * rendered-parity shots compare it with the PDF.
+ */
+export function drawPage(cx: CanvasRenderingContext2D, page: SheetOpsPage, size: { width: number; height: number }, paper: string, ratio?: number) {
+  // Checked before anything is drawn: the save each clip pushes is undone only by its own pop.
+  const problem = sheetPageProblem(page);
+  if (problem) throw new Error(problem);
+  const ops = page.ops as SheetOp[];
   // Scale from paper points (1/72in) to canvas display units (window points).
   const scale = size.width / page.width;
+  // Worked out before the first save: nothing to undo if it throws.
+  const pixelGrid = ratio && ratio > 0 ? { k: scale * ratio, ratio, edges: edgesFor(page, scale * ratio) } : null;
+  cx.save();
   cx.scale(scale, scale);
-  cx.fillStyle = paper;
-  cx.fillRect(0, 0, page.width, page.height);
-  for (const op of page.ops) drawOp(cx, op as SheetOp);
-  cx.restore();
+  let open = 0;
+  grid = pixelGrid;
+  try {
+    cx.fillStyle = paper;
+    cx.fillRect(0, 0, page.width, page.height);
+    for (const op of ops) {
+      if (op.kind === "clip") {
+        // Counted as soon as it is made, so a clip that fails is still undone.
+        cx.save();
+        open++;
+        applyClip(cx, op);
+      } else if (op.kind === "pop_clip") {
+        cx.restore();
+        open--;
+      } else drawOp(cx, op);
+    }
+  } finally {
+    // A draw that throws mid-page leaves no clip applied to what the canvas draws next.
+    for (; open > 0; open--) cx.restore();
+    grid = null;
+    cx.restore();
+  }
 }
 
 /** One rectangle of the hover overlay, in the canvas's display units (window points). */
@@ -356,12 +658,31 @@ export function computeHit(
 }
 
 /**
+ * Device pixels per point for a canvas in a window of its own (the print preview): that window's scale, which follows it
+ * to a screen of another density; `pixelRatio()` (the main window's screen) where the window reports none (off the
+ * desktops, before it shows).
+ */
+export function windowPixelRatio(windowScale: number | null | undefined, fallback: number): number {
+  return windowScale !== null && windowScale !== undefined && windowScale > 0 ? windowScale : fallback;
+}
+
+/**
+ * windowPixelRatio as one reactive value: it changes only when the scale does, so a window's moves, resizes and focus
+ * changes (which change its state, not its scale) do not redraw the canvases that read it.
+ */
+export function windowScale(state: () => { scaleFactor: number } | null | undefined, fallback: () => number): () => number {
+  return computed(() => windowPixelRatio(state()?.scaleFactor, fallback()));
+}
+
+/**
  * A printed page of the preview as a canvas. `page` is the row's accessor (it re-reads when the document changes);
  * `width`/`height` are the shown size in window points. `interactive` (the desktop's Field links toggle) turns on
  * the hover bounding boxes and the click-to-focus.
  */
 export function SheetCanvas(props: {
   page: () => SheetOpsPage;
+  /** Device pixels per point of the window the canvas is in (reactive); `pixelRatio()` without it. */
+  pixelRatio?: () => number;
   width: number;
   height: number;
   testID?: string;
@@ -395,7 +716,7 @@ export function SheetCanvas(props: {
         testID={props.testID}
         class="bg-paper shadow-md"
         style={{ width: props.width, height: props.height }}
-        draw={(cx, size) => drawPage(cx, props.page(), size, token("paper"))}
+        draw={(cx, size) => drawPage(cx, props.page(), size, token("paper"), props.pixelRatio?.() ?? pixelRatio())}
         onMouseMove={move}
         onMouseLeave={() => hovered.set(null)}
         onPress={press}

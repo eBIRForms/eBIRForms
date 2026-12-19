@@ -1,6 +1,6 @@
 # Google Play listing text for 1.0.2
 
-Paste-ready text. Do not paste audit notes or line references into Play Console. The owner's Google Play scope is title and icon only: the descriptions stay original, and 1.0.2 news goes only in `whats-new.md`.
+Paste-ready text. Do not paste audit notes or line references into Play Console. The owner's Google Play scope is title and icon only: the descriptions stay original, and 1.0.2 news goes only in `whats-new.md`. Google Play's Misleading Claims policy adds two blocks to the full description: the disclaimer at the top and the official sources before the privacy line.
 
 ## App name
 
@@ -11,6 +11,8 @@ Buwiz Forms
 Prepare, check, print and file Philippine BIR tax returns.
 
 ## Full description
+
+Disclaimer: Buwiz Forms is an independent app. It is not a government app and does not represent the Bureau of Internal Revenue (BIR) or any government entity.
 
 eBIRForms prepares, validates, prints and files Philippine BIR returns on Android phones and tablets.
 
@@ -23,5 +25,12 @@ Receipt tracking is optional. If you turn it on, eBIRForms reads the mailbox you
 A device PIN protects the app when it is locked.
 
 eBIRForms covers the 43 forms of the official eBIRForms package, with validation, print sheets, draft amendments, filing status, and a calendar of deadlines.
+
+Source of government information
+The forms, rules and deadlines in this app come from the Bureau of Internal Revenue's official website:
+• BIR website: https://www.bir.gov.ph
+• BIR Forms: https://www.bir.gov.ph/bir-forms
+• eBIRForms (Electronic BIR Forms): https://www.bir.gov.ph/ebirforms
+• National Internal Revenue Code (Tax Code): https://www.bir.gov.ph/tax-code
 
 Privacy policy: https://ebirforms.buwiz.com/privacy
