@@ -1,0 +1,86 @@
+R9-B class E + D2 ink guard, main c1942ba7 -> 86384bce, 600 dpi, radius 0.72 pt, 304 pages (124 documents)
+doc keys: ['doc', 'pages', 'pages_after', 'pages_before']
+page keys: ['changed', 'differ_px', 'gained', 'gained_px', 'lost', 'lost_px', 'page']
+place: {"box": [174.72, 227.28, 174.84, 227.4], "in_ring_picture": true, "in_stored_ink": false, "px": 1}
+{
+"total": {
+"pages": 304,
+"lost_px": 717,
+"lost_ring": 7,
+"gained_px": 13288,
+"docs": 124,
+"gained_ring": 16,
+"gained_stored": 62,
+"gained_FAIL": 2
+},
+"forms": {
+"0605-1999": {
+"docs": 1,
+"pages": 1,
+"differ_px": 51291,
+"lost_px": 1,
+"lost_ring": 1,
+"gained_px": 0
+},
+"1600wp-2010": {
+"docs": 1,
+"pages": 1,
+"differ_px": 55271,
+"lost_px": 0,
+"gained_px": 2798,
+"gained_ring": 4
+},
+"1604c-2018": {
+"docs": 1,
+"pages": 1,
+"differ_px": 1140,
+"lost_px": 0,
+"gained_px": 22,
+"gained_stored": 2
+},
+"1604e-2018": {
+"docs": 1,
+"pages": 2,
+"differ_px": 854,
+"lost_px": 0,
+"gained_px": 22,
+"gained_stored": 2
+},
+"1701a-2018": {
+"docs": 1,
+"pages": 2,
+"differ_px": 7026,
+"lost_px": 0,
+"gained_px": 117,
+"gained_stored": 1
+},
+"1707a-2021": {
+"docs": 1,
+"pages": 2,
+"differ_px": 22167,
+"lost_px": 0,
+"gained_px": 176,
+"gained_stored": 8
+},
+"1801-2018": {
+"docs": 1,
+"pages": 2,
+"differ_px": 7211,
+"lost_px": 0,
+"gained_px": 150,
+"gained_stored": 4
+},
+"2200c-2018": {
+"docs": 1,
+"pages": 2,
+"differ_px": 1484,
+"lost_px": 0,
+"gained_px": 1,
+"gained_FAIL": 1
+},
+"2550m-2007": {
+
+Places outside stored ink and outside ring pictures, by rule:
+- 2200C p1 (blank and filled), 1 px each at (55.7, 120.5) pt: the comb end at x 55.7 drawn whole through the 1.56 pt gap under a white rule and a white piece of the line's width (D2: lighter lines lying over the whole gap of a light ink line, up to 2 pt).
+Gained inside stored ink (62 places): ink lines stored under a lighter line now drawn through it (D2), and comb marks brought to the top and bottom of their comb (class E).
+Lost (7 places, 717 px) and the other gained places (16): inside ring pictures (inset-shadow hairlines drawn into the box line beside them, F2/F3).
