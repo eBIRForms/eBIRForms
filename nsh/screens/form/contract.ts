@@ -122,6 +122,12 @@ export interface FormSchema {
   /** Layout quality 0..1. Kept in the data; no screen shows it. */
   q: number;
   parts: SchemaPart[];
+  /**
+   * The editor field each printed box shows when the box's own key is not that field's: a print-only `derived:` key
+   * (an address split over two lines, a TIN's digits on page 2, an amount's whole-peso comb) or a later page's copy of a
+   * header field. From `forms/print-key-sources.json`; the form guide resolves printed boxes through it.
+   */
+  print_keys?: Record<string, string>;
 }
 
 // ---------------------------------------------------------------- what a control gets

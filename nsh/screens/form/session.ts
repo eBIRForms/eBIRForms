@@ -936,6 +936,8 @@ export class FormSession {
     return this.sScheduleHighlight();
   }
   private sFocusedRow = signal<{ row: string; seq: number } | null>(null);
+  /** The box that last took the keyboard, for the form guide's page-to-preview outline (kept after it lets go). */
+  private sGuideFocus = signal<{ key: string; seq: number } | null>(null);
   /** The row whose box last took the keyboard (the page keeps it clear of the floating pill). */
   readonly focusedRow: Accessor<{ row: string; seq: number } | null> = () => this.sFocusedRow();
   /** Messages shown now, each counted once: the pill's red count, the part badges' sum and Check's toast agree on it. */
@@ -1277,6 +1279,8 @@ export class FormSession {
       owns: (previewKey) => previewKey === storedPreviewKey(this.st.draft) || this.st.printed.has(previewKey),
       resolveCell: (cellId, writerKey) => this.resolvePreviewCell(cellId, writerKey),
       focusTarget: (target) => this.focusPreviewTarget(target),
+      guideFocus: () => this.sGuideFocus(),
+      guideCell: (cellId, writerKey) => this.guideCell(cellId, writerKey),
     });
     // A stored return was checked before: the messages the host returns at its opening show at once (as the old page
     // shows them). A message that comes later shows once its row is left, or after Check.
@@ -2022,6 +2026,7 @@ export class FormSession {
     // A note under the box stays when focus arrives (the filer's or the page's): only an edit of the box, a shut box or a moved row ends it.
     const here = this.keyIndex.get(this.anchorKey(k));
     if (here) this.sFocusedRow.set({ row: here, seq: ++this.revealSeq });
+    this.sGuideFocus.set({ key: this.anchorKey(k), seq: ++this.revealSeq });
     if (this.endProfileEdit([...s.editing].filter((key) => this.keyIndex.get(key) !== here))) this.publish();
   }
 
@@ -3830,33 +3835,15 @@ export class FormSession {
    *  fields with no form-page box never show a bounding box on the preview. */
   resolvePreviewCell(cellId: string, writerKey: string): PreviewTarget | null {
     if (!this.schema || this.disposed) return null;
-    let formKey = writerKey;
-    // Print-side keys map back to the form schema's key (derived print lines,
-    // page-2 copies and the schedule rows' generated keys).
-    const schedAtc = /^derived:sched1_atc(\d+)$/.exec(formKey);
-    const schedRate = /^derived:sched1_rate(\d+)$/.exec(formKey);
-    if (formKey === "derived:tin_digits") {
-      formKey = this.firstTinKey() ?? formKey;
-    } else if (formKey === "derived:address_line1" || formKey === "derived:line:address_line2") {
-      formKey = [...this.keyIndex.keys()].find((k) => k.endsWith("registeredAddress")) ?? formKey;
-    } else if (formKey === "derived:line:tax_relief_specify") {
-      formKey = [...this.keyIndex.keys()].find((k) => k.includes("TaxReliefSpecify")) ?? formKey;
-    } else if (schedAtc) {
-      formKey = `drpATC${schedAtc[1]}`;
-    } else if (schedRate) {
-      formKey = `txtATCRate${schedRate[1]}`;
-    } else if (/:txtPg2TaxpayerName$/.test(formKey)) {
-      formKey = [...this.keyIndex.keys()].find((k) => k.endsWith("registeredName")) ?? formKey;
-    }
-    let resolvedKey = formKey;
-    if (!this.keyIndex.has(resolvedKey)) {
-      if (this.keyIndex.has(`${formKey}#occurrence-1`)) resolvedKey = `${formKey}#occurrence-1`;
-      else return null;
-    }
+    const resolvedKey = this.editorKeyOf(writerKey);
+    if (resolvedKey === null) return null;
     const rowId = this.keyIndex.get(resolvedKey);
     if (!rowId) return null;
     const item = this.items.get(rowId);
     if (!item || this.row(rowId)().hidden) return null;
+    // A box another answer keeps shut draws nothing on the page (item 28's over-remittance choices while item 28 is
+    // not negative): the preview outlines nothing for it.
+    if (this.hiddenBox(resolvedKey)) return null;
 
     // A schedule table's row: the whole printed row is one bounding box.
     if (item.rows && item.keys) {
@@ -3906,12 +3893,33 @@ export class FormSession {
     return { groupId: `key:${resolvedKey}`, mode: "multi", rowId, focusKey: resolvedKey };
   }
 
-  /** The first TIN field key of the schema (the item the TIN grid draws). */
-  private firstTinKey(): string | null {
-    for (const [id, item] of this.items) {
-      if (isTinItem(item) && item.f?.length) return item.f[0].k;
-    }
+  /**
+   * The editor key a printed box shows: its own key, or the field the schema's `print_keys` names for a print-only
+   * `derived:` key or a later page's copy of a header field; null when the page has no such field.
+   */
+  private editorKeyOf(writerKey: string): string | null {
+    const formKey = this.schema?.print_keys?.[writerKey] ?? writerKey;
+    if (this.keyIndex.has(formKey)) return formKey;
+    if (this.keyIndex.has(`${formKey}#occurrence-1`)) return `${formKey}#occurrence-1`;
     return null;
+  }
+
+  /**
+   * Form guide, page to preview: whether a printed cell prints the box the page last focused, on any page it prints on.
+   * The cell lights with the whole of what hovering it lights (a TIN's groups, a date's parts, a schedule row).
+   */
+  guideCell(cellId: string, writerKey: string): boolean {
+    const focused = this.sGuideFocus()?.key;
+    if (!focused) return false;
+    const target = this.resolvePreviewCell(cellId, writerKey);
+    if (!target) return false;
+    const rowId = this.keyIndex.get(focused) ?? this.keyIndex.get(`${focused}#occurrence-1`);
+    if (!rowId || target.rowId !== rowId) return false;
+    const item = this.items.get(rowId);
+    if (!item) return false;
+    if (target.scheduleRow !== undefined) return (item.keys?.[target.scheduleRow] ?? []).includes(focused);
+    if (isTinItem(item) || target.groupId.startsWith("period:")) return true;
+    return target.focusKey === focused || this.editorKeyOf(writerKey) === focused;
   }
 
   /** The preview-click highlight pulse: 5 seconds of fading border on the row, or on the one

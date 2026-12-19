@@ -49,6 +49,8 @@ mod combs;
 mod conditions;
 pub(crate) mod fact_asks;
 mod penalties;
+mod print_keys;
+mod printed_rows;
 mod profile_prerequisites;
 mod rows_1604;
 mod rows_1700;
@@ -471,6 +473,7 @@ impl FormSchema {
                 .take()
                 .expect("a form's schema is built once");
             build_form(&mut form, fixes.as_ref());
+            print_keys::attach(&mut form);
             form
         })
     }
@@ -8395,6 +8398,9 @@ fn print_map_detailed(
             zero_default_keys = zero_key_candidates;
         }
     }
+    // A schedule row the return does not hold prints nothing, its zero
+    // defaults included; the filed XML keeps the official layout's rows.
+    printed_rows::blank_rows_not_held(kind.form_code(), &mut fields);
     Ok(PrintMapOutput {
         fields,
         receipt: page,
@@ -9150,6 +9156,10 @@ mod tests {
     // Gated schedule/specification boxes across the annual, creditable and
     // percentage returns.
     mod gated_rows;
+    // Rows a return does not hold print nothing (the owner's form guide findings, G4).
+    mod printed_rows;
+    // Which editor field each printed box shows (the form guide's map).
+    mod print_key_sources;
     // Inline clearings shown by a fill are acknowledged by its save.
     mod inline_clearances;
 

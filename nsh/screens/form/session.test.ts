@@ -657,6 +657,48 @@ test("preview click mapping: the TIN lights its four boxes, split options box al
   expect(s.resolvePreviewCell("p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
 });
 
+test("Form guide: a box the page does not draw (shut by another answer) gets no outline, and gets one once it opens", async () => {
+  const s = await opened({ tin: DEMO.tin, formCode: "1602Q", year: 2025, period: 3, mode: "return" });
+  // Item 28 is not negative: its over-remittance choices are shut and the page draws none of them.
+  for (const [cell, key] of [["p1c118", "frm1602Q:OverRemittance1"], ["p1c119", "frm1602Q:OverRemittance2"], ["p1c117", "frm1602Q:OverRemittance3"]]) {
+    expect(s.resolvePreviewCell(cell, key)).toBe(null);
+  }
+  expect(s.resolvePreviewCell("p1c113", "frm1602Q:txt28")).not.toBe(null);
+  // An over-remittance from the previous quarter makes item 28 negative: the choices are drawn and outlined.
+  s.edit("frm1602Q:txt21", "5000");
+  s.blur("frm1602Q:txt21");
+  await s.idle();
+  const refund = s.resolvePreviewCell("p1c118", "frm1602Q:OverRemittance1");
+  expect(refund).not.toBe(null);
+  expect(refund!.mode).toBe("single");
+  s.dispose();
+});
+
+test("Form guide: 1602Q's printed name, address and relief lead to their fields, and a focused field lights every box it prints", async () => {
+  const s = await opened({ tin: DEMO.tin, formCode: "1602Q", year: 2025, period: 3, mode: "return" });
+  const name = "frm1602Q:txtTaxpayerName";
+  // Item 8 on page 1 and its copy in page 2's header both lead to the one name field.
+  expect(s.resolvePreviewCell("p1c37", name)?.focusKey).toBe(name);
+  expect(s.resolvePreviewCell("p2c6", "frm1602Q:txtPage2Agent")?.focusKey).toBe(name);
+  // Item 9's two printed lines lead to the address field; item 13A's printed words to the relief choice.
+  expect(s.resolvePreviewCell("p1c39", "derived:address_line1")?.focusKey).toBe("frm1602Q:txtAddress");
+  expect(s.resolvePreviewCell("p1c40", "derived:line:address_line2")?.focusKey).toBe("frm1602Q:txtAddress");
+  expect(s.resolvePreviewCell("p1c52", "derived:line:tax_relief_specify")?.focusKey).toBe("frm1602Q:lstSpecialTax");
+  // Page to preview: nothing lights before a field is focused; then every box of that field, on every page.
+  expect(s.guideCell("p1c37", name)).toBe(false);
+  s.focus(name);
+  expect(s.guideCell("p1c37", name)).toBe(true);
+  expect(s.guideCell("p2c6", "frm1602Q:txtPage2Agent")).toBe(true);
+  expect(s.guideCell("p1c39", "derived:address_line1")).toBe(false);
+  s.blur(name);
+  s.focus("frm1602Q:txtAddress");
+  expect(s.guideCell("p1c39", "derived:address_line1")).toBe(true);
+  expect(s.guideCell("p1c40", "derived:line:address_line2")).toBe(true);
+  expect(s.guideCell("p2c6", "frm1602Q:txtPage2Agent")).toBe(false);
+  s.blur("frm1602Q:txtAddress");
+  s.dispose();
+});
+
 test("Form guide: the page of a stored return owns its preview as it opens, with no Print; another return's page does not", async () => {
   // Q1 is stored (the autosave test above): its preview's key is its row's, the one the Rust side gives the preview.
   const s = await opened();

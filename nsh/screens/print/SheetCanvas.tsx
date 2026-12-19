@@ -2,7 +2,7 @@
 // painted with a canvas instead of a web view or an HTML-derived raster.
 import { Canvas, effect, Path2D, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
-import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
+import { focusPreviewTarget, guideFocusFor, guidesCell, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import type { SheetCell, SheetOp, SheetOpsPage } from "./native";
 
@@ -411,6 +411,18 @@ export function computeHit(
 }
 
 /**
+ * The cells of `page` that print the field the form page focused last (Form guide, page to preview), in canvas display
+ * units: every one, whether the field prints once or on several pages.
+ */
+export function guidedRects(page: SheetOpsPage, size: { width: number; height: number }, previewKey: string): HoverRect[] {
+  const scale = size.width / page.width;
+  if (!scale || scale <= 0) return [];
+  return (page.cells ?? [])
+    .filter((cell) => cell.writerKey && guidesCell(previewKey, cell.id, cell.writerKey))
+    .map((c) => ({ key: `guide-${c.id}`, x: c.x * scale, y: c.y * scale, w: c.w * scale, h: c.h * scale }));
+}
+
+/**
  * A printed page of the preview as a canvas. `page` is the row's accessor (it re-reads when the document changes);
  * `width`/`height` are the shown size in window points. `interactive` (the desktop's Field links toggle) turns on
  * the hover bounding boxes and the click-to-focus.
@@ -427,6 +439,11 @@ export function SheetCanvas(props: {
   effect(() => {
     if (!props.interactive?.() && hovered() !== null) hovered.set(null);
   });
+  // The field the form page focused: its boxes on this page stay outlined while Form guide is on.
+  const guided = (): HoverRect[] => {
+    if (!props.interactive?.() || !props.previewKey || !guideFocusFor(props.previewKey)) return [];
+    return guidedRects(props.page(), { width: props.width, height: props.height }, props.previewKey);
+  };
   const hitAt = (pos: { x: number; y: number }): HoveredHighlight | null => {
     if (!props.interactive?.() || !props.previewKey) return null;
     return computeHit(pos, props.page(), { width: props.width, height: props.height }, props.previewKey);
@@ -455,6 +472,19 @@ export function SheetCanvas(props: {
         onMouseLeave={() => hovered.set(null)}
         onPress={press}
       />
+      <If when={guided().length > 0}>
+        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
+          <Each of={guided()} key={(r) => r.key}>
+            {(r) => (
+              <View
+                testID="print-guide-box"
+                class="rounded-[3px] border-2 border-accent-blue"
+                style={{ position: "absolute", left: r().x, top: r().y, width: r().w, height: r().h, pointerEvents: "none" }}
+              />
+            )}
+          </Each>
+        </View>
+      </If>
       <If when={hovered() !== null}>
         <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
           <Each of={hovered()?.rects ?? []} key={(r) => r.key}>
