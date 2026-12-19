@@ -9,6 +9,10 @@
 //! drawn before it would be covered. The outer edges keep the stored numbers,
 //! and nothing drawn between the stored rectangles changes place with a fill
 //! it overlaps.
+//!
+//! A lighter rule no wider than the thinnest line a sheet rules, lying alone
+//! on one darker fill, is no line of the form: it is not drawn, and the area
+//! under it shows whole.
 
 use super::{Op, PathOp, RectOp, paints, rgb};
 
@@ -28,6 +32,11 @@ const ROUNDING: f64 = 0.011;
 const EDGE_AGAIN: f64 = 1.5;
 /// The least overlap, in page points, that puts one operation over another.
 const OVER: f64 = 1e-9;
+/// The thinnest line a sheet rules, in the sheet's own units. The smallest
+/// white box of any form is twice as wide.
+const THINNEST_LINE: f64 = 0.24;
+/// The page under everything.
+const WHITE: [u8; 3] = [255, 255, 255];
 
 /// `[x0, y0, x1, y1]`.
 type Bounds = [f64; 4];
@@ -469,8 +478,140 @@ fn largest_rectangles(
     Some(out)
 }
 
-/// Joins the touching fills of one page's operations in place.
+/// Two bounds that overlap by more than an edge.
+fn laps(a: &Bounds, b: &Bounds) -> bool {
+    a[2].min(b[2]) - a[0].max(b[0]) > SAME_EDGE && a[3].min(b[3]) - a[1].max(b[1]) > SAME_EDGE
+}
+
+/// The one darker fill a piece lies on: under the whole of the piece there is
+/// that fill and nothing else, but for the piece's own colour (where it shows
+/// nothing) and, under a white piece, the bare page. `None` when anything
+/// else lies under it: a line, an image, a path, a second colour, or an
+/// operation of unknown extent.
+fn darker_fill_under(
+    painted: &[Painted],
+    index: usize,
+    key: &FillKey,
+    page: &Bounds,
+) -> Option<[u8; 3]> {
+    let light = |colour: [u8; 3]| colour.iter().map(|value| u32::from(*value)).sum::<u32>();
+    let mut rest = vec![*page];
+    let mut dark = None;
+    for under in painted[..index].iter().rev() {
+        match under {
+            Painted::Fill {
+                key: other,
+                page: bounds,
+                ..
+            } => {
+                if !rest.iter().any(|part| laps(part, bounds)) {
+                    continue;
+                }
+                if other.colour != key.colour {
+                    if light(other.colour) >= light(key.colour)
+                        || dark.is_some_and(|dark| dark != other.colour)
+                    {
+                        return None;
+                    }
+                    dark = Some(other.colour);
+                }
+                rest = rest.iter().flat_map(|part| without(part, bounds)).collect();
+            }
+            Painted::Other { page: bounds, .. } => {
+                if rest.iter().any(|part| laps(part, bounds)) {
+                    return None;
+                }
+            }
+            Painted::Everywhere => return None,
+        }
+        if rest.is_empty() {
+            return dark;
+        }
+    }
+    if key.colour == WHITE { dark } else { None }
+}
+
+/// The rules that are no lines of the form: a fill no wider than the thinnest
+/// ruled line that lies alone on one darker fill (`darker_fill_under`). It
+/// stays where it is a piece of something drawn: where a fill of its own
+/// colour overlaps it or runs along it, or where it runs inside a line
+/// (another colour lies along both of its long sides).
+fn hairlines(painted: &[Painted]) -> Vec<bool> {
+    let mut hairline = vec![false; painted.len()];
+    for (index, piece) in painted.iter().enumerate() {
+        let Painted::Fill { key, local, page } = piece else {
+            continue;
+        };
+        let (across, down) = (local[2] - local[0], local[3] - local[1]);
+        if across.min(down) > THINNEST_LINE + SAME_EDGE {
+            continue;
+        }
+        let Some(dark) = darker_fill_under(painted, index, key, page) else {
+            continue;
+        };
+        let near = ROUNDING * scale(&key.matrix.map(f64::from_bits));
+        let around = [
+            page[0] - near,
+            page[1] - near,
+            page[2] + near,
+            page[3] + near,
+        ];
+        let sides = if page[3] - page[1] > page[2] - page[0] {
+            [
+                [around[0], page[1], page[0], page[3]],
+                [page[2], page[1], around[2], page[3]],
+            ]
+        } else {
+            [
+                [page[0], around[1], page[2], page[1]],
+                [page[0], page[3], page[2], around[3]],
+            ]
+        };
+        let others = || {
+            painted
+                .iter()
+                .enumerate()
+                .filter(move |(other, _)| *other != index)
+                .map(|(_, other)| other)
+        };
+        let of_its_colour = others().any(|other| {
+            matches!(other, Painted::Fill { key: other, page: bounds, .. }
+                if other.colour == key.colour
+                    && (laps(bounds, page) || sides.iter().any(|side| laps(bounds, side))))
+        });
+        let in_a_line = sides.iter().all(|side| {
+            others().any(|other| match other {
+                Painted::Fill {
+                    key: other,
+                    page: bounds,
+                    ..
+                } => other.colour != key.colour && other.colour != dark && laps(bounds, side),
+                Painted::Other { page: bounds, .. } => laps(bounds, side),
+                Painted::Everywhere => false,
+            })
+        });
+        hairline[index] = !of_its_colour && !in_a_line;
+    }
+    hairline
+}
+
+/// Joins the touching fills of one page's operations in place, and leaves
+/// out the rules that are no lines of the form (`hairlines`).
 pub(super) fn join_fill_areas(ops: &mut Vec<Op>) {
+    join_touching_fills(ops);
+    // On the joined areas: a rule between two cells of one area lies on it.
+    let painted: Vec<Painted> = ops.iter().map(painted).collect();
+    let hairline = hairlines(&painted);
+    if hairline.contains(&true) {
+        let mut at = 0;
+        ops.retain(|_| {
+            at += 1;
+            !hairline[at - 1]
+        });
+    }
+}
+
+fn join_touching_fills(ops: &mut Vec<Op>) {
     let painted: Vec<Painted> = ops.iter().map(painted).collect();
     let mut joined_at: Vec<Option<Vec<RectOp>>> = vec![None; ops.len()];
     let mut dropped = vec![false; ops.len()];
@@ -1092,6 +1233,124 @@ mod tests {
                 rects(&ops)
             );
         }
+    }
+
+    #[test]
+    fn a_white_rule_as_thin_as_the_thinnest_line_alone_on_one_grey_area_is_not_drawn() {
+        // 1600-PT, items 14 to 24: the grey cell of the item number and the
+        // grey cell of its caption stand 0.24 apart, with a white rule 0.24
+        // wide between them. Its top end stands 0.12 over the bare page.
+        let mut ops = vec![
+            fill("#d9d9d9", 29.52, 429.77, 13.68, 15.12),
+            fill("#d9d9d9", 43.44, 429.77, 337.99, 15.12),
+            fill("#ffffff", 43.20, 429.65, 0.24, 15.24),
+            fill("#000000", 29.52, 444.89, 351.91, 0.48),
+        ];
+        join_fill_areas(&mut ops);
+        let joined = rects(&ops);
+        assert_eq!(joined.len(), 2, "{joined:?}");
+        assert_eq!(joined[0].0, "#d9d9d9");
+        let [x, y, w, h] = joined[0].1;
+        assert_eq!((x, y, h), (29.52, 429.77, 15.12));
+        assert!((x + w - 381.43).abs() < 1e-9, "{joined:?}");
+        assert_eq!(joined[1], ("#000000", [29.52, 444.89, 351.91, 0.48]));
+
+        // The same rule on one stored grey.
+        let mut ops = vec![
+            fill("#d9d9d9", 29.52, 429.77, 351.91, 15.12),
+            fill("#ffffff", 43.20, 429.65, 0.24, 15.24),
+        ];
+        join_fill_areas(&mut ops);
+        assert_eq!(
+            rects(&ops),
+            vec![("#d9d9d9", [29.52, 429.77, 351.91, 15.12])]
+        );
+
+        // A grey piece on a lighter fill, and a white rule on the bare page,
+        // are no such rules.
+        let stored = vec![
+            fill("#d9d9d9", 0.0, 0.0, 40.0, 10.0),
+            fill("#a6a6a6", 20.0, 0.0, 0.24, 10.0),
+            fill("#ffffff", 60.0, 0.0, 0.24, 10.0),
+        ];
+        let mut ops = stored.clone();
+        join_fill_areas(&mut ops);
+        assert!(ops == stored);
+    }
+
+    #[test]
+    fn a_thin_white_rule_with_anything_else_under_it_stays() {
+        let grey = fill("#d9d9d9", 0.0, 0.0, 40.0, 10.0);
+        let rule = fill("#ffffff", 20.0, 0.0, 0.24, 10.0);
+        let line = Op::Path(PathOp {
+            d: "M10 5L30 5".to_owned(),
+            fill: "none".to_owned(),
+            stroke: "#000000".to_owned(),
+            stroke_width: 0.48,
+            fill_rule: String::new(),
+            matrix: UPRIGHT,
+        });
+        for under in [
+            // A black line, a path, a second grey, an operation of unknown extent.
+            fill("#000000", 0.0, 5.0, 40.0, 0.48),
+            line,
+            fill("#bfbfbf", 0.0, 6.0, 40.0, 4.0),
+            Op::PopClip,
+        ] {
+            let stored = vec![grey.clone(), under, rule.clone()];
+            let mut ops = stored.clone();
+            join_fill_areas(&mut ops);
+            assert!(ops == stored, "{} operations", ops.len());
+        }
+    }
+
+    #[test]
+    fn a_thin_white_piece_of_something_drawn_stays() {
+        // 2553: a white piece 0.24 high inside the line under a heading; the
+        // line's black pieces run along both of its long sides.
+        let stored = vec![
+            fill("#c0c0c0", 20.64, 131.76, 570.96, 520.80),
+            fill("#ffffff", 235.92, 185.76, 40.08, 0.24),
+            fill("#000000", 235.56, 185.40, 93.60, 0.36),
+            fill("#000000", 235.56, 186.00, 93.60, 0.36),
+        ];
+        let mut ops = stored.clone();
+        join_fill_areas(&mut ops);
+        assert!(ops == stored, "{:?}", rects(&ops));
+
+        // 2200A: the part of a white line that shows beside a box edge; the
+        // rest of the line, of its own colour, touches it.
+        let stored = vec![
+            fill("#bfbfbf", 146.0, 340.0, 230.69, 26.88),
+            fill("#ffffff", 204.29, 349.37, 0.19, 6.24),
+            fill("#ffffff", 204.29, 352.92, 0.48, 2.69),
+            fill("#000000", 204.48, 340.0, 0.48, 12.92),
+        ];
+        let mut ops = stored.clone();
+        join_fill_areas(&mut ops);
+        assert!(
+            ops[0] == stored[0] && ops.last() == stored.last(),
+            "{:?}",
+            rects(&ops)
+        );
+        assert!(
+            inside_one(&ops, "#ffffff", 204.385, 350.0),
+            "{:?}",
+            rects(&ops)
+        );
+    }
+
+    #[test]
+    fn the_smallest_white_box_of_all_forms_stays_on_its_grey() {
+        // 0.48 by 13.92: twice the width of the thinnest ruled line.
+        let stored = vec![
+            fill("#d9d9d9", 0.0, 0.0, 40.0, 20.0),
+            fill("#ffffff", 10.0, 3.0, 0.48, 13.92),
+            fill("#ffffff", 20.0, 3.0, 13.92, 0.48),
+        ];
+        let mut ops = stored.clone();
+        join_fill_areas(&mut ops);
+        assert!(ops == stored, "{:?}", rects(&ops));
     }
 
     #[test]
