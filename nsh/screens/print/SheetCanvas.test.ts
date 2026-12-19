@@ -2,8 +2,9 @@
 // and nothing for a cell with no counterpart on the form page. A fake bridge stands in for the
 // form page; the sheet is two form pages' worth of cells on one sheet. And canvasFamily: the face
 // a canvas is given for the sheet's own, per system.
+import { effect, signal } from "nsh";
 import { expect, test } from "nsh/test";
-import { canvasFamily, clipCorners, computeHit, drawPage, isInk, layoutFieldLines, pageEdges, sheetOpsProblem, snapRect, snapSpan, spacedTextWidth, windowPixelRatio, wrapLineByWidth } from "./SheetCanvas";
+import { canvasFamily, clipCorners, computeHit, drawPage, isInk, layoutFieldLines, pageEdges, sheetOpsProblem, snapRect, snapSpan, spacedTextWidth, windowPixelRatio, windowScale, wrapLineByWidth } from "./SheetCanvas";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
 import { registerFormBridge, type PreviewTarget } from "./focusBridge";
 import type { SheetOp, SheetOpsPage } from "./native";
@@ -748,6 +749,22 @@ test("the preview draws on its own window's pixel grid, falling back to the main
   expect(windowPixelRatio(null, 2)).toBe(2); // off the desktops, or before the window shows
   expect(windowPixelRatio(undefined, 1.25)).toBe(1.25);
   expect(windowPixelRatio(0, 3)).toBe(3);
+});
+
+test("the window's scale changes the canvases only when the scale itself does, not on a move, resize or focus change", () => {
+  const state = signal<{ scaleFactor: number; x: number; focused: boolean } | null>({ scaleFactor: 2, x: 0, focused: true });
+  const main = signal(1);
+  const scale = windowScale(() => state(), () => main());
+  const seen: number[] = [];
+  effect(() => { seen.push(scale()); });
+  state.set({ scaleFactor: 2, x: 140, focused: true }); // moved
+  state.set({ scaleFactor: 2, x: 140, focused: false }); // lost focus
+  main.set(2); // the main window's screen: not this window's
+  expect(seen).toEqual([2]);
+  state.set({ scaleFactor: 1.5, x: 140, focused: false }); // moved to another screen
+  expect(seen).toEqual([2, 1.5]);
+  state.set(null); // closed or not yet shown: the main screen's
+  expect(seen).toEqual([2, 1.5, 2]);
 });
 
 test("a clip that fails while it is being made is undone too, and a failing pixel grid leaves nothing saved", () => {

@@ -1,6 +1,6 @@
 // One preview page drawn natively from bir-sheet `PageOps`: committed sheet data laid out by Rust,
 // painted with a canvas instead of a web view or an HTML-derived raster.
-import { Canvas, effect, Path2D, pixelRatio, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
+import { Canvas, computed, effect, Path2D, pixelRatio, platform, signal, token, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
 import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
 import { sheetGlyphAdvance } from "./sheet-font-metrics";
@@ -336,7 +336,10 @@ export function pageEdges(ops: readonly SheetOp[], k: number): PageEdges {
       let j = i + 1;
       while (j < sorted.length && sorted[j] - sorted[j - 1] < WELD_PX && sorted[j] - sorted[i] < 1) j++;
       // One boundary for the run: the line edge nearest any of its edges (lines anywhere on the page sit on the grid the
-      // rows share) unless that moves one of them a pixel or more, else the boundary nearest its middle.
+      // rows share) unless that moves one of them a pixel or more, else the boundary nearest its middle. So an area edge
+      // beside a line that runs along only part of its side may take that line's start and reach under the line: that
+      // relies on bir-sheet painting line pieces after the areas they meet (ops.rs `rule_paint_order`), so the line
+      // stays on top.
       let anchor: LineEdge | null = null;
       let from = 0;
       for (let n = i; n < j; n++) {
@@ -661,6 +664,14 @@ export function computeHit(
  */
 export function windowPixelRatio(windowScale: number | null | undefined, fallback: number): number {
   return windowScale !== null && windowScale !== undefined && windowScale > 0 ? windowScale : fallback;
+}
+
+/**
+ * windowPixelRatio as one reactive value: it changes only when the scale does, so a window's moves, resizes and focus
+ * changes (which change its state, not its scale) do not redraw the canvases that read it.
+ */
+export function windowScale(state: () => { scaleFactor: number } | null | undefined, fallback: () => number): () => number {
+  return computed(() => windowPixelRatio(state()?.scaleFactor, fallback()));
 }
 
 /**

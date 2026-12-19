@@ -7,7 +7,7 @@ import { currentWindow } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { AppButton, IconButton, Line, Popover, Switch, Text } from "../../ui";
 import { printFlush, type PrintActions, REAL_ACTIONS, type SheetOpsDocument } from "./native";
-import { SHEET_PT, SheetCanvas, sheetOpsProblem, windowPixelRatio } from "./SheetCanvas";
+import { SHEET_PT, SheetCanvas, sheetOpsProblem, windowScale } from "./SheetCanvas";
 import { previews } from "./store";
 import { baseName, pageSummary } from "./titles";
 
@@ -46,6 +46,8 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
   // starts only to be replaced.
   // The window handle is captured while this component renders: after an await it cannot be asked again.
   const win = currentWindow();
+  // The preview window's own screen scale: page canvases redraw when it changes, not on every move or resize.
+  const scale = windowScale(() => win.state(), pixelRatio);
   const windowId = win.id;
   const actions = props.actions ?? REAL_ACTIONS;
   const drawOps = actions.sheetOps;
@@ -339,7 +341,7 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
                     height={shownSheet(page()).height}
                     previewKey={props.previewKey}
                     interactive={interactive}
-                    pixelRatio={() => windowPixelRatio(win.state()?.scaleFactor, pixelRatio())}
+                    pixelRatio={scale}
                   />
                 </View>
               )}
