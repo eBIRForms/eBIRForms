@@ -1142,11 +1142,24 @@ fn visible_pieces(line: &RectRule, later: &[Cover<'_>]) -> LinePieces {
 /// sheet order, but no fill edge that meets a line or runs along it can thin
 /// it or wipe it in a renderer that rounds fills outwards. The part of a
 /// line that a path, an image or another rule of unknown area overlaps keeps
-/// its place. The second value is the index of the first moved line piece.
+/// its place. The moved ink pieces are joined so that each line is drawn once
+/// ([lines_once]). The second value is the index of the first moved line
+/// piece.
 pub(crate) fn rule_paint_order(
     rules: &[RuleData],
     backings: &[RuleData],
 ) -> (Vec<RuleData>, usize) {
+    let (mut areas, pieces) = rule_pieces(rules, backings);
+    let first_line = areas.len();
+    areas.extend(lines_once(pieces));
+    (areas, first_line)
+}
+
+/// The rules that keep their place in sheet order, and the line pieces that
+/// paint after them, each piece as the fills and backings cut it from its
+/// line ([rule_paint_order] joins them for painting; the captions keep clear
+/// of them as they are cut).
+fn rule_pieces(rules: &[RuleData], backings: &[RuleData]) -> (Vec<RuleData>, Vec<RuleData>) {
     let covers: Vec<Cover<'_>> = rules.iter().map(cover_of).collect();
     let backing_covers: Vec<Cover<'_>> = backings.iter().map(cover_of).collect();
     let mut areas = Vec::with_capacity(rules.len());
@@ -1172,9 +1185,15 @@ pub(crate) fn rule_paint_order(
     // ink; light ones paint first so a white rule can never wipe the edge of a
     // dark one.
     lines.sort_by(|a, b| lightness(b).total_cmp(&lightness(a)));
-    let first_line = areas.len();
-    areas.extend(lines);
-    (areas, first_line)
+    (areas, lines)
+}
+
+/// The line pieces as they paint: each ink line once (its pieces joined, a
+/// line stored again on it left out), light lines before dark ones.
+fn lines_once(pieces: Vec<RuleData>) -> Vec<RuleData> {
+    let mut lines = line_joins::drawn_once(pieces);
+    lines.sort_by(|a, b| lightness(b).total_cmp(&lightness(a)));
+    lines
 }
 
 /// 0 for black, 1 for white; colours that are not `#rgb`/`#rrggbb` count as dark.
@@ -1266,9 +1285,6 @@ fn rule_op(rule: &RuleData, page_matrix: [f64; 6]) -> Op {
     }
 }
 
-/// The side of one printed device pixel in page points: a print renders a
-/// box's inset shadow at 96 pixels per inch.
-const SHADOW_PIXEL_PT: f64 = 0.75;
 /// The widest inset-shadow ring recognised, in sheet points.
 const SHADOW_RING_MAX_PT: f64 = 1.0;
 const SHADOW_FIT_PT: f64 = 0.005;
@@ -1320,73 +1336,19 @@ fn inset_ring(rules: &[RuleData]) -> Option<(RectRule, f64)> {
     })
 }
 
-/// The area of [a0, a1] x [b0, b1] inside the pixel [x0, x0 + s] x [y0, y0 + s].
-fn pixel_overlap(a0: f64, a1: f64, b0: f64, b1: f64, x0: f64, y0: f64, s: f64) -> f64 {
-    let w = (a1.min(x0 + s) - a0.max(x0)).max(0.0);
-    let h = (b1.min(y0 + s) - b0.max(y0)).max(0.0);
-    w * h
-}
-
-/// One inset-shadow ring as a print renders it: an image on the page's
-/// 96-pixels-per-inch grid in the ring's colour, each pixel as opaque as the
-/// share of it the ring covers, drawn smoothed. Only a page matrix that
-/// scales and moves (no rotation or skew) has such a grid.
-fn shadow_image(cell: &RectRule, t: f64, page_matrix: [f64; 6]) -> Option<RuleData> {
-    let [a, b, c, d, e, f] = page_matrix;
-    if b != 0.0 || c != 0.0 || !(a > 0.0 && d > 0.0) {
-        return None;
-    }
-    let [red, green, blue] = rgb(&cell.fill)?;
-    let (x0, y0) = (a * cell.x + e, d * cell.y + f);
-    let (x1, y1) = (a * (cell.x + cell.w) + e, d * (cell.y + cell.h) + f);
-    let (tx, ty) = (a * t, d * t);
-    let s = SHADOW_PIXEL_PT;
-    let (px0, py0) = ((x0 / s).floor(), (y0 / s).floor());
-    let (px1, py1) = ((x1 / s).ceil(), (y1 / s).ceil());
-    let width = u32::try_from((px1 - px0) as i64).ok().filter(|w| *w > 0)?;
-    let height = u32::try_from((py1 - py0) as i64).ok().filter(|h| *h > 0)?;
-    let mut pixels = image::RgbaImage::new(width, height);
-    for (column, row, pixel) in pixels.enumerate_pixels_mut() {
-        let (gx, gy) = ((px0 + f64::from(column)) * s, (py0 + f64::from(row)) * s);
-        let outer = pixel_overlap(x0, x1, y0, y1, gx, gy, s);
-        let inner = pixel_overlap(x0 + tx, x1 - tx, y0 + ty, y1 - ty, gx, gy, s);
-        let alpha = ((outer - inner) / (s * s)).clamp(0.0, 1.0);
-        *pixel = image::Rgba([red, green, blue, (alpha * 255.0).round() as u8]);
-    }
-    let mut png = Vec::new();
-    image::DynamicImage::ImageRgba8(pixels)
-        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-        .ok()?;
-    use base64::Engine;
-    let href = format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(&png)
-    );
-    Some(RuleData::Image(crate::model::ImageRule {
-        href,
-        x: (px0 * s - e) / a,
-        y: (py0 * s - f) / d,
-        w: (px1 - px0) * s / a,
-        h: (py1 - py0) * s / d,
-        matrix: crate::model::identity_matrix(),
-    }))
-}
-
-/// A page's or strip's rules without its inset-shadow rings, and those rings
-/// drawn as a print draws them ([shadow_image]). The rings paint after every
-/// rule, as a box's shadow paints above the form's lines.
-fn split_shadow_rings(rules: &[RuleData], page_matrix: [f64; 6]) -> (Vec<RuleData>, Vec<RuleData>) {
+/// A page's or strip's rules with every box that the sheet draws as an
+/// inset-shadow ring drawn as plain lines instead ([line_joins::ring_lines]):
+/// each edge once, at the weight of the box's other lines, beside the form
+/// lines that show (a line a later fill hides draws no edge). The lines stand
+/// after every other rule, as a box's shadow paints above the form's lines.
+fn rings_as_lines(rules: &[RuleData]) -> Vec<RuleData> {
     let mut rest = Vec::with_capacity(rules.len());
-    let mut shadows = Vec::new();
+    let mut rings = Vec::new();
     let mut at = 0;
     while at < rules.len() {
-        let ring = rules
-            .get(at..at + 4)
-            .and_then(inset_ring)
-            .and_then(|(cell, t)| shadow_image(&cell, t, page_matrix));
-        match ring {
-            Some(image) => {
-                shadows.push(image);
+        match rules.get(at..at + 4).and_then(inset_ring) {
+            Some(ring) => {
+                rings.push(ring);
                 at += 4;
             }
             None => {
@@ -1395,7 +1357,14 @@ fn split_shadow_rings(rules: &[RuleData], page_matrix: [f64; 6]) -> (Vec<RuleDat
             }
         }
     }
-    (rest, shadows)
+    if rings.is_empty() {
+        return rest;
+    }
+    let (areas, pieces) = rule_pieces(&rest, &[]);
+    let shown: Vec<RuleData> = lines_once(pieces).into_iter().chain(areas).collect();
+    let lines = line_joins::ring_lines(&rings, &shown);
+    rest.extend(lines.into_iter().map(RuleData::Rect));
+    rest
 }
 
 /// The one geometry source for preview canvas, PDF and raster output. Paint
@@ -1427,17 +1396,22 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             let page_matrix = page.transform;
             let top = document_top(&pages);
             let mut ops = Vec::new();
-            let (page_rules, shadows) = split_shadow_rings(&page.rules, page_matrix);
-            let (rules, first_line) = rule_paint_order(&page_rules, &backings_of(&page.cells));
-            ops.extend(
-                rules
-                    .iter()
-                    .chain(&shadows)
-                    .map(|rule| rule_op(rule, page_matrix)),
-            );
-            let caption_start = ops.len();
-            ops.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
-            clear_captions_from_lines(&mut ops, caption_start);
+            let page_rules = rings_as_lines(&page.rules);
+            let (mut rules, pieces) = rule_pieces(&page_rules, &backings_of(&page.cells));
+            // The captions keep clear of the form's lines as the fills cut
+            // them, however the pieces are joined for painting.
+            let mut captions: Vec<Op> = rules
+                .iter()
+                .chain(&pieces)
+                .map(|rule| rule_op(rule, page_matrix))
+                .collect();
+            let caption_start = captions.len();
+            captions.extend(page.captions.iter().map(|text| text_op(text, page_matrix)));
+            clear_captions_from_lines(&mut captions, caption_start);
+            let first_line = rules.len();
+            rules.extend(lines_once(pieces));
+            ops.extend(rules.iter().map(|rule| rule_op(rule, page_matrix)));
+            ops.extend(captions.drain(caption_start..));
             let values = placed_values(&page.cells, &page.rules, page_matrix, top);
             for (cell, values) in page.cells.iter().zip(&values) {
                 for (run, value) in cell.runs.iter().zip(values) {
@@ -1489,14 +1463,9 @@ pub fn layout(filled: &FilledSheet) -> Result<Vec<PageOps>, SheetDataError> {
             if let Some(clip) = strip.clip {
                 ops.push(clip_op(clip, matrix));
             }
-            let (strip_rules, shadows) = split_shadow_rings(&strip.rules, matrix);
+            let strip_rules = rings_as_lines(&strip.rules);
             let (rules, first_line) = rule_paint_order(&strip_rules, &backings_of(&strip.cells));
-            ops.extend(
-                rules
-                    .iter()
-                    .chain(&shadows)
-                    .map(|rule| rule_op(rule, matrix)),
-            );
+            ops.extend(rules.iter().map(|rule| rule_op(rule, matrix)));
             ops.extend(strip.captions.iter().map(|text| text_op(text, matrix)));
             let values = placed_values(&strip.cells, &strip.rules, matrix, top);
             for (cell, values) in strip.cells.iter().zip(&values) {
@@ -3008,6 +2977,11 @@ mod row_line_clearance_tests;
 #[cfg(test)]
 mod x_mark_tests;
 
+mod line_joins;
+
+#[cfg(test)]
+mod line_join_tests;
+
 #[cfg(test)]
 mod line_weight_tests;
 
@@ -4347,12 +4321,14 @@ mod peso_strike_tests {
 
 #[cfg(test)]
 mod raster_invariance_tests {
-    //! The paint order prints the sheet's ink with every line at its one
+    //! The paint order prints the sheet's ink with every line once, at its one
     //! weight: at 600 dpi a page's rules and backings painted in sheet order
     //! and in `layout`'s order differ only in the rounding at edges where a
-    //! fill meets a line (no more than two device pixels wide) and in the ink
-    //! of a line along which a fill's edge runs, which `layout` prints at the
-    //! line's whole thickness. No fill, and no other ink, differs.
+    //! fill meets a line (no more than two device pixels wide) and inside the
+    //! stored ink lines themselves: a line along which a fill's edge runs
+    //! prints at its whole thickness, and a line stored again on a heavier
+    //! one is that heavier line. No fill, and nothing outside a stored ink
+    //! line, differs.
     use std::collections::BTreeMap;
 
     use super::*;
@@ -4367,11 +4343,10 @@ mod raster_invariance_tests {
             .flat_map(|paper| paper.pages.iter())
             .nth(index)
             .expect("form page");
-        // Inset-shadow rings print as their images in both orders.
-        let (rules, shadows) = split_shadow_rings(&page.rules, page.transform);
+        // Inset-shadow rings print as their lines in both orders.
+        let rules = rings_as_lines(&page.rules);
         let mut ops: Vec<Op> = rules
             .iter()
-            .chain(&shadows)
             .map(|rule| rule_op(rule, page.transform))
             .collect();
         ops.extend(
@@ -4485,27 +4460,24 @@ mod raster_invariance_tests {
             let a = crate::raster::rasterize_page(&old, DPI).expect("sheet order raster");
             let b = crate::raster::rasterize_page(&laid, DPI).expect("layout raster");
             let (differing, wide) = differences(&a, &b);
-            // A wide difference is ink that `layout` adds inside a stored line.
+            // A wide difference lies inside a stored ink line.
             let lines = ink_lines(filled, *index);
-            let width = b.width_px as usize;
             let stray = wide
                 .iter()
                 .filter(|&&(x, y)| {
-                    let inked = b.rgba[(y * width + x) * 4] < 128;
                     let (px, py) = (x as f64, y as f64);
-                    !(inked
-                        && lines.iter().any(|line| {
-                            px + 1.0 >= line[0]
-                                && px <= line[2] + 1.0
-                                && py + 1.0 >= line[1]
-                                && py <= line[3] + 1.0
-                        }))
+                    !lines.iter().any(|line| {
+                        px + 1.0 >= line[0]
+                            && px <= line[2] + 1.0
+                            && py + 1.0 >= line[1]
+                            && py <= line[3] + 1.0
+                    })
                 })
                 .count();
             whole_lines += wide.len() - stray;
             if stray > 0 {
                 wide_areas.push(format!(
-                    "{label}: {differing} px differ, {stray} of them in areas wider than two pixels that are not the ink of a stored line"
+                    "{label}: {differing} px differ, {stray} of them in areas wider than two pixels outside every stored ink line"
                 ));
             }
         }
@@ -4518,7 +4490,7 @@ mod raster_invariance_tests {
 }
 
 #[cfg(test)]
-mod shadow_ring_tests {
+mod ring_line_tests {
     use super::*;
     use crate::model::identity_matrix;
 
@@ -4544,56 +4516,223 @@ mod shadow_ring_tests {
         ]
     }
 
-    fn alphas(rule: &RuleData) -> (u32, u32, Vec<u8>) {
-        let RuleData::Image(image) = rule else {
-            panic!("not an image: {rule:?}");
-        };
-        let (_, bytes) = crate::pdf::decode_data_url(&image.href).expect("data URL");
-        let decoded = image::load_from_memory(&bytes).expect("png").to_rgba8();
-        let (w, h) = decoded.dimensions();
-        (w, h, decoded.pixels().map(|p| p.0[3]).collect())
+    /// Left, top, right and bottom of every rule, in hundredths, sorted.
+    fn boxes(rules: &[RuleData]) -> Vec<[i64; 4]> {
+        let mut boxes: Vec<_> = rules
+            .iter()
+            .map(|rule| match rule {
+                RuleData::Rect(r) => {
+                    [r.x, r.y, r.x + r.w, r.y + r.h].map(|v| (v * 100.0).round() as i64)
+                }
+                other => panic!("not a rectangle: {other:?}"),
+            })
+            .collect();
+        boxes.sort_unstable();
+        boxes
     }
 
     #[test]
-    fn a_box_drawn_with_an_inset_shadow_prints_as_a_smoothed_pixel_ring() {
-        // A 3 x 3 pt box at (0.75, 0.75) with a 0.375 pt ring, page scale 1:
-        // 4 x 4 pixels of 0.75 pt, each edge pixel half covered by the ring.
-        let rules = ring(0.75, 0.75, 3.0, 3.0, 0.375);
-        let out = split_shadow_rings(&rules, identity_matrix());
-        assert!(out.0.is_empty(), "the four ring rectangles leave the rules");
-        let out = out.1;
-        assert_eq!(out.len(), 1, "they become one image");
-        let RuleData::Image(image) = &out[0] else {
-            unreachable!()
-        };
-        assert_eq!((image.x, image.y, image.w, image.h), (0.75, 0.75, 3.0, 3.0));
-        let (w, h, alpha) = alphas(&out[0]);
-        assert_eq!((w, h), (4, 4));
-        #[rustfmt::skip]
-        assert_eq!(alpha, vec![
-            191, 128, 128, 191,
-            128,   0,   0, 128,
-            128,   0,   0, 128,
-            191, 128, 128, 191,
-        ]);
+    fn a_box_drawn_as_a_ring_prints_as_four_plain_lines() {
+        let out = rings_as_lines(&ring(10.0, 10.0, 20.0, 10.0, 0.72));
+        assert_eq!(
+            boxes(&out),
+            vec![
+                [1000, 1000, 1072, 2000],
+                [1000, 1000, 3000, 1072],
+                [1000, 1928, 3000, 2000],
+                [2928, 1000, 3000, 2000],
+            ]
+        );
     }
 
     #[test]
-    fn the_ring_lands_on_the_page_pixel_grid() {
-        // Scale 2, moved by (1, 0.5): the box covers page x 2.5..8.5 and
-        // y 1.5..5.5, so its image spans the whole pixels 2.25..9.0 and 1.5..6.0.
-        let rules = ring(0.75, 0.5, 3.0, 2.0, 0.25);
-        let (_, out) = split_shadow_rings(&rules, [2.0, 0.0, 0.0, 2.0, 1.0, 0.5]);
-        let RuleData::Image(image) = &out[0] else {
-            panic!("{out:?}")
-        };
-        let page = |v: f64, scale: f64, offset: f64| v * scale + offset;
-        assert_eq!(page(image.x, 2.0, 1.0), 2.25);
-        assert_eq!(page(image.x + image.w, 2.0, 1.0), 9.0);
-        assert_eq!(page(image.y, 2.0, 0.5), 1.5);
-        assert_eq!(page(image.y + image.h, 2.0, 0.5), 6.0);
-        let (w, h, _) = alphas(&out[0]);
-        assert_eq!((w, h), (9, 6));
+    fn neighbouring_rings_share_one_line_between_them() {
+        let mut rules = ring(10.0, 10.0, 20.0, 10.0, 0.72);
+        rules.extend(ring(30.0, 10.0, 12.0, 10.0, 0.72));
+        assert_eq!(
+            boxes(&rings_as_lines(&rules)),
+            vec![
+                [1000, 1000, 1072, 2000],
+                [1000, 1000, 4200, 1072],
+                [1000, 1928, 4200, 2000],
+                [2964, 1000, 3036, 2000],
+                [4128, 1000, 4200, 2000],
+            ],
+            "one top, one bottom, and one divider of the ring's width on the shared edge"
+        );
+    }
+
+    #[test]
+    fn a_ring_edge_on_or_beside_a_form_line_is_that_line() {
+        // The form's own box, 0.76 thick: its top, bottom and left lines
+        // overlap the rings' edges, its right line lies 0.4 past the last ring.
+        let form = vec![
+            rect(9.6, 9.6, 33.0, 0.76),
+            rect(9.6, 19.64, 33.0, 0.76),
+            rect(9.6, 9.6, 0.76, 10.8),
+            rect(42.4, 9.6, 0.76, 10.8),
+        ];
+        let mut rules = form.clone();
+        rules.extend(ring(10.0, 10.0, 20.0, 10.0, 0.72));
+        rules.extend(ring(30.0, 10.0, 12.0, 10.0, 0.72));
+        let out = rings_as_lines(&rules);
+        assert_eq!(&out[..4], &form[..], "the form's lines stay as they are");
+        assert_eq!(
+            boxes(&out[4..]),
+            vec![[2962, 1000, 3038, 2000]],
+            "only the divider is left, at the weight of the box's lines"
+        );
+    }
+
+    #[test]
+    fn a_ring_line_reaches_the_form_line_that_stands_for_the_ring_s_corner() {
+        // The form's line lies 0.3 under the ring: it is the box's bottom
+        // edge, and the ring's sides reach it.
+        let mut rules = vec![rect(5.0, 20.3, 30.0, 0.72)];
+        rules.extend(ring(10.0, 10.0, 20.0, 10.0, 0.72));
+        assert_eq!(
+            boxes(&rings_as_lines(&rules)),
+            vec![
+                [500, 2030, 3500, 2102],
+                [1000, 1000, 1072, 2102],
+                [1000, 1000, 3000, 1072],
+                [2928, 1000, 3000, 2102],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_hairline_beside_a_ring_does_not_stand_for_its_edge() {
+        let mut rules = vec![rect(5.0, 10.1, 30.0, 0.2)];
+        rules.extend(ring(10.0, 10.0, 20.0, 10.0, 0.72));
+        let out = rings_as_lines(&rules);
+        assert_eq!(out.len(), 5, "the hairline and the ring's four lines");
+        assert!(boxes(&out).contains(&[1000, 1000, 3000, 1072]));
+    }
+
+    #[test]
+    fn a_form_line_a_later_fill_hides_does_not_stand_for_a_ring_s_edge() {
+        // A line on the ring's left edge, and a white fill over it: the line
+        // does not show, so the ring's own edge is drawn.
+        let mut rules = vec![rect(9.9, 9.0, 0.72, 12.0)];
+        rules.push(RuleData::Rect(RectRule {
+            fill: "#ffffff".to_owned(),
+            ..match rect(5.0, 5.0, 30.0, 20.0) {
+                RuleData::Rect(area) => area,
+                other => panic!("not a rectangle: {other:?}"),
+            }
+        }));
+        rules.extend(ring(10.0, 10.0, 20.0, 10.0, 0.72));
+        let out = rings_as_lines(&rules);
+        assert_eq!(
+            boxes(&out[2..]),
+            vec![
+                [1000, 1000, 1072, 2000],
+                [1000, 1000, 3000, 1072],
+                [1000, 1928, 3000, 2000],
+                [2928, 1000, 3000, 2000],
+            ]
+        );
+    }
+
+    #[test]
+    fn a_ring_line_ends_on_the_line_it_meets_and_not_on_one_further_out() {
+        // The box's bottom line overlaps the ring's bottom edge; a section
+        // line lies 0.5 under the ring, and a hairline 0.1 above it.
+        let mut rules = vec![
+            rect(5.0, 19.6, 30.0, 0.76),
+            rect(5.0, 20.5, 30.0, 0.8),
+            rect(5.0, 9.7, 30.0, 0.2),
+        ];
+        rules.extend(ring(10.0, 10.0, 20.0, 10.0, 0.72));
+        let out = rings_as_lines(&rules);
+        let sides: Vec<[i64; 4]> = boxes(&out[3..])
+            .into_iter()
+            .filter(|side| side[3] - side[1] > side[2] - side[0])
+            .collect();
+        assert_eq!(
+            sides,
+            vec![[998, 1000, 1074, 2000], [2926, 1000, 3002, 2000]],
+            "the sides, at the weight of the box's bottom line, end on the ring's own edges"
+        );
+    }
+
+    #[test]
+    fn every_edge_of_every_ring_is_ink_on_the_forms_that_store_rings() {
+        let mut edges = 0usize;
+        let mut bare = Vec::new();
+        for slug in ["0605-1999", "1600wp-2010", "2550m-2007", "2553-1999"] {
+            let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
+            let filled =
+                crate::fill_sheet(&sheet, &std::collections::BTreeMap::new()).expect("blank fill");
+            for page in filled.papers.iter().flat_map(|paper| &paper.pages) {
+                let mut rings = Vec::new();
+                let mut at = 0;
+                while at < page.rules.len() {
+                    match page.rules.get(at..at + 4).and_then(inset_ring) {
+                        Some(ring) => {
+                            rings.push(ring);
+                            at += 4;
+                        }
+                        None => at += 1,
+                    }
+                }
+                let (drawn, _) =
+                    rule_paint_order(&rings_as_lines(&page.rules), &backings_of(&page.cells));
+                let ink: Vec<&RectRule> = drawn
+                    .iter()
+                    .filter_map(|rule| match rule {
+                        RuleData::Rect(rect) if is_ink(&rect.fill) => Some(rect),
+                        _ => None,
+                    })
+                    .collect();
+                for (cell, width) in &rings {
+                    let (right, bottom) = (cell.x + cell.w, cell.y + cell.h);
+                    // Each edge: where it lies across, and its length between
+                    // the ring's corners.
+                    for (name, upright, near, far, from, to) in [
+                        ("top", false, cell.y, cell.y + width, cell.x, right),
+                        ("bottom", false, bottom - width, bottom, cell.x, right),
+                        ("left", true, cell.x, cell.x + width, cell.y, bottom),
+                        ("right", true, right - width, right, cell.y, bottom),
+                    ] {
+                        edges += 1;
+                        // Ink within the ring's width of the edge, along it.
+                        let mut along: Vec<(f64, f64)> = ink
+                            .iter()
+                            .filter(|rect| rect.matrix == cell.matrix)
+                            .map(|rect| {
+                                if upright {
+                                    ((rect.x, rect.x + rect.w), (rect.y, rect.y + rect.h))
+                                } else {
+                                    ((rect.y, rect.y + rect.h), (rect.x, rect.x + rect.w))
+                                }
+                            })
+                            .filter(|((ink_near, ink_far), _)| {
+                                (ink_near - far).max(near - ink_far) < *width
+                            })
+                            .map(|(_, span)| span)
+                            .collect();
+                        along.sort_by(|a, b| a.0.total_cmp(&b.0));
+                        let mut reach = from + width;
+                        for (ink_from, ink_to) in along {
+                            if ink_from > reach + 0.02 {
+                                break;
+                            }
+                            reach = reach.max(ink_to);
+                        }
+                        if reach < to - width - 0.02 {
+                            bare.push(format!(
+                                "{slug}: {name} edge of the ring at {:.2},{:.2} is bare from {reach:.2}",
+                                cell.x, cell.y
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(edges, 35 * 4, "ring edges checked");
+        assert!(bare.is_empty(), "{}", bare.join("\n"));
     }
 
     #[test]
@@ -4602,75 +4741,56 @@ mod shadow_ring_tests {
         if let RuleData::Rect(right) = &mut rules[3] {
             right.x += 0.1;
         }
-        assert_eq!(
-            split_shadow_rings(&rules, identity_matrix()),
-            (rules.clone(), Vec::new())
-        );
+        assert_eq!(rings_as_lines(&rules), rules);
         let thick = ring(10.0, 10.0, 20.0, 10.0, 1.5);
-        assert_eq!(
-            split_shadow_rings(&thick, identity_matrix()),
-            (thick.clone(), Vec::new())
-        );
+        assert_eq!(rings_as_lines(&thick), thick);
         let mut grey = ring(10.0, 10.0, 20.0, 10.0, 0.72);
         if let RuleData::Rect(left) = &mut grey[2] {
             left.fill = "#c0c0c0".to_owned();
         }
-        assert_eq!(
-            split_shadow_rings(&grey, identity_matrix()),
-            (grey.clone(), Vec::new())
-        );
-        let rotated = ring(10.0, 10.0, 20.0, 10.0, 0.72);
-        assert_eq!(
-            split_shadow_rings(&rotated, [0.0, 1.0, -1.0, 0.0, 0.0, 0.0]),
-            (rotated.clone(), Vec::new())
-        );
+        assert_eq!(rings_as_lines(&grey), grey);
     }
 
     #[test]
-    fn a_shadow_ring_paints_after_every_rule_and_before_the_captions() {
-        let sheet = crate::embedded_sheet("2550m-2007").expect("embedded sheet");
-        let filled = crate::fill_sheet(&sheet, &std::collections::BTreeMap::new()).expect("filled");
-        let pages = layout(&filled).expect("layout");
-        let ops = &pages[0].ops;
-        let page = &filled.papers[0].pages[0];
-        let (_, rings) = split_shadow_rings(&page.rules, page.transform);
-        let shadows: Vec<usize> = ops
-            .iter()
-            .enumerate()
-            .filter(|(_, op)| {
-                matches!(op, Op::Image(image) if rings.iter().any(
-                    |ring| matches!(ring, RuleData::Image(r) if r.href == image.href)))
-            })
-            .map(|(at, _)| at)
-            .collect();
-        assert_eq!(shadows.len(), 7);
-        let last_rule = ops
-            .iter()
-            .rposition(|op| matches!(op, Op::Rect(_) | Op::Path(_)))
-            .expect("rules");
-        let first_text = ops
-            .iter()
-            .position(|op| matches!(op, Op::Text(_)))
-            .expect("captions");
-        assert!(
-            shadows.iter().all(|at| *at > last_rule && *at < first_text),
-            "shadows {shadows:?}, last rule {last_rule}, first caption {first_text}"
-        );
-    }
-
-    #[test]
-    fn only_the_boxes_the_sheets_draw_with_an_inset_shadow_become_images() {
+    fn the_forms_that_store_rings_draw_them_as_lines_and_no_picture_of_a_ring() {
         let mut found = std::collections::BTreeMap::new();
         for slug in crate::embedded_slugs() {
             let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
-            for page in sheet.papers.iter().flat_map(|paper| &paper.pages) {
-                let (_, shadows) = split_shadow_rings(&page.rules, page.transform);
-                if !shadows.is_empty() {
-                    *found.entry(slug).or_insert(0) += shadows.len();
+            let filled =
+                crate::fill_sheet(&sheet, &std::collections::BTreeMap::new()).expect("blank fill");
+            let (mut rings, mut pictures) = (0usize, 0usize);
+            for rules in filled.papers.iter().flat_map(|paper| {
+                paper
+                    .pages
+                    .iter()
+                    .map(|page| &page.rules)
+                    .chain(paper.strips.iter().map(|strip| &strip.rules))
+            }) {
+                pictures += rules
+                    .iter()
+                    .filter(|rule| matches!(rule, RuleData::Image(_)))
+                    .count();
+                let mut at = 0;
+                while at < rules.len() {
+                    if rules.get(at..at + 4).and_then(inset_ring).is_some() {
+                        rings += 1;
+                        at += 4;
+                    } else {
+                        at += 1;
+                    }
                 }
             }
+            let drawn = layout(&filled)
+                .expect("layout")
+                .iter()
+                .flat_map(|page| &page.ops)
+                .filter(|op| matches!(op, Op::Image(_)))
+                .count();
+            assert_eq!(drawn, pictures, "{slug}: only the sheet's own pictures");
+            if rings > 0 {
+                found.insert(slug, rings);
+            }
         }
-        println!("{found:?}");
         assert_eq!(
             found,
             std::collections::BTreeMap::from([

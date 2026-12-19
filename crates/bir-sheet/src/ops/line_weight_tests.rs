@@ -1,22 +1,25 @@
 //! Every page and continuation strip of the 44 blank forms and of the print
 //! samples, with its rules ordered as `layout` hands them to the painters:
-//! each ink line is drawn at its one stored weight along every stretch of it
-//! that shows, beside a box fill as much as on open paper.
+//! every drawn ink line piece is made of whole stored lines, at their stored
+//! weight along every stretch, beside a box fill as much as on open paper.
 
 use std::collections::BTreeMap;
 
+use super::line_joins::SAME_EDGE_PT;
 use super::{
-    backings_of, is_ink, is_line, lines_after_backing, rule_paint_order, same_colour,
-    split_shadow_rings,
+    backings_of, is_ink, is_line, lines_after_backing, rings_as_lines, rule_paint_order,
+    same_colour,
 };
 use crate::model::{FilledCell, FilledSheet, RectRule, RuleData};
 
 const FIT_PT: f64 = 1e-3;
+/// How far from a piece the ink it is part of is looked for, across the line.
+const REACH_PT: f64 = 4.0;
 
-/// One form page or flow strip: its name, rules, cells and transform.
-type Frame<'a> = (String, &'a [RuleData], &'a [FilledCell], [f64; 6]);
+/// One form page or flow strip: its name, rules and cells.
+pub(super) type Frame<'a> = (String, &'a [RuleData], &'a [FilledCell]);
 
-fn frames(filled: &FilledSheet) -> Vec<Frame<'_>> {
+pub(super) fn frames(filled: &FilledSheet) -> Vec<Frame<'_>> {
     let mut frames = Vec::new();
     for paper in &filled.papers {
         for page in &paper.pages {
@@ -24,7 +27,6 @@ fn frames(filled: &FilledSheet) -> Vec<Frame<'_>> {
                 format!("p{}", frames.len() + 1),
                 page.rules.as_slice(),
                 page.cells.as_slice(),
-                page.transform,
             ));
         }
         for strip in &paper.strips {
@@ -32,27 +34,17 @@ fn frames(filled: &FilledSheet) -> Vec<Frame<'_>> {
                 strip.id.clone(),
                 strip.rules.as_slice(),
                 strip.cells.as_slice(),
-                strip.transform,
             ));
         }
     }
     frames
 }
 
-fn ink_rect(rule: &RuleData) -> Option<&RectRule> {
+pub(super) fn ink_rect(rule: &RuleData) -> Option<&RectRule> {
     match rule {
         RuleData::Rect(rect) if is_ink(&rect.fill) => Some(rect),
         _ => None,
     }
-}
-
-fn lies_in(piece: &RectRule, line: &RectRule) -> bool {
-    piece.matrix == line.matrix
-        && same_colour(&piece.fill, &line.fill)
-        && piece.x >= line.x - FIT_PT
-        && piece.y >= line.y - FIT_PT
-        && piece.x + piece.w <= line.x + line.w + FIT_PT
-        && piece.y + piece.h <= line.y + line.h + FIT_PT
 }
 
 /// The extent of `rect` along a line and across it.
@@ -68,66 +60,99 @@ fn across(rect: &RectRule, upright: bool) -> (f64, f64) {
     along(rect, !upright)
 }
 
-/// Whether the ink drawn over `line` along the stretch `span` (its own
-/// pieces and those of any other line of its colour lying on it) fills the
-/// line's whole thickness wherever any of it shows.
-fn whole_over(line: &RectRule, span: (f64, f64), ink: &[&RectRule]) -> bool {
-    let upright = line.w < line.h;
-    let (top, bottom) = across(line, upright);
-    let inside: Vec<&RectRule> = ink
+/// The stretches of the drawn `piece`, read as a line running `upright` or
+/// across, whose thickness is not made of whole stored lines: the stored
+/// lines that run there and lie within the ink around the piece (the piece
+/// itself and the ink that touches it) do not fill its thickness.
+fn thin_stretches(
+    piece: &RectRule,
+    upright: bool,
+    stored: &[&RectRule],
+    ink: &[&RectRule],
+) -> Vec<(f64, f64)> {
+    let (from, to) = along(piece, upright);
+    let (near, far) = across(piece, upright);
+    let beside = |rect: &&&RectRule| {
+        let (rect_from, rect_to) = along(rect, upright);
+        let (rect_near, rect_far) = across(rect, upright);
+        rect.matrix == piece.matrix
+            && same_colour(&rect.fill, &piece.fill)
+            && rect_from < to - FIT_PT
+            && rect_to > from + FIT_PT
+            && rect_near <= far + REACH_PT
+            && rect_far >= near - REACH_PT
+    };
+    let around: Vec<&RectRule> = ink.iter().filter(beside).copied().collect();
+    let lines: Vec<&RectRule> = stored
         .iter()
+        .filter(|line| (line.w < line.h) == upright)
+        .filter(beside)
         .copied()
-        .filter(|rect| {
-            let (from, to) = along(rect, upright);
-            let (near, far) = across(rect, upright);
-            rect.matrix == line.matrix
-                && same_colour(&rect.fill, &line.fill)
-                && from < span.1 - FIT_PT
-                && to > span.0 + FIT_PT
-                && near < bottom - FIT_PT
-                && far > top + FIT_PT
-        })
         .collect();
-    let mut cuts: Vec<f64> = inside
+    let mut cuts: Vec<f64> = around
         .iter()
+        .chain(&lines)
         .flat_map(|rect| {
-            let (from, to) = along(rect, upright);
-            [from.max(span.0), to.min(span.1)]
+            let (rect_from, rect_to) = along(rect, upright);
+            [rect_from.max(from), rect_to.min(to)]
         })
+        .chain([from, to])
         .collect();
     cuts.sort_by(f64::total_cmp);
-    cuts.windows(2).all(|cut| {
-        if cut[1] - cut[0] <= FIT_PT {
+    let whole = |cut: &[f64]| {
+        if cut[1] - cut[0] <= SAME_EDGE_PT + FIT_PT {
             return true;
         }
         let middle = (cut[0] + cut[1]) / 2.0;
-        let mut bands: Vec<(f64, f64)> = inside
+        let here = |rect: &&&RectRule| {
+            let (rect_from, rect_to) = along(rect, upright);
+            rect_from < middle && middle < rect_to
+        };
+        // The ink the piece is part of, across the line.
+        let (mut ink_near, mut ink_far) = (near, far);
+        let mut bands: Vec<(f64, f64)> = around
             .iter()
-            .filter(|rect| {
-                let (from, to) = along(rect, upright);
-                from < middle && middle < to
-            })
+            .filter(here)
             .map(|rect| across(rect, upright))
             .collect();
         bands.sort_by(|a, b| a.0.total_cmp(&b.0));
-        if bands.is_empty() {
-            return true;
-        }
-        let mut reach = top;
-        for (from, to) in bands {
-            if from > reach + FIT_PT {
-                return false;
+        for _ in 0..4 {
+            for (band_near, band_far) in &bands {
+                if *band_near <= ink_far + FIT_PT && *band_far >= ink_near - FIT_PT {
+                    ink_near = ink_near.min(*band_near);
+                    ink_far = ink_far.max(*band_far);
+                }
             }
-            reach = reach.max(to);
         }
-        reach >= bottom - FIT_PT
-    })
+        // The stored lines within that ink, across the piece's thickness.
+        let mut within: Vec<(f64, f64)> = lines
+            .iter()
+            .filter(here)
+            .map(|line| across(line, upright))
+            .filter(|(line_near, line_far)| {
+                *line_near >= ink_near - SAME_EDGE_PT && *line_far <= ink_far + SAME_EDGE_PT
+            })
+            .collect();
+        within.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut reach = near;
+        for (line_near, line_far) in within {
+            if line_near > reach + SAME_EDGE_PT {
+                break;
+            }
+            reach = reach.max(line_far);
+        }
+        reach >= far - SAME_EDGE_PT
+    };
+    cuts.windows(2)
+        .filter(|cut| !whole(cut))
+        .map(|cut| (cut[0], cut[1]))
+        .collect()
 }
 
-/// The drawn line pieces of one frame, and those that leave a stretch of a
-/// stored ink line thinner than the line.
-fn thinned(rules: &[RuleData], cells: &[FilledCell], matrix: [f64; 6]) -> (usize, Vec<String>) {
-    let (frame_rules, _) = split_shadow_rings(rules, matrix);
+/// The drawn ink line pieces of one frame, and those with a stretch that is
+/// not made of whole stored lines.
+fn thinned(rules: &[RuleData], cells: &[FilledCell]) -> (usize, Vec<String>) {
+    let frame_rules = rings_as_lines(rules);
     let backings = backings_of(cells);
     let (ordered, first_line) = rule_paint_order(&frame_rules, &backings);
     let stored: Vec<&RectRule> = frame_rules
@@ -157,27 +182,39 @@ fn thinned(rules: &[RuleData], cells: &[FilledCell], matrix: [f64; 6]) -> (usize
         .collect();
     let thin = drawn
         .iter()
-        .filter(|piece| {
-            let homes: Vec<&&RectRule> =
-                stored.iter().filter(|line| lies_in(piece, line)).collect();
-            !homes.is_empty()
-                && !homes.iter().any(|line| {
-                    let upright = line.w < line.h;
-                    whole_over(line, along(piece, upright), &ink)
-                })
-        })
-        .map(|piece| {
-            format!(
-                "{:.2},{:.2} {:.2}x{:.2}",
+        .filter_map(|piece| {
+            let upright = piece.w < piece.h;
+            let (from, to) = thin_stretches(piece, upright, &stored, &ink)
+                .into_iter()
+                .find(|&(from, to)| {
+                    // A corner or a stub is a stretch of the line that runs
+                    // the other way.
+                    let stretch = if upright {
+                        RectRule {
+                            y: from,
+                            h: to - from,
+                            ..piece.clone()
+                        }
+                    } else {
+                        RectRule {
+                            x: from,
+                            w: to - from,
+                            ..piece.clone()
+                        }
+                    };
+                    !thin_stretches(&stretch, !upright, &stored, &ink).is_empty()
+                })?;
+            Some(format!(
+                "{:.2},{:.2} {:.2}x{:.2} along {from:.2}..{to:.2}",
                 piece.x, piece.y, piece.w, piece.h
-            )
+            ))
         })
         .collect();
     (drawn.len(), thin)
 }
 
-#[test]
-fn every_ink_line_is_drawn_at_its_stored_weight_on_every_form_and_sample() {
+/// The 44 blank forms and every print-map sample, filled.
+pub(super) fn documents() -> Vec<(String, FilledSheet)> {
     let mut documents: Vec<(String, FilledSheet)> = Vec::new();
     for slug in crate::embedded_slugs() {
         let sheet = crate::embedded_sheet(slug).expect("embedded sheet");
@@ -190,11 +227,16 @@ fn every_ink_line_is_drawn_at_its_stored_weight_on_every_form_and_sample() {
         let filled = crate::fill_sheet(&sheet, &sample.fields).expect("filled sheet");
         documents.push((format!("{} {}", sample.slug, sample.sample), filled));
     }
+    documents
+}
+
+#[test]
+fn every_ink_line_is_drawn_at_its_stored_weight_on_every_form_and_sample() {
     let mut pieces = 0usize;
     let mut faults = Vec::new();
-    for (name, filled) in &documents {
-        for (frame, rules, cells, matrix) in frames(filled) {
-            let (drawn, thin) = thinned(rules, cells, matrix);
+    for (name, filled) in &documents() {
+        for (frame, rules, cells) in frames(filled) {
+            let (drawn, thin) = thinned(rules, cells);
             pieces += drawn;
             faults.extend(
                 thin.into_iter()
@@ -205,7 +247,7 @@ fn every_ink_line_is_drawn_at_its_stored_weight_on_every_form_and_sample() {
     assert!(pieces > 100_000, "line pieces checked: {pieces}");
     assert!(
         faults.is_empty(),
-        "{} line pieces thinner than their stored line, of {pieces}; first: {:#?}",
+        "{} line pieces thinner than their stored lines, of {pieces}; first: {:#?}",
         faults.len(),
         &faults[..faults.len().min(12)]
     );
