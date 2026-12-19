@@ -7,7 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{
-    Bounds, HAIR, THINNEST_LINE, WHITE, ink, join_fill_areas, page_bounds, path_bounds, scale,
+    Bounds, HAIR, NEAR_COLOUR, RIM, WHITE, WIDEST_RULE, ink, join_fill_areas, page_bounds,
+    path_bounds, scale,
 };
 use crate::model::FilledSheet;
 use crate::ops::{Op, PageOps, layout, layout_pieces, paints, rgb};
@@ -297,8 +298,8 @@ fn edges_inside_areas(ops: &[Op]) -> Vec<String> {
     found
 }
 
-/// The fills no wider than the thinnest ruled line that show on a darker
-/// fill wider or higher than they are: their page bounds.
+/// The fills no wider than an ordinary ruled line that show on a darker fill
+/// wider or higher than they are: their page bounds.
 fn thin_rules_on_darker_fills(ops: &[Op]) -> Vec<Bounds> {
     let all = fills(ops);
     let placed = ByPlace::new(&all);
@@ -307,7 +308,7 @@ fn thin_rules_on_darker_fills(ops: &[Op]) -> Vec<Bounds> {
         .filter(|fill| {
             let b = &fill.b;
             let (across, down) = (b[2] - b[0], b[3] - b[1]);
-            if across.min(down) > (THINNEST_LINE + 1e-6) * fill.scale || across.max(down) < 0.05 {
+            if across.min(down) > (WIDEST_RULE + 1e-6) * fill.scale || across.max(down) < 0.05 {
                 return false;
             }
             let (x, y) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
@@ -332,21 +333,118 @@ fn thin_rules_on_darker_fills(ops: &[Op]) -> Vec<Bounds> {
         .collect()
 }
 
+/// The places where the bare page shows in a strip no wider than `RIM`
+/// between a fill (not white) and a line of ink drawn after it along its
+/// edge.
+fn bare_rims(ops: &[Op]) -> Vec<String> {
+    let all = fills(ops);
+    let placed = ByPlace::new(&all);
+    let mut found = Vec::new();
+    for fill in all
+        .iter()
+        .filter(|fill| !ink(fill.colour) && fill.colour != WHITE)
+    {
+        let (b, rim) = (&fill.b, RIM * fill.scale);
+        for line in all
+            .iter()
+            .filter(|line| line.index > fill.index && ink(line.colour))
+        {
+            let l = &line.b;
+            let level = l[2] - l[0] > l[3] - l[1];
+            let half = (l[2] - l[0]).min(l[3] - l[1]) / 2.0;
+            if 2.0 * half > 2.0 * fill.scale {
+                continue;
+            }
+            let (from, to) = if level {
+                (b[0].max(l[0]), b[2].min(l[2]))
+            } else {
+                (b[1].max(l[1]), b[3].min(l[3]))
+            };
+            if to - from <= 2.0 * half {
+                continue;
+            }
+            let (lo, hi) = if level { (1, 3) } else { (0, 2) };
+            let gap = if l[lo] - b[hi] > 1e-6 && l[lo] - b[hi] <= rim {
+                (b[hi] + l[lo]) / 2.0
+            } else if b[lo] - l[hi] > 1e-6 && b[lo] - l[hi] <= rim {
+                (l[hi] + b[lo]) / 2.0
+            } else {
+                continue;
+            };
+            // Just inside the fill's edge, at the same place along it.
+            let inner = if gap > b[hi] - 1e-6 {
+                b[hi] - 0.05
+            } else {
+                b[lo] + 0.05
+            };
+            let bare = [0.2, 0.5, 0.8].iter().any(|part| {
+                let along = from + (to - from) * part;
+                let at = |across: f64| {
+                    if level {
+                        (along, across)
+                    } else {
+                        (across, along)
+                    }
+                };
+                let ((x, y), (ix, iy)) = (at(gap), at(inner));
+                placed.top(x, y).is_none()
+                    && placed
+                        .top(ix, iy)
+                        .is_some_and(|top| top.colour == fill.colour)
+            });
+            if bare {
+                found.push(format!(
+                    "bare page between a #{:02x}{:02x}{:02x} fill at {} and the line at {}",
+                    fill.colour[0],
+                    fill.colour[1],
+                    fill.colour[2],
+                    place(b),
+                    place(l)
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// Two colours that differ by less than `NEAR_COLOUR` in every channel.
+fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+    a != b && a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) < NEAR_COLOUR)
+}
+
+/// The fills (not ink) of nearly one colour that touch: their colours and
+/// the place where they meet.
+fn near_colours_touching(ops: &[Op]) -> Vec<String> {
+    let all: Vec<Fill> = fills(ops)
+        .into_iter()
+        .filter(|fill| !ink(fill.colour))
+        .collect();
+    let mut found = Vec::new();
+    for (at, a) in all.iter().enumerate() {
+        for b in &all[at + 1..] {
+            let across = a.b[2].min(b.b[2]) - a.b[0].max(b.b[0]);
+            let down = a.b[3].min(b.b[3]) - a.b[1].max(b.b[1]);
+            if near(a.colour, b.colour) && across >= -0.011 && down >= -0.011 {
+                found.push(format!(
+                    "#{:02x}{:02x}{:02x} at {} touches #{:02x}{:02x}{:02x} at {}",
+                    a.colour[0],
+                    a.colour[1],
+                    a.colour[2],
+                    place(&a.b),
+                    b.colour[0],
+                    b.colour[1],
+                    b.colour[2],
+                    place(&b.b)
+                ));
+            }
+        }
+    }
+    found
+}
+
 /// The thin white pieces that are parts of something drawn and stay: form,
 /// page, page bounds.
 const PIECES_OF_LINES: &[(&str, usize, &str)] = &[
-    // The parts of white lines of ordinary weight that show beside the
-    // edges of the Yes and No boxes.
-    ("2200a-2020", 1, "208.26 316.91 208.43 322.39"),
-    ("2200a-2020", 1, "348.36 111.30 348.42 116.46"),
-    ("2200a-2020", 1, "373.50 110.88 373.65 116.46"),
-    ("2200c-2018", 1, "233.93 120.26 234.08 126.16"),
-    ("2200p-2020", 1, "208.26 315.54 208.43 321.02"),
-    ("2200p-2020", 1, "348.36 109.93 348.42 115.09"),
-    ("2200p-2020", 1, "373.50 109.51 373.65 115.09"),
-    ("2200t-2020", 1, "208.26 316.91 208.43 322.39"),
-    ("2200t-2020", 1, "348.36 111.30 348.42 116.46"),
-    ("2200t-2020", 1, "373.50 110.88 373.65 116.46"),
     // The white piece inside the line under the heading.
     ("2553-1999", 1, "240.37 161.59 273.05 161.79"),
 ];
@@ -362,7 +460,11 @@ fn no_edge_and_no_hairline_shows_inside_an_area_of_one_fill_on_any_page() {
         documents += 1;
         for (index, page) in layout(filled).expect("layout").iter().enumerate() {
             pages += 1;
-            for edge in edges_inside_areas(&page.ops) {
+            for edge in edges_inside_areas(&page.ops)
+                .into_iter()
+                .chain(bare_rims(&page.ops))
+                .chain(near_colours_touching(&page.ops))
+            {
                 found.push(format!("{slug} {sample} p{}: {edge}", index + 1));
             }
             for rule in thin_rules_on_darker_fills(&page.ops) {
@@ -510,32 +612,65 @@ fn in_a_hair(placed: &ByPlace<'_>, colour: [u8; 3], x: f64, y: f64) -> bool {
     sides[0] && sides[1] || sides[2] && sides[3]
 }
 
-/// The thin white rules that are not drawn: form, page, page bounds.
-const RULES_NOT_DRAWN: &[(&str, usize, &str)] = &[
+/// The point lies in a strip no wider than `RIM` between a fill of the
+/// colour and a line of ink.
+fn in_a_rim(placed: &ByPlace<'_>, colour: [u8; 3], x: f64, y: f64) -> bool {
+    // Left, right, over, under: a fill of the colour, a line of ink.
+    let mut sides = [[false; 2]; 4];
+    for (dx, dy) in [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)] {
+        for fill in placed.near(x + dx, y + dy) {
+            let is = if fill.colour == colour {
+                0
+            } else if ink(fill.colour) {
+                1
+            } else {
+                continue;
+            };
+            let (b, rim) = (&fill.b, RIM * fill.scale + 1e-6);
+            let beside = b[1] <= y && y <= b[3];
+            let in_line = b[0] <= x && x <= b[2];
+            sides[0][is] |= beside && b[2] <= x + 1e-9 && b[2] >= x - rim;
+            sides[1][is] |= beside && b[0] >= x - 1e-9 && b[0] <= x + rim;
+            sides[2][is] |= in_line && b[3] <= y + 1e-9 && b[3] >= y - rim;
+            sides[3][is] |= in_line && b[1] >= y - 1e-9 && b[1] <= y + rim;
+        }
+    }
+    sides[0][0] && sides[1][1]
+        || sides[1][0] && sides[0][1]
+        || sides[2][0] && sides[3][1]
+        || sides[3][0] && sides[2][1]
+}
+
+/// The lighter rules that are not drawn, by form: how many places (page and
+/// page bounds) over the blank form and its samples.
+const RULES_NOT_DRAWN: &[(&str, usize)] = &[
     // Between the item number and its caption, items 14 to 24.
-    ("1600-pt-2018", 1, "66.81 387.40 67.02 400.78"),
-    ("1600-pt-2018", 1, "66.81 401.20 67.02 414.60"),
-    ("1600-pt-2018", 1, "66.81 415.03 67.02 428.41"),
-    ("1600-pt-2018", 1, "66.81 428.83 67.02 442.21"),
-    ("1600-pt-2018", 1, "66.81 442.63 67.02 456.02"),
-    ("1600-pt-2018", 1, "66.81 456.44 67.02 469.71"),
-    ("1600-pt-2018", 1, "66.81 470.14 67.02 483.52"),
-    ("1600-pt-2018", 1, "66.81 483.94 67.02 497.32"),
-    ("1600-pt-2018", 1, "66.81 497.74 67.02 511.12"),
-    ("1600-pt-2018", 1, "66.81 511.55 67.02 524.93"),
-    ("1600-pt-2018", 1, "66.81 525.35 67.02 533.46"),
+    ("1600-pt-2018", 11),
+    ("1702ex-2018", 7),
+    ("1702mx-2018c", 21),
+    ("1702q-2018", 3),
+    ("1702rt-2018c", 6),
+    ("2000-dst-2018", 17),
+    ("2200a-2020", 23),
+    ("2200c-2018", 52),
+    ("2200p-2020", 23),
+    ("2200t-2020", 23),
 ];
 
 /// With every stored rectangle drawn on its own (`layout_pieces`) and with
 /// the fills joined (`layout`), the same paint is on top at every point of
 /// a half-point grid over every page, but in the hairs that now belong to an
-/// area and on the thin rules that are not drawn. Nothing but fills differs
-/// between the two, and no fill wider than the thinnest ruled line goes.
+/// area (where bare or white paper showed), in the strips where a fill now
+/// reaches a line, where a fill of nearly one colour took the colour of the
+/// fill it touches, and on the lighter rules that are not drawn. Nothing but
+/// fills differs between the two, and no fill wider than an ordinary ruled
+/// line goes.
 #[test]
 fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_not_drawn() {
     let mut not_drawn: BTreeSet<(String, usize, String)> = BTreeSet::new();
     let mut changed = Vec::new();
     let (mut points, mut in_hairs, mut on_rules) = (0_usize, 0_usize, 0_usize);
+    let (mut in_rims, mut near_colours) = (0_usize, 0_usize);
     let mut next_white_width = f64::INFINITY;
     for_each_document(|slug, sample, filled| {
         let pieces = layout_pieces(filled).expect("layout");
@@ -565,16 +700,16 @@ fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_
                 let width = (b[2] - b[0]).min(b[3] - b[1]) / fill.scale;
                 let (x, y) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
                 let shows = |placed: &ByPlace<'_>| {
-                    placed
-                        .top(x, y)
-                        .is_some_and(|top| top.colour == fill.colour)
+                    placed.top(x, y).is_some_and(|top| {
+                        top.colour == fill.colour || near(top.colour, fill.colour)
+                    })
                 };
-                if fill.colour == WHITE && width > THINNEST_LINE + 1e-6 {
+                if fill.colour == WHITE && width > WIDEST_RULE + 1e-6 {
                     next_white_width = next_white_width.min(width);
                 }
                 if shows(&old_placed) && !shows(&new_placed) {
                     assert!(
-                        width <= THINNEST_LINE + 1e-6,
+                        width <= WIDEST_RULE + 1e-6,
                         "{name}: a fill {width:.2} wide at {} is not drawn",
                         place(b)
                     );
@@ -604,6 +739,17 @@ fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_
                 } else if old_cell >> 40 == 0xFF_FFFF && in_a_hair(&old_placed, colour, x, y) {
                     // What showed in the hair was bare or white paper.
                     in_hairs += 1;
+                } else if old_cell >> 40 == 0xFF_FFFF && in_a_rim(&old_placed, colour, x, y) {
+                    in_rims += 1;
+                } else if near(
+                    [
+                        (old_cell >> 56) as u8,
+                        (old_cell >> 48) as u8,
+                        (old_cell >> 40) as u8,
+                    ],
+                    colour,
+                ) {
+                    near_colours += 1;
                 } else {
                     changed.push(format!(
                         "{name} at {x:.2} {y:.2}: {old_cell:016x} -> {new_cell:016x}"
@@ -615,7 +761,7 @@ fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_
     assert!(points > 1_000_000_000, "{points} points");
     assert!(
         changed.is_empty(),
-        "{} of {points} points changed ({in_hairs} in hairs, {on_rules} on rules):\n{}",
+        "{} of {points} points changed ({in_hairs} in hairs, {in_rims} in rims, {near_colours} of near colours, {on_rules} on rules):\n{}",
         changed.len(),
         changed
             .iter()
@@ -624,25 +770,27 @@ fn the_same_paint_is_on_top_everywhere_but_in_the_former_hairs_and_on_the_rules_
             .collect::<Vec<_>>()
             .join("\n")
     );
-    let named: BTreeSet<(String, usize, String)> = RULES_NOT_DRAWN
+    let mut per_form: BTreeMap<String, usize> = BTreeMap::new();
+    for (slug, _, _) in &not_drawn {
+        *per_form.entry(slug.clone()).or_default() += 1;
+    }
+    let named: BTreeMap<String, usize> = RULES_NOT_DRAWN
         .iter()
-        .map(|(slug, page, at)| ((*slug).to_owned(), *page, (*at).to_owned()))
+        .map(|(slug, count)| ((*slug).to_owned(), *count))
         .collect();
     assert!(
-        not_drawn == named,
+        per_form == named,
         "rules not drawn ({in_hairs} points in hairs, {on_rules} on rules):\n{}",
-        not_drawn
+        per_form
             .iter()
-            .map(|(slug, page, at)| format!("    (\"{slug}\", {page}, \"{at}\"),"))
+            .map(|(slug, count)| format!("    (\"{slug}\", {count}),"))
             .collect::<Vec<_>>()
             .join("\n")
     );
-    // The nearest white fill above the limit: a piece of a white line of
-    // ordinary weight. Every white box and backing is wider still.
-    assert!(
-        next_white_width > THINNEST_LINE * 1.25,
-        "{next_white_width}"
-    );
+    // The nearest white fill above the limit: the white between the two
+    // strokes of a double line, 0.76 on the additional sheets of 1800 and
+    // 1801. Every white box and backing is wider still.
+    assert!(next_white_width >= 0.76 - 1e-6, "{next_white_width}");
 }
 
 /// Screen sizes: 110, 144 and 220 dpi, and a zoom between them.

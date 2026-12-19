@@ -13,18 +13,26 @@
 //! colour it meets, as the paint order of rules puts it, so no area is drawn
 //! over a line's edge.
 //!
-//! A lighter rule no wider than the thinnest line a sheet rules, lying alone
-//! on one darker fill, is no line of the form: it is not drawn, and the area
-//! under it shows whole.
+//! A lighter rule no wider than an ordinary ruled line, lying alone on one
+//! darker fill (and, if white, on the bare page), is no line of the form: it
+//! is not drawn, and the area under it shows whole. A fill that stops a hair
+//! short of a line drawn after it along its edge reaches the line, so no bare
+//! page shows between them. Touching fills of nearly one colour print in one.
 
 use super::{LINE_MAX_PT, Op, PathOp, RectOp, paints, rgb};
 
 /// Stored numbers carry two decimals: edges nearer than this are one edge.
 const SAME_EDGE: f64 = 1e-6;
-/// The widest hair between two rectangles of one fill that belongs to their
-/// area, in the fills' own units. The lines a sheet rules between two cells
-/// of one fill are wider.
-const HAIR: f64 = 0.3;
+/// The widest gap between two rectangles of one fill that belongs to their
+/// area, in the fills' own units: an ordinary ruled line. A channel the form
+/// means between two areas is wider.
+const HAIR: f64 = 0.72;
+/// The widest bare strip between a fill and a line drawn after it along its
+/// edge that the fill reaches over to the line, in the fills' own units.
+const RIM: f64 = 0.3;
+/// Two colours that differ by less than this in every channel are one
+/// colour where their fills touch.
+const NEAR_COLOUR: u8 = 8;
 /// A rectangle whose red, green and blue add up to less than this is ink: a
 /// line or a piece of one. Lines keep their own order and are not joined
 /// here.
@@ -40,9 +48,10 @@ const OVER: f64 = 1e-9;
 /// An area this near a line, in the fills' own units, can wipe the line's
 /// edge in a painter that rounds fills outwards.
 const MEETS: f64 = 0.02;
-/// The thinnest line a sheet rules, in the sheet's own units. The smallest
-/// white box of any form is twice as wide.
-const THINNEST_LINE: f64 = 0.24;
+/// The widest lighter rule lying alone on one darker fill that is no line of
+/// the form, in the sheet's own units: an ordinary ruled line. The narrowest
+/// white box of any form is a third wider.
+const WIDEST_RULE: f64 = 0.72;
 /// The page under everything.
 const WHITE: [u8; 3] = [255, 255, 255];
 
@@ -285,7 +294,7 @@ fn touch(a: &Bounds, b: &Bounds) -> bool {
 fn hair_apart(a: &Bounds, b: &Bounds) -> bool {
     let across = a[2].min(b[2]) - a[0].max(b[0]);
     let down = a[3].min(b[3]) - a[1].max(b[1]);
-    let hair = |gap: f64| (-HAIR..-SAME_EDGE).contains(&gap);
+    let hair = |gap: f64| (-HAIR - SAME_EDGE..-SAME_EDGE).contains(&gap);
     hair(across) && down > SAME_EDGE || hair(down) && across > SAME_EDGE
 }
 
@@ -408,7 +417,7 @@ fn largest_rectangles(
                     col += 1;
                 }
                 let hair = xs[col] - xs[start];
-                if start > 0 && col < cols && hair <= HAIR {
+                if start > 0 && col < cols && hair <= HAIR + SAME_EDGE {
                     for cell in start..col {
                         if hair <= ROUNDING || free(cell, row) {
                             filled[row * cols + cell] = true;
@@ -430,7 +439,7 @@ fn largest_rectangles(
                     row += 1;
                 }
                 let hair = ys[row] - ys[start];
-                if start > 0 && row < rows && hair <= HAIR {
+                if start > 0 && row < rows && hair <= HAIR + SAME_EDGE {
                     for cell in start..row {
                         if hair <= ROUNDING || free(col, cell) {
                             filled[cell * cols + col] = true;
@@ -598,21 +607,34 @@ fn darker_fill_under(
     if key.colour == WHITE { dark } else { None }
 }
 
-/// The rules that are no lines of the form: a fill no wider than the thinnest
+/// The rules that are no lines of the form: a fill no wider than an ordinary
 /// ruled line that lies alone on one darker fill (`darker_fill_under`). It
 /// stays where it is a piece of something drawn: where a fill of its own
 /// colour overlaps it or runs along it, or where it runs inside a line
-/// (another colour lies along both of its long sides).
+/// (another colour runs along both of its long sides, longer than twice its
+/// width: a line that only crosses it does not).
 fn hairlines(painted: &[Painted]) -> Vec<bool> {
-    let mut hairline = vec![false; painted.len()];
+    // The rules alone on one darker fill and in no line, and the strips along
+    // their long sides.
+    let mut alone: Vec<Option<[Bounds; 2]>> = vec![None; painted.len()];
     for (index, piece) in painted.iter().enumerate() {
         let Painted::Fill { key, local, page } = piece else {
             continue;
         };
         let (across, down) = (local[2] - local[0], local[3] - local[1]);
-        if across.min(down) > THINNEST_LINE + SAME_EDGE {
+        if across.min(down) > WIDEST_RULE + SAME_EDGE {
             continue;
         }
+        let level = page[2] - page[0] >= page[3] - page[1];
+        let width = (page[2] - page[0]).min(page[3] - page[1]);
+        let runs_along = |bounds: &Bounds, side: &Bounds| {
+            let along = if level {
+                bounds[2].min(side[2]) - bounds[0].max(side[0])
+            } else {
+                bounds[3].min(side[3]) - bounds[1].max(side[1])
+            };
+            laps(bounds, side) && along > 2.0 * width
+        };
         let Some(dark) = darker_fill_under(painted, index, key, page) else {
             continue;
         };
@@ -623,7 +645,7 @@ fn hairlines(painted: &[Painted]) -> Vec<bool> {
             page[2] + near,
             page[3] + near,
         ];
-        let sides = if page[3] - page[1] > page[2] - page[0] {
+        let sides = if !level {
             [
                 [around[0], page[1], page[0], page[3]],
                 [page[2], page[1], around[2], page[3]],
@@ -634,39 +656,192 @@ fn hairlines(painted: &[Painted]) -> Vec<bool> {
                 [page[0], page[3], page[2], around[3]],
             ]
         };
-        let others = || {
+        let in_a_line = sides.iter().all(|side| {
             painted
                 .iter()
                 .enumerate()
-                .filter(move |(other, _)| *other != index)
-                .map(|(_, other)| other)
+                .filter(|(other, _)| *other != index)
+                .any(|(_, other)| match other {
+                    Painted::Fill {
+                        key: other,
+                        page: bounds,
+                        ..
+                    } => {
+                        other.colour != key.colour
+                            && other.colour != dark
+                            && runs_along(bounds, side)
+                    }
+                    Painted::Other { page: bounds, .. } => runs_along(bounds, side),
+                    Painted::Everywhere => false,
+                })
+        });
+        if !in_a_line {
+            alone[index] = Some(sides);
+        }
+    }
+    // Of those, the ones that are no piece of something else of their colour.
+    let mut hairline = vec![false; painted.len()];
+    for (index, piece) in painted.iter().enumerate() {
+        let (Painted::Fill { key, page, .. }, Some(sides)) = (piece, alone[index]) else {
+            continue;
         };
-        let of_its_colour = others().any(|other| {
-            matches!(other, Painted::Fill { key: other, page: bounds, .. }
-                if other.colour == key.colour
-                    && (laps(bounds, page) || sides.iter().any(|side| laps(bounds, side))))
+        let of_its_colour = painted.iter().enumerate().any(|(other, piece)| {
+            other != index
+                && alone[other].is_none()
+                && matches!(piece, Painted::Fill { key: other, page: bounds, .. }
+                    if other.colour == key.colour
+                        && (laps(bounds, page) || sides.iter().any(|side| laps(bounds, side))))
         });
-        let in_a_line = sides.iter().all(|side| {
-            others().any(|other| match other {
-                Painted::Fill {
-                    key: other,
-                    page: bounds,
-                    ..
-                } => other.colour != key.colour && other.colour != dark && laps(bounds, side),
-                Painted::Other { page: bounds, .. } => laps(bounds, side),
-                Painted::Everywhere => false,
-            })
-        });
-        hairline[index] = !of_its_colour && !in_a_line;
+        hairline[index] = !of_its_colour;
     }
     hairline
 }
 
-/// Joins the touching fills of one page's operations in place, and leaves
-/// out the rules that are no lines of the form (`hairlines`).
+/// Joins the touching fills of one page's operations in place: fills of
+/// nearly one colour that touch first take one colour (`near_colours_as_one`),
+/// the rules that are no lines of the form are left out (`hairlines`), the
+/// parts of the other lighter rules that lie in the gaps of an area are left
+/// out (`cut_rules_in_gaps`), and every fill reaches a line drawn after it a
+/// hair away (`reach_lines`).
 pub(super) fn join_fill_areas(ops: &mut Vec<Op>) {
+    near_colours_as_one(ops);
+    leave_out_hairlines(ops);
+    cut_rules_in_gaps(ops);
+    reach_lines(ops);
     join_touching_fills(ops);
     // On the joined areas: a rule between two cells of one area lies on it.
+    leave_out_hairlines(ops);
+}
+
+/// A gap no wider than `HAIR` between two pieces of one fill.
+struct Gap {
+    colour: [u8; 3],
+    /// The axis across the gap: 0 for x, 1 for y.
+    across: usize,
+    /// The gap, where the two pieces face each other.
+    place: Bounds,
+    /// The two pieces and the gap, across it.
+    band: (f64, f64),
+}
+
+/// The parts of the lighter rules that run along a gap no wider than `HAIR`
+/// between two pieces of one fill, across the whole width of the rule, where
+/// the rule lies within the two pieces and the gap: those parts are not
+/// drawn, and the join fills the gap. The rest of each rule stays as stored,
+/// but an end left no longer than the rule is wide.
+fn cut_rules_in_gaps(ops: &mut Vec<Op>) {
+    let painted: Vec<Painted> = ops.iter().map(painted).collect();
+    let fills: Vec<(&FillKey, Bounds)> = painted
+        .iter()
+        .filter_map(|piece| match piece {
+            Painted::Fill { key, page, .. } => Some((key, *page)),
+            _ => None,
+        })
+        .collect();
+    let light = |colour: [u8; 3]| colour.iter().map(|value| u32::from(*value)).sum::<u32>();
+    let mut gaps: Vec<Gap> = Vec::new();
+    for (at, (key, a)) in fills.iter().enumerate() {
+        let widest = HAIR * scale(&key.matrix.map(f64::from_bits)) + SAME_EDGE;
+        for (other, b) in &fills[at + 1..] {
+            if other != key {
+                continue;
+            }
+            for across in [0, 1] {
+                let along = 1 - across;
+                let (from, to) = (a[along].max(b[along]), a[along + 2].min(b[along + 2]));
+                if to - from <= SAME_EDGE {
+                    continue;
+                }
+                let (near, far) = if a[across] < b[across] {
+                    (a, b)
+                } else {
+                    (b, a)
+                };
+                let gap = far[across] - near[across + 2];
+                if gap <= SAME_EDGE || gap > widest {
+                    continue;
+                }
+                let mut place = [0.0; 4];
+                place[across] = near[across + 2];
+                place[across + 2] = far[across];
+                place[along] = from;
+                place[along + 2] = to;
+                gaps.push(Gap {
+                    colour: key.colour,
+                    across,
+                    place,
+                    band: (near[across], far[across + 2]),
+                });
+            }
+        }
+    }
+    if gaps.is_empty() {
+        return;
+    }
+    let mut out: Vec<Op> = Vec::with_capacity(ops.len());
+    for (op, piece) in std::mem::take(ops).into_iter().zip(&painted) {
+        let Painted::Fill { key, local, page } = piece else {
+            out.push(op);
+            continue;
+        };
+        let thin = (local[2] - local[0]).min(local[3] - local[1]);
+        if ink(key.colour) || thin > WIDEST_RULE + SAME_EDGE {
+            out.push(op);
+            continue;
+        }
+        // Across the rule: the axis of its width.
+        let across = if page[2] - page[0] < page[3] - page[1] {
+            0
+        } else {
+            1
+        };
+        let along = 1 - across;
+        let cuts: Vec<Bounds> = gaps
+            .iter()
+            .filter(|gap| {
+                gap.across == across
+                    && light(gap.colour) < light(key.colour)
+                    && laps(&gap.place, page)
+                    && page[across] >= gap.band.0 - SAME_EDGE
+                    && page[across + 2] <= gap.band.1 + SAME_EDGE
+            })
+            .map(|gap| {
+                let mut cut = *page;
+                cut[along] = gap.place[along].max(page[along]);
+                cut[along + 2] = gap.place[along + 2].min(page[along + 2]);
+                cut
+            })
+            .collect();
+        if cuts.is_empty() {
+            out.push(op);
+            continue;
+        }
+        let Op::Rect(rule) = op else {
+            unreachable!("a fill is a rectangle");
+        };
+        let m = key.matrix.map(f64::from_bits);
+        let mut rest = vec![*page];
+        for cut in &cuts {
+            rest = rest.iter().flat_map(|part| without(part, cut)).collect();
+        }
+        // An end no longer than the rule is wide is a dot, not a line.
+        let width = page[across + 2] - page[across];
+        rest.retain(|part| part[along + 2] - part[along] > width + SAME_EDGE);
+        for part in rest {
+            let [x0, y0, x1, y1] = stored_bounds(&part, &m);
+            out.push(Op::Rect(RectOp {
+                x: x0,
+                y: y0,
+                w: x1 - x0,
+                h: y1 - y0,
+                ..rule.clone()
+            }));
+        }
+    }
+    *ops = out;
+}
+
+fn leave_out_hairlines(ops: &mut Vec<Op>) {
     let painted: Vec<Painted> = ops.iter().map(painted).collect();
     let hairline = hairlines(&painted);
     if hairline.contains(&true) {
@@ -676,6 +851,171 @@ pub(super) fn join_fill_areas(ops: &mut Vec<Op>) {
             !hairline[at - 1]
         });
     }
+}
+
+/// Where fills of two colours that differ by less than `NEAR_COLOUR` in every
+/// channel touch, every fill of the colour that covers less of the page takes
+/// the other colour: no edge of two nearly equal greys can show.
+fn near_colours_as_one(ops: &mut [Op]) {
+    let painted: Vec<Painted> = ops.iter().map(painted).collect();
+    let fills: Vec<([u8; 3], Bounds)> = painted
+        .iter()
+        .filter_map(|piece| match piece {
+            Painted::Fill { key, page, .. } => Some((key.colour, *page)),
+            _ => None,
+        })
+        .collect();
+    let near = |a: [u8; 3], b: [u8; 3]| {
+        a != b && a.iter().zip(&b).all(|(a, b)| a.abs_diff(*b) < NEAR_COLOUR)
+    };
+    let area = |colour: [u8; 3]| -> f64 {
+        fills
+            .iter()
+            .filter(|(other, _)| *other == colour)
+            .map(|(_, b)| (b[2] - b[0]) * (b[3] - b[1]))
+            .sum()
+    };
+    let mut to: Vec<([u8; 3], [u8; 3])> = Vec::new();
+    for (at, (a, first)) in fills.iter().enumerate() {
+        for (b, second) in &fills[at + 1..] {
+            if !near(*a, *b) || !meet(first, second, SAME_EDGE) {
+                continue;
+            }
+            let (from, into) = if area(*a) < area(*b) {
+                (*a, *b)
+            } else {
+                (*b, *a)
+            };
+            if !to.iter().any(|(colour, _)| *colour == from) {
+                to.push((from, into));
+            }
+        }
+    }
+    if to.is_empty() {
+        return;
+    }
+    // A colour that takes another takes that one's colour too.
+    let target = |mut colour: [u8; 3]| {
+        for _ in 0..to.len() {
+            match to.iter().find(|(from, _)| *from == colour) {
+                Some((_, into)) => colour = *into,
+                None => break,
+            }
+        }
+        colour
+    };
+    for (op, piece) in ops.iter_mut().zip(&painted) {
+        if let (Op::Rect(rect), Painted::Fill { key, .. }) = (op, piece) {
+            let colour = target(key.colour);
+            if colour != key.colour {
+                rect.fill = format!("#{:02x}{:02x}{:02x}", colour[0], colour[1], colour[2]);
+            }
+        }
+    }
+}
+
+/// Where a fill (not white) stops short of a line of ink drawn after it that
+/// runs along one of its edges, with no more than `RIM` of bare page between
+/// them, the fill also paints that strip and the near half of the line,
+/// along the stretch where the two run side by side: the line is drawn over
+/// it, and no bare page shows between them. Nothing drawn before the fill
+/// lies in the strip.
+fn reach_lines(ops: &mut Vec<Op>) {
+    let painted: Vec<Painted> = ops.iter().map(painted).collect();
+    let mut strips: Vec<(usize, RectOp)> = Vec::new();
+    for (index, piece) in painted.iter().enumerate() {
+        let Painted::Fill { key, page, .. } = piece else {
+            continue;
+        };
+        if key.colour == WHITE {
+            continue;
+        }
+        let m = key.matrix.map(f64::from_bits);
+        let (unit, rim) = (scale(&m), RIM * scale(&m));
+        for (later, other) in painted.iter().enumerate().skip(index + 1) {
+            let Painted::Other {
+                page: line,
+                colour: Some(colour),
+            } = other
+            else {
+                continue;
+            };
+            if !ink(*colour) || !matches!(ops[later], Op::Rect(_)) || !slim(line, unit) {
+                continue;
+            }
+            let level = line[2] - line[0] > line[3] - line[1];
+            let half = (line[2] - line[0]).min(line[3] - line[1]) / 2.0;
+            // Along the line and across it: [from, to] and the fill's and the
+            // line's facing edges.
+            let (from, to) = if level {
+                (page[0].max(line[0]), page[2].min(line[2]))
+            } else {
+                (page[1].max(line[1]), page[3].min(line[3]))
+            };
+            if to - from <= 2.0 * half {
+                continue;
+            }
+            let (lo, hi) = if level { (1, 3) } else { (0, 2) };
+            let (bare, strip) = if line[lo] - page[hi] > SAME_EDGE && line[lo] - page[hi] <= rim {
+                ((page[hi], line[lo]), (page[hi], line[lo] + half))
+            } else if page[lo] - line[hi] > SAME_EDGE && page[lo] - line[hi] <= rim {
+                ((line[hi], page[lo]), (line[hi] - half, page[lo]))
+            } else {
+                continue;
+            };
+            let place = |across: (f64, f64)| {
+                if level {
+                    [from, across.0, to, across.1]
+                } else {
+                    [across.0, from, across.1, to]
+                }
+            };
+            let (bare, strip) = (place(bare), place(strip));
+            let hidden = painted[..later].iter().enumerate().any(|(at, other)| {
+                at != index
+                    && match other {
+                        Painted::Fill {
+                            key: other,
+                            page: bounds,
+                            ..
+                        } => at < index && other.colour != key.colour && laps(bounds, &bare),
+                        Painted::Other { page: bounds, .. } => at < index && laps(bounds, &bare),
+                        Painted::Everywhere => {
+                            at < index && !matches!(ops[at], Op::Clip(_) | Op::PopClip)
+                        }
+                    }
+            });
+            if hidden {
+                continue;
+            }
+            let Op::Rect(fill) = &ops[index] else {
+                unreachable!("a fill is a rectangle");
+            };
+            let [x0, y0, x1, y1] = stored_bounds(&strip, &m);
+            strips.push((
+                index,
+                RectOp {
+                    x: x0,
+                    y: y0,
+                    w: x1 - x0,
+                    h: y1 - y0,
+                    ..fill.clone()
+                },
+            ));
+        }
+    }
+    if strips.is_empty() {
+        return;
+    }
+    let mut out = Vec::with_capacity(ops.len() + strips.len());
+    let mut next = strips.into_iter().peekable();
+    for (index, op) in std::mem::take(ops).into_iter().enumerate() {
+        out.push(op);
+        while let Some((_, strip)) = next.next_if(|(at, _)| *at == index) {
+            out.push(Op::Rect(strip));
+        }
+    }
+    *ops = out;
 }
 
 fn join_touching_fills(ops: &mut Vec<Op>) {
@@ -1233,14 +1573,113 @@ mod tests {
     }
 
     #[test]
-    fn a_gap_as_wide_as_a_ruled_line_stays_as_stored() {
+    fn a_gap_as_wide_as_an_ordinary_ruled_line_belongs_to_the_area() {
+        let mut ops = vec![
+            fill("#d9d9d9", 0.0, 0.0, 20.0, 10.0),
+            fill("#d9d9d9", 0.0, 10.72, 20.0, 10.0),
+        ];
+        join_fill_areas(&mut ops);
+        let joined = rects(&ops);
+        assert_eq!(joined.len(), 1, "{joined:?}");
+        let (_, [x, y, w, h]) = joined[0];
+        assert_eq!((x, y, w), (0.0, 0.0, 20.0));
+        assert!((h - 20.72).abs() < 1e-9, "{joined:?}");
+    }
+
+    #[test]
+    fn a_channel_wider_than_an_ordinary_ruled_line_stays_as_stored() {
         let stored = vec![
             fill("#d9d9d9", 0.0, 0.0, 20.0, 10.0),
-            fill("#d9d9d9", 0.0, 10.48, 20.0, 10.0),
+            fill("#d9d9d9", 0.0, 10.96, 20.0, 10.0),
         ];
         let mut ops = stored.clone();
         join_fill_areas(&mut ops);
         assert!(ops == stored, "{:?}", rects(&ops));
+    }
+
+    #[test]
+    fn a_white_rule_in_the_gap_between_two_pieces_of_one_grey_is_not_drawn() {
+        // 2000-DST, item 5: a white rule 0.48 wide lies in the gap between the
+        // two grey pieces of the cell, and runs on over a white box and across
+        // the line drawn after it.
+        let mut ops = vec![
+            fill("#d9d9d9", 572.0, 145.24, 13.08, 9.24),
+            fill("#d9d9d9", 572.0, 154.96, 13.08, 5.76),
+            fill("#ffffff", 520.0, 145.24, 51.52, 15.72),
+            fill("#ffffff", 516.0, 154.48, 69.08, 0.48),
+            fill("#000000", 571.52, 145.24, 0.48, 15.72),
+        ];
+        join_fill_areas(&mut ops);
+        // The rule stays where it lies on the white box and the line.
+        let joined = rects(&ops);
+        assert_eq!(joined.len(), 4, "{joined:?}");
+        let (colour, [x, y, w, h]) = joined[0];
+        assert_eq!((colour, x, y, w), ("#d9d9d9", 572.0, 145.24, 13.08));
+        assert!((y + h - 160.72).abs() < 1e-9, "{joined:?}");
+        assert_eq!(joined[1], ("#ffffff", [520.0, 145.24, 51.52, 15.72]));
+        let (colour, [x, y, w, h]) = joined[2];
+        assert_eq!((colour, x, y), ("#ffffff", 516.0, 154.48));
+        assert!(
+            (h - 0.48).abs() < 1e-9 && (x + w - 572.0).abs() < 1e-9,
+            "{joined:?}"
+        );
+        assert_eq!(joined[3], ("#000000", [571.52, 145.24, 0.48, 15.72]));
+    }
+
+    #[test]
+    fn a_fill_reaches_a_line_drawn_after_it_over_a_bare_strip_no_wider_than_a_rim() {
+        // The grey stops 0.12 short of the frame line drawn after it.
+        let mut ops = vec![
+            fill("#d9d9d9", 10.12, 0.0, 40.0, 20.0),
+            fill("#000000", 9.52, 0.0, 0.48, 20.0),
+        ];
+        join_fill_areas(&mut ops);
+        let joined = rects(&ops);
+        assert_eq!(joined.len(), 2, "{joined:?}");
+        let (colour, [x, y, w, h]) = joined[0];
+        assert_eq!((colour, y, h), ("#d9d9d9", 0.0, 20.0));
+        assert!(
+            (x - 9.76).abs() < 1e-9 && (x + w - 50.12).abs() < 1e-9,
+            "{joined:?}"
+        );
+        assert_eq!(joined[1], ("#000000", [9.52, 0.0, 0.48, 20.0]));
+        // A wider strip, a line drawn before the fill, and a white fill stay.
+        for stored in [
+            vec![
+                fill("#d9d9d9", 10.4, 0.0, 40.0, 20.0),
+                fill("#000000", 9.52, 0.0, 0.48, 20.0),
+            ],
+            vec![
+                fill("#000000", 9.52, 0.0, 0.48, 20.0),
+                fill("#d9d9d9", 10.12, 0.0, 40.0, 20.0),
+            ],
+            vec![
+                fill("#ffffff", 10.12, 0.0, 40.0, 20.0),
+                fill("#000000", 9.52, 0.0, 0.48, 20.0),
+            ],
+        ] {
+            let mut ops = stored.clone();
+            join_fill_areas(&mut ops);
+            assert!(ops == stored, "{:?}", rects(&ops));
+        }
+    }
+
+    #[test]
+    fn touching_fills_of_nearly_one_colour_print_in_the_colour_of_the_larger() {
+        // 1600WP: a #c0c0c0 cell beside the #bfbfbf panel.
+        let mut ops = vec![
+            fill("#bfbfbf", 0.0, 0.0, 40.0, 20.0),
+            fill("#c0c0c0", 40.0, 0.0, 8.0, 20.0),
+            fill("#c8c8c8", 100.0, 0.0, 8.0, 20.0),
+        ];
+        join_fill_areas(&mut ops);
+        assert_eq!(
+            rects(&ops),
+            vec![
+                ("#bfbfbf", [0.0, 0.0, 48.0, 20.0]),
+                ("#c8c8c8", [100.0, 0.0, 8.0, 20.0]),
+            ]
+        );
     }
 
     #[test]
@@ -1580,40 +2019,45 @@ mod tests {
         let mut ops = stored.clone();
         join_fill_areas(&mut ops);
         assert!(ops == stored, "{:?}", rects(&ops));
+    }
 
-        // 2200A: the part of a white line that shows beside a box edge; the
-        // rest of the line, of its own colour, touches it.
-        let stored = vec![
+    #[test]
+    fn a_white_line_on_grey_and_its_piece_beside_a_box_edge_are_not_drawn() {
+        // 2200A: a white line of ordinary weight on the grey, and the part of
+        // it that shows beside the edge of a box drawn after it.
+        let mut ops = vec![
             fill("#bfbfbf", 146.0, 340.0, 230.69, 26.88),
             fill("#ffffff", 204.29, 349.37, 0.19, 6.24),
             fill("#ffffff", 204.29, 352.92, 0.48, 2.69),
             fill("#000000", 204.48, 340.0, 0.48, 12.92),
         ];
-        let mut ops = stored.clone();
         join_fill_areas(&mut ops);
-        assert!(
-            ops[0] == stored[0] && ops.last() == stored.last(),
-            "{:?}",
-            rects(&ops)
-        );
-        assert!(
-            inside_one(&ops, "#ffffff", 204.385, 350.0),
-            "{:?}",
-            rects(&ops)
+        assert_eq!(
+            rects(&ops),
+            vec![
+                ("#bfbfbf", [146.0, 340.0, 230.69, 26.88]),
+                ("#000000", [204.48, 340.0, 0.48, 12.92]),
+            ]
         );
     }
 
     #[test]
-    fn the_smallest_white_box_of_all_forms_stays_on_its_grey() {
-        // 0.48 by 13.92: twice the width of the thinnest ruled line.
-        let stored = vec![
+    fn a_white_rule_of_ordinary_weight_on_grey_goes_and_the_narrowest_white_box_stays() {
+        // 0.72 by 13.92: an ordinary ruled line. 0.96 by 10.32: the narrowest
+        // white box of any form.
+        let mut ops = vec![
             fill("#d9d9d9", 0.0, 0.0, 40.0, 20.0),
-            fill("#ffffff", 10.0, 3.0, 0.48, 13.92),
-            fill("#ffffff", 20.0, 3.0, 13.92, 0.48),
+            fill("#ffffff", 10.0, 3.0, 0.72, 13.92),
+            fill("#ffffff", 20.0, 3.0, 0.96, 10.32),
         ];
-        let mut ops = stored.clone();
         join_fill_areas(&mut ops);
-        assert!(ops == stored, "{:?}", rects(&ops));
+        assert_eq!(
+            rects(&ops),
+            vec![
+                ("#d9d9d9", [0.0, 0.0, 40.0, 20.0]),
+                ("#ffffff", [20.0, 3.0, 0.96, 10.32]),
+            ]
+        );
     }
 
     #[test]
